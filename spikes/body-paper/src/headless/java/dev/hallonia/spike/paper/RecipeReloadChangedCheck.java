@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Stock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.bukkit.Material;
 import org.bukkit.inventory.ShapelessRecipe;
 
 /**
@@ -33,7 +34,7 @@ final class RecipeReloadChangedCheck extends RecipeReloadTwice {
     private static final String MADE = "barrier";
 
     RecipeReloadChangedCheck() {
-        super(NAMESPACE);
+        super(NAMESPACE, 1200 + 2400);
     }
 
     static List<Check> all() {
@@ -64,18 +65,37 @@ final class RecipeReloadChangedCheck extends RecipeReloadTwice {
     @Override
     boolean beforeIsLive() {
         ShapelessRecipe recipe = live(KEY);
-        return recipe != null && recipe.getResult().getAmount() == 1;
+        return recipe != null && recipe.getResult().getType() == Material.BARRIER
+                && recipe.getResult().getAmount() == 1 && recipe.getChoiceList().size() == 1;
     }
 
     @Override
     boolean afterIsLive() {
         ShapelessRecipe recipe = live(KEY);
-        return recipe != null && recipe.getResult().getAmount() == 3;
+        return recipe != null && recipe.getResult().getType() == Material.BARRIER
+                && recipe.getResult().getAmount() == 3 && recipe.getChoiceList().size() == 2;
     }
 
     @Override
     String seen(RecipeBook book) {
         return describe(book.formulasFor(MADE));
+    }
+
+    /** The old recipe, dirt to 1 barrier, planned and offered: one formula, yield 1, one craft per barrier. */
+    @Override
+    Outcome beforeState(RecipeBook book) {
+        List<Formula> formulas = book.formulasFor(MADE);
+        Stock stock = new Stock();
+        stock.add("dirt", 3);
+        CraftPlan plan = book.planner().plan(MADE, 1, stock);
+        boolean one = formulas.size() == 1 && formulas.get(0).yield() == 1
+                && formulas.get(0).cellsByKind().equals(Map.of(Set.of("dirt"), 1));
+        long offered = book.allFormulas().stream().filter(formula -> formula.makes().equals(MADE)).count();
+        boolean planned = !plan.isRefused() && plan.steps().size() == 1 && plan.steps().get(0).crafts() == 1
+                && plan.steps().get(0).uses().count("dirt") == 1;
+        String detail = Checks.fmt("the book gives %s; offered: %d; plan for 1 %s from 3 dirt: %s", describe(formulas),
+                offered, MADE, text(plan));
+        return one && offered == 1 && planned ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 
     @Override
@@ -94,13 +114,16 @@ final class RecipeReloadChangedCheck extends RecipeReloadTwice {
         boolean planned = !plan.isRefused() && plan.steps().size() == 1 && plan.steps().get(0).crafts() == 1
                 && plan.steps().get(0).uses().count("cobblestone") == 1 && plan.steps().get(0).uses().count("sand") == 1
                 && plan.steps().get(0).uses().count("dirt") == 0;
-        String planText = plan.isRefused() ? "refused: " + plan.refusal() : plan.steps().isEmpty() ? "no step"
-                : plan.steps().size() + " step(s), first " + plan.steps().get(0).crafts() + " craft(s) using "
-                        + plan.steps().get(0).uses();
         String detail = Checks.fmt("reload done; the book gives %s; offered once and not for dirt: %s;"
                 + " plan for 3 %s from 3 dirt, 1 cobblestone and 1 sand: %s",
-                describe(formulas), offered, MADE, planText);
+                describe(formulas), offered, MADE, text(plan));
         return one && offered && planned ? Outcome.pass(detail) : Outcome.fail(detail);
+    }
+
+    private static String text(CraftPlan plan) {
+        return plan.isRefused() ? "refused: " + plan.refusal() : plan.steps().isEmpty() ? "no step"
+                : plan.steps().size() + " step(s), first " + plan.steps().get(0).crafts() + " craft(s) using "
+                        + plan.steps().get(0).uses();
     }
 
     private static String describe(List<Formula> formulas) {

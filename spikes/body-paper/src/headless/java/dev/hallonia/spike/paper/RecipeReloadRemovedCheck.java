@@ -30,7 +30,7 @@ final class RecipeReloadRemovedCheck extends RecipeReloadTwice {
     private static final String STAYS = "structure_void";
 
     RecipeReloadRemovedCheck() {
-        super(NAMESPACE);
+        super(NAMESPACE, 1200 + 2400 + 2400);
     }
 
     static List<Check> all() {
@@ -75,6 +75,22 @@ final class RecipeReloadRemovedCheck extends RecipeReloadTwice {
     String seen(RecipeBook book) {
         return book.formulasFor(GONE).size() + " formula(s) for " + GONE + " and " + book.formulasFor(STAYS).size()
                 + " for " + STAYS;
+    }
+
+    /** Both old recipes planned and offered: one formula each, and a plan for 1 command block from 1 dirt. */
+    @Override
+    Outcome beforeState(RecipeBook book) {
+        Stock stock = new Stock();
+        stock.add("dirt", 1);
+        CraftPlan plan = book.planner().plan(GONE, 1, stock);
+        int gone = book.formulasFor(GONE).size();
+        int stays = book.formulasFor(STAYS).size();
+        long offered = book.allFormulas().stream().filter(formula -> formula.makes().equals(GONE)).count();
+        String detail = Checks.fmt("the book gives %d formula(s) for %s and %d for %s; offered for %s: %d;"
+                + " plan for 1 %s from 1 dirt: %s", gone, GONE, stays, STAYS, GONE, offered, GONE,
+                plan.isRefused() ? "refused" : plan.steps().size() + " step(s)");
+        boolean right = gone == 1 && stays == 1 && offered == 1 && !plan.isRefused() && plan.steps().size() == 1;
+        return right ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 
     @Override

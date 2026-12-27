@@ -146,7 +146,8 @@ val serverLog = layout.buildDirectory.file("headless-server.log")
 val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
-// -Preload runs the one check that reloads the server's data, alone: a reload changes the whole server (issue #333).
+// -Preload runs the three checks that reload the server's data, alone and one after the other: a reload changes the
+// whole server (issue #333).
 val reloadCheckAlone = providers.gradleProperty("reload").isPresent
 if (reloadCheckAlone && withLongCheck) {
     throw GradleException("-Preload runs one check alone, so it cannot be given together with -Plong.")

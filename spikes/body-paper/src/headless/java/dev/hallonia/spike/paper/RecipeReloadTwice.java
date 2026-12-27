@@ -23,9 +23,13 @@ import org.bukkit.inventory.ShapelessRecipe;
  * between: a book that never refreshes ends in a FAIL, not in "inconclusive", after the grace of {@link ReloadGrace}.
  *
  * <p>Like {@link RecipeReloadCheck} it runs alone, with {@code -Dhallonia.spike.reload=true}, in the world of its own
- * ({@link #WORLD}), makes its own pack folder and takes away the files it made, and only those (README, "A reload
- * check"). A pack folder that is there already stops it at once and changes nothing. What the pack holds comes from the
- * data pack's own files; what is expected comes from the planner's rule in docs and the recipe files, not from running.
+ * ({@link ReloadTurn#WORLD}), makes its own pack folder and takes away the files it made, and only those (README, "A
+ * reload check"). The three reload checks take turns ({@link ReloadTurn}); before any of them changes anything, each
+ * start looks at all three pack folders, and one that is there stops it and changes nothing. Before the change the book
+ * must give the old recipes ({@link #beforeState}): else the check FAILs, and a pack that never shows is an ERROR.
+ * The final state is judged on the book held since before and on the one asked for anew. What the pack holds comes
+ * from the data pack's own files; what is expected comes from the planner's rule in docs and the recipe files, not
+ * from running.
  *
  * @platform.paper data-reload: Bukkit#reloadData twice in a row, the second after the pack's files were rewritten or
  *     deleted; the check waits for the live recipe iterator each time. Hypothesis until run.
@@ -33,22 +37,26 @@ import org.bukkit.inventory.ShapelessRecipe;
  *     has no recipe book yet. Not built.
  */
 abstract class RecipeReloadTwice implements Check {
-    /** The world the build starts for the reload checks (build.gradle.kts). */
-    static final String WORLD = "reload-check";
     /** The 26.3 data pack format, as the test world's pack has it (version.json: data_major 121, data_minor 0). */
     private static final String PACK_META = "{\"pack\": {\"description\": \"Recipe reload check\","
             + " \"min_format\": [121, 0], \"max_format\": [121, 0]}}";
 
     private final String namespace;
+    private final int timeout;
     /** What this check made, in the order it made it: the only files and folders it deletes. */
     private final List<Path> made = new ArrayList<>();
     private RecipeBook held;
     private String atTheFirstState;
     private boolean reloadedAgain;
     private final ReloadGrace grace = new ReloadGrace();
+    private final ReloadGrace graceBefore = new ReloadGrace();
+    private final ReloadTurn.Place place;
+    private boolean reloadedFirst;
 
-    RecipeReloadTwice(String namespace) {
+    RecipeReloadTwice(String namespace, int timeout) {
         this.namespace = namespace;
+        this.timeout = timeout;
+        this.place = new ReloadTurn.Place(namespace);
     }
 
     /** Recipe files (name to json) the pack has first. */
@@ -61,32 +69,37 @@ abstract class RecipeReloadTwice implements Check {
 
     abstract boolean afterIsLive();
 
+    /** What the book must give once the first state is live, before anything is changed; a FAIL if it does not. */
+    abstract Outcome beforeState(RecipeBook book);
+
     /** What the book gives for the first state, for the detail. */
     abstract String seen(RecipeBook book);
 
     /** The verdict on the book once the second state is live; its detail says what was seen. */
     abstract Outcome judge(RecipeBook book);
 
+    /** Its own 2400 ticks for two reloads and the budgets of the checks before it, which it waits for. */
     @Override
     public int timeoutTicks() {
-        return 2400;
+        return timeout;
     }
 
     @Override
     public void start(Arena arena) {
-        String world = Bukkit.getWorlds().get(0).getName();
-        if (!world.equals(WORLD)) {
-            throw new IllegalStateException("inconclusive: started in the world " + world + ", not in " + WORLD);
+        ReloadTurn.preflight();
+        if (beforeIsLive() || afterIsLive()) {
+            throw new IllegalStateException("inconclusive: a recipe of " + namespace + " is live already; no check"
+                    + " changed anything");
         }
-        Path packs = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks");
-        Path pack = packs.resolve(namespace);
-        if (Files.exists(pack) || beforeIsLive() || afterIsLive()) {
-            throw new IllegalStateException("inconclusive: the pack " + pack + " is there already, perhaps from a"
-                    + " run that was killed; the check did not change it (README, \"A reload check\")");
-        }
+    }
+
+    /** Makes the pack with the first state and reloads, once, when it is this check's turn (ReloadTurn). */
+    private void makePackAndReload() {
+        Path pack = Bukkit.getWorldContainer().toPath().resolve(ReloadTurn.WORLD).resolve("datapacks")
+                .resolve(namespace);
         held = RecipeBook.ofServer();
         try {
-            Files.createDirectories(packs);
+            Files.createDirectories(pack.getParent());
             makeFolder(pack);
             makeFile(pack.resolve("pack.mcmeta"), PACK_META);
             Path data = makeFolder(pack.resolve("data"));
@@ -98,13 +111,30 @@ abstract class RecipeReloadTwice implements Check {
             throw new UncheckedIOException("inconclusive: could not make the pack " + pack, e);
         }
         Bukkit.reloadData();
+        reloadedFirst = true;
     }
 
     @Override
     public Outcome tick(Arena arena, int tick) {
+        if (!place.myTurn()) {
+            return null;
+        }
+        if (!reloadedFirst) {
+            makePackAndReload();
+            return null;
+        }
         if (!reloadedAgain) {
             if (!beforeIsLive()) {
                 return null;
+            }
+            // The old state must be in the book before anything is changed: else the change shows nothing.
+            Outcome old = graceBefore.settled(tick, beforeState(held));
+            if (old == null) {
+                return null;
+            }
+            if (!old.pass()) {
+                deleteWhatItMade();
+                return Outcome.fail("before the change, " + old.detail());
             }
             atTheFirstState = seen(held);
             rewrite();
@@ -115,9 +145,12 @@ abstract class RecipeReloadTwice implements Check {
         if (!afterIsLive()) {
             return null;
         }
-        Outcome outcome = judge(held);
-        Outcome settled = grace.settled(tick, new Outcome(outcome.pass(),
-                outcome.detail() + "; after the first reload the book gave " + atTheFirstState));
+        Outcome kept = judge(held);
+        Outcome anew = judge(RecipeBook.ofServer());
+        String detail = kept.detail() + (kept.detail().equals(anew.detail()) ? ""
+                : "; asked for anew: " + anew.detail());
+        Outcome settled = grace.settled(tick, new Outcome(kept.pass() && anew.pass(),
+                detail + "; after the first reload the book gave " + atTheFirstState));
         if (settled != null) {
             deleteWhatItMade();
         }
@@ -136,8 +169,8 @@ abstract class RecipeReloadTwice implements Check {
     }
 
     private void rewrite() {
-        Path recipes = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks").resolve(namespace)
-                .resolve("data").resolve(namespace).resolve("recipe");
+        Path recipes = Bukkit.getWorldContainer().toPath().resolve(ReloadTurn.WORLD).resolve("datapacks")
+                .resolve(namespace).resolve("data").resolve(namespace).resolve("recipe");
         try {
             for (Map.Entry<String, String> file : after().entrySet()) {
                 Path path = recipes.resolve(file.getKey());
@@ -162,6 +195,8 @@ abstract class RecipeReloadTwice implements Check {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("could not take the pack away again", e);
+        } finally {
+            place.done();
         }
     }
 

@@ -20,9 +20,10 @@ import org.bukkit.inventory.ShapelessRecipe;
  * inconclusive too, and the detail gives the live and the cached side separately.
  *
  * <p>A reload changes the whole server, so this check runs alone, with {@code -Dhallonia.spike.reload=true}, which
- * {@link Checks#all()} answers with this check only, and in a world of its own, {@link #WORLD}, which no other run
- * starts (README, "A reload check"). It takes away the files it made, and only those. A run killed half way leaves
- * them in that world, and the next one then stops at once and changes nothing. It failed on the code as it was on
+ * {@link Checks#all()} answers with the three reload checks only, one after the other ({@link ReloadTurn}), in a world
+ * of its own, {@link ReloadTurn#WORLD}, which no other run starts (README, "A reload check"). It takes away the files
+ * it made, and only those. A run killed half way leaves them in that world, and the next one then stops at once and
+ * changes nothing. It failed on the code as it was on
  * 2026-12-26 (HAL-DEF-17).
  *
  * @platform.paper data-reload: Bukkit#reloadData reloads the server's data, taken to do what /minecraft:reload does, a
@@ -33,8 +34,6 @@ import org.bukkit.inventory.ShapelessRecipe;
  */
 final class RecipeReloadCheck implements Check {
     static final String PROPERTY = "hallonia.spike.reload";
-    /** The world the build starts for this check alone (build.gradle.kts). */
-    private static final String WORLD = "reload-check";
     private static final String NAMESPACE = "hallonia_reload_check";
     private static final String KEY = NAMESPACE + ":bedrock_from_dirt";
     private static final String MADE_UP_OUTPUT = "bedrock";
@@ -49,6 +48,8 @@ final class RecipeReloadCheck implements Check {
     /** The server's book as an errand in hand holds it: got before the reload. */
     private RecipeBook held;
     private int before;
+    private boolean reloaded;
+    private final ReloadTurn.Place place = new ReloadTurn.Place(NAMESPACE);
     private final ReloadGrace grace = new ReloadGrace();
 
     static List<Check> all() {
@@ -68,25 +69,27 @@ final class RecipeReloadCheck implements Check {
 
     @Override
     public int timeoutTicks() {
+        // Its own 1200 ticks; the checks after it add theirs (ReloadTurn).
         return 1200;
     }
 
     @Override
     public void start(Arena arena) {
-        String world = Bukkit.getWorlds().get(0).getName();
-        if (!world.equals(WORLD)) {
-            throw new IllegalStateException("inconclusive: started in the world " + world + ", not in " + WORLD);
+        ReloadTurn.preflight();
+        if (isLive()) {
+            throw new IllegalStateException("inconclusive: the recipe " + KEY + " is live already; no check changed"
+                    + " anything");
         }
-        Path packs = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks");
-        Path pack = packs.resolve(NAMESPACE);
-        if (Files.exists(pack) || isLive()) {
-            throw new IllegalStateException("inconclusive: the pack " + pack + " is there already, perhaps from a"
-                    + " run that was killed; the check did not change it (README, \"A reload check\")");
-        }
+    }
+
+    /** Makes the pack and reloads, once, when it is this check's turn (ReloadTurn). */
+    private void makePackAndReload() {
+        Path pack = Bukkit.getWorldContainer().toPath().resolve(ReloadTurn.WORLD).resolve("datapacks")
+                .resolve(NAMESPACE);
         held = RecipeBook.ofServer();
         before = held.formulasFor(MADE_UP_OUTPUT).size();
         try {
-            Files.createDirectories(packs);
+            Files.createDirectories(pack.getParent());
             makeFolder(pack);
             makeFile(pack.resolve("pack.mcmeta"), PACK_META);
             Path data = makeFolder(pack.resolve("data"));
@@ -96,10 +99,18 @@ final class RecipeReloadCheck implements Check {
             throw new UncheckedIOException("inconclusive: could not make the pack " + pack, e);
         }
         Bukkit.reloadData();
+        reloaded = true;
     }
 
     @Override
     public Outcome tick(Arena arena, int tick) {
+        if (!place.myTurn()) {
+            return null;
+        }
+        if (!reloaded) {
+            makePackAndReload();
+            return null;
+        }
         if (!isLive()) {
             return null;
         }
@@ -129,7 +140,7 @@ final class RecipeReloadCheck implements Check {
         deleteWhatItMade();
     }
 
-    /** The last made first. No second reload: nothing else runs in this server, and it stops after the verdict. */
+    /** The last made first, then the next check may begin (ReloadTurn). No reload of its own for this. */
     private void deleteWhatItMade() {
         try {
             while (!made.isEmpty()) {
@@ -138,6 +149,8 @@ final class RecipeReloadCheck implements Check {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("could not take the pack away again", e);
+        } finally {
+            place.done();
         }
     }
 
