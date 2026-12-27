@@ -1,0 +1,261 @@
+package dev.hallonia.spike.core;
+
+import static dev.hallonia.spike.core.NbtBytes.byteArray;
+import static dev.hallonia.spike.core.NbtBytes.compound;
+import static dev.hallonia.spike.core.NbtBytes.gzip;
+import static dev.hallonia.spike.core.NbtBytes.intNumber;
+import static dev.hallonia.spike.core.NbtBytes.root;
+import static dev.hallonia.spike.core.SavedMark.Result.FOUND;
+import static dev.hallonia.spike.core.SavedMark.Result.NOT_FOUND;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.hallonia.spike.core.MarkLook.Answer;
+import java.io.ByteArrayInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayDeque;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.RejectedExecutionException;
+import org.junit.jupiter.api.Test;
+
+/** MarkLook with a queue the test runs, a clock the test sets, and the real SavedMark on bytes from NbtBytes. */
+class MarkLookTest {
+    private static final byte[] RANDOM = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    private static final long SECOND = 1_000_000_000L;
+    private static final SavedMark MARK = new SavedMark(RANDOM, 7);
+
+    private final Queue<Runnable> queue = new ArrayDeque<>();
+    private boolean refusing;
+    private long now = 5 * SECOND;
+    private Tracked stream;
+    private MarkLook.Opener opener = () -> stream;
+    private final MarkLook look = new MarkLook(() -> opener.open(), this::execute, () -> now);
+
+    private void execute(Runnable task) {
+        if (refusing) {
+            throw new RejectedExecutionException("refused");
+        }
+        queue.add(task);
+    }
+
+    private void runNext() {
+        queue.remove().run();
+    }
+
+    private static byte[] marked() {
+        return gzip(root(compound("BukkitValues", compound("hallonia:companion",
+                byteArray("hallonia:mark", RANDOM), intNumber("hallonia:mark_try", 7)))));
+    }
+
+    /** A stream that tells when it was closed, and does something at its first read. */
+    private static final class Tracked extends InputStream {
+        private final ByteArrayInputStream bytes;
+        private Runnable atFirstRead = () -> { };
+        private Error fault;
+        boolean closed;
+
+        Tracked(byte[] bytes) {
+            this.bytes = new ByteArrayInputStream(bytes);
+        }
+
+        @Override
+        public int read() throws IOException {
+            return bytes.read();
+        }
+
+        @Override
+        public int read(byte[] target, int offset, int length) {
+            Runnable once = atFirstRead;
+            atFirstRead = () -> { };
+            once.run();
+            if (fault != null) {
+                throw fault;
+            }
+            return bytes.read(target, offset, length);
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    // Fails on: an answer that is empty or wrong before the task ran, repeated, or without the number of its try.
+    @Test
+    void foundIsAnsweredOnceWithItsTry() {
+        stream = new Tracked(marked());
+        look.begin(MARK, 7);
+        assertEquals(Optional.empty(), look.answer());
+        runNext();
+        assertEquals(Optional.of(new Answer(FOUND, 7)), look.answer());
+        assertEquals(Optional.empty(), look.answer());
+        assertTrue(stream.closed);
+    }
+
+    // Fails on: a missing file (an IOException from the opener) that is not NOT_FOUND, or is never answered.
+    @Test
+    void aMissingFileIsNotFound() {
+        opener = () -> {
+            throw new FileNotFoundException("no such file");
+        };
+        look.begin(MARK, 3);
+        runNext();
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 3)), look.answer());
+    }
+
+    // Fails on: a second begin that is accepted while the first look is awaited; and on a look that cannot start
+    // again once it is answered.
+    @Test
+    void aSecondBeginWhileAwaitedIsTheCallersMistake() {
+        stream = new Tracked(marked());
+        look.begin(MARK, 1);
+        assertThrows(IllegalStateException.class, () -> look.begin(MARK, 2));
+        runNext();
+        look.answer();
+        look.begin(MARK, 2);
+    }
+
+    // Fails on: a limit that is off by one (9.999999999 s answered, or exactly 10 s not answered).
+    @Test
+    void theLookEndsAtExactlyTenSeconds() {
+        look.begin(MARK, 7);
+        now += 10 * SECOND - 1;
+        assertEquals(Optional.empty(), look.answer());
+        now += 1;
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
+        assertEquals(Optional.empty(), look.answer());
+    }
+
+    // Fails on: a FOUND that arrived before the deadline but is noticed after it (past the deadline is NOT_FOUND).
+    @Test
+    void pastTheDeadlineAFoundThatHasArrivedCountsNotFound() {
+        stream = new Tracked(marked());
+        look.begin(MARK, 7);
+        runNext();
+        now += 10 * SECOND;
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
+    }
+
+    // Fails on: a close done inline on the caller's thread, no close handed over, or a close before the try is over;
+    // and on a late FOUND of the abandoned look that is answered later.
+    @Test
+    void onExpiryTheTryEndsFirstTheCloseGoesBesideAndALateFoundIsDropped() {
+        stream = new Tracked(marked());
+        Answer[] given = new Answer[1];
+        boolean[] closedWhenAnswered = new boolean[1];
+        int[] queued = new int[1];
+        stream.atFirstRead = () -> {
+            now += 10 * SECOND;
+            given[0] = look.answer().orElseThrow();
+            closedWhenAnswered[0] = stream.closed;
+            queued[0] = queue.size();
+        };
+        look.begin(MARK, 7);
+        runNext();
+        assertEquals(new Answer(NOT_FOUND, 7), given[0]);
+        assertFalse(closedWhenAnswered[0]);
+        assertEquals(1, queued[0]);
+        runNext();
+        assertTrue(stream.closed);
+        assertEquals(Optional.empty(), look.answer());
+        look.begin(MARK, 8);
+        assertEquals(Optional.empty(), look.answer());
+    }
+
+    // Fails on: a second task started while the earlier look's task has not ended; and on looks that never go on.
+    @Test
+    void atMostOneTaskIsOutstandingAndLooksGoOnWhenItEnds() {
+        stream = new Tracked(marked());
+        look.begin(MARK, 1);
+        now += 10 * SECOND;
+        assertEquals(new Answer(NOT_FOUND, 1), look.answer().orElseThrow());
+        look.begin(MARK, 2);
+        assertEquals(1, queue.size());
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 2)), look.answer());
+        runNext();
+        stream = new Tracked(marked());
+        look.begin(MARK, 3);
+        assertEquals(1, queue.size());
+        runNext();
+        assertEquals(Optional.of(new Answer(FOUND, 3)), look.answer());
+    }
+
+    // Fails on: a Throwable (here StackOverflowError, in the open and in the read) that is not NOT_FOUND, or a
+    // stream that stays open after the task.
+    @Test
+    void anyThrowableIsNotFoundAndTheTaskClosesItsStream() {
+        opener = () -> {
+            throw new StackOverflowError();
+        };
+        look.begin(MARK, 1);
+        runNext();
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 1)), look.answer());
+        stream = new Tracked(marked());
+        stream.fault = new StackOverflowError();
+        opener = () -> stream;
+        look.begin(MARK, 2);
+        runNext();
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 2)), look.answer());
+        assertTrue(stream.closed);
+    }
+
+    // Fails on: a RejectedExecutionException that reaches begin, a refused look that is awaited for 10 s, or a
+    // stuck "task outstanding" that stops every later look.
+    @Test
+    void aRefusingExecutorIsNotFoundAndLaterLooksGoOn() {
+        refusing = true;
+        look.begin(MARK, 1);
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 1)), look.answer());
+        refusing = false;
+        stream = new Tracked(marked());
+        look.begin(MARK, 2);
+        runNext();
+        assertEquals(Optional.of(new Answer(FOUND, 2)), look.answer());
+    }
+
+    // Fails on: a refused close task that reaches the caller of answer().
+    @Test
+    void aRefusedCloseDoesNotReachTheCaller() {
+        stream = new Tracked(marked());
+        Throwable[] reached = new Throwable[1];
+        Answer[] given = new Answer[1];
+        stream.atFirstRead = () -> {
+            refusing = true;
+            now += 10 * SECOND;
+            try {
+                given[0] = look.answer().orElseThrow();
+            } catch (RuntimeException caught) {
+                reached[0] = caught;
+            }
+        };
+        look.begin(MARK, 7);
+        runNext();
+        assertEquals(null, reached[0]);
+        assertEquals(new Answer(NOT_FOUND, 7), given[0]);
+    }
+
+    // Fails on: a stop that leaves the look awaited, answers it, closes inline, or lets its late FOUND be answered.
+    @Test
+    void stopEndsTheLookWithoutAnswerAndClosesBeside() {
+        stream = new Tracked(marked());
+        boolean[] closedAtStop = new boolean[1];
+        int[] queued = new int[1];
+        stream.atFirstRead = () -> {
+            look.stop();
+            closedAtStop[0] = stream.closed;
+            queued[0] = queue.size();
+        };
+        look.begin(MARK, 7);
+        runNext();
+        assertFalse(closedAtStop[0]);
+        assertEquals(1, queued[0]);
+        runNext();
+        assertEquals(Optional.empty(), look.answer());
+        look.begin(MARK, 8);
+    }
+}
