@@ -12,7 +12,7 @@
   `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, the core's in
   `core/src/main/java/dev/hallonia/spike/core/`.
 - **Outside sources** are in section 9, each Verified (the source was read on 2026-12-26) or Hypothesis. What slice 2
-  needs of Paper was read again at 26.3 build 273: facts P1 to P12 of the stored record's page, section 8.
+  needs of Paper was read again at 26.3 build 273: facts P1 to P13 of the stored record's page, section 8.
 
 ## 1. Every way a companion goes away today (question 1)
 
@@ -150,12 +150,13 @@ it is not in the session the stored copy has the word, and a companion is made f
 2. **A pack both kept and dropped or handed over.** Closed by "kept" (section 8, question 1): nothing moves.
 3. **The owner moves an item and the player is saved before the stored copy follows.** Open by itself: a click is
    reported before the items move (`PackScreens.java:46-70`) and the pack is tidied a tick later (96-105).
-   Closed by the order of a tick: the tidying and our write come before the game's own save. An item on the
-   cursor or in the request slots can still be lost at a crash, never doubled (the stored record's page, section 3).
+   Closed by the order of a tick, and by a write right after the game's move for a save in the middle of one (P1,
+   P13). An item on the cursor or in the request slots can still be lost at a crash, never doubled (the stored
+   record's page, section 3).
 4. **A restored world beside a newer file of ours.** Closed: there is no file of ours.
 5. **A click, or a tidying still to run, after the companion left.** The screens are closed first, as #424 does;
    the tidying that a close leaves for the next tick must be run at once and fenced (slice 1a, T1).
-6. **A second login.** The new login's record has the word: if it differs from what was last written, a save
+6. **A second login.** The new login's record has the word: if it differs from what the quit wrote, a save
    failed, and pack and inventory both go back to the file's moment; the stored record's page, section 3.
 7. **The record cannot be read, or grows too large.** The same page, section 5: missing, empty and damaged are
    told apart, and a damaged one is never written over.
@@ -248,7 +249,7 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.
 
-Slice 2 (bug #434) is cut into six pull requests on [the stored record's page](companion-persistence-stored-record.md),
+Slice 2 (bug #434) is cut into five pull requests on [the stored record's page](companion-persistence-stored-record.md),
 section 6.
 
 **Left out of all slices:** jobs across any leave; the mod's own pack; work while the owner is offline; an
@@ -314,4 +315,4 @@ NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verifie
   `checkArgument(length < 1 << 24)`). The player's file is then set aside, the one before it is tried, and failing
   that the player starts new (P8). Hypothesis: what the mod's game does.
 - **S14.** An item on the cursor, or in a trade screen's slots, is not in the player's file (P5); the game puts it
-  back when the screen closes, and drops it when that close is a log-out (P2).
+  back into the inventory when the screen closes, at a log-out too, but for one moment in a tick (P2).
