@@ -16,7 +16,11 @@ public final class WallWalk {
     public static final double TOLERANCE = 0.05;
     /** How near the body's box must come to the stub's box, in blocks, to have come up to it. */
     public static final double NEAR = 0.02;
-    /** Ticks in a row, driven and at the stub, without moving, that make a body stopped. */
+    /**
+     * Ticks in a row, driven and at the stub, without moving (under 0.003 a tick), that make a body stopped. A body
+     * that slides along the post's corner moves more than that, so it ends as "cannot stage": a failure to look at,
+     * never a pass.
+     */
     public static final int HELD_TICKS = 20;
 
     private WallWalk() {

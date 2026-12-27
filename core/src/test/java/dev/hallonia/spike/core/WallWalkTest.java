@@ -41,6 +41,18 @@ class WallWalkTest {
     }
 
     @Test
+    void theJumpLimitIsTheStepPlusTheToleranceExactly() {
+        double limit = WallWalk.STEP_HEIGHT + WallWalk.TOLERANCE;
+        assertEquals(Kind.PASS, decide(true, new Facts(true, true, limit, true, true, 0)).kind());
+        assertEquals(Kind.FAIL, decide(true, new Facts(true, true, Math.nextUp(limit), true, true, 0)).kind());
+    }
+
+    @Test
+    void acrossByABodyWhoseAgeStoodStillCannotBeStaged() {
+        assertEquals(Kind.CANNOT_STAGE, decide(true, new Facts(true, true, 0.5, false, true, 0)).kind());
+    }
+
+    @Test
     void aBodyWhoseAgeStoodStillCannotBeStaged() {
         assertEquals(Kind.CANNOT_STAGE, decide(false, new Facts(false, false, 0.0, false, true, 30)).kind());
     }
@@ -71,7 +83,7 @@ class WallWalkTest {
     }
 
     @Test
-    void theTopIsMetWithinATenthOfTheTolerance() {
+    void theTopIsMetWithinAFifthOfTheTolerance() {
         assertTrue(WallWalk.isAtTheTop(0.5, 0.5));
         assertTrue(WallWalk.isAtTheTop(0.495, 0.5));
         assertTrue(!WallWalk.isAtTheTop(0.45, 0.5));
