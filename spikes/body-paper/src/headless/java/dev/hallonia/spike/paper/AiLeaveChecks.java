@@ -201,6 +201,9 @@ final class AiLeaveChecks {
      * ever led is not touched, however much time passes.
      */
     private static final class QuietButConnectedAndNeverLedStay extends LeaveCheck {
+        /** Longer in real time than the wait timer (15 seconds), so a call ending on its timer is no failure here. */
+        private static final long WAIT_ANSWER_LIMIT_SECONDS = 30;
+
         @Override
         public String id() {
             return "loop_ai_app_not_closed_or_never_attached_companion_stays";
@@ -238,18 +241,27 @@ final class AiLeaveChecks {
             expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open, so this shows nothing of one");
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
-            open.get(15, TimeUnit.SECONDS);
+            // The next call takes over while the first is still open, so no moment is without a wait call open: the
+            // first answers replaced. Were the first to end on its own timer before, there would be a gap of 300
+            // seconds since the last arrival, and the question asked in it would tell "gone" and bring the leaving.
+            CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
+            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+            expectEqual(Map.of("replaced", true), first, "the wait call open for 300 seconds");
             for (int round = 0; round < 2; round++) {
-                CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
-                untilAWaitIsOpen();
+                if (round > 0) {
+                    next = callInTheBackground("wait_for_event");
+                    untilAWaitIsOpen();
+                }
                 clock.advance(100);
-                next.get(15, TimeUnit.SECONDS);
+                next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+                // The gap with no wait call open: the question is asked in it, 100 seconds after the last arrived.
+                quietly();
             }
-            quietly();
-            expectEqual(List.of(), lines(heard), "the lines while the app kept calling");
+            List<String> told = lines(heard);
+            expectEqual(List.of(), told, "the lines while the app kept calling");
             expectCompanionHere("while the app kept calling");
-            seen.add("never attached: 1000 seconds, told nothing, there; attached: 300 seconds with a wait open and two"
-                    + " waits 100 seconds apart, told nothing, there");
+            seen.add("never attached: 1000 seconds, no lines; attached: the first wait call answered " + first + " after 300 seconds, two waits 100 seconds apart each"
+                    + " followed by a gap with no wait open; lines read " + told + "; companion there");
         }
     }
 }
