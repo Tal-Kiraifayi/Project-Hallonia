@@ -252,6 +252,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         try {
             changes.dress(body);
             undressed = null;
+            stepsThatThrew.clear();
         } catch (RuntimeException threw) {
             if (stepsThatThrew.isNew(threw)) {
                 new TickParts().run(() -> say.accept("dressing it again threw: " + threw));
@@ -260,6 +261,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
                 undressed = null;
                 new TickParts().run(() -> say.accept("giving up dressing the new body after " + DRESSING_TRIES
                         + " tries"));
+                stepsThatThrew.clear();
             }
         }
     }
@@ -666,7 +668,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         });
         contained("the new body stands, but logging it", () -> say.accept("body spawned"));
         makingsThatThrew.clear();
-        stepsThatThrew.clear();
+        if (undressed == null) {
+            // A body that could not be dressed keeps what its steps threw, so that its retries do not log it again.
+            stepsThatThrew.clear();
+        }
     }
 
     /** The rest of the companion is told of the new body, which is then dressed. */
