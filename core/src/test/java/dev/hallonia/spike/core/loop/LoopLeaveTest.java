@@ -431,8 +431,8 @@ class LoopLeaveTest {
         List<String> seen = new ArrayList<>();
         game.asALineIsLogged = () -> seen.add("queued " + loop.queued(KEY).size() + ", drives " + loop.drives(KEY));
         loop.companionCameBack(KEY);
-        assertEquals(List.of("queued 0, drives false", "queued 1, drives true"), seen,
-                "the drop the raised version made is logged first; then the telling of the return, they a candidate");
+        assertEquals(List.of("queued 0, drives true", "queued 1, drives true"), seen,
+                "the transition is made first, whatever a log does: the drop is logged with them a candidate already");
         assertTrue(loop.drives(KEY));
     }
 

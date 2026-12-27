@@ -49,6 +49,7 @@ final class TrackedCompanion {
     private Leave leave = Leave.HERE;
     /** The number of the putting away they are put away by, while {@link #leave} is {@link Leave#PUT_AWAY}. */
     private long putAwayNumber;
+    private boolean noticeDue;
 
     /**
      * {@code LEAVING} from the moment the loop has them leave by themselves, until the game says they are put away
@@ -103,6 +104,15 @@ final class TrackedCompanion {
     void setPutAway(long number) {
         leave = Leave.PUT_AWAY;
         putAwayNumber = number;
+    }
+
+    /** True from a return until its {@code returned} event is queued: kept apart from the queue, so no drop loses it */
+    boolean noticeDue() {
+        return noticeDue;
+    }
+
+    void setNoticeDue(boolean due) {
+        noticeDue = due;
     }
 
     void setHere() {

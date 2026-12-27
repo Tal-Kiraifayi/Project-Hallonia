@@ -112,6 +112,9 @@ public sealed interface EventDetail {
      * snapshot's {@code state} as what it is.
      */
     record Returned() implements EventDetail {
+        /** The distance within which a live body counts as beside its owner: the checks' 16 blocks. */
+        static final double BESIDE_BLOCKS = 16.0;
+
         @Override
         public EventKind kind() {
             return EventKind.RETURNED;
@@ -129,7 +132,9 @@ public sealed interface EventDetail {
         public Map<String, Object> fields(Snapshot snapshot) {
             Map<String, Object> map = fields();
             map.put("beside_owner", snapshot.companion() != null
-                    && snapshot.companion().presence() == dev.hallonia.spike.core.Presence.HERE);
+                    && snapshot.companion().presence() == dev.hallonia.spike.core.Presence.HERE
+                    && snapshot.owner() != null && snapshot.owner().blocksAway() != null
+                    && snapshot.owner().blocksAway() <= BESIDE_BLOCKS);
             return map;
         }
 
