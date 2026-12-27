@@ -2070,7 +2070,7 @@ final class ShadowRecordChecks {
                 for (int slot = 0; slot < (storageFull ? 36 : 35); slot++) {
                     setSlot(slot, new ItemStack(Material.COBBLESTONE, 64));
                 }
-                // clearScene leaves the worn row: a paper that an earlier case put into slot 36 would count in the bound.
+                // clearScene leaves the worn row: a paper an earlier case put into slot 36 would count in the bound.
                 setSlot(36, null);
                 more.run();
                 self().openInventory(packInventory());
