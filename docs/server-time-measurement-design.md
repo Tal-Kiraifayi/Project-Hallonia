@@ -268,6 +268,16 @@ scene differs from the first rehearsal. The rule "all 25 bodies tick in every ti
 unseen in the 1,200-tick blocks:* the judge still makes any block with a lost body invalid, and the scene now writes
 the first lost body (which, when, health, place, last damage) as a fault line, so the next loss explains itself.
 
+**Rehearsal T2b, at `c4f786c3`: no body lost; every scene as claimed but Fighting "with".** *Tested* (the file): the 25
+companions landed 99 or 100 blows each; they took 0 blows (17 of them), 1 (5), 2, 4 and 4: companion 1 took 2, and five
+are needed. On the side "without", where nobody strikes back, they took 49 to 60 each. The file does not say where
+companion 1 stood. *Hypothesis:* a companion's strike every 12 ticks knocks its zombie out of reach of its own 20-tick
+swing, and a shielded blow may be cancelled and so not seen. *Mend, in the scene:* the zombies have knock-back
+resistance 1 (an attribute of the zombies, a fixture of the scene), and a blow taken counts also if cancelled; a blow
+landed still only if not. What the companions do is unchanged; their ticks stay engaged with a zombie in reach for more of
+the block, which is what a real fight costs and not more. *Margin, Hypothesis until it runs:* at the rate of the side
+"without" (about 55 in 1,200 ticks) every companion takes ten or more, twice the need; landed was 100 against 5.
+
 **Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches, and the tick's own sampling)
 runs inside the whole tick and is charged to the typical tick, more on the side "with" than on "without". Nothing is
 taken off (it errs on the strict side). It is timed on its own (`observing_ns`), the judge prints its median and 99th

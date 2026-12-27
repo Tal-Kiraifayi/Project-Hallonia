@@ -239,8 +239,8 @@ final class ServerTimeRun implements Listener {
         wholeTicks.put(event.getTickNumber(), event.getTickDuration());
     }
 
-    /** The blows of the scene "Fighting", counted for each pair; MONITOR and not cancelled, so only blows that happened. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /** The blows of the scene "Fighting", counted for each pair; MONITOR; the scene decides what a cancelled one counts as. */
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (scene != null) {
             // Counting the blows is part of the observing, charged to the next tick's measure (the events come in the

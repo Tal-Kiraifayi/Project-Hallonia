@@ -29,7 +29,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * @platform.paper scene-mobs: Cows are made still with LivingEntity#setAI(false); a zombie is sent after its companion
  *     with Mob#setTarget. Hypothesis: nothing of this has run.
  * @platform.neoforge scene-mobs: Mob#setNoAi(true) and Mob#setTarget. Not built.
- * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR, not cancelled; the damager is taken to be the
+ * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR; a blow taken counts also if cancelled (a shield); the damager is taken to be the
  *     direct entity of the damage source, the body or the zombie. Hypothesis: nothing of this has run.
  * @platform.neoforge blow-count: LivingDamageEvent.Post, whose source names the attacker. Not built.
  */
@@ -415,7 +415,14 @@ abstract class ServerTimeScene {
             super.populate(made);
             for (int i = 0; i < GROUP; i++) {
                 double[] at = cell(i);
-                zombies.add(arena.mob(Zombie.class, at[0] + SIDE, at[1]));
+                Zombie zombie = arena.mob(Zombie.class, at[0] + SIDE, at[1]);
+                // A fixture of the scene: the companions' strikes every 12 ticks knocked the zombies out of reach (the
+                // rehearsal T2b: 17 of 25 took no blow, the other side 49 to 60), so they are not moved by a blow.
+                AttributeInstance resistance = zombie.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+                if (resistance != null) {
+                    resistance.setBaseValue(1.0);
+                }
+                zombies.add(zombie);
             }
             send();
         }
@@ -500,7 +507,9 @@ abstract class ServerTimeScene {
                     continue;
                 }
                 if (by.getUniqueId().equals(body.getUniqueId()) && hit instanceof Zombie) {
-                    landed[i]++;
+                    if (!event.isCancelled()) {
+                        landed[i]++;
+                    }
                 } else if (hit.getUniqueId().equals(body.getUniqueId()) && by instanceof Zombie) {
                     taken[i]++;
                 }
