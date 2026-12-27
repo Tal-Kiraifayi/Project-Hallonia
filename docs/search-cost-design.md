@@ -167,7 +167,7 @@ Rules, with tests in brackets (`WayTurnsTest`, `WayRoundTest`, section T):
 
 | Limit | Where | What the wait does |
 |---|---|---|
-| 40 ticks on a cell, then stuck | `RECHECK_TICKS`, `ticksOnLeg` | Refused tick not counted; asks again next tick |
+| 40 ticks on a cell, then stuck | `RECHECK_TICKS`, `ticksOnLeg` | Not changed: the count stays over the limit, so it asks again on the next tick |
 | 5 stuck routes in a row, then "no way" | `WayRound.MOST_STUCK_ROUTES` | Counted once, when the search is let in |
 | A step left out for 200 ticks | `StuckSteps` | Noted when the search is let in, not at the refusal |
 | Wait after a search that found nothing (40 to 400) | `SearchBackoff` | Not advanced: only a search that ran moves it |
