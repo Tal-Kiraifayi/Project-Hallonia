@@ -17,6 +17,7 @@ AWAY = "put_away_while_a_return_that_threw_is_tried_again"
 JOIN_LOG = "demo_join_whose_log_throws_is_logged_and_the_companion_stays"
 JOIN = "demo_join_that_throws_is_contained"
 LOGOUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
+SEQUENCE = "fresh_after_a_return_that_threw_while_put_away_brings_one_body_and_the_pack_once"
 COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
 
 HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
@@ -172,6 +173,19 @@ STARTS = {
         "proofs": [("the drain's count is left over from the last round: a new body is first tried a round late",
                     LOGOUT, "FAIL", r"no retry within 3 ticks of the second quit")],
     },
+    "447f": {
+        "run": 3,
+        "edits": [(CORE + "CompanionSession.java",
+                   "        if (!drained(id, false)) {\n            // Nothing is made, nothing is handed over:", "        if (false) {\n            // Nothing is made, nothing is handed over:")],
+        "proofs": [("the gate is not asked by fresh: a body is made beside the one that stands", LOGOUT, "FAIL",
+                    r"fresh was made while the first body still stands")],
+    },
+    "447g": {
+        "run": 4,
+        "edits": [LEFT_OVER_STAYS],
+        "proofs": [("the put away leaves the body a return could not bind: two bodies stand after the sequence", SEQUENCE,
+                    "FAIL", r"bodies of theirs alive: 2, not 1")],
+    },
     "436a": {
         "run": 0,
         "edits": [WAIT_ASKS_FOR_A_RETURN],
@@ -308,12 +322,26 @@ def one_start(root, out, name, start, counted, say):
     return True
 
 
+def workflow_loads():
+    """The trial workflow must parse, with BASELINE and RELOAD_COMMIT under env and its jobs (run 60 lost its env line)."""
+    import yaml
+    path = Path(__file__).resolve().parent.parent / "workflows" / "server-checks-trial.yml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    env = doc.get("env") or {}
+    for name in ("BASELINE", "RELOAD_COMMIT"):
+        if not re.fullmatch(r"[0-9a-f]{40}", str(env.get(name, ""))):
+            sys.exit(f"{path.name}: env.{name} is missing or not a full sha")
+    if not doc.get("jobs"):
+        sys.exit(f"{path.name}: no jobs")
+
+
 def main():
     root = Path(sys.argv[1]).resolve()
     for start in STARTS.values():
         edited(root, start["edits"])
     if "--check" in sys.argv:
-        print("every edit fits once")
+        workflow_loads()
+        print("every edit fits once; the workflow loads with env.BASELINE, env.RELOAD_COMMIT and jobs")
         return
     out = Path(sys.argv[2]).resolve()
     out.mkdir(parents=True, exist_ok=True)
