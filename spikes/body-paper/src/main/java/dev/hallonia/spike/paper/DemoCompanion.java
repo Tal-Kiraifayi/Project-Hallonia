@@ -765,10 +765,23 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
                     .forEach(meal::keepUntilThereIsRoom));
         }
+        endsWhatIsUnderWay(parts, this::giveWhatIsLeftOfTheMeal);
+    }
+
+    /**
+     * {@link #settlesForTheRecord} for a pack whose record is frozen (section 3: one more try, no tidying). The old
+     * record may be what the player's file keeps, so nothing of it goes to the owner: a meal's piece with no room in
+     * the pack stays beside it.
+     */
+    void settlesWithNothingHandedOver() {
+        endsWhatIsUnderWay(new TickParts(), meal::keepUntilThereIsRoom);
+    }
+
+    private void endsWhatIsUnderWay(TickParts parts, Consumer<ItemStack> mealsPieceWithNoRoom) {
         pack.supersedeQueued();
         Mannequin body = body();
         if (body != null) {
-            parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));
+            parts.run(() -> meal.interrupt(body, mealsPieceWithNoRoom));
         }
         parts.finish();
     }

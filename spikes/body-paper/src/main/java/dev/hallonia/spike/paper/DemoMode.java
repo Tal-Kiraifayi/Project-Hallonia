@@ -437,6 +437,14 @@ final class DemoMode implements Listener, CompanionRoster {
                 .filter(player -> seat != null && seat.login().player() == player);
     }
 
+    /**
+     * Whether this owner's companion's pack may take anything in and hand anything over ({@link OwnerRecords#isOpen}):
+     * for whatever stands still while its record is frozen. Always so where the records are shadows.
+     */
+    boolean recordIsOpen(UUID ownerId) {
+        return records.isOpen(ownerId, presentLogin(ownerId));
+    }
+
     @Override
     public boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack) {
         DemoCompanion companion = session.companionOf(who.getUniqueId()).orElse(null);
@@ -489,20 +497,27 @@ final class DemoMode implements Listener, CompanionRoster {
     /** Settled, then written, also if the settling throws an Error: what it gave the owner must leave the record. */
     private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {
         try {
-            settle(companion, closeScreens);
+            settle(ownerId, companion, closeScreens);
             moveEnded(ownerId);
         } finally {
             written(ownerId, OwnerRecord::writeLast);
         }
     }
 
-    /** The pack is tidied now, the tidying a click queued is called off, and a meal ends. Contained. */
-    private void settle(DemoCompanion companion, boolean closeScreens) {
+    /**
+     * The pack is tidied now, unless its record is frozen; the tidying a click queued is called off, and a meal ends.
+     * Contained.
+     */
+    private void settle(UUID ownerId, DemoCompanion companion, boolean closeScreens) {
         try {
             if (closeScreens) {
                 companion.closeScreens(requests);
             }
-            companion.settlesForTheRecord();
+            if (recordIsOpen(ownerId)) {
+                companion.settlesForTheRecord();
+            } else {
+                companion.settlesWithNothingHandedOver();
+            }
         } catch (RuntimeException threw) {
             records.log().once("settle", "settling the pack before the record's last write threw: " + threw);
         }
@@ -630,7 +645,8 @@ final class DemoMode implements Listener, CompanionRoster {
             session.tick();
         } finally {
             // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
-            // later in the tick (page, fact P1).
+            // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again
+            // here while its companion is dead, put away or in an area that is not loaded.
             for (UUID ownerId : List.copyOf(seats.keySet())) {
                 moveEnded(ownerId);
                 written(ownerId, OwnerRecord::writeSettled);
@@ -684,6 +700,7 @@ final class DemoMode implements Listener, CompanionRoster {
             // Whatever the companions' end throws must not leave a right given for a visit behind.
             operators.stopping();
             playersPresent.clear();
+            records.demoEnds();
         }
     }
 

@@ -3,8 +3,10 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.DragImage;
+import dev.hallonia.spike.core.FreezeTries;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.LeftOutAtTheQuit;
+import dev.hallonia.spike.core.MarkLook;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Reading;
@@ -12,12 +14,16 @@ import dev.hallonia.spike.core.RecordAtJoin;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.core.SavedMark;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -28,13 +34,14 @@ import org.bukkit.inventory.ItemStack;
  * what a throw leaves is the core's ({@link RecordAtJoin}); this is Paper's side of it, the player's container, the
  * game's items and the pack.
  *
- * <p>Not built yet: a frozen keeper writes nothing more in its login and lets nothing into the pack, but all else goes
- * on beside it.
+ * <p>A write that throws freezes it: nothing goes into the pack, and at each tick {@link FreezeTries} is asked to go on
+ * with the tries to lift that. Not built yet: which moves, meals and clicks stand still meanwhile, and what the owner
+ * is told; all that goes on beside a frozen record.
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
  *     as the shadow. Only the checks' demos have it. Tested in local full runs on 2026-12-27: the join_ checks.
- *     Hypothesis: the second_login_ checks have not run on a server yet.
+ *     Hypothesis: the second_login_ checks and those of a freeze have not run on a server yet.
  * @platform.neoforge live-record: A player attachment with a serializer and copyOnDeath, read as the player logs in.
  *     Not built.
  */
@@ -49,12 +56,27 @@ final class LiveRecord implements OwnerRecord {
      * @param decoding wraps how bytes become an item: one that throws, or cannot read what the server can
      * @param bound the bound for the sum
      * @param lines where the lines of the log are copied to
+     * @param tries what it changes in the tries to lift a freeze
      */
     record Seams(UnaryOperator<RecordKeeper.Container> through,
-                 UnaryOperator<Function<byte[], Optional<ItemStack>>> decoding, long bound, Consumer<String> lines) {
+                 UnaryOperator<Function<byte[], Optional<ItemStack>>> decoding, long bound, Consumer<String> lines,
+                 TrySeams tries) {
         /** The plugin's own: nothing changed. */
         static final Seams NONE = new Seams(UnaryOperator.identity(), UnaryOperator.identity(), RecordBound.BYTES,
-                line -> { });
+                line -> { }, TrySeams.NONE);
+    }
+
+    /**
+     * What only a check changes in the tries to lift a freeze.
+     *
+     * @param saving wraps the saving of the player: one that does nothing, or throws
+     * @param opening wraps how the player's file is opened: one that hangs
+     * @param nanos the clock of the waits and of a look's time; the looks' threads ask it too
+     */
+    record TrySeams(UnaryOperator<Runnable> saving, UnaryOperator<MarkLook.Opener> opening, LongSupplier nanos) {
+        /** The plugin's own: nothing changed. */
+        static final TrySeams NONE = new TrySeams(UnaryOperator.identity(), UnaryOperator.identity(),
+                System::nanoTime);
     }
 
     private final Player login;
@@ -67,9 +89,16 @@ final class LiveRecord implements OwnerRecord {
     private final Function<byte[], Optional<ItemStack>> decode;
     private final RecordKeeper<ItemStack> keeper;
     private final RecordAtJoin<ItemStack, DemoCompanion> join;
+    /** In this login's marks and no other's: each keeper counts its tries from 1. */
+    private final byte[] randomOfItsMarks = drawn();
+    private final FreezeTries<ItemStack> tries;
 
-    /** @param imageBefore what the quit of the login before this one left; empty if there is none */
-    LiveRecord(Player login, Optional<CompanionRecord> imageBefore, Seams seams, Consumer<String> sink) {
+    /**
+     * @param imageBefore what the quit of the login before this one left; empty if there is none
+     * @param looks runs what reads the player's file, beside the server's thread
+     */
+    LiveRecord(Player login, Optional<CompanionRecord> imageBefore, Executor looks, Seams seams,
+               Consumer<String> sink) {
         this.login = login;
         this.imageBefore = imageBefore;
         this.log = new BoundedLog(sink, LOG_LINES);
@@ -80,6 +109,19 @@ final class LiveRecord implements OwnerRecord {
         PlayerRecord shadow = new PlayerRecord(PlayerRecord.TRIAL);
         this.join = new RecordAtJoin<>(keeper, decode,
                 () -> shadow.remove(login.getPersistentDataContainer()), log);
+        this.tries = triesOf(login, looks, seams.tries());
+    }
+
+    private static byte[] drawn() {
+        byte[] random = new byte[SavedMark.RANDOM_LENGTH];
+        new SecureRandom().nextBytes(random);
+        return random;
+    }
+
+    private FreezeTries<ItemStack> triesOf(Player player, Executor looks, TrySeams seams) {
+        MarkLook look = new MarkLook(randomOfItsMarks,
+                seams.opening().apply(SavedPlayer.openerOf(player.getUniqueId())), looks, seams.nanos());
+        return new FreezeTries<>(keeper, look, seams.saving().apply(player::saveData), seams.nanos(), log);
     }
 
     private RecordKeeper.Container containerOf(Player player) {
@@ -89,12 +131,15 @@ final class LiveRecord implements OwnerRecord {
                 return stored.read(player.getPersistentDataContainer());
             }
 
-            /** The mark of a try goes into the container with the lifting of a freeze, which is not built yet. */
             @Override
             public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
-                return stored.build(player.getPersistentDataContainer(), record, door.bound());
+                return stored.build(player.getPersistentDataContainer(), record, door.bound(), markOf(ofTry));
             }
         };
+    }
+
+    private Optional<SavedMark> markOf(OptionalInt ofTry) {
+        return ofTry.isPresent() ? Optional.of(new SavedMark(randomOfItsMarks, ofTry.getAsInt())) : Optional.empty();
     }
 
     boolean isOf(Player player) {
@@ -161,9 +206,35 @@ final class LiveRecord implements OwnerRecord {
         return outcomeOf(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));
     }
 
+    /**
+     * Between its two steps a freeze can end or begin, so the answer comes first and the try last: a record that opens
+     * is written in the same tick, and one that freezes is tried again in it.
+     *
+     * @platform.paper freeze-tries: From the demo's own task, once a tick, whatever the companion does; a try saves the
+     *     player with Player#saveData, which writes the inventory and the container in one file. Hypothesis: the
+     *     freeze's checks have not run on a server yet.
+     * @platform.neoforge freeze-tries: PlayerList's saving of one player, from the server's tick event. Not built.
+     */
     @Override
     public WriteOutcome writeSettled(Player player, DemoCompanion companion) {
-        return outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+        if (!isOf(player)) {
+            // The seat holds another login: this one's record lifts nothing and tries nothing.
+            return outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+        }
+        tries.takeTheAnswer();
+        WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+        tries.beginIfDue(() -> settledPackOf(companion));
+        return outcome;
+    }
+
+    /** This login is over or its demo is: nobody waits for a look any more. */
+    void stopsLooking() {
+        tries.stop();
+    }
+
+    /** Whether the pack's word is the record; asked through {@link OwnerRecords#isOpen}. */
+    boolean isOpen() {
+        return keeper.takesIn();
     }
 
     /**
@@ -252,8 +323,8 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /**
-     * Nothing comes in unless the keeper is open. That refuses a frozen one too, with the line of a closed one: a line
-     * of its own, and what else stands still in a freeze, come with its lifting (slice 6).
+     * Nothing comes in unless the record is open. That refuses a frozen one too, with the line of a closed one: a line
+     * of its own is not built yet.
      *
      * <p>Then the door's rule 2 (section 10.4 of the page): the whole record is asked, with the bytes nobody here can
      * read and what a newer version keeps in the container. A door that throws takes nothing in: the pack's word is the
@@ -264,7 +335,7 @@ final class LiveRecord implements OwnerRecord {
                           CompanionPack.Door.Move move) {
         String why;
         try {
-            why = keeper.takesIn() ? door.refusal(companion, incoming, displaced, move)
+            why = isOpen() ? door.refusal(companion, incoming, displaced, move)
                     : PackDoor.whileNothingIsWritten(companion.name(), incoming);
         } catch (RuntimeException threw) {
             log.once("door", "the pack's door threw; the item is not taken in: " + threw);

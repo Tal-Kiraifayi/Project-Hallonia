@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.LookThreads;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.util.HashMap;
@@ -24,6 +25,8 @@ final class LiveRecords implements OwnerRecords {
     /** What each owner's last quit left, while their companion waits for a second login: used up by the next join. */
     private final Map<UUID, CompanionRecord> images = new HashMap<>();
     private final BoundedLog log = new BoundedLog(this::say, LiveRecord.LOG_LINES);
+    /** For all owners and all their logins. */
+    private final LookThreads looks = new LookThreads();
     private LiveRecord.Seams seams = LiveRecord.Seams.NONE;
 
     LiveRecords(Plugin plugin) {
@@ -73,8 +76,12 @@ final class LiveRecords implements OwnerRecords {
         if (before != null && before.isOf(login)) {
             return false;
         }
-        // One of a login that never quit is let go of unwritten, and leaves no image: the file has the word.
-        records.put(ownerId, new LiveRecord(login, Optional.ofNullable(images.remove(ownerId)), seams, this::say));
+        if (before != null) {
+            // Of a login that never quit: let go of unwritten, and it leaves no image: the file has the word.
+            before.stopsLooking();
+        }
+        records.put(ownerId, new LiveRecord(login, Optional.ofNullable(images.remove(ownerId)), looks, seams,
+                this::say));
         return true;
     }
 
@@ -94,6 +101,16 @@ final class LiveRecords implements OwnerRecords {
         return Optional.ofNullable(records.get(ownerId));
     }
 
+    @Override
+    public boolean isOpen(UUID ownerId, Optional<Player> present) {
+        LiveRecord record = records.get(ownerId);
+        return isOfThePresent(record, present) && record.isOpen();
+    }
+
+    private static boolean isOfThePresent(LiveRecord record, Optional<Player> present) {
+        return record != null && present.filter(record::isOf).isPresent();
+    }
+
     /**
      * The pack's word is the record, so nothing comes in without the present login's own: while the companion waits for
      * a second login, after a join whose record could not be read, or into the pack of one that is gone. Whoever has
@@ -103,7 +120,7 @@ final class LiveRecords implements OwnerRecords {
     public String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,
                           List<ItemStack> displaced, CompanionPack.Door.Move move) {
         LiveRecord record = records.get(ownerId);
-        if (record != null && present.filter(record::isOf).isPresent()) {
+        if (isOfThePresent(record, present)) {
             return record.refusal(companion, incoming, displaced, move);
         }
         return PackDoor.whileNothingIsWritten(companion.name(), incoming);
@@ -113,6 +130,7 @@ final class LiveRecords implements OwnerRecords {
     public void ends(UUID ownerId) {
         LiveRecord over = records.remove(ownerId);
         if (over != null) {
+            over.stopsLooking();
             over.imageOfTheQuit().ifPresent(image -> images.put(ownerId, image));
         }
     }
@@ -120,6 +138,12 @@ final class LiveRecords implements OwnerRecords {
     @Override
     public void companionEnded(UUID ownerId) {
         images.remove(ownerId);
+    }
+
+    @Override
+    public void demoEnds() {
+        records.values().forEach(LiveRecord::stopsLooking);
+        looks.end();
     }
 
     @Override

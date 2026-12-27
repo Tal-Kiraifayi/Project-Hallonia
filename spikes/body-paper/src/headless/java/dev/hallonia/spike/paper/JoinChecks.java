@@ -105,8 +105,8 @@ final class JoinChecks {
                     event -> { }, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
                     InstantSource.system(), CheckRecordFolders.fresh(), RecordUse.LIVE);
-            made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add),
-                    this::beforeTheWelcome);
+            made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add,
+                    tries()), this::beforeTheWelcome);
             return made;
         }
 
@@ -128,6 +128,11 @@ final class JoinChecks {
         }
 
         void beforeTheWelcome() {
+        }
+
+        /** What a check changes in the tries to lift a freeze. */
+        LiveRecord.TrySeams tries() {
+            return LiveRecord.TrySeams.NONE;
         }
 
         // ---- the player ----

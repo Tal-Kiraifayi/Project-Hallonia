@@ -26,6 +26,14 @@ interface OwnerRecords {
     Optional<OwnerRecord> of(UUID ownerId);
 
     /**
+     * Whether the pack's word is the record in this owner's login, so that anything may go into the pack and be handed
+     * over from it. The one place that answers it: false while a record is frozen, closed or not this login's.
+     *
+     * @param present the login that is on the server and in the companion's seat; else empty
+     */
+    boolean isOpen(UUID ownerId, Optional<Player> present);
+
+    /**
      * The door of this owner's companion's pack.
      *
      * @param present the login that is on the server and in the companion's seat, if this companion is the owner's now;
@@ -40,6 +48,9 @@ interface OwnerRecords {
 
     /** This owner's companion is no longer in the session: nothing in memory is left to go on with. */
     void companionEnded(UUID ownerId);
+
+    /** The demo is over, and so is every login: nothing goes on beside the server's thread, and nobody waits for it. */
+    void demoEnds();
 
     /** Where the demo says what its own handling of the records met: bounded, once for each cause. */
     BoundedLog log();

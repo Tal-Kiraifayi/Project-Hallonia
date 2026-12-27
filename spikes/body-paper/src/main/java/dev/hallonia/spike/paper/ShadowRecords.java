@@ -61,6 +61,12 @@ final class ShadowRecords implements OwnerRecords {
         return Optional.ofNullable(shadows.get(ownerId));
     }
 
+    /** A shadow governs nothing in play. */
+    @Override
+    public boolean isOpen(UUID ownerId, Optional<Player> present) {
+        return true;
+    }
+
     /** With no shadow everything is let in: play goes on as before there was one. */
     @Override
     public String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,
@@ -85,6 +91,11 @@ final class ShadowRecords implements OwnerRecords {
     @Override
     public void companionEnded(UUID ownerId) {
         // A shadow is never compared, so it leaves nothing to forget.
+    }
+
+    @Override
+    public void demoEnds() {
+        // A shadow does all its work on the server's thread.
     }
 
     @Override

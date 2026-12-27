@@ -6,12 +6,14 @@ import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordStore;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.core.SavedMark;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -68,20 +70,26 @@ final class PlayerRecord {
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
     CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record, long bound) {
-        RecordKeeper.Built built = build(owner, record, bound);
+        RecordKeeper.Built built = build(owner, record, bound, Optional.empty());
         built.set().run();
         return built.written();
     }
 
-    /** {@link #write(PersistentDataContainer, CompanionRecord, long)} in its two steps: nothing is set yet. */
-    RecordKeeper.Built build(PersistentDataContainer owner, CompanionRecord record, long bound) {
+    /**
+     * {@link #write(PersistentDataContainer, CompanionRecord, long)} in its two steps: nothing is set yet.
+     *
+     * @param ofTry the mark of a try to lift a freeze; empty for any other write, which takes out the one before
+     */
+    RecordKeeper.Built build(PersistentDataContainer owner, CompanionRecord record, long bound,
+                             Optional<SavedMark> ofTry) {
         boolean there = owner.has(key);
         PersistentDataContainer inside = there ? copyOfWhatIsThere(owner)
                 : owner.getAdapterContext().newPersistentDataContainer();
         Store store = new Store(inside);
         // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
         // newer version, is refused and left as it is, never taken for a new one.
-        CompanionRecord.Written written = there ? record.replace(store, bound) : record.write(store, bound);
+        CompanionRecord.Written written = there ? record.replace(store, bound, ofTry)
+                : record.write(store, bound, ofTry);
         return new RecordKeeper.Built(written, () -> owner.set(key, PersistentDataType.TAG_CONTAINER, inside));
     }
 
@@ -203,6 +211,7 @@ final class PlayerRecord {
                 for (String name : ownKeys) {
                     copy(ours, name, PersistentDataType.INTEGER);
                     copy(ours, name, PersistentDataType.DOUBLE);
+                    copy(ours, name, PersistentDataType.BYTE_ARRAY);
                     copy(ours, name, PersistentDataType.TAG_CONTAINER_ARRAY);
                 }
                 return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);

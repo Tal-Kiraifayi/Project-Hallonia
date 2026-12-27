@@ -17,7 +17,10 @@ interface OwnerRecord {
      */
     WriteOutcome write(Player player, DemoCompanion companion);
 
-    /** {@link #write} at the tick: no click, drag or other move is under way in the pack. */
+    /**
+     * {@link #write} at the tick: no click, drag or other move is under way in the pack. Asked at every tick, whatever
+     * the companion does; a frozen record goes on with its tries here.
+     */
     WriteOutcome writeSettled(Player player, DemoCompanion companion);
 
     /** {@link #write} at the quit or the stop, with its screens closed: the last one of this login. */
