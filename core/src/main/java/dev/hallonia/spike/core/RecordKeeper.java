@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.Queue;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -29,6 +31,11 @@ import java.util.function.Supplier;
  * <p>Everything else leaves the state as it is. A call the page gives no answer for is refused with an
  * {@link IllegalStateException} before anything is touched. A join never freezes, and a throw is never taken for a
  * record that is missing.
+ *
+ * <p>One call at a time: from inside a call every other one that can change something, a quit too, is refused the same
+ * way. Only the container and the pack's lookups run inside one, and by their contract they never come back here. What
+ * there is to log is said after the call is done, so a log may call anything, and a quit from there is a real one: the
+ * last record is set when it returns. This is no lock: all calls come from the server's thread.
  *
  * <p>The base is the record, as bytes, that this login's container holds: a write is due when the pack differs from
  * it, and it moves on only once the container has taken the write. At the quit it is what the next login's container
@@ -65,7 +72,7 @@ public final class RecordKeeper<I> {
         NOTHING
     }
 
-    /** The container of one login. Each step may throw. */
+    /** The container of one login. Each step may throw; none calls the keeper, which would refuse it. */
     public interface Container {
         /** What the container holds under the record's key. */
         Reading read();
@@ -83,7 +90,9 @@ public final class RecordKeeper<I> {
      * A record built aside.
      *
      * @param written what it leaves out and by how much it is over the bound
-     * @param set puts it into the container, in one step
+     * @param set puts it into the container: one replacement of the whole record, done when it returns, with nothing
+     *     put off and nothing called back. The keeper relies on that and can't make up for it: a set that wrote later
+     *     could land on the quit's record
      */
     public record Built(CompanionRecord.Written written, Runnable set) {
     }
@@ -94,11 +103,14 @@ public final class RecordKeeper<I> {
      * @param asRecord the record it makes, with no unread bytes: the keeper adds those it carries
      * @param withoutBytes the pieces whose bytes cannot be made, those beside the pack too; copies, so that a later
      *     change of a piece changes nothing here
-     * @param pieceAt a copy of the piece at a place of {@code asRecord}, for one that is too big for an array
+     * @param pieceAt a copy of the piece at a place of {@code asRecord}, for one that is too big for an array. Pure: it
+     *     looks up, does nothing else, and never calls the keeper
+     * @param settled whether no click, drag or other move is under way in it, as at the tick. Inside one, a piece that
+     *     was just let out may still lie in the pack, so what may leave is then never counted anew, only cut
      * @param <I> the platform's item
      */
     public record Pack<I>(CompanionRecord asRecord, List<I> withoutBytes,
-                          Function<CompanionRecord.LeftOut, I> pieceAt) {
+                          Function<CompanionRecord.LeftOut, I> pieceAt, boolean settled) {
         public Pack {
             withoutBytes = List.copyOf(withoutBytes);
         }
@@ -123,19 +135,23 @@ public final class RecordKeeper<I> {
     private final BoundedLog log;
     private final OmissionCount<I> omissions;
     private State state = State.NEW;
-    private boolean readBegun;
+    private boolean running;
+    /** What the running call has for the log, in its order; said once the call is done. */
+    private final Queue<Runnable> forTheLog = new ArrayDeque<>();
     /** What this login's container gave; null until it was read. */
     private Reading reading;
     private CompanionRecord base;
     private List<CompanionRecord.Unread> stillUnread = List.of();
     /** The number of this keeper's last try, a failed one too; it never starts again, so no mark fits two tries. */
     private int tryNumber;
+    /** The last try waits for its answer; only ever so in FROZEN. */
     private boolean tryOpen;
     private int waitSeconds;
-    /** A piece was let out and the pack has not been settled since: the piece may still lie in it. */
-    private boolean pieceGoingOut;
 
-    /** @param same whether two pieces are the same item, data and amount; where they lie does not count */
+    /**
+     * @param same whether two pieces are the same item, data and amount; where they lie does not count. Pure: it
+     *     compares, does nothing else, and never calls the keeper
+     */
     public RecordKeeper(Container container, BoundedLog log, BiPredicate<I, I> same) {
         this.container = container;
         this.log = log;
@@ -156,34 +172,35 @@ public final class RecordKeeper<I> {
      * goes on to the caller: no companion in this login, and nothing written over what is there.
      */
     public Reading read() {
-        refuseUnless(state == State.NEW && !readBegun, "read its container");
-        readBegun = true;
-        boolean readable = false;
-        try {
+        return alone(state == State.NEW && reading == null, "read its container", () -> closingOnAThrow(() -> {
             reading = container.read();
-            readable = reading.kind() != Reading.Kind.UNREADABLE;
-            return reading;
-        } finally {
-            if (!readable) {
-                moveTo(State.CLOSED);
+            if (reading.kind() == Reading.Kind.UNREADABLE) {
+                close();
             }
-        }
+            return reading;
+        }));
     }
 
     /**
      * Opens on a login that has no record: sets the first one, kit and all. A throw closes the keeper and goes on to
      * the caller, whether or not the container took the record: the next login reads what is there, so the kit is
-     * given once either way. A quit that comes from inside the write leaves it closed, with no throw.
+     * given once either way.
      */
     public void openWithFirst(Pack<I> first) {
-        refuseUnless(state == State.NEW && reading != null && reading.kind() == Reading.Kind.MISSING,
-                "set a first record");
-        State after = State.CLOSED;
+        boolean noRecord = state == State.NEW && reading != null && reading.kind() == Reading.Kind.MISSING;
+        alone(noRecord, "set a first record", () -> closingOnAThrow(() -> {
+            Result result = writeWhole(first, OptionalInt.empty());
+            state = State.OPEN;
+            return result;
+        }));
+    }
+
+    private <T> T closingOnAThrow(Supplier<T> stepOfTheJoin) {
         try {
-            writeWhole(first, OptionalInt.empty(), true);
-            after = State.OPEN;
-        } finally {
-            moveTo(after);
+            return stepOfTheJoin.get();
+        } catch (RuntimeException | Error threw) {
+            close();
+            throw threw;
         }
     }
 
@@ -193,8 +210,7 @@ public final class RecordKeeper<I> {
      * @param pack what that record came to; what could not be read this time either is written back at every write
      */
     public void open(Restored<?> pack) {
-        refuseUnless(hasARecordToOpenOn(), "open on a record");
-        openOnTheReading(pack.unread());
+        openOnTheReading(pack::unread);
     }
 
     /**
@@ -203,8 +219,17 @@ public final class RecordKeeper<I> {
      * pack in memory and would be lost, and one that no longer can is in it and would be there twice.
      */
     public void openOnThePackInMemory() {
-        refuseUnless(hasARecordToOpenOn(), "open on a record");
-        openOnTheReading(reading.record().unread());
+        openOnTheReading(() -> reading.record().unread());
+    }
+
+    private void openOnTheReading(Supplier<List<CompanionRecord.Unread>> unread) {
+        boolean aRecord = state == State.NEW && reading != null && reading.record() != null;
+        alone(aRecord, "open on a record", () -> {
+            base = reading.record();
+            stillUnread = unread.get();
+            state = State.OPEN;
+            return state;
+        });
     }
 
     /**
@@ -212,40 +237,24 @@ public final class RecordKeeper<I> {
      * written, since nothing of the pack could be moved yet. Not for a quit, which writes.
      */
     public void joinThrew() {
-        refuseUnless(state != State.FROZEN, "end as a join that threw");
-        moveTo(State.CLOSED);
+        alone(state != State.FROZEN, "end as a join that threw", this::close);
     }
 
     /**
      * Writes the pack if it differs from the base. A write that throws freezes the keeper; frozen or closed, it writes
-     * nothing here. For any moment inside a click, a drag or another move: a piece that was just let out may still lie
-     * in the pack, so it is not counted again.
+     * nothing here. If there is nothing to write, the container surely holds the base, so what lies in a settled pack
+     * and not in the base may leave.
      */
     public Result compareAndWrite(Pack<I> pack) {
-        return compareAndWrite(pack, false);
-    }
-
-    /**
-     * As {@link #compareAndWrite(Pack)}, for a pack that no click, drag or other move is under way in, as at the tick.
-     * If there is nothing to write, the container surely holds the base, so what lies in the pack and not in the base
-     * may leave.
-     */
-    public Result compareAndWriteSettled(Pack<I> pack) {
-        return compareAndWrite(pack, true);
-    }
-
-    private Result compareAndWrite(Pack<I> pack, boolean settled) {
-        refuseUnless(state != State.NEW, "write a pack");
-        if (state != State.OPEN) {
-            return Result.NOTHING;
-        }
-        return contained(() -> writeIfItDiffers(pack, settled));
+        return alone(state != State.NEW, "write a pack",
+                () -> state == State.OPEN ? contained(() -> writeIfItDiffers(pack)) : Result.NOTHING);
     }
 
     /**
      * Begins a try to lift the freeze: writes the pack whole, not compared, since a container that threw may hold the
      * old record or the new one. The caller then saves the player and looks for this try's mark in the file. One try
-     * at a time.
+     * at a time, and only with a settled pack: what may leave is counted anew after it, so it is refused inside a
+     * click.
      *
      * <p>The try's number is taken before the write, goes with it, and is used up even if the write throws: a container
      * that took the record first holds that number, and any save can put it into the file. The number alone proves
@@ -253,37 +262,44 @@ public final class RecordKeeper<I> {
      * The mark's random bytes, the seat, the time limit and the reading of the file are the caller's to add.
      *
      * @return the number of the try; empty if the write threw, which leaves no try open and the wait as it was, or if
-     *     the keeper is closed
+     *     the keeper is closed, also by a quit that came from this call's own log lines
      */
     public OptionalInt mend(Pack<I> pack) {
-        if (state == State.CLOSED) {
-            return OptionalInt.empty();
-        }
-        refuseUnless(state == State.FROZEN && !tryOpen, "begin a try to lift a freeze");
-        tryNumber++;
-        OptionalInt thisTry = OptionalInt.of(tryNumber);
-        if (contained(() -> writeWhole(pack, thisTry, true)) != Result.WRITTEN) {
-            return OptionalInt.empty();
-        }
-        tryOpen = true;
-        return thisTry;
+        boolean mayBegin = state == State.FROZEN && !tryOpen && pack.settled();
+        alone(mayBegin || state == State.CLOSED, "begin a try to lift a freeze with this pack", () -> {
+            if (state == State.FROZEN) {
+                tryNumber++;
+                tryOpen = contained(() -> writeWhole(pack, OptionalInt.of(tryNumber))) == Result.WRITTEN;
+            }
+            return tryOpen;
+        });
+        // Asked once the log has spoken: a quit from there has closed the keeper, and the try with it.
+        return tryOpen ? OptionalInt.of(tryNumber) : OptionalInt.empty();
     }
 
     /** The mark of this try was found in the player's file: the freeze is lifted, if that try is still open. */
     public void markFound(int ofTry) {
-        if (isOpenTry(ofTry)) {
-            tryOpen = false;
-            moveTo(State.OPEN);
-            log.cleared(WRITE_THREW);
-        }
+        endTry(ofTry, () -> {
+            state = State.OPEN;
+            isOver(WRITE_THREW);
+        });
     }
 
     /** This try is over without its mark, its time run out too: still frozen, and the next save waits longer. */
     public void markNotFound(int ofTry) {
-        if (isOpenTry(ofTry)) {
-            tryOpen = false;
-            waitSeconds = waitSeconds == 0 ? FIRST_WAIT_SECONDS : Math.min(waitSeconds * 2, LONGEST_WAIT_SECONDS);
-        }
+        endTry(ofTry, () -> waitSeconds =
+                waitSeconds == 0 ? FIRST_WAIT_SECONDS : Math.min(waitSeconds * 2, LONGEST_WAIT_SECONDS));
+    }
+
+    /** An answer for any try but the open one changes nothing. */
+    private void endTry(int number, Runnable withThisAnswer) {
+        alone(true, "take an answer", () -> {
+            if (tryOpen && number == tryNumber) {
+                tryOpen = false;
+                withThisAnswer.run();
+            }
+            return state;
+        });
     }
 
     /** How long the next save of this freeze waits after the last one; 0 before the first. The caller has the clock. */
@@ -298,11 +314,8 @@ public final class RecordKeeper<I> {
      * @return false if a record the container may hold now may have the piece
      */
     public boolean goesOut(I piece) {
-        if ((state != State.OPEN && state != State.FROZEN) || !omissions.useUp(piece)) {
-            return false;
-        }
-        pieceGoingOut = true;
-        return true;
+        return alone(true, "let a piece out",
+                () -> (state == State.OPEN || state == State.FROZEN) && omissions.useUp(piece));
     }
 
     /**
@@ -316,55 +329,72 @@ public final class RecordKeeper<I> {
     /**
      * The quit or the stop: closed for good, whatever the last write does. An open keeper writes the pack if it
      * differs, a frozen one tries once more, whole; one that never opened, or is closed, writes nothing. The pack is
-     * settled: its screens are closed.
+     * settled: its screens are closed. When it returns, all is done: the last record is set, unless it says FAILED.
      */
     public Result quit(Pack<I> pack) {
-        State was = state;
-        moveTo(State.CLOSED);
-        return switch (was) {
-            case OPEN -> contained(() -> writeIfItDiffers(pack, true));
-            // Nobody looks for a mark after a quit, so this last write is no numbered try.
-            case FROZEN -> contained(() -> writeWhole(pack, OptionalInt.empty(), true));
-            case NEW, CLOSED -> Result.NOTHING;
-        };
+        return alone(true, "quit", () -> {
+            State was = state;
+            // Before the write, so that no throw can keep the keeper open.
+            close();
+            return switch (was) {
+                case OPEN -> contained(() -> writeIfItDiffers(pack));
+                // Nobody looks for a mark after a quit, so this last write is no numbered try.
+                case FROZEN -> contained(() -> writeWhole(pack, OptionalInt.empty()));
+                case NEW, CLOSED -> Result.NOTHING;
+            };
+        });
     }
 
-    /** The one place that changes the state: it never leaves CLOSED, also when a quit came inside another call. */
-    private void moveTo(State next) {
-        if (state != State.CLOSED) {
-            state = next;
+    /**
+     * The one guard: runs a call that can change something, or refuses it before anything is touched, if another one is
+     * running or this state has no answer for it. A throw of the call goes on; an Error of the log's after it is added
+     * to it as suppressed.
+     */
+    private <T> T alone(boolean answered, String what, Supplier<T> call) {
+        if (running || !answered) {
+            throw new IllegalStateException("a keeper that is " + state + (tryOpen ? ", with a try open," : "")
+                    + (running ? ", in the middle of another call," : "") + " does not " + what + " now");
+        }
+        running = true;
+        try (Guard left = this::leave) {
+            return call.get();
         }
     }
 
-    private boolean hasARecordToOpenOn() {
-        return state == State.NEW && reading != null && reading.record() != null;
+    /** Held while a call runs. */
+    private interface Guard extends AutoCloseable {
+        @Override
+        void close();
     }
 
-    private void openOnTheReading(List<CompanionRecord.Unread> unread) {
-        base = reading.record();
-        stillUnread = unread;
-        moveTo(State.OPEN);
+    /** Each line is taken out before it is said, so none is said twice; one that throws keeps no other back. */
+    private void leave() {
+        running = false;
+        if (!forTheLog.isEmpty()) {
+            try {
+                forTheLog.remove().run();
+            } finally {
+                leave();
+            }
+        }
     }
 
-    private void freeze() {
-        moveTo(State.FROZEN);
+    /** The one place that closes; nothing opens a closed keeper. */
+    private State close() {
         tryOpen = false;
-        waitSeconds = 0;
+        state = State.CLOSED;
+        return state;
     }
 
-    private boolean isOpenTry(int number) {
-        return state == State.FROZEN && tryOpen && number == tryNumber;
-    }
-
-    private Result writeIfItDiffers(Pack<I> pack, boolean settled) {
+    private Result writeIfItDiffers(Pack<I> pack) {
         // What no write can hold is passed over: it makes no write due, neither once nor on every tick.
         CompanionRecord whole = pack.asRecord().withUnread(stillUnread);
         List<CompanionRecord.LeftOut> tooBig = whole.tooBig();
         if (!base.equals(whole.without(tooBig))) {
-            return writeWhole(pack, OptionalInt.empty(), settled);
+            return writeWhole(pack, OptionalInt.empty());
         }
-        if (settled) {
-            countAnew(pack.allButStored(tooBig));
+        if (pack.settled()) {
+            omissions.replaceWith(pack.allButStored(tooBig));
         }
         sayWhatIsTooBig(tooBig);
         return Result.UNCHANGED;
@@ -376,90 +406,67 @@ public final class RecordKeeper<I> {
      * what the new record leaves out as well. The cut starts from what is left and never from the base again: after a
      * set that threw the container may hold a record that is neither.
      */
-    private Result writeWhole(Pack<I> pack, OptionalInt ofTry, boolean settled) {
-        State begun = state;
+    private Result writeWhole(Pack<I> pack, OptionalInt ofTry) {
         CompanionRecord whole = pack.asRecord().withUnread(stillUnread);
         Built built = container.build(whole, ofTry);
-        if (state != begun) {
-            // A quit came inside the building, and nothing is written after a quit.
-            return Result.NOTHING;
-        }
         List<CompanionRecord.LeftOut> tooBig = built.written().leftOut();
         CompanionRecord held = whole.without(tooBig);
         List<I> leavesOut = pack.allButStored(tooBig);
         omissions.cutTo(leavesOut);
-        try {
-            built.set().run();
-        } finally {
-            if (state != begun) {
-                // A quit came inside the set: which of the two records was set last is not known here.
-                omissions.cutTo(leavesOut);
-            }
-        }
-        if (state != begun) {
-            return Result.NOTHING;
-        }
+        built.set().run();
         base = held;
-        if (settled || !pieceGoingOut) {
-            countAnew(leavesOut);
+        if (pack.settled()) {
+            omissions.replaceWith(leavesOut);
         }
-        sayIfOver(built.written().stillOver(), tooBig.isEmpty());
+        sayIfOver(built.written().stillOver(), leavesOut.size());
         sayWhatIsTooBig(tooBig);
         return Result.WRITTEN;
-    }
-
-    private void countAnew(List<I> pieces) {
-        omissions.replaceWith(pieces);
-        pieceGoingOut = false;
     }
 
     /** Whatever the write throws freezes an open keeper and is logged once; an Error goes on to the caller. */
     private Result contained(Supplier<Result> write) {
         try {
             return write.get();
-        } catch (RuntimeException threw) {
-            writeThrew(threw);
+        } catch (RuntimeException | Error threw) {
+            if (state == State.OPEN) {
+                state = State.FROZEN;
+                waitSeconds = 0;
+            }
+            say(WRITE_THREW, "the companion's record could not be written: " + threw);
+            if (threw instanceof Error error) {
+                throw error;
+            }
             return Result.FAILED;
-        } catch (Error threw) {
-            writeThrew(threw);
-            throw threw;
         }
     }
 
-    private void writeThrew(Throwable threw) {
-        // Frozen before anything is said: a quit that comes from inside the log must write whole, not compare.
-        if (state == State.OPEN) {
-            freeze();
-        }
-        log.once(WRITE_THREW, "the companion's record could not be written: " + threw);
+    private void say(String cause, String line) {
+        forTheLog.add(() -> log.once(cause, line));
+    }
+
+    private void isOver(String cause) {
+        forTheLog.add(() -> log.cleared(cause));
     }
 
     /** Over the bound is a report and no fault: no item is left out for it (section 5). */
-    private void sayIfOver(long bytesOver, boolean whole) {
+    private void sayIfOver(long bytesOver, int leftOut) {
         if (bytesOver > 0) {
-            log.once(OVER, "the companion's record is " + bytesOver + " bytes over the bound; written "
-                    + (whole ? "whole" : "but for what is too big for one array"));
+            say(OVER, "the companion's record is " + bytesOver + " bytes over the bound; written "
+                    + (leftOut == 0 ? "whole" : "without what cannot be stored, pieces: " + leftOut));
         } else {
-            log.cleared(OVER);
+            isOver(OVER);
         }
     }
 
     private void sayWhatIsTooBig(List<CompanionRecord.LeftOut> tooBig) {
         if (tooBig.isEmpty()) {
-            log.cleared(TOO_BIG);
+            isOver(TOO_BIG);
             return;
         }
         List<String> places = new ArrayList<>();
         for (CompanionRecord.LeftOut each : tooBig) {
             places.add(each.besideIndex() < 0 ? "slot " + each.slot() : "beside " + each.besideIndex());
         }
-        log.once(TOO_BIG, "the companion's record leaves out what is too big for one array: " + places);
-    }
-
-    private void refuseUnless(boolean answered, String what) {
-        if (!answered) {
-            throw new IllegalStateException("a keeper that is " + state + (tryOpen ? ", with a try open," : "")
-                    + " does not " + what + " now");
-        }
+        say(TOO_BIG, "the companion's record leaves out what is too big for one array: " + places);
     }
 }

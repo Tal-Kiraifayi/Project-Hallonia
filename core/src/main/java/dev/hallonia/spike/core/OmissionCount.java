@@ -17,7 +17,10 @@ final class OmissionCount<I> {
     private final BiPredicate<I, I> same;
     private List<I> pieces = List.of();
 
-    /** @param same whether two pieces are the same item, data and amount; where they lie does not count */
+    /**
+     * @param same whether two pieces are the same item, data and amount; where they lie does not count. Pure: it
+     *     compares and does nothing else
+     */
     OmissionCount(BiPredicate<I, I> same) {
         this.same = same;
     }

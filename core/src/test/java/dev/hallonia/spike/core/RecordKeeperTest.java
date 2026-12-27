@@ -19,6 +19,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -51,7 +52,7 @@ class RecordKeeperTest {
         /** Writes asked for, those that threw too, and records the container took. */
         int asked;
         int taken;
-        /** What calls back from inside a step, once each. */
+        /** What calls back from inside a step, once each: a container that breaks its contract. */
         Runnable inRead = NOTHING;
         Runnable inBuild = NOTHING;
         Runnable inSet = NOTHING;
@@ -221,6 +222,8 @@ class RecordKeeperTest {
 
     /** What calls back from inside the log, once. */
     private Runnable whenSaid = () -> { };
+    /** What calls back from inside the lookup of a piece that is too big, once. */
+    private Runnable whenLookedUp = () -> { };
 
     private RecordKeeper<String> login() {
         return new RecordKeeper<>(container, new BoundedLog(this::say, 10), String::equals);
@@ -233,9 +236,27 @@ class RecordKeeperTest {
         callback.run();
     }
 
-    /** The pack as this record, with these pieces whose bytes cannot be made; what is too big for an array is HEAVY. */
+    /**
+     * The settled pack as this record, with these pieces whose bytes cannot be made; what is too big for an array is
+     * HEAVY.
+     */
     private static RecordKeeper.Pack<String> now(CompanionRecord asRecord, String... withoutBytes) {
-        return new RecordKeeper.Pack<>(asRecord, List.of(withoutBytes), place -> HEAVY);
+        return new RecordKeeper.Pack<>(asRecord, List.of(withoutBytes), place -> HEAVY, true);
+    }
+
+    /** The same pack while a click is under way. */
+    private static RecordKeeper.Pack<String> inAClick(CompanionRecord asRecord, String... withoutBytes) {
+        return new RecordKeeper.Pack<>(asRecord, List.of(withoutBytes), place -> HEAVY, false);
+    }
+
+    /** The settled pack with a piece that is too big as well: its lookup calls back, and the log has a line to say. */
+    private RecordKeeper.Pack<String> withAHeavyOne(CompanionRecord asRecord) {
+        return new RecordKeeper.Pack<>(withOneTooBig(asRecord, 5), List.of(), place -> {
+            Runnable callback = whenLookedUp;
+            whenLookedUp = () -> { };
+            callback.run();
+            return HEAVY;
+        }, true);
     }
 
     /** A keeper brought to this state from an owner with no record. */
@@ -569,6 +590,7 @@ class RecordKeeperTest {
         assertEquals(Result.WRITTEN, keeper.compareAndWrite(now(KIT)));
         assertEquals(State.OPEN, keeper.state());
         assertEquals(1, said.size(), said.toString());
+        assertTrue(said.getFirst().contains("written whole"), said.toString());
     }
 
     private static CompanionRecord withOneTooBig(CompanionRecord pack, int slot) {
@@ -580,12 +602,12 @@ class RecordKeeperTest {
     @Test
     void aNewPieceTooBigForOneArrayIsLeftOutWithNoWriteAndMayLeave() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        assertEquals(Result.UNCHANGED, keeper.compareAndWriteSettled(now(withOneTooBig(KIT, 5))));
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(withOneTooBig(KIT, 5))));
         assertEquals(List.of(HEAVY), keeper.leftOut());
-        assertEquals(Result.UNCHANGED, keeper.compareAndWriteSettled(now(withOneTooBig(KIT, 7))));
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(withOneTooBig(KIT, 7))));
         assertEquals(List.of(HEAVY), keeper.leftOut(), "once, wherever it lies");
         assertEquals(1, said.size(), said.toString());
-        assertEquals(Result.UNCHANGED, keeper.compareAndWriteSettled(now(KIT)));
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(KIT)));
         assertEquals(List.of(), keeper.leftOut(), "it is out of the pack");
         assertEquals(0, container.asked);
         assertEquals(State.OPEN, keeper.state());
@@ -612,6 +634,20 @@ class RecordKeeperTest {
         assertTrue(said.stream().noneMatch(line -> line.contains("whole")), said.toString());
     }
 
+    /** Fails if the line looks only at what is too big for an array. */
+    @Test
+    void norWhenOnlyAPieceWithoutBytesWasLeftOut() {
+        CompanionRecord.Unread heavy = new CompanionRecord.Unread(2, new byte[RecordBound.BYTES]);
+        container.holds(KIT.withUnread(List.of(heavy)));
+        RecordKeeper<String> keeper = login();
+        keeper.read();
+        keeper.openOnThePackInMemory();
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(now(CHANGED, X)));
+        assertEquals(1, said.size(), said.toString());
+        assertTrue(said.getFirst().contains("over the bound"), said.toString());
+        assertFalse(said.getFirst().contains("whole"), said.toString());
+    }
+
     // What may leave the pack with nothing written first (3): a piece that is in no record the container may hold now.
 
     /** The kit, with so many X that have their bytes, and a bread if it is the changed pack. */
@@ -629,7 +665,7 @@ class RecordKeeperTest {
     /** A settled keeper of a pack with two X, of which the record holds all but so many. */
     private RecordKeeper<String> keeperLeavingOut(int leftOut) {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        keeper.compareAndWriteSettled(now(holding(2 - leftOut, false), times(leftOut)));
+        keeper.compareAndWrite(now(holding(2 - leftOut, false), times(leftOut)));
         assertEquals(List.of(times(leftOut)), keeper.leftOut(), "the case's start");
         return keeper;
     }
@@ -662,7 +698,7 @@ class RecordKeeperTest {
                 RecordKeeper<String> keeper = keeperLeavingOut(old);
                 container.writes = when;
                 RecordKeeper.Pack<String> pack = now(holding(2 - fresh, true), times(fresh));
-                assertEquals(Result.FAILED, keeper.compareAndWriteSettled(pack));
+                assertEquals(Result.FAILED, keeper.compareAndWrite(pack));
                 assertEquals(List.of(times(mayLeave)), keeper.leftOut(), when.toString());
 
                 container.writes = atTheQuit;
@@ -678,7 +714,7 @@ class RecordKeeperTest {
     void aBuildingThatThrowsKeepsWhatMayLeaveAlsoAtTheQuit() {
         RecordKeeper<String> keeper = keeperLeavingOut(1);
         container.writes = Throwing.IN_THE_BUILDING;
-        assertEquals(Result.FAILED, keeper.compareAndWriteSettled(now(holding(2, true))));
+        assertEquals(Result.FAILED, keeper.compareAndWrite(now(holding(2, true))));
         assertEquals(List.of(X), keeper.leftOut());
         assertEquals(State.FROZEN, keeper.state());
         assertEquals(Result.FAILED, keeper.quit(now(holding(2, true))));
@@ -689,10 +725,10 @@ class RecordKeeperTest {
     @Test
     void theCutNeverGivesBackWhatAnEarlierOneTook() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        keeper.compareAndWriteSettled(now(KIT, X));
+        keeper.compareAndWrite(now(KIT, X));
         assertEquals(List.of(X), keeper.leftOut());
         container.writes = Throwing.AFTER_IT_TOOK;
-        keeper.compareAndWriteSettled(now(holding(1, false)));
+        keeper.compareAndWrite(now(holding(1, false)));
         assertEquals(List.of(), keeper.leftOut());
         container.writes = Throwing.BEFORE_IT_TOOK;
         keeper.mend(now(KIT, X));
@@ -705,9 +741,9 @@ class RecordKeeperTest {
     @Test
     void aStoredPieceWhoseBytesCanNoLongerBeMadeStaysUntilAGoodWriteLeftItOut() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        keeper.compareAndWriteSettled(now(holding(1, false)));
+        keeper.compareAndWrite(now(holding(1, false)));
         container.writes = Throwing.BEFORE_IT_TOOK;
-        keeper.compareAndWriteSettled(now(KIT, X));
+        keeper.compareAndWrite(now(KIT, X));
         assertFalse(keeper.goesOut(X), "the record still has it");
         container.writes = Throwing.NEVER;
         assertTrue(keeper.mend(now(KIT, X)).isPresent());
@@ -728,7 +764,7 @@ class RecordKeeperTest {
         RecordKeeper<String> keeper = keeperLeavingOut(2);
         assertTrue(keeper.goesOut(X));
         container.writes = Throwing.AFTER_IT_TOOK;
-        keeper.compareAndWriteSettled(now(holding(0, true), X));
+        keeper.compareAndWrite(now(holding(0, true), X));
         assertTrue(keeper.goesOut(X));
         assertFalse(keeper.goesOut(X));
         container.writes = Throwing.BEFORE_IT_TOOK;
@@ -737,22 +773,51 @@ class RecordKeeperTest {
     }
 
     /**
-     * Fails if an unsettled comparison, or a good write while a piece is on its way out, counts anew: the piece still
-     * lies in the pack then, and one like it could leave as well.
+     * Fails if an unsettled comparison or a good unsettled write counts anew: the piece that was let out still lies in
+     * the pack then, and one like it could leave as well.
      */
     @Test
     void aPieceOnItsWayOutIsNotCountedAgainUntilThePackIsSettled() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(KIT, X)));
-        assertFalse(keeper.goesOut(X), "inside a click nothing is counted anew");
-        keeper.compareAndWriteSettled(now(KIT, X));
+        keeper.compareAndWrite(now(KIT, X));
         assertTrue(keeper.goesOut(X));
-        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(KIT, X)));
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(inAClick(KIT, X)));
         assertEquals(List.of(), keeper.leftOut());
-        assertEquals(Result.WRITTEN, keeper.compareAndWrite(now(CHANGED, X)));
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(CHANGED, X)));
         assertEquals(List.of(), keeper.leftOut());
-        keeper.compareAndWriteSettled(now(CHANGED, X));
+        keeper.compareAndWrite(now(CHANGED, X));
         assertEquals(List.of(X), keeper.leftOut(), "the click came to nothing: it is still there");
+    }
+
+    /** Fails if a good unsettled write counts anew as long as no piece was let out before. */
+    @Test
+    void insideAClickNoPieceGetsLeaveThoughNoneWentOutBefore() {
+        RecordKeeper<String> keeper = keeperIn(State.OPEN);
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(inAClick(KIT, X)));
+        assertFalse(keeper.goesOut(X));
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(CHANGED, X)));
+        assertFalse(keeper.goesOut(X));
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(CHANGED, X)));
+        assertTrue(keeper.goesOut(X), "the next tick grants it");
+    }
+
+    /** Fails if an unsettled write replaces the count, or takes it all away. */
+    @Test
+    void insideAClickAGoodWriteStillCutsWhatMayLeave() {
+        RecordKeeper<String> keeper = keeperLeavingOut(2);
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(holding(1, true), X)));
+        assertEquals(List.of(X), keeper.leftOut());
+    }
+
+    /** Fails without {@code pack.settled()} in {@code mend}, and if a refused call uses a number up. */
+    @Test
+    void aFreezeIsNotMendedInsideAClick() {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        assertThrows(IllegalStateException.class, () -> keeper.mend(inAClick(CHANGED, X)));
+        assertEquals(State.FROZEN, keeper.state());
+        assertEquals(0, container.asked);
+        assertEquals(List.of(), keeper.leftOut());
+        assertEquals(OptionalInt.of(1), keeper.mend(now(CHANGED, X)));
     }
 
     @Test
@@ -764,7 +829,228 @@ class RecordKeeperTest {
         assertFalse(login().goesOut(X), "nor before the opening");
     }
 
-    // A quit that comes from inside another call (10.6: closed, for good).
+    // One call at a time, and what the log may do (10.6: closed, for good).
+
+    private static final CompanionRecord LAST = pack(Map.of(0, "last"));
+
+    /** The calls inside which code that is not the keeper's runs. */
+    private enum Call { READ, OPEN_WITH_FIRST, COMPARE_CHANGED, COMPARE_THE_SAME, MEND, QUIT }
+
+    /** Where it runs. */
+    private enum Point { READING, BUILDING, LOOKING_UP, SETTING }
+
+    private RecordKeeper<String> keeperReadyFor(Call call) {
+        return switch (call) {
+            case READ -> {
+                container.holds(KIT);
+                yield login();
+            }
+            case OPEN_WITH_FIRST -> {
+                RecordKeeper<String> keeper = login();
+                keeper.read();
+                yield keeper;
+            }
+            case COMPARE_CHANGED, COMPARE_THE_SAME, QUIT -> keeperIn(State.OPEN);
+            case MEND -> keeperIn(State.FROZEN);
+        };
+    }
+
+    /** Makes the call with a pack that brings it to every point it has. */
+    private void make(Call call, RecordKeeper<String> keeper) {
+        switch (call) {
+            case READ -> keeper.read();
+            case OPEN_WITH_FIRST -> keeper.openWithFirst(withAHeavyOne(KIT));
+            case COMPARE_CHANGED -> keeper.compareAndWrite(withAHeavyOne(CHANGED));
+            case COMPARE_THE_SAME -> keeper.compareAndWrite(withAHeavyOne(KIT));
+            case MEND -> begun = keeper.mend(withAHeavyOne(CHANGED));
+            case QUIT -> keeper.quit(withAHeavyOne(CHANGED));
+        }
+    }
+
+    /** What the last {@code mend} of {@link #make} gave. */
+    private OptionalInt begun = OptionalInt.empty();
+
+    private void callBackAt(Point point, Runnable callback) {
+        switch (point) {
+            case READING -> container.inRead = callback;
+            case BUILDING -> container.inBuild = callback;
+            case LOOKING_UP -> whenLookedUp = callback;
+            case SETTING -> container.inSet = callback;
+        }
+    }
+
+    /** Every call that can change something is refused because another one runs, not only for the state. */
+    private void assertAllIsRefusedAndNothingChanges(RecordKeeper<String> keeper) {
+        State state = keeper.state();
+        List<String> leftOut = keeper.leftOut();
+        int asked = container.asked;
+        int taken = container.taken;
+        RecordKeeper.Pack<String> other = now(LAST, X);
+        List<Executable> calls = List.of(
+                () -> keeper.read(),
+                () -> keeper.openWithFirst(other),
+                () -> keeper.open(restored(LAST)),
+                () -> keeper.openOnThePackInMemory(),
+                () -> keeper.joinThrew(),
+                () -> keeper.compareAndWrite(other),
+                () -> keeper.compareAndWrite(inAClick(LAST, X)),
+                () -> keeper.mend(other),
+                () -> keeper.markFound(1),
+                () -> keeper.markNotFound(1),
+                () -> keeper.goesOut(HEAVY),
+                () -> keeper.quit(other));
+        for (Executable each : calls) {
+            String why = assertThrows(IllegalStateException.class, each).getMessage();
+            assertTrue(why.contains("in the middle of another call"), why);
+        }
+        assertEquals(state, keeper.state());
+        assertEquals(leftOut, keeper.leftOut());
+        assertEquals(asked, container.asked);
+        assertEquals(taken, container.taken);
+    }
+
+    /**
+     * The container and the lookups break their contract here and call back. The call that runs ends as if they had
+     * not. Fails without {@code running} in {@code alone}, for each call that does not go through it.
+     */
+    @ParameterizedTest(name = "inside {0}, {1}: then {2}, holding {3}, {4} times set")
+    @CsvSource(textBlock = """
+            READ,             READING,    NEW,    KIT,     0
+            OPEN_WITH_FIRST,  BUILDING,   OPEN,   KIT,     1
+            OPEN_WITH_FIRST,  LOOKING_UP, OPEN,   KIT,     1
+            OPEN_WITH_FIRST,  SETTING,    OPEN,   KIT,     1
+            COMPARE_CHANGED,  BUILDING,   OPEN,   CHANGED, 1
+            COMPARE_CHANGED,  LOOKING_UP, OPEN,   CHANGED, 1
+            COMPARE_CHANGED,  SETTING,    OPEN,   CHANGED, 1
+            COMPARE_THE_SAME, LOOKING_UP, OPEN,   KIT,     0
+            MEND,             BUILDING,   FROZEN, CHANGED, 1
+            MEND,             LOOKING_UP, FROZEN, CHANGED, 1
+            MEND,             SETTING,    FROZEN, CHANGED, 1
+            QUIT,             BUILDING,   CLOSED, CHANGED, 1
+            QUIT,             LOOKING_UP, CLOSED, CHANGED, 1
+            QUIT,             SETTING,    CLOSED, CHANGED, 1
+            """)
+    void aCallFromInsideAnotherIsRefusedAndChangesNothing(Call call, Point point, State after, String held, int taken) {
+        RecordKeeper<String> keeper = keeperReadyFor(call);
+        List<Point> reached = new ArrayList<>();
+        callBackAt(point, () -> {
+            assertAllIsRefusedAndNothingChanges(keeper);
+            reached.add(point);
+        });
+        make(call, keeper);
+        assertEquals(List.of(point), reached, "the case came to its point");
+        assertEquals(after, keeper.state());
+        assertEquals(held.equals("KIT") ? KIT : CHANGED, container.held());
+        assertEquals(taken, container.taken);
+        assertEquals(call == Call.READ ? List.of() : List.of(HEAVY), keeper.leftOut());
+        assertEquals(call == Call.MEND ? OptionalInt.of(1) : OptionalInt.empty(), begun);
+    }
+
+    /** Fails if the guard is not left after a throw. */
+    @Test
+    void aRefusalTheContainerDoesNotCatchIsAThrowOfItsWriteAndTheRealQuitStillComes() {
+        RecordKeeper<String> keeper = keeperIn(State.OPEN);
+        container.inSet = () -> keeper.quit(now(LAST));
+        assertEquals(Result.FAILED, keeper.compareAndWrite(now(CHANGED)));
+        assertEquals(State.FROZEN, keeper.state());
+        assertEquals(KIT, container.held());
+        assertEquals(Result.WRITTEN, keeper.quit(now(LAST)));
+        assertEquals(LAST, container.held());
+    }
+
+    /**
+     * The game may save the player as soon as the quit returns, so all must be right by then and not only when the call
+     * whose line it was returns. Fails if a line is said inside the guard, or if {@code mend} does not ask for its try
+     * again after the lines.
+     */
+    @ParameterizedTest(name = "a line of {0}, throwing {1}: {2} times set")
+    @CsvSource(textBlock = """
+            OPEN_WITH_FIRST,  NEVER,           2
+            COMPARE_CHANGED,  NEVER,           2
+            COMPARE_CHANGED,  IN_THE_BUILDING, 1
+            COMPARE_CHANGED,  BEFORE_IT_TOOK,  1
+            COMPARE_CHANGED,  AFTER_IT_TOOK,   2
+            COMPARE_CHANGED,  AN_ERROR,        1
+            COMPARE_THE_SAME, NEVER,           1
+            MEND,             NEVER,           2
+            """)
+    void aQuitFromTheLogIsARealOneAndASaveRightAfterItHasTheLastRecord(Call call, Throwing throwing, int taken) {
+        RecordKeeper<String> keeper = keeperReadyFor(call);
+        container.writes = throwing;
+        List<CompanionRecord> saved = new ArrayList<>();
+        whenSaid = () -> {
+            container.writes = Throwing.NEVER;
+            assertEquals(Result.WRITTEN, keeper.quit(now(LAST, X)));
+            saved.add(container.held());
+            assertEquals(State.CLOSED, keeper.state());
+            assertEquals(List.of(X), keeper.leftOut(), "for the hand-over");
+        };
+        if (throwing == Throwing.AN_ERROR) {
+            assertThrows(OutOfMemoryError.class, () -> make(call, keeper));
+        } else {
+            make(call, keeper);
+        }
+        assertEquals(List.of(LAST), saved);
+        assertEquals(LAST, container.held());
+        assertEquals(taken, container.taken);
+        assertEquals(OptionalInt.empty(), begun, "no try is given out for a closed login");
+        assertEquals(OptionalInt.empty(), container.mark);
+        assertEquals(List.of(X), keeper.leftOut());
+        assertFalse(keeper.goesOut(X));
+        assertClosedForGood(keeper);
+    }
+
+    /** A keeper whose next good write has two lines to say: over the bound, and one piece too big. */
+    private RecordKeeper<String> keeperWithTwoLinesToSay() {
+        container.holds(KIT.withUnread(List.of(new CompanionRecord.Unread(2, new byte[RecordBound.BYTES]))));
+        RecordKeeper<String> keeper = login();
+        keeper.read();
+        keeper.openOnThePackInMemory();
+        return keeper;
+    }
+
+    @Test
+    void aLogLineThatThrowsLosesNoOtherAndChangesNothing() {
+        RecordKeeper<String> keeper = keeperWithTwoLinesToSay();
+        whenSaid = () -> {
+            throw new IllegalStateException("the log's");
+        };
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(withAHeavyOne(CHANGED)));
+        assertEquals(2, said.size(), said.toString());
+        assertEquals(State.OPEN, keeper.state());
+        assertEquals(List.of(HEAVY), keeper.leftOut());
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(withAHeavyOne(CHANGED)));
+    }
+
+    /** Fails if the lines are said inside the guard, where an Error freezes, and without the {@code finally}. */
+    @Test
+    void anErrorOfTheLogGoesOnButFreezesNothingAndLosesNoOtherLine() {
+        RecordKeeper<String> keeper = keeperWithTwoLinesToSay();
+        whenSaid = () -> {
+            throw new OutOfMemoryError("the log's");
+        };
+        assertThrows(OutOfMemoryError.class, () -> keeper.compareAndWrite(withAHeavyOne(CHANGED)));
+        assertEquals(2, said.size(), said.toString());
+        assertEquals(State.OPEN, keeper.state());
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(withAHeavyOne(CHANGED)));
+    }
+
+    /** Fails if a plain {@code finally} says the lines: the log's Error then hides the write's. */
+    @Test
+    void ofTwoErrorsTheWritesGoesOnWithTheLogsBesideIt() {
+        RecordKeeper<String> keeper = keeperIn(State.OPEN);
+        container.writes = Throwing.AN_ERROR;
+        OutOfMemoryError ofTheLog = new OutOfMemoryError("the log's");
+        whenSaid = () -> {
+            throw ofTheLog;
+        };
+        Error thrown = assertThrows(OutOfMemoryError.class, () -> keeper.compareAndWrite(now(CHANGED)));
+        assertNotEquals(ofTheLog, thrown);
+        assertEquals(List.of(ofTheLog), List.of(thrown.getSuppressed()));
+        assertEquals(State.FROZEN, keeper.state());
+        container.writes = Throwing.NEVER;
+        assertTrue(keeper.mend(now(CHANGED)).isPresent(), "the guard was left");
+    }
 
     private void assertClosedForGood(RecordKeeper<String> keeper) {
         assertEquals(State.CLOSED, keeper.state());
@@ -779,7 +1065,7 @@ class RecordKeeperTest {
 
     /**
      * The container took the change before it threw, and the pack at the quit is as the base. Fails if the freeze comes
-     * after the log: the quit then compares and writes nothing, and the outer call freezes the closed keeper.
+     * after the log: the quit then compares and writes nothing.
      */
     @Test
     void aQuitFromInsideTheLogOfAFailedWriteWritesWholeAndStaysClosed() {
@@ -791,57 +1077,6 @@ class RecordKeeperTest {
         };
         keeper.compareAndWrite(now(CHANGED));
         assertEquals(KIT, container.held());
-        assertClosedForGood(keeper);
-    }
-
-    /** Fails if a throw freezes whatever the state, without the {@code if} in {@code moveTo}. */
-    @Test
-    void aQuitFromInsideAFailingSetStaysClosed() {
-        RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        container.writes = Throwing.BEFORE_IT_TOOK;
-        container.inSet = () -> {
-            container.writes = Throwing.NEVER;
-            assertEquals(Result.WRITTEN, keeper.quit(now(CHANGED)));
-        };
-        assertEquals(Result.FAILED, keeper.compareAndWrite(now(CHANGED)));
-        assertEquals(CHANGED, container.held());
-        assertClosedForGood(keeper);
-    }
-
-    /** Fails without {@code readBegun}, and if the reading's end sets NEW again. */
-    @Test
-    void aQuitFromInsideTheReadingStaysClosedAndASecondReadingThereIsRefused() {
-        container.holds(KIT);
-        RecordKeeper<String> keeper = login();
-        container.inRead = () -> {
-            assertThrows(IllegalStateException.class, keeper::read);
-            assertEquals(Result.NOTHING, keeper.quit(now(KIT)));
-        };
-        Reading reading = keeper.read();
-        assertThrows(IllegalStateException.class, () -> keeper.open(restored(reading.record())));
-        assertThrows(IllegalStateException.class, keeper::openOnThePackInMemory);
-        assertClosedForGood(keeper);
-    }
-
-    /** Fails without the {@code if} in {@code moveTo}: the outer call then opens it. */
-    @Test
-    void aQuitFromInsideTheFirstSetStaysClosed() {
-        RecordKeeper<String> keeper = login();
-        keeper.read();
-        container.inSet = () -> assertEquals(Result.NOTHING, keeper.quit(now(KIT)));
-        keeper.openWithFirst(now(KIT));
-        assertClosedForGood(keeper);
-        assertEquals(Reading.Kind.FOUND, login().read().kind(), "it was taken: no second kit");
-    }
-
-    /** Fails without the look at the state between the building and the set. */
-    @Test
-    void afterAQuitFromInsideTheBuildingTheOuterRecordIsNotSet() {
-        RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        container.inBuild = () -> assertEquals(Result.WRITTEN, keeper.quit(now(CHANGED)));
-        assertEquals(Result.NOTHING, keeper.compareAndWrite(now(pack(Map.of(0, "older")))));
-        assertEquals(CHANGED, container.held());
-        assertEquals(1, container.taken);
         assertClosedForGood(keeper);
     }
 
@@ -859,7 +1094,7 @@ class RecordKeeperTest {
         assertEquals(0, keeper.waitSeconds(), "no save was made, so none has failed");
     }
 
-    /** Fails without the {@code writeThrew} of an Error. */
+    /** Fails if {@code contained} takes no Error. */
     @Test
     void anErrorInAWriteFreezesTooIsLoggedOnceAndGoesOnToTheCaller() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
@@ -915,7 +1150,7 @@ class RecordKeeperTest {
 
     /**
      * Each keeper counts from 1, so the caller must bring an answer to the keeper that began the try; there it lifts
-     * nothing after the quit. Fails without {@code state == State.FROZEN} in {@code isOpenTry}.
+     * nothing after the quit. Fails if {@code close} leaves the try open.
      */
     @Test
     void anAnswerForAnEarlierLoginsTryOfTheSameNumberLiftsNeither() {
@@ -935,7 +1170,7 @@ class RecordKeeperTest {
         assertEquals(State.FROZEN, present.state());
     }
 
-    /** Fails without {@code waitSeconds = 0} in {@code freeze}, and if a freeze sets the number back. */
+    /** Fails without {@code waitSeconds = 0} in {@code contained}, and if a freeze sets the number back. */
     @Test
     void aFreshFreezeStartsTheWaitAgainButNotTheNumber() {
         RecordKeeper<String> keeper = keeperIn(State.FROZEN);
@@ -975,6 +1210,38 @@ class RecordKeeperTest {
         }
         assertEquals(List.of(1, 2, 4, 8, 16, 32, 60, 60), waits);
         assertEquals(State.FROZEN, keeper.state());
+    }
+
+    /** Fails if a write that throws counts as a save that was not confirmed, or starts the waits again. */
+    @ParameterizedTest
+    @EnumSource(value = Throwing.class, names = "NEVER", mode = EnumSource.Mode.EXCLUDE)
+    void aMendedWriteThatThrowsLeavesTheWaitAsItIs(Throwing throwing) {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        keeper.markNotFound(keeper.mend(now(CHANGED)).orElseThrow());
+        keeper.markNotFound(keeper.mend(now(CHANGED)).orElseThrow());
+        assertEquals(2, keeper.waitSeconds());
+        container.writes = throwing;
+        if (throwing == Throwing.AN_ERROR) {
+            assertThrows(OutOfMemoryError.class, () -> keeper.mend(now(CHANGED)));
+        } else {
+            assertEquals(OptionalInt.empty(), keeper.mend(now(CHANGED)));
+        }
+        assertEquals(2, keeper.waitSeconds());
+        container.writes = Throwing.NEVER;
+        keeper.markNotFound(keeper.mend(now(CHANGED)).orElseThrow());
+        assertEquals(4, keeper.waitSeconds());
+    }
+
+    /** Fails without {@code isOver(WRITE_THREW)} in {@code markFound}. */
+    @Test
+    void aSecondFreezeIsLoggedAgainOnceTheFirstWasLifted() {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        assertEquals(1, said.size(), said.toString());
+        keeper.markFound(keeper.mend(now(CHANGED)).orElseThrow());
+        container.writes = Throwing.BEFORE_IT_TOOK;
+        keeper.compareAndWrite(now(KIT));
+        assertEquals(State.FROZEN, keeper.state());
+        assertEquals(2, said.size(), said.toString());
     }
 
     @Test
@@ -1072,7 +1339,7 @@ class RecordKeeperTest {
         assertEquals(KIT, container.held());
     }
 
-    /** Fails if {@code moveTo(State.CLOSED)} comes after the last write in {@code quit}. */
+    /** Fails if {@code close()} comes after the last write in {@code quit}. */
     @ParameterizedTest
     @EnumSource(value = State.class, names = {"OPEN", "FROZEN"})
     void anErrorAtTheQuitGoesOnToTheCallerAndTheKeeperIsClosed(State from) {
