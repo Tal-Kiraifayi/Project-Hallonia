@@ -1,9 +1,6 @@
-# Not counted: two Paper starts for #433 at 5196fb1a (2026-12-27), both seen by the check of a return that threw.
-# Start a: the one fault of run 45 whose lines changed since b188f366: a throw is raised at each try of a death, not once.
-# Start b: a control, not a fault of the product: the roll-back's removal is staged to fail, and nothing else. That leaves one
-# body alive after the first try, so the check must fail there; the body is out once the companion is put away, so it must fail
-# nowhere else. Run 45's pattern asked for a later failure as well, but the check ends at its first own tick after the come once
-# anything was wrong. Run 45's start b, where what is left over is not taken out, is the fault this one is the control of.
+# Not counted: three Paper starts for #440 at a2e9bcdd (2026-12-27), the record's form: five faults for its four server checks.
+# Start a: three faults in three classes, each read by one check only. Start b: the size of what a newer version keeps is 0.
+# Start c: that size also trims the items.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -11,38 +8,55 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-AWAY = "put_away_while_a_return_that_threw_is_tried_again"
-
-RAISED_EACH_TIME = (CORE + "Resurrection.java",
-                    "            if (causes.size() == MOST_CAUSES || !causes.add(causeOf(threw))) {\n"
-                    "                return Optional.empty();\n"
-                    "            }\n", "")
-REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheLeftOver);\n",
-                 "        undo.run(() -> {\n"
-                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
-                 "        });\n")
-
-# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
+KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
     "a": {
-        "edits": [RAISED_EACH_TIME],
+        "edits": [
+            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
+            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
+            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
+            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
+             "return new Items(slots, beside, List.of());"),
+            # A container that is there is taken for a new one when it holds none of our keys.
+            (MAIN + "PlayerRecord.java", "CompanionRecord.Written written = there ? record.replace(store) : record.write(store);",
+             "CompanionRecord.Written written = record.write(store);"),
+        ],
         "only": True,
         "proofs": [
-            ("the owner is told of the trouble at each try", AWAY, "FAIL",
-             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
-             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
-             r" times its owner was told of the trouble: 2, not 1"),
+            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
+             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
+            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
+             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
+             r" kept as the same bytes false"),
+            ("a container that is there and unreadable is written over", "record_container_that_is_there_and_unreadable_is_refused",
+             "FAIL", r"empty container there: refused false, left empty false; one with only a key of a newer version there:"
+             r" refused false, left as it was false"),
         ],
     },
     "b": {
-        "edits": [REMOVAL_FAILS],
+        "edits": [
+            # What a newer version keeps is measured as nothing: the excess is not said.
+            (MAIN + "PlayerRecord.java",
+             "return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);", "return 0L;"),
+        ],
         "only": True,
         "proofs": [
-            # The " / " ends what was wrong: nothing alive once put away, nor on its first own tick after the come.
-            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
-             r"^wrong: bodies of theirs alive after the first try: 1, not 0 / ; 2 bodies made, 0 alive;"
-             r" the loop told \[made, isPutAway, cameBack\];"),
+            ("the excess of the kept content is not said", KEPT, "FAIL",
+             r"two 600000-byte arrays: 0 left out, 0 still over, pack whole, key kept"),
+        ],
+    },
+    "c": {
+        "edits": [
+            # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
+            (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
+             "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS),"),
+        ],
+        "only": True,
+        "proofs": [
+            ("the kept content pushes the items out", KEPT, "FAIL",
+             r"two 600000-byte arrays: 2 left out, \d+ still over, pack not whole, key kept"),
         ],
     },
 }
