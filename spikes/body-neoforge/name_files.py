@@ -4,20 +4,23 @@ The checks run makes the game write usercache.json and usernamecache.json in run
 it was taken from, in KEPT: a replaced folder has no copy, no folder means nothing to do (never created). Every call
 asks check_server.py's rule first (marked, no town/). Bytes are copied or moved, never read.
 
-    python name_files.py keep <run folder> [token]               recover pending work, then keep the files aside
-    python name_files.py restore <run folder>                    recover pending work
-    python name_files.py restore-after-run <run folder> [token]  put back after a run; recovery unless the token is its
+    python name_files.py keep <run folder> <token file>               recover pending work, keep the files aside
+    python name_files.py restore <run folder>                         recover pending work
+    python name_files.py restore-after-run <run folder> <token file>  the run's own finalizer
 
-Pending work is a kept name file (<name> or <name>.absent), never only the folder. A recovery handles one name after
-the other by moves: the file present goes to a NEW folder KEPT/replaced-N (next free number, never deleted or reused
-here, the developer's to delete), then the kept file is moved into its place (for .absent the marker just goes). A kill
-between two steps leaves each file in one place; a retry skips what is done. Only the run that kept the files (its
-token: one random id for each Gradle start, written last by keep) throws its own files away in restore-after-run.
+Pending work is a kept name file (<name> or <name>.absent), never only the folder. A RECOVERY never uses up the original,
+because it cannot tell a killed run from a live one: per name it archives the present file as KEPT/replaced-N/<name>
+(N: next free number, the developer's to delete), puts a COPY of the kept file in place (staging name
+<name>.restoring, then os.replace), and moves the kept file itself to replaced-N/<name>.kept (the marker as <name>.absent). A server still
+writing cannot lose the original; a kill between two steps loses no byte, a retry may make one more folder. Only the
+finalizer of the run that kept the files (the token keep wrote, in KEPT and in the token file under build/) moves them
+back, its server having ended. Staging names of ours: <name>.keeping and <name>.restoring; nothing else is deleted.
 """
 
 import os
 import shutil
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "body-paper"))
@@ -28,9 +31,9 @@ KEPT = ".hallonia-name-files-kept"
 TOKEN = "token"
 
 
-def _step(action, *args):
-    """Every change of a recovery goes through here, so a test can stop it between two."""
-    return action(*args)
+def _step(action, *args, **kwargs):
+    """Every change goes through here, so a test can stop it between two."""
+    return action(*args, **kwargs)
 
 
 def _pending(kept, name):
@@ -52,63 +55,68 @@ def _recover(run, kept):
     for name in NAMES:
         if not _pending(kept, name):
             continue
+        folder = folder or _new_folder(kept)
         if (run / name).exists():
-            folder = folder or _new_folder(kept)
             _step(os.replace, run / name, folder / name)
         if (kept / name).exists():
-            _step(os.replace, kept / name, run / name)
+            _step(shutil.copyfile, kept / name, run / (name + ".restoring"))
+            _step(os.replace, run / (name + ".restoring"), run / name)
+            _step(os.replace, kept / name, folder / (name + ".kept"))
         else:
-            _step(os.unlink, kept / (name + ".absent"))
+            _step(os.replace, kept / (name + ".absent"), folder / (name + ".absent"))
     if folder:
         print(f"files were left kept by an earlier run: the ones now in the run folder are in {KEPT}/{folder.name}/")
 
 
-def _keep(run, kept, token):
+def _keep(run, kept, token_file):
     if any(_pending(kept, name) for name in NAMES):
         _recover(run, kept)
     kept.mkdir(exist_ok=True)
-    (kept / TOKEN).unlink(missing_ok=True)
     for name in NAMES:
-        part = kept / (name + ".part")
+        part = kept / (name + ".keeping")
         if (run / name).exists():
-            shutil.copyfile(run / name, part)
-            part.replace(kept / name)  # under its own name only once whole
+            _step(shutil.copyfile, run / name, part)
+            _step(os.replace, part, kept / name)  # under its own name only once whole
         else:
-            part.unlink(missing_ok=True)
-            (kept / (name + ".absent")).write_bytes(b"")
-    (kept / TOKEN).write_text(token or "", encoding="utf-8")
+            _step((kept / (name + ".absent")).write_bytes, b"")
+    token = uuid.uuid4().hex
+    _step(token_file.parent.mkdir, parents=True, exist_ok=True)
+    _step(token_file.write_text, token, encoding="utf-8")
+    _step((kept / TOKEN).write_text, token, encoding="utf-8")
 
 
-def _restore_after_run(run, kept, token):
-    if not (token and (kept / TOKEN).is_file() and (kept / TOKEN).read_text(encoding="utf-8") == token):
+def _finalize(run, kept, token_file):
+    token = token_file.read_text(encoding="utf-8") if token_file.is_file() else None
+    if not token or not (kept / TOKEN).is_file() or (kept / TOKEN).read_text(encoding="utf-8") != token:
         return _recover(run, kept)
     for name in NAMES:
         if (kept / name).exists():
             _step(os.replace, kept / name, run / name)
         elif (kept / (name + ".absent")).exists():
-            (run / name).unlink(missing_ok=True)
-            _step(os.unlink, kept / (name + ".absent"))
-    (kept / TOKEN).unlink(missing_ok=True)
-    for part in kept.glob("*.part"):
-        part.unlink()
+            _step((run / name).unlink, missing_ok=True)
+            _step((kept / (name + ".absent")).unlink)
+    _step((kept / TOKEN).unlink)
+    _step(token_file.unlink)
     if not any(kept.iterdir()):
         kept.rmdir()
 
 
 def main(args):
-    if len(args) not in (2, 3) or args[0] not in ("keep", "restore", "restore-after-run"):
-        print("usage: python name_files.py keep|restore|restore-after-run <run folder> [token]", file=sys.stderr)
+    if len(args) not in (2, 3) or args[0] not in ("keep", "restore", "restore-after-run") or \
+            (args[0] != "restore") != (len(args) == 3):
+        print("usage: python name_files.py keep|restore-after-run <run folder> <token file> | restore <run folder>",
+              file=sys.stderr)
         return 2
-    run, token = Path(args[1]), args[2] if len(args) == 3 else None
+    run, kept = Path(args[1]), Path(args[1]) / KEPT
     why = check_server.refusal(run)
     if why:
         print(why, file=sys.stderr)
         return 1
-    kept = run / KEPT
+    token_file = Path(args[2]) if len(args) == 3 else None
     if args[0] == "keep":
-        _keep(run, kept, token)
+        _keep(run, kept, token_file)
     elif kept.is_dir():
-        (_recover if args[0] == "restore" else lambda r, k: _restore_after_run(r, k, token))(run, kept)
+        _recover(run, kept) if args[0] == "restore" else _finalize(run, kept, token_file)
     return 0
 
 

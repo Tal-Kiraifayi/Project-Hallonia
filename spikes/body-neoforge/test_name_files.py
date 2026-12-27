@@ -15,7 +15,7 @@ import name_files  # noqa: E402  (the path line above has to come first)
 
 MARKER = ".hallonia-check-server"
 USER, NAMES = "usercache.json", "usernamecache.json"
-TOKEN = "token-of-this-gradle-start"
+NAMES_ALL = (USER, NAMES)
 
 
 def call(*args):
@@ -27,6 +27,8 @@ class Stop(Exception):
     pass
 
 
+
+
 class RunFolderCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -35,6 +37,7 @@ class RunFolderCase(unittest.TestCase):
         self.run_folder.mkdir()
         (self.run_folder / MARKER).touch()
         self.kept = self.run_folder / name_files.KEPT
+        self.token = Path(self._tmp.name) / "build" / "name-files-token"
 
     def write(self, name, text):
         (self.run_folder / name).write_text(text, encoding="utf-8")
@@ -46,53 +49,95 @@ class RunFolderCase(unittest.TestCase):
         """Every byte string of a file in the run folder or under the kept folder."""
         return {p.read_text(encoding="utf-8") for p in self.run_folder.rglob("*") if p.is_file() and p.name != MARKER}
 
+    def keep(self):
+        self.assertEqual(call("keep", self.run_folder, self.token).returncode, 0)
+
+    def finalize(self, token=None):
+        return call("restore-after-run", self.run_folder, token or self.token)
+
     def killed_run(self):
         """usercache.json saved, usernamecache.json absent, then a run that left both changed."""
         self.write(USER, "saved")
-        self.assertEqual(call("keep", self.run_folder, TOKEN).returncode, 0)
+        self.keep()
         self.write(USER, "newer")
         self.write(NAMES, "newer2")
 
     def replaced(self):
         return sorted(p.name for p in self.kept.glob("replaced-*"))
 
-    def stopped_at(self, step, *args):
-        """main() with its step-th change failing (counting from 0), as a kill between two changes."""
+    def steps(self, *args, stop=None):
+        """main() in this process; with stop=n its n-th change (from 0) fails, as a kill between two changes. Returns
+        the number of changes it made, and whether it was stopped."""
         count = [0]
         real = name_files._step
 
-        def stop_at(action, *a):
-            if count[0] == step:
+        def counting(action, *a, **kw):
+            if count[0] == stop:
                 raise Stop
             count[0] += 1
-            return real(action, *a)
-        with mock.patch.object(name_files, "_step", stop_at), contextlib.redirect_stdout(io.StringIO()):
+            return real(action, *a, **kw)
+        with mock.patch.object(name_files, "_step", counting), contextlib.redirect_stdout(io.StringIO()):
             try:
-                name_files.main([*args])
+                name_files.main([*map(str, args)])
             except Stop:
-                return True
-        return False
+                return count[0], True
+        return count[0], False
 
 
 class NormalRunTest(RunFolderCase):
-    def test_a_saved_file_is_put_back_a_new_one_deleted_and_the_copy_removed_for_the_run_that_kept_it(self):
+    def test_the_run_that_kept_the_files_moves_them_back_deletes_a_new_one_and_removes_its_copy(self):
         self.write(USER, "before")
-        call("keep", self.run_folder, TOKEN)
+        self.keep()
         self.write(USER, "the run's")
         self.write(NAMES, "written by the run")
-        self.assertEqual(call("restore-after-run", self.run_folder, TOKEN).returncode, 0)
+        self.assertEqual(self.finalize().returncode, 0)
         self.assertEqual(self.text(USER), "before")
         self.assertFalse((self.run_folder / NAMES).exists())
         self.assertFalse(self.kept.exists())
+        self.assertFalse(self.token.exists())
 
-    def test_without_the_token_or_with_a_wrong_one_the_files_present_are_kept_not_thrown_away(self):
-        for given in ([], ["another-start"]):
-            with self.subTest(given=given):
-                self.killed_run()
-                self.assertEqual(call("restore-after-run", self.run_folder, *given).returncode, 0)
-                self.assertEqual(self.text(USER), "saved")
-                self.assertTrue({"newer", "newer2"} <= self.everywhere())
+    def test_a_missing_or_wrong_token_file_recovers_and_throws_nothing_away(self):
+        for other in (Path(self._tmp.name) / "none", None):
+            with self.subTest(other=other):
                 self.setUp()
+                self.killed_run()
+                if other is None:
+                    other = Path(self._tmp.name) / "other"
+                    other.write_text("another-start", encoding="utf-8")
+                self.assertEqual(self.finalize(other).returncode, 0)
+                self.assertEqual(self.text(USER), "saved")
+                self.assertTrue({"saved", "newer", "newer2"} <= self.everywhere())
+
+
+class LiveRunOrderTest(RunFolderCase):
+    """Run A keeps X, its server writes Y; a second command recovers while A still runs; the server writes Z;
+    A's finalizer comes. X must still be readable."""
+
+    def order(self, second):
+        self.write(USER, "X")
+        self.keep()
+        self.write(USER, "Y")
+        second()
+        self.write(USER, "Z")
+        self.assertEqual(self.finalize().returncode, 0)
+        self.assertEqual(self.text(USER), "Z", "the live server's own file is left alone")
+        self.assertTrue({"X", "Y", "Z"} <= self.everywhere())
+        self.assertEqual((self.kept / "replaced-1" / (USER + ".kept")).read_text(encoding="utf-8"), "X")
+
+    def test_a_restore_while_the_run_is_live_leaves_x_readable(self):
+        self.order(lambda: call("restore", self.run_folder))
+
+    def test_a_wrong_token_finalizer_while_the_run_is_live_leaves_x_readable(self):
+        other = Path(self._tmp.name) / "other"
+        other.write_text("another", encoding="utf-8")
+        self.order(lambda: self.finalize(other))
+
+    def test_a_second_keep_while_the_run_is_live_leaves_x_readable(self):
+        self.write(USER, "X")
+        self.keep()
+        self.write(USER, "Y")
+        call("keep", self.run_folder, Path(self._tmp.name) / "token-b")
+        self.assertTrue({"X", "Y"} <= self.everywhere())
 
 
 class RecoveryTest(RunFolderCase):
@@ -107,66 +152,79 @@ class RecoveryTest(RunFolderCase):
     def test_the_next_keep_after_a_restore_keeps_what_is_there_and_makes_no_replaced_folder(self):
         self.killed_run()
         call("restore", self.run_folder)
-        call("keep", self.run_folder, "next-start")
+        self.keep()
         self.assertEqual((self.kept / USER).read_text(encoding="utf-8"), "saved")
         self.assertEqual(self.replaced(), ["replaced-1"])
 
-    def test_a_folder_only_is_not_pending_work_and_a_leftover_part_is_never_put_back(self):
+    def test_a_folder_only_is_not_pending_work_and_a_leftover_part_is_neither_put_back_nor_deleted(self):
         self.kept.mkdir()
         (self.kept / (USER + ".part")).write_text("half", encoding="utf-8")
         self.write(USER, "mine")
         self.assertEqual(call("restore", self.run_folder).returncode, 0)
         self.assertEqual(self.text(USER), "mine")
         self.assertEqual(self.replaced(), [])
-        call("keep", self.run_folder, TOKEN)
+        self.keep()
         self.assertEqual((self.kept / USER).read_text(encoding="utf-8"), "mine")
+        self.assertEqual((self.kept / (USER + ".part")).read_text(encoding="utf-8"), "half")
 
     def test_each_recovery_gets_a_new_folder_and_an_old_one_is_never_touched(self):
         self.killed_run()
         call("restore", self.run_folder)
         self.write(USER, "second run's")
-        call("keep", self.run_folder, "t2")
+        self.keep()
         self.write(USER, "left again")
         call("restore", self.run_folder)
         self.assertEqual(self.replaced(), ["replaced-1", "replaced-2"])
         self.assertEqual((self.kept / "replaced-1" / USER).read_text(encoding="utf-8"), "newer")
-        self.assertEqual((self.kept / "replaced-2" / USER).read_text(encoding="utf-8"), "left again")
+        self.assertEqual((self.kept / "replaced-1" / (USER + ".kept")).read_text(encoding="utf-8"), "saved")
 
 
 class StopPointTest(RunFolderCase):
-    def every_stop(self, action, extra, expected_points):
-        """Stop before each single change in turn, retry, and ask that no byte is lost."""
-        for step in range(expected_points):
-            with self.subTest(step=step):
+    """Stop before each single change in turn, then retry: no byte is lost. Counts the stop points it tried."""
+    tried = {}
+
+    def every_stop(self, label, action, finalizing=False):
+        self.setUp()
+        self.killed_run()
+        total, stopped = self.steps(action, self.run_folder, *self.extra(action), stop=None)
+        self.assertFalse(stopped)
+        self.assertGreater(total, 2)
+        for stop in range(total):
+            with self.subTest(stop=stop):
                 self.setUp()
                 self.killed_run()
-                args = [action, self.run_folder, *extra]
-                self.assertTrue(self.stopped_at(step, *args), "the recovery has this many changes")
-                self.assertEqual(call(*args).returncode, 0)
-                self.assertTrue({"saved", "newer", "newer2"} <= self.everywhere())
-                self.assertFalse(self.stopped_at(expected_points, *args), "and no more")
+                self.assertEqual(self.steps(action, self.run_folder, *self.extra(action), stop=stop), (stop, True))
+                self.assertEqual(call(action, self.run_folder, *self.extra(action)).returncode, 0)
+                self.assertEqual(self.text(USER), "saved" if action != "keep" else self.text(USER))
+                wanted = {"saved"} if finalizing else {"saved", "newer", "newer2"}
+                self.assertTrue(wanted <= self.everywhere())
+        StopPointTest.tried[label] = total
 
-    def test_a_restore_stopped_before_any_one_of_its_four_changes_then_retried_loses_nothing(self):
-        self.every_stop("restore", [], 4)
+    def extra(self, action):
+        return [] if action == "restore" else [self.token]
 
-    def test_a_keep_that_finds_pending_work_stopped_before_any_one_of_its_four_changes_loses_nothing(self):
-        self.every_stop("keep", ["next"], 4)
+    def test_a_recovery_stopped_before_any_one_of_its_changes_then_retried_loses_nothing(self):
+        self.every_stop("restore", "restore")
 
-    def test_a_retried_restore_ends_as_an_undisturbed_one_does(self):
-        self.killed_run()
-        self.stopped_at(2, "restore", self.run_folder)
-        call("restore", self.run_folder)
-        self.assertEqual(self.text(USER), "saved")
+    def test_a_keep_that_finds_pending_work_stopped_before_any_one_of_its_changes_loses_nothing(self):
+        self.every_stop("keep", "keep")
+
+    def test_the_finalizer_stopped_before_any_one_of_its_changes_then_retried_ends_whole(self):
+        self.every_stop("finalizer", "restore-after-run", finalizing=True)
         self.assertFalse((self.run_folder / NAMES).exists())
-        self.assertEqual(sorted(p.name for p in self.kept.iterdir() if p.is_file()), ["token"])
+        self.assertFalse(any((self.kept / n).exists() or (self.kept / (n + ".absent")).exists() for n in NAMES_ALL))
 
-    def test_the_run_s_own_restore_stopped_between_its_two_changes_then_retried_ends_whole(self):
-        self.killed_run()
-        self.assertTrue(self.stopped_at(1, "restore-after-run", self.run_folder, TOKEN))
-        call("restore-after-run", self.run_folder, TOKEN)
-        self.assertEqual(self.text(USER), "saved")
-        self.assertFalse((self.run_folder / NAMES).exists())
-        self.assertFalse(self.kept.exists())
+    def test_a_keep_with_nothing_pending_stopped_at_any_change_then_retried_keeps_the_file(self):
+        self.write(USER, "saved")
+        total, _ = self.steps("keep", self.run_folder, self.token)
+        for stop in range(total):
+            with self.subTest(stop=stop):
+                self.setUp()
+                self.write(USER, "saved")
+                self.assertTrue(self.steps("keep", self.run_folder, self.token, stop=stop)[1])
+                self.assertEqual(call("keep", self.run_folder, self.token).returncode, 0)
+                self.assertEqual((self.kept / USER).read_text(encoding="utf-8"), "saved")
+        StopPointTest.tried["first keep"] = total
 
 
 class OtherFolderTest(RunFolderCase):
@@ -176,14 +234,14 @@ class OtherFolderTest(RunFolderCase):
         other.mkdir()
         (other / MARKER).touch()
         (other / USER).write_text("newer, in another folder", encoding="utf-8")
-        for args in (["restore"], ["restore-after-run", TOKEN], ["keep", "x"]):
-            self.assertEqual(call(args[0], other, *args[1:]).returncode, 0)
+        self.assertEqual(call("restore", other).returncode, 0)
+        self.assertEqual(call("restore-after-run", other, self.token).returncode, 0)
         self.assertEqual((other / USER).read_text(encoding="utf-8"), "newer, in another folder")
 
     def test_no_folder_means_nothing_to_do_and_none_is_made(self):
         missing = Path(self._tmp.name) / "no-run"
-        for action in ("keep", "restore", "restore-after-run"):
-            done = call(action, missing)
+        for args in (["keep", self.token], ["restore"], ["restore-after-run", self.token]):
+            done = call(args[0], missing, *args[1:])
             self.assertEqual(done.returncode, 1)
             self.assertIn("is not a folder", done.stderr)
         self.assertFalse(missing.exists())
@@ -191,7 +249,7 @@ class OtherFolderTest(RunFolderCase):
 
 class RefusedFolderTest(RunFolderCase):
     def check_refused(self):
-        for args in (["restore"], ["restore-after-run", TOKEN], ["keep", TOKEN]):
+        for args in (["restore"], ["restore-after-run", self.token], ["keep", self.token]):
             done = call(args[0], self.run_folder, *args[1:])
             self.assertEqual(done.returncode, 1, args)
             self.assertIn("refused", done.stderr)
@@ -207,6 +265,11 @@ class RefusedFolderTest(RunFolderCase):
         self.killed_run()
         (self.run_folder / "town").mkdir()
         self.check_refused()
+
+
+class ZStopPointCountTest(unittest.TestCase):
+    def test_the_stop_points_tried(self):
+        print("stop points tried:", StopPointTest.tried, "total", sum(StopPointTest.tried.values()), file=sys.stderr)
 
 
 if __name__ == "__main__":

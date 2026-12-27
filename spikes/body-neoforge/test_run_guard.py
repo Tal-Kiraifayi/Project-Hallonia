@@ -59,7 +59,8 @@ class BuildFileTest(unittest.TestCase):
         self.assertIn('file("name_files.py"), action, runFolder, *token', helper.group(0))
         for task in ("keepNameFiles", "restoreNameFiles", "restoreNameFilesAfterRun"):
             self.assertRegex(text, r'val %s = nameFilesTask\("%s"' % (task, task))
-        self.assertEqual(text.count("runToken)"), 2, "keep and restore-after-run get the same token of this start")
+        self.assertEqual(text.count("tokenFile)") + text.count("tokenFile\n"), 2, "keep and the finalizer share the file")
+        self.assertNotIn("randomUUID", text, "the token is made when the task executes")
         self.assertNotIn("name-files-kept", text, "the copy is inside run/, not in build/")
 
     def test_the_finalizer_is_the_guarded_restore_after_a_run(self):
