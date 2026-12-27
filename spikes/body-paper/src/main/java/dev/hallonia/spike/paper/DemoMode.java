@@ -199,13 +199,14 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
      * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
-     * the operator rights it gives in {@code recordFolder}.
+     * the operator rights it gives in {@code recordFolder}; its owners' records in the way {@code use} says
+     * ({@link RecordUse}): the shadow, unless the start check's option made it live ({@link SpikePlugin}).
      */
     static DemoMode withSettingsFile(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop,
                                      Configuration settingsFile, Consumer<String> log, InstantSource clock,
-                                     Path recordFolder) {
-        return new DemoMode(plugin, held, beds, loop, CompanionSettingsFile.read(settingsFile, log), clock,
-                recordFolder);
+                                     Path recordFolder, RecordUse use) {
+        return new DemoMode(plugin, companionsOf(plugin, held, beds), loop,
+                CompanionSettingsFile.read(settingsFile, log), clock, recordFolder, use);
     }
 
     /**
@@ -701,8 +702,9 @@ final class DemoMode implements Listener, CompanionRoster {
      * another's from being made, or a right given for a visit from being taken back.
      *
      * @platform.paper plugin-stop-writes: The server disables its plugins before it saves its players, and a disabled
-     *     plugin gets no events, so the last write of the record is made here (page, fact P2). Hypothesis: the
-     *     real stop is a manual case.
+     *     plugin gets no events, so the last write of the record is made here (page, fact P3). Tested, with a
+     *     player of the game's own online, live record: stop_kill_check.py, a local run on 2026-12-27. A person at a
+     *     client is a manual case.
      * @platform.neoforge plugin-stop-writes: Not built.
      */
     void removeAll() {

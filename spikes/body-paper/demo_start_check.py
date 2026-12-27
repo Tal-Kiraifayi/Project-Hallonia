@@ -377,6 +377,22 @@ class DemoServer:
             self._end(limit)
             return False
 
+    def kill(self, limit):
+        """True if the server was running and its process, the handle this object opened, was killed at once: what a
+        crash or a power cut leaves, with no stop and no save. It is never found by name."""
+        if self.gone():
+            return False
+        self._end(limit)
+        return True
+
+    def wait_until_gone(self, limit):
+        """True if the process ended by itself within the limit. If not, it is left running."""
+        try:
+            self._process.wait(limit)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
     def gone(self):
         return self._process.poll() is not None
 

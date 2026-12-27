@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.LiveRecordOption;
 import dev.hallonia.spike.core.TickParts;
 import java.nio.file.Path;
 import java.time.InstantSource;
@@ -18,6 +19,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  * checks build their arenas in the first world and shut the server down, which must never happen to a
  * world by a slip of the keyboard.
  *
+ * <p>In demo mode the owners' records are the shadow, unless the start option {@code -Dhallonia.spike.records=live} is
+ * given and the server's main world is the start check's own ({@link #START_CHECK_WORLD}): then they are live
+ * ({@link RecordUse#LIVE}) and the start check's driver answers the console ({@link StartCheckDriver}). In any other
+ * world the option is ignored, with one line. The jar people test holds the checks too, which is why.
+ *
  * <p>In both modes the AI loop's endpoint opens here, with the settings read once from the plugin's settings file, and
  * closes when the plugin stops ({@link AiLoop}).
  *
@@ -25,11 +31,17 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @platform.paper scan-turn: Bukkit#getCurrentTick, the server's own tick for all worlds, gives the turns at the scan
  *     for a bed (core SearchTurns); a world's time can stand still. Unit tested in core, with a tick the test sets.
  * @platform.neoforge scan-turn: MinecraftServer.getTickCount(). Not built.
+ * @platform.paper records-option: System.getProperty for the start option and World#getName of the first world, the
+ *     main one, for where it counts. Tested in the stop and kill start check, a local run on 2026-12-27.
+ * @platform.neoforge records-option: Not built; the mod has no live record yet.
  */
 public final class SpikePlugin extends JavaPlugin {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
+    private static final String RECORDS_PROPERTY = "hallonia.spike.records";
+    /** The world name demo_start_check.py starts its servers with (WORLD there): the one the option counts in. */
+    static final String START_CHECK_WORLD = "demo-start-check";
     private DemoMode demo;
     /** The ids of the companion bodies made on this server: one set, handed to the maker and to the entry rule. */
     private final HeldBodies heldBodies = new HeldBodies();
@@ -172,9 +184,17 @@ public final class SpikePlugin extends JavaPlugin {
         refuseUnheldBodies();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
+        LiveRecordOption option = LiveRecordOption.of(System.getProperty(RECORDS_PROPERTY, ""),
+                Bukkit.getWorlds().getFirst().getName(), START_CHECK_WORLD);
+        option.line().ifPresent(line -> getLogger().info("SPIKE|demo|records|" + line));
+        RecordUse use = option.live() ? RecordUse.LIVE : RecordUse.SHADOW;
         demo = DemoMode.withSettingsFile(this, heldBodies, bedMarks, aiLoop.companions(), getConfig(),
-                getLogger()::warning, InstantSource.system(), recordFolder);
+                getLogger()::warning, InstantSource.system(), recordFolder, use);
         demo.start();
+        getLogger().info("SPIKE|demo|records|in use: " + use);
+        if (option.live()) {
+            Bukkit.getPluginManager().registerEvents(new StartCheckDriver(this, demo), this);
+        }
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
