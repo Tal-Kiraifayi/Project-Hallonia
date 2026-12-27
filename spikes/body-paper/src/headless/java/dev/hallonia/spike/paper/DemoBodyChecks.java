@@ -153,7 +153,7 @@ final class DemoBodyChecks {
             body = arena.track(CompanionBody.spawn(arena.held, "Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             CompanionPack pack = new CompanionPack("Ranger");
-            pack.giveIronKit();
+            pack.giveIronKit(new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
             pack.dress(body);
         }
 

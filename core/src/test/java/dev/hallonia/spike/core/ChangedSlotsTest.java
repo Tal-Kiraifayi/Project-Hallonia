@@ -81,4 +81,19 @@ class ChangedSlotsTest {
         assertEquals(1, result.encoded());
         assertEquals("log x37+1", new String(result.slots().get(5)));
     }
+
+    @Test
+    void anItemThatCannotBeEncodedIsNotTriedAgainWhileItIsTheSameItem() {
+        int[] tries = new int[1];
+        ChangedSlots<String> counting = new ChangedSlots<>(item -> item, String::equals, item -> {
+            tries[0]++;
+            throw new IllegalArgumentException("cannot");
+        });
+        counting.update(Map.of(3, "bad"));
+        ChangedSlots.Result again = counting.update(Map.of(3, "bad"));
+        assertEquals(1, tries[0]);
+        assertEquals(List.of(3), again.failed());
+        counting.update(Map.of(3, "other"));
+        assertEquals(2, tries[0]);
+    }
 }

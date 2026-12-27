@@ -20,10 +20,35 @@ final class HandOff {
 
     private final LoopGame game;
     private final Duration limit;
+    private final LoopClock clock;
 
     HandOff(LoopGame game, Duration limit) {
+        this(game, limit, LoopClock.system());
+    }
+
+    /** With the clock the limit is counted on given. */
+    HandOff(LoopGame game, Duration limit, LoopClock clock) {
         this.game = game;
         this.limit = limit;
+        this.clock = clock;
+    }
+
+    /**
+     * The result of the future, waiting at most the limit by the clock. On the system clock this is one wait of the
+     * whole limit; on a clock a test moves, short waits, each followed by a look at the clock.
+     */
+    private <T> T within(Future<T> result) throws InterruptedException, ExecutionException, TimeoutException {
+        long deadline = clock.nanos() + limit.toNanos();
+        while (true) {
+            long left = deadline - clock.nanos();
+            try {
+                return result.get(Math.max(0L, clock.waitSlice(Math.max(0L, left))), TimeUnit.NANOSECONDS);
+            } catch (TimeoutException notYet) {
+                if (deadline - clock.nanos() <= 0L) {
+                    throw notYet;
+                }
+            }
+        }
     }
 
     /**
@@ -38,7 +63,7 @@ final class HandOff {
             return Optional.empty();
         }
         try {
-            return Optional.of(result.get(limit.toNanos(), TimeUnit.NANOSECONDS));
+            return Optional.of(within(result));
         } catch (TimeoutException late) {
             result.cancel(false);
             return Optional.empty();
@@ -69,7 +94,7 @@ final class HandOff {
             return Optional.empty();
         }
         try {
-            return result.get(limit.toNanos(), TimeUnit.NANOSECONDS);
+            return within(result);
         } catch (TimeoutException late) {
             return calledOffOrEnded(taken, result);
         } catch (InterruptedException stopping) {

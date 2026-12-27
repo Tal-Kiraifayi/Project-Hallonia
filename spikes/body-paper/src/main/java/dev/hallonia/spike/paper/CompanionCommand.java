@@ -70,10 +70,37 @@ final class CompanionCommand implements TabExecutor {
             + " are test commands for operators. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
+    /** The end of what an operator is told for a piece nothing could take all of: the rest stays, no kit piece. */
+    static final String KIT_PIECE_NOT_PUT_IN = ": nothing could take all of what was there, so what was not taken stays"
+            + " and the kit piece was not put in.";
+
+    /** What an operator is told when kit is asked for while the companion eats (Proposed), with their name. */
+    static final String KIT_WHILE_EATING = "%s is eating; try again when they have finished.";
+
     /** What a player who is not an operator is told for kit (Proposed), with the companion's name. */
     static final String OPERATOR_ONLY_KIT =
             "Only an operator can give %s the kit again: it is a test command."
                     + " You have it once, with your first companion.";
+
+    /**
+     * What an operator is told when the kit displaced something (Proposed): each item, with its amount and kind, and
+     * where it is now.
+     */
+    static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
+        List<String> notOn = moved.stream().filter(each -> each.where() == CompanionPack.Where.KEPT)
+                .map(CompanionPack.Moved::slot).toList();
+        String start = notOn.isEmpty() ? name + " has the kit on."
+                : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
+                + KIT_PIECE_NOT_PUT_IN;
+        return start + " What was in those slots: " + movedList(moved) + ".";
+    }
+
+    private static String movedList(List<CompanionPack.Moved> moved) {
+        return String.join(", ", moved.stream()
+                .map(each -> each.item().getAmount() + " " + Items.id(each.item().getType()) + " "
+                        + each.where().words())
+                .toList());
+    }
 
     /** What a player who is not an operator is told, with the companion's name. */
     static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
@@ -248,6 +275,7 @@ final class CompanionCommand implements TabExecutor {
      */
     private Optional<TypedOrder> runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
+        companion.endWorkInDoubt();
         switch (word) {
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
@@ -255,7 +283,27 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
-                    companion.pack().giveIronKit();
+                    if (companion.refusesToMoveItems()) {
+                        return Optional.empty();
+                    }
+                    if (companion.isEating()) {
+                        // Before anything is touched: the meal in its hand is outside the pack, and what the kit moves
+                        // could take its place or dress the hand empty. The errand's tool is a copy and a furnace
+                        // load is not in the six slots, so a meal is the one thing the kit would interrupt.
+                        player.sendMessage(Component.text(KIT_WHILE_EATING.formatted(companion.name())));
+                        return Optional.empty();
+                    }
+                    List<CompanionPack.Moved> moved = companion.giveKit();
+                    if (companion.pack().moves().inDoubt()) {
+                        // It stopped half way, and the owner has just been told: no claim, no rations and no dressing.
+                        return Optional.empty();
+                    }
+                    // Outside the tick: what was in the slots may be in the owner's inventory now. It throws nothing.
+                    companions.recordNow(player.getUniqueId());
+                    // The owner is told first: nothing after it can keep the answer from them.
+                    if (!moved.isEmpty()) {
+                        player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                    }
                     companion.pack().giveRations();
                     companion.dress();
                 } else {

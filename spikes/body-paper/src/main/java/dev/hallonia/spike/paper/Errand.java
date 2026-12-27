@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.ItemLine;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -51,7 +52,7 @@ interface Errand {
      * found), not before and not if it is refused at the start. By default an errand says nothing; a craft and a smelt
      * say it ({@link TakenOnAnnouncement}). The gather errands' line is said by {@link CompanionOrders}.
      */
-    default void tellWhenChecksPass(String companionName, Consumer<String> tell) {
+    default void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
     }
 
     /** What it is doing, for the owner, for example "gathering wood". */

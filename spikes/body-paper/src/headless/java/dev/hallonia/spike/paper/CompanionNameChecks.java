@@ -58,7 +58,7 @@ final class CompanionNameChecks {
         private static final String STOPPED = "Wren has stopped gathering wood: there is no tree they can cut within 16 blocks"
                 + " of you. They picked up 0 logs.";
         private static final String WAITING = "Wren is waiting: there is no ground under you they can stand on.";
-        private static final String CANNOT_CRAFT = "Wren cannot craft stick: they need 2 more planks of any kind.";
+        private static final String CANNOT_CRAFT = "Wren cannot craft " + CraftChecks.k("stick") + ": they need 2 more planks of any kind.";
         private static final String NO_LONGER_OFFERED = "Wren no longer offers that. Close this and ask again.";
         private static final String NEEDS_NOTHING = "Wren needs nothing from you for that. Choose its line to ask for it.";
         /** The hunger command's reading at food 20 and saturation 5, unhurt, as the hunger checks read it. */

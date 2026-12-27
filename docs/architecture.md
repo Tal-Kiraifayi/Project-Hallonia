@@ -391,7 +391,7 @@ A follow or hold that waits for a seed is kept in `Workload` and obeyed on the t
 
 The set-aside jobs wait on a `Backlog` (core), oldest first, at most 8 (`Backlog.MOST_WAITING`). Each is a `WaitingJob`: the errand and the place it waits, which is the place of the piece of work it left half done or else where the companion stood. A job is taken up again only when that place is within `WorkArea.SEARCH_RANGE` of the owner. Whenever an errand ends, the oldest waiting job near the owner is taken up, until none is left; a follow or hold order stops that until `/companion resume`, or until another errand ends. The owner walking more than the leash away in the middle of a tree or a plot sets the errand aside like a follow order. With the backlog full, the errand ends early as it did before triage. `TriageLines` holds what the owner is told, and `/companion backlog`, `resume` and `drop` list, send back and forget the waiting jobs.
 
-Status: Tested headless (fourteen registered triage checks, see 2.10: the ten tested earlier, and four added since, `triage_follow_mid_plot`, `triage_follow_then_work_mid_plot` and the two for the owner moving as an errand ends, which passed in five full runs in GitHub run 51996715669). Seen in a client on a played world on 2026-12-05: an errand waiting for the tree in hand, follow setting a job aside, backlog, resume and drop. Not seen in a client: the ninth waiting job refused, a waiting job out of range, walking away in the middle of a tree. The wait for a seed (`triage_follow_mid_plot`, `triage_follow_then_work_mid_plot`) passed in GitHub run 51996715669.
+Status: Tested headless (fourteen registered triage checks, see 2.10: the ten tested earlier, and four added since, `triage_follow_mid_plot`, `triage_follow_then_work_mid_plot` and the two for the owner moving as an errand ends, which passed in five full runs in GitHub run 51996715669; two more, a follow or hold in the middle of a plot with items in doubt, issue 450, are a Hypothesis). Seen in a client on a played world on 2026-12-05: an errand waiting for the tree in hand, follow setting a job aside, backlog, resume and drop. Not seen in a client: the ninth waiting job refused, a waiting job out of range, walking away in the middle of a tree. The wait for a seed (`triage_follow_mid_plot`, `triage_follow_then_work_mid_plot`) passed in GitHub run 51996715669.
 
 ```mermaid
 classDiagram
@@ -810,6 +810,8 @@ classDiagram
     Approach ..> FollowSteering
     WalkToSpot ..> ApproachState
     WalkToSpot --> Stride
+    WalkToSpot --> WalkAllowance
+    Approach --> WalkAllowance
     Stride <|.. ThroughLeaves
     ThroughLeaves --> TreeHands
     ThroughLeaves ..> FollowSteering
@@ -828,7 +830,7 @@ classDiagram
     WalkToSpot ..> Worker
 ```
 
-Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false. Sleeping cannot be asked for by command.
+Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. Both count their time with the core's [WalkAllowance](../core/src/main/java/dev/hallonia/spike/core/WalkAllowance.java), which leaves out the ticks in which the server did not tick the body. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false. Sleeping cannot be asked for by command.
 
 Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [BedMarks](../core/src/main/java/dev/hallonia/spike/core/BedMarks.java), [BedMark](../core/src/main/java/dev/hallonia/spike/core/BedMark.java), [MarkedBeds](../core/src/main/java/dev/hallonia/spike/core/MarkedBeds.java), [WorldBeds](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorldBeds.java), [BedMarkUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BedMarkUpkeep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
 
@@ -922,7 +924,7 @@ classDiagram
     class CompanionPack {
         +getInventory() Inventory
         +dress(Mannequin) void
-        +giveIronKit() void
+        +giveIronKit(Owner, Consumer) List~Moved~
         +showHunger(int, float, boolean) void
     }
     class InventoryHolder {
@@ -980,6 +982,8 @@ classDiagram
 ```
 
 Notice that the pack is turned into a `Stock` (plain ids and counts) before any rule sees it, so the rules in core never touch a Bukkit item.
+
+A move of an item between two places, into or out of the pack, goes through the core's `GiveBack`, with a `PutBack` that holds each place the move writes to as it was (`ItemPlaces` makes them from slots, a cursor or a ground item). A throw puts every place back on its own; if one cannot be put back, `GiveBack.UndoFailed` says so. The companion's moves share one `ItemMoves`, kept by its pack: after the first `UndoFailed` items are in doubt, and no other move is begun with that pack, whoever has it; `/companion fresh` ends it, or the companion's own end (Confirmed: the owner, 2026-12-27, "Yes, finish (Recommended)", issue 450). What does not go this way, among it the hand over of a whole pack and the breaking of a block, is listed in the [spike's README](../spikes/body-paper/README.md#an-error-halfway-through-an-item-move).
 
 Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../core/src/main/java/dev/hallonia/spike/core/RequestList.java).
 
@@ -1510,7 +1514,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `WayTerrainChecks` | what `BlockTerrain` answers about thin and low shapes, asked directly: two checks | [WayTerrainChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/WayTerrainChecks.java) |
 | `FollowFarChecks` | following far off on foot: a long walk on open ground and round a wall, cannot keep up, a body unloaded as its owner went; four checks | [FollowFarChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/FollowFarChecks.java) |
 
-The table is a selection. `Checks.all` registers 52 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
+The table is a selection. `Checks.all` registers 59 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
 
 Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
 

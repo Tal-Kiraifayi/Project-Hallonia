@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -117,6 +118,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * always. No other body is made for the return while it is there.
      */
     private B leftOver;
+    /**
+     * The one gate every making of a body passes (issue 447): asks whether the owner's earlier bodies, that could not
+     * be taken out, are out of the world now. By default there is none to wait for.
+     */
+    private BooleanSupplier earlierBodiesOut = () -> true;
     /** The body that could not be dressed as the companion returned, until it is or its tries are over; else null. */
     private B undressed;
     private int dressingTriesLeft;
@@ -141,6 +147,17 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         this.changes = changes;
         this.arrival = new Arrival(name, owner, ground, say);
         this.deathReturn = deathReturn.apply(this);
+    }
+
+    /** The session's gate for the bodies of this owner's earlier companions ({@link #makeBody}). */
+    public void gateBodiesOn(BooleanSupplier earlierBodiesOut) {
+        this.earlierBodiesOut = earlierBodiesOut;
+    }
+
+    private void requireEarlierBodiesOut() {
+        if (!earlierBodiesOut.getAsBoolean()) {
+            throw new IllegalStateException("a body of this owner's earlier companion is not out of the world yet");
+        }
     }
 
     /** The first body, aimed where {@code firstPlace} says; none yet while there is no ground there to stand on. */
@@ -315,6 +332,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         parts.finish();
     }
 
+    /** The health kept for the next body, read without using it up (the stored record's); empty: nothing is kept. */
+    public java.util.OptionalDouble keptHealth() {
+        return keptHealth.peek();
+    }
+
     /**
      * One try at taking the companion's body out of the world for a companion that is put away
      * ({@link CompanionSession#putAway}), who comes back beside their owner at the health they went with. True once no
@@ -399,6 +421,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
                 || deathReturn.isUnderway()) {
             return false;
         }
+        if (!earlierBodiesOut.getAsBoolean()) {
+            return false;
+        }
         B old = body;
         Standing place = old.standing();
         double health = old.health();
@@ -442,6 +467,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     public boolean takeThePlaceOf(BodyPresence<B> old, Runnable handOver) {
         if (body != null) {
             throw new IllegalStateException("a presence that has a body cannot take the place of another");
+        }
+        if (!earlierBodiesOut.getAsBoolean()) {
+            return false;
         }
         B oldBody = old.body;
         if (oldBody == null || !oldBody.isInTheWorld() || oldBody.isDead() || oldBody.health() <= 0.0
@@ -494,6 +522,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         remakes.startOver();
         stepsThatThrew.clear();
         arrival.aimAt(home);
+    }
+
+    /**
+     * After {@link #remove} threw (issue 447): the body a return left over and the body it has are taken out again,
+     * with the proof {@link #putAway} asks: true only if the world no longer has them. A body that does not stand
+     * proves nothing if its removal threw; no chunk is loaded to look. A throw means it may still be there.
+     */
+    public boolean takeOutAgain() {
+        takeOutTheLeftOver();
+        return body == null || takenOut(body);
     }
 
     /**
@@ -641,6 +679,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
      */
     private void makeBody(Standing place) {
+        requireEarlierBodiesOut();
         takeOutTheLeftOver();
         if (body != null) {
             body.takeOutOfTheWorld();

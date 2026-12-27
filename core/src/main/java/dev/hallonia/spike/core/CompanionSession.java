@@ -3,6 +3,7 @@ package dev.hallonia.spike.core;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -111,6 +112,28 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /** How many puttings away this session has begun; the last one's number. */
     private long puttingsAway;
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
+    /**
+     * Companions out of the session whose removal threw, by owner, so that their body, which may still stand, is not
+     * forgotten with them (issue 447): tried again every {@link Resurrection#TRY_EVERY_TICKS} ticks, at the server's
+     * stop, and before a new companion is made for that owner. Memory only: a body is never saved.
+     */
+    private final Map<UUID, List<Debt<M>>> notRemoved = new HashMap<>();
+    /** Ticks until the next round of retries; starts at 0 with each new debt. */
+    private int ticksToDrain;
+    /** The login of an owner who is waiting for a body to go, the latest one: joined from the retry once it has. */
+    private final Map<UUID, O> pendingLogin = new HashMap<>();
+    /** A body that still stands after this many rounds, a minute, is logged once more. */
+    private static final int STILL_THERE_AFTER_ROUNDS = 60;
+
+    /** A body whose removal threw: the exact member, so another body of the same owner is never taken for it. */
+    private static final class Debt<M> {
+        private final M member;
+        private int rounds;
+
+        Debt(M member) {
+            this.member = member;
+        }
+    }
 
     public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
                             SessionListener<O, M> listener, SessionLog log, Duration secondLoginWait,
@@ -136,6 +159,16 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
+        if (stillHere == null && !drained(id, false)) {
+            boolean toldAlready = pendingLogin.containsKey(id);
+            pendingLogin.put(id, owner);
+            if (!toldAlready) {
+                say("joining waits: a body of this owner's earlier companion is not out of the world yet");
+                tell(owner, JoinLines.onItsWay(words.name()));
+            }
+            return;
+        }
+        pendingLogin.remove(id);
         if (stillHere != null) {
             keep(id, stillHere, owner);
         } else if (!contain(id, "joining", () -> join(id, owner))) {
@@ -185,6 +218,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         Seated<O, M> companion = new Seated<>(maker.make(seat), seat);
         companions.put(id, companion);
+        gate(id, companion.member());
         return companion;
     }
 
@@ -203,6 +237,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * @return the new companion
      */
     public M fresh(UUID id, O owner) {
+        if (!drained(id, false)) {
+            // Nothing is made, nothing is handed over: the caller is told, and a login that waits stays waiting.
+            say("fresh waits: a body of this owner's earlier companion is not out of the world yet");
+            throw new IllegalStateException("a body of this owner's earlier companion is not out of the world yet");
+        }
         Seated<O, M> old = companions.get(id);
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
@@ -224,6 +263,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         guard.forget(id);
         Seated<O, M> companion = new Seated<>(made, seat);
         companions.put(id, companion);
+        gate(id, made);
         if (old != null) {
             try {
                 staged.orElseThrow().handOver();
@@ -245,11 +285,14 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * An owner has left: their companion's last place is read, the companion leaves the session and its body the world,
      * by the same take-out a trouble uses, then the place is kept for the owner, or what was kept is forgotten if they
      * stood nowhere this visit. In that order: the body leaves the world before the place is worked out. A
-     * body that throws as it is taken out is logged as that, nothing more is tried, and nothing from this visit is
-     * kept; a throw before it, while the last place is read, is the leaving's trouble and keeps nothing either. Nothing
+     * body that throws as it is taken out is logged as that, and nothing from this visit is
+     * kept; a throw before it, while the last place is read, is the leaving's trouble and keeps nothing either. That
+     * body is kept in memory, by owner, and taken out again every {@link Resurrection#TRY_EVERY_TICKS} ticks, at the
+     * server's stop and before the owner's next companion is made (issue 447). Nothing
      * for an owner with no companion: what was kept for them stays.
      */
     public void left(UUID id) {
+        pendingLogin.remove(id);
         contain(id, "leaving", () -> leave(id));
     }
 
@@ -422,6 +465,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * by itself is not ticked either: its putting away is tried again. One put away is left alone.
      */
     public void tick() {
+        if (!notRemoved.isEmpty() && ticksToDrain-- <= 0) {
+            ticksToDrain = Resurrection.TRY_EVERY_TICKS - 1;
+            List.copyOf(notRemoved.keySet()).forEach(this::drainRound);
+        }
         Instant now = clock.instant();
         for (UUID id : List.copyOf(companions.keySet())) {
             Seated<O, M> companion = companions.get(id);
@@ -471,6 +518,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * trouble again.
      */
     private void replace(UUID id, Seated<O, M> old) {
+        if (!drained(id, false)) {
+            return;
+        }
         Optional<MemberMaker.Replacement<M>> replacement;
         try {
             replacement = maker.makeInPlaceOf(old.seat(), old.member());
@@ -485,11 +535,13 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         tellEnded(id, SessionListener.Ended.REPLACED);
         Seated<O, M> next = new Seated<>(replacement.get().member(), old.seat());
         companions.put(id, next);
+        gate(id, next.member());
         tellMade(id, next, SessionListener.Made.REPLACED);
         try {
             old.member().remove();
         } catch (RuntimeException trouble) {
-            report("taking the old companion out after replacing it threw; nothing more is tried", trouble);
+            report("taking the old companion out after replacing it threw; it is kept and taken out again", trouble);
+            keepDebt(id, old.member());
         }
         say(REPLACED_LINE);
         tell(next.seat(), replacement.get().ownerLine());
@@ -505,6 +557,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         for (UUID id : List.copyOf(companions.keySet())) {
             takeOut(id, SessionListener.Ended.SERVER_STOP);
         }
+        pendingLogin.clear();
+        List.copyOf(notRemoved.keySet()).forEach(id -> drained(id, false));
     }
 
     /** The owner's companion, if they have one. */
@@ -583,9 +637,64 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             companion.member().remove();
             return true;
         } catch (RuntimeException trouble) {
-            report("taking the body out threw; nothing more is tried", trouble);
+            // The line is as it was, for the checks that read it; the body is kept and tried again (issue 447).
+            report("taking the body out threw; it is kept and taken out again", trouble);
+            keepDebt(id, companion.member());
             return false;
         }
+    }
+
+    /** Every body of this member is made through the owner's debts: none is made while one stands (issue 447). */
+    private void gate(UUID id, M member) {
+        member.gateBodiesOn(() -> drained(id, false));
+    }
+
+    private void keepDebt(UUID id, M member) {
+        notRemoved.computeIfAbsent(id, owner -> new ArrayList<>()).add(new Debt<>(member));
+        ticksToDrain = 0;
+    }
+
+    /** One round of retries for this owner; their waiting login, if any, is joined once the last body is out. */
+    private void drainRound(UUID id) {
+        if (drained(id, true)) {
+            O login = pendingLogin.remove(id);
+            if (login != null) {
+                joined(id, login);
+            }
+        }
+    }
+
+    /**
+     * Tries once more to take out the bodies of this owner's companions whose removal threw, with the proof of a
+     * putting away ({@link SessionMember#removeBodyAgain}). True if none stands now. Logged: once when one is out, and
+     * once when one still stands after a minute of rounds; no line for each try. A round is counted only when
+     * {@code isARound}, not for a login's or the stop's try.
+     */
+    private boolean drained(UUID id, boolean isARound) {
+        List<Debt<M>> waiting = notRemoved.get(id);
+        if (waiting == null) {
+            return true;
+        }
+        waiting.removeIf(debt -> {
+            boolean gone;
+            try {
+                gone = debt.member.removeBodyAgain();
+            } catch (RuntimeException stillThere) {
+                gone = false;
+            }
+            if (gone) {
+                say("a body that could not be taken out is out of the world now");
+                return true;
+            }
+            if (isARound && ++debt.rounds == STILL_THERE_AFTER_ROUNDS) {
+                say("a body that could not be taken out still stands after a minute of tries");
+            }
+            return false;
+        });
+        if (waiting.isEmpty()) {
+            notRemoved.remove(id);
+        }
+        return waiting.isEmpty();
     }
 
     private void tellMade(UUID id, Seated<O, M> companion, SessionListener.Made how) {

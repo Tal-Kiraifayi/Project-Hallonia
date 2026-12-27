@@ -31,6 +31,13 @@ public enum Outcome {
     STARTS_AFTER_UNIT,
     /** {@code gather}: no room on the backlog for what would be set aside. Nothing moves. */
     REFUSED_BACKLOG_FULL,
+    /**
+     * {@code gather}: a move of items failed and could not be undone, so the companion moves no more items until
+     * {@code /companion fresh} or until its owner leaves. Nothing moves and the owner is told why. Not
+     * {@link #REFUSED_BACKLOG_FULL}, which is true of a full backlog only (loop contract, section 3; the owner,
+     * 2026-12-27, issue 450). An app that does not know the code treats it as any refusal (section 6, "Versions").
+     */
+    REFUSED_ITEMS_IN_DOUBT,
     /** {@code resume}: the oldest waiting job near the owner is taken up. */
     RESUMED,
     NOTHING_WAITING,

@@ -5,10 +5,10 @@ import java.util.Optional;
 
 /**
  * What a caller may do with a companion's work through {@link DemoCompanion#workload()}: read it, and tell it
- * {@code resume}, {@code drop} or {@code timePassed}, or ask it to tell the owner the backlog. Obeying an order and
- * scheduling an errand are not here: they come through {@link DemoCompanion#order} and
- * {@link DemoCompanion#schedule}, so a caller cannot reach the work's other parts by this door. Implemented by
- * {@link Workload}.
+ * {@code drop} or {@code timePassed}, or ask it to tell the owner the backlog. Obeying an order, scheduling an errand
+ * and going back to what waits are not here: they come through {@link DemoCompanion#order},
+ * {@link DemoCompanion#schedule} and {@link DemoCompanion#resume}, so a caller cannot reach the work's other
+ * parts by this door. Implemented by {@link Workload}.
  */
 interface WorkView {
 
@@ -21,9 +21,6 @@ interface WorkView {
 
     /** The jobs set aside, oldest first. */
     List<WaitingJob> waiting();
-
-    /** {@code /companion resume}: back to the waiting jobs. */
-    WorkOutcome resume();
 
     /** {@code /companion backlog}: tells the owner what waits. */
     void tellBacklog();

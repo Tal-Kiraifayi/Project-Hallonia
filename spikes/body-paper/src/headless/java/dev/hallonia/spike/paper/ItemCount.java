@@ -14,6 +14,7 @@ import org.bukkit.block.Furnace;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -65,6 +66,12 @@ final class ItemCount {
                 add(inHand);
             }
         }
+        return this;
+    }
+
+    /** What is in this inventory, as a stand-in owner carries one. */
+    ItemCount with(Inventory inventory) {
+        inventory.forEach(this::add);
         return this;
     }
 

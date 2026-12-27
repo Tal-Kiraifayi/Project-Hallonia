@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HeldBodies;
@@ -11,6 +12,8 @@ import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.PutAwayLines;
+import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordShadow;
 import dev.hallonia.spike.core.SecondLoginNotes;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
@@ -22,11 +25,13 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
@@ -106,6 +111,19 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionSettings settings;
     /** Who was kicked for a second login and has not quit or joined since: how their leave is told apart. */
     private final SecondLoginNotes kicked = new SecondLoginNotes();
+    /**
+     * The shadow of each owner's companion's record (step 3 of the fix for #434), and the seat each companion sits in:
+     * the login in the seat is the player the shadow is written to, never one kept from before.
+     */
+    private final Map<UUID, ShadowRecord> shadows = new HashMap<>();
+    private final Map<UUID, OwnerSeat<PlayerOwner>> seats = new HashMap<>();
+    /** What the demo's own handling of the shadow says: bounded, once for each cause. */
+    private final BoundedLog shadowLog = new BoundedLog(this::sayShadow, ShadowRecord.LOG_LINES);
+    /** The seams of the checks (all the plugin's own are the defaults): a throwing container, a small bound, a log. */
+    private UnaryOperator<RecordShadow.Target> shadowThrough = target -> target;
+    private long shadowBound = RecordBound.BYTES;
+    private Consumer<String> shadowLines = line -> {
+    };
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, Path recordFolder) {
@@ -137,7 +155,7 @@ final class DemoMode implements Listener, CompanionRoster {
         this.plugin = plugin;
         this.requests = new RequestScreens(plugin, loop);
         this.session = new CompanionSession<>(WORDS, closingScreensFirst(maker), new JoinRule(settings, clock),
-                telling(loop),
+                shadowed(telling(loop)),
                 logOf(plugin), settings.secondLoginWait(), clock);
         this.command = new CompanionCommand(this, requests, loop);
         loop.leavesBy(this::leaveFor);
@@ -180,7 +198,7 @@ final class DemoMode implements Listener, CompanionRoster {
             @Override
             public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                 DemoCompanion made = maker.make(seat);
-                made.askedThrough(requests);
+                made.askedThrough(requests, settings.secondLoginWait());
                 return made;
             }
 
@@ -189,7 +207,7 @@ final class DemoMode implements Listener, CompanionRoster {
                                                                       DemoCompanion old) {
                 old.closeScreens(requests);
                 Optional<Replacement<DemoCompanion>> next = maker.makeInPlaceOf(seat, old);
-                next.ifPresent(made -> made.member().askedThrough(requests));
+                next.ifPresent(made -> made.member().askedThrough(requests, settings.secondLoginWait()));
                 return next;
             }
 
@@ -197,7 +215,7 @@ final class DemoMode implements Listener, CompanionRoster {
             public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
                 old.closeScreens(requests);
                 DemoCompanion next = maker.makeFresh(seat, old);
-                next.askedThrough(requests);
+                next.askedThrough(requests, settings.secondLoginWait());
                 return next;
             }
 
@@ -252,6 +270,143 @@ final class DemoMode implements Listener, CompanionRoster {
         };
     }
 
+    /**
+     * Notes each companion's seat and attaches the door of its owner's shadow to its pack, then tells the listener it
+     * wraps. Nothing here may throw into the session: a throw is logged, with a bound, and the listener is told all
+     * the same.
+     */
+    private SessionListener<PlayerOwner, DemoCompanion> shadowed(SessionListener<PlayerOwner, DemoCompanion> inner) {
+        return new SessionListener<>() {
+            @Override
+            public void made(UUID ownerId, DemoCompanion companion, OwnerSeat<PlayerOwner> seat, Made how) {
+                try {
+                    seats.put(ownerId, seat);
+                    companion.pack().attach((incoming, displaced, move) ->
+                            shadowOf(ownerId).refusal(companion, incoming, displaced, move));
+                } catch (RuntimeException threw) {
+                    shadowLog.once("seat", "the record's shadow could not note a companion: " + threw);
+                }
+                inner.made(ownerId, companion, seat, how);
+            }
+
+            @Override
+            public void ended(UUID ownerId, Ended how) {
+                seats.remove(ownerId);
+                inner.ended(ownerId, how);
+            }
+
+            @Override
+            public void waits(UUID ownerId) {
+                inner.waits(ownerId);
+            }
+
+            @Override
+            public void isBack(UUID ownerId) {
+                inner.isBack(ownerId);
+            }
+
+            @Override
+            public void isPutAway(UUID ownerId, long number) {
+                inner.isPutAway(ownerId, number);
+            }
+
+            @Override
+            public void cameBack(UUID ownerId) {
+                inner.cameBack(ownerId);
+            }
+        };
+    }
+
+    private ShadowRecord shadowOf(UUID ownerId) {
+        return shadows.computeIfAbsent(ownerId, id -> new ShadowRecord(this::sayShadow, shadowThrough, shadowBound));
+    }
+
+    private void sayShadow(String line) {
+        shadowLines.accept(line);
+        plugin.getLogger().warning("SPIKE|record|shadow|" + line);
+    }
+
+    /**
+     * For the checks, before an owner joins: what wraps the shadow's container (a write that throws), the bound for the
+     * sum (a small one), and where its lines are copied to.
+     */
+    void shadowSeams(UnaryOperator<RecordShadow.Target> through, long bound, Consumer<String> lines) {
+        shadowThrough = through;
+        shadowBound = bound;
+        shadowLines = lines;
+    }
+
+    /** For the checks: what this owner's shadow has cost so far; null if it has none. */
+    RecordShadow.Cost shadowCost(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        return shadow == null ? null : shadow.cost();
+    }
+
+    /** For the checks: what this owner's pack in memory takes of the record; -1 if they have no companion. */
+    long shadowCounted(UUID ownerId) {
+        DemoCompanion companion = session.companionOf(ownerId).orElse(null);
+        return companion == null ? -1L : shadowOf(ownerId).counted(companion);
+    }
+
+    /** For the checks: the bound for this owner's doors from now on. */
+    void shadowBoundTo(UUID ownerId, long bound) {
+        shadowOf(ownerId).boundTo(bound);
+    }
+
+    /** For the checks: how many lines of refusal the jobs of this owner's companion told, once each. */
+    int shadowToldByJobs(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        return shadow == null ? 0 : shadow.toldByJobs();
+    }
+
+    /**
+     * Writes this owner's companion's shadow now, to the login that sits in the seat if it is the one on the server.
+     * Contained: nothing it does or throws reaches play.
+     */
+    @Override
+    public void recordNow(UUID ownerId) {
+        try {
+            Player player = playersPresent.get(ownerId);
+            OwnerSeat<PlayerOwner> seat = seats.get(ownerId);
+            DemoCompanion companion = session.companionOf(ownerId).orElse(null);
+            if (player == null || seat == null || companion == null || seat.login().player() != player) {
+                return;
+            }
+            shadowOf(ownerId).write(player, companion);
+        } catch (RuntimeException threw) {
+            shadowLog.once("record-now", "the record's shadow could not be written: " + threw);
+        }
+    }
+
+    /**
+     * What an owner's quit and the plugin's stop do before the shadow's last write (section 3 of the page): the
+     * pack is tidied now, the tidying a click queued is called off, a meal ends, and the record is written. Contained.
+     */
+    private void settleAndRecord(UUID ownerId, boolean closeScreens) {
+        try {
+            DemoCompanion companion = session.companionOf(ownerId).orElse(null);
+            if (companion == null || !playersPresent.containsKey(ownerId)) {
+                return;
+            }
+            if (closeScreens) {
+                companion.closeScreens(requests);
+            }
+            companion.settlesForTheRecord();
+        } catch (RuntimeException threw) {
+            shadowLog.once("settle", "settling the pack before the record's last write threw: " + threw);
+        }
+        recordNow(ownerId);
+        ShadowRecord shadow = shadows.remove(ownerId);
+        if (shadow != null) {
+            try {
+                plugin.getLogger().info(shadow.costLine());
+            } catch (RuntimeException threw) {
+                // A log that throws must not keep the quit from its clean-up.
+                shadowLog.once("cost-line", "the cost of the record's shadow could not be logged: " + threw);
+            }
+        }
+    }
+
     /** The server's log; what a companion threw goes there as severe, with its stack trace. */
     private static SessionLog logOf(Plugin plugin) {
         return new SessionLog() {
@@ -298,6 +453,11 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
+    /** The pack window's listeners, as the plugin registers them; the checks register these same ones. */
+    List<Listener> windowListeners() {
+        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this));
+    }
+
     /**
      * Registers the demo's listeners and makes every world peaceful. The operator rights a stop left behind are taken
      * back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
@@ -310,7 +470,12 @@ final class DemoMode implements Listener, CompanionRoster {
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        Bukkit.getPluginManager().registerEvents(new PackScreens(plugin, this, requests), plugin);
+        windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
+        Path settings = Bukkit.getWorldContainer().toPath().resolve("config").resolve("paper-global.yml");
+        if (SavingSetting.disabledIn(settings)) {
+            plugin.getLogger().warning("SPIKE|record|shadow|saving is disabled (players.disable-saving): the record's"
+                    + " shadow is written into each player, but the game does not save it");
+        }
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
     }
 
@@ -360,7 +525,15 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     void tick() {
-        session.tick();
+        try {
+            session.tick();
+        } finally {
+            // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
+            // later in the tick (page, fact P1).
+            for (UUID ownerId : List.copyOf(seats.keySet())) {
+                recordNow(ownerId);
+            }
+        }
     }
 
     /**
@@ -392,9 +565,18 @@ final class DemoMode implements Listener, CompanionRoster {
      * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
      * event comes for whoever is still online: their companions end here, and every operator right the demo gave,
      * the player online or not.
+     *
+     * @platform.paper plugin-stop-writes: The server disables its plugins before it saves its players, and a disabled
+     *     plugin gets no events, so the last write of the shadow is made here (page, fact P2). Hypothesis: the
+     *     real stop is a manual case.
+     * @platform.neoforge plugin-stop-writes: Not built.
      */
     void removeAll() {
         try {
+            // Plugins stop before players are saved, and a disabled plugin gets no events: the last write is ours.
+            for (UUID ownerId : List.copyOf(seats.keySet())) {
+                settleAndRecord(ownerId, true);
+            }
             session.stopping();
         } finally {
             // Whatever the companions' end throws must not leave a right given for a visit behind.
@@ -427,8 +609,11 @@ final class DemoMode implements Listener, CompanionRoster {
      *     manual case.
      */
     boolean leaveFor(UUID ownerId) {
-        return session.putAway(ownerId, new PutAwayLines(OwnerLine.STILL_LEAVING.text(COMPANION_NAME),
+        boolean left = session.putAway(ownerId, new PutAwayLines(OwnerLine.STILL_LEAVING.text(COMPANION_NAME),
                 OwnerLine.AI_NOT_BACK.text(COMPANION_NAME)));
+        // Beginning to leave tidies the pack and gives the owner an item, outside the tick.
+        recordNow(ownerId);
+        return left;
     }
 
     @Override
@@ -467,7 +652,10 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     @Override
     public DemoCompanion makeFresh(Player owner) {
-        return session.fresh(owner.getUniqueId(), new PlayerOwner(owner));
+        DemoCompanion fresh = session.fresh(owner.getUniqueId(), new PlayerOwner(owner));
+        // What the new pack did not take was dropped beside the owner, outside the tick.
+        recordNow(owner.getUniqueId());
+        return fresh;
     }
 
     /**
@@ -481,11 +669,20 @@ final class DemoMode implements Listener, CompanionRoster {
         }
     }
 
-    /** The operator rights are taken back and the player forgotten first, for both kinds of leave. */
+    /**
+     * The operator rights are taken back and the player forgotten first, for both kinds of leave.
+     *
+     * @platform.paper quit-event-writes: PlayerQuitEvent comes before the game saves the player, with the window
+     *     already closed, so the shadow's last write is made here (page, fact P2). Hypothesis until a server has run
+     *     record_at_a_quit.
+     * @platform.neoforge quit-event-writes: Not built.
+     */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID ownerId = event.getPlayer().getUniqueId();
         operators.left(ownerId);
+        // The window is closed already and the game saves after this event: the last write comes before the leave.
+        settleAndRecord(ownerId, false);
         playersPresent.remove(ownerId);
         if (kicked.takeAtQuit(ownerId)) {
             session.leftForSecondLogin(ownerId);

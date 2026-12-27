@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.LoopClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -8,14 +9,14 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Issue 420, the owner's ruling for the AI app closed mid-play and in no other case: "1, for up to 200sec then 2" (keep
  * the last order, then leave), the 200 seconds counted "At the last contact (Recommended)" (2026-12-25 and 2026-12-26).
  * The loop contract's "gone" (section 4) is the condition that the app is closed; the loop's settings are the defaults,
  * 120 seconds to "gone" and 200 to leaving. The checks move the loop's own clock ({@link MovableClock}) instead of
- * waiting 200 seconds; the loop's real waits (the wait timer, 5 seconds) and the server's ticks run as they do.
+ * waiting 200 seconds; the loop's own waits (the wait timer, 5 seconds) take about as long as they do in play, and the
+ * server's ticks run as they do.
  *
  * <p>The owner's lines: "Ranger's AI has gone. They keep their last order." at "gone", and one line at leaving
  * (contract W5, Proposed). The expected values are the ruling's: the times, what the owner is told, and who is still
@@ -34,26 +35,53 @@ final class AiLeaveChecks {
     }
 
     /**
-     * A loop clock a check moves forward, never back; starts at the system's time. The wall time ({@link #instant}) and
-     * the monotonic time the count of leaving runs on ({@link #nanos}) move together.
+     * The loop's two clocks as a check moves them, forward and never back. The wall time ({@link #instant}), which
+     * "gone" is judged by, starts at the system's and moves only when the check moves it. The monotonic time
+     * ({@link #nanos}), which the loop's waits and the count of leaving run on, also moves while the loop waits on it:
+     * each slice of a wait moves it on by as long as the slice may block. So every wait ends by its own limit though
+     * nobody moves the clock, and between waits it stands still, however long the server's ticks take.
      */
-    static final class MovableClock implements InstantSource {
-        private final AtomicReference<Instant> now = new AtomicReference<>(Instant.now());
-        private final long startNanos = System.nanoTime();
-        private final AtomicLong skewNanos = new AtomicLong();
+    static final class MovableClock implements InstantSource, LoopClock {
+        private static final long SLICE_NANOS = Duration.ofMillis(20).toNanos();
+
+        private final Instant start = Instant.now();
+        private final AtomicLong wallNanos = new AtomicLong();
+        private final AtomicLong monotonicNanos = new AtomicLong();
 
         @Override
         public Instant instant() {
-            return now.get();
+            return start.plusNanos(wallNanos.get());
         }
 
-        long nanos() {
-            return startNanos + skewNanos.get();
+        @Override
+        public long nanos() {
+            return monotonicNanos.get();
         }
 
+        @Override
+        public long waitSlice(long remainingNanos) {
+            long slice = Math.min(remainingNanos, SLICE_NANOS);
+            monotonicNanos.addAndGet(slice);
+            return slice;
+        }
+
+        /**
+         * Moves the wall time on, and the monotonic time up to it. What the loop's waits took is part of the seconds,
+         * not added to them, so 199 seconds after a wait call arrived are 199 on both, though the call took 5.
+         */
         void advance(long seconds) {
-            skewNanos.addAndGet(Duration.ofSeconds(seconds).toNanos());
-            now.updateAndGet(was -> was.plus(Duration.ofSeconds(seconds)));
+            advanceWall(seconds);
+            reach(wallNanos.get());
+        }
+
+        /** Moves the wall time alone, so no wait timer runs out by it; the next {@link #advance} closes the gap. */
+        void advanceWall(long seconds) {
+            wallNanos.addAndGet(Duration.ofSeconds(seconds).toNanos());
+        }
+
+        /** Moves the monotonic time on to {@code nanos}, a reading of {@link #nanos} or later, if it is not past it. */
+        void reach(long nanos) {
+            monotonicNanos.accumulateAndGet(nanos, Math::max);
         }
     }
 
@@ -67,8 +95,8 @@ final class AiLeaveChecks {
         }
 
         @Override
-        java.util.function.LongSupplier monotonicNanos() {
-            return clock::nanos;
+        LoopClock loopClock() {
+            return clock;
         }
 
         @Override
@@ -168,7 +196,8 @@ final class AiLeaveChecks {
         @Override
         public String claim() {
             return "After \"gone\" at 120, a get_status call at 150 is contact: the companion is still there at 200 and"
-                    + " at 349 (199 after it), and has left at 350, once";
+                    + " at 349 (199 after the call was made), and has left once 200 seconds have passed since its"
+                    + " answer, once";
         }
 
         @Override
@@ -180,6 +209,10 @@ final class AiLeaveChecks {
             within(() -> goneLineHeard(heard), "no gone line within " + CLOCK_LIMIT_SECONDS + " seconds of 120");
             clock.advance(30);
             call("get_status", Map.of());
+            // The contact is the call's arrival: at 150, or later if a busy server had it made again. The leaving is
+            // looked for 200 seconds after its answer, so after the last arrival by the length of one hand-off at most.
+            // The exact second is LoopLeaveTest's, in the core; here it is these bounds.
+            long answered = clock.nanos();
             clock.advance(50);
             quietly();
             expectCompanionHere("at 200 seconds, after a contact at 150");
@@ -188,6 +221,7 @@ final class AiLeaveChecks {
             expectCompanionHere("at 349 seconds, 199 after the contact");
             expectEqual(List.of(GONE_LINE), lines(heard), "the lines at 349 seconds");
             clock.advance(1);
+            clock.reach(answered + Duration.ofSeconds(200).toNanos());
             within(this::companionAbsent,
                     "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 350");
             quietly();
@@ -201,7 +235,10 @@ final class AiLeaveChecks {
      * ever led is not touched, however much time passes.
      */
     private static final class QuietButConnectedAndNeverLedStay extends LeaveCheck {
-        /** Longer in real time than the wait timer (30 seconds), so a call ending on its timer is no failure here. */
+        /**
+         * Longer in real time than the wait timer (30 seconds, and what its slices run over), so a call ending on its
+         * timer is no failure here.
+         */
         private static final long WAIT_ANSWER_LIMIT_SECONDS = 60;
 
         @Override
@@ -212,8 +249,8 @@ final class AiLeaveChecks {
         @Override
         public String claim() {
             return "With no app ever attached, 1000 seconds on the loop's clock tell the owner nothing and the"
-                    + " companion stays; once an app attaches, 300 seconds with a wait call open, then two waits one after"
-                    + " another 100 seconds apart, leave the companion there and tell nothing";
+                    + " companion stays; once an app attaches, 300 seconds of the game's time with one wait call open,"
+                    + " then two waits one after another 100 seconds apart, leave the companion there and tell nothing";
         }
 
         /**
@@ -237,11 +274,14 @@ final class AiLeaveChecks {
             expectCompanionHere("with no app ever attached");
             CompletableFuture<Map<String, Object>> open = callInTheBackground("wait_for_event");
             untilAWaitIsOpen();
-            clock.advance(300);
+            // The game's time alone, which "gone" is judged by. The wait timer (at most 45 seconds) runs on the other
+            // clock, so the one call stays open through all of the 300 seconds; moving both would end it at once.
+            clock.advanceWall(300);
             quietly();
             expect(own.loop().loop().hasOpenWait(),
-                    "the wait call did not stay open (its 30-second real timer ran out in the listening: a slow"
-                    + " server), so this shows nothing of one");
+                    "the wait call should still be open; it may have timed out (30 seconds of real time) or answered"
+                    + " early, and then this shows nothing of an open one; its reply: "
+                    + (open.isDone() && !open.isCompletedExceptionally() ? open.join() : "none"));
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
             // The next call takes over while the first is still open, so no moment is without a wait call open: the
@@ -249,16 +289,19 @@ final class AiLeaveChecks {
             // seconds since the last arrival, and the question asked in it would tell "gone" and bring the leaving.
             CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
             Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
-            expectEqual(Map.of("replaced", true), first, "the wait call open for 300 seconds (any other answer means its"
-                    + " real timer ran out before the next call arrived: for a moment no wait call was open, 300"
-                    + " seconds after the last arrived, and the question asked then tells \"gone\")");
+            expectEqual(Map.of("replaced", true), first,
+                    "the reply of the first wait call, which should have answered replaced when the next one came; it"
+                    + " may have timed out or answered early, and then for a moment none was open, 300 seconds after"
+                    + " the last arrived, and the question asked then tells \"gone\"");
             for (int round = 0; round < 2; round++) {
                 if (round > 0) {
                     next = callInTheBackground("wait_for_event");
                     untilAWaitIsOpen();
                 }
+                // Both clocks: the open call ends on its timer, and then none is open.
                 clock.advance(100);
-                next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+                expectEqual(Map.of("nothing_yet", true, "companion", "here"),
+                        next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS), "a later wait call, ended by its timer");
                 // The gap with no wait call open: the question is asked in it, 100 seconds after the last arrived.
                 quietly();
             }

@@ -1,66 +1,63 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
-import java.util.Map;
-import java.util.OptionalDouble;
 import org.junit.jupiter.api.Test;
 
-/** Expectations: the stored-record page, section 5: over the bound, the heaviest stack goes first, until it fits. */
+/**
+ * Expectations: the stored-record page, section 5. The file's one limit is for a byte array: 16,777,216 bytes or more
+ * makes the player's file unreadable. The bound of 1,048,576 for the sum cuts nothing: it is what the doors ask.
+ */
 class RecordBoundTest {
-    private static CompanionRecord packOf(Map<Integer, byte[]> slots) {
-        return new CompanionRecord(slots, List.of(), List.of(), 20, 5.0, OptionalDouble.empty());
+    private static final long BOUND = 1_048_576;
+
+    @Test
+    void theNumbersAreThePagesAndTheArrayLimitIs16Mebibytes() {
+        assertEquals(1_048_576, RecordBound.BYTES);
+        assertEquals(16 * 1024 * 1024, RecordBound.ARRAY_LIMIT);
     }
 
     @Test
-    void aRecordThatFitsGivesNothingBack() {
-        CompanionRecord fits = packOf(Map.of(0, new byte[50], 1, new byte[50]));
-        assertEquals(List.of(), RecordBound.slotsToGiveBack(fits, 100).slots());
+    void anArrayOneByteUnderTheLimitCanBeStoredAndOneAtTheLimitCannot() {
+        assertTrue(RecordBound.storable(new byte[RecordBound.ARRAY_LIMIT - 1]));
+        assertFalse(RecordBound.storable(new byte[RecordBound.ARRAY_LIMIT]));
+        assertTrue(RecordBound.storable(new byte[0]));
     }
 
     @Test
-    void theHeaviestGoesFirstUntilItFits() {
-        CompanionRecord record = packOf(Map.of(0, new byte[30], 1, new byte[90], 2, new byte[60], 3, new byte[10]));
-        assertEquals(List.of(1), RecordBound.slotsToGiveBack(record, 110).slots());
-        assertEquals(List.of(1, 2), RecordBound.slotsToGiveBack(record, 50).slots());
+    void aRowCostsItsBytesAndItsFraming() {
+        assertEquals(96 + 1_000, RecordBound.rowCost(1_000));
+        assertEquals(96L + Integer.MAX_VALUE, RecordBound.rowCost(Integer.MAX_VALUE));
     }
 
     @Test
-    void equalWeightsGoLowestSlotFirst() {
-        CompanionRecord equal = packOf(Map.of(9, new byte[40], 4, new byte[40]));
-        assertEquals(List.of(4), RecordBound.slotsToGiveBack(equal, 60).slots());
+    void aMoveThatLeavesTheRecordSmallerIsAlwaysAllowedOverTheBoundToo() {
+        assertTrue(RecordBound.doorTakes(2_000_000, 1_999_999, true, BOUND));
+        assertTrue(RecordBound.doorTakes(2_000_000, 1_999_999, false, BOUND));
     }
 
     @Test
-    void unreadBytesAreNeverGivenAndNeverPushAnItemOut() {
-        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[40]), List.of(),
-                List.of(new CompanionRecord.Unread(5, new byte[80])), 20, 5.0, OptionalDouble.empty());
-        RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 100);
-        assertEquals(List.of(), overflow.slots());
-        assertEquals(20, overflow.stillOver());
+    void aMoveThatLeavesItAsLargeIsAllowedOverTheBoundToo() {
+        assertTrue(RecordBound.doorTakes(2_000_000, 2_000_000, true, BOUND));
+        assertTrue(RecordBound.doorTakes(2_000_000, 2_000_000, false, BOUND));
     }
 
     @Test
-    void aHeavyBesideItemIsRankedWithTheSlotsAndAloneGoesWhileTheRestFits() {
-        Map<Integer, byte[]> slots = new java.util.TreeMap<>();
-        for (int slot = 0; slot < 42; slot++) {
-            slots.put(slot, new byte[10]);
-        }
-        CompanionRecord record = new CompanionRecord(slots, List.of(new byte[200]), List.of(), 20, 5.0,
-                OptionalDouble.empty());
-        RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 500);
-        assertEquals(List.of(), overflow.slots());
-        assertEquals(List.of(0), overflow.beside());
-        assertEquals(0, overflow.stillOver());
+    void aMoveThatMakesItLargerIsAllowedUpToTheBoundAndNoFurther() {
+        assertTrue(RecordBound.doorTakes(1_000_000, BOUND, true, BOUND));
+        assertFalse(RecordBound.doorTakes(1_000_000, BOUND + 1, true, BOUND));
     }
 
     @Test
-    void readableItemsAreTrimmedForTheirOwnSizeWhateverIsUnread() {
-        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[70], 1, new byte[60]), List.of(),
-                List.of(new CompanionRecord.Unread(5, new byte[150])), 20, 5.0, OptionalDouble.empty());
-        RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 100);
-        assertEquals(List.of(0), overflow.slots());
-        assertEquals(110, overflow.stillOver());
+    void aMoveThatMakesItLargerIsRefusedWhileAPartCannotBeMeasured() {
+        assertFalse(RecordBound.doorTakes(10, 11, false, BOUND));
+    }
+
+    @Test
+    void aMoveFromOverTheBoundToStillOverButSmallerIsAllowed() {
+        assertTrue(RecordBound.doorTakes(BOUND + 500, BOUND + 100, true, BOUND));
+        assertFalse(RecordBound.doorTakes(BOUND + 500, BOUND + 501, true, BOUND));
     }
 }

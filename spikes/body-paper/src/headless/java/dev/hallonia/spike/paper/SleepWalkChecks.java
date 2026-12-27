@@ -14,12 +14,15 @@ import static dev.hallonia.spike.paper.SleepScene.wallRound;
 
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -59,6 +62,8 @@ final class SleepWalkChecks {
                 new WalksTheWholeWay(),
                 new FromTheWrongFloor(),
                 new NoWayToTheBed(),
+                new OneSearchATickAtNight(),
+                new FoundWayWithAJumpIsKept(),
                 new BedTakenOnTheWay(),
                 new MoveComesToNothing("sleep_move_refused",
                         "a listener cancels the move onto the bed", event -> event.setCancelled(true)),
@@ -247,6 +252,200 @@ final class SleepWalkChecks {
             String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; "
                 + "the walled bed was marked: %b; log: %s", tick, atAPost, sleep.isAsleep(), everMarked, log());
             return verdict(setOffForABed() && atAPost && !sleep.isAsleep() && !everMarked, detail);
+        }
+    }
+
+    /**
+     * One companion, four empty beds and every post by its owner's bed shut in by one wall: every place fails it. It
+     * makes one search for a way in each tick (issue 458, docs/search-cost-design.md, section 5), eight in all, one for
+     * each of four beds and one for each of four posts, tried in that order; at its first guard it has made all eight,
+     * and in the 30 ticks after it, awake, with no post held, it makes none. The beds are seen failed one by one, and
+     * the posts as the cells it closed, not in its log. Written to fail on the code before, where a tick of eight steps
+     * made up to six searches (by the code, five here). The most searches in a tick is shown, with its tick and the
+     * time that tick took, not judged.
+     */
+    private static final class OneSearchATickAtNight extends Scene {
+        private static final int PLACES_TRIED = 8;
+        /** Ticks watched on guard: long enough for a search that should not be made to show. */
+        private static final int WATCHED_ON_GUARD = 30;
+        private final Block[] beds = new Block[4];
+        private final List<Cell> failedBeds = new ArrayList<>();
+        private final List<Cell> posts = new ArrayList<>();
+        private int mostInATick;
+        private int tickOfMost;
+        private double millisOfMost;
+        private int guardFrom = -1;
+        private int searchesAtGuard;
+        private boolean disturbedOnGuard;
+        private boolean outOfOrder;
+        private boolean placesMatchSearches = true;
+
+        @Override
+        public String id() {
+            return "sleep_one_search_a_tick_at_night";
+        }
+
+        @Override
+        public String claim() {
+            return "With four beds and every post shut off by a wall, the companion makes at most one search for a "
+                    + "way in each tick: four beds fail it one by one, then four different posts are its goals, "
+                    + "eight searches by its first guard; then it stands guard awake with no post held and makes "
+                    + "no more";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            beds[0] = bed(arena, 0, 1, 3, false);
+            beds[1] = bed(arena, 0, 1, -3, false);
+            beds[2] = bed(arena, 3, 1, 3, false);
+            beds[3] = bed(arena, 3, 1, -3, false);
+            wallRound(arena, -6, -6, 6, 6);
+            begin(arena, owners, -9, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            int before = steering.searches();
+            long from = System.nanoTime();
+            tickSleep();
+            double millis = (System.nanoTime() - from) / 1.0E6;
+            int made = steering.searches() - before;
+            if (made > mostInATick) {
+                mostInATick = made;
+                tickOfMost = tick;
+                millisOfMost = millis;
+            }
+            int newPlaces = seeThePlaces();
+            placesMatchSearches &= newPlaces == made && made <= 1;
+            if (guardFrom < 0 && said.contains(ON_GUARD)) {
+                guardFrom = tick;
+                searchesAtGuard = steering.searches();
+            }
+            if (guardFrom < 0) {
+                return null;
+            }
+            disturbedOnGuard |= made > 0 || sleep.isAsleep() || sleep.guardPost() != null
+                    || !sleep.closedPosts().equals(Set.copyOf(posts));
+            if (tick < guardFrom + WATCHED_ON_GUARD) {
+                return null;
+            }
+            boolean fourBeds = failedBeds.size() == beds.length && failedBeds.stream().distinct().count() == 4;
+            boolean fourPosts = posts.size() == PLACES_TRIED - beds.length && posts.stream().distinct().count() == 4
+                    && posts.stream().allMatch(post -> GuardPosts.cellsAround(cellOf(ownerBed),
+                            ((Bed) ownerBed.getBlockData()).getFacing().getModX(),
+                            ((Bed) ownerBed.getBlockData()).getFacing().getModZ())
+                            .contains(post));
+            String detail = Checks.fmt("most searches in one tick: %d (first at tick %d, that tick took %.2f ms); "
+                    + "searches at the first guard (tick %d): %d, %d asked, and %d after %d more ticks; beds failed in "
+                    + "order: %d of 4 different; posts closed: %d of 4 different, "
+                    + "in its ring: %b; the beds "
+                    + "failed before any post: %b; each tick's new places as many as its searches: %b; "
+                    + "disturbed on guard: %b; log: %s", mostInATick, tickOfMost,
+                    millisOfMost, guardFrom, searchesAtGuard, PLACES_TRIED, steering.searches(), WATCHED_ON_GUARD,
+                    failedBeds.size(), posts.size(), fourPosts, !outOfOrder, placesMatchSearches,
+                    disturbedOnGuard, log());
+            return verdict(mostInATick == 1 && searchesAtGuard == PLACES_TRIED
+                    && steering.searches() == PLACES_TRIED && fourBeds && fourPosts && !outOfOrder
+                    && placesMatchSearches && !disturbedOnGuard, detail);
+        }
+
+        /**
+         * Sees which beds have failed it and which posts it has closed since the last tick, and answers how many are
+         * new. Each tick's new places must be as many as the searches it made: one, or none.
+         */
+        private int seeThePlaces() {
+            int found = 0;
+            for (Block bed : beds) {
+                Cell head = cellOf(bed);
+                if (sleep.hasFailed(bed) && !failedBeds.contains(head)) {
+                    failedBeds.add(head);
+                    outOfOrder |= !posts.isEmpty();
+                    found++;
+                }
+            }
+            for (Cell post : sleep.closedPosts()) {
+                if (!posts.contains(post)) {
+                    posts.add(post);
+                    found++;
+                }
+            }
+            return found;
+        }
+
+        private static Cell cellOf(Block block) {
+            return new Cell(block.getX(), block.getY(), block.getZ());
+        }
+    }
+
+    /**
+     * The only empty bed is across a wall whose only way round has a block in it one high: the way found needs a jump.
+     * With the real {@link Sleep}, the search that finds it is the last of its tick but does not stop the steering:
+     * after that tick the route is live, the steering asks for a jump, no second search is made, and it lies in the
+     * bed. It counts the steering's request for a jump on or after the tick of the search and the later arrival,
+     * not a sight of the first take-off.
+     * Written to fail on a loop that stops the steering after every search, which forgets the route and its jump and
+     * searches again.
+     */
+    private static final class FoundWayWithAJumpIsKept extends Scene {
+        private Block emptyBed;
+        private boolean liveAfterTheSearch;
+        private int searchTick = -1;
+        private boolean jumped;
+
+        @Override
+        public String id() {
+            return "sleep_found_way_with_a_jump_keeps_its_route";
+        }
+
+        @Override
+        public String claim() {
+            return "When the way to the empty bed that its search finds needs a jump, the route is still live after "
+                    + "the tick of the search, the first jump is made, no second search is made, and it lies in the "
+                    + "bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            emptyBed = bed(arena, 0, 1, 3, false);
+            for (int dz = -6; dz <= 3; dz++) {
+                arena.block(-4, 1, dz, Material.STONE);
+                arena.block(-4, 2, dz, Material.STONE);
+            }
+            for (int dz = 4; dz <= 6; dz++) {
+                arena.block(-4, 1, dz, Material.STONE);
+            }
+            begin(arena, owners, -10, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            tickSleep();
+            if (searchTick < 0 && steering.searches() > 0) {
+                searchTick = tick;
+                liveAfterTheSearch = steering.isGoingRound();
+            }
+            jumped |= searchTick >= 0 && steering.isJumpingObstacle();
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean onBed = liesOnBed(body.getLocation(), emptyBed);
+            sleep.wake(body);
+            String detail = Checks.fmt("searches: %d (the first at tick %d); route live after that tick: %b; a jump "
+                    + "was made: %b; lay in the bed at tick %d: %b; log: %s", steering.searches(), searchTick,
+                    liveAfterTheSearch, jumped, tick, onBed, log());
+            return verdict(steering.searches() == 1 && liveAfterTheSearch && jumped && onBed, detail);
         }
     }
 

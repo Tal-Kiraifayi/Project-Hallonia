@@ -78,6 +78,11 @@ public final class JoinLines {
                 + " once more.";
     }
 
+    /** Told once to an owner who logs in while the body their last companion left is still being taken out. */
+    public static String onItsWay(String name) {
+        return name + " will join you as soon as the server has cleared away their old body.";
+    }
+
     /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */
     public static String joining(JoinRule.Aim aim) {
         return "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' ');

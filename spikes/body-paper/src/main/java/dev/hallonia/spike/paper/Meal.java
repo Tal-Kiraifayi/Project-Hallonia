@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerAppetite;
 import dev.hallonia.spike.core.HungerRules;
@@ -71,8 +72,11 @@ final class Meal {
         this.tellOwner = tellOwner;
     }
 
-    /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
+    /** Call every tick the companion is free to eat. Not tried while the meal rests, or with items in doubt. */
     void tick(Mannequin body) {
+        if (pack.moves().inDoubt()) {
+            return;
+        }
         TickParts parts = new TickParts();
         parts.run(this::putInThePackWhatWasKept);
         parts.run(() -> eat(body));
@@ -116,6 +120,11 @@ final class Meal {
         return List.copyOf(keptForThePack);
     }
 
+    /** The piece in the hand while a meal is under way, taken out of the pack as it began; null: none. */
+    ItemStack inHand() {
+        return food == null ? null : food.clone();
+    }
+
     /** What the companion whose place this one's takes still kept. */
     void takeOver(Meal old) {
         keptForThePack.addAll(old.keptForThePack);
@@ -123,11 +132,17 @@ final class Meal {
     }
 
     private void putInThePackWhatWasKept() {
-        // One at a time, each off the list as soon as it is in: a throw at a later one must not put it in again.
+        // One at a time, each off the list as it goes in: a throw at a later one must not put it in again.
         for (int left = keptForThePack.size(); left > 0; left--) {
-            Collection<ItemStack> noRoom = pack.takeIn(keptForThePack.getFirst());
-            keptForThePack.removeFirst();
-            keptForThePack.addAll(noRoom);
+            ItemStack piece = keptForThePack.removeFirst();
+            try {
+                keptForThePack.addAll(pack.takeIn(piece));
+            } catch (GiveBack.UndoFailed inDoubt) {
+                throw inDoubt;
+            } catch (RuntimeException nothingWentIn) {
+                keptForThePack.addFirst(piece);
+                throw nothingWentIn;
+            }
         }
     }
 
@@ -137,7 +152,7 @@ final class Meal {
      * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
     void interrupt(Mannequin body) {
-        interrupt(body, left -> drop(left, body));
+        interrupt(body, left -> dropOrKeep(left, body));
     }
 
     /**
@@ -162,7 +177,7 @@ final class Meal {
         if (choice == null) {
             choice = pack.firstFood(item -> !isMedicine(item) && wantsFood(body, item));
         }
-        if (choice == null || !pack.getInventory().removeItem(choice.clone()).isEmpty()) {
+        if (choice == null || !takenFromThePack(choice)) {
             return;
         }
         food = choice;
@@ -177,6 +192,14 @@ final class Meal {
             throw notStarted;
         }
         say.accept("eating " + name(food));
+    }
+
+    /** False if the pack did not have it; if it throws, the pack has it still. */
+    private boolean takenFromThePack(ItemStack piece) {
+        boolean[] taken = {false};
+        pack.moves().run(piece + " out of the pack, to be eaten",
+                () -> taken[0] = pack.getInventory().removeItem(piece.clone()).isEmpty(), pack.asItIs());
+        return taken[0];
     }
 
     /** A food a player may eat on a full food level, and that gives status effects: a golden apple. */
@@ -215,7 +238,7 @@ final class Meal {
      * not eaten, so that it cannot finish it after the piece has gone back.
      */
     private void end(Mannequin body, boolean eaten, TickParts steps) {
-        end(body, eaten, steps, left -> drop(left, body));
+        end(body, eaten, steps, left -> dropOrKeep(left, body));
     }
 
     private void end(Mannequin body, boolean eaten, TickParts steps, Consumer<ItemStack> noRoom) {
@@ -288,16 +311,22 @@ final class Meal {
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
      * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
-     * still reported.
+     * still reported. With items in doubt it is kept beside the pack instead: nothing is moved then.
      */
     private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
+        if (pack.moves().inDoubt()) {
+            keepUntilThereIsRoom(item);
+            return;
+        }
         Collection<ItemStack> leftOver;
         try {
             leftOver = pack.takeIn(item);
+        } catch (GiveBack.UndoFailed inDoubt) {
+            throw inDoubt;
         } catch (RuntimeException packThrew) {
             try {
                 noRoom.accept(item);
@@ -311,8 +340,18 @@ final class Meal {
         dropping.finish();
     }
 
-    private static void drop(ItemStack item, Mannequin body) {
-        body.getWorld().dropItem(body.getLocation(), item);
+    /**
+     * At the companion's feet; if the world does not take it (another plugin refuses the drop, which throws nothing in
+     * the game: {@link PackHandOver#drop} finds it out), it is kept beside the pack ({@link #keepUntilThereIsRoom}),
+     * so that a meal cut short by a hit or a call away does not lose its food.
+     */
+    private void dropOrKeep(ItemStack item, Mannequin body) {
+        try {
+            PackHandOver.drop(body.getLocation(), item);
+        } catch (RuntimeException refused) {
+            keepUntilThereIsRoom(item);
+            say.accept("could not drop " + item + " at their feet; they keep it until the pack has room: " + refused);
+        }
     }
 
     private static ItemStack remainderOf(ItemStack item) {
