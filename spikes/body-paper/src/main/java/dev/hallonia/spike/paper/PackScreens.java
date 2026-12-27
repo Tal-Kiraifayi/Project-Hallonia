@@ -62,12 +62,8 @@ final class PackScreens implements Listener {
             event.setCancelled(true);
             return;
         }
-        boolean inPack = event.getClickedInventory() == event.getInventory();
-        ItemStack clicked = event.getCurrentItem();
-        if (refusesWhatComesIn(event, pack, inPack)) {
-            event.setCancelled(true);
-            return;
-        }
+        // The size limit is judged once, at HIGHEST ({@link #onPackClickLast}), with what the click is by then: a
+        // handler since here may have changed the stack, and one that cancelled us would hide it from that question.
         tidyNextTick(pack, event.getWhoClicked());
     }
 
@@ -114,6 +110,8 @@ final class PackScreens implements Listener {
                     companions.recordNow(event.getWhoClicked().getUniqueId());
                 }
             }
+        } else if (refusesWhatComesIn(event, pack, inPack)) {
+            event.setCancelled(true);
         }
     }
 

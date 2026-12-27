@@ -1989,6 +1989,7 @@ final class ShadowRecordChecks {
     private static final class FreshWithAQueuedScreenTask extends ShadowCheck {
         private CompanionPack old;
         private int numberBefore;
+        private Map<Material, Integer> total = Map.of();
 
         FreshWithAQueuedScreenTask() {
             super(33);
@@ -2018,15 +2019,16 @@ final class ShadowRecordChecks {
                     doIt(() -> {
                         old = pack();
                         numberBefore = old.number();
+                        total = everything();
                         player.clickNow(0, 0, "PICKUP");
                         demo.command().onCommand(self(), null, "companion", new String[] {"fresh"});
                         expect(old.number() != numberBefore, "the old pack's number was not raised");
                         companion = demo.of(login.id());
-                        wrong.addAll(conservation(everything(), savedNow(), onTheGround()));
+                        wrong.addAll(conservation(total, savedNow(), onTheGround()));
                     }),
                     ticks(2),
                     () -> {
-                        wrong.addAll(conservation(everything(), savedNow(), onTheGround()));
+                        wrong.addAll(conservation(total, savedNow(), onTheGround()));
                         expect(shadowIsPack(), "the shadow is not the new pack");
                         return verdict("the bread once, in the new pack or with the owner");
                     });
@@ -2034,9 +2036,12 @@ final class ShadowRecordChecks {
     }
 
     /**
-     * Door rule 1: the door asks where the item goes, at HIGHEST, with the item as it is then. A shift-click of a
-     * cheap stick that another handler (after our first look) turns into a heavy paper: with room for the paper's row
-     * to the byte it goes in, one byte less and it is refused and stays where it was.
+     * Door rule 1: the door asks where the item goes, once, at HIGHEST, with the item as it is then, whatever another
+     * plugin did after our first look and whoever cancelled. Four cases, each at the exact bound and one byte under it:
+     * a shift-click of a stick that another handler makes a heavy paper; a heavy paper that it makes a stick (a refusal
+     * that has no reason must not stand); a cheap cursor stack that it makes heavy and puts down; and a heavy paper
+     * shift-clicked with all 36 storage slots full and a worn slot with nothing in it, not even its marker (the
+     * window's slots 36 to 44 count, as the game's own move does).
      */
     private static final class DoorAsksWhereTheItemGoes extends ShadowCheck {
         private final ItemStack heavy = heavy(Material.PAPER, 12_000, 34);
@@ -2053,51 +2058,96 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "A shift-click of a stick that another handler makes a heavy paper after our first look: the door is"
-                    + " asked again at HIGHEST for the storage it goes to; at the exact bound it goes in, one byte"
-                    + " under it is refused and the paper stays with the owner";
+            return "The door is asked at HIGHEST for the stack and the place the click really has: a stick made a heavy"
+                    + " paper by a handler after our first look, a heavy paper made a stick, a cursor stack made heavy,"
+                    + " and a heavy paper into a free worn slot with the storage full: at the exact bound each goes in,"
+                    + " one byte under it each is refused and stays where it was";
         }
 
-        private Step stage() {
+        private Step stage(boolean storageFull, Runnable more) {
             return doIt(() -> {
                 clearScene();
-                for (int slot = 0; slot < 35; slot++) {
+                for (int slot = 0; slot < (storageFull ? 36 : 35); slot++) {
                     setSlot(slot, new ItemStack(Material.COBBLESTONE, 64));
                 }
-                self().getInventory().setItem(0, new ItemStack(Material.STICK));
+                more.run();
                 self().openInventory(packInventory());
             });
         }
 
-        private Step shiftClick(String name, long lessThanItTakes, boolean goesIn) {
+        /** The click with the bound at the row of {@code costly} less what is asked, then what must be so after it. */
+        private Step click(String name, ItemStack costly, boolean paper, long lessThanItTakes, boolean goesIn,
+                           Consumer<Interferer> how, Runnable action, Runnable atTheLastMoment) {
             return doIt(() -> {
-                long row = RecordBound.rowCost(ItemBytes.write(heavy).length);
+                long row = RecordBound.rowCost(ItemBytes.write(costly).length);
                 demo.shadowBoundTo(login.id(), demo.shadowCounted(login.id()) + row - lessThanItTakes);
                 Interferer probe = new Interferer();
-                probe.beforeOurs = click -> click.setCurrentItem(heavy.clone());
+                how.accept(probe);
                 hear(probe);
                 try {
-                    player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                    atTheLastMoment.run();
+                    action.run();
                 } finally {
                     HandlerList.unregisterAll(probe);
                 }
                 int inThePack = of(inPack(), Material.PAPER);
-                int withTheOwner = of(inInventory(self()), Material.PAPER);
-                expect(inThePack == (goesIn ? 1 : 0), name + ": the paper is in the pack " + inThePack + " times");
-                expect(withTheOwner == (goesIn ? 0 : 1), name + ": the owner holds the paper " + withTheOwner
+                int elsewhere = of(inInventory(self()), Material.PAPER) + of(onTheCursor(), Material.PAPER);
+                boolean heavyOne = paper;
+                expect(!heavyOne || inThePack == (goesIn ? 1 : 0), name + ": the paper is in the pack " + inThePack
                         + " times");
+                expect(!heavyOne || elsewhere == (goesIn ? 0 : 1), name + ": the paper is with the owner or on the"
+                        + " cursor " + elsewhere + " times");
+                expect(heavyOne || of(inPack(), Material.STICK) == (goesIn ? 1 : 0), name + ": the stick is in the pack "
+                        + of(inPack(), Material.STICK) + " times");
                 wrong.addAll(conservation(everything(), savedNow(), onTheGround()).stream()
                         .map(problem -> name + ": " + problem).toList());
                 saw.add(name + ": in the pack " + inThePack);
             });
         }
 
+        private List<Step> pair(String name, boolean storageFull, Runnable stageMore, boolean paper,
+                                boolean goesInUnder, Consumer<Interferer> how, Runnable action,
+                                Runnable atTheLastMoment) {
+            List<Step> steps = new ArrayList<>();
+            steps.add(stage(storageFull, stageMore));
+            steps.add(until(this::shadowIsPack));
+            steps.add(click(name + " at the exact bound", heavy, paper, 0, true, how, action, atTheLastMoment));
+            steps.add(ticks(2));
+            steps.add(stage(storageFull, stageMore));
+            steps.add(until(this::shadowIsPack));
+            steps.add(click(name + " one byte under", heavy, paper, 1, goesInUnder, how, action, atTheLastMoment));
+            steps.add(ticks(2));
+            return steps;
+        }
+
         @Override
         List<Step> script() {
-            return List.of(
-                    stage(), until(this::shadowIsPack), shiftClick("at the exact bound", 0, true), ticks(2),
-                    stage(), until(this::shadowIsPack), shiftClick("one byte under", 1, false), ticks(2),
-                    () -> verdict(String.join("; ", saw)));
+            Runnable nothing = () -> {
+            };
+            Runnable shiftFromTheHotbar = () -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+            List<Step> steps = new ArrayList<>();
+            steps.addAll(pair("a stick made a heavy paper", false,
+                    () -> self().getInventory().setItem(0, new ItemStack(Material.STICK)), true, false,
+                    probe -> probe.beforeOurs = click -> click.setCurrentItem(heavy.clone()), shiftFromTheHotbar,
+                    nothing));
+            // The bound is the paper's row: the stick fits at the byte under it too, and a click must not be refused
+            // for the paper it no longer is.
+            steps.addAll(pair("a heavy paper made a stick", false,
+                    () -> self().getInventory().setItem(0, heavy.clone()), false, true,
+                    probe -> probe.beforeOurs = click -> click.setCurrentItem(new ItemStack(Material.STICK)),
+                    shiftFromTheHotbar, nothing));
+            steps.addAll(pair("a cursor stack made heavy", false, nothing, true, false,
+                    probe -> probe.beforeOurs = click -> ((Player) click.getWhoClicked())
+                            .setItemOnCursor(heavy.clone()),
+                    () -> player.clickNow(35, 0, "PICKUP"),
+                    () -> self().setItemOnCursor(new ItemStack(Material.STICK))));
+            // All 36 storage slots are full and slot 36, a worn slot, has not even its marker: only a count of the
+            // window's 45 slots finds the room the game will use.
+            steps.addAll(pair("a heavy paper into a bare worn slot", true,
+                    () -> self().getInventory().setItem(0, heavy.clone()), true, false, probe -> {
+                    }, shiftFromTheHotbar, () -> setSlot(36, null)));
+            steps.add(() -> verdict(String.join("; ", saw)));
+            return steps;
         }
     }
 }

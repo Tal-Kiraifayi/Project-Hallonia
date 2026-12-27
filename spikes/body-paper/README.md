@@ -704,7 +704,7 @@ stop (`SPIKE|record|shadow|cost`), and shown by `record_write_time`.
 | `kit_is_in_the_record_when_the_command_is_done` | Not run yet | A wooden sword in the sword slot with the storage full goes to the owner at `/companion kit`: a save right after finds each piece once. | the write at the end of the command |
 | `hunger_give_is_in_the_record_when_the_command_is_done` | Not run yet | `/companion hunger give bread 3` with no room under the bound puts nothing in; with room, a save right after finds the bread once. | the write at the end of the command; the door's question |
 | `fresh_with_a_queued_screen_task` | Not run yet | `/companion fresh` in the tick of a click that queued the old pack's tidying: its number is raised, and a save right after and again after the task finds each item once. | the number not raised |
-| `door_asks_where_the_item_goes` | Not run yet | A shift-click of a stick that another handler turns into a heavy paper after our first look: at the exact bound the paper goes into the storage, one byte under it is refused and stays. | the storage judged at `NORMAL` alone |
+| `door_asks_where_the_item_goes` | Not run yet | The door is asked once, at `HIGHEST`, for the stack and place the click really has: a stick another handler makes a heavy paper, a heavy paper made a stick (not refused for what it no longer is), a cursor stack made heavy, and a heavy paper shift-clicked with the 36 storage slots full and a worn slot bare; each at the exact bound and one byte under. | the storage judged at `NORMAL` alone; the 36 slots in place of the window's 45 |
 
 ### An error halfway through an item move
 
