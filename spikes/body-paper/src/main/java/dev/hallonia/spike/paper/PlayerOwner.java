@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -8,6 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * A real player as a companion's owner.
@@ -62,6 +65,17 @@ record PlayerOwner(Player player) implements Owner {
     @Override
     public boolean hasId(UUID entityId) {
         return player.getUniqueId().equals(entityId);
+    }
+
+    /**
+     * @platform.paper owner-inventory: Player#getInventory().addItem, which answers with what found no room. Not tested
+     *     with a real player; headless with a stand-in's inventory.
+     * @platform.neoforge owner-inventory: ServerPlayer's Inventory#add, which leaves in the stack what found no room.
+     *     Not built.
+     */
+    @Override
+    public Collection<ItemStack> takeIn(ItemStack item) {
+        return isDead() ? List.of(item) : player.getInventory().addItem(item).values();
     }
 
     @Override

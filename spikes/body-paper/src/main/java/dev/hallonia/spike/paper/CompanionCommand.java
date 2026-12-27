@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Difficulty;
@@ -101,6 +102,9 @@ final class CompanionCommand implements TabExecutor {
             return true;
         }
         String word = args[0].toLowerCase(Locale.ROOT);
+        if (isAnsweredAsOneWhoLeft(player, companion, word)) {
+            return true;
+        }
         if (word.equals("fresh")) {
             makeFresh(player, companion);
             return true;
@@ -134,6 +138,28 @@ final class CompanionCommand implements TabExecutor {
             default -> runOther(player, companion, word, args);
         };
         noteTypedOrder(player, takenOn);
+        return true;
+    }
+
+    /**
+     * For a companion that has left by itself (contract N15), whatever the word: while it still tries to leave, one
+     * line that says so; once it is put away, {@code come} brings it back and every other word is answered with one
+     * line. Brought back, it appears by its own tick, which tells its owner, or tells them that there is no ground; a
+     * dead one answers {@code come} as any dead one does. False for a companion that is here.
+     */
+    private boolean isAnsweredAsOneWhoLeft(Player player, DemoCompanion companion, String word) {
+        UUID ownerId = player.getUniqueId();
+        if (companions.isLeaving(ownerId)) {
+            player.sendMessage(Component.text(OwnerLine.STILL_LEAVING.text(companion.name())));
+        } else if (!companions.isPutAway(ownerId)) {
+            return false;
+        } else if (!word.equals("come") || !companions.bringBack(ownerId)) {
+            player.sendMessage(Component.text(OwnerLine.HAS_LEFT.text(companion.name())));
+        } else if (companion.isDeadOrReturning()) {
+            companion.comeToOwner();
+        } else {
+            noteTypedOrder(player, Optional.of(TypedOrder.of(word, Outcome.DONE)));
+        }
         return true;
     }
 

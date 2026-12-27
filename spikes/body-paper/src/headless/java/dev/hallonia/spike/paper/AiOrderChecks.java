@@ -1534,8 +1534,8 @@ final class AiOrderChecks {
         }
 
         @Override
-        public void leave(String companionKey) {
-            game.leave(companionKey);
+        public boolean leave(String companionKey) {
+            return game.leave(companionKey);
         }
 
         @Override

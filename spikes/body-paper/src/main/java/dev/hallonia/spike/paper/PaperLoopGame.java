@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
@@ -47,8 +47,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     /** The companions whose owner left for a second login: known, but not online, so no candidates. */
     private final WaitingCompanions waiting = new WaitingCompanions();
     private final InstantSource clock;
-    /** How a companion is taken out as when its owner leaves: the demo's session, told in by {@link #leavesBy}. */
-    private volatile Consumer<UUID> leaver;
+    /** How a companion is put away as it leaves by itself: the demo's session, told in by {@link #leavesBy}. */
+    private volatile Predicate<UUID> leaver;
     private Loop loop;
 
     PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile, InstantSource clock) {
@@ -71,8 +71,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public void leavesBy(Consumer<UUID> leave) {
-        leaver = leave;
+    public void leavesBy(Predicate<UUID> putAway) {
+        leaver = putAway;
     }
 
     @Override
@@ -93,6 +93,17 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public void isBack(UUID ownerId) {
         waiting.isBack(ownerId.toString());
         loop.companionIsBack();
+    }
+
+    /** Known still, with its version and what it was delivered; the loop itself keeps it off the candidates. */
+    @Override
+    public void isPutAway(UUID ownerId) {
+        loop.companionPutAway(ownerId.toString());
+    }
+
+    @Override
+    public void cameBack(UUID ownerId) {
+        loop.companionCameBack(ownerId.toString());
     }
 
     @Override
@@ -244,18 +255,17 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     /**
-     * Their owner's leave, for a companion whose owner is still here: the demo's session takes the companion out as it
-     * does at the owner's quit ({@link DemoMode#leaveFor}), so nothing is done twice and nothing differently. With no
-     * demo to do it, one line says so and nothing else happens.
+     * The demo's session puts the companion away, their owner still here ({@link DemoMode#leaveFor}). With no demo to
+     * do it, one line says so, and the loop, told there was nobody, knows them no more.
      */
     @Override
-    public void leave(String companionKey) {
-        Consumer<UUID> leave = leaver;
-        if (leave == null) {
-            plugin.getLogger().warning("SPIKE|ai-loop|leave|no demo to take " + companionKey + " out; nothing done");
-            return;
+    public boolean leave(String companionKey) {
+        Predicate<UUID> putAway = leaver;
+        if (putAway == null) {
+            plugin.getLogger().warning("SPIKE|ai-loop|leave|no demo to put " + companionKey + " away; nothing done");
+            return false;
         }
-        leave.accept(UUID.fromString(companionKey));
+        return putAway.test(UUID.fromString(companionKey));
     }
 
     /**

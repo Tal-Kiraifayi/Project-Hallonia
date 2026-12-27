@@ -83,7 +83,8 @@ final class RequestScreens implements Listener {
     /**
      * Before a companion is replaced: every request screen that was opened for it is forgotten and closed for its
      * player, each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack
-     * nobody has.
+     * nobody has. The same as a companion leaves by itself. A screen that did not close is not forgotten: the game
+     * would take the next click on it for a trade, and here it is refused ({@link CompanionPack#takesNothing}).
      */
     void closeScreensOf(DemoCompanion old) {
         closeScreens(screen -> screen.companion == old);
@@ -103,12 +104,12 @@ final class RequestScreens implements Listener {
         TickParts parts = new TickParts();
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
             if (which.test(entry.getValue())) {
-                open.remove(entry.getKey());
                 parts.run(() -> {
                     Player player = Bukkit.getPlayer(entry.getKey());
                     if (player != null) {
                         player.closeInventory();
                     }
+                    open.remove(entry.getKey());
                 });
             }
         }
@@ -121,6 +122,10 @@ final class RequestScreens implements Listener {
         if (screen == null || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
+        if (screen.companion.pack().takesNothing()) {
+            event.setCancelled(true);
+            return;
+        }
         screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
             ask(player, screen.companion, () -> Optional.of(errand));
@@ -130,6 +135,11 @@ final class RequestScreens implements Listener {
     @EventHandler
     public void onResultClicked(InventoryClickEvent event) {
         Screen screen = open.get(event.getWhoClicked().getUniqueId());
+        if (screen != null && event.getInventory() instanceof MerchantInventory
+                && screen.companion.pack().takesNothing()) {
+            event.setCancelled(true);
+            return;
+        }
         if (screen == null || event.getRawSlot() != RESULT_SLOT
                 || !(event.getInventory() instanceof MerchantInventory tradeSlots)
                 || !(event.getWhoClicked() instanceof Player player)) {
@@ -175,6 +185,8 @@ final class RequestScreens implements Listener {
      * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
      * for the next tick. A hand-over asks first whether the backlog has room ({@link DemoCompanion#roomForAnErrand}),
      * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace.
+     * What waits for the next tick is dropped if the companion has left by itself in between, also if it is back
+     * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}).
      *
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
@@ -186,7 +198,11 @@ final class RequestScreens implements Listener {
         order.get().ifPresent(errand -> {
             Optional<TypedOrder> taken = companion.take(errand);
             loop.ownerOrdered(player.getUniqueId(), taken);
+            int orderedUnder = companion.pack().number();
             Bukkit.getScheduler().runTask(plugin, () -> {
+                if (companion.pack().number() != orderedUnder) {
+                    return;
+                }
                 player.closeInventory();
                 // A refused smelt has no furnace to show: the companion is not going to use one.
                 if (taken.isPresent() && errand instanceof SmeltErrand) {

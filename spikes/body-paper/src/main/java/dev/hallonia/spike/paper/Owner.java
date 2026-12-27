@@ -2,10 +2,13 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Position;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * What a companion needs to know about the player it belongs to, and nothing else. The demo wraps a real
@@ -47,6 +50,14 @@ interface Owner extends dev.hallonia.spike.core.Owner {
      * on the ground from what somebody else threw.
      */
     boolean hasId(UUID entityId);
+
+    /**
+     * Puts an item in the owner's inventory and answers with what found no room there. By default everything: an owner
+     * with no inventory, as in a check. A dead player takes nothing: it would be lost when they respawn.
+     */
+    default Collection<ItemStack> takeIn(ItemStack item) {
+        return List.of(item);
+    }
 
     /** True if this mob is after the owner. */
     boolean isTargetOf(Mob mob);

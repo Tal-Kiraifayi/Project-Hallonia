@@ -62,6 +62,16 @@ public enum OwnerLine {
         public String text(String companionName) {
             return companionName + " has left. /companion come brings them back.";
         }
+    },
+    /**
+     * Told once when a companion brought back after they had left stands beside their owner again, not before (contract
+     * W5; Proposed, the words are ours).
+     */
+    IS_BACK {
+        @Override
+        public String text(String companionName) {
+            return companionName + " is back.";
+        }
     };
 
     public abstract String text(String companionName);

@@ -10,7 +10,7 @@ import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * How the game side tells the AI loop about its companions: one made or ended (the demo on join, quit and
@@ -63,11 +63,12 @@ interface LoopCompanions {
     void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner, DecisionLines.Made why);
 
     /**
-     * How a companion leaves while its owner is still here: the one way out the owner's quit takes (the demo's
-     * session). The loop calls it when an AI that drove a companion stays away (contract N15). Nothing by default: the
-     * loop off, or a harness that makes its own companions, has no way to give.
+     * How a companion leaves by itself while its owner is still here: the demo's session puts it away, with all it
+     * carries. The loop asks for it when an AI that drove a companion stays away (contract N15); it answers false if
+     * there is nobody to put away. Nothing by default: the loop off, or a harness that makes its own companions, has no
+     * way to give.
      */
-    default void leavesBy(Consumer<UUID> leave) {
+    default void leavesBy(Predicate<UUID> putAway) {
     }
 
     void ended(UUID ownerId, DecisionLines.Ended why);
@@ -102,6 +103,17 @@ interface LoopCompanions {
 
     /** Their owner's new login joined in time: they are a companion of an online player again. */
     default void isBack(UUID ownerId) {
+    }
+
+    /**
+     * They left by themselves and are put away: known still, and not a companion a call may act on until
+     * {@link #cameBack}. Not ended. By default nothing is done.
+     */
+    default void isPutAway(UUID ownerId) {
+    }
+
+    /** Their owner brought them back after {@link #isPutAway}: a companion a call may act on again. */
+    default void cameBack(UUID ownerId) {
     }
 
     /** What the triage table answered for a new order to the companion (E-06 row 1). */

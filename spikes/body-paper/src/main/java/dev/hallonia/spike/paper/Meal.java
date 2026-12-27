@@ -99,6 +99,14 @@ final class Meal {
      * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
     void interrupt(Mannequin body) {
+        interrupt(body, left -> drop(left, body));
+    }
+
+    /**
+     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go: what finds no room in the pack, or
+     * the whole of it if the pack throws, is given to {@code noRoom} and not dropped at the companion's feet.
+     */
+    void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
         if (food == null) {
             return;
         }
@@ -106,7 +114,7 @@ final class Meal {
         // The game may have ended the meal already. Whether it was eaten is read off the hand, dead or alive.
         boolean ended = steps.ask(() -> !body.hasActiveItem(), false);
         boolean eaten = ended && steps.ask(() -> wasEaten(body), false);
-        end(body, eaten, steps);
+        end(body, eaten, steps, noRoom);
         steps.finish();
     }
 
@@ -169,13 +177,17 @@ final class Meal {
      * not eaten, so that it cannot finish it after the piece has gone back.
      */
     private void end(Mannequin body, boolean eaten, TickParts steps) {
+        end(body, eaten, steps, left -> drop(left, body));
+    }
+
+    private void end(Mannequin body, boolean eaten, TickParts steps, Consumer<ItemStack> noRoom) {
         ItemStack piece = takeOutOfHand();
         if (eaten) {
             trouble.eaten();
         } else {
             steps.run(body::clearActiveItem);
         }
-        settle(piece, eaten, body, steps);
+        settle(piece, eaten, body, steps, noRoom);
     }
 
     /** The meal is no longer in hand, before anything is put anywhere or said, so that nothing after can repeat it. */
@@ -189,9 +201,10 @@ final class Meal {
      * Each step of the end of a meal runs on its own, so that one that throws does not stop the next: what the pack
      * is given, the food points, the line, then the hands dressed from the pack.
      */
-    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps) {
+    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps,
+                        Consumer<ItemStack> noRoom) {
         if (eaten) {
-            steps.run(() -> keep(remainderOf(piece), body));
+            steps.run(() -> keep(remainderOf(piece), noRoom));
             steps.run(() -> {
                 FoodProperties props = piece.getData(DataComponentTypes.FOOD);
                 hunger.eat(props.nutrition(), props.saturation());
@@ -200,7 +213,7 @@ final class Meal {
                     name(piece), hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(),
                     effectsNowOn(body, piece))));
         } else {
-            steps.run(() -> keep(piece, body));
+            steps.run(() -> keep(piece, noRoom));
             steps.run(() -> say.accept("stopped eating"));
         }
         steps.run(() -> pack.dress(body));
@@ -236,26 +249,27 @@ final class Meal {
 
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
-     * throws, it is dropped at the companion's feet. A pack that throws is then still reported.
+     * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
+     * still reported.
      */
-    private void keep(ItemStack remainder, Mannequin body) {
+    private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
-        Collection<ItemStack> noRoom;
+        Collection<ItemStack> leftOver;
         try {
-            noRoom = pack.getInventory().addItem(item).values();
+            leftOver = pack.getInventory().addItem(item).values();
         } catch (RuntimeException packThrew) {
             try {
-                drop(item, body);
+                noRoom.accept(item);
             } catch (RuntimeException dropThrew) {
                 packThrew.addSuppressed(dropThrew);
             }
             throw packThrew;
         }
         TickParts dropping = new TickParts();
-        noRoom.forEach(left -> dropping.run(() -> drop(left, body)));
+        leftOver.forEach(left -> dropping.run(() -> noRoom.accept(left)));
         dropping.finish();
     }
 

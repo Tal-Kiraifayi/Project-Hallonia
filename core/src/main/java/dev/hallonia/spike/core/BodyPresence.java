@@ -243,7 +243,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the count of the return stands still until the companion is ticked again.
      */
     public boolean putAway() {
-        if (presence() == Presence.DEAD || deathReturn.isUnderway()) {
+        if (isDeadOrReturning()) {
             return true;
         }
         if (body != null) {
@@ -259,6 +259,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         timeAway.tick(false);
         remakes.startOver();
         return true;
+    }
+
+    /** True while they are dead, from the tick they are killed until they are back. */
+    public boolean isDeadOrReturning() {
+        return presence() == Presence.DEAD || deathReturn.isUnderway();
     }
 
     /** Takes a body out; true if the world let it go, also when it threw after that, which is logged. */

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
@@ -12,12 +13,14 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.SessionMember;
 import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
@@ -26,12 +29,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 
 /**
@@ -105,6 +110,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private boolean asksToBeReplaced;
     /** What the hand-over of the old companion's pack came to, once a replacement has had it. */
     private SlotHandOver.Result handedOver;
+    /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
+    private RequestScreens requestScreens;
+    /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
+    private boolean owesTheBackLine;
+    /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
+    private boolean saidWhatWouldNotStop;
 
     /**
      * A companion with the name they are given, and no body until they arrive ({@link #arrive},
@@ -121,7 +132,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      */
     DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                   CompanionEvents.Table table) {
-        this(held, beds, name, owner, events, table, new BodyTrouble(), true);
+        this(held, beds, name, owner, events, table, new BodyTrouble(), true, UnaryOperator.identity());
+    }
+
+    /**
+     * For the checks only: a companion whose bodies are made by what {@code making} makes of the usual maker, so that a
+     * check can stage a body that does not go out of the world.
+     */
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+                  UnaryOperator<BodyMaker<MannequinBody>> making) {
+        this(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), true, making);
     }
 
     /**
@@ -132,14 +152,15 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                                    DemoCompanion old) {
         DemoCompanion next = new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, old.trouble,
-                false);
+                false, UnaryOperator.identity());
         // Before its first body is made, which wears it.
         next.appearance.skinOf(old.appearance);
         return next;
     }
 
     private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
-                          CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit) {
+                          CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit,
+                          UnaryOperator<BodyMaker<MannequinBody>> making) {
         this.name = name;
         this.trouble = trouble;
         this.pack = new CompanionPack(name);
@@ -151,7 +172,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.sleep = new Sleep(beds, this::say);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
-        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
+        this.presence = new BodyPresence<>(name, this.owner, GROUND,
+                making.apply(new MannequinMaker(held, name, appearance)), this::say,
                 new BodyChangesHere(), made -> {
                     ReturnPlace place = new ReturnPlace(this.owner);
                     return new Respawn(name, this.owner, place, hunger, this::say,
@@ -211,21 +233,28 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
     }
 
+    /** The request screens its owner asks it through, which are closed for it as it leaves by itself. */
+    void askedThrough(RequestScreens requests) {
+        requestScreens = requests;
+    }
+
     /**
-     * Before a replacement moves anything: every screen of this companion's pack, whoever has it open, and the
-     * owner's request screen for it, are closed, each on its own. A throw is logged and stops nothing. A screen left
-     * open would write to a pack nobody has.
+     * Before a replacement moves anything, and as it leaves by itself: every screen of this companion's pack, whoever
+     * has it open, and the owner's request screen for it, are closed, each on its own. A throw is logged and stops
+     * nothing. A screen left open would write to a pack nobody has.
      */
     void closeScreens(RequestScreens requests) {
         TickParts parts = new TickParts();
         for (HumanEntity viewer : List.copyOf(pack.getInventory().getViewers())) {
             parts.run(viewer::closeInventory);
         }
-        parts.run(() -> requests.closeScreensOf(this));
+        if (requests != null) {
+            parts.run(() -> requests.closeScreensOf(this));
+        }
         try {
             parts.finish();
         } catch (RuntimeException failed) {
-            say("closing its screens before its replacement threw; nothing is stopped: " + failed);
+            say("closing its screens threw; nothing is stopped: " + failed);
         }
     }
 
@@ -459,6 +488,78 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return presence.comeToOwner(this::moveTo);
     }
 
+    /**
+     * It begins to leave by itself: its pack takes no click from now on, and whatever is put off to a later tick for
+     * its screens is dropped ({@link CompanionPack#number}); then its screens are closed and the tidying that a click
+     * or the closing would have put off is done now. What fits nowhere in the pack goes to its owner
+     * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click.
+     */
+    @Override
+    public void startsToLeave() {
+        pack.startsToLeave();
+        saidWhatWouldNotStop = false;
+        owesTheBackLine = false;
+        closeScreens(requestScreens);
+        TickParts parts = new TickParts();
+        for (ItemStack homeless : pack.tidy()) {
+            parts.run(() -> GiveToOwner.give(owner, homeless));
+        }
+        parts.finish();
+    }
+
+    /**
+     * One try at putting it away. First what its body is doing ends, as for a body going with its area but with nothing
+     * said of that, each step on its own and with nothing left to do on a later try: the meal is over, eaten or not,
+     * and what is left of it goes into the pack, else to its owner, who is told; it gets up, which gives back its bed
+     * or its guard post, and forgets the night, so that it starts the next one afresh; it stands still, the shield
+     * comes down, and the job in hand and the waiting ones are dropped. A step that throws is logged once and stops
+     * nothing, as when its owner leaves. Then the body ({@link BodyPresence#putAway}), whose answer this is.
+     */
+    @Override
+    public boolean putAway() {
+        TickParts parts = new TickParts();
+        Mannequin body = body();
+        if (body != null) {
+            parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(body));
+            if (body.isValid()) {
+                parts.run(steering::stop);
+                parts.run(() -> ShieldArm.lower(body));
+            }
+        }
+        parts.run(work::forgetAll);
+        try {
+            parts.finish();
+        } catch (RuntimeException wouldNotStop) {
+            if (!saidWhatWouldNotStop) {
+                saidWhatWouldNotStop = true;
+                new TickParts().run(() -> say("as it left, something would not stop: " + wouldNotStop));
+            }
+        }
+        return presence.putAway();
+    }
+
+    private void giveWhatIsLeftOfTheMeal(ItemStack left) {
+        boolean onTheGround = GiveToOwner.give(owner, left);
+        owner.tell(PutAwayLines.mealGivenToYou(name, onTheGround));
+    }
+
+    /**
+     * Its pack takes clicks again, and its owner is told it is back once a body stands there ({@link #tick}). One that
+     * is dead comes back by its return, which has a line of its own.
+     */
+    @Override
+    public void comesBack() {
+        pack.comesBack();
+        owesTheBackLine = !presence.isDeadOrReturning();
+    }
+
+    /** True while it is dead, from the tick it is killed until it is back. */
+    boolean isDeadOrReturning() {
+        return presence.isDeadOrReturning();
+    }
+
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     @Override
     public void remove() {
@@ -540,6 +641,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Only a new body, or one lost with its chunk, changes these, and neither comes in the rest of this tick.
         Mannequin body = body();
         FollowSteering steering = this.steering;
+        if (owesTheBackLine) {
+            owesTheBackLine = false;
+            parts.run(() -> owner.tell(OwnerLine.IS_BACK.text(name)));
+        }
         parts.run(fight::coolDown);
         parts.run(() -> healthWatch.noteDamageTaken(body));
         parts.run(() -> tickHunger(body, steering));
