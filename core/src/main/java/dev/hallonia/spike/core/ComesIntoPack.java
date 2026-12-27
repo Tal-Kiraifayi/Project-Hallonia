@@ -45,11 +45,13 @@ public final class ComesIntoPack {
      * @param cursor what the cursor holds now
      * @param hotbar what the hotbar slot a number key names holds now; null for another click
      * @param nothing true for an empty or air item
+     * @param bundle true for a bundle: an item put onto the bundle in the slot goes into it and displaces nothing
      * @return the move that puts something into the pack, or empty if this click puts nothing in
      */
     public static <I> Optional<Move<I>> of(Click click, boolean inPack, I current, I cursor, I hotbar,
-                                           Predicate<I> nothing) {
-        I displaced = nothing.test(current) ? null : current;
+                                           Predicate<I> nothing, Predicate<I> bundle) {
+        // Judged as nothing displaced for a bundle: the bundle's row is then not subtracted, which errs to refusing.
+        I displaced = nothing.test(current) || bundle.test(current) ? null : current;
         switch (click) {
             case LEFT, RIGHT -> {
                 // A put-down, a swap or a merge onto the slot: only with something held, and only in the pack.

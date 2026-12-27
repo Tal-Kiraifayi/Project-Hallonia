@@ -256,7 +256,8 @@ final class PackScreens implements Listener {
                 ? player.getInventory().getItem(event.getHotbarButton()) : null;
         Optional<ComesIntoPack.Move<ItemStack>> move = ComesIntoPack.of(
                 ComesIntoPack.Click.named(event.getClick().name()), inPack, event.getCurrentItem(), event.getCursor(),
-                hotbar, Items::isNothing);
+                hotbar, Items::isNothing, item -> item != null && item.getItemMeta() instanceof
+                        org.bukkit.inventory.meta.BundleMeta);
         if (move.isEmpty()) {
             return false;
         }
