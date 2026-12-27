@@ -84,6 +84,8 @@ final class ServerTimeRun implements Listener {
     private final boolean rehearsal;
     private final Path results;
     private ServerTimeScene scene;
+    /** Time spent counting blows since the last measured tick; added to that tick's observing. */
+    private long damageNanos;
     private boolean wide;
     private final List<Arena> arenas = new ArrayList<>();
     /** Whole tick, in ms, by the server's own tick number, from the end event. */
@@ -241,7 +243,11 @@ final class ServerTimeRun implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (scene != null) {
+            // Counting the blows is part of the observing, charged to the next tick's measure (the events come in the
+            // entity phase, after our task).
+            long from = System.nanoTime();
             scene.onDamage(event);
+            damageNanos += System.nanoTime() - from;
         }
     }
 
@@ -491,7 +497,8 @@ final class ServerTimeRun implements Listener {
 
     private void measure(Segment segment) {
         int serverTick = serverTickNumber;
-        long observing = 0;
+        long observing = damageNanos;
+        damageNanos = 0;
         if (scene != null) {
             long from = System.nanoTime();
             scene.before(age);
@@ -537,6 +544,7 @@ final class ServerTimeRun implements Listener {
 
     /** The same notes on both sides: bodies that grew one tick older (the ones the block began with), and the rest. */
     private Tick sample(int serverTick, int tick, long ownNanos, int[] extras, long observingNanos) {
+        long sampleStart = System.nanoTime();
         int aged = 0;
         int opponent = 0;
         int walking = 0;
@@ -575,7 +583,7 @@ final class ServerTimeRun implements Listener {
             gc += Math.max(0, collector.getCollectionTime());
         }
         return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc, extras,
-                observingNanos);
+                observingNanos + (System.nanoTime() - sampleStart));
     }
 
     // ---- the end of a segment ----

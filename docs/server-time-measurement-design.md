@@ -268,7 +268,7 @@ scene differs from the first rehearsal. The rule "all 25 bodies tick in every ti
 unseen in the 1,200-tick blocks:* the judge still makes any block with a lost body invalid, and the scene now writes
 the first lost body (which, when, health, place, last damage) as a fault line, so the next loss explains itself.
 
-**Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches)
+**Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches, and the tick's own sampling)
 runs inside the whole tick and is charged to the typical tick, more on the side "with" than on "without". Nothing is
 taken off (it errs on the strict side). It is timed on its own (`observing_ns`), the judge prints its median and 99th
 percentile for each scene and side, and says in a line of its own when a mark is over by less than the difference

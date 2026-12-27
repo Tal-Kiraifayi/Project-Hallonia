@@ -120,6 +120,12 @@ abstract class ServerTimeScene {
     }
 
     void after(int age) {
+        watchBodies(age);
+    }
+
+    /** The scene's own floor, as block offsets from the arena's middle: least dx, most dx, least dz, most dz. */
+    double[] floor() {
+        return new double[] {-15, 15, -6, 6};
     }
 
     /** The measured ticks begin: counters start from here. */
@@ -159,8 +165,7 @@ abstract class ServerTimeScene {
         }
         for (int i = 0; i < companions.size(); i++) {
             Mannequin body = companions.get(i).body();
-            boolean gone = body == null || body.isDead() || !body.isValid()
-                    || body.getLocation().getY() < Arena.FLOOR_Y - 1;
+            boolean gone = body == null || body.isDead() || !body.isValid() || !onTheFloor(body.getLocation());
             if (gone) {
                 String where = "no body";
                 if (body != null) {
@@ -174,6 +179,15 @@ abstract class ServerTimeScene {
                 return;
             }
         }
+    }
+
+    /** Within the scene's own floor (half a block over each edge) and not below it. */
+    private boolean onTheFloor(Location at) {
+        double[] floor = floor();
+        double dx = at.getX() - arena.x(0);
+        double dz = at.getZ() - arena.z(0);
+        return at.getY() >= Arena.FLOOR_Y - 1 && dx >= floor[0] - 0.5 && dx <= floor[1] + 0.5
+                && dz >= floor[2] - 0.5 && dz <= floor[3] + 0.5;
     }
 
     /** The lines of a block's notes, without the leading marker: the judge reads them. */
@@ -587,7 +601,13 @@ abstract class ServerTimeScene {
         }
 
         @Override
+        double[] floor() {
+            return new double[] {WIDE_FROM, WIDE_TO, WIDE_FROM, WIDE_TO};
+        }
+
+        @Override
         void after(int age) {
+            watchBodies(age);
             lastAge = age;
             cells = 0;
             searching = 0;
