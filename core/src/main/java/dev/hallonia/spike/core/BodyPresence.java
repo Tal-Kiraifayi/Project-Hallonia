@@ -608,7 +608,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
      * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
      * and a fresh one are tried again by the session's own containment, and a come typed by its owner is asked again
-     * by the owner. A tick whose try threw has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not take out goes
+     * by the owner. A tick whose try threw has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body
+     * a former making could not take out goes
      * first; the health, the dressing and the log are each contained, a throw in one logged (each cause once, a few
      * at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade}) must not
      * fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health kept from
