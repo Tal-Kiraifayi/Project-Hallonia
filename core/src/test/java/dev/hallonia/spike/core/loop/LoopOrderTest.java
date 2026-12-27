@@ -167,7 +167,8 @@ class LoopOrderTest {
             game.entryPoint = FakeGame::passing;
             assertEquals(answer("refused_second_order", 0L), order(id, "hold"), "after " + refusal.wire());
         }
-        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER), game.applied.stream().map(FakeGame.Applied::word).toList());
+        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER, OrderWord.GATHER),
+                game.applied.stream().map(FakeGame.Applied::word).toList());
     }
 
     /** E-05: an order whose event is older than the companion's version is discarded. */
