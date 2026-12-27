@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
@@ -26,7 +25,8 @@ import java.util.function.LongSupplier;
  * before it reads {@code open}: with volatiles one of the two sees the other, so the stream is closed either way.
  *
  * <p>The executor must not be the server's thread; a close that waits behind a task blocked in a read on a
- * one-thread executor waits for that task, so give the executor room for two tasks.
+ * one-thread executor waits for that task, so give the executor room for two tasks. While a task hangs, every later
+ * look is NOT_FOUND: one thread is the most that a file nobody can read may hold.
  */
 public final class MarkLook {
     /** The time a look may take: 10 seconds. */
@@ -52,13 +52,13 @@ public final class MarkLook {
         volatile InputStream open;
         volatile boolean over;
 
-        Look(int attempt, long startedAt, SavedMark.Result result) {
+        Look(int attempt, long startedAt) {
             this.attempt = attempt;
             this.startedAt = startedAt;
-            this.result = result;
         }
     }
 
+    private final byte[] random;
     private final Opener opener;
     private final Executor beside;
     private final LongSupplier nanos;
@@ -66,21 +66,29 @@ public final class MarkLook {
     private Look current;
 
     /**
+     * @param random the 16 random bytes of this login's marks; copied
      * @param nanos monotonic nanoseconds with {@link System#nanoTime}'s contract; {@code System::nanoTime} unless a
      *              test gives another
      */
-    public MarkLook(Opener opener, Executor beside, LongSupplier nanos) {
+    public MarkLook(byte[] random, Opener opener, Executor beside, LongSupplier nanos) {
+        this.random = random.clone();
         this.opener = opener;
         this.beside = beside;
         this.nanos = nanos;
     }
 
-    /** Starts a look. @throws IllegalStateException if the last look has not been answered or stopped */
-    public void begin(SavedMark mark, int attempt) {
+    /**
+     * Starts the look for the mark of one try. The mark is made here, so that what is looked for and what is answered
+     * have the same number.
+     *
+     * @throws IllegalStateException if the last look has not been answered or stopped
+     */
+    public void begin(int attempt) {
         if (current != null) {
             throw new IllegalStateException("a look is still awaited");
         }
-        Look look = new Look(attempt, nanos.getAsLong(), null);
+        SavedMark mark = new SavedMark(random, attempt);
+        Look look = new Look(attempt, nanos.getAsLong());
         current = look;
         if (!taskRunning.compareAndSet(false, true)) {
             look.result = SavedMark.Result.NOT_FOUND;
@@ -88,7 +96,8 @@ public final class MarkLook {
         }
         try {
             beside.execute(() -> run(look, mark));
-        } catch (RejectedExecutionException refused) {
+        } catch (RuntimeException | Error notStarted) {
+            // Refused, or the server can start no thread now: no task runs, so none will clear this.
             taskRunning.set(false);
             look.result = SavedMark.Result.NOT_FOUND;
         }
@@ -100,11 +109,12 @@ public final class MarkLook {
         if (look == null) {
             return Optional.empty();
         }
+        // Read before the clock: a result that is here was given before the time that is asked next.
+        SavedMark.Result result = look.result;
         if (nanos.getAsLong() - look.startedAt >= LIMIT_NANOS) {
             giveUp(look);
             return Optional.of(new Answer(SavedMark.Result.NOT_FOUND, look.attempt));
         }
-        SavedMark.Result result = look.result;
         if (result == null) {
             return Optional.empty();
         }
@@ -126,7 +136,7 @@ public final class MarkLook {
         if (stream != null) {
             try {
                 beside.execute(() -> closeQuietly(stream));
-            } catch (RejectedExecutionException refused) {
+            } catch (RuntimeException | Error notStarted) {
                 // the task closes its own stream when it ends; the close here only hurries it
             }
         }
