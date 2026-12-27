@@ -52,6 +52,42 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
          * body is made. It must not throw (a throw is logged and the new one goes on as it is).
          */
         void handOver();
+
+        /**
+         * The hand-over of a maker that really keeps nothing of the old companion: no pack, no meal, nothing to
+         * retire. A maker says so by name; one that only forgot {@link MemberMaker#stage} gets no hand-over at all.
+         */
+        static Staged nothingToKeep() {
+            return () -> { };
+        }
+    }
+
+    /**
+     * A maker whose companions keep nothing of the old one on {@code /companion fresh}: it has {@code make} only,
+     * and a fresh one is a plain new companion.
+     */
+    static <O, M> MemberMaker<O, M> keepingNothing(MemberMaker<O, M> make) {
+        return new MemberMaker<>() {
+            @Override
+            public M make(OwnerSeat<O> owner) {
+                return make.make(owner);
+            }
+
+            @Override
+            public Optional<Replacement<M>> makeInPlaceOf(OwnerSeat<O> owner, M old) {
+                return make.makeInPlaceOf(owner, old);
+            }
+
+            @Override
+            public M makeFresh(OwnerSeat<O> owner, M old) {
+                return make.makeFresh(owner, old);
+            }
+
+            @Override
+            public Optional<Staged> stage(M next, M old) {
+                return Optional.of(Staged.nothingToKeep());
+            }
+        };
     }
 
     /**
@@ -59,10 +95,12 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
      * this answers, the old one has the word on every item, and the copies are copies, in a pack nobody can see or
      * reach; the new one is thrown away on an empty answer. The answer holds the hand-over only if every item is
      * surely in the new pack (a write that threw, a look that threw, an item that is not there all make it empty).
-     * It must not move or drop anything of the old one's. By default a hand-over of nothing: a maker that keeps
-     * nothing of the old one has nothing to retire, and one that forgets this step retires nothing either.
+     * It must not move or drop anything of the old one's. By default empty, that is a no: a maker that forgot
+     * this step stops {@code /companion fresh} and the old companion stays as it is, with its pack, because the swap
+     * would else lose what it holds, in silence. A maker that keeps nothing says so by name
+     * ({@link Staged#nothingToKeep}, {@link #keepingNothing}).
      */
     default Optional<Staged> stage(M next, M old) {
-        return Optional.of(() -> { });
+        return Optional.empty();
     }
 }

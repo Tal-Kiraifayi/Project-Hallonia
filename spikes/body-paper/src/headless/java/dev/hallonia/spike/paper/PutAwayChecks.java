@@ -92,8 +92,8 @@ final class PutAwayChecks {
             + " there is ground for it. Their pack, what they wear and what they hold are theirs still, and there is no"
             + " new kit.";
     /** What the owner hears when the new pack could not surely be given everything (Proposed wording). */
-    static final String FRESH_STOPPED = "Making Ranger fresh did not work and was stopped: their pack was not touched"
-            + " and they stay as they are. What they were doing may have ended.";
+    static final String FRESH_STOPPED = "Making Ranger fresh did not work and was stopped: they keep their pack"
+            + " and stay as they are. What they were doing may have ended.";
     private static final String NO_GROUND_LINE =
             "Ranger is waiting: there is no ground under you they can stand on.";
     private static final String MEAL_TO_INVENTORY =

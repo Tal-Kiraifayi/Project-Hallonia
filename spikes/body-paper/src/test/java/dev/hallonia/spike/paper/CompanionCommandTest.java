@@ -28,10 +28,10 @@ class CompanionCommandTest {
                         CompanionCommand.freshReply("Wren", false)));
     }
 
-    /** A stopped fresh says the pack was not touched and that what the companion was doing may have ended. */
+    /** A stopped fresh says they keep their pack and that what the companion was doing may have ended. */
     @Test
     void theStoppedFreshLineNamesTheCompanionAndPromisesOnlyWhatIsTrue() {
-        assertEquals("Making Wren fresh did not work and was stopped: their pack was not touched and they stay as they"
+        assertEquals("Making Wren fresh did not work and was stopped: they keep their pack and stay as they"
                 + " are. What they were doing may have ended.", CompanionCommand.freshStopped("Wren"));
     }
 

@@ -44,7 +44,7 @@ class CompanionSessionPortsTest {
     private final CompanionSession<Login, Member> session = sessionWith(LIMIT);
 
     private CompanionSession<Login, Member> sessionWith(Duration secondLoginWait) {
-        return sessionMadeBy(this::make, secondLoginWait);
+        return sessionMadeBy(MemberMaker.keepingNothing(this::make), secondLoginWait);
     }
 
     private CompanionSession<Login, Member> sessionMadeBy(MemberMaker<Login, Member> maker, Duration secondLoginWait) {
@@ -827,19 +827,20 @@ class CompanionSessionPortsTest {
         List<String> fresh = linesOf(() -> given[0] = keeping.fresh(ID, login("Ann")));
         assertAll(
                 () -> assertEquals(List.of("stage 1 to 2 says no",
-                        "T|Wren|fresh stopped: the new companion could not be given all of the old one's pack;"
-                                + " the old one stays"), fresh),
+                        "T|Wren|fresh stopped: the maker gave no hand-over (no stage step, or the new companion could not"
+                                + " be given all of the old one's pack); the old one stays"), fresh),
                 () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
                 () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the owner's companion"),
                 () -> assertEquals(1, keeping.companions(), "companions"));
     }
 
     /**
-     * A maker that forgets the stage step (the platform's mistake of run 41): nothing can be retired, because the
-     * hand-over only exists as the answer of the stage. The session makes a fresh one and hands over nothing.
+     * A maker that has makeFresh and forgets the stage step (the platform's mistake of run 41): with a default that
+     * said yes the swap went on and the old pack was lost in silence. Now fresh stops: the old one stays in the
+     * session with its pack, nothing is removed or told, and no new body is made.
      */
     @Test
-    void aMakerWithoutTheStageStepRetiresNothingAndTheOldOneIsNeverHandedOver() {
+    void aMakerWithMakeFreshAndNoStageStepStopsFreshAndTheOldOneStaysWithItsPack() {
         MemberMaker<Login, Member> forgetful = new MemberMaker<>() {
             @Override
             public Member make(OwnerSeat<Login> owner) {
@@ -854,11 +855,17 @@ class CompanionSessionPortsTest {
         };
         CompanionSession<Login, Member> forgetting = sessionMadeBy(forgetful, LIMIT);
         forgetting.joined(ID, login("Ann"));
-        List<String> fresh = linesOf(() -> forgetting.fresh(ID, login("Ann")));
+        Member[] given = new Member[1];
+        List<String> fresh = linesOf(() -> given[0] = forgetting.fresh(ID, login("Ann")));
         assertAll(
-                () -> assertTrue(fresh.stream().noneMatch(line -> line.contains("hand") || line.contains("retire")),
+                () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
+                () -> assertSame(members.getFirst(), forgetting.companionOf(ID).orElse(null), "the owner's companion"),
+                () -> assertEquals(1, forgetting.companions(), "companions"),
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.contains("removed") || line.contains("ended")),
                         fresh.toString()),
-                () -> assertEquals(1, forgetting.companions(), "companions"));
+                () -> assertTrue(fresh.stream().anyMatch(line -> line.contains("fresh stopped: the maker gave no")),
+                        fresh.toString()),
+                () -> assertEquals(2, members.size(), "the new one was made but never given a body or the place"));
     }
 
     /** Each telling is contained as the others are: a listener who throws is logged and nothing else changes. */

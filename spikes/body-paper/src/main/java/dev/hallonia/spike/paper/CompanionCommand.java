@@ -84,7 +84,7 @@ final class CompanionCommand implements TabExecutor {
      * doing, its meal, its jobs and its screens, may have ended: they end before the pack is tried.
      */
     static String freshStopped(String name) {
-        return "Making " + name + " fresh did not work and was stopped: their pack was not touched and they stay as"
+        return "Making " + name + " fresh did not work and was stopped: they keep their pack and stay as"
                 + " they are. What they were doing may have ended.";
     }
 

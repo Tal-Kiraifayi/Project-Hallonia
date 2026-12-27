@@ -123,10 +123,11 @@ class LoopReturnTest {
         loop.companionPutAway(KEY, 3);
         game.snapshotBlocksAway = 16.0;
         loop.companionCameBack(KEY);
-        assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"), "16 blocks away");
+        assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"), "16 horizontal blocks away");
     }
 
-    /** The transition does not depend on the snapshot: one that throws leaves them back, one version, told once. */
+    /** The transition does not depend on the snapshot: one that throws leaves them back and the
+     * notice due: the test itself gets nothing yet on its first wait, then one delivery, not one event_made (N7). */
     @Test
     void aSnapshotThatThrowsAtTheReturnLeavesThemBackAndTheNoticeDue() {
         companionHere(KEY);
