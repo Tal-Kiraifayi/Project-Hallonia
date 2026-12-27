@@ -11,7 +11,7 @@ import java.util.function.LongSupplier;
 /**
  * One timed look for one try's mark in a player's saved file, beside the server's thread, for at most
  * {@link #LIMIT_NANOS} (design: docs/companion-persistence-stored-record.md, section 10.6). It reads with
- * {@link SavedMark}. <b>Proposed; nobody calls it yet</b>, only its unit tests.
+ * {@link SavedMark}. {@link FreezeTries} begins it and takes its answer.
  * No retries and no waiting between tries (the keeper has them), no logging, and no thread of its own.
  *
  * <p><b>Threads.</b> The server's thread alone calls {@link #begin}, {@link #answer} and {@link #stop}; it alone

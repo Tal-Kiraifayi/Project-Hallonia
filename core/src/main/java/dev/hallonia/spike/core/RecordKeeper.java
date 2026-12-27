@@ -14,8 +14,8 @@ import java.util.function.Supplier;
  * The keeper of a companion's record for one login of its owner: the only writer of that login's container, from the
  * reading at the join to the last write at the quit (the stored-record page of bug #434, sections 10.2, 10.3 and
  * 10.6). The join opens it through {@link RecordAtJoin}. The plugin's own demo still goes on with {@link RecordShadow};
- * only the checks' demos have a keeper. Tested so far: the join and the writes of an open keeper; the freeze and its
- * lifting have unit tests only.
+ * only the checks' demos have a keeper. {@link FreezeTries} makes its tries to lift a freeze. Tested so far: the join
+ * and the writes of an open keeper; the freeze and its lifting have unit tests only.
  *
  * <p>Its states and what moves it between them:
  *
@@ -265,6 +265,11 @@ public final class RecordKeeper<I> {
                 () -> state == State.OPEN ? contained(() -> writeIfItDiffers(pack)) : Result.NOTHING);
     }
 
+    /** Whether a try to lift a freeze could begin now: frozen, and no other try is under way. */
+    public boolean mayBeginATry() {
+        return state == State.FROZEN && !tryOpen;
+    }
+
     /**
      * Begins a try to lift the freeze: writes the pack whole, not compared, since a container that threw may hold the
      * old record or the new one. The caller then saves the player and looks for this try's mark in the file. One try
@@ -282,7 +287,7 @@ public final class RecordKeeper<I> {
      *     it was, if the keeper is closed, or if a call from its own log lines has ended that try already
      */
     public OptionalInt mend(Pack<I> pack) {
-        boolean mayBegin = state == State.FROZEN && !tryOpen && pack.settled();
+        boolean mayBegin = mayBeginATry() && pack.settled();
         int ofThisCall = tryNumber + 1;
         try {
             alone(mayBegin || state == State.CLOSED, "begin a try to lift a freeze with this pack", () -> {
@@ -328,7 +333,7 @@ public final class RecordKeeper<I> {
         });
     }
 
-    /** How long the next save of this freeze waits after the last one; 0 before the first. The caller has the clock. */
+    /** How long the next save of this freeze waits once a try is over; 0 before the first. The caller has the clock. */
     public int waitSeconds() {
         return waitSeconds;
     }
