@@ -78,7 +78,8 @@ final class Checks {
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
                 new SwingAndPose(),
                 new CoreRouteCheck(),
-                new UnloadedChunkCheck()));
+                new UnloadedChunkCheck(),
+                new RoomBesideUnloadedChunkCheck()));
         // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
         checks.addAll(WayTerrainChecks.all());
         checks.addAll(WayTerrainRuleChecks.all());
