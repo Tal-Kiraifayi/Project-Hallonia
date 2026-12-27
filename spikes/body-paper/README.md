@@ -575,27 +575,6 @@ Each trouble is one severe line of the server's log, with its stack trace. The c
 | `demo_second_login_keeps_the_companion_until_the_limit` | PASS | Through the demo's own handlers, with stand-ins and the check's own clock: a kick with the cause of a second login, then the quit: one body still there and counted once, a meal under way given up with the food back in the pack, uneaten, and nothing in use, not ticked, the AI loop's side told that it waits, the operator right taken back; a join of the same id: the same companion and body, 3 diamonds, the loop told it is back, the right given; a second such leave, the clock at the limit, one tick: no companion and no body |
 | `demo_stop_with_one_that_throws_ends_the_others` | PASS | Three companions, the first of them throwing as it is taken out: the other two bodies gone, no companion left, the operator rights of all three taken back |
 
-<<<<<<< HEAD
-### The stored record's form
-
-Step 2 of the fix for [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (a companion's pack lost at a
-log-out or a stop). Built, and called by nothing: a player notices nothing. The core has the record over plain bytes
-([CompanionRecord](../../core/src/main/java/dev/hallonia/spike/core/CompanionRecord.java): slots 0 to 41, `beside`, `unread`,
-food, saturation, health; `format` 1; a key it does not know survives a write; missing, empty and unreadable are three
-answers, [Reading](../../core/src/main/java/dev/hallonia/spike/core/Reading.java)), what changed since the last write
-([ChangedSlots](../../core/src/main/java/dev/hallonia/spike/core/ChangedSlots.java): only a changed slot is encoded again)
-and the bound of 1,048,576 bytes ([RecordBound](../../core/src/main/java/dev/hallonia/spike/core/RecordBound.java): the
-heaviest stack first until it fits). The plugin has `ItemBytes` and `PlayerRecord`, which reads and writes the container
-under a key given to it (`PlayerRecord.KEY` is the real one, `hallonia:companion`). Not built: writing at clicks, reading
-at a join, the trial key's use (steps 3 and 4), the mod (Not built).
-
-| Check | Result | Detail |
-|---|---|---|
-| `record_items_go_round` | Not run yet | New with step 2 (Hypothesis: no server has run it). On a container of its own: a named, a worn down and an enchanted item, a full shulker box, a stew, a stack of 37 and one in each worn slot, with a bread beside, food, saturation and health, are written and read back equal; a key nobody here knows is still there after a second write |
-| `record_newer_item_is_kept_as_bytes` | Not run yet | New with step 2 (Hypothesis). An item whose bytes carry a raised data version is not read; the pack beside it is whole; its bytes are the same after a write, a read, a decode and a second write; read later, it goes to its slot, or beside if that is taken |
-| `record_container_that_is_there_and_unreadable_is_refused` | Not run yet | New with the review of #440 (Hypothesis). A container under the key that is empty, or holds only a key of a newer version, is refused and left as it was; with the key absent the record is created |
-| `record_kept_values_are_measured_and_never_push_items_out` | Not run yet | New with the review of #440 (Hypothesis). A kept list of two strings, two lists of two 600,000-byte arrays (of byte arrays and of containers), twenty strings of 30,000 two-byte characters and twenty of one-byte characters (the game writes a string over 65,535 bytes as empty), each beside a pack of two stacks: the pack is written whole, the key stays, the excess over the bound is returned (none for the one-byte strings and the two short ones); `Written.measured` says whether the kept content could be measured. The size is the game's serialized size less our keys'; the detail says what 600,000 zero bytes serialize to |
-=======
 ### A real player
 
 What the game itself does with a player's file, inventory and container, on which a companion's stored record is to rest
@@ -647,7 +626,27 @@ ground, and it was in no file; what a handler writes then is in no file either.
 | `real_player_container_outlives_death_and_the_end` | PASS (Tested in five of five Paper passes of run 52056553991 on e8cacf50; its fault shown in run 52055321435) | The container value stored once is there after a death with `keepInventory` off, one with it on, and the respawn after the End's credits (`END_PORTAL`), and in the file after that. The respawn point is in the End too, so a change of world is not shown |
 | `real_player_second_login_kicks_quits_and_saves_first` | PASS (Tested in five of five Paper passes of run 52056553991 on e8cacf50; its fault shown in run 52055321435) | Kick for `DUPLICATE_LOGIN`, quit, save; the second player joins with what the quit handler wrote. That the new login waits is not shown: this player skips the login |
 | `real_player_clean_up_deletes_only_its_own_files` | Not yet run (Hypothesis) | A player with all its files, beside two files and a folder that only begin with its id: the clean-up deletes the first and leaves the others. The set-up of a check whose id has a file already is refused, and that file stays |
->>>>>>> origin/main
+
+### The stored record's form
+
+Step 2 of the fix for [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (a companion's pack lost at a
+log-out or a stop). Built, and called by nothing: a player notices nothing. The core has the record over plain bytes
+([CompanionRecord](../../core/src/main/java/dev/hallonia/spike/core/CompanionRecord.java): slots 0 to 41, `beside`, `unread`,
+food, saturation, health; `format` 1; a key it does not know survives a write; missing, empty and unreadable are three
+answers, [Reading](../../core/src/main/java/dev/hallonia/spike/core/Reading.java)), what changed since the last write
+([ChangedSlots](../../core/src/main/java/dev/hallonia/spike/core/ChangedSlots.java): only a changed slot is encoded again)
+and the bound of 1,048,576 bytes ([RecordBound](../../core/src/main/java/dev/hallonia/spike/core/RecordBound.java): the
+heaviest stack first until it fits). The plugin has `ItemBytes` and `PlayerRecord`, which reads and writes the container
+under a key given to it (`PlayerRecord.KEY` is the real one, `hallonia:companion`). Not built: writing at clicks, reading
+at a join, the trial key's use (steps 3 and 4), the mod (Not built).
+
+| Check | Result | Detail |
+|---|---|---|
+| `record_items_go_round` | Not run yet | New with step 2 (Hypothesis: no server has run it). On a container of its own: a named, a worn down and an enchanted item, a full shulker box, a stew, a stack of 37 and one in each worn slot, with a bread beside, food, saturation and health, are written and read back equal; a key nobody here knows is still there after a second write |
+| `record_newer_item_is_kept_as_bytes` | Not run yet | New with step 2 (Hypothesis). An item whose bytes carry a raised data version is not read; the pack beside it is whole; its bytes are the same after a write, a read, a decode and a second write; read later, it goes to its slot, or beside if that is taken |
+| `record_container_that_is_there_and_unreadable_is_refused` | Not run yet | New with the review of #440 (Hypothesis). A container under the key that is empty, or holds only a key of a newer version, is refused and left as it was; with the key absent the record is created |
+| `record_kept_values_are_measured_and_never_push_items_out` | Not run yet | New with the review of #440 (Hypothesis). A kept list of two strings, two lists of two 600,000-byte arrays (of byte arrays and of containers), twenty strings of 30,000 two-byte characters and twenty of one-byte characters (the game writes a string over 65,535 bytes as empty), each beside a pack of two stacks: the pack is written whole, the key stays, the excess over the bound is returned (none for the one-byte strings and the two short ones); `Written.measured` says whether the kept content could be measured. The size is the game's serialized size less our keys'; the detail says what 600,000 zero bytes serialize to |
+
 
 ### An error halfway through an item move
 
