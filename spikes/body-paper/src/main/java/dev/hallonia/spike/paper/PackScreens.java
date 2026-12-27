@@ -96,7 +96,7 @@ final class PackScreens implements Listener {
                     tellWhy(event.getWhoClicked(), why);
                 } else if (pack.wear(event.getSlot(), held.clone())) {
                     event.getWhoClicked().setItemOnCursor(null);
-                    recordWhatWeChanged(event);
+                    companions.recordNow(event.getWhoClicked().getUniqueId());
                 }
             }
         } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearsOnShiftClick(clicked)) {
@@ -108,30 +108,8 @@ final class PackScreens implements Listener {
                 tellWhy(event.getWhoClicked(), why);
             } else if (pack.wearIfFree(clicked.clone())) {
                 event.setCurrentItem(null);
-                recordWhatWeChanged(event);
+                companions.recordNow(event.getWhoClicked().getUniqueId());
             }
-        }
-    }
-
-    /** The click our own change was made in: it is written again once every handler has had it (MONITOR). */
-    private InventoryClickEvent changedByUs;
-
-    /**
-     * The one end of our two custom changes: written at once, and the click is remembered, so that the packet's end
-     * writes it again if the first write left the record behind (Hypothesis: the marker's did, and only the tick
-     * wrote it).
-     */
-    private void recordWhatWeChanged(InventoryClickEvent event) {
-        changedByUs = event;
-        companions.recordNow(event.getWhoClicked().getUniqueId());
-    }
-
-    /** After every handler: what our own change did to the pack is in the record when the packet is done. */
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onPackClickDone(InventoryClickEvent event) {
-        if (changedByUs == event) {
-            changedByUs = null;
-            companions.recordNow(event.getWhoClicked().getUniqueId());
         }
     }
 

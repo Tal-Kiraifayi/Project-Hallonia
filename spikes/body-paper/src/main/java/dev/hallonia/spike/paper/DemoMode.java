@@ -348,12 +348,6 @@ final class DemoMode implements Listener, CompanionRoster {
         return companion == null ? -1L : shadowOf(ownerId).counted(companion);
     }
 
-    /** For the checks: how often this owner's write was asked for and what the last one came to. */
-    String shadowLastWrite(UUID ownerId) {
-        ShadowRecord shadow = shadows.get(ownerId);
-        return shadow == null ? "no shadow" : shadow.lastWrite();
-    }
-
     /** For the checks: the bound for this owner's doors from now on. */
     void shadowBoundTo(UUID ownerId, long bound) {
         shadowOf(ownerId).boundTo(bound);

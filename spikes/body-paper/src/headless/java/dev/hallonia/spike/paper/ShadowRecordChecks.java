@@ -60,7 +60,7 @@ final class ShadowRecordChecks {
                 new AtAQuit(17, false), new AtAQuit(18, true), new WhileLeavingAndPutAway(), new TooHeavyIsNotTaken(),
                 new OverTheBoundIsWhole(), new WriteTime(), new OffHandKeyVetoedLater(),
                 new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace(),
-                new WornPieceAtTheExactBound());
+                new WornPieceAtTheExactBound(), new HearsOnlyItsOwnLogin());
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -144,7 +144,8 @@ final class ShadowRecordChecks {
             // The window's listeners are the plugin's own, from the same call its start registers them by.
             List<Listener> listeners = new ArrayList<>(List.of(demo, demo.requests()));
             listeners.addAll(demo.windowListeners());
-            listeners.forEach(Checks::listen);
+            // Each of these hears the events of this check's own login only: the checks run side by side.
+            listeners.forEach(listener -> OwnLoginListener.register(listener, login.id()));
             BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, demo::tick, 1L, 1L);
             ending.onEnd(() -> {
                 ticking.cancel();
@@ -1711,8 +1712,7 @@ final class ShadowRecordChecks {
                 // What decides a failure: the marker, the writes of the packet itself, and the counts of the rule.
                 String facts = "marker before " + markerThere + ", writes in the packet "
                         + (demo.shadowCost(login.id()).writes() - writesBefore) + ", counted " + before + " + row "
-                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id())
-                        + ", write " + demo.shadowLastWrite(login.id());
+                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id());
                 if (worn && goesOn && inTheShadow == 0) {
                     wrong.add(name + ": worn but not written at the packet's end (" + facts + ")");
                 }
@@ -1737,6 +1737,68 @@ final class ShadowRecordChecks {
                     () -> {
                         expect(shadowIsPack(), "the shadow is not the pack at the end");
                         return verdict(String.join("; ", saw));
+                    });
+        }
+    }
+
+    // ---- 29 ----
+
+    /** Counts the clicks it hears, whoever it was told to hear. */
+    public static final class ClickProbe implements Listener {
+        int heard;
+
+        @EventHandler
+        public void onClick(InventoryClickEvent event) {
+            heard++;
+        }
+    }
+
+    /**
+     * The harness itself: the checks of the record run side by side, each with a demo of its own, and a demo must
+     * hear its own login only. One click of this check's login is heard once by a listener registered for it and not
+     * at all by one registered for another login (a demo of an earlier check still up is the second one). Without the
+     * filter the second one hears it, and the first demo to hear a click wears the piece and cancels it.
+     */
+    private static final class HearsOnlyItsOwnLogin extends ShadowCheck {
+        private final ClickProbe own = new ClickProbe();
+        private final ClickProbe another = new ClickProbe();
+
+        HearsOnlyItsOwnLogin() {
+            super(29);
+        }
+
+        @Override
+        public String id() {
+            return "record_checks_hear_only_the_clicks_of_their_own_login";
+        }
+
+        @Override
+        public String claim() {
+            return "A listener registered for one login hears that login's click once, and a listener registered for"
+                    + " another login does not hear it, so that two checks side by side cannot answer each other's"
+                    + " clicks";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    doIt(() -> {
+                        OwnLoginListener.register(own, login.id());
+                        OwnLoginListener.register(another, java.util.UUID.nameUUIDFromBytes(new byte[] {29}));
+                        ending.onEnd(() -> {
+                            HandlerList.unregisterAll(own);
+                            HandlerList.unregisterAll(another);
+                        });
+                        setSlot(0, new ItemStack(Material.BREAD, 3));
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> player.clickNow(0, 0, "PICKUP")),
+                    () -> {
+                        expect(own.heard == 1, "the listener of this login heard " + own.heard + " clicks, not 1");
+                        expect(another.heard == 0, "a listener of another login heard " + another.heard
+                                + " clicks of this one");
+                        return verdict("own " + own.heard + ", another " + another.heard);
                     });
         }
     }

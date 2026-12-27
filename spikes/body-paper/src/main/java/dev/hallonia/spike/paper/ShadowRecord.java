@@ -85,19 +85,10 @@ final class ShadowRecord {
         try {
             follow(player);
             Draft draft = draftOf(companion);
-            lastResult = shadow.update(draft.record(), draft.withoutBytes());
-            calls++;
+            shadow.update(draft.record(), draft.withoutBytes());
         } catch (RuntimeException threw) {
             say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
         }
-    }
-
-    private RecordShadow.Result lastResult;
-    private long calls;
-
-    /** For the checks: how often a write was asked for, and what the last one came to. */
-    String lastWrite() {
-        return calls + " asked, the last " + lastResult;
     }
 
     /** For the checks: what the pack in memory takes of the record, counted as the door and a write count it. */
