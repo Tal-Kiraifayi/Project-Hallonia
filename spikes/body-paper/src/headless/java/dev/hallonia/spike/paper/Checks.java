@@ -59,6 +59,7 @@ final class Checks {
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
         checks.addAll(UnloadedChunkCheck.all());
+        checks.addAll(RoomBesideUnloadedChunkCheck.all());
         // Last, so that no other check's arena moves.
         checks.addAll(FollowProofChecks.all());
         checks.addAll(FightProofChecks.all());
