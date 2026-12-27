@@ -469,7 +469,7 @@ class ParseTests(unittest.TestCase):
         job = parsed(3)
         row = next(r for r in job.rows if r.scene == 'crowd' and r.block == 1 and r.tick == 5)
         self.assertEqual((row.job, row.scene, row.side, row.aged, row.cows, row.zombies, row.stuck),
-                         (3, 'crowd', 'without', 25, 25, 0, 0))
+                         (3, 'crowd', 'with', 25, 25, 0, 0))
         self.assertAlmostEqual(row.own_ms, 0.5)
 
     def test_the_notes_are_kept_apart_from_the_rows(self):

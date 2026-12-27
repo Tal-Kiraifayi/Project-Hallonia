@@ -496,9 +496,10 @@ def rehearsal_report(job):
     problem = completeness_problem(job)
     if problem:
         lines.append(f'the file is not whole: {problem}')
+    bad = 1 if problem else 0
     if job.clock is None or not st.clock_test_passes(*job.clock):
         lines.append('the clock did not pass its test')
-    bad = 0 if not problem else 1
+        bad += 1
     for scene in SCENES:
         for number, block in judge_blocks(job, scene).items():
             lines.append(f'  {TITLES[scene]}, block {number} ({block.side}): {block.state}'
