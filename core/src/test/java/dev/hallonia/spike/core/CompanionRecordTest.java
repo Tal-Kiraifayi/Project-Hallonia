@@ -158,21 +158,54 @@ class CompanionRecordTest {
     }
 
     @Test
-    void aKeptListOfByteArraysIsChargedToTheBound() {
+    void aSmallListKeptFromANewerVersionLeavesTheItemsWhole() {
         MapRecordStore store = new MapRecordStore();
-        store.putRaw("from_a_newer_version", List.of(new byte[600_000], new byte[600_000]));
+        store.putRaw("from_a_newer_version", List.of("one", "two"));
         CompanionRecord.Written written = sample(List.of()).write(store);
-        assertTrue(written.stillOver() > 0);
-        assertEquals(3, written.leftOut().size());
+        assertEquals(List.of(), written.leftOut());
+        assertEquals(0, written.stillOver());
+        assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
     }
 
     @Test
-    void aSizeBeyondAnIntDoesNotWrapAndEverythingGoes() {
+    void keptContentThatAloneIsTooBigNeverPushesItemsOutAndIsSaid() {
+        MapRecordStore store = new MapRecordStore();
+        store.putRaw("from_a_newer_version", List.of(new byte[600_000], new byte[600_000]));
+        CompanionRecord.Written written = sample(List.of()).write(store);
+        assertEquals(List.of(), written.leftOut());
+        assertTrue(written.stillOver() > 100_000);
+        assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
+        assertEquals(2, store.list("from_a_newer_version").size());
+    }
+
+    @Test
+    void itemsAreTrimmedForTheirOwnSizeWhateverIsKept() {
+        MapRecordStore store = new MapRecordStore();
+        store.putBytes("from_a_newer_version", new byte[600_000]);
+        CompanionRecord given = new CompanionRecord(Map.of(0, new byte[600_000], 1, new byte[600_000]), List.of(),
+                List.of(), 20, 5.0, OptionalDouble.empty());
+        CompanionRecord.Written written = given.write(store);
+        assertEquals(1, written.leftOut().size());
+        assertEquals(0, written.leftOut().get(0).slot());
+        assertTrue(written.stillOver() > 0);
+    }
+
+    @Test
+    void aSizeBeyondAnIntDoesNotWrapAndTheItemsStay() {
         MapRecordStore store = new MapRecordStore();
         store.reportExtra(Integer.MAX_VALUE);
         CompanionRecord.Written written = sample(List.of()).write(store);
+        assertEquals(List.of(), written.leftOut());
         assertTrue(written.stillOver() > Integer.MAX_VALUE - RecordBound.BYTES);
-        assertEquals(3, written.leftOut().size());
+    }
+
+    @Test
+    void whenTheKeptContentCannotBeMeasuredTheItemsAreWritten() {
+        MapRecordStore store = new MapRecordStore();
+        store.failToMeasure();
+        CompanionRecord.Written written = sample(List.of()).write(store);
+        assertEquals(new CompanionRecord.Written(List.of(), 0), written);
+        assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
     }
 
     @Test
@@ -290,28 +323,6 @@ class CompanionRecordTest {
         row.putInteger("slot", 3);
         store.putList("unread", List.of(row));
         assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
-    }
-
-    @Test
-    void keysOfANewerVersionCountForTheBound() {
-        MapRecordStore store = new MapRecordStore();
-        store.putBytes("from_a_newer_version", new byte[600_000]);
-        CompanionRecord given = new CompanionRecord(Map.of(0, new byte[300_000], 1, new byte[300_000]), List.of(),
-                List.of(), 20, 5.0, OptionalDouble.empty());
-        CompanionRecord.Written written = given.write(store);
-        assertEquals(1, written.leftOut().size());
-        assertEquals(0, written.leftOut().get(0).slot());
-        assertEquals(0, written.stillOver());
-        assertEquals(600_000, store.bytes("from_a_newer_version").length);
-    }
-
-    @Test
-    void whatIsStillOverIsReturned() {
-        MapRecordStore store = new MapRecordStore();
-        store.putBytes("from_a_newer_version", new byte[RecordBound.BYTES + 10]);
-        CompanionRecord.Written written = sample(List.of()).write(store);
-        assertTrue(written.stillOver() > 0);
-        assertEquals(3, written.leftOut().size());
     }
 
     @Test

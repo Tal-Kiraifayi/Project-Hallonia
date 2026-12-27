@@ -31,9 +31,9 @@ public interface RecordStore {
     void remove(String key);
 
     /**
-     * About how many bytes the store holds under keys that are not in {@code ownKeys}: key names and values, nested
-     * rows included. Keys a newer version added stay in the container and count for its size. A value that cannot be
-     * measured is charged as over the bound ({@code RecordBound.BYTES + 1}): the store says so rather than guess low.
+     * How many bytes the store holds under keys that are not in {@code ownKeys}, as the game keeps them. Keys a newer
+     * version added stay in the container and count for its size. Throws a RuntimeException if it cannot be measured:
+     * the caller then writes its items all the same.
      */
     long bytesOutside(Collection<String> ownKeys);
 

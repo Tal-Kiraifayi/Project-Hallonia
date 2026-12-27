@@ -2,9 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
-import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordStore;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -178,91 +178,31 @@ final class PlayerRecord {
         }
 
         /**
-         * @platform.paper stored-record-size: The game gives no cheap size of one key, so a key is sized by its type:
-         *     arrays by length, strings by their UTF-8 bytes, numbers by width, containers and lists of containers by
-         *     what they hold, each entry with 8 bytes of framing. What cannot be told, such as a list of anything
-         *     else, which the API shows as a list of empty containers, is charged as over the bound. An estimate,
-         *     not the serialized size.
+         * @platform.paper stored-record-size: What the container holds beyond our keys is its serialized size
+         *     (PersistentDataContainer#serializeToBytes, the game's own NBT framing) less that of a container holding
+         *     only our keys, copied by their types. Whether that format is compressed is shown by the record checks:
+         *     they serialize 600,000 zero bytes and report the length. A failure to measure throws.
          * @platform.neoforge stored-record-size: The serialized size of the attachment's tag. Not built.
          */
         @Override
         public long bytesOutside(Collection<String> ownKeys) {
-            long total = 0;
-            for (NamespacedKey each : box.getKeys()) {
-                if (!(each.getNamespace().equals("hallonia") && ownKeys.contains(each.getKey()))) {
-                    total += entrySize(box, each);
+            try {
+                PersistentDataContainer ours = box.getAdapterContext().newPersistentDataContainer();
+                for (String name : ownKeys) {
+                    copy(ours, name, PersistentDataType.INTEGER);
+                    copy(ours, name, PersistentDataType.DOUBLE);
+                    copy(ours, name, PersistentDataType.TAG_CONTAINER_ARRAY);
                 }
+                return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);
+            } catch (IOException unmeasured) {
+                throw new UncheckedIOException(unmeasured);
             }
-            return total;
         }
 
-        /** What a value that cannot be measured is charged: more than the bound, so the container counts as over. */
-        private static final long UNMEASURABLE = RecordBound.BYTES + 1L;
-        private static final int ENTRY_FRAMING = 8;
-
-        private static long entrySize(PersistentDataContainer box, NamespacedKey each) {
-            return utf8(each.toString()) + ENTRY_FRAMING + valueSize(box, each);
-        }
-
-        private static long utf8(String text) {
-            return text.getBytes(StandardCharsets.UTF_8).length;
-        }
-
-        private static long valueSize(PersistentDataContainer box, NamespacedKey each) {
-            if (box.has(each, PersistentDataType.BYTE_ARRAY)) {
-                return box.get(each, PersistentDataType.BYTE_ARRAY).length;
+        private <P, C> void copy(PersistentDataContainer into, String name, PersistentDataType<P, C> type) {
+            if (box.has(key(name), type)) {
+                into.set(key(name), type, box.get(key(name), type));
             }
-            if (box.has(each, PersistentDataType.STRING)) {
-                return utf8(box.get(each, PersistentDataType.STRING));
-            }
-            if (box.has(each, PersistentDataType.INTEGER_ARRAY)) {
-                return 4L * box.get(each, PersistentDataType.INTEGER_ARRAY).length;
-            }
-            if (box.has(each, PersistentDataType.LONG_ARRAY)) {
-                return 8L * box.get(each, PersistentDataType.LONG_ARRAY).length;
-            }
-            if (box.has(each, PersistentDataType.TAG_CONTAINER)) {
-                return sizeOf(box.get(each, PersistentDataType.TAG_CONTAINER));
-            }
-            if (box.has(each, PersistentDataType.TAG_CONTAINER_ARRAY)) {
-                return listSize(box.get(each, PersistentDataType.TAG_CONTAINER_ARRAY));
-            }
-            if (box.has(each, PersistentDataType.BYTE)) {
-                return 1;
-            }
-            if (box.has(each, PersistentDataType.SHORT)) {
-                return 2;
-            }
-            if (box.has(each, PersistentDataType.INTEGER) || box.has(each, PersistentDataType.FLOAT)) {
-                return 4;
-            }
-            if (box.has(each, PersistentDataType.LONG) || box.has(each, PersistentDataType.DOUBLE)) {
-                return 8;
-            }
-            return UNMEASURABLE;
-        }
-
-        /**
-         * A list the API shows as containers. A list of anything else shows as empty containers, so a non-empty list
-         * whose entries are all empty cannot be told from one: it is charged as over.
-         */
-        private static long listSize(PersistentDataContainer[] rows) {
-            long total = 0;
-            boolean anyHolds = false;
-            for (PersistentDataContainer row : rows) {
-                long size = sizeOf(row);
-                anyHolds |= size > 0;
-                total += size + ENTRY_FRAMING;
-            }
-            return rows.length > 0 && !anyHolds ? UNMEASURABLE : total;
-        }
-
-        private static long sizeOf(PersistentDataContainer box) {
-            long total = 0;
-            for (NamespacedKey each : box.getKeys()) {
-                total += entrySize(box, each);
-            }
-            return total;
         }
 
         @Override

@@ -158,8 +158,8 @@ public final class CompanionRecord {
      * What a write did.
      *
      * @param leftOut what was left out to keep the record within the bound, for the caller to give back
-     * @param stillOver how many bytes the container is over the bound with those gone: unread bytes and the unknown
-     *     keys kept are never cut; 0 if it fits
+     * @param stillOver how many bytes the whole container is over the bound once those are gone: unread bytes and the
+     *     keys of a newer version kept are never cut and count here; 0 if it fits, or if they could not be measured
      */
     public record Written(List<LeftOut> leftOut, long stillOver) {
     }
@@ -174,9 +174,12 @@ public final class CompanionRecord {
      * would be there twice): what fits is written, heaviest left out first ({@link RecordBound}), and what was left
      * out is returned. {@code unread} bytes are never cut.
      *
-     * <p>The bound counts all that goes into the container: item bytes, our keys and the framing of each row (an
-     * estimate, {@link RecordBound#FIXED} and {@link RecordBound#PER_ROW}), and the keys of a newer version that stay
-     * ({@link RecordStore#bytesOutside}).
+     * <p>The bound trims items by their own size only: item bytes, our keys and the framing of each row (an estimate,
+     * {@link RecordBound#FIXED} and {@link RecordBound#PER_ROW}). What a newer version keeps beside them
+     * ({@link RecordStore#bytesOutside}) never pushes an item out: if it alone makes the container too big, the
+     * items are written, it stays as it is, and {@code stillOver} says so. If it cannot be measured, the items are
+     * written and it counts as 0. No game limit is crossed by this: the one that loses a player's file is a single
+     * byte array of 16 MiB, and ours are items.
      *
      * @return what was left out, which the caller gives back to their owner, and by how much the container is still
      *     over the bound
@@ -210,8 +213,9 @@ public final class CompanionRecord {
     }
 
     private Written put(RecordStore store) {
-        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES,
-                (long) RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS), RecordBound.PER_ROW);
+        // Only the items' own size trims items: what a newer version keeps beside them never pushes them out.
+        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,
+                RecordBound.PER_ROW);
         List<LeftOut> left = new ArrayList<>();
         Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
         for (int slot : over.slots()) {
@@ -225,8 +229,17 @@ public final class CompanionRecord {
                 keptBeside.add(beside.get(index));
             }
         }
-        new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health).writeAll(store);
-        return new Written(left, over.stillOver());
+        CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
+        kept.writeAll(store);
+        long outside;
+        try {
+            outside = store.bytesOutside(KNOWN_KEYS);
+        } catch (RuntimeException unmeasured) {
+            outside = 0;
+        }
+        long rows = (long) keptSlots.size() + keptBeside.size() + unread.size();
+        long total = (long) kept.size() + RecordBound.FIXED + RecordBound.PER_ROW * rows + outside;
+        return new Written(left, Math.max(0L, total - RecordBound.BYTES));
     }
 
     private void writeAll(RecordStore store) {

@@ -46,7 +46,7 @@ final class CompanionRecordChecks {
 
     static List<Check> all() {
         return List.of(new ItemsGoRound(), new NewerItemIsKeptAsBytes(), new UnreadableContainerIsRefused(),
-                new KeptValueIsCharged());
+                new KeptValueIsMeasured());
     }
 
     /** A check that needs no scene: it is decided on its first tick. */
@@ -409,62 +409,83 @@ final class CompanionRecordChecks {
     }
 
     /**
-     * What a key of a newer version holds counts for the bound, as the container holds it: a list of two byte arrays
-     * of 600,000 bytes each, and a string of 600,000 two-byte characters (1,200,000 bytes, and only 600,000
-     * characters), each over 1 MiB with the pack's items beside it: the items are left out and the rest is said to be
-     * over. A string of 600,000 one-byte characters fits, so the pack stays (the control). The key is kept in all.
-     * Fails on a size that is short.
+     * What a newer version keeps in the container is measured as the game serializes it, and never pushes the player's
+     * own items out. Kept beside a pack of two stacks: a list of two strings (small), a list of two byte arrays of
+     * 600,000 bytes, a list of two containers each holding such an array, a string of 600,000 two-byte characters
+     * (1,200,000 bytes), and a string of 600,000 one-byte characters (the control). In all, the pack is written whole,
+     * the key stays, and the excess is said (over the bound for the four large ones, none for the other two).
+     * Reports what 600,000 zero bytes serialize to, so that a compressed format would show. Fails on a size that is
+     * short, and on an item left out.
      */
-    private static final class KeptValueIsCharged extends OnItsOwn {
+    private static final class KeptValueIsMeasured extends OnItsOwn {
         private static final int SIZE = 600_000;
 
         @Override
         public String id() {
-            return "record_kept_list_is_charged_to_the_bound";
+            return "record_kept_values_are_measured_and_never_push_items_out";
         }
 
         @Override
         public String claim() {
-            return "A kept list of two 600,000-byte arrays and a kept string of 600,000 two-byte characters are each"
-                    + " over the bound: the pack's items are left out and the excess is returned; a string of 600,000"
-                    + " one-byte characters is not, and the key is kept in all three";
+            return "What a newer version keeps (two strings, two 600,000-byte arrays, two containers holding such"
+                    + " arrays, a string of 600,000 two-byte characters) is measured as serialized and never pushes the"
+                    + " pack out: it is written whole, the key stays, and the excess is returned";
         }
 
         @Override
-        Outcome decide() {
+        Outcome decide() throws IOException {
             PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
-            PersistentDataContainer listOwner = containerOfItsOwn();
+            PersistentDataContainer zeros = containerOfItsOwn();
+            zeros.set(UNKNOWN, PersistentDataType.BYTE_ARRAY, new byte[SIZE]);
+            int zeroLength = zeros.serializeToBytes().length;
             PersistentDataContainer[] rows = new PersistentDataContainer[2];
             for (int row = 0; row < rows.length; row++) {
-                rows[row] = listOwner.getAdapterContext().newPersistentDataContainer();
+                rows[row] = zeros.getAdapterContext().newPersistentDataContainer();
                 rows[row].set(UNKNOWN, PersistentDataType.BYTE_ARRAY, new byte[SIZE]);
             }
-            CompanionRecord.Written list = writtenBeside(record, listOwner, PersistentDataType.TAG_CONTAINER_ARRAY,
-                    rows);
-            CompanionRecord.Written twoByte = writtenBeside(record, containerOfItsOwn(), PersistentDataType.STRING,
-                    "\u00e9".repeat(SIZE));
-            CompanionRecord.Written oneByte = writtenBeside(record, containerOfItsOwn(), PersistentDataType.STRING,
-                    "e".repeat(SIZE));
-            boolean kept = listOwner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER)
-                    .get(UNKNOWN, PersistentDataType.TAG_CONTAINER_ARRAY).length == 2;
-            String detail = Checks.fmt("list of two %d-byte arrays: %d left out, %d still over; %d two-byte characters:"
-                            + " %d left out, %d still over; %d one-byte characters: %d left out, %d still over; the"
-                            + " list kept: %b", SIZE, list.leftOut().size(), list.stillOver(), SIZE,
-                    twoByte.leftOut().size(), twoByte.stillOver(), SIZE, oneByte.leftOut().size(),
-                    oneByte.stillOver(), kept);
-            boolean pass = list.leftOut().size() == 2 && list.stillOver() > 0 && twoByte.leftOut().size() == 2
-                    && twoByte.stillOver() > 0 && oneByte.leftOut().isEmpty() && oneByte.stillOver() == 0 && kept;
+            Kept strings = keep(record, PersistentDataType.LIST.strings(), List.of("one", "two"));
+            Kept arrays = keep(record, PersistentDataType.LIST.byteArrays(),
+                    List.of(new byte[SIZE], new byte[SIZE]));
+            Kept containers = keep(record, PersistentDataType.TAG_CONTAINER_ARRAY, rows);
+            Kept twoByte = keep(record, PersistentDataType.STRING, "\u00e9".repeat(SIZE));
+            Kept oneByte = keep(record, PersistentDataType.STRING, "e".repeat(SIZE));
+            String detail = Checks.fmt("%d zero bytes serialize to %d; two strings: %s; two %d-byte arrays: %s; two"
+                            + " containers of such an array: %s; %d two-byte characters: %s; %d one-byte"
+                            + " characters: %s",
+                    SIZE, zeroLength, strings, SIZE, arrays, containers, SIZE, twoByte, SIZE, oneByte);
+            boolean pass = zeroLength >= SIZE && strings.fits() && !arrays.fits() && !containers.fits()
+                    && !twoByte.fits() && oneByte.fits() && strings.whole() && arrays.whole() && containers.whole()
+                    && twoByte.whole() && oneByte.whole();
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
-        /** A record written once, a key of a newer version put beside it, and the record written again. */
-        private static <T> CompanionRecord.Written writtenBeside(PlayerRecord record, PersistentDataContainer owner,
-                PersistentDataType<T, T> type, T value) {
+        /** What a write gave: what it left out, how much over, whether the pack reads back whole, the key kept. */
+        private record Kept(int leftOut, long stillOver, boolean whole, boolean kept) {
+            boolean fits() {
+                return stillOver == 0;
+            }
+
+            @Override
+            public String toString() {
+                return Checks.fmt("%d left out, %d still over, pack %s, key %s", leftOut, stillOver,
+                        whole ? "whole" : "not whole", kept ? "kept" : "lost");
+            }
+        }
+
+        /** A record written once, a key of a newer version put beside it, and a pack of two stacks written over it. */
+        private static <P, C> Kept keep(PlayerRecord record, PersistentDataType<P, C> type, C value) {
+            PersistentDataContainer owner = containerOfItsOwn();
             record.write(owner, recordOf(new TreeMap<>(), List.of(), List.of(), ItemBytes.changes()));
             PersistentDataContainer inside = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
             inside.set(UNKNOWN, type, value);
             owner.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
-            return record.write(owner, twoStacks());
+            CompanionRecord.Written written = record.write(owner, twoStacks());
+            PlayerRecord.Items items = PlayerRecord.Items.of(record.read(owner).record());
+            Map<Integer, ItemStack> expected = new TreeMap<>(Map.of(0, new ItemStack(Material.BREAD, 3),
+                    1, new ItemStack(Material.OAK_LOG, 7)));
+            boolean whole = differences(expected, items.slots()).isEmpty();
+            boolean kept = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER).has(UNKNOWN, type);
+            return new Kept(written.leftOut().size(), written.stillOver(), whole, kept);
         }
     }
 }

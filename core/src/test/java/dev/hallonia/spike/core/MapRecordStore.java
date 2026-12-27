@@ -62,10 +62,15 @@ final class MapRecordStore implements RecordStore {
 
     /** Bytes the store reports on top of its values, to stand for a value of any size. */
     private long reportedExtra;
+    private boolean failsToMeasure;
 
     /** A value of a kind a newer version might keep: a list of byte arrays, say. */
     void putRaw(String key, Object value) {
         values.put(key, value);
+    }
+
+    void failToMeasure() {
+        failsToMeasure = true;
     }
 
     void reportExtra(long bytes) {
@@ -74,6 +79,9 @@ final class MapRecordStore implements RecordStore {
 
     @Override
     public long bytesOutside(Collection<String> ownKeys) {
+        if (failsToMeasure) {
+            throw new IllegalStateException("cannot be measured");
+        }
         long total = reportedExtra;
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             if (!ownKeys.contains(entry.getKey())) {
@@ -90,6 +98,9 @@ final class MapRecordStore implements RecordStore {
         if (value instanceof List<?> rows) {
             return rows.stream().mapToLong(row -> 8 + (row instanceof MapRecordStore store
                     ? store.bytesOutside(List.of()) : sizeOf(row))).sum();
+        }
+        if (value instanceof String text) {
+            return text.length();
         }
         return value instanceof Double ? 8 : 4;
     }
