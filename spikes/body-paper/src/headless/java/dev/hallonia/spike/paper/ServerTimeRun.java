@@ -79,6 +79,8 @@ final class ServerTimeRun implements Listener {
     private int age;
     private Runnable pending;
     private boolean finished;
+    /** Set by any write that failed: the file is then not whole, and it must not say "done true". */
+    private boolean writeFailed;
     private boolean arenasReady;
     private int giveUp;
     private boolean draining;
@@ -114,7 +116,17 @@ final class ServerTimeRun implements Listener {
     }
 
     private String[] sides() {
-        return job % 2 == 1 ? ODD_JOB : EVEN_JOB;
+        return withFirst() ? ODD_JOB : EVEN_JOB;
+    }
+
+    /**
+     * With, without, without, with: odd jobs, and even jobs the reverse, but jobs 5 to 8 the other way round. Jobs 1 to
+     * 4 give the count 25 the positions 2, 1, 4, 3 and jobs 5 to 12 repeat them, so with the plain parity a position
+     * and an order would always go together; now each position has both orders and each order six jobs
+     * ({@code abba} in spikes/server_time.py is the same rule).
+     */
+    private boolean withFirst() {
+        return (job % 2 == 1) != (job >= 5 && job <= 8);
     }
 
     private void makePlan() {
@@ -599,6 +611,7 @@ final class ServerTimeRun implements Listener {
         try {
             Files.writeString(RESULTS, head.toString());
         } catch (IOException e) {
+            writeFailed = true;
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
     }
@@ -623,6 +636,7 @@ final class ServerTimeRun implements Listener {
         try {
             Files.writeString(RESULTS, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
+            writeFailed = true;
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
     }
@@ -632,7 +646,7 @@ final class ServerTimeRun implements Listener {
             return;
         }
         finished = true;
-        note("# done\t" + complete);
+        note("# done\t" + (complete && !writeFailed));
         for (Member member : members) {
             member.companion.remove();
         }

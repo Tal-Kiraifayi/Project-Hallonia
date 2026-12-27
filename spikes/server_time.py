@@ -25,6 +25,8 @@ STEP_ONE_COUNT = 25
 EPS = 1e-9
 MARK_TYPICAL_MS = 2.5
 DRIFT_LIMIT_MS = 0.5
+# Own number: medians of the two orders, or of the four positions, that differ by more are flagged as a split.
+SPLIT_LIMIT_MS = 0.5
 CLOCK_LOW_MS, CLOCK_HIGH_MS = 4.5, 5.5
 JOBS = 12
 SLOW_TICK_MS = 50.0
@@ -32,15 +34,37 @@ SLOW_TICK_MS = 50.0
 OK, MISSING, INVALID = 'ok', 'missing', 'invalid'
 COMPLETE, PERHAPS_SLOW = 'complete', 'perhaps too slow'
 WITHIN, OVER, INCONCLUSIVE, NO_VERDICT = 'within', 'over', 'inconclusive', 'no verdict'
-# The job's number decides: odd jobs run with, without, without, with; even jobs the reverse (design, section 3).
 ORDERS = (('with', 'without', 'without', 'with'), ('without', 'with', 'with', 'without'))
+BASE_COUNTS = (1, 25, 50, 100)
+# The counts every finished job must hold. A name of its own so that a test can ask for fewer; the run asks for
+# all four.
+REQUIRED_COUNTS = BASE_COUNTS
+FIRST_REVERSED, LAST_REVERSED = 5, 8
+
+
+def abba(job):
+    """True if the job runs with, without, without, with. Odd jobs do, even jobs the reverse, but for jobs 5 to 8 the
+    other way round: job 1 to 4 give the count 25 the positions 2, 1, 4, 3 and jobs 5 to 12 repeat them, so with the
+    plain parity position and order could not be told apart (design, section 5 step 5)."""
+    return (job % 2 == 1) != (FIRST_REVERSED <= job <= LAST_REVERSED)
+
+
+def block_sides(job):
+    return ORDERS[0 if abba(job) else 1]
+
+
+def position_of(count, job):
+    """Where the job puts a count among the four: 1 to 4. Each job starts one count further on."""
+    start = (job - 1) % len(BASE_COUNTS)
+    return (BASE_COUNTS[start:] + BASE_COUNTS[:start]).index(count) + 1
 
 ROW_COLUMNS = ('job', 'count', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking', 'searched',
                'searching', 'said', 'gc_ms')
 Row = namedtuple('Row', 'job count block side tick own_ms whole_ms aged opponent walking searched searching said gc_ms')
-Job = namedtuple('Job', 'number done clock faults rows crowd distance', defaults=((), ''))
+Job = namedtuple('Job', 'number done clock faults rows crowd distance commit', defaults=((), '', ''))
 Block = namedtuple('Block', 'state reason side rows')
-JobValue = namedtuple('JobValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion without_us')
+JobValue = namedtuple('JobValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion without_us '
+                      'halves')
 Status = namedtuple('Status', 'kind reason')
 Verdict = namedtuple('Verdict', 'code question text values_used interval')
 
@@ -86,7 +110,7 @@ def clock_test_passes(without_wait_ms, with_wait_ms, waited_ms=None):
 # ---- reading a file ----
 
 def parse_job(text):
-    number, done, clock, faults, rows, crowd, distance = None, False, None, [], [], [], ''
+    number, done, clock, faults, rows, crowd, distance, commit = None, False, None, [], [], [], '', ''
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -98,6 +122,8 @@ def parse_job(text):
                 done = parts[1] == 'true'
             elif parts[0] == 'clock test':
                 clock = tuple(float(p) for p in parts[1:4])
+            elif parts[0] == 'commit':
+                commit = parts[1].strip()
             elif parts[0] == 'crowd':
                 crowd.append((int(parts[1]), int(parts[2]), int(parts[3])))
             elif parts[0] == 'distance':
@@ -111,7 +137,7 @@ def parse_job(text):
         rows.append(Row(int(cells[0]), int(cells[1]), int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
                         float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:13]),
                         int(cells[13]) if len(cells) > 13 and cells[13] != '' else 0))
-    return Job(number, done, clock, faults, rows, tuple(crowd), distance)
+    return Job(number, done, clock, faults, rows, tuple(crowd), distance, commit)
 
 
 def classify_job(job):
@@ -133,21 +159,64 @@ def faulted_blocks(job, count):
     return found
 
 
+# ---- is it all there, and as scheduled ----
+
+def _finite(value):
+    return value is not None and math.isfinite(value)
+
+
+def _block_problem(job, count, number, rows):
+    """What is wrong with one block as a piece of the schedule, before any fault or rule of rest is looked at."""
+    side = block_sides(job.number)[number - 1]
+    for row in rows:
+        if row.job != job.number or row.count != count or row.block != number:
+            return f'a row of job {row.job}, count {row.count}, block {row.block} among its own'
+        if row.side != side:
+            return f'tick {row.tick} is "{row.side}", the schedule has "{side}"'
+        if not _finite(row.own_ms) or not _finite(row.whole_ms):
+            return f'tick {row.tick} has no finite time'
+    if sorted(r.tick for r in rows) != list(range(1, BLOCK_TICKS + 1)):
+        return 'ticks missing, doubled or out of range'
+    return None
+
+
+def completeness_problem(job):
+    """The first thing that keeps a finished job from being a whole one, or None. Asked before any fault is read: a
+    fault never makes up for what is missing (design, section 5, "A block is valid")."""
+    if job.number is None or not 1 <= job.number <= JOBS:
+        return 'no job number'
+    if not job.commit or job.commit.endswith('-dirty') or job.commit == 'unknown':
+        return f'no clean commit in the file ("{job.commit}")'
+    if job.clock is None or len(job.clock) != 3:
+        return 'no clock test with its timed wait'
+    for row in job.rows:
+        if row.count not in REQUIRED_COUNTS or not 1 <= row.block <= 4:
+            return f'a row of count {row.count}, block {row.block}, which is not in the schedule'
+    for count in REQUIRED_COUNTS:
+        for number in range(1, 5):
+            rows = [r for r in job.rows if r.count == count and r.block == number]
+            if not rows:
+                return f'count {count}, block {number} is missing'
+            problem = _block_problem(job, count, number, rows)
+            if problem:
+                return f'count {count}, block {number}: {problem}'
+    return None
+
+
 # ---- one block, one job ----
 
 def judge_blocks(job, count):
-    """The four blocks of a count, 1 to 4, each with its state."""
+    """The four blocks of a count, 1 to 4, each with its state. Missing or not as scheduled comes before a fault."""
     faults = faulted_blocks(job, count)
     blocks = {}
     for number in range(1, 5):
         rows = sorted((r for r in job.rows if r.count == count and r.block == number), key=lambda r: r.tick)
-        side = rows[0].side if rows else None
-        if number in faults:
+        side = block_sides(job.number)[number - 1] if job.number else None
+        problem = _block_problem(job, count, number, rows) if rows else 'no rows'
+        if problem:
+            state, reason = MISSING, problem
+        elif number in faults:
             state, reason = INVALID, faults[number]
-        elif [r.tick for r in rows] != list(range(1, BLOCK_TICKS + 1)):
-            state, reason = MISSING, 'ticks missing'
-        elif any(r.whole_ms is None for r in rows):
-            state, reason = MISSING, 'a tick with no whole-tick time'
         else:
             state, reason = _at_rest(rows, count)
         blocks[number] = Block(state, reason, side, rows)
@@ -169,9 +238,6 @@ def job_value(job, count, check_at_rest=True):
     blocks = judge_blocks(job, count)
     if any(b.state == MISSING or (check_at_rest and b.state == INVALID) for b in blocks.values()):
         return None
-    sides = tuple(blocks[n].side for n in range(1, 5))
-    if sides != ORDERS[0 if job.number % 2 else 1]:
-        return None
     wholes = {n: [r.whole_ms for r in blocks[n].rows] for n in blocks}
     withs = [n for n in blocks if blocks[n].side == 'with']
     withouts = [n for n in blocks if blocks[n].side == 'without']
@@ -181,6 +247,7 @@ def job_value(job, count, check_at_rest=True):
         wo = next(n for n in pair if blocks[n].side == 'without')
         deltas.append(median(wholes[w]) - median(wholes[wo]))
     typical = mean(deltas)
+    # Both raw differences, kept as they are: with less without in each half of the job (design, section 4).
     with_rows = [r for n in withs for r in blocks[n].rows]
     searching = [r for r in with_rows if r.searching == count]
     slow = percentile_99([r.own_ms for r in with_rows if r.searching != count])
@@ -191,7 +258,8 @@ def job_value(job, count, check_at_rest=True):
     p99_whole = (percentile_99([r.whole_ms for r in with_rows])
                  - percentile_99([r.whole_ms for n in withouts for r in blocks[n].rows]))
     without_us = median([r.whole_ms for n in withouts for r in blocks[n].rows])
-    return JobValue(typical, slow, search, drift, abs(drift), mean_own, p99_whole, typical / count, without_us)
+    return JobValue(typical, slow, search, drift, abs(drift), mean_own, p99_whole, typical / count, without_us,
+                    tuple(deltas))
 
 
 # ---- all jobs ----
@@ -214,7 +282,7 @@ class Analysis:
 
 
 def counts_in(jobs):
-    return sorted({r.count for j in jobs.values() if j is not None for r in j.rows})
+    return sorted(REQUIRED_COUNTS)
 
 
 def analyse(jobs):
@@ -225,14 +293,18 @@ def verdict(jobs):
     """The questions of section 4, in their order, for the typical tick at 25 (step 1)."""
     statuses = {n: classify_job(jobs.get(n)) for n in range(1, JOBS + 1)}
     done = {n: j for n, j in jobs.items() if j is not None and j.done}
-    for n, job in sorted((n, j) for n, j in jobs.items() if j is not None):
-        if (job.clock is None and job.done) or (job.clock is not None and not clock_test_passes(*job.clock)):
-            return Verdict(NO_VERDICT, 1, f'job {n}: the clock did not pass its test: mend, run all anew', 0, None)
+    # Question 1, in this order: is every finished job whole and as scheduled (before any fault is read), do the jobs
+    # come from one build, and did the clock pass its test.
     for n, job in sorted(done.items()):
-        for count in counts_in({n: job}):
-            if any(b.state == MISSING for b in judge_blocks(job, count).values()):
-                return Verdict(NO_VERDICT, 1, f'job {n}: a measured tick is missing at count {count}: mend, run all '
-                               'anew', 0, None)
+        problem = completeness_problem(job)
+        if problem:
+            return Verdict(NO_VERDICT, 1, f'job {n}: {problem}: mend, run all anew', 0, None)
+    commits = {j.commit for j in jobs.values() if j is not None}
+    if len(commits) > 1:
+        return Verdict(NO_VERDICT, 1, f'the jobs come from {len(commits)} builds: {sorted(commits)}', 0, None)
+    for n, job in sorted((n, j) for n, j in jobs.items() if j is not None):
+        if job.clock is not None and not clock_test_passes(*job.clock):
+            return Verdict(NO_VERDICT, 1, f'job {n}: the clock did not pass its test: mend, run all anew', 0, None)
     slow_jobs = [n for n, s in statuses.items() if s.kind == PERHAPS_SLOW]
     analysis = Analysis(STEP_ONE_COUNT, jobs)
     if slow_jobs:
@@ -261,6 +333,40 @@ def _span(found):
     return 'no interval (fewer than nine values)' if found is None else f'{found[0]:.4f} to {found[1]:.4f} ms'
 
 
+def split_lines(a):
+    """The typical tick at 25 by the order of the blocks and by the count's position, beside the verdict, which is
+    drawn from all jobs. A split is only flagged: nothing is left out (design, section 5, step 5)."""
+    if a is None:
+        return []
+    got = {n: v.typical for n, v in a.values.items() if v is not None}
+    by_order = {'ABBA': [], 'BAAB': []}
+    by_position = {p: [] for p in range(1, len(BASE_COUNTS) + 1)}
+    for n, typical in sorted(got.items()):
+        by_order['ABBA' if abba(n) else 'BAAB'].append(typical)
+        by_position[position_of(STEP_ONE_COUNT, n)].append(typical)
+    lines = ['', f'count {STEP_ONE_COUNT}, typical tick by the order of the blocks and by the count\'s position '
+             '(shown beside the verdict; nothing is left out):']
+    medians = []
+    for name, values in by_order.items():
+        lines.append(f'  order {name}: {len(values)} jobs, median '
+                     + (f'{median(values):.4f} ms' if values else 'none') + f', values {sorted(values)}')
+        medians += [median(values)] if values else []
+    order_gap = max(medians) - min(medians) if len(medians) == 2 else 0.0
+    position_medians = []
+    for position, values in by_position.items():
+        lines.append(f'  position {position}: {len(values)} jobs, median '
+                     + (f'{median(values):.4f} ms' if values else 'none') + f', values {sorted(values)}')
+        position_medians += [median(values)] if values else []
+    position_gap = max(position_medians) - min(position_medians) if position_medians else 0.0
+    if order_gap > SPLIT_LIMIT_MS + EPS or position_gap > SPLIT_LIMIT_MS + EPS:
+        lines.append(f'  SPLIT, flagged for the owner: the medians differ by {order_gap:.4f} ms by order and '
+                     f'{position_gap:.4f} ms by position (own limit {SPLIT_LIMIT_MS} ms, the drift limit)')
+    else:
+        lines.append(f'  no split: {order_gap:.4f} ms by order, {position_gap:.4f} ms by position '
+                     f'(own limit {SPLIT_LIMIT_MS} ms)')
+    return lines
+
+
 def report(jobs, result):
     lines = [f'VERDICT: {result.code} (question {result.question}): {result.text}',
              'Step 1, companions at rest, on Paper. Judged on the typical tick at 25 only.',
@@ -276,6 +382,14 @@ def report(jobs, result):
                   f'  drift, unsigned:    {_span(a.drift_abs_interval)}',
                   '  used without us (median whole tick, without blocks): '
                   + ('none' if a.without_us is None else f'{a.without_us:.3f} ms')]
+    analysis = analyse(jobs)
+    lines += ['', 'both raw differences of each job (with less without, whole tick, ms, as measured):']
+    for count, a in analysis.items():
+        for n in sorted(a.values):
+            v = a.values[n]
+            if v is not None:
+                lines.append(f'  count {count}, job {n}: {v.halves[0]!r} and {v.halves[1]!r}')
+    lines += split_lines(analysis.get(STEP_ONE_COUNT))
     shown = next((j for j in jobs.values() if j is not None and j.crowd), None)
     if shown is not None:
         lines += ['', 'the crowd (from the file of the first job that has it):']
@@ -284,7 +398,7 @@ def report(jobs, result):
     lines += ['', 'blocks that are not valid, and why:']
     invalid = [f'  job {n}, count {c}, block {b}: {blk.state}: {blk.reason}'
                for n, j in sorted(jobs.items()) if j is not None and j.done
-               for c in counts_in({n: j}) for b, blk in judge_blocks(j, c).items() if blk.state != OK]
+               for c in counts_in(jobs) for b, blk in judge_blocks(j, c).items() if blk.state != OK]
     lines += invalid or ['  none']
     lines += ['', f'ticks over {SLOW_TICK_MS:.0f} ms of the whole tick, by side (all kept in):']
     for side in ('with', 'without'):

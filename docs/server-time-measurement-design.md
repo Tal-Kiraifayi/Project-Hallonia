@@ -44,7 +44,7 @@ test server, to **25** (what one connection drives, M-02), and the three shares 
 - **With and without.** Both sides have the same bodies, owner, animals, monsters, clock reads and notes. On the side
   "without", our `companion.tick()` is not called; the script does nothing else differently.
 - **A block** is 1,200 ticks (60 seconds) at the normal 20 ticks a second. Each scene has four in each job, in the order
-  with, without, without, with, or the reverse; the job's number decides which, half of the jobs each.
+  with, without, without, with, or the reverse; the job's number decides which, half of the jobs each (section 5).
 - **Between blocks** everything is made anew: bodies, places, health, food, targets, items. Then 100 ticks to settle.
 - **Warm-up:** 6,000 ticks through every scene and both sides, thrown away.
 - **Slow ticks stay in,** those with a garbage collection too. The report counts those over 50 ms.
@@ -190,7 +190,11 @@ collection here, as one with all checks did, the workflow caches it.
 4. **Counts:** 1, 25, 50 and 100 companions, in one, one, two and four arenas. Each job starts one count further on: job
    1 with 1, 25, 50, 100, job 2 with 25, 50, 100, 1.
 5. **Blocks:** four for each count, of 600 ticks here, each after 100 ticks to settle. Odd jobs: with, without, without,
-   with. Even jobs the reverse. "With" is ticked while it settles, "without" never.
+   with. Even jobs the reverse, but jobs 5 to 8 the other way round (jobs 1 to 4 give 25 the positions 2, 1, 4, 3, and 5
+   to 12 repeat them: with the plain parity a position and an order would always go together; now each position has both
+   orders, and each order has six jobs). "With" is ticked while it settles, "without" never. The verdict is drawn from
+   all twelve; beside it the report shows 25 by order and by position, and flags a split (medians more than 0.5 ms
+   apart, an own number) for the owner. Nothing is left out afterwards.
 6. **In a block:** one `StandInOwner` in the middle of each arena. Each companion is made by
    `ScriptedCompanionCheck#makeCompanion`, which gives it its body at once, and put in place by `steering().putAt`: on
    the 25 cells at most 2.83 blocks from the owner's, that one included; one alone takes that one. They start to follow

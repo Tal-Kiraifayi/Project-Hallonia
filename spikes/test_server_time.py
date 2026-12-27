@@ -9,14 +9,24 @@ Nothing here is a real measurement.
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import server_time as st  # noqa: E402  (the path line above has to come first)
 
+
+def setUpModule():
+    # Most tests look at count 25 alone; the tests of completeness ask for all four (FULL_COUNTS).
+    st.REQUIRED_COUNTS = (25,)
+
+
+def tearDownModule():
+    st.REQUIRED_COUNTS = st.BASE_COUNTS
+
 TICKS = 600
 ORDER_ODD = ['with', 'without', 'without', 'with']
 ORDER_EVEN = ['without', 'with', 'with', 'without']
-GOOD_CLOCK = (10.0, 15.0)
+GOOD_CLOCK = (10.0, 15.0, 5.0)
 
 
 def const(value):
@@ -38,11 +48,12 @@ def block_lines(job, count, block, side, own_ms=const(0.5), whole_ms=const(10.0)
     return lines
 
 
-def job_text(job, counts=(25,), clock=GOOD_CLOCK, done=True, faults=(), blocks=None, order=None, **per_block):
+def job_text(job, counts=(25,), clock=GOOD_CLOCK, done=True, faults=(), blocks=None, order=None, commit='abc',
+             **per_block):
     """A whole file. `blocks` maps (count, block no) to extra keyword arguments for that block's rows; `per_block` is
     for every block. By default each block's own time is 0.5 ms and its whole tick 10 ms."""
-    order = order or (ORDER_ODD if job % 2 else ORDER_EVEN)
-    lines = [f'# job\t{job}', '# commit\tabc', '# clock test\t' + '\t'.join(str(c) for c in clock)]
+    order = order or (ORDER_ODD if st.abba(job) else ORDER_EVEN)
+    lines = [f'# job\t{job}', f'# commit\t{commit}', '# clock test\t' + '\t'.join(str(c) for c in clock)]
     lines += [f'# fault\t{kind}\t{text}' for kind, text in faults]
     for count in counts:
         for number, side in enumerate(order, start=1):
@@ -61,6 +72,16 @@ def parsed(job, **kw):
 def whole_by_side(with_ms, without_ms):
     """whole_ms for a block, by its side, so that a job's blocks differ as a test needs."""
     return with_ms, without_ms
+
+
+_WHOLE = {}
+
+
+def whole_jobs():
+    """Twelve complete jobs with all four counts, parsed once and shared: a test changes them with `_replace`."""
+    if not _WHOLE:
+        _WHOLE.update({n: st.parse_job(job_text(n, counts=st.BASE_COUNTS)) for n in range(1, 13)})
+    return dict(_WHOLE)
 
 
 def twelve(**kw):
@@ -259,6 +280,166 @@ class BlockValidityTests(unittest.TestCase):
         self.assertIsNone(st.job_value(job, 25))
 
 
+class CompletenessTests(unittest.TestCase):
+    """Design, section 5 and section 4 row 1: completeness is the first question, before any fault is read."""
+
+    def setUp(self):
+        patcher = mock.patch.object(st, 'REQUIRED_COUNTS', st.BASE_COUNTS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.jobs = whole_jobs()
+
+    def assertNoVerdictAtQuestion1(self, jobs, words=''):
+        result = st.verdict(jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 1), result.text)
+        self.assertIn(words, result.text)
+
+    def change(self, number, rows=None, **fields):
+        job = self.jobs[number]
+        self.jobs[number] = job._replace(rows=job.rows if rows is None else rows, **fields)
+
+    def test_twelve_whole_jobs_give_a_verdict(self):
+        self.assertEqual(st.verdict(self.jobs).code, st.WITHIN)
+
+    def test_a_missing_tick_gives_no_verdict(self):
+        rows = [r for r in self.jobs[1].rows if not (r.count == 25 and r.block == 1 and r.tick == 300)]
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs)
+
+    def test_a_missing_tick_is_not_hidden_by_a_body_fault_on_the_same_block(self):
+        # Shown with the finding of review 751: one missing tick plus "# fault body 25 1" gave "within".
+        rows = [r for r in self.jobs[1].rows if not (r.count == 25 and r.block == 1 and r.tick == 300)]
+        self.change(1, rows, faults=[('body 25 1', 'not in its cell')])
+        self.assertNoVerdictAtQuestion1(self.jobs)
+        self.assertEqual(st.judge_blocks(self.jobs[1], 25)[1].state, st.MISSING)
+
+    def test_a_count_with_no_rows_at_all_gives_no_verdict(self):
+        # Review 751: all 2400 rows of count 100 taken out of job 1 gave "within": the counts were read from the rows.
+        rows = [r for r in self.jobs[1].rows if r.count != 100]
+        self.assertEqual(len(self.jobs[1].rows) - len(rows), 2400)
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs, 'count 100')
+
+    def test_a_block_with_no_rows_gives_no_verdict(self):
+        self.change(1, [r for r in self.jobs[1].rows if not (r.count == 50 and r.block == 3)])
+        self.assertNoVerdictAtQuestion1(self.jobs, 'count 50, block 3')
+
+    def test_ticks_relabelled_to_the_other_side_give_no_verdict(self):
+        # Review 752: only the first row's side was read; ticks 2 to 600 of block 1 relabelled still gave "within".
+        rows = [r._replace(side='without') if (r.count == 25 and r.block == 1 and r.tick >= 2) else r
+                for r in self.jobs[1].rows]
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs)
+        self.assertIsNone(st.job_value(self.jobs[1], 25))
+
+    def test_a_row_of_another_job_gives_no_verdict(self):
+        rows = [r._replace(job=2) if (r.count == 25 and r.block == 1 and r.tick == 5) else r
+                for r in self.jobs[1].rows]
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs)
+
+    def test_a_row_of_a_count_that_is_not_in_the_schedule_gives_no_verdict(self):
+        rows = list(self.jobs[1].rows)
+        rows.append(rows[0]._replace(count=7))
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs, 'not in the schedule')
+
+    def test_a_doubled_tick_gives_no_verdict(self):
+        rows = list(self.jobs[1].rows)
+        rows.append(next(r for r in rows if r.count == 25 and r.block == 1 and r.tick == 7))
+        self.change(1, rows)
+        self.assertNoVerdictAtQuestion1(self.jobs)
+
+    def test_a_time_that_is_not_finite_gives_no_verdict(self):
+        for bad in (float('nan'), float('inf')):
+            for column in ('whole_ms', 'own_ms'):
+                rows = [r._replace(**{column: bad}) if (r.count == 25 and r.block == 2 and r.tick == 9) else r
+                        for r in self.jobs[1].rows]
+                jobs = dict(self.jobs)
+                jobs[1] = self.jobs[1]._replace(rows=rows)
+                self.assertNoVerdictAtQuestion1(jobs)
+
+    def test_jobs_from_two_builds_give_no_verdict(self):
+        self.change(2, commit='def')
+        self.assertNoVerdictAtQuestion1(self.jobs, 'builds')
+
+    def test_a_file_with_no_commit_or_a_dirty_one_gives_no_verdict(self):
+        for commit in ('', 'abc-dirty', 'unknown'):
+            jobs = {n: job._replace(commit=commit) for n, job in self.jobs.items()}
+            self.assertNoVerdictAtQuestion1(jobs, 'commit')
+
+    def test_the_older_two_value_clock_gives_no_verdict(self):
+        # The real run writes the timed wait too.
+        self.change(4, clock=(10.0, 15.0))
+        self.assertNoVerdictAtQuestion1(self.jobs, 'timed wait')
+
+    def test_an_unfinished_job_is_not_asked_for_completeness(self):
+        # A lost job is question 2's, not question 1's.
+        self.change(5, [], done=False)
+        result = st.verdict(self.jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_jobs_5_to_8_have_the_other_order_and_the_rest_the_plain_parity(self):
+        # Rule (design, section 5, step 5): odd jobs ABBA, even BAAB, but jobs 5 to 8 the reverse.
+        self.assertEqual([st.abba(n) for n in range(1, 13)],
+                         [True, False, True, False, False, True, False, True, True, False, True, False])
+
+    def test_six_jobs_of_each_order(self):
+        self.assertEqual(sum(st.abba(n) for n in range(1, 13)), 6)
+
+    def test_every_position_of_25_gets_both_orders(self):
+        # Count 25 sits at position 2, 1, 4, 3 in jobs 1 to 4 and again in 5 to 12; each position needs both orders.
+        positions = {}
+        for n in range(1, 13):
+            positions.setdefault(st.position_of(25, n), set()).add(st.abba(n))
+        self.assertEqual(sorted(positions), [1, 2, 3, 4])
+        for position, orders in positions.items():
+            self.assertEqual(orders, {True, False}, position)
+
+    def test_the_positions_by_job(self):
+        # Rule (section 5 step 4): job 1 runs 1, 25, 50, 100; job 2 runs 25, 50, 100, 1; job 3 runs 50, 100, 1, 25.
+        self.assertEqual([st.position_of(25, n) for n in (1, 2, 3, 4)], [2, 1, 4, 3])
+        self.assertEqual(st.position_of(100, 2), 3)
+
+    def test_the_report_shows_25_by_order_and_by_position(self):
+        text = st.report(*self.pair(lambda n: 0.0))
+        for word in ('order ABBA: 6 jobs', 'order BAAB: 6 jobs', 'position 1: 3 jobs', 'position 4: 3 jobs',
+                     'no split'):
+            self.assertIn(word, text)
+
+    def test_a_split_by_order_is_flagged_and_nothing_is_left_out(self):
+        # ABBA jobs 1.0 ms slower than BAAB: medians differ by 1.0 > 0.5. The verdict still draws on all 12.
+        jobs, result = self.pair(lambda n: 1.0 if st.abba(n) else 0.0)
+        text = st.report(jobs, result)
+        self.assertIn('SPLIT, flagged for the owner', text)
+        self.assertEqual(st.Analysis(25, jobs).valid, 12)
+
+    def test_a_split_by_position_is_flagged(self):
+        text = st.report(*self.pair(lambda n: 1.0 if st.position_of(25, n) == 1 else 0.0))
+        self.assertIn('SPLIT, flagged for the owner', text)
+
+    def pair(self, effect):
+        jobs = {}
+        for n in range(1, 13):
+            order = ORDER_ODD if st.abba(n) else ORDER_EVEN
+            blocks = {(25, i): {'whole_ms': const(10.0 + effect(n) if side == 'with' else 10.0)}
+                      for i, side in enumerate(order, start=1)}
+            jobs[n] = parsed(n, blocks=blocks)
+        return jobs, st.verdict(jobs)
+
+    def test_both_raw_differences_of_a_job_are_kept_unrounded(self):
+        # Odd (ABBA) job 1: half 1 = block 1 less block 2, half 2 = block 4 less block 3.
+        blocks = {(25, 1): {'whole_ms': const(12.345678901)}, (25, 2): {'whole_ms': const(10.000000001)},
+                  (25, 3): {'whole_ms': const(9.1)}, (25, 4): {'whole_ms': const(13.7)}}
+        value = st.job_value(parsed(1, blocks=blocks), 25)
+        self.assertEqual(value.halves, (12.345678901 - 10.000000001, 13.7 - 9.1))
+        jobs = {n: parsed(n) for n in range(1, 13)}
+        jobs[1] = parsed(1, blocks=blocks)
+        self.assertIn(f'job 1: {12.345678901 - 10.000000001!r} and {13.7 - 9.1!r}', st.report(jobs, st.verdict(jobs)))
+
+
 class OrderTests(unittest.TestCase):
     def test_a_block_order_that_is_neither_of_the_two_gives_no_value(self):
         # Rule (section 3): the order is with, without, without, with, or the reverse; nothing else is paired.
@@ -272,6 +453,9 @@ class OrderTests(unittest.TestCase):
         self.assertIsNone(st.job_value(st.parse_job(job_text(1, order=ORDER_EVEN)), 25))
         self.assertIsNone(st.job_value(st.parse_job(job_text(2, order=ORDER_ODD)), 25))
         self.assertIsNotNone(st.job_value(st.parse_job(job_text(2, order=ORDER_EVEN)), 25))
+        # Jobs 5 to 8 have the reverse parity: job 5 runs without, with, with, without.
+        self.assertIsNone(st.job_value(st.parse_job(job_text(5, order=ORDER_ODD)), 25))
+        self.assertIsNotNone(st.job_value(st.parse_job(job_text(5, order=ORDER_EVEN)), 25))
 
 
 class JobStatusTests(unittest.TestCase):
@@ -306,7 +490,7 @@ class VerdictTests(unittest.TestCase):
         for n in range(1, 13):
             effect = effect_for_job(n)
             with_ms = 10.0 + effect
-            order = ORDER_ODD if n % 2 else ORDER_EVEN
+            order = ORDER_ODD if st.abba(n) else ORDER_EVEN
             blocks = {(25, i): {'whole_ms': const(with_ms if side == 'with' else 10.0)}
                       for i, side in enumerate(order, start=1)}
             jobs[n] = parsed(n, blocks=blocks, **kw)
@@ -335,7 +519,7 @@ class VerdictTests(unittest.TestCase):
     def test_the_clock_that_failed_its_test_gives_no_verdict(self):
         # Rule 1: medians must differ by 4.5 to 5.5 ms. 4.4 fails, in one job.
         jobs = self.jobs_with_effect(lambda n: 1.0)
-        jobs[5] = parsed(5, clock=(10.0, 14.4))
+        jobs[5] = parsed(5, clock=(10.0, 14.4, 5.0))
         result = st.verdict(jobs)
         self.assertEqual(result.code, st.NO_VERDICT)
         self.assertEqual(result.question, 1)
@@ -343,7 +527,7 @@ class VerdictTests(unittest.TestCase):
     def test_a_job_that_stopped_on_its_clock_test_gives_no_verdict_at_question_1(self):
         # Rule 1: the run stops when its clock test fails; that is a mend, not a lost job.
         jobs = self.jobs_with_effect(lambda n: 1.0)
-        jobs[4] = st.parse_job(job_text(4, counts=(), clock=(10.0, 12.0), done=False, faults=[('clock', 'x')]))
+        jobs[4] = st.parse_job(job_text(4, counts=(), clock=(10.0, 12.0, 5.0), done=False, faults=[('clock', 'x')]))
         result = st.verdict(jobs)
         self.assertEqual((result.code, result.question), (st.NO_VERDICT, 1))
 
@@ -426,7 +610,7 @@ class VerdictTests(unittest.TestCase):
         # second 10.0 in an even job...). Odd jobs: without are blocks 2 and 3 -> 10.0 - 10.8 = -0.8.
         jobs = {}
         for n in range(1, 13):
-            order = ORDER_ODD if n % 2 else ORDER_EVEN
+            order = ORDER_ODD if st.abba(n) else ORDER_EVEN
             nth_without = [i for i, side in enumerate(order, start=1) if side == 'without']
             blocks = {(25, i): {'whole_ms': const(11.0 if side == 'with' else 10.0)}
                       for i, side in enumerate(order, start=1)}
@@ -438,7 +622,7 @@ class VerdictTests(unittest.TestCase):
     def test_drift_of_exactly_half_a_millisecond_passes(self):
         jobs = {}
         for n in range(1, 13):
-            order = ORDER_ODD if n % 2 else ORDER_EVEN
+            order = ORDER_ODD if st.abba(n) else ORDER_EVEN
             nth_without = [i for i, side in enumerate(order, start=1) if side == 'without']
             blocks = {(25, i): {'whole_ms': const(11.0 if side == 'with' else 10.0)} for i, side in
                       enumerate(order, start=1)}
@@ -450,7 +634,7 @@ class VerdictTests(unittest.TestCase):
         # Rule: they cancel in a median, so each job's drift is also given without its sign. Half the jobs +2, half -2.
         jobs = {}
         for n in range(1, 13):
-            order = ORDER_ODD if n % 2 else ORDER_EVEN
+            order = ORDER_ODD if st.abba(n) else ORDER_EVEN
             nth_without = [i for i, side in enumerate(order, start=1) if side == 'without']
             blocks = {(25, i): {'whole_ms': const(11.0 if side == 'with' else 10.0)} for i, side in
                       enumerate(order, start=1)}
@@ -463,15 +647,16 @@ class VerdictTests(unittest.TestCase):
     def test_the_questions_are_read_in_order(self):
         # Rule: the order 1 to 5. A failed clock (1) and a lost job (2) at once: the answer is question 1.
         jobs = self.jobs_with_effect(lambda n: 1.0)
-        jobs[5] = parsed(5, clock=(10.0, 20.0))
+        jobs[5] = parsed(5, clock=(10.0, 20.0, 5.0))
         jobs[12] = None
         self.assertEqual(st.verdict(jobs).question, 1)
 
 
 class ReportTests(unittest.TestCase):
     def test_the_report_gives_each_count_its_figures_and_every_start(self):
-        jobs = {n: st.parse_job(job_text(n, counts=(1, 25, 50, 100))) for n in range(1, 13)}
-        text = st.report(jobs, st.verdict(jobs))
+        with mock.patch.object(st, 'REQUIRED_COUNTS', st.BASE_COUNTS):
+            jobs = whole_jobs()
+            text = st.report(jobs, st.verdict(jobs))
         for word in ('typical tick', 'slow tick', 'per companion', 'mean own time', 'p99 whole tick', 'drift',
                      'without us', 'job 1', 'job 12'):
             self.assertIn(word, text)
