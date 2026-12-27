@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
@@ -15,18 +16,16 @@ import java.util.function.LongSupplier;
  *
  * <p><b>Threads.</b> The server's thread alone calls {@link #begin}, {@link #answer} and {@link #stop}; it alone
  * touches {@code current}, so that field needs no lock. The executor's thread runs one {@code Look}'s task. They
- * share only: {@code Look.result} (volatile; written once by the task with an immutable enum, read by the server's
- * thread), {@code Look.open} (volatile; the task's stream, written by the task, read by the server's thread to close
- * it), {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code taskRunning} (atomic;
- * set by the server's thread before a task is handed over, cleared by the task once its stream
- * is closed, just before it gives its result). A late task writes only into its own, abandoned {@code Look}, which
- * nobody reads again: that is how a late FOUND is dropped.
- * The task checks {@code over} after it has published {@code open}, and the server's thread publishes {@code over}
- * before it reads {@code open}: with volatiles one of the two sees the other, so the stream is closed either way.
+ * share only: {@code Look.result} (volatile; written once by the task, read by the server's thread),
+ * {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code taskRunning} (atomic; set by
+ * the server's thread before a task is handed over, cleared by the task once its stream is closed, just before it
+ * gives its result). A late task writes only into its own, abandoned {@code Look}, which nobody reads again: that is
+ * how a late FOUND is dropped.
  *
- * <p>The executor must not be the server's thread; a close that waits behind a task blocked in a read on a
- * one-thread executor waits for that task, so give the executor room for two tasks. While a task hangs, every later
- * look is NOT_FOUND: one thread is the most that a file nobody can read may hold.
+ * <p><b>A look that is over</b> opens nothing any more, and an open stream ends at its next read. The task alone
+ * closes the stream it opened. A read or an opening that hangs in the system is not freed by that: its thread is held
+ * until the system lets go, and as long every later look is NOT_FOUND. One thread is the most that a file nobody can
+ * read may hold.
  */
 public final class MarkLook {
     /** The time a look may take: 10 seconds. */
@@ -49,7 +48,6 @@ public final class MarkLook {
         final int attempt;
         final long startedAt;
         volatile SavedMark.Result result;
-        volatile InputStream open;
         volatile boolean over;
 
         Look(int attempt, long startedAt) {
@@ -67,6 +65,8 @@ public final class MarkLook {
 
     /**
      * @param random the 16 random bytes of this login's marks; copied
+     * @param beside runs each task it takes, once, on a thread that is not the server's, or refuses it with a throw;
+     *              one that drops a task in silence would end the looks for good
      * @param nanos monotonic nanoseconds with {@link System#nanoTime}'s contract; {@code System::nanoTime} unless a
      *              test gives another
      */
@@ -122,7 +122,7 @@ public final class MarkLook {
         return Optional.of(new Answer(result, look.attempt));
     }
 
-    /** The quit: the awaited look is over without an answer and its stream is closed beside. */
+    /** The quit: the awaited look is over without an answer. */
     public void stop() {
         if (current != null) {
             giveUp(current);
@@ -132,35 +132,47 @@ public final class MarkLook {
     private void giveUp(Look look) {
         current = null;
         look.over = true;
-        InputStream stream = look.open;
-        if (stream != null) {
-            try {
-                beside.execute(() -> closeQuietly(stream));
-            } catch (RuntimeException | Error notStarted) {
-                // the task closes its own stream when it ends; the close here only hurries it
-            }
-        }
     }
 
     private void run(Look look, SavedMark mark) {
         SavedMark.Result result = SavedMark.Result.NOT_FOUND;
-        try (InputStream stream = opener.open()) {
-            look.open = stream;
-            result = look.over ? SavedMark.Result.NOT_FOUND : mark.lookIn(stream);
-        } catch (Throwable fault) {
-            result = SavedMark.Result.NOT_FOUND;
-        } finally {
-            // Last, with the file closed: whoever sees the answer may save the player and begin the next look.
-            taskRunning.set(false);
-            look.result = result;
+        if (!look.over) {
+            try (InputStream stream = opener.open()) {
+                result = mark.lookIn(new EndsWithItsLook(stream, look));
+            } catch (Throwable fault) {
+                result = SavedMark.Result.NOT_FOUND;
+            }
         }
+        // The file is closed: whoever sees the answer may save the player and begin the next look.
+        taskRunning.set(false);
+        look.result = result;
     }
 
-    private static void closeQuietly(InputStream stream) {
-        try {
-            stream.close();
-        } catch (IOException | RuntimeException ignored) {
-            // nothing to do about a stream that will not close
+    /** The player's file as long as somebody waits for the answer. */
+    private static final class EndsWithItsLook extends FilterInputStream {
+        private final Look look;
+
+        EndsWithItsLook(InputStream file, Look look) {
+            super(file);
+            this.look = look;
+        }
+
+        @Override
+        public int read() throws IOException {
+            requireAwaited();
+            return super.read();
+        }
+
+        @Override
+        public int read(byte[] target, int offset, int length) throws IOException {
+            requireAwaited();
+            return super.read(target, offset, length);
+        }
+
+        private void requireAwaited() throws IOException {
+            if (look.over) {
+                throw new IOException("the look is over");
+            }
         }
     }
 }

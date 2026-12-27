@@ -8,7 +8,6 @@ import static dev.hallonia.spike.core.NbtBytes.root;
 import static dev.hallonia.spike.core.SavedMark.Result.FOUND;
 import static dev.hallonia.spike.core.SavedMark.Result.NOT_FOUND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +69,8 @@ class MarkLookTest {
         private Runnable atFirstRead = () -> { };
         private Runnable atClose = () -> { };
         private Error fault;
+        private int bytesAtOnce = Integer.MAX_VALUE;
+        private int reads;
         boolean closed;
 
         Tracked(byte[] bytes) {
@@ -86,10 +87,11 @@ class MarkLookTest {
             Runnable once = atFirstRead;
             atFirstRead = () -> { };
             once.run();
+            reads++;
             if (fault != null) {
                 throw fault;
             }
-            return bytes.read(target, offset, length);
+            return bytes.read(target, offset, Math.min(length, bytesAtOnce));
         }
 
         @Override
@@ -167,30 +169,39 @@ class MarkLookTest {
         assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
     }
 
-    // Fails on: a close done inline on the caller's thread, no close handed over, or a close before the try is over;
-    // and on a late FOUND of the abandoned look that is answered later.
+    // Fails on: a read that goes on after the look is over, a stream left open, or a late FOUND that is answered.
     @Test
-    void onExpiryTheTryEndsFirstTheCloseGoesBesideAndALateFoundIsDropped() {
+    void onExpiryTheReadingEndsTheStreamIsClosedAndNothingMoreIsAnswered() {
         stream = new Tracked(marked());
+        stream.bytesAtOnce = 1;
         Answer[] given = new Answer[1];
-        boolean[] closedWhenAnswered = new boolean[1];
-        int[] queued = new int[1];
         stream.atFirstRead = () -> {
             now += 10 * SECOND;
             given[0] = look.answer().orElseThrow();
-            closedWhenAnswered[0] = stream.closed;
-            queued[0] = queue.size();
         };
         look.begin(7);
         runNext();
         assertEquals(new Answer(NOT_FOUND, 7), given[0]);
-        assertFalse(closedWhenAnswered[0]);
-        assertEquals(1, queued[0]);
-        runNext();
+        assertEquals(1, stream.reads);
         assertTrue(stream.closed);
         assertEquals(Optional.empty(), look.answer());
         look.begin(8);
         assertEquals(Optional.empty(), look.answer());
+    }
+
+    // Fails on: a file opened for a look that ran out while its task still waited for a thread.
+    @Test
+    void aTaskThatStartsAfterTheDeadlineOpensNothing() {
+        int[] opened = new int[1];
+        opener = () -> {
+            opened[0]++;
+            return stream;
+        };
+        look.begin(7);
+        now += 10 * SECOND;
+        look.answer();
+        runNext();
+        assertEquals(0, opened[0]);
     }
 
     // Fails on: a second task started while the earlier look's task has not ended; and on looks that never go on.
@@ -283,15 +294,12 @@ class MarkLookTest {
         assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
     }
 
-    // Fails on: a task that starts after the stop and leaves its stream open, or stops later looks.
+    // Fails on: a stop before the task starts that keeps later looks from going on.
     @Test
-    void aStopBeforeTheTaskStartsClosesTheStreamAndLaterLooksGoOn() {
-        Tracked first = new Tracked(marked());
-        stream = first;
+    void aStopBeforeTheTaskStartsLeavesLaterLooksGoingOn() {
         look.begin(7);
         look.stop();
         runNext();
-        assertTrue(first.closed);
         assertEquals(Optional.empty(), look.answer());
         stream = new Tracked(marked(8));
         look.begin(8);
@@ -299,43 +307,16 @@ class MarkLookTest {
         assertEquals(Optional.of(new Answer(FOUND, 8)), look.answer());
     }
 
-    // Fails on: a refused close task that reaches the caller of answer().
+    // Fails on: a stop that leaves the look awaited, answers it, or lets the reading go on.
     @Test
-    void aRefusedCloseDoesNotReachTheCaller() {
+    void stopEndsTheLookWithoutAnswer() {
         stream = new Tracked(marked());
-        Throwable[] reached = new Throwable[1];
-        Answer[] given = new Answer[1];
-        stream.atFirstRead = () -> {
-            refusing = true;
-            now += 10 * SECOND;
-            try {
-                given[0] = look.answer().orElseThrow();
-            } catch (RuntimeException caught) {
-                reached[0] = caught;
-            }
-        };
+        stream.bytesAtOnce = 1;
+        stream.atFirstRead = look::stop;
         look.begin(7);
         runNext();
-        assertEquals(null, reached[0]);
-        assertEquals(new Answer(NOT_FOUND, 7), given[0]);
-    }
-
-    // Fails on: a stop that leaves the look awaited, answers it, closes inline, or lets its late FOUND be answered.
-    @Test
-    void stopEndsTheLookWithoutAnswerAndClosesBeside() {
-        stream = new Tracked(marked());
-        boolean[] closedAtStop = new boolean[1];
-        int[] queued = new int[1];
-        stream.atFirstRead = () -> {
-            look.stop();
-            closedAtStop[0] = stream.closed;
-            queued[0] = queue.size();
-        };
-        look.begin(7);
-        runNext();
-        assertFalse(closedAtStop[0]);
-        assertEquals(1, queued[0]);
-        runNext();
+        assertEquals(1, stream.reads);
+        assertTrue(stream.closed);
         assertEquals(Optional.empty(), look.answer());
         look.begin(8);
     }
