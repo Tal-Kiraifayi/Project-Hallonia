@@ -144,8 +144,8 @@ this: Proposed.
 ### A piece whose bytes can't be made
 
 No door takes one in (section 5), so it can only become one inside the pack. No write throws and nothing freezes: the
-record is written without it. **The rule: its owner may always take it out, nobody puts it in, and it is not lost in
-silence.**
+record is written without it. **The rule: its owner may take it out as soon as a good write has left it out, nobody
+puts it in, and it is not lost in silence.**
 
 - *First out of the record, then out of the pack.* It may go only once a good write has left it out, or the record
   would still hold what it was before, and it would be there twice. The base tells: a piece remembered there as left
@@ -296,13 +296,13 @@ one thing: a stack that is too heavy for the record, or whose bytes can't be mad
 - `record_too_heavy_is_not_taken`: a box of written books by the window and a pick-up, a log with a heavy text by the
   hand-over and the furnace: it stays where it was, the owner is told once. Fails on a door left open.
 - `record_over_the_bound_is_whole`, with a bound made small for the check: over it by a text grown in place, by a
-  craft, by a stored record that comes in over, by `unread`, by a newer version's key, and with that key not to be
-  measured. Each time every item is in the record, one warning, one write, nothing handed back; nothing goes in, no
-  stack is split, half a stack goes out, a swap for something smaller goes; what left makes room at once. Fails on an
-  item left out, on a second write with nothing changed.
+  craft, by a newer version's key put into the container, and with that key not to be measured. Each time every item
+  is in the record, one warning, one write, nothing handed back; nothing goes in, no stack is split, half a stack goes
+  out, a swap for something smaller goes; what left makes room at once. Fails on an item left out, on a second write
+  with nothing changed.
 - Unit tests of the base: a write that throws, then a good one; wear changed in place; a new login. Fails on a base
   that moved on without a write. And of an item of 16 MiB: left out, told once, no write until the pack changes, the
-  rest whole.
+  rest whole. And of a record that is read in over the bound, by its items or by `unread`: written back whole.
 - `record_write_time`: a full pack, one slot changed. It only reports the time; a limit is set from what it shows.
 
 **Step 4. The record goes live: the fix.** Needs 1b (#437), 1c (#436) and 3. Reading at a join, writing under
