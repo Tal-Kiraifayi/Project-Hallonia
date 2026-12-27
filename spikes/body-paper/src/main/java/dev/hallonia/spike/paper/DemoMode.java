@@ -387,6 +387,12 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     @Override
+    public boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack) {
+        DemoCompanion companion = session.companionOf(who.getUniqueId()).orElse(null);
+        return companion != null && companion.pack() == pack && playersPresent.get(who.getUniqueId()) == who;
+    }
+
+    @Override
     public boolean moveUnderWay(UUID ownerId) {
         shadowOf(ownerId).beginClick();
         return writeNow(ownerId);

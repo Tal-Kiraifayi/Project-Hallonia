@@ -76,7 +76,8 @@ final class PackRecordEvents implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() instanceof CompanionPack) {
+        if (event.getInventory().getHolder() instanceof CompanionPack pack
+                && companions.ownsPack(event.getPlayer(), pack)) {
             UUID owner = event.getPlayer().getUniqueId();
             // Closing ends a click under way. A drag's image ends itself (a dragged slot filled, or the next end): the
             // game fills it after a handler closed the window in the drag's own event.
@@ -111,6 +112,10 @@ final class PackRecordEvents implements Listener {
         }
         CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
         event.setCancelled(true);
+        if (!companions.ownsPack(player, pack)) {
+            // Someone else's view, its cancel perhaps lifted by a handler since: nothing is exchanged.
+            return;
+        }
         ItemStack inSlot = event.getCurrentItem();
         ItemStack inHand = player.getInventory().getItemInOffHand();
         if (CompanionPack.isMarker(inSlot)) {

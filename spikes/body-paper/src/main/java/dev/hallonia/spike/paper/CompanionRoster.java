@@ -41,6 +41,12 @@ interface CompanionRoster {
     void recordNow(UUID ownerId);
 
     /**
+     * True if this very player, not only one of this id, is the login that the pack's companion belongs to now: the
+     * event's own player is compared with the seat's, so that a view another plugin opened for someone else is no one's.
+     */
+    boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack);
+
+    /**
      * A click that can put the cursor into the pack is under way (section 10.4): from now every write counts the cursor
      * beside the pack, until {@link #moveEnded}. Writes now. False if that write threw.
      */
