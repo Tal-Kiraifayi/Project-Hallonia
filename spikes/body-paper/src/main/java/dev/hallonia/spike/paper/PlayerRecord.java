@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
+import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -18,8 +19,9 @@ import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Reads and writes a companion's record in a player's own persistent data container, which the game saves in the
- * player's file beside the inventory. The key is a parameter: step 2 of the fix for #434 builds the form, and the
- * steps after it give the trial key and then the real one ({@link #KEY}). Nothing calls this in play yet.
+ * player's file beside the inventory. The key is a parameter: step 2 of the fix for #434 built the form; step 3 writes
+ * a shadow under {@link #TRIAL} ({@link ShadowRecord}), and a later step the real record under {@link #KEY}. Nothing
+ * in play comes from either.
  *
  * @platform.paper stored-record: One container under a key of ours in the player's PersistentDataContainer; the game
  *     saves it with the inventory, and keeps keys nobody knows. Tested only by the record checks, on a container of
@@ -29,6 +31,8 @@ import org.bukkit.persistence.PersistentDataType;
 final class PlayerRecord {
     /** The real key, written out here and not taken from the plugin's name, which is a spike's today. */
     static final NamespacedKey KEY = new NamespacedKey("hallonia", "companion");
+    /** The shadow's key (step 3 of the fix for #434): everything the real record will hold, and never read for play. */
+    static final NamespacedKey TRIAL = new NamespacedKey("hallonia", "companion_trial");
 
     private final NamespacedKey key;
 
@@ -51,14 +55,19 @@ final class PlayerRecord {
         return CompanionRecord.read(new Store(owner.get(key, PersistentDataType.TAG_CONTAINER)));
     }
 
+    /** {@link #write(PersistentDataContainer, CompanionRecord, long)} with the page's bound. */
+    CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record) {
+        return write(owner, record, RecordBound.BYTES);
+    }
+
     /**
-     * Writes the record, leaving every key inside the container that this version does not know.
+     * Writes the record whole, leaving every key inside the container that this version does not know.
      *
-     * @return what was left out to keep the container within the bound, for the caller to give back, and by how much
-     *     it is still over
+     * @param bound the bound for the sum, only for what is reported as over it
+     * @return what was left out because one array cannot hold it, and by how much the container is over the bound
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
-    CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record) {
+    CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record, long bound) {
         boolean there = owner.has(key);
         PersistentDataContainer inside;
         if (!there) {
@@ -71,7 +80,7 @@ final class PlayerRecord {
         Store store = new Store(inside);
         // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
         // newer version, is refused and left as it is, never taken for a new one.
-        CompanionRecord.Written written = there ? record.replace(store) : record.write(store);
+        CompanionRecord.Written written = there ? record.replace(store, bound) : record.write(store, bound);
         owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
         return written;
     }

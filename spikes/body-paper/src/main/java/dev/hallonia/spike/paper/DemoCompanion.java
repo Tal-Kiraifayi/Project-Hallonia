@@ -27,6 +27,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -639,6 +640,46 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
     List<ItemStack> keptForThePack() {
         return meal.keptForThePack();
+    }
+
+    /** The piece in its hand while a meal is under way (the stored record's {@code beside}); null: none. */
+    ItemStack mealInHand() {
+        return meal.inHand();
+    }
+
+    /**
+     * Its health for the stored record: the body's while it lives, what is kept for its next body while it has none
+     * (read without using it up); empty: full, as for a body to come after its death (the record's page, section 2).
+     */
+    OptionalDouble healthToStore() {
+        if (presence.presence() == Presence.DEAD) {
+            return OptionalDouble.empty();
+        }
+        Mannequin body = body();
+        if (body != null && body.isValid() && !body.isDead()) {
+            return OptionalDouble.of(body.getHealth());
+        }
+        return presence.keptHealth();
+    }
+
+    /**
+     * What its owner's quit and the plugin's stop do before the record is written (section 3 of the page): the pack is
+     * tidied now and what fits nowhere goes to the owner, the tidying a click queued is called off, and a meal under
+     * way ends, its piece into the pack, else to the owner, else beside the pack. A step that throws is logged once by
+     * the caller and stops nothing.
+     */
+    void settlesForTheRecord() {
+        TickParts parts = new TickParts();
+        for (ItemStack homeless : pack.tidy()) {
+            parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
+                    .forEach(meal::keepUntilThereIsRoom));
+        }
+        pack.supersedeQueued();
+        Mannequin body = body();
+        if (body != null) {
+            parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));
+        }
+        parts.finish();
     }
 
     /**

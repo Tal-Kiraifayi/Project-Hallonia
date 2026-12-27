@@ -213,6 +213,10 @@ final class SmeltErrand implements Errand {
         if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
             return true;
         }
+        if (worker.pack().refusalForAJob(done) != null) {
+            // The stored record's door: the "no room" this job knows. The piece stays in the furnace.
+            return false;
+        }
         int made = done.getAmount();
         int[] noRoomFor = new int[1];
         GiveBack.run(() -> {
@@ -319,7 +323,7 @@ final class SmeltErrand implements Errand {
     /** With nothing left to burn, what has not been cooked comes back to the pack. */
     private boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack uncooked = slots.getSmelting();
-        if (!Items.isNothing(uncooked)) {
+        if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {
             GiveBack.run(() -> {
                 int noRoomFor = store.add(uncooked.clone());
                 slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));

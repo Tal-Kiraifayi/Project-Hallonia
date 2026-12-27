@@ -130,6 +130,10 @@ final class Pickup {
             return;
         }
         ItemStack lying = item.getItemStack();
+        if (worker.pack().refusalForAJob(lying) != null) {
+            // The stored record's door (section 5 of its page): the "no room" a job knows; it stays lying.
+            return;
+        }
         int left = worker.pack().getInventory().addItem(lying.clone()).values().stream()
                 .mapToInt(ItemStack::getAmount)
                 .sum();

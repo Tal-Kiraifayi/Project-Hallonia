@@ -140,6 +140,12 @@ final class RequestMenu {
             return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
         }
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
+        for (Part part : parts) {
+            String why = pack.refusalFor(part.items(), null);
+            if (why != null) {
+                return new HandOver.Refused(why);
+            }
+        }
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()

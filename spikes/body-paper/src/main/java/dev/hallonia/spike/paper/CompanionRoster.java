@@ -31,4 +31,10 @@ interface CompanionRoster {
      * Returns the new one.
      */
     DemoCompanion makeFresh(Player owner);
+
+    /**
+     * Writes the owner's companion's record now, outside the tick: after a tidying, after a click that moved something
+     * in the pack's window, as the window closes. Contained: it throws nothing.
+     */
+    void recordNow(UUID ownerId);
 }

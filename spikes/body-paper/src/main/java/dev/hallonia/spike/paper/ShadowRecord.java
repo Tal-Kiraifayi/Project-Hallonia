@@ -1,0 +1,210 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.BoundedLog;
+import dev.hallonia.spike.core.ChangedSlots;
+import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Reading;
+import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordShadow;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * One owner's shadow of their companion's record, step 3 of the fix for bug #434: the record of the stored-record page,
+ * written into the owner's own container under {@link PlayerRecord#TRIAL}, in the background, while play stays as it
+ * is. Nothing in play is ever read from it, and no throw in its work reaches play: every entry here is contained and
+ * logged with a bound ({@link BoundedLog}).
+ *
+ * <p>It follows the owner's login: a new login's container is read afresh and is the base of that login, and writes
+ * go to the player the seat holds now, never to one kept from before. Its doors ({@link #refusal}) judge the pack as it
+ * is in memory and the item that would come in; the shadow's own state, readable or not, governs no door.
+ *
+ * @platform.paper stored-record-shadow: The record under hallonia:companion_trial in the owner's
+ *     PersistentDataContainer (PlayerRecord), written once a tick after the session's tick if anything differs from the
+ *     base, and at the moments of section 3 of the page; read only as the base of a new login. Hypothesis: the shadow's
+ *     checks have not run on a server yet.
+ * @platform.neoforge stored-record-shadow: A player attachment with a serializer and copyOnDeath. Not built.
+ */
+final class ShadowRecord {
+    /** At most this many lines for one login: the work is never a nuisance. */
+    static final int LOG_LINES = 10;
+
+    /** The pack as a record would hold it, and the places of the pieces whose bytes cannot be made. */
+    record Draft(CompanionRecord record, List<String> withoutBytes) {
+    }
+
+    private final Consumer<String> sink;
+    private Player login;
+    private BoundedLog log;
+    private RecordShadow shadow;
+    private ChangedSlots<ItemStack> changes;
+    private final Set<String> told = new HashSet<>();
+    private RecordShadow.Cost lastLogin = new RecordShadow.Cost(0, 0, 0, 0, 0, 0);
+
+    ShadowRecord(Consumer<String> sink) {
+        this.sink = sink;
+    }
+
+    /**
+     * Writes the shadow if the pack differs from it. Contained: whatever throws is logged, and play goes on.
+     *
+     * @param player the login the seat holds now
+     */
+    void write(Player player, DemoCompanion companion) {
+        try {
+            follow(player);
+            Draft draft = draftOf(companion);
+            shadow.update(draft.record(), draft.withoutBytes());
+        } catch (RuntimeException threw) {
+            say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
+        }
+    }
+
+    /** What this login's shadow has cost so far; the last one's if there is none now. */
+    RecordShadow.Cost cost() {
+        return shadow == null ? lastLogin : shadow.cost();
+    }
+
+    /** True if the container of this login could not be read, so that nothing is written over it. */
+    boolean isShut() {
+        return shadow != null && shadow.isShut();
+    }
+
+    /** One line of what the shadow cost this login, for the log at its end. */
+    String costLine() {
+        RecordShadow.Cost cost = cost();
+        return "SPIKE|record|shadow|cost: " + cost.writes() + " writes of " + cost.checks() + " checks, "
+                + cost.failures() + " failed, " + cost.bytes() + " bytes in all, " + cost.nanos() / 1_000
+                + " microseconds in all, the slowest " + cost.slowest() / 1_000 + " microseconds";
+    }
+
+    private void follow(Player player) {
+        if (login == player && shadow != null) {
+            return;
+        }
+        if (shadow != null) {
+            lastLogin = shadow.cost();
+        }
+        login = player;
+        log = new BoundedLog(sink, LOG_LINES);
+        changes = ItemBytes.changes();
+        PlayerRecord record = new PlayerRecord(PlayerRecord.TRIAL);
+        shadow = new RecordShadow(new RecordShadow.Target() {
+            @Override
+            public Reading read() {
+                return record.read(player.getPersistentDataContainer());
+            }
+
+            @Override
+            public CompanionRecord.Written write(CompanionRecord whole) {
+                return record.write(player.getPersistentDataContainer(), whole);
+            }
+        }, log, System::nanoTime);
+    }
+
+    /** The pack as it is now. The bytes of a slot that did not change are not made again. */
+    Draft draftOf(DemoCompanion companion) {
+        if (changes == null) {
+            changes = ItemBytes.changes();
+        }
+        Inventory inventory = companion.pack().getInventory();
+        Map<Integer, ItemStack> carried = new TreeMap<>();
+        for (int slot : CompanionPack.CARRIED_SLOTS) {
+            ItemStack item = inventory.getItem(slot);
+            if (!Items.isNothing(item) && !CompanionPack.isMarker(item)) {
+                carried.put(slot, item);
+            }
+        }
+        ChangedSlots.Result result = changes.update(carried);
+        List<String> without = new ArrayList<>();
+        result.failed().forEach(slot -> without.add("slot " + slot));
+        List<byte[]> beside = new ArrayList<>();
+        List<ItemStack> besideItems = new ArrayList<>(companion.keptForThePack());
+        ItemStack inHand = companion.mealInHand();
+        if (inHand != null) {
+            besideItems.add(inHand);
+        }
+        for (int index = 0; index < besideItems.size(); index++) {
+            try {
+                beside.add(ItemBytes.write(besideItems.get(index)));
+            } catch (RuntimeException cannot) {
+                without.add("beside " + index);
+            }
+        }
+        boolean dead = companion.presence() == Presence.DEAD;
+        int food = dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel();
+        double saturation = dead ? HungerRules.START_SATURATION : companion.hunger().saturation();
+        OptionalDouble health = dead ? OptionalDouble.empty() : companion.healthToStore();
+        return new Draft(new CompanionRecord(result.slots(), beside, List.of(), food, saturation, health), without);
+    }
+
+    /**
+     * The door of the pack for this companion: why this item may not come in, a line for the owner; null if it may.
+     * Section 5 of the page: the item must be made into bytes, and a move that makes the record larger must leave the
+     * whole under the bound. Judged on the pack in memory and the item, never on the shadow's own state. A throw lets
+     * the item in, as before, and is logged.
+     */
+    String refusal(DemoCompanion companion, ItemStack incoming, ItemStack displaced, boolean forAJob) {
+        try {
+            if (Items.isNothing(incoming) || CompanionPack.isMarker(incoming)) {
+                return null;
+            }
+            String name = Toolbelt.name(incoming);
+            byte[] bytes;
+            try {
+                bytes = ItemBytes.write(incoming);
+            } catch (RuntimeException cannot) {
+                return tell(forAJob, name + " cannot be saved, so it is not taken in.");
+            }
+            long before = draftOf(companion).record().counted(0L);
+            long after = before + RecordBound.rowCost(bytes.length) - outOf(displaced);
+            if (!RecordBound.doorTakes(before, after, true, RecordBound.BYTES)) {
+                return tell(forAJob, name + " is too heavy to keep safely in the pack, so it is not taken in.");
+            }
+            return null;
+        } catch (RuntimeException threw) {
+            say("record-shadow-door", "the record's shadow's door threw; the item is let in as before: " + threw);
+            return null;
+        }
+    }
+
+    private static long outOf(ItemStack displaced) {
+        if (Items.isNothing(displaced) || CompanionPack.isMarker(displaced)) {
+            return 0L;
+        }
+        try {
+            return RecordBound.rowCost(ItemBytes.write(displaced).length);
+        } catch (RuntimeException cannot) {
+            return 0L;
+        }
+    }
+
+    /** A click's refusal is told by its caller each time; a job's is told here, once for each line. */
+    private String tell(boolean forAJob, String line) {
+        if (forAJob && told.add(line) && login != null) {
+            login.sendMessage(Component.text(line));
+        }
+        return line;
+    }
+
+    private void say(String cause, String line) {
+        BoundedLog into = log;
+        if (into == null) {
+            into = new BoundedLog(sink, LOG_LINES);
+            log = into;
+        }
+        into.once(cause, line);
+    }
+}

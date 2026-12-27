@@ -80,6 +80,21 @@ final class CompanionPack implements InventoryHolder {
         }
     }
 
+    /**
+     * What decides whether an item may come into the pack from outside: the stored record's doors (step 3 of the fix
+     * for #434, section 5 of its page). A door that is not attached takes everything, as before.
+     */
+    @FunctionalInterface
+    interface Door {
+        /**
+         * @param incoming what would come in
+         * @param displaced what the move takes out of the pack in the same move, or null
+         * @param forAJob true for a companion's own work (a pick-up, a furnace): the owner is told once, not each time
+         * @return why it may not come in, a line for the owner; null if it may
+         */
+        String refusal(ItemStack incoming, ItemStack displaced, boolean forAJob);
+    }
+
     private static final int SIZE = 45;
     /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
     static final int STORAGE_SLOTS = 36;
@@ -97,6 +112,7 @@ final class CompanionPack implements InventoryHolder {
 
     private final Inventory inventory;
     private GaugeReading gaugeShown;
+    private Door door = (incoming, displaced, forAJob) -> null;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
     /** True while its companion is leaving by itself or put away: no click moves anything in it. */
@@ -122,6 +138,21 @@ final class CompanionPack implements InventoryHolder {
         return inventory;
     }
 
+    /** The door of the stored record's shadow; the demo attaches it to each companion made. */
+    void attach(Door door) {
+        this.door = door;
+    }
+
+    /** Why this item may not come into the pack from outside (a click, a hand-over); null if it may. */
+    String refusalFor(ItemStack incoming, ItemStack displaced) {
+        return door.refusal(incoming, displaced, false);
+    }
+
+    /** As {@link #refusalFor}, for a companion's own work: a pick-up or a furnace. The owner is told once. */
+    String refusalForAJob(ItemStack incoming) {
+        return door.refusal(incoming, null, true);
+    }
+
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
     Collection<ItemStack> takeIn(ItemStack item) {
         return PackStore.addWhole(inventory, SIZE, item);
@@ -141,6 +172,11 @@ final class CompanionPack implements InventoryHolder {
     void handedOver() {
         handedOver = true;
         // What a screen put off to a later tick noted is over: it must not close or show anything of the next stay.
+        number++;
+    }
+
+    /** What is put off to a later tick for this pack's screens is over, as the owner's quit tidies it at once. */
+    void supersedeQueued() {
         number++;
     }
 
