@@ -54,7 +54,7 @@ final class SecondLoginChecks {
     }
 
     /** A companion that waits for a second login of its owner. */
-    private abstract static class SecondLoginCheck extends JoinChecks.ThrowingCheck {
+    abstract static class SecondLoginCheck extends JoinChecks.ThrowingCheck {
         /** The companion the last second login found, or should have found, in memory. */
         DemoCompanion waited;
         /** While true, no body goes out of the world; one that stayed goes at the check's end. */

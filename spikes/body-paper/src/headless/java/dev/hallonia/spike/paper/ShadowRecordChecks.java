@@ -51,7 +51,7 @@ import org.bukkit.scheduler.BukkitTask;
  */
 final class ShadowRecordChecks {
     /** The raw number of the first hotbar slot in the pack's window: its 45 slots, then 27 above the hotbar. */
-    private static final int HOTBAR_RAW = 72;
+    static final int HOTBAR_RAW = 72;
     private static final int OUTSIDE_THE_WINDOW = -999;
 
     private ShadowRecordChecks() {
