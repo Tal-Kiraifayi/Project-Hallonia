@@ -2070,6 +2070,8 @@ final class ShadowRecordChecks {
                 for (int slot = 0; slot < (storageFull ? 36 : 35); slot++) {
                     setSlot(slot, new ItemStack(Material.COBBLESTONE, 64));
                 }
+                // clearScene leaves the worn row: a paper that an earlier case put into slot 36 would count in the bound.
+                setSlot(36, null);
                 more.run();
                 self().openInventory(packInventory());
             });
@@ -2080,12 +2082,13 @@ final class ShadowRecordChecks {
                            Consumer<Interferer> how, Runnable action, Runnable atTheLastMoment) {
             return doIt(() -> {
                 long row = RecordBound.rowCost(ItemBytes.write(costly).length);
+                // The last moment comes first: what it changes in the pack is part of what the bound is measured from.
+                atTheLastMoment.run();
                 demo.shadowBoundTo(login.id(), demo.shadowCounted(login.id()) + row - lessThanItTakes);
                 Interferer probe = new Interferer();
                 how.accept(probe);
                 hear(probe);
                 try {
-                    atTheLastMoment.run();
                     action.run();
                 } finally {
                     HandlerList.unregisterAll(probe);
@@ -2099,10 +2102,17 @@ final class ShadowRecordChecks {
                         + " cursor " + elsewhere + " times");
                 expect(heavyOne || of(inPack(), Material.STICK) == (goesIn ? 1 : 0), name + ": the stick is in the pack "
                         + of(inPack(), Material.STICK) + " times");
-                wrong.addAll(conservation(everything(), savedNow(), onTheGround()).stream()
-                        .map(problem -> name + ": " + problem).toList());
                 saw.add(name + ": in the pack " + inThePack);
             });
+        }
+
+        /**
+         * The file once the tick has written what the click did (a put-down on the cursor is written at the packet's
+         * end by slice 1 B, and by the tick before it): nothing twice, nothing missing but what is on the cursor.
+         */
+        private Step theFileAfterTheTick(String name) {
+            return doIt(() -> wrong.addAll(conservation(everything(), savedNow(),
+                    plus(onTheCursor(), onTheGround())).stream().map(problem -> name + ": " + problem).toList()));
         }
 
         private List<Step> pair(String name, boolean storageFull, Runnable stageMore, boolean paper,
@@ -2113,10 +2123,12 @@ final class ShadowRecordChecks {
             steps.add(until(this::shadowIsPack));
             steps.add(click(name + " at the exact bound", heavy, paper, 0, true, how, action, atTheLastMoment));
             steps.add(ticks(2));
+            steps.add(theFileAfterTheTick(name + " at the exact bound"));
             steps.add(stage(storageFull, stageMore));
             steps.add(until(this::shadowIsPack));
             steps.add(click(name + " one byte under", heavy, paper, 1, goesInUnder, how, action, atTheLastMoment));
             steps.add(ticks(2));
+            steps.add(theFileAfterTheTick(name + " one byte under"));
             return steps;
         }
 
