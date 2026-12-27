@@ -173,6 +173,26 @@ final class CompanionPack implements InventoryHolder {
                 Door.Move.JOB);
     }
 
+    /**
+     * Why this item may not be put on by a shift-click (or a click on a marker): it goes where it really goes, and
+     * that is asked. Its own free worn slot takes it as one more row, with nothing displaced; with none it goes to
+     * the storage, as the pack's own add does it. Null if it may.
+     */
+    String refusalForShiftClick(ItemStack incoming) {
+        return freeArmourSlotFor(incoming) == null ? refusalForShiftIn(incoming) : refusalFor(incoming, null);
+    }
+
+    /** True if a shift-click of this item puts it straight into a free worn slot of its own. */
+    boolean wearsOnShiftClick(ItemStack item) {
+        return freeArmourSlotFor(item) != null;
+    }
+
+    /** Why this item may not be put on the worn slot at this index by a click on its marker; null if it may. */
+    String refusalForWearing(int index, ItemStack incoming) {
+        ItemStack there = inventory.getItem(index);
+        return refusalFor(incoming, isMarker(there) ? null : there);
+    }
+
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
     Collection<ItemStack> takeIn(ItemStack item) {
         return PackStore.addWhole(inventory, SIZE, item);

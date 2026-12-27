@@ -89,15 +89,27 @@ final class PackScreens implements Listener {
         if (inPack && CompanionPack.isMarker(clicked)) {
             event.setCancelled(true);
             ItemStack held = event.getCursor();
-            if (held != null && !held.getType().isAir() && !refusesWhatComesIn(event, pack, true)
-                    && pack.wear(event.getSlot(), held.clone())) {
-                event.getWhoClicked().setItemOnCursor(null);
+            // The door is asked about the item that goes to the slot, whatever the click's action was.
+            if (held != null && !held.getType().isAir()) {
+                String why = pack.refusalForWearing(event.getSlot(), held);
+                if (why != null) {
+                    tellWhy(event.getWhoClicked(), why);
+                } else if (pack.wear(event.getSlot(), held.clone())) {
+                    event.getWhoClicked().setItemOnCursor(null);
+                    companions.recordNow(event.getWhoClicked().getUniqueId());
+                }
+            }
+        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearsOnShiftClick(clicked)) {
+            // Asked again with the item as it is now, for the slot it goes to: a handler since NORMAL may have
+            // changed it, and the storage the first question was about is not where it goes.
+            event.setCancelled(true);
+            String why = pack.refusalForShiftClick(clicked);
+            if (why != null) {
+                tellWhy(event.getWhoClicked(), why);
+            } else if (pack.wearIfFree(clicked.clone())) {
+                event.setCurrentItem(null);
                 companions.recordNow(event.getWhoClicked().getUniqueId());
             }
-        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
-            event.setCancelled(true);
-            event.setCurrentItem(null);
-            companions.recordNow(event.getWhoClicked().getUniqueId());
         }
     }
 
@@ -131,7 +143,7 @@ final class PackScreens implements Listener {
             case MOVE_TO_OTHER_INVENTORY -> {
                 if (!inPack && !Items.isNothing(event.getCurrentItem())) {
                     // A shift-click is added as the pack's own add does it: one that merges adds no row.
-                    String why = pack.refusalForShiftIn(event.getCurrentItem());
+                    String why = pack.refusalForShiftClick(event.getCurrentItem());
                     if (why == null) {
                         return false;
                     }
