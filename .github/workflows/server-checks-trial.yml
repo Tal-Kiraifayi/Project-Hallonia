@@ -13,11 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #436 at d3abf9f5: slices 1b (#437, 10d378e5) and 1c (/companion fresh, staged) on top of main: 471 checks. Five passes of Paper and five of
-  # NeoForge, on a machine of its own each.
-  BASELINE: d3abf9f53f1c3a0daff4f76fed2ed7d040f556a8
-  # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: d3abf9f53f1c3a0daff4f76fed2ed7d040f556a8
+  # #439 at e8cacf50: a real player in the checks: 459 checks. Five passes of Paper, on a machine of its own each. NeoForge
+  # and the data reload check are left out: nothing of theirs changed.
+  BASELINE: e8cacf5056d195877a223804c42f1eeef04bf413
+  RELOAD_COMMIT: e8cacf5056d195877a223804c42f1eeef04bf413
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -26,45 +25,13 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for four starts with faults (12 each at most, 2.5 in run 27) and files.
-    timeout-minutes: 85
+    # 30 for the counted pass, as before, and room for one start with faults (12 each at most, 2.5 in run 27) and files.
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, neoforge, reload]
-        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-        exclude:
-          - { platform: paper, run: 6 }
-          - { platform: paper, run: 7 }
-          - { platform: paper, run: 8 }
-          - { platform: paper, run: 9 }
-          - { platform: paper, run: 10 }
-          - { platform: paper, run: 11 }
-          - { platform: paper, run: 12 }
-          - { platform: paper, run: 13 }
-          - { platform: paper, run: 14 }
-          - { platform: paper, run: 15 }
-          - { platform: neoforge, run: 6 }
-          - { platform: neoforge, run: 7 }
-          - { platform: neoforge, run: 8 }
-          - { platform: neoforge, run: 9 }
-          - { platform: neoforge, run: 10 }
-          - { platform: neoforge, run: 11 }
-          - { platform: neoforge, run: 12 }
-          - { platform: neoforge, run: 13 }
-          - { platform: neoforge, run: 14 }
-          - { platform: neoforge, run: 15 }
-          - { platform: reload, run: 5 }
-          - { platform: reload, run: 6 }
-          - { platform: reload, run: 7 }
-          - { platform: reload, run: 8 }
-          - { platform: reload, run: 9 }
-          - { platform: reload, run: 10 }
-          - { platform: reload, run: 11 }
-          - { platform: reload, run: 12 }
-          - { platform: reload, run: 13 }
-          - { platform: reload, run: 14 }
-          - { platform: reload, run: 15 }
+        platform: [paper]
+        run: [1, 2, 3, 4, 5]
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,6 +249,8 @@ jobs:
           path: |
             spikes/body-paper/server/spike-results.tsv
             spikes/body-paper/build/headless-server.log
+            spikes/body-paper/server/logs
+            spikes/body-paper/server/crash-reports
             spikes/body-paper/build/demo_start_*.log
             spikes/body-neoforge/run/spike-results.tsv
 
