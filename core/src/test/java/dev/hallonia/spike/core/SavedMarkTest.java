@@ -302,10 +302,12 @@ class SavedMarkTest {
     }
 
     @Test
-    void aGzipHeaderWithOptionalFieldsIsNotFound() {
+    void aGzipHeaderWithAFileNameIsFound() {
         byte[] file = gzip(goodPlayer());
-        file[3] = 8;
-        assertEquals(NOT_FOUND, lookInFile(file));
+        byte[] header = Arrays.copyOf(file, 10);
+        header[3] = 8;
+        byte[] rest = Arrays.copyOfRange(file, 10, file.length);
+        assertEquals(FOUND, lookInFile(join(header, "player.dat".getBytes(), new byte[] {0}, rest)));
     }
 
     // ---- bytes after the end
@@ -317,11 +319,32 @@ class SavedMarkTest {
     }
 
     @Test
-    void bytesAfterTheGzipMemberAreNotFound() {
+    void bytesAfterASoundMemberThatAreNoGzipAreNotNoticedAndTheDataIsStillFound() {
         byte[] file = gzip(goodPlayer());
-        assertEquals(NOT_FOUND, lookInFile(join(file, new byte[] {0})));
-        assertEquals(NOT_FOUND, lookInFile(join(file, new byte[40])));
-        assertEquals(NOT_FOUND, lookInFile(join(file, gzip(goodPlayer()))));
+        assertEquals(FOUND, lookInFile(join(file, new byte[] {0})));
+        assertEquals(FOUND, lookInFile(join(file, new byte[40])));
+    }
+
+    @Test
+    void aSecondMemberThatHoldsDataAfterTheRootIsNotFound() {
+        assertEquals(NOT_FOUND, lookInFile(join(gzip(goodPlayer()), gzip(goodPlayer()))));
+        assertEquals(NOT_FOUND, lookInFile(join(gzip(goodPlayer()), gzip(new byte[] {0}))));
+    }
+
+    @Test
+    void aRootSplitOverTwoValidMembersIsFoundBecauseTheJdkJoinsMembers() {
+        byte[] tags = goodPlayer();
+        int middle = tags.length / 2;
+        byte[] file = join(gzip(Arrays.copyOf(tags, middle)), gzip(Arrays.copyOfRange(tags, middle, tags.length)));
+        assertEquals(FOUND, lookInFile(file));
+    }
+
+    @Test
+    void aWrongChecksumIsNotFound() {
+        byte[] file = gzip(goodPlayer());
+        for (int fromEnd = 5; fromEnd <= 8; fromEnd++) {
+            assertEquals(NOT_FOUND, lookInFile(flipped(file, file.length - fromEnd)), "checksum byte -" + fromEnd);
+        }
     }
 
     // ---- cut and damaged files
@@ -347,7 +370,7 @@ class SavedMarkTest {
     @Test
     void aDamagedGzipIsNotFound() {
         byte[] file = gzip(player(oneOfEachType("a"), rightRecord()));
-        for (int position = 0; position < 4; position++) {
+        for (int position = 0; position < 3; position++) {
             assertEquals(NOT_FOUND, lookInFile(flipped(file, position)), "header byte " + position);
         }
         assertEquals(NOT_FOUND, lookInFile(flipped(file, file.length / 2)), "a byte of the deflate data");
@@ -413,6 +436,52 @@ class SavedMarkTest {
         chain.writeBytes(join(new byte[] {END}, int32(0)));
         byte[] file = gzip(root(entry(LIST, "x", chain.toByteArray()), compound("BukkitValues", rightRecord())));
         assertTimeout(SOON, () -> assertEquals(NOT_FOUND, lookInFile(file)));
+    }
+
+    @Test
+    void aByteArrayOfSixteenMebibytesIsNotFoundAndOneByteLessIsSkipped() {
+        byte[] aLittleLess = entry(BYTE_ARRAY, "x", join(int32(16_777_215), new byte[16_777_215]));
+        byte[] atTheBound = entry(BYTE_ARRAY, "x", join(int32(16_777_216), new byte[16_777_216]));
+        assertTimeout(SOON, () -> {
+            assertEquals(FOUND, lookInTags(root(aLittleLess, compound("BukkitValues", rightRecord()))));
+            assertEquals(NOT_FOUND, lookInTags(root(atTheBound, compound("BukkitValues", rightRecord()))));
+        });
+    }
+
+    @Test
+    void everyListCountsForTheDepthEvenWhenItIsSkipped() {
+        byte[] emptyList = entry(LIST, "l", join(new byte[] {END}, int32(0)));
+        byte[] listOfInts = entry(LIST, "l", join(new byte[] {INT}, int32(1), int32(5)));
+        for (byte[] skippable : new byte[][] {emptyList, listOfInts}) {
+            byte[] atTheLimit = nestedAround(SavedMark.MAX_DEPTH - 2, skippable);
+            byte[] oneTooDeep = nestedAround(SavedMark.MAX_DEPTH - 1, skippable);
+            assertEquals(FOUND, lookInTags(root(atTheLimit, compound("BukkitValues", rightRecord()))));
+            assertEquals(NOT_FOUND, lookInTags(root(oneTooDeep, compound("BukkitValues", rightRecord()))));
+        }
+    }
+
+    /** {@code levels} nested compounds named "d", with the entry inside the innermost. */
+    private static byte[] nestedAround(int levels, byte[] innerEntry) {
+        ByteArrayOutputStream chain = new ByteArrayOutputStream();
+        for (int each = 0; each < levels; each++) {
+            chain.writeBytes(join(new byte[] {COMPOUND}, int16(1), new byte[] {'d'}));
+        }
+        chain.writeBytes(innerEntry);
+        chain.writeBytes(new byte[levels]);
+        return chain.toByteArray();
+    }
+
+    @Test
+    void aSecondSpellingOfANameOnThePathIsADuplicate() {
+        byte[] hWrittenAsTwoBytes = join(new byte[] {BYTE_ARRAY}, int16(14), new byte[] {(byte) 0xC1, (byte) 0xA8},
+                "allonia:mark".getBytes(), int32(16), RANDOM);
+        assertEquals(NOT_FOUND, lookInTags(player(record(mark(RANDOM), hWrittenAsTwoBytes, attempt(ATTEMPT)))));
+    }
+
+    @Test
+    void aLoneContinuationByteInAStringAfterTheMarkIsNotFound() {
+        byte[] badText = entry(STRING, "s", join(int16(1), new byte[] {(byte) 0x80}));
+        assertEquals(NOT_FOUND, lookInTags(player(record(mark(RANDOM), attempt(ATTEMPT), badText))));
     }
 
     // ---- lengths that lie

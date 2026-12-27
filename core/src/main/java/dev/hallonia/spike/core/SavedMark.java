@@ -1,7 +1,10 @@
 package dev.hallonia.spike.core;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.util.zip.GZIPInputStream;
 import java.util.Arrays;
 
 /**
@@ -29,15 +32,32 @@ import java.util.Arrays;
  * would keep the last of them; a file that says it twice is not one a keeper wrote, and which one counts is no
  * question to guess at.
  *
+ * <p><b>Text and arrays.</b> Names and string values are read as modified UTF-8 (DataInputStream.readUTF, at most
+ * 64 KiB each): malformed text is a fault, and names are compared decoded, so a second spelling of one name is a
+ * duplicate. A byte array of 16,777,216 bytes or more is a fault (design P8: the game refuses it), whatever its place.
+ *
  * <p><b>Limits.</b> The data is read as a stream through an 8 KiB buffer; what is not on the path is skipped by its
  * length, and no length the data gives is allocated, so a length of -1 or {@link Integer#MAX_VALUE} is a fault or an
  * early end, never memory. Nesting is bounded by {@link #MAX_DEPTH} and the walk does not recurse.
+ * The JDK's read calls itself once for each joined empty member, so the stack is not bounded against a hostile
+ * chain of empty members: the file is the server's own. Only an {@link IOException} gives NOT_FOUND; a
+ * StackOverflowError is not caught.
+ *
+ * <p><b>The gzip is read by the JDK's GZIPInputStream</b> (Hypothesis: the game reads its player files the same way,
+ * with NbtIo.readCompressed; recalled, not read here). So FOUND proves one complete, marked root across the unpacked
+ * data, each member's checksum checked; it does not prove one gzip member (the JDK joins valid ones; that the game
+ * writes one is fact P19). A root split over two valid members is FOUND; two complete roots are NOT_FOUND. What is
+ * not noticed: bytes after a sound member that are no gzip (the JDK takes them for the end), and a source that
+ * fails only there; both leave the data proven. A second member that adds data after a complete root is a fault.
+ * Optional header fields (a file name, say) are read: another tool may write them.
+ *
+ * <p><b>Fixtures.</b> Every test file comes from our own writer; a file the game wrote is still to be tried (slice 6).
  *
  * <p><b>The time limit is the caller's.</b> This class has no clock. It stops soon when its thread is interrupted (the
- * flag is checked before each refill of 8 KiB, and the flag stays set) and when its stream fails, as a closed stream
- * does: a stream that throws an {@link IOException} gives NOT_FOUND. A read already blocked inside the stream ends
- * only when that stream ends it; the caller that sets a limit closes the stream. The caller's stream is not closed
- * here. This class never throws to its caller for what the data holds.
+ * flag is checked before each read from the stream, and stays set) and when its stream fails, as a closed stream does:
+ * a stream that throws an {@link IOException} gives NOT_FOUND. A read already blocked inside the stream ends only when
+ * that stream ends it; the caller that sets a limit closes the stream. The caller's stream is not closed here. This
+ * class throws no exception for what the data holds.
  */
 public final class SavedMark {
     /**
@@ -73,11 +93,41 @@ public final class SavedMark {
         if (savedFile == null) {
             return Result.NOT_FOUND;
         }
-        try (GzipSingleMember unpacked = new GzipSingleMember(savedFile)) {
+        try (GZIPInputStream unpacked = new GZIPInputStream(new StoppableSource(savedFile))) {
             boolean found = new MarkWalk(new TagInput(unpacked), random, attempt).markStandsInWholeData();
             return found ? Result.FOUND : Result.NOT_FOUND;
         } catch (IOException fault) {
             return Result.NOT_FOUND;
+        }
+    }
+
+    /** The caller's stream, read only while the thread is not interrupted, and never closed from here. */
+    private static final class StoppableSource extends FilterInputStream {
+        StoppableSource(InputStream source) {
+            super(source);
+        }
+
+        @Override
+        public int read() throws IOException {
+            stopIfInterrupted();
+            return super.read();
+        }
+
+        @Override
+        public int read(byte[] target, int offset, int length) throws IOException {
+            stopIfInterrupted();
+            return super.read(target, offset, length);
+        }
+
+        @Override
+        public void close() {
+            // the caller's stream stays open
+        }
+
+        private static void stopIfInterrupted() throws InterruptedIOException {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException("the reader's thread was interrupted");
+            }
         }
     }
 }
