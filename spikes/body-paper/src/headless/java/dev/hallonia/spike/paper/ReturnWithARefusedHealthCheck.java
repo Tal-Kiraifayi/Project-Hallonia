@@ -72,8 +72,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     @Override
     public String claim() {
         return "Killed, and its new body refuses its health as it returns: that body walks to its owner and a job is"
-                + " given that body and its steering; killed again in that job, its owner is told, the job is dropped, it"
-                + " is back after the whole wait, and its third body walks and works too";
+                + " given that body and its steering; killed again in that job, its owner is told, the job is dropped,"
+                + " it is back after the whole wait, and its third body walks and works too";
     }
 
     @Override

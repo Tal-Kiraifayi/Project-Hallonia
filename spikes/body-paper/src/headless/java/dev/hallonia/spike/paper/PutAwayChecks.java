@@ -2123,8 +2123,9 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "Killed, and its return cannot bind it to the new body, twice: that body is out of the world and it"
-                    + " is dead as before; put away after the first and called back 40 ticks later, its owner hears that"
-                    + " it is dead, and it returns by its own third try, one body; its owner is told of the trouble once";
+                    + " is dead as before; put away after the first and called back 40 ticks later, its owner hears"
+                    + " that it is dead, and it returns by its own third try, one body; its owner is told of the"
+                    + " trouble once";
         }
 
         @Override
