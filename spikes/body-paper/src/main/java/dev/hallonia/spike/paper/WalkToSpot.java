@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.WalkAllowance;
 import org.bukkit.Location;
 
 /**
@@ -8,6 +9,13 @@ import org.bukkit.Location;
  * there differs in substance, so it is not an {@link Approach}: it is there once the steering has stopped
  * at the stand distance (an approach is there as soon as a block is in reach), it never answers GONE (the
  * errand checks its own target), and on NO_WAY it leaves the steering as it is.
+ *
+ * @platform.paper walk-allowance: Here and in Approach a walk's time is counted by Entity#getTicksLived of the body
+ *     ({@link WalkAllowance}), which stands still while the server does not tick the body. Tested in one local run
+ *     on 2026-12-27: gather_order_while_the_body_is_not_ticked_still_fells_the_tree failed without this and passed
+ *     with it.
+ * @platform.neoforge walk-allowance: The mod's companion has no errands, so nothing walks to a spot there. The body's
+ *     age would be Entity.tickCount. Not built.
  */
 final class WalkToSpot {
     /** One tick of walking towards a spot. Returns false if the spot is too far to walk to. */
@@ -21,7 +29,7 @@ final class WalkToSpot {
     private final Location spot;
     private final double standDistance;
     private final Stride stride;
-    private int walkingTicks;
+    private final WalkAllowance allowance = new WalkAllowance(Approach.MOST_WALKING_TICKS);
 
     WalkToSpot(Location spot, double standDistance, Stride stride) {
         this.spot = spot;
@@ -31,9 +39,9 @@ final class WalkToSpot {
 
     /** Called every tick of the walk. The allowance is counted after the stride, so headway on it counts. */
     Approach.State tick(Worker worker) {
-        walkingTicks++;
+        allowance.count(worker.body().getTicksLived());
         boolean canWalkThere = stride.towards(worker, spot, standDistance);
-        if (!canWalkThere || walkingTicks > Approach.MOST_WALKING_TICKS) {
+        if (!canWalkThere || allowance.isSpent()) {
             return Approach.State.NO_WAY;
         }
         return worker.steering().isWalking() ? Approach.State.WALKING : Approach.State.THERE;
@@ -41,6 +49,6 @@ final class WalkToSpot {
 
     /** A fresh allowance: for a new start of the walk, or after headway such as a leaf broken out of the way. */
     void restartClock() {
-        walkingTicks = 0;
+        allowance.restart();
     }
 }

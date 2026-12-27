@@ -993,9 +993,8 @@ final class ShadowRecordChecks {
 
     /**
      * The companion begins to leave by itself with a full pack, a piece in the wrong slot and a meal under way: the
-     * owner
-     * is given what the tidying found no room for, and a save in the same call holds each kind once. Not shown: a body
-     * that will not go at first, which the check cannot make.
+     * piece the tidying finds no room for stays in its slot, and a save in the same call holds each kind once. Not
+     * shown: a body that will not go at first, which the check cannot make.
      */
     private static final class WhileLeavingAndPutAway extends ShadowCheck {
         WhileLeavingAndPutAway() {

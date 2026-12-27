@@ -79,13 +79,14 @@ There the pack is already as the click left it, and no save can come between. So
   synchronous write before returning, refuse that move, or prove a later callback that runs before any save. A cursor
   restored into the pack is no longer a cursor exception.
 
-  *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before `addItem`),
+  *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before the add),
   `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),
   `SmeltErrand.takeBackOneToBurn` (the one fuel input) and `RequestMenu.handOver` (the batch), each with a stack the
   door refuses, a stack that merges and one that splits, on the tree that has #452.
 - *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
-  shift-click that puts something on) write at their end too.
+  shift-click that puts something on) write at their end too. All three go through `ItemMoves` (#452): one that threw
+  and was undone is written as the pack then is, and one that leaves items in doubt is not written by the click.
 
 **Another plugin that saves in the middle of a click: Proposed, the owner is asked.** For a player: if another plugin
 saves you in the very moment you click in the pack window, and the server crashes before the next good save, what that

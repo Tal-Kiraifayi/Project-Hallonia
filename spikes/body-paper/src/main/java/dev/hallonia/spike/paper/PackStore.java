@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,20 +18,22 @@ import org.bukkit.inventory.ItemStack;
  * add to them and to no others, so a companion never crafts with its sword or stacks bread into its hand.
  *
  * <p>Items are taken by kind and handed on as plain items, so a custom name on an ingredient is lost.
- * To undo a move exactly, take {@link #snapshot()} before the first write and run it if a later write throws:
+ * A move into or out of it goes through {@link #move}, which puts exactly these slots back if a later write throws:
  * undoing by kind would take or put back the wrong stack when a named item and a plain one share a material.
  */
 final class PackStore {
     private final Inventory inventory;
     private final int slots;
+    private final ItemMoves moves;
 
-    private PackStore(Inventory inventory, int slots) {
+    private PackStore(Inventory inventory, int slots, ItemMoves moves) {
         this.inventory = inventory;
         this.slots = slots;
+        this.moves = moves;
     }
 
     static PackStore of(CompanionPack pack) {
-        return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);
+        return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS, pack.moves());
     }
 
     /** A copy to try something on first, so that a craft that turns out not to fit changes nothing. */
@@ -39,41 +43,30 @@ final class PackStore {
             ItemStack item = inventory.getItem(slot);
             scratch.setItem(slot, item == null ? null : item.clone());
         }
-        return new PackStore(scratch, slots);
+        return new PackStore(scratch, slots, new ItemMoves());
     }
 
-    /**
-     * Remembers every slot as it is now (copies) and returns what puts exactly those slots back, names and all.
-     * A slot that has not changed since is not written.
-     */
-    Runnable snapshot() {
-        ItemStack[] before = new ItemStack[slots];
-        for (int slot = 0; slot < slots; slot++) {
-            ItemStack item = inventory.getItem(slot);
-            before[slot] = Items.isNothing(item) ? null : item.clone();
-        }
-        return () -> {
-            for (int slot = 0; slot < slots; slot++) {
-                ItemStack now = inventory.getItem(slot);
-                boolean unchanged = Items.isNothing(before[slot]) ? Items.isNothing(now)
-                        : !Items.isNothing(now) && now.equals(before[slot]);
-                if (!unchanged) {
-                    inventory.setItem(slot, before[slot] == null ? null : before[slot].clone());
-                }
-            }
-        };
+    /** What puts exactly these slots back as they are now, names and all, each slot on its own. */
+    PutBack snapshot() {
+        return ItemPlaces.slots("the pack", inventory, slots);
+    }
+
+    /** One move between these slots and {@code others}, all of it or nothing ({@link ItemMoves}). */
+    void move(String what, Runnable move, PutBack others) {
+        moves.run(what, move, snapshot().and(others));
     }
 
     /**
      * {@link Inventory#addItem} for one item, whole or not at all: what found no room, or, if it throws, a throw with
-     * every slot as it was, so that an item the caller then still has is not in the inventory as well.
+     * every slot as it was, so that an item the caller then still has is not in the inventory as well. If the slots
+     * could not be put back, {@link GiveBack.UndoFailed}: how much of it is in is not known.
      *
      * @param slots how many slots, from the first, the inventory may add to
      */
     static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
         GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
-                new PackStore(inventory, slots).snapshot());
+                ItemPlaces.slots("the inventory", inventory, slots));
         return noRoom;
     }
 

@@ -154,7 +154,10 @@ final class RequestMenu {
         if (!roomForTheErrand.test(errand)) {
             return new HandOver.RefusedAndTold();
         }
-        parts.forEach(part -> move(part, tradeSlots, store));
+        // All parts or none: a throw puts the pack and the trade slots back as they were, each slot on its own, so that
+        // no part is in both places and none is in neither.
+        store.move(offer.fromOwner() + " handed over", () -> parts.forEach(part -> move(part, tradeSlots, store)),
+                ItemPlaces.slots("the trade screen", tradeSlots, RequestList.HAND_OVER_SLOTS));
         return new HandOver.Accepted(errand);
     }
 
@@ -175,14 +178,17 @@ final class RequestMenu {
         return parts;
     }
 
-    /** Takes one part out of its trade slot and puts it in the pack, which was asked beforehand whether it fits. */
+    /**
+     * Puts one part in the pack, which was asked beforehand whether it fits, and only then takes it out of its trade
+     * slot: the home first. A pack that took less throws before the slot is touched.
+     */
     private static void move(Part part, Inventory tradeSlots, PackStore store) {
+        if (store.add(part.items().clone()) > 0) {
+            throw new IllegalStateException("the pack took less of " + part.items().getType() + " than its copy did");
+        }
         ItemStack inSlot = tradeSlots.getItem(part.slot());
         int stays = inSlot.getAmount() - part.items().getAmount();
         tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));
-        if (store.add(part.items()) > 0) {
-            throw new IllegalStateException("the pack took less of " + part.items().getType() + " than its copy did");
-        }
     }
 
     private RequestList.Offer offerOf(Material result) {

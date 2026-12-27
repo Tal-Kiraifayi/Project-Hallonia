@@ -198,7 +198,7 @@ final class DemoMode implements Listener, CompanionRoster {
             @Override
             public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                 DemoCompanion made = maker.make(seat);
-                made.askedThrough(requests);
+                made.askedThrough(requests, settings.secondLoginWait());
                 return made;
             }
 
@@ -207,7 +207,7 @@ final class DemoMode implements Listener, CompanionRoster {
                                                                       DemoCompanion old) {
                 old.closeScreens(requests);
                 Optional<Replacement<DemoCompanion>> next = maker.makeInPlaceOf(seat, old);
-                next.ifPresent(made -> made.member().askedThrough(requests));
+                next.ifPresent(made -> made.member().askedThrough(requests, settings.secondLoginWait()));
                 return next;
             }
 
@@ -215,7 +215,7 @@ final class DemoMode implements Listener, CompanionRoster {
             public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
                 old.closeScreens(requests);
                 DemoCompanion next = maker.makeFresh(seat, old);
-                next.askedThrough(requests);
+                next.askedThrough(requests, settings.secondLoginWait());
                 return next;
             }
 

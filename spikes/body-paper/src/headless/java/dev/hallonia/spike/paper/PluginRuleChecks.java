@@ -57,7 +57,7 @@ final class PluginRuleChecks {
             body = arena.track(CompanionBody.spawn(arena.held, "Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             pack = new CompanionPack("Ranger");
-            pack.giveIronKit();
+            pack.giveIronKit(new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
             pack.giveRations();
             pack.dress(body);
             hunger.set(FOOD_AT_START, 0.0F);

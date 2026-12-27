@@ -198,7 +198,7 @@ final class ShadowRecord {
             long delta;
             try {
                 delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - rowsOf(displaced)
-                        : growthOfAdding(companion, incoming, move);
+                        : growthOfAdding(companion, incoming);
             } catch (RuntimeException cannot) {
                 return tell(forAJob, first + " cannot be saved, so it is not taken in.");
             }
@@ -232,11 +232,11 @@ final class ShadowRecord {
     /**
      * What the record grows by if these stacks are added as the real add does it, tried on a copy: a part that merges
      * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
-     * may reach counts (a job's add reaches all of the window's 45, a hand-over's only the 36 of storage).
+     * may reach counts: the 36 of storage, for a job as for a hand-over ({@link PackStore#add}).
      */
-    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming, CompanionPack.Door.Move move) {
+    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming) {
         Inventory real = companion.pack().getInventory();
-        int slots = move == CompanionPack.Door.Move.HAND_OVER ? CompanionPack.STORAGE_SLOTS : real.getSize();
+        int slots = CompanionPack.STORAGE_SLOTS;
         Inventory scratch = org.bukkit.Bukkit.createInventory(null, slots);
         for (int slot = 0; slot < slots; slot++) {
             ItemStack item = real.getItem(slot);

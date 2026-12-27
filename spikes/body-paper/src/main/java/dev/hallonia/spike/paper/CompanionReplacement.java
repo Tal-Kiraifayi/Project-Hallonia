@@ -40,7 +40,9 @@ final class CompanionReplacement {
         }
         // No answer means the pack's hand-over did not run to its end: nothing is known to be safe.
         SlotHandOver.Result handedOver = next.handedOver().orElse(new SlotHandOver.Result(0, 1));
+        // With items in doubt it takes on no work, so its owner is not told to ask again.
+        boolean askAgain = workForgotten && !next.pack().moves().inDoubt();
         return Optional.of(new MemberMaker.Replacement<>(next,
-                JoinLines.replaced(next.name(), workForgotten, handedOver.dropped(), handedOver.lost())));
+                JoinLines.replaced(next.name(), askAgain, handedOver.dropped(), handedOver.lost())));
     }
 }
