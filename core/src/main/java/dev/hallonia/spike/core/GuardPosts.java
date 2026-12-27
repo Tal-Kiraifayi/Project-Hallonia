@@ -9,8 +9,8 @@ import java.util.Map;
  * Where companions stand guard at night, and who stands where: one post for one companion, so that no two stand in one
  * spot. A post is a cell two blocks from the bed (across, counting from the nearer of its two blocks), which leaves
  * the ring of cells right beside the bed free, where the owner gets up. A guard who finds no way to a post stands where
- * it is, which this rule does not choose and which can be beside the bed. One book for the whole server, as for the beds
- * ({@link BedMarks}). Asked and changed on the server thread only.
+ * it is, which this rule does not choose and which can be beside the bed. One book for the whole server, as for the
+ * beds ({@link BedMarks}). Asked and changed on the server thread only.
  */
 public final class GuardPosts {
     /** How far from the bed the nearest posts are: the ring beyond the cells beside it. */
@@ -72,7 +72,7 @@ public final class GuardPosts {
         return true;
     }
 
-    /** Every post in this box of this world is given up: a scene of the checks has ended, and what held them is gone. */
+    /** Every post in this box of this world is given up: a check's scene has ended, and what held them is gone. */
     public void releaseWithin(String world, int minX, int maxX, int minZ, int maxZ) {
         held.values().removeIf(post -> post.world().equals(world) && post.cell().x() >= minX && post.cell().x() <= maxX
                 && post.cell().z() >= minZ && post.cell().z() <= maxZ);

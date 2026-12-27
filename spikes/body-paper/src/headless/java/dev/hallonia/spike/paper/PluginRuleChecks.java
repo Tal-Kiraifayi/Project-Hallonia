@@ -107,7 +107,8 @@ final class PluginRuleChecks {
         public String claim() {
             return emptyBedNearby
                     ? "With its owner in bed and an empty bed 3 blocks away, the demo companion lies on that bed's head block, marks the bed occupied, and frees it on waking"
-                    : "With its owner in bed and no empty bed, the demo companion stands guard at a post two blocks from its owner's bed, awake, and does not lie down";
+                    : "With its owner in bed and no empty bed, the demo companion stands guard "
+                            + "at a post two blocks from its owner's bed, awake, and does not lie down";
         }
 
         @Override
@@ -162,8 +163,9 @@ final class PluginRuleChecks {
                 return null;
             }
             boolean atAPost = SleepScene.standsAtAPostOf(body.getLocation(), ownerBed);
-            String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; gravity: %b; "
-                    + "log: %s", asleepAtTick, atAPost, sleep.isAsleep(), body.hasGravity(), String.join(" / ", said));
+            String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; gravity: "
+                    + "%b; log: %s", asleepAtTick, atAPost, sleep.isAsleep(), body.hasGravity(),
+                    String.join(" / ", said));
             return atAPost && !sleep.isAsleep() && body.hasGravity() ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 

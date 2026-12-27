@@ -338,8 +338,8 @@ final class SleepPlaceChecks {
      * waterlogged slab, the game takes that for a jump from the ground (read in its code: up to 0.4), so it hops, and
      * is on the ground and in water at once each time it lands.
      *
-     * <p>Since issue 417 it lies down in a bed only, so what these two hold is that with no way out it tries the bed and
-     * the posts, gives up, stands guard in the water, awake, and does not sink.
+     * <p>Since issue 417 it lies down in a bed only, so what these two hold is that with no way out it tries the bed
+     * and the posts, gives up, stands guard in the water, awake, and does not sink.
      */
     private static final class NotInWater extends Scene {
         private static final int POOL_DX = -8;
@@ -548,9 +548,9 @@ final class SleepPlaceChecks {
 
     /**
      * A wall across the arena with no gap: both the bed and the post by its owner's bed are closed to it, and it
-     * stands guard where it stood. It dies there, its owner gets up and goes to bed again while it is away, and the wall is
-     * opened. Its new body goes to the bed: the places closed last night were forgotten when the body went, and no tick
-     * of a body saw the owner up to forget them.
+     * stands guard where it stood. It dies there, its owner gets up and goes to bed again while it is away, and the
+     * wall is opened. Its new body goes to the bed: the places closed last night were forgotten when the body went, and
+     * no tick of a body saw the owner up to forget them.
      */
     private static final class NewBodyStartsAfresh extends ScriptedCompanionCheck {
         private static final int WALL_DX = -2;
@@ -620,10 +620,10 @@ final class SleepPlaceChecks {
                 return null;
             }
             boolean inTheBed = liesOnBed(body().getLocation(), emptyBed) && isMarked(emptyBed);
-            String detail = Checks.fmt("the first night it set off for the bed and for the post and stood guard where it "
-                + "stood, behind the wall: %b; killed on guard at tick %d; its owner up at tick %d and in bed again at "
-                + "tick %d with its body still the dead one: %b, and the wall opened then; the new body set off for a "
-                + "bed %d time(s) in all, 2 asked, and lay in the bed, marked: %b; log: %s",
+            String detail = Checks.fmt("the first night it set off for the bed and for the post and stood guard where "
+                + "it stood, behind the wall: %b; killed on guard at tick %d; its owner up at tick %d and in bed "
+                + "again at tick %d with its body still the dead one: %b, and the wall opened then; the new body set "
+                + "off for a bed %d time(s) in all, 2 asked, and lay in the bed, marked: %b; log: %s",
                 closedBoth, killedAt, killedAt + OWNER_UP_AFTER, killedAt + OWNER_BACK_AFTER, stillAway,
                 timesSaid(SET_OFF_FOR_A_BED), inTheBed, log());
             return verdict(closedBoth && stillAway && timesSaid(SET_OFF_FOR_A_BED) == 2 && inTheBed, detail);
@@ -853,8 +853,8 @@ final class SleepPlaceChecks {
     }
 
     /**
-     * It eats as its owner lies down, in a room with no empty bed: the meal is over as it sets off for bed or to guard, and
-     * what was in its hand is back in the pack.
+     * It eats as its owner lies down, in a room with no empty bed: the meal is over as it sets off for bed or to guard,
+     * and what was in its hand is back in the pack.
      */
     private static final class EndsItsMeal extends ScriptedCompanionCheck {
         private Block ownerBed;

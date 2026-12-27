@@ -1922,8 +1922,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion stays up while its owner is up, lies down in an empty bed when its owner goes to "
-                    + "bed, "
+            return "The demo companion stays up while its owner is up, lies down in an empty bed when its owner goes "
+                    + "to bed, "
                     + "and stands up with gravity back on when its owner gets up";
         }
 

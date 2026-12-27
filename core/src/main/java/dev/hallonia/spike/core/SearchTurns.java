@@ -4,8 +4,8 @@ import java.util.function.IntSupplier;
 
 /**
  * One turn a tick for the scan of the beds' range, whichever companion asks first: a scan looks at up to 14,105
- * positions, and several companions choosing on one tick would do that many times over. One for the whole server, as the
- * beds are ({@link BedMarks}). Asked on the server thread only.
+ * positions, and several companions choosing on one tick would do that many times over. One for the whole server, as
+ * the beds are ({@link BedMarks}). Asked on the server thread only.
  *
  * <p>The tick is the server's own, one for all worlds, which never stands still while companions are ticked. A world's
  * time is not: with its daylight stopped the second companion would wait for ever, and worlds whose times differ would

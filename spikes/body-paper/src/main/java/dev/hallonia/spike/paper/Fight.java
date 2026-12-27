@@ -73,8 +73,8 @@ final class Fight {
     }
 
     /**
-     * As {@link #nearestAttacker}, among those already within strike reach: for a body out past its owner's leash on the
-     * walk to bed, which defends itself and goes no further after anything.
+     * As {@link #nearestAttacker}, among those already within strike reach: for a body out past its owner's leash on
+     * the walk to bed, which defends itself and goes no further after anything.
      */
     Mob nearestAttackerInReach(Mannequin body) {
         return nearestAttacker(body, mob -> body.getBoundingBox().expand(STRIKE_REACH).overlaps(mob.getBoundingBox()));

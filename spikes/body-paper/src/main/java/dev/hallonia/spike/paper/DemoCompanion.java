@@ -586,8 +586,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * The mob it fights now: within the leash of its owner, the nearest that is after it or its owner; past the leash
      * on the walk to a bed at night, or in one, only one already within strike reach, with no pursuit (owner,
-     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed. One look at where its
-     * owner is, which can throw, answers both questions.
+     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed. On guard it has no bed:
+     * past the leash it then fights nothing, as at any other time. One decision, asked in one protected part of the
+     * tick, as reading where its owner is can throw; the sleep reads that again later, in a protected part of its own.
      */
     private Threat threatNow(Mannequin body) {
         if (stance.ownerWithinLeash(body)) {

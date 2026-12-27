@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.MonsterClearance;
+import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,42 +29,48 @@ import org.bukkit.util.Vector;
 
 /**
  * Going to bed while the owner sleeps: in the nearest empty bed within {@link BedReach#RANGE} blocks of the owner's, if
- * the way is safe and no monster is near; else standing guard, awake, by the owner's bed until the owner gets up
- * (owner, 2026-12-26; docs/player-heuristics.md, section 9). It walks to a cell beside the bed and lies down from
- * there; it is never put on a bed from across the room (docs/lie-down-in-a-bed-design.md, D1 to D5).
+ * the way is safe and no monster is near; else standing guard, awake, by the owner's bed (owner, 2026-12-26;
+ * docs/player-heuristics.md, section 9). On guard it looks again every {@link NightBeds#LOOK_AGAIN_AFTER} ticks, and
+ * goes to bed once it is safe (the owner's later answer of that day: "A, but the companion can ONLY sleep in beds"). It
+ * walks to a cell beside the bed and lies down from there; it is never put on a bed from across the room
+ * (docs/lie-down-in-a-bed-design.md, D1 to D5).
  *
  * <p>What it is doing now ({@link Doing}), and what comes after it:
  *
  * <table>
  *   <caption>The night, state by state; each state has one method</caption>
  *   <tr><th>Now</th><th>Next</th></tr>
- *   <tr><td>NOTHING, beds open ({@link #chooseBed})</td><td>TO_BED: a good bed. No bed: the beds are closed until the
- *       owner gets up. It waits, still, on a tick on which another companion scans</td></tr>
- *   <tr><td>TO_BED ({@link #walkToBed})</td><td>ASLEEP: it got there. NOTHING: the bed was taken, broken or turned.
- *       No way, a monster near, or the move refused: the beds are closed</td></tr>
+ *   <tr><td>NOTHING, a round of beds open ({@link #chooseBed})</td><td>TO_BED: a good bed. No bed: the round is over.
+ *       It waits, still, on a tick on which another companion scans</td></tr>
+ *   <tr><td>TO_BED ({@link #walkToBed})</td><td>ASLEEP: it got there. NOTHING: no way, a monster near, the move
+ *       refused, or the bed taken, broken or turned; that bed is left out, and after four the round is over
+ *       ({@link NightBeds})</td></tr>
  *   <tr><td>ASLEEP</td><td>NOTHING: its bed is gone, or it was moved</td></tr>
- *   <tr><td>NOTHING, beds closed ({@link #choosePost})</td><td>TO_POST, with a post or, for want of one, where it
+ *   <tr><td>NOTHING, the round over ({@link #choosePost})</td><td>TO_POST, with a post or, for want of one, where it
  *       stands</td></tr>
- *   <tr><td>TO_POST ({@link #guard})</td><td>ON_GUARD: it got there. NOTHING: no way to it, that post is closed until
- *       the owner gets up</td></tr>
- *   <tr><td>ON_GUARD ({@link #guard})</td><td>NOTHING: its post was built over, or it was pushed off and has no way
- *       back</td></tr>
+ *   <tr><td>TO_POST ({@link #guard})</td><td>ON_GUARD: it got there. TO_POST, the next one: no way to it, or it was
+ *       built over</td></tr>
+ *   <tr><td>ON_GUARD ({@link #guard})</td><td>NOTHING, with a new round: a look found a good bed. TO_POST: its post was
+ *       built over, or it was pushed off and has no way back</td></tr>
  *   <tr><td>any</td><td>NOTHING: a fight, its body gone, or the owner up ({@link #wake})</td></tr>
  * </table>
  *
- * <p>What it knows of this night (the bed it set off for, the beds closed, the posts closed) outlives a fight and is
+ * <p>What it knows of this night (the bed it set off for, the beds and posts that failed) outlives a fight and is
  * forgotten only when the owner gets up ({@link #ownerInBed}). So after a fight it goes on to the same bed, without a
- * scan while that bed is still good, and a guard goes back on guard: a bed that becomes free in the night is not gone
- * to (our smallest reading). One bed is tried: with no way to it, it stands guard, though a farther bed might have been
- * reached (the design's D4).
+ * scan while that bed is still good, and a guard goes back on guard. It looks for a bed only as it stands on guard: a
+ * fight or a walk is not interrupted by a look, and the time to the next look starts anew as it is back on guard.
  *
- * <p>"Safe": no monster ({@link Enemy}) within {@link MonsterClearance#BLOCKS} of the bed or of the companion, asked in
- * one way as it sets off and again as it lies down, and a way the way-finding finds: it keeps to ground that is not
- * harmful ({@link BlockTerrain}: lava, fire, cactus and the rest of its list), takes no drop over
+ * <p>It is asleep, and so in the sleeping pose, only in a bed whose mark it holds: {@link #lieDown} is the one place
+ * that begins it, after the mark is taken, and each tick ends it if the mark no longer stands.
+ *
+ * <p>"Safe": no monster ({@link Enemy}) within {@link MonsterClearance#BLOCKS} of the bed or of the companion, asked as
+ * it sets off, of the place it lies down from too, and again as it lies down; and a way the way-finding finds: it keeps
+ * to ground that is not harmful ({@link BlockTerrain}: lava, fire, cactus and the rest of its list), takes no drop over
  * {@code Steps.SAFE_DROP}, and does not go under water. A monster that turns up on the way is fought as at any time.
  *
- * <p>A known limit: with four posts closed, or none to stand at, it stands guard where it is, as the last resort. That
- * may be beside its owner's bed, in the way of the owner getting up.
+ * <p>Known limits: the 10 blocks count up and down too, so a monster in a cave under the bed keeps it on guard. And
+ * with four posts closed, or none to stand at, it stands guard where it is, as the last resort. That may be beside its
+ * owner's bed, in the way of the owner getting up.
  *
  * <p>A mannequin has no public "sleep" call. Lying down puts the body where the game puts a sleeping player (on the
  * bed's head block, turned along the bed), a short move from beside the bed, and only then marks the bed occupied; the
@@ -77,8 +84,8 @@ import org.bukkit.util.Vector;
  *     which way the bed points, so none of the above should be needed. stopSleeping undoes it. Untested.
  * @platform.both sleep-night-skip: A companion, asleep or on guard, does not count towards skipping the night; the game
  *     counts players only. Read from code.
- * @platform.paper night-guard: The guard is awake and stands at its post, with no pose or bed change; World#getNearbyEntities
- *     for the monsters, which loads no chunk. Hypothesis: not yet run on a server.
+ * @platform.paper night-guard: The guard is awake and stands at its post, with no pose or bed change;
+ *     World#getNearbyEntities for the monsters, which loads no chunk. Hypothesis: not yet run on a server.
  * @platform.neoforge night-guard: Not built.
  */
 final class Sleep {
@@ -94,7 +101,7 @@ final class Sleep {
      * one distance does no harm here: it lies down on the tick it stands.
      */
     private static final double STOP_AND_START = 0.4;
-    /** Choosing a place is one step and walking there the next: four walks, each one search for a way at most. */
+    /** Room for no bed, the choice of a post and the walk to each post it tries, each one search for a way at most. */
     private static final int MOST_STEPS_A_TICK = 8;
     /** Posts closed, each by a search for a way, before it stands where it is. */
     private static final int MOST_POSTS_TRIED = 4;
@@ -105,6 +112,8 @@ final class Sleep {
      * brought to its owner, or teleported or pushed off the bed, is further.
      */
     private static final double LIES_WITHIN = 0.5;
+    /** A monster this far from a bed's head may still be near the cell beside it, which is 2 blocks off at most. */
+    private static final double FROM_THE_BED_A_MONSTER_COUNTS = MonsterClearance.BLOCKS + 2.0;
     private static final int SECOND_SWING_AT = 7;
     /** How far above a bed block's base the game puts a sleeping player. */
     private static final double HEIGHT_ON_BED = 0.6875;
@@ -119,10 +128,11 @@ final class Sleep {
     }
 
     /**
-     * What came of lying down. Displaced: a plugin left the body somewhere it was neither put nor stood.
+     * What came of lying down. Refused: nothing has changed. Displaced: a plugin left the body somewhere it was neither
+     * put nor stood.
      */
     private enum LyingDown {
-        ASLEEP, NOTHING_CHANGED, DISPLACED
+        ASLEEP, REFUSED, DISPLACED
     }
 
     /** The server's one set of marked beds, which gives a bed back also when this companion cannot. */
@@ -130,10 +140,12 @@ final class Sleep {
     private final Consumer<String> say;
 
     // What it knows of this night: forgotten when the owner gets up, and kept through a fight.
-    /** The head block of the bed it set off for; null before it has, and once the beds are closed. */
+    /** The head block of the bed it set off for; null before it has, and once that bed failed it. */
     private Block bed;
-    /** No bed tonight: none was good, or there was no getting into the one it went to. It stands guard. */
-    private boolean bedsClosed;
+    /** The beds that failed it. */
+    private final NightBeds beds = new NightBeds();
+    /** No bed in this round: it stands guard until a look finds one. */
+    private boolean roundOver;
     /** The posts it found no way to. */
     private final Set<Cell> closedPosts = new HashSet<>();
 
@@ -145,6 +157,8 @@ final class Sleep {
     private Cell goalCell;
     private Location goal;
     private Location lyingAt;
+    /** Counted from the last look for a bed, or from when it went on guard. */
+    private int ticksOnGuard;
     /** Counted from the tick it lay down on. */
     private int ticksAsleep;
     /**
@@ -166,10 +180,11 @@ final class Sleep {
 
     /**
      * True while the sleep may go on although the owner is further than the leash ({@code WorkArea.LEASH}): it is on
-     * its way to a bed, or in one, or fought on the way. The leash yields to the walk to bed, and only to that.
+     * its way to a bed, or in one, or fought on the way, or choosing the next after one that failed. The leash yields
+     * to the walk to bed, and only to that.
      */
     boolean isOutForTheNight() {
-        return bed != null;
+        return !roundOver && (bed != null || beds.hasFailedOne());
     }
 
     /**
@@ -179,7 +194,8 @@ final class Sleep {
     void ownerInBed(boolean inBed) {
         if (!inBed) {
             bed = null;
-            bedsClosed = false;
+            beds.forget();
+            roundOver = false;
             closedPosts.clear();
         }
     }
@@ -211,7 +227,7 @@ final class Sleep {
     /** One step from where the night stands; true if there is nothing more to do on this tick. */
     private boolean isEnoughForThisTick(Mannequin body, FollowSteering steering, Block ownerBed) {
         return switch (doing) {
-            case NOTHING -> bedsClosed ? choosePost(body, steering, ownerBed) : chooseBed(body, steering, ownerBed);
+            case NOTHING -> roundOver ? choosePost(body, steering, ownerBed) : chooseBed(body, steering, ownerBed);
             case TO_BED -> walkToBed(body, steering);
             case TO_POST, ON_GUARD -> guard(body, steering, ownerBed);
             case ASLEEP -> true;
@@ -271,12 +287,13 @@ final class Sleep {
     /**
      * Sets off for the bed it set off for before, if that is still good, or else for the nearest good one, which takes
      * the one scan of the beds' range that all companions have on a tick: without that turn it stands still and asks
-     * again on the next tick. With no good bed the beds are closed.
+     * again on the next tick. With no good bed the round is over.
      */
     private boolean chooseBed(Mannequin body, FollowSteering steering, Block ownerBed) {
         Location here = body.getLocation();
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
-        if (bed == null || !isGood(bed, here, terrain)) {
+        if (bed == null || isMonsterNear(here)
+                || !isGood(bed, here, terrain, monstersRound(centre(bed), FROM_THE_BED_A_MONSTER_COUNTS))) {
             if (!marks.scans().take()) {
                 steering.stop();
                 return true;
@@ -284,7 +301,7 @@ final class Sleep {
             bed = goodBedFor(here, ownerBed, terrain);
         }
         if (bed == null) {
-            closeTheBeds();
+            endTheRound();
             return false;
         }
         doing = Doing.TO_BED;
@@ -296,31 +313,69 @@ final class Sleep {
 
     private boolean walkToBed(Mannequin body, FollowSteering steering) {
         if (!isBedAsChosen()) {
-            doNothing();
+            beds.failed(cellOf(bed));
+            tryAnother();
             return false;
         }
         Walk walk = walk(body, steering);
         if (walk == Walk.ON_ITS_WAY) {
             return true;
         }
-        LyingDown lay = walk == Walk.ARRIVED ? lieDown(body, steering) : LyingDown.NOTHING_CHANGED;
+        if (walk == Walk.ARRIVED && !isClearOfMonsters(bed, body.getLocation())) {
+            // One came near since it set off: by the same rule it counts as no bed, for now.
+            beds.failed(cellOf(bed));
+            tryAnother();
+            return false;
+        }
+        LyingDown lay = walk == Walk.ARRIVED ? lieDown(body, steering) : LyingDown.REFUSED;
         if (lay == LyingDown.ASLEEP) {
             return true;
         }
-        closeTheBeds();
+        beds.closeForTheNight(cellOf(bed));
         if (lay == LyingDown.DISPLACED) {
             // It may be far off or in another world: the next tick asks first whether its owner is near.
+            endTheRound();
             steering.stop();
             return true;
         }
+        tryAnother();
         return false;
     }
 
-    /** No bed tonight: from here it stands guard, and the leash holds it again. */
-    private void closeTheBeds() {
+    /** The bed it went to failed it: the next step chooses among the others, unless enough have failed. */
+    private void tryAnother() {
         bed = null;
-        bedsClosed = true;
         doNothing();
+        if (beds.isRoundOver()) {
+            endTheRound();
+        }
+    }
+
+    /** No bed for now: from here it stands guard until a look finds one, and the leash holds it again. */
+    private void endTheRound() {
+        bed = null;
+        roundOver = true;
+        doNothing();
+    }
+
+    /**
+     * On guard: once a look is due and it has its turn at the scan, looks for a good bed in a new round. True if there
+     * is one, and the next step sets off for it; else it stays on guard, and the next look is as long off again.
+     */
+    private boolean findsABedOnALook(Mannequin body, Block ownerBed) {
+        ticksOnGuard++;
+        if (ticksOnGuard < NightBeds.LOOK_AGAIN_AFTER || !marks.scans().take()) {
+            return false;
+        }
+        ticksOnGuard = 0;
+        beds.newRound();
+        bed = goodBedFor(body.getLocation(), ownerBed, new BlockTerrain(body.getWorld()));
+        if (bed == null) {
+            return false;
+        }
+        roundOver = false;
+        doNothing();
+        return true;
     }
 
     /** Walks to the cell beside the bed or to the post, and says if it has got there or has no way. */
@@ -342,22 +397,18 @@ final class Sleep {
 
     /**
      * Lies down in the bed from beside it: the body is moved first, and only if that is done are the bed marked, the
-     * gravity taken away and the sleep begun. Nothing has changed if a monster came near, or if the game or a plugin
-     * refused the move. A plugin asked about the move may also take, turn or break the bed: then the body is put back
-     * where it stood. A plugin that sends either move elsewhere, or refuses the one back, has displaced the body: it is
-     * left there, awake, with its gravity and no bed marked.
+     * gravity taken away and the sleep begun. Nothing has changed if the game or a plugin refused the move. A plugin
+     * asked about the move may also take, turn or break the bed: then the body is put back where it stood. A plugin
+     * that sends either move elsewhere, or refuses the one back, has displaced the body: it is left there, awake, with
+     * its gravity and no bed marked.
      */
     private LyingDown lieDown(Mannequin body, FollowSteering steering) {
-        if (!isClearOfMonsters(bed, body.getLocation())) {
-            // One came near since it set off: by the same rule it counts as no bed, and nothing has changed.
-            return LyingDown.NOTHING_CHANGED;
-        }
         steering.stop();
         body.setVelocity(new Vector());
         Location stood = body.getLocation();
         lyingAt = onBed(bed);
         if (!steering.putAt(lyingAt)) {
-            return isAt(body, stood) ? LyingDown.NOTHING_CHANGED : LyingDown.DISPLACED;
+            return isAt(body, stood) ? LyingDown.REFUSED : LyingDown.DISPLACED;
         }
         if (!isAt(body, lyingAt)) {
             return LyingDown.DISPLACED;
@@ -366,7 +417,7 @@ final class Sleep {
             if (!steering.putAt(stood) || !isAt(body, stood)) {
                 return LyingDown.DISPLACED;
             }
-            return LyingDown.NOTHING_CHANGED;
+            return LyingDown.REFUSED;
         }
         marked = WorldBeds.markOf(bed);
         marks.take(marked);
@@ -398,26 +449,31 @@ final class Sleep {
         }
     }
 
-    /** True if it may set off for this bed: empty, with a cell beside it, and no monster near it or the companion. */
-    private static boolean isGood(Block head, Location here, BlockTerrain terrain) {
-        return isEmptyBedHead(head) && cellBeside(terrain, head, here).isPresent() && isClearOfMonsters(head, here);
+    /**
+     * True if it may set off for this bed from here: empty, one that has not failed it, with a cell beside it to lie
+     * down from, and none of these monsters near the bed or that cell. The cell is asked for too, as the companion
+     * stands there when it is asked again: else a monster that stands still could turn it back at every look.
+     */
+    private boolean isGood(Block head, Location here, BlockTerrain terrain, List<Location> monsters) {
+        return isEmptyBedHead(head) && beds.isOpen(cellOf(head)) && !isNearOneOf(monsters, centre(head))
+                && cellBeside(terrain, head, here).filter(cell -> !isNearOneOf(monsters,
+                        new Location(head.getWorld(), cell.middleX(), cell.y(), cell.middleZ()))).isPresent();
     }
 
     /**
-     * The nearest good bed within reach of the owner's, or null. The same answer as {@link #isGood} for each bed, with
-     * the monsters round all of them asked for once. The scan is 2,821 columns, 5 blocks high: 14,105 positions at
-     * most, and no column that is not loaded is read.
+     * The nearest good bed ({@link #isGood}) within reach of the owner's, or null; null too while a monster is near the
+     * companion. The monsters round all the beds are asked for once. The scan is 2,821
+     * columns, 5 blocks high: 14,105 positions at most, and no column that is not loaded is read.
      */
-    private static Block goodBedFor(Location here, Block ownerBed, BlockTerrain terrain) {
+    private Block goodBedFor(Location here, Block ownerBed, BlockTerrain terrain) {
         if (isMonsterNear(here)) {
             return null;
         }
-        List<Location> monsters = monstersRound(centre(ownerBed), BedReach.RANGE + MonsterClearance.BLOCKS);
-        return nearestEmptyBed(here, ownerBed,
-                head -> !isNearOneOf(monsters, centre(head)) && cellBeside(terrain, head, here).isPresent());
+        List<Location> monsters = monstersRound(centre(ownerBed), BedReach.RANGE + FROM_THE_BED_A_MONSTER_COUNTS);
+        return nearestEmptyBed(here, ownerBed, head -> isGood(head, here, terrain, monsters));
     }
 
-    /** The one test of "no monsters nearby", as it sets off and as it lies down: of the bed and of the body. */
+    /** "No monsters nearby" as it is about to lie down: none near the bed or the body. */
     private static boolean isClearOfMonsters(Block head, Location body) {
         return !isMonsterNear(centre(head)) && !isMonsterNear(body);
     }
@@ -427,9 +483,9 @@ final class Sleep {
     }
 
     /**
-     * Where the living monsters round a place stand; loads no chunk. The game answers by their boxes, so it is asked for
-     * a block more, and {@link #isNearOneOf} decides by where each stands: a monster that stands still never changes
-     * the answer.
+     * Where the living monsters round a place stand; loads no chunk. The game answers by their boxes, so it is asked
+     * for a block more, and {@link #isNearOneOf} decides by where each stands: a monster that stands still never
+     * changes the answer.
      */
     private static List<Location> monstersRound(Location at, double reach) {
         double asked = reach + 1.0;
@@ -449,28 +505,28 @@ final class Sleep {
 
     // ---- standing guard ----
 
-    /**
-     * Sets off for the nearest open post; with none it stands guard where it is. It says so as it goes on guard, not
-     * again for each post it had no way to.
-     */
     private boolean choosePost(Mannequin body, FollowSteering steering, Block ownerBed) {
-        BlockTerrain terrain = new BlockTerrain(body.getWorld());
+        say.accept("going to stand guard by its owner's bed");
+        headForAPost(body, steering, ownerBed);
+        return false;
+    }
+
+    /** Sets off for the nearest open post, giving up the one it has; with none open it stands guard where it is. */
+    private void headForAPost(Mannequin body, FollowSteering steering, Block ownerBed) {
+        doNothing();
         doing = Doing.TO_POST;
-        if (closedPosts.isEmpty()) {
-            say.accept("going to stand guard by its owner's bed");
-        }
+        BlockTerrain terrain = new BlockTerrain(body.getWorld());
         postFor(body.getLocation(), ownerBed, terrain).ifPresent(post -> {
             marks.posts().claim(body.getWorld().getName(), post, this);
             goTo(terrain, post, body.getWorld(), steering);
         });
-        return false;
     }
 
-    /** Walks to its post, if it has one, and stands there awake, facing its owner's bed. */
+    /** Walks to its post, if it has one, and stands there awake, facing its owner's bed; a look can end it. */
     private boolean guard(Mannequin body, FollowSteering steering, Block ownerBed) {
         if (goalCell != null) {
             if (new BlockTerrain(goal.getWorld()).standingHeight(goalCell).isEmpty()) {
-                doNothing();
+                headForAPost(body, steering, ownerBed);
                 return false;
             }
             Walk walk = walk(body, steering);
@@ -479,19 +535,20 @@ final class Sleep {
             }
             if (walk == Walk.NO_WAY) {
                 closedPosts.add(goalCell);
-                doNothing();
+                headForAPost(body, steering, ownerBed);
                 return false;
             }
         }
         if (doing != Doing.ON_GUARD) {
             doing = Doing.ON_GUARD;
+            ticksOnGuard = 0;
             say.accept("on guard");
         }
         steering.stop();
         float yaw = FollowSteering.yawTowards(body.getLocation(), centre(ownerBed));
         body.setRotation(yaw, 0.0F);
         body.setBodyYaw(yaw);
-        return true;
+        return !findsABedOnALook(body, ownerBed);
     }
 
     /**
@@ -513,7 +570,8 @@ final class Sleep {
                 double along = cell.middleZ() - from.getZ();
                 double up = cell.y() - from.getY();
                 double distance = across * across + along * along + up * up;
-                if (distance < nearestDistance && !closedPosts.contains(cell) && terrain.standingHeight(cell).isPresent()
+                if (distance < nearestDistance && !closedPosts.contains(cell)
+                        && terrain.standingHeight(cell).isPresent()
                         && !terrain.isWater(cell.x(), cell.y(), cell.z())
                         && !marks.posts().isHeldByAnother(world, cell, this)) {
                     nearest = cell;

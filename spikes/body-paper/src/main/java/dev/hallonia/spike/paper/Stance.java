@@ -68,8 +68,9 @@ final class Stance {
     }
 
     /**
-     * True while the owner is in the body's world, however far. For the walk to a bed at night only: the leash yields to
-     * it, and the way-finding's own budget bounds the walk (owner, 2026-12-26, a free bed within 30 blocks of theirs).
+     * True while the owner is in the body's world, however far. For the walk to a bed at night only: the leash yields
+     * to it, and the way-finding's own budget bounds the walk (owner, 2026-12-26, a free bed within 30 blocks of
+     * theirs).
      */
     boolean ownerInTheWorld(Mannequin body) {
         return owner.location().getWorld() == body.getWorld();

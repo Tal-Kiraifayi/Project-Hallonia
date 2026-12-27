@@ -258,8 +258,8 @@ final class SleepWalkChecks {
     private static final class BedTakenOnTheWay extends Scene {
         /**
          * The player takes the bed at the first tick the companion is on its way and nearer it, not at a fixed tick:
-         * how soon a body's first steps show is not the claim. If that has not happened this many ticks after it set off
-         * the check fails; when it sets off depends on its turn at the scan, which other checks' companions share.
+         * how soon a body's first steps show is not the claim. If that has not happened this many ticks after it set
+         * off the check fails; when it sets off depends on its turn at the scan, which other checks' companions share.
          */
         private static final int TAKE_WITHIN = 60;
         /** How much nearer the first bed it must be by then, to have been walking to it. */
