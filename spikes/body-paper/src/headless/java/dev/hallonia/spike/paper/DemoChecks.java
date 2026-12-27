@@ -183,7 +183,8 @@ final class DemoChecks {
                 + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed against"
                 + " the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them back, drop"
                 + " forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
-                + " what was in their pack is gone. Also: craft <item> [count] | gather <wood|crops> [count]"
+                + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and"
+                + " fresh are test commands for operators. Also: craft <item> [count] | gather <wood|crops> [count]"
                 + " | hunger [<food 0-20> [saturation] | give <food item> [count]] | smelt <item> [count].";
 
         @Override

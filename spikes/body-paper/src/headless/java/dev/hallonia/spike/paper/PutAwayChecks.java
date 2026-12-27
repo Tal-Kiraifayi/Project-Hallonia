@@ -258,6 +258,9 @@ final class PutAwayChecks {
         }
 
         private MemberMaker<PlayerOwner, DemoCompanion> maker() {
+            // The plugin's own maker for a fresh companion, so that a check takes the road a player's fresh takes.
+            CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
+                    Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item));
             return new MemberMaker<>() {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
@@ -273,15 +276,12 @@ final class PutAwayChecks {
 
                 @Override
                 public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
-                    DemoCompanion next = DemoCompanion.keepingThePack(arena.held, arena.beds, DemoMode.COMPANION_NAME,
-                            new SeatedOwner(seat), log::add, Scene.this::watched);
-                    old.settlesForFresh();
-                    return next;
+                    return real.makeFresh(seat, old);
                 }
 
                 @Override
                 public void handOver(DemoCompanion next, DemoCompanion old) {
-                    next.keepsThePackOf(old, packWrite);
+                    real.handOver(next, old);
                 }
             };
         }
