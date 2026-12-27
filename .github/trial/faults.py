@@ -1,18 +1,118 @@
-# Not counted: three Paper starts for #440 at 38d56a5b (2026-12-27), the record's form: five faults for its four server checks.
-# Start a: three faults in three classes, each read by one check only. Start b: the size of what a newer version keeps is 0.
-# Start c: that size also trims the items.
-# Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
-import re, shutil, subprocess, sys
+# Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
+# `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
+# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49. Run 3: #437's wait call (run 46) and
+# #440's first start. Run 4 and 5: #440's other two starts.
+# Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
+# fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
+import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-MAIN = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+BODY = CORE + "BodyPresence.java"
+RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
+AWAY = "put_away_while_a_return_that_threw_is_tried_again"
+
+HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
+               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
+BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
+                    "        try {\n"
+                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
+                    "        } catch (RuntimeException refused) {\n"
+                    "            body = made;\n"
+                    "            return;\n"
+                    "        }\n")
+HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
+                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
+ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
+REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheLeftOver);\n",
+                 "        undo.run(() -> {\n"
+                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
+                 "        });\n")
+LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
+RAISED_EACH_TIME = (CORE + "Resurrection.java",
+                    "            if (causes.size() == MOST_CAUSES || !causes.add(causeOf(threw))) {\n"
+                    "                return Optional.empty();\n"
+                    "            }\n", "")
+NOT_DRESSED_AGAIN = (BODY, "        if (undressed == body) {\n", "        if (false) {\n")
+LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
+                            "        changes.lettingGo(body);\n")
+
+
+# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
+ALIVE = r"bodies of theirs alive {}: 1, not 0"
+STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
+                    + ALIVE.format("on its own tick 1 after the come"))
+
+LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
+LOOP = CORE + "loop/Loop.java"
+WAIT_ASKS_FOR_A_RETURN = (LOOP,
+                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
+                          "            lastContactNanos = contactNanos.getAsLong();\n",
+                          "            heard();\n")
+
+
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
-    "a": {
+    "433a": {
+        "run": 1,
+        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
+        "only": True,
+        "proofs": [
+            ("the binding is left out when the health throws", RETURN, "FAIL",
+             r"^wrong: it is steered by the dead body's steering after death 1 / "),
+            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
+    },
+    "433b": {
+        "run": 1,
+        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
+        "only": True,
+        "proofs": [
+            ("the health's throw is not contained", RETURN, "FAIL",
+             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
+             r", Ranger has run into a problem and may not respond\.\], not \["),
+            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
+    },
+    "433c": {
+        "run": 2,
+        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
+        "only": True,
+        "proofs": [
+            ("the owner is told of the trouble at each try", AWAY, "FAIL",
+             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
+             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
+             r" times its owner was told of the trouble: 2, not 1"),
+            ("a body that could not be dressed stays bare", RETURN, "FAIL",
+             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
+        ],
+    },
+    "433d": {
+        "run": 2,
+        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
+        "only": True,
+        "proofs": [
+            # The " / " ends what was wrong: nothing alive once put away, nor on its first own tick after the come.
+            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
+             r"^wrong: bodies of theirs alive after the first try: 1, not 0 / ; 2 bodies made, 0 alive;"
+             r" the loop told \[made, isPutAway, cameBack\];"),
+            ("a letting go that throws skips the killed line", RETURN, "FAIL",
+             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
+             r" at your respawn point\.\], not \[Ranger was killed\."),
+        ],
+    },
+    "436a": {
+        "run": 3,
+        "edits": [WAIT_ASKS_FOR_A_RETURN],
+        "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
+                    "is brought back by an earlier contact", LEAVING, "FAIL", r".")],
+    },
+    "440a": {
+        "run": 3,
         "edits": [
             # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
             (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
@@ -35,7 +135,8 @@ STARTS = {
              r" refused false, left as it was false"),
         ],
     },
-    "b": {
+    "440b": {
+        "run": 4,
         "edits": [
             # What a newer version keeps is measured as nothing: the excess is not said.
             (MAIN + "PlayerRecord.java",
@@ -47,7 +148,8 @@ STARTS = {
              r"two 600000-byte arrays: 0 left out, 0 still over, pack whole, key kept"),
         ],
     },
-    "c": {
+    "440c": {
+        "run": 5,
         "edits": [
             # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
             (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
@@ -155,8 +257,9 @@ def main():
         with open(out / "report.txt", "a", encoding="utf-8") as report:
             report.write(line + "\n")
 
+    run = int(os.environ.get("TRIAL_RUN", "0"))
     for name, start in STARTS.items():
-        if not one_start(root, out, name, start, counted, say):
+        if start["run"] == run and not one_start(root, out, name, start, counted, say):
             break
 
 
