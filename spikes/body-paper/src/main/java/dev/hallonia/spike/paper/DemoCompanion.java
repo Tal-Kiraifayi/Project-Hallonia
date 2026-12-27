@@ -1062,6 +1062,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return true;
     }
 
+    /** The turns at the search for a way that this companion's steerings use, for the checks. */
+    WayTurns wayTurns() {
+        return wayTurns;
+    }
+
     private void say(String event) {
         events.accept(event);
     }

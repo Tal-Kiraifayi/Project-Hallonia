@@ -222,6 +222,8 @@ final class TreeDrops {
             hands.start(worker, perch, false);
         } else {
             walkTo(worker, drop);
+            // Not moved into core: the whole decision is this one flag of the steering, which the core's WayRoundTest
+            // holds; no rule of its own is left to test here.
             if (goingRound && worker.steering().isWaitingForATurn()) {
                 dropTicks--;
             }

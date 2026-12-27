@@ -171,7 +171,7 @@ Rules, with tests in brackets (`WayTurnsTest`, `WayRoundTest`, section T):
 | 5 stuck routes in a row, then "no way" | `WayRound.MOST_STUCK_ROUTES` | Counted once, when the search is let in |
 | A step left out for 200 ticks | `StuckSteps` | Noted when the search is let in, not at the refusal |
 | Wait after a search that found nothing (40 to 400) | `SearchBackoff` | Not advanced: only a search that ran moves it |
-| 40 ticks walking back | `WayRound.walkingBack`, `ticksOnLeg` | The refused tick is not counted |
+| 40 ticks walking back | `walkingBack`, `ticksOnLeg` | It stood while it waited: the 40 start again |
 | A drop's 80 ticks | `TreeDrops.COLLECT_BUDGET`, `dropTicks` | A tick on the way round that waited is not counted |
 | The night walk (bed, post) | `Sleep`, by the steering's answers | None says "no way" while it waits; no tick limit |
 | `closeIn` and the errands' straight walks | `FollowSteering`, `Approach` | They don't search: no turn asked |
@@ -202,8 +202,10 @@ first tick, the sixth on the next. Not run yet (Hypothesis).
 | Turns (`WayTurns`) | Admission control; FIFO queue; round-robin scheduling with a per-tick budget. Adapt: one queue of bodies, five a tick (the owner's ruling) |
 | Measurement | The server-time method. Adopt; slice 3 adapts (section 6) |
 
-**Risks:** short searches may get slower (they queue behind long ones; no length is looked at); a place held for one tick
-by a body that stopped asking.
+**Risks:** short searches may get slower (they queue behind long ones; no length is looked at); a place held
+for one tick by a body that stopped asking.
+A body in `STRAIGHT` mode that waits stands for the tick, where it searched and walked on in that tick before: it
+waits up to four ticks (25 at once) with no stride.
 
 ## 8. Questions for the owner
 

@@ -1602,4 +1602,140 @@ class WayRoundTest {
         assertEquals(0, turns.waiting());
         assertFalse(round.isWaitingForATurn());
     }
+
+    /**
+     * T5. On a route, with its leader moved, and not its turn: no search, and it walks on along its route (a stride
+     * onto the next cell, not standing), the mode still the route's. Catches a copy that searches anyway, or one that
+     * stands.
+     */
+    @Test
+    void onARouteWithItsLeaderMovedAndNotItsTurnItWalksOnAlongTheRoute() {
+        field();
+        WayTurns turns = new WayTurns(serverTick::get);
+        round = new WayRound(body, ground, () -> now, turns);
+        walkWithNoHeadway(FAR_LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        int searches = round.searches();
+        serverTick.incrementAndGet();
+        new Crowd(turns, 80).ask();
+
+        Stride stride = walk(at(13.5, 1.0, 0.5)); // 3 blocks from where the way was searched for: moved
+
+        assertTrue(round.isWaitingForATurn());
+        assertFalse(stride.stands());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(searches, round.searches());
+    }
+
+    /**
+     * T6. Walking back and not its turn on the 41st call: it stood, which is no time spent walking back, so
+     * its 40 ticks start again, and with its middle again where it cannot stand it is still walking back, not "no
+     * way". Catches a copy that leaves the count as it was.
+     */
+    @Test
+    void aTickWaitedForATurnIsNotCountedInTheFortyTicksOfWalkingBack() {
+        pressedIntoAFence();
+        WayTurns turns = new WayTurns(serverTick::get);
+        round = new WayRound(body, ground, () -> now, turns);
+        walk(LEADER);
+        body.moveTo(1.0, 1.0, 0.5);
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        Crowd crowd = new Crowd(turns, 80);
+        serverTick.incrementAndGet();
+        crowd.ask();
+        walk(LEADER);
+        assertTrue(round.isWaitingForATurn());
+        assertEquals(Mode.BACK, round.mode());
+        body.moveTo(0.5, 1.0, 0.5); // pushed back into the fence's cell
+
+        serverTick.incrementAndGet();
+        crowd.ask();
+        walk(LEADER);
+
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * T7. The fifth stuck route in a row takes no turn: it says it has no way though it is not its turn, and makes no
+     * search. Catches a copy that asks first and waits.
+     */
+    @Test
+    void theGiveUpAfterTheLastStuckRouteTakesNoTurn() {
+        field();
+        WayTurns turns = new WayTurns(serverTick::get);
+        round = new WayRound(body, ground, () -> now, turns);
+        walkWithNoHeadway(FAR_LEADER);
+        for (int stuck = 1; stuck <= 4; stuck++) {
+            serverTick.incrementAndGet();
+            standStillOnTheRoute(FAR_LEADER);
+        }
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        int searches = round.searches();
+        serverTick.incrementAndGet();
+        for (int tick = 0; tick < 40; tick++) {
+            walk(FAR_LEADER);
+        }
+        new Crowd(turns, 80).ask();
+
+        walk(FAR_LEADER);
+
+        assertFalse(round.isWaitingForATurn());
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("stuck on 5 routes in a row"), round.reason());
+        assertEquals(searches, round.searches());
+    }
+
+    /** T8. Out of every reach, its place is freed at once. Catches a copy that keeps it. */
+    @Test
+    void leftBehindGivesUpItsPlaceInTheQueue() {
+        island();
+        WayTurns turns = turnsWithFiveAheadOnThisTick();
+        fiveAskedAlready(turns);
+        walk(FAR_LEADER);
+        assertEquals(1, turns.waiting());
+
+        round.leftBehind("its owner is in another world");
+
+        assertEquals(0, turns.waiting());
+        assertFalse(round.isWaitingForATurn());
+    }
+
+    /**
+     * T9. One companion with a limited queue does stride for stride, and search for search, what it does with no
+     * limit: across a field, with its leader moved on the way. Catches a copy that makes a lone body wait.
+     */
+    @Test
+    void oneCompanionWithALimitedQueueDoesWhatItDoesWithNoLimit() {
+        field();
+        Walker other = new Walker();
+        WayRound limited = new WayRound(body, ground, () -> now, new WayTurns(serverTick::get));
+        WayRound unlimited = new WayRound(other, ground, () -> now);
+        Position leader = FAR_LEADER;
+        for (int tick = 0; tick < 150; tick++, serverTick.incrementAndGet()) {
+            if (tick == 70) {
+                leader = at(2.5, 1.0, 3.0);
+            }
+            other.moveTo(body.place);
+            limited.noteWhereItStands();
+            unlimited.noteWhereItStands();
+            boolean blocked = tick % 25 == 24;
+            Stride a = limited.stride(leader, STOP, blocked);
+            Stride b = unlimited.stride(leader, STOP, blocked);
+            assertEquals(b, a, "tick " + tick);
+            assertEquals(unlimited.mode(), limited.mode(), "tick " + tick);
+            assertEquals(unlimited.searches(), limited.searches(), "tick " + tick);
+            assertFalse(limited.isWaitingForATurn());
+            if (!a.stands()) {
+                double dx = a.aim().x() - body.place.x();
+                double dz = a.aim().z() - body.place.z();
+                double length = Math.max(Math.sqrt(dx * dx + dz * dz), 1.0E-9);
+                double step = Math.min(0.2, length);
+                body.moveTo(body.place.x() + dx / length * step, body.place.y(), body.place.z() + dz / length * step);
+            }
+        }
+        assertTrue(limited.searches() > 0);
+    }
 }

@@ -18,7 +18,7 @@ final class SearchTurnChecks {
     }
 
     static List<Check> all() {
-        return List.of(new SixAskTogether());
+        return List.of(new SixAskTogether(), new OneQueueForTheServer());
     }
 
     /**
@@ -52,9 +52,10 @@ final class SearchTurnChecks {
 
         @Override
         public String claim() {
-            return "Six companions, each fenced in with its owner out of reach, all asking for a search on the same tick: "
-                    + "five start on it and the sixth on the next, none starts later than that and none is passed over, "
-                    + "no tick has more than five, and the one that waits is not told or taken as having no way";
+            return "Six companions, each fenced in with its owner out of reach, all asking for a search on the "
+                    + "same tick: five start on it and the sixth on the next, none starts later than that and none "
+                    + "is passed over, no tick has more than five, and the one that waits is not told or taken as "
+                    + "having no way";
         }
 
         @Override
@@ -127,6 +128,44 @@ final class SearchTurnChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail(Checks.fmt("timed out; first search of each (tick): %s; most in one tick: %d",
                     java.util.Arrays.toString(firstSearch), mostInATick));
+        }
+    }
+
+    /**
+     * Companions made the way the product makes them ({@link DemoCompanion}'s constructor, with the plugin's one set of
+     * beds) hold one and the same {@link WayTurns}, the server's, so that their searches share the five a tick. A
+     * queue of each would let every companion start at once and the check above, which builds its own, would not see.
+     */
+    private static final class OneQueueForTheServer implements Check {
+        @Override
+        public String id() {
+            return "follow_companions_of_one_server_share_one_search_queue";
+        }
+
+        @Override
+        public String claim() {
+            return "Two companions made the way the plugin makes them hold the same turns for the search for a way, "
+                    + "and they are the turns of the server's set of beds";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            DemoCompanion first = new DemoCompanion(arena.held, arena.beds, "First",
+                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
+            DemoCompanion second = new DemoCompanion(arena.held, arena.beds, "Second",
+                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
+            boolean shared = first.wayTurns() == second.wayTurns() && first.wayTurns() == arena.beds.wayTurns();
+            String detail = Checks.fmt("the two hold one queue: %b", shared);
+            return shared ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }

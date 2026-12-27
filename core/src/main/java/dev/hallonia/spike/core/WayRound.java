@@ -353,6 +353,9 @@ public final class WayRound {
     private Optional<Stride> searchAfterStuck(Step stuckOn, Position leader, double stopDistance) {
         Optional<Terrain> terrain = terrain();
         if (terrain.isEmpty()) {
+            // As before the turns: a step it was stuck on is noted, and nothing else happens without a terrain.
+            stuckSteps.remember(at().world(), stuckOn, gameTime.getAsLong());
+            lastStuck = stuckOn;
             return Optional.of(Stride.stand());
         }
         Optional<Cell> here = standingCell(terrain.get());
@@ -464,11 +467,12 @@ public final class WayRound {
         return strideOnto(legs.get(0), at(), false);
     }
 
-    /** A search; if it is not its turn the 40 ticks are not used up: the wait is no time spent walking back. */
+    /** A search; if it is not its turn the wait is no time spent walking back, and the 40 ticks start again. */
     private Stride searchOrWait(Terrain terrain, Position leader, double stopDistance) {
         Stride stride = search(terrain, leader, stopDistance);
         if (waitingForATurn) {
-            ticksOnLeg--;
+            // It stood while it waited: that is not walking back, so the 40 ticks start again.
+            ticksOnLeg = 0;
         }
         return stride;
     }

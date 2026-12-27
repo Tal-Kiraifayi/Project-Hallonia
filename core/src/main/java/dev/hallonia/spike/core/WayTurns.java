@@ -59,7 +59,9 @@ public final class WayTurns {
 
     /**
      * True, and the turn is spent, if this body may start a search on this tick; false, and its place in the queue
-     * is kept, if not. Asking again on the same tick, or on the next, keeps the one place.
+     * is kept, if not. Asking again on the same tick, or on the next, keeps the one place. One that was let in and asks
+     * again on the same tick has no place, so it takes a new one at the end, or a turn if one is left: what holds is
+     * that no more than {@link #MOST_AT_ONCE} turns are taken on a tick, whoever asks.
      */
     public boolean take(Object body) {
         int now = serverTick.getAsInt();
