@@ -505,7 +505,7 @@ final class ShadowRecordChecks {
             }
         }
 
-        private Step setUp() {
+        private Step prepare() {
             return doIt(() -> {
                 clearScene();
                 fillInventoryWith(Material.STONE);
@@ -535,7 +535,7 @@ final class ShadowRecordChecks {
             List<String> saw = new ArrayList<>();
             int[] every = new int[1];
             return List.of(
-                    setUp(),
+                    prepare(),
                     until(this::shadowIsPack),
                     doIt(() -> {
                         armed = true;
@@ -547,7 +547,7 @@ final class ShadowRecordChecks {
                         every[0] = RealPlayer.savePlayersEvery(1);
                         ending.onEnd(() -> RealPlayer.savePlayersEvery(every[0]));
                     }),
-                    setUp(),
+                    prepare(),
                     until(this::shadowIsPack),
                     doIt(() -> player.click(0, 0, "QUICK_MOVE")),
                     ticks(3),
