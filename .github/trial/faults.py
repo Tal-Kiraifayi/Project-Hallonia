@@ -1,9 +1,8 @@
-# Not counted: the full run of #445 (the kit command) with #443 and #448 taken in. Paper jobs 1 to 4 each run the starts of
-# their `run` below, after their counted pass: 7 starts and 10 faults in all, at most two starts (12 minutes each) in a job.
-# Run 1 and 2: #445's three starts (no home; the whole inventory as the home; owner step skipped with giving twice).
-# Run 3 and 4: #445's two starts of the review (no refusal while eating; a failed undo only suppressed, as `run` does it).
-# Run 2 and 3: #443's two join starts. All other starts are kept with run 0: not run here.
-# Not shown by any check: dressing after STOPPED (the checks call giveKit, not the command), so there is no start for it.
+# Not counted: the full run of #452 (issue 450, items that move in one piece). Paper jobs 1 to 4 each run the starts of their
+# `run` below, after their counted pass: 4 starts, at most 12 minutes each. 452a: the old order of RequestMenu, Pickup and
+# the meal's drop, and the refused hand-out not kept; 452b: tidy in the old order; 452c: the home is the whole inventory
+# (addItem does not go through the staged write, so these two cannot share a start with the throw faults); 452d: the drop's refusal not asked.
+# All other starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -62,47 +61,132 @@ WAIT_ASKS_FOR_A_RETURN = (LOOP,
 
 
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
-KIT = MAIN + "CompanionPack.java"
-PACK_ROW = "kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack"
-OWNER_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full"
-GROUND_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too"
-# No home for the old item at all: it is overwritten by the kit piece.
-NO_HOME = (KIT, "                    List<Moved> homes = findHome(worn, old.clone(), owner, say);\n",
-           "                    List<Moved> homes = List.of(new Moved(old.clone(), Where.PACK, worn.label));\n")
-# The home is any of the 45 slots, the worn row among them, as addItem on the whole inventory reached them.
-WHOLE_INVENTORY = (MAIN + "PackStore.java", "return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);",
-                   "return new PackStore(pack.getInventory(), 45);")
-# What found no room in the pack is counted as put there: nothing goes to the owner or the ground.
-OWNER_STEP_SKIPPED = (KIT, "        ItemStack left = old.asQuantity(noRoom[0]);\n",
-                      "        ItemStack left = old.asQuantity(noRoom[0]);\n        if (left.getAmount() > 0) {\n"
-                      "            moved.add(new Moved(left, Where.PACK, worn.label));\n            return moved;\n        }\n")
-# What the pack took is also given to the owner: it is in two places.
-GIVEN_TWICE = (KIT, "        if (noRoom[0] == 0) {\n            return moved;\n        }\n",
-               "        if (noRoom[0] == 0) {\n            GiveToOwner.give(owner, old.clone(), say);\n"
-               "            return moved;\n        }\n")
-# What the check prints (CompanionPack and KitChecks at the head): the old pieces by place, each on its own.
-NOWHERE = (r"the old pieces in the pack \{\}, with the owner \{\}, new on the ground beside the owner \{\}, "
-           r"new at the body \{\}")
-SNOWBALLS_LOST = r"after \{(?![^}]*snowball)[^}]*\}; expected \{[^}]*snowball=16\}"
-IN_TWO_PLACES = (r"the old pieces in the pack \{[^}]*diamond_chestplate=1[^}]*\}, with the owner \{[^}]*"
-                 r"diamond_chestplate=1")
-EATING_ROW = "kit_while_the_companion_eats_is_refused_before_anything_moves_and_works_after"
-UNDO_PACK_ROW = "kit_stops_when_a_pack_write_and_its_undo_both_throw"
-UNDO_OWNER_ROW = "kit_stops_when_the_owners_inventory_and_its_undo_throw_the_same_object"
-# The kit goes on while the meal is in the companion's hand.
-NO_REFUSAL_WHILE_EATING = (MAIN + "CompanionCommand.java", "                    if (companion.isEating()) {\n",
-                           "                    if (false) {\n")
-# A failed undo is only added as suppressed, as GiveBack.run does: one exception object for both throws IAE out of it,
-# and no UndoFailed is thrown, so the pack and the owner side take the undo for done and go on after a partial write.
-UNDO_ONLY_SUPPRESSED = (CORE + "GiveBack.java", "                throw new UndoFailed(first, second);\n",
-                        "                first.addSuppressed(second);\n")
-# What the checks print (KitChecks and PutAwayChecks at the head).
-EATING_REFUSAL_LOST = (r"the lines after kit in the meal: \[.*\], not \[\S+ is eating; try again when they have"
-                       r" finished\.\]")
-NOT_THE_STOP_LINE = r"the line (?!\S+ does not have all of the kit on: the command stopped at Main hand)"
-SNOWBALLS_DROPPED = r"dropped \{[^}]*snowball=8"
+PACKAGE = "src/main/java/dev/hallonia/spike/paper/"
+HAND_OVER = "request_hand_over_whose_pack_throws_leaves_the_items_in_the_trade_slots"
+TWO_PARTS = "request_hand_over_of_two_parts_whose_second_write_throws_puts_both_back"
+HAND_OVER_UNDO = "request_hand_over_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
+PICKUP_ROOM = "pickup_with_room_for_part_takes_that_part_and_leaves_the_held_stack_alone"
+PICKUP_THROWS = "pickup_whose_pack_throws_half_way_leaves_every_log_on_the_ground_only"
+PICKUP_UNDO = "pickup_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
+TIDY_NO_ROOM = "tidy_gives_a_misplaced_piece_a_carried_slot_or_hands_back_what_found_none"
+TIDY_THROWS = "tidy_whose_pack_throws_half_way_leaves_the_piece_where_it_lay"
+TIDY_UNDO = "tidy_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
+TIDY_HANDS_OUT = "tidy_hands_out_what_found_no_room_before_the_next_piece_throws"
+HAND_OUT = "pack_screen_hand_out_keeps_what_the_world_refuses_to_drop"
+SCREEN_TIDY = "pack_screen_tidy_keeps_what_nobody_took_and_leaves_it_in_its_slot_when_nobody_can_keep_it"
+MEAL_CUT = "meal_cut_short_with_the_drop_refused_keeps_the_food"
+# What the checks print (OneMoveChecks and PutAwayChecks at the head).
+TRADE_SLOTS_LOST = r"trade slots as they were( \(name, amount, metadata\))?: false"
+UNDO_NOT_TOLD = r"the undo's failure went out, with the one object: false"
+PACK_CHANGED = r"pack as it was: false"
+WORN_ROW_CHANGED = r"the error went out: true; every carried and worn slot as it was \(name, amount, metadata\): false"
+NOTHING_KEPT = r"kept by the companion \[\]; new on the ground \{\}"
+NOTHING_KEPT_FOR_A_PLAYER = r"kept for a player \[\];"
+NO_STEW_KEPT = r"stews kept beside the pack: 0, not 1"
+
+# The old order of RequestMenu.handOver: the trade slot emptied before the pack is written, and no undo.
+HAND_OVER_NO_UNDO = (PACKAGE + "RequestMenu.java",
+                     "        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> {\n"
+                     "            packBack.run();\n            slotsBack.run();\n        });\n",
+                     "        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> { });\n")
+SLOT_EMPTIED_FIRST = (PACKAGE + "RequestMenu.java",
+                      "        if (store.add(part.items().clone()) > 0) {\n"
+                      "            throw new IllegalStateException(\"the pack took less of \" + part.items().getType()"
+                      " + \" than its copy did\");\n        }\n"
+                      "        ItemStack inSlot = tradeSlots.getItem(part.slot());\n"
+                      "        int stays = inSlot.getAmount() - part.items().getAmount();\n"
+                      "        tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));\n",
+                      "        ItemStack inSlot = tradeSlots.getItem(part.slot());\n"
+                      "        int stays = inSlot.getAmount() - part.items().getAmount();\n"
+                      "        tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));\n"
+                      "        if (store.add(part.items().clone()) > 0) {\n"
+                      "            throw new IllegalStateException(\"the pack took less of \" + part.items().getType()"
+                      " + \" than its copy did\");\n        }\n")
+# Pickup: no undo of the pack's partial writes.
+PICKUP_NO_UNDO = (PACKAGE + "Pickup.java", "        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), packBack);\n",
+                  "        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), () -> { });\n")
+# Pickup: the home is the whole inventory (the hand's stack among them).
+PICKUP_WHOLE_INVENTORY = (PACKAGE + "Pickup.java", "left[0] = store.add(lying.clone())",
+                          "left[0] = worker.pack().getInventory().addItem(lying.clone()).values().stream()"
+                          ".mapToInt(ItemStack::getAmount).sum()")
+# Meal: the food dropped with no question whether the world took it.
+MEAL_DROP_NOT_ASKED = (PACKAGE + "Meal.java", "            PackHandOver.drop(body.getLocation(), item);\n",
+                       "            body.getWorld().dropItem(body.getLocation(), item);\n")
+# PackScreens: what nobody took is not handed on.
+REFUSED_NOT_KEPT = (PACKAGE + "PackScreens.java", "        GiveToOwner.give(viewer, piece, log).refused().forEach(keep);\n",
+                    "        GiveToOwner.give(viewer, piece, log);\n")
+# CompanionPack.tidy: the old slot emptied before the home is written, and no undo.
+TIDY_SLOT_FIRST_NO_UNDO = (PACKAGE + "CompanionPack.java",
+                           "            GiveBack.runChecked(() -> {\n"
+                           "                left[0] = store.add(item.clone());\n"
+                           "                // What the pack did not take stays in its slot until it has been handed on.\n"
+                           "                inventory.setItem(worn.index, left[0] > 0 ? item.asQuantity(left[0]) : null);\n"
+                           "            }, store.snapshot());\n",
+                           "            inventory.setItem(worn.index, null);\n"
+                           "            left[0] = store.add(item.clone());\n")
+# CompanionPack.tidy: what found no room is handed on after the loop, not before the next piece is touched.
+TIDY_HANDS_OUT_LAST = [
+    (PACKAGE + "CompanionPack.java", "    void tidy(Consumer<ItemStack> handOut) {\n",
+     "    void tidy(Consumer<ItemStack> handOut) {\n        List<ItemStack> pending = new ArrayList<>();\n"),
+    (PACKAGE + "CompanionPack.java", "                handOut.accept(item.asQuantity(left[0]));\n",
+     "                pending.add(item.asQuantity(left[0]));\n"),
+    (PACKAGE + "CompanionPack.java", "        markEmptySlots();\n    }\n\n    /** Where what a companion wore",
+     "        pending.forEach(handOut);\n        markEmptySlots();\n    }\n\n    /** Where what a companion wore"),
+]
+# CompanionPack.tidy: the home is the whole inventory.
+TIDY_WHOLE_INVENTORY = (PACKAGE + "CompanionPack.java", "left[0] = store.add(item.clone());",
+                        "left[0] = inventory.addItem(item.clone()).values().stream().mapToInt(ItemStack::getAmount).sum();")
+# PackHandOver.drop: a drop that did not come into the world is not asked after.
+DROP_NOT_ASKED = (PACKAGE + "PackHandOver.java", "        if (!dropped.isValid()) {\n", "        if (false) {\n")
+
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
+    "452a": {
+        "run": 1,
+        "edits": [HAND_OVER_NO_UNDO, SLOT_EMPTIED_FIRST, PICKUP_NO_UNDO, MEAL_DROP_NOT_ASKED, REFUSED_NOT_KEPT],
+        "proofs": [
+            ("hand over: the slot emptied first, no undo", HAND_OVER, "FAIL", TRADE_SLOTS_LOST),
+            ("hand over of two parts: the first part stays in the pack, the slots are changed", TWO_PARTS, "FAIL",
+             TRADE_SLOTS_LOST),
+            ("hand over: no undo, so the undo's failure is not told", HAND_OVER_UNDO, "FAIL", UNDO_NOT_TOLD),
+            ("pickup: no undo, the first write stays", PICKUP_THROWS, "FAIL", PACK_CHANGED),
+            ("pickup: no undo, so the undo's failure is not told", PICKUP_UNDO, "FAIL", UNDO_NOT_TOLD),
+            ("the meal's food is dropped without asking whether the world took it", MEAL_CUT, "FAIL", NO_STEW_KEPT),
+            ("what the owner's world refused is not kept", HAND_OUT, "FAIL", NOTHING_KEPT),
+            ("what the owner's world refused is not kept, in the tick's tidying", SCREEN_TIDY, "FAIL",
+             NOTHING_KEPT_FOR_A_PLAYER),
+        ],
+    },
+    "452b": {
+        "run": 2,
+        "edits": [TIDY_SLOT_FIRST_NO_UNDO] + TIDY_HANDS_OUT_LAST,
+        "proofs": [
+            ("tidy: the slot emptied first, no undo", TIDY_THROWS, "FAIL", WORN_ROW_CHANGED),
+            ("tidy: no undo, so the undo's failure is not told", TIDY_UNDO, "FAIL", UNDO_NOT_TOLD),
+            ("tidy: what found no room is handed on after the loop: the 5 snowballs are lost with the next throw",
+             TIDY_HANDS_OUT, "FAIL", r"snowballs handed out 0 \(wanted 5\)"),
+        ],
+    },
+    "452c": {
+        "run": 3,
+        "edits": [PICKUP_WHOLE_INVENTORY, TIDY_WHOLE_INVENTORY],
+        "proofs": [
+            ("pickup: the home is the whole inventory: the held stack takes the rest", PICKUP_ROOM, "FAIL",
+             r"in the main hand 12 \(wanted 10\)"),
+            ("tidy: the home is the whole inventory: the rest lands in the held stack", TIDY_NO_ROOM, "FAIL",
+             r"snowballs handed back 0 \(wanted 5\)"),
+        ],
+    },
+    "452d": {
+        "run": 4,
+        "edits": [DROP_NOT_ASKED],
+        "proofs": [
+            ("a drop the world refused is not found out: nothing is kept (hand out)", HAND_OUT, "FAIL", NOTHING_KEPT),
+            ("a drop the world refused is not found out: nothing is kept (tick's tidying)", SCREEN_TIDY, "FAIL",
+             NOTHING_KEPT_FOR_A_PLAYER),
+            ("a drop the world refused is not found out: the stew is lost", MEAL_CUT, "FAIL", NO_STEW_KEPT),
+        ],
+    },
     "433a": {
         "run": 0,
         "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
@@ -151,44 +235,6 @@ STARTS = {
              r" at your respawn point\.\], not \[Ranger was killed\."),
         ],
     },
-    "445a": {
-        "run": 1,
-        "edits": [NO_HOME],
-        "proofs": [("no home: the old items are overwritten", row, "FAIL", NOWHERE)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445b": {
-        "run": 1,
-        "edits": [WHOLE_INVENTORY],
-        "proofs": [("the home is the whole inventory: the hand's own partial stack takes the other hand's snowballs"
-                    " and the kit piece then overwrites them", row, "FAIL", SNOWBALLS_LOST)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445c": {
-        "run": 2,
-        "edits": [OWNER_STEP_SKIPPED, GIVEN_TWICE],
-        "proofs": [
-            ("what the pack took is given to the owner too", PACK_ROW, "FAIL", IN_TWO_PLACES),
-            ("no owner step: what the full pack could not take is lost", OWNER_ROW, "FAIL", NOWHERE),
-            ("no owner step: what the full pack could not take is lost (ground case)", GROUND_ROW, "FAIL", NOWHERE),
-        ],
-    },
-    "445d": {
-        "run": 3,
-        "edits": [NO_REFUSAL_WHILE_EATING],
-        "proofs": [("no refusal while eating: the kit goes on in the meal and the command's answer is not the refusal",
-                    EATING_ROW, "FAIL", EATING_REFUSAL_LOST)],
-    },
-    "445e": {
-        "run": 4,
-        "edits": [UNDO_ONLY_SUPPRESSED],
-        "proofs": [
-            ("a failed undo that is only suppressed: one object for both throws and the pack goes on after the"
-             " partial write", UNDO_PACK_ROW, "FAIL", NOT_THE_STOP_LINE),
-            ("the same on the owner's side: the snowballs are dropped after a partial write", UNDO_OWNER_ROW, "FAIL",
-             SNOWBALLS_DROPPED),
-        ],
-    },
     "442a": {
         "run": 0,
         "edits": [ROLL_BACK_LEFT_OUT],
@@ -202,14 +248,14 @@ STARTS = {
                     COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
     },
     "442c": {
-        "run": 2,
+        "run": 0,
         "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
                    "        say.accept(\"body spawned\");\n")],
         "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
                     r"the companion is not the player's")],
     },
     "442d": {
-        "run": 3,
+        "run": 0,
         "edits": [(CORE + "CompanionSession.java",
                    "            report(doing + \" threw; the companion is taken out\", trouble);\n"
                    "            takeOut(id, SessionListener.Ended.LEFT);\n",
