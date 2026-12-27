@@ -511,8 +511,10 @@ class CompanionSessionPortsTest {
         CompanionSession<Login, Member> asking = askingAtASecondLogin(
                 () -> new MemberMaker.GoneOn(Optional.empty(), () -> lines.add("last")));
         asking.joined(ID, login("Ann"));
+        Login again = login("Ann again");
+        again.throwsWhenToldOnce = true;
         logThrows = true;
-        assertThrows(IllegalStateException.class, () -> asking.joined(ID, login("Ann again")));
+        assertThrows(IllegalStateException.class, () -> asking.joined(ID, again));
         assertEquals("last", lines.getLast(), lines.toString());
     }
 
