@@ -1,6 +1,5 @@
-# Not counted: the full run of #477 (the AI loop gets its time through a port, LoopClock) at 305c56bfbc46525a33674daaab055710e834ddd9.
-# Each start holds one fault of product code that the three leave checks of AiLeaveChecks (now moving a clock instead of waiting
-# 200 seconds) must see; the starts are spread over Paper jobs 1 to 3, so that no job has more than one.
+# Not counted: the full run of #479 (at most five searches for a way start on a tick) at 6e0286b5a9fb4c6bb1859fc4e9e2d9ea9c4fe772.
+# Each start holds one fault that one of the two checks of SearchTurnChecks must see.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -10,50 +9,30 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-LOOP = CORE + "loop/Loop.java"
-LEAVES = "loop_ai_app_closed_companion_leaves_after_the_count"
-CONTACT = "loop_ai_app_contact_during_the_count_moves_it_on"
+TURNS = CORE + "WayTurns.java"
+COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
+SIX = "follow_six_asking_together_five_start_the_sixth_next_tick"
+SHARED = "follow_companions_of_one_server_share_one_search_queue"
 
-# Loop.heard: a message's arrival no longer moves the count of leaving on (a wait call and a stop still do).
-CONTACT_NOT_COUNTED = (LOOP, "    private void heard() {\n        lastContactNanos = clock.nanos();\n",
-                       "    private void heard() {\n")
-# Loop.askWhetherToLeave: leaving only after twice the 200 seconds.
-LEAVES_AT_400 = (LOOP, "        if (clock.nanos() - lastContactNanos < leaveAfter.toNanos()\n",
-                 "        if (clock.nanos() - lastContactNanos < leaveAfter.toNanos() * 2\n")
-# Loop.askWhetherToLeave: the 120 seconds to "gone" are taken off the 200, so the companion leaves as the AI goes gone.
-LEAVES_AT_GONE = (LOOP, "        if (clock.nanos() - lastContactNanos < leaveAfter.toNanos()\n",
-                  "        if (clock.nanos() - lastContactNanos < leaveAfter.toNanos() - goneAfter.toNanos()\n")
-NOT_LEFT = r"the AI's side threw java\.lang\.IllegalStateException: the companion had not left within 15 seconds of {}; "
+# WayTurns.take: ten may start on a tick, so all six do.
+TEN_AT_ONCE = (TURNS, "        if (position >= mostAtOnce - startedOnTick) {\n",
+               "        if (position >= 2 * mostAtOnce - startedOnTick) {\n")
+# DemoCompanion: each companion has turns of its own.
+ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
+                  "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    "126a": {
+    "479a": {
         "run": 1,
-        "edits": [CONTACT_NOT_COUNTED],
+        "edits": [TEN_AT_ONCE],
         "only": True,
-        "proofs": [
-            ("a contact at 150 does not move the count on", CONTACT, "FAIL",
-             r"wrong: \[the companion was gone at 200 seconds, after a contact at 150"),
-        ],
+        "proofs": [("all six search on one tick", SIX, "FAIL", r"6 on it, 0 on the next; most in one tick: 6")],
     },
-    "126b": {
+    "479b": {
         "run": 2,
-        "edits": [LEAVES_AT_400],
+        "edits": [ONE_QUEUE_EACH],
         "only": True,
-        "proofs": [
-            ("the companion does not leave at 200 seconds", LEAVES, "FAIL", NOT_LEFT.format(200)),
-            ("the companion does not leave 200 seconds after the contact", CONTACT, "FAIL", NOT_LEFT.format(350)),
-        ],
-    },
-    "126c": {
-        "run": 3,
-        "edits": [LEAVES_AT_GONE],
-        "only": True,
-        "proofs": [
-            ("the companion leaves as the AI goes gone, at 120", LEAVES, "FAIL",
-             r"the companion was gone at 199 seconds"),
-            ("the companion has left before 200 seconds, after a contact at 150", CONTACT, "FAIL",
-             r"the companion was gone at 200 seconds, after a contact at 150"),
-        ],
+        "proofs": [("each companion has a queue of its own", SHARED, "FAIL", r"the two hold one queue: false")],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
