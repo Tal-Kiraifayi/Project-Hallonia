@@ -64,11 +64,12 @@ class ReloadTurnTest {
         // the field is what Bukkit's statics read.
         Field server = Bukkit.class.getDeclaredField("server");
         server.setAccessible(true);
+        Object before = server.get(null);
         server.set(null, standInServer(container));
         try {
             askPreflightTwice(container);
         } finally {
-            server.set(null, null);
+            server.set(null, before);
         }
     }
 
