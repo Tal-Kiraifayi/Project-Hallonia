@@ -14,7 +14,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -33,17 +32,22 @@ class LoopLeaveTest {
     private static final Duration GONE_AFTER = Duration.ofSeconds(120);
     private static final Duration LEAVE_AFTER = Duration.ofSeconds(200);
     private static final Instant T0 = Instant.parse("2026-12-26T10:15:30.120Z");
+    /**
+     * A wait timer no test reaches: the stepped clock is set to times far past a 30-second timer while a wait call is
+     * open, and the call must stay open until the test ends it.
+     */
+    private static final Duration NO_TIMER = Duration.ofDays(365);
 
     private final FakeGame game = new FakeGame();
     /** The monotonic clock the count runs on, moved with the game's wall clock by {@link #at}; never by real time. */
-    private final AtomicLong monotonic = new AtomicLong();
+    private final SteppedLoopClock monotonic = new SteppedLoopClock();
     /** A wait call with nothing queued ends at once. */
     private final Loop loop = loopWith(Duration.ofMillis(1), GONE_AFTER, LEAVE_AFTER);
     private final ExecutorService calls = Executors.newCachedThreadPool();
 
     private Loop loopWith(Duration waitLimit, Duration goneAfter, Duration leaveAfter) {
         return new Loop(game, 16, waitLimit, Duration.ofMillis(100), Duration.ofMinutes(5), goneAfter, leaveAfter,
-                System::nanoTime, monotonic::get);
+                monotonic);
     }
 
     /** Both clocks to {@code time}: the wall clock the game reads and the monotonic one the count runs on. */
@@ -168,7 +172,7 @@ class LoopLeaveTest {
     /** The AI that is quiet but connected: a wait call that is open is contact, however long, and nothing leaves. */
     @Test
     void notWhileAWaitCallIsOpenHoweverLong() throws Exception {
-        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
+        Loop longWait = loopWith(NO_TIMER, GONE_AFTER, LEAVE_AFTER);
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
@@ -189,7 +193,7 @@ class LoopLeaveTest {
      */
     @Test
     void aSecondWaitCallThatTakesOverLeavesNoMomentWithNoneOpen() throws Exception {
-        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
+        Loop longWait = loopWith(NO_TIMER, GONE_AFTER, LEAVE_AFTER);
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
@@ -214,7 +218,7 @@ class LoopLeaveTest {
      */
     @Test
     void aWaitCallThatEndsWithNoOtherOpenLeavesTheCountToRunFromItsArrival() throws Exception {
-        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
+        Loop longWait = loopWith(NO_TIMER, GONE_AFTER, LEAVE_AFTER);
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
@@ -317,6 +321,7 @@ class LoopLeaveTest {
         waitCallAt(T0);
         companionHere();
         loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold")));
+        at(T0);
         assertTrue(loop.waitForEvent().containsKey("event"), "the event was not delivered");
         game.candidates.remove(KEY);
         assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
@@ -451,9 +456,11 @@ class LoopLeaveTest {
         Instant later = T0.plusSeconds(300);
         at(later);
         assertEquals(Answers.nothingYet(Answers.NONE), loop.waitForEvent(), "put away");
+        at(later);
         assertFalse(loop.drives(KEY), "drives them put away");
         loop.companionCameBack(KEY);
         assertEquals("returned", eventOf(loop.waitForEvent()).get("kind"), "brought back: told once, first");
+        at(later);
         assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "and no more");
         assertTrue(loop.drives(KEY), "drives them once back");
         assertEquals(Optional.empty(), secondAt(later.plus(GONE_AFTER)));
@@ -580,7 +587,7 @@ class LoopLeaveTest {
     void theTimeIsTheSettingsLeaveAfterSeconds() {
         LoopSettings sixty = LoopSettings.read(Map.of("gone-after-seconds", 60, "leave-after-seconds", 60,
                 "wait-seconds", 5), line -> { });
-        Loop fromSettings = Loop.of(game, sixty, monotonic::get);
+        Loop fromSettings = Loop.of(game, sixty, monotonic);
         game.candidates.add(KEY);
         fromSettings.companionMade(KEY, DecisionLines.Made.JOINED);
         fromSettings.raise(KEY, new EventDetail.Request(PersonText.byOwner("so the wait call ends at once")));

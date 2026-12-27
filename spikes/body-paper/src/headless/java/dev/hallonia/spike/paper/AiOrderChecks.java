@@ -326,7 +326,7 @@ final class AiOrderChecks {
 
         /** As above, with the clock the loop reads the game's time by: a check's own, which it moves. */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending, java.time.InstantSource clock,
-                             java.util.function.LongSupplier monotonicNanos) {
+                             dev.hallonia.spike.core.loop.LoopClock monotonicNanos) {
             int port = LoopChecks.freeLoopbackPort();
             YamlConfiguration file = new YamlConfiguration();
             String waitTimer = settings.contains("wait-seconds:") ? "" : "  wait-seconds: 5\n";
@@ -400,7 +400,7 @@ final class AiOrderChecks {
         }
 
         /** The monotonic clock the loop counts leaving on; a check that moves time moves this with {@link #clock}. */
-        java.util.function.LongSupplier monotonicNanos() {
+        dev.hallonia.spike.core.loop.LoopClock monotonicNanos() {
             return System::nanoTime;
         }
 
