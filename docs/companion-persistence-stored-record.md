@@ -80,7 +80,7 @@ instead.
 
 - It moves on only once the container has taken the write. A piece the writer left out (section 5) is remembered
   beside it with its slot; as long as that piece is unchanged the comparison passes over it, so it causes no write
-  each tick. A write that throws leaves both as they were (next heading).
+  each tick. A write that throws leaves both as they were.
 - It is bytes, not stacks: amount and wear change in place. `ChangedSlots` (step 2) keeps copies only to save
   encoding; it moves on before the write and is not the base.
 - A new login has no base until its container is read; what is read is its base, also when the pack is put back from
@@ -88,41 +88,36 @@ instead.
 - **Apart from it, the quit's image:** the record as the quit handler wrote it. Only the second login's comparison
   uses it, and only once; a quit whose write threw leaves none.
 
-### A write that fails
+### A write that throws
 
-The game's save then succeeds with an old record beside a new inventory. So nothing may pass between the pack and the
-owner unless the record goes with it.
-
-**What can throw** (P14). Making an item's bytes: an item the codec refuses, a compression error. Building the record:
-a record already there that cannot be read. The last step, one `set` of a container built aside, throws only on a
-null, an unknown type or a value of the wrong class, all before its one change, a `HashMap.put`; with ready content
-none of these is left. Beyond that, only a server out of memory or a fault of our own.
-
-**The order:** make, move, set.
+The game's save then succeeds with an old record beside a new inventory. **The order that keeps this from happening:**
 
 1. *Before a click is let through,* every stack in the pack and what comes in has its bytes made; those made before
-   are kept. If that fails, or the last write failed and none has been good since, the click is refused.
+   are kept. If that fails, the click is refused and the owner told.
 2. *The game moves.* Only the same items in other amounts result, or a bundle filled or emptied; the amount is one
    number in the same data.
-3. *The new record is built aside, then set.* Our own moves (tidying, a gift to the owner, the hand-over, the off-hand
-   key, a marker) know their result beforehand: record built, item moved, record set. If the building throws, nothing
-   is moved. A slot whose bytes can't be made makes the write fail; it isn't left out, as `ChangedSlots` alone would.
+3. *The new record is built aside, then put in with one `set`.* With ready content nothing in it can throw (P14) but a
+   server out of memory or a fault of our own.
 
-**If a write throws all the same,** it is logged once and tried again each tick. Until one is good:
+**If a write throws all the same, the pack is frozen** until one is good. Nothing is undone and nothing given back.
 
-- *In the slot event* the click is taken back: pack, inventory and cursor as our click handler saw them before the
-  move (kept until the next click or our tick). The old record is then right again.
-- *At the closing of the window* a stack on the cursor that the record still holds goes back into the pack; any other
-  goes to the inventory, as the game does it.
-- *At the quit and the stop* what the pack holds beyond the record goes to the owner, into the inventory, else to the
-  ground.
-- *Clicks and hand-overs* are refused. The owner sees the stack jump back and one line (Proposed): "Ranger's pack
-  can't be saved right now, so nothing was moved."
+- The write is tried again each tick; the first good one, of the whole pack, lifts it. The log says the cause once.
+- The companion stands: no job, fight, meal or pick-up. A meal under way ends, its piece kept beside the pack
+  (`keepUntilThereIsRoom`), where the record has it. It says once (Proposed): "I can't save my pack right now, so I'm
+  standing still until I can."
+- The window and the request screen take no click, no tidying runs, `GiveToOwner` gives nothing (what it is handed
+  stays with the companion), and `/companion fresh`, `kit` and every order are refused.
+- *It dies:* the pack stays in memory and nothing drops, as always. It returns by its usual count, still frozen.
+- *It leaves by itself, or a new body or companion takes over after trouble:* pack and freeze go along whole; the
+  tries go on while it is put away.
+- *A log-out, a stop:* one more try, no tidying; then the ordinary end, and the record has the word at the next join.
+  *A second login:* there is no quit's image, so the record has the word at once; the new login's container is the
+  base, and the freeze ends.
 
-So both ways an item is once in the file, whether the next write is good or none is until the quit. Outside the
-guarantee: what goes between the pack and the world meanwhile (a throw, the companion's work), as at any crash; and a
-server that dies while writes fail, for what was put into the pack in the tick they began to. The second takes two
-unrelated faults at once.
+**Outside the guarantee:** what moved in the tick in which the write failed, as a rule one move or one change by its
+work, can be there twice or be missing if the player is saved and the login or the server ends before a write is good.
+A stack on the cursor that was picked up in that tick counts as such a move. Nothing later adds to it, since nothing
+goes into the pack or out of it. To accept this is Proposed; it is put to the owner.
 
 ### A second login: the player's file has the word
 
@@ -195,7 +190,7 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 **The sentence to prove.** In what any save writes, inventory and record together, an item is never twice; and it is
 there once, unless it was on the cursor or in the request slots in that tick (then once in the pack's earlier image,
 or not at all). Two exceptions, both in section 3: saves made inside another plugin's handler of the same event, and
-what is named there as outside the guarantee while writes fail. An item that a click did not move is always there.
+the moves of the tick in which a write threw. An item that a click did not move is always there.
 
 ### The steps, one pull request each
 
@@ -227,10 +222,10 @@ thing: a stack too heavy for the record is not taken.
   from the slot and from the cursor, the same with the drop cancelled by another handler, a marker, a shift-click that
   puts on, the window closed with a stack in hand; each with a save in the same packet round and with the game's own.
   Fails on an item twice, on one missing that was never held.
-- `record_write_that_throws`: made to throw, in the making of bytes and in the building: a shift-click out, a
-  shift-click in, a stack picked up and the window closed, a stack put in and a quit, a tidying with a gift. Each
-  twice: the next write good, and none good until after the quit; then a good save and the file read again: X once,
-  counted on both sides. Fails on two, on none, on a click let through while writes fail.
+- `record_write_that_throws_freezes`: while it throws: clicks, a throw from the slot, the hand-over, a job, a meal
+  under way, a pick-up, a tidying, `fresh`, a death and return, a leave and `come`: pack, inventory and ground stay as
+  they are; one line said, one logged. A good write lifts it. And bytes that can't be made: the click is refused, no
+  freeze. Fails on any item that moves.
 - `record_follows_work_and_meals`: a pick-up, a craft, a furnace loaded, a meal under way, a piece kept for the pack:
   each once. Fails on a `beside` left out.
 - `record_at_a_quit`: a piece in the wrong slot, a queued tidying, a meal, a full pack, a stack in hand; both kinds of
@@ -269,8 +264,9 @@ page), and LIM-5 is rewritten. A player notices the fix.
 - `second_login_after_a_failed_save_counts_one`: X in the inventory, saved; X into the pack; a second login on the
   older file, which the check puts back as a failed save leaves it; then a good save, a quit, a join: X once. The same
   with X taken out of the pack, with no record, and with a broken one. Fails on two, on none.
-- `join_after_a_write_that_threw`: X out of the pack and X into it, the write made to throw, a good save, a quit, a
-  join: X once. Fails on two, on none.
+- `join_after_a_write_that_threw`: a shift-click out and one in, a pick-up. Thrown once: a good write, a quit, a join:
+  all once. Thrown until the quit: the record from before that tick beside the inventory of after it: the stack moved
+  out twice, the one moved in missing, all else once. The same at a second login. Fails on any other count.
 - `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
