@@ -33,10 +33,12 @@ class RecordBoundTest {
     }
 
     @Test
-    void unreadBytesCountAndAreNeverGiven() {
+    void unreadBytesAreNeverGivenAndNeverPushAnItemOut() {
         CompanionRecord record = new CompanionRecord(Map.of(0, new byte[40]), List.of(),
                 List.of(new CompanionRecord.Unread(5, new byte[80])), 20, 5.0, OptionalDouble.empty());
-        assertEquals(List.of(0), RecordBound.slotsToGiveBack(record, 100).slots());
+        RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 100);
+        assertEquals(List.of(), overflow.slots());
+        assertEquals(20, overflow.stillOver());
     }
 
     @Test
@@ -54,11 +56,11 @@ class RecordBoundTest {
     }
 
     @Test
-    void unreadBytesAloneOverTheBoundAreNeverCutAndStillOverIsSaid() {
-        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[40]), List.of(),
+    void readableItemsAreTrimmedForTheirOwnSizeWhateverIsUnread() {
+        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[70], 1, new byte[60]), List.of(),
                 List.of(new CompanionRecord.Unread(5, new byte[150])), 20, 5.0, OptionalDouble.empty());
         RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 100);
         assertEquals(List.of(0), overflow.slots());
-        assertEquals(50, overflow.stillOver());
+        assertEquals(110, overflow.stillOver());
     }
 }

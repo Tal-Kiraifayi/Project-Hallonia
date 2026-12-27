@@ -34,8 +34,9 @@ public final class RecordBound {
 
     /**
      * What to give back, slots and {@code beside} ranked together, heaviest first (a slot before a beside item, the
-     * lower place first, among equals), until the record fits the bound. One oversized beside item is the only one to
-     * go while the rest fits. Unread bytes are never cut.
+     * lower place first, among equals), until the readable items fit the bound. One oversized beside item is the only
+     * one to go while the rest fits. Unread bytes never push an item out and are never cut: they count in
+     * {@code stillOver} only.
      */
     public static Overflow slotsToGiveBack(CompanionRecord record, int bound) {
         return slotsToGiveBack(record, bound, 0, 0);
@@ -53,14 +54,23 @@ public final class RecordBound {
         }
         ranked.sort(Comparator.comparingInt(Candidate::length).reversed()
                 .thenComparing((Candidate candidate) -> !candidate.isSlot()).thenComparingInt(Candidate::place));
-        int rows = record.slots().size() + record.beside().size() + record.unread().size();
-        long total = (long) record.size() + fixed + (long) perRow * rows;
+        long unreadBytes = 0;
+        for (CompanionRecord.Unread each : record.unread()) {
+            unreadBytes += each.bytes().length;
+        }
+        int unreadRows = record.unread().size();
+        int rows = record.slots().size() + record.beside().size();
+        // Only readable items are trimmed, for their own size: unread bytes (they came out of a record within the bound)
+        // are kept as they are and only counted in what is still over.
+        long readable = (long) record.size() - unreadBytes + fixed + (long) perRow * rows;
+        long total = readable + unreadBytes + (long) perRow * unreadRows;
         List<Integer> slots = new ArrayList<>();
         List<Integer> beside = new ArrayList<>();
         for (Candidate candidate : ranked) {
-            if (total <= bound) {
+            if (readable <= bound) {
                 break;
             }
+            readable -= candidate.length();
             total -= candidate.length();
             (candidate.isSlot() ? slots : beside).add(candidate.place());
         }
