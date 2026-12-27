@@ -1,0 +1,122 @@
+package dev.hallonia.spike.core;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * Which pieces go to the owner after a quit whose last write threw (the stored-record page of bug #434, section 3): the
+ * container may hold the record of before or the new one, and a piece that has no row in a record may be in neither.
+ * It is asked of the container itself, read back once, beside the closed keeper.
+ *
+ * <p>Only a piece the new record leaves out is asked about; all others have a row, in one form or another. It goes if
+ * the container surely does not hold it:
+ * <ul>
+ *   <li>a row that is the piece itself holds it, and each row counts once: of two equal pieces with one row, one
+ *       goes;</li>
+ *   <li>one the keeper counts ({@link RecordKeeper#leftOut}) is in no record the container may hold;</li>
+ *   <li>any other goes only if every row of the container is a piece of this pack: a row that is none may be its
+ *       earlier form, which the next login brings back.</li>
+ * </ul>
+ * What is not proven is kept back and never handed out: a piece is rather gone than there twice.
+ */
+public final class LeftOutAtTheQuit {
+    /**
+     * What is to be done with the pieces.
+     *
+     * @param goes each is to be taken out of the pack, then given to the owner, once
+     * @param keptBack not proven to be in no record: they stay where they are, and the log names them
+     * @param why why those are kept back; empty if there are none
+     */
+    public record Answer<I>(List<I> goes, List<I> keptBack, String why) {
+        private static <I> Answer<I> allKeptBack(List<I> pieces, String why) {
+            return new Answer<>(List.of(), pieces, why);
+        }
+    }
+
+    private LeftOutAtTheQuit() {
+    }
+
+    /**
+     * @param keeper this login's, after its quit
+     * @param last the settled pack that quit was given
+     * @param container reads this login's container; called once, or not at all if nothing was left out
+     * @param decode as {@link Restored#of} asks it
+     * @param same as the keeper was given it
+     */
+    public static <I> Answer<I> of(RecordKeeper<I> keeper, RecordKeeper.Pack<I> last, Supplier<Reading> container,
+                                   Function<byte[], Optional<I>> decode, BiPredicate<I, I> same) {
+        List<I> leftOut = last.leftOutOfTheRecord();
+        if (leftOut.isEmpty()) {
+            return new Answer<>(List.of(), List.of(), "");
+        }
+        List<I> strangers = new ArrayList<>();
+        try {
+            Reading back = container.get();
+            if (back.kind() == Reading.Kind.UNREADABLE) {
+                return Answer.allKeptBack(leftOut, "the container cannot be read back: " + back.reason());
+            }
+            if (back.kind() != Reading.Kind.MISSING) {
+                if (!keeper.stillUnread().containsAll(back.record().unread())) {
+                    return Answer.allKeptBack(leftOut, "the container holds bytes nobody here can read");
+                }
+                for (byte[] row : rowsOfNoPieceIn(last.asRecord(), back.record())) {
+                    Optional<I> piece = decode.apply(row.clone());
+                    if (piece.isEmpty()) {
+                        return Answer.allKeptBack(leftOut, "the container holds a row nobody here can read");
+                    }
+                    strangers.add(piece.get());
+                }
+            }
+        } catch (RuntimeException threw) {
+            return Answer.allKeptBack(leftOut, "reading the container back threw: " + threw);
+        }
+        return judged(leftOut, strangers, keeper.leftOut(), same);
+    }
+
+    /** The rows of the container that no piece with bytes of this pack accounts for, each row counted once. */
+    private static List<byte[]> rowsOfNoPieceIn(CompanionRecord pack, CompanionRecord container) {
+        List<byte[]> rows = rowsOf(container);
+        for (byte[] mine : rowsOf(pack)) {
+            for (int index = 0; index < rows.size(); index++) {
+                if (Arrays.equals(rows.get(index), mine)) {
+                    rows.remove(index);
+                    break;
+                }
+            }
+        }
+        return rows;
+    }
+
+    private static List<byte[]> rowsOf(CompanionRecord record) {
+        List<byte[]> rows = new ArrayList<>(record.slots().values());
+        rows.addAll(record.beside());
+        return rows;
+    }
+
+    private static <I> Answer<I> judged(List<I> leftOut, List<I> strangers, List<I> counted,
+                                        BiPredicate<I, I> same) {
+        OmissionCount<I> stored = new OmissionCount<>(same);
+        stored.replaceWith(strangers);
+        List<I> notStored = new ArrayList<>();
+        for (I piece : leftOut) {
+            if (!stored.useUp(piece)) {
+                notStored.add(piece);
+            }
+        }
+        boolean everyRowIsOfThisPack = stored.pieces().isEmpty();
+        OmissionCount<I> inNoRecord = new OmissionCount<>(same);
+        inNoRecord.replaceWith(counted);
+        List<I> goes = new ArrayList<>();
+        List<I> keptBack = new ArrayList<>();
+        for (I piece : notStored) {
+            (inNoRecord.useUp(piece) || everyRowIsOfThisPack ? goes : keptBack).add(piece);
+        }
+        return new Answer<>(List.copyOf(goes), List.copyOf(keptBack),
+                keptBack.isEmpty() ? "" : "the container may hold them in an earlier form");
+    }
+}

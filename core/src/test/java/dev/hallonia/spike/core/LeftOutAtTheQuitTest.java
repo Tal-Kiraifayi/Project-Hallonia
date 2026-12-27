@@ -1,0 +1,201 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Expectations: the stored-record page, section 3, and the conditions of the ruling on a set that takes the record and
+ * then throws. "X" is a piece with no bytes; a container that has a row "X" is staged, for the count.
+ */
+class LeftOutAtTheQuitTest {
+    private static final String X = "X";
+
+    private CompanionRecord held;
+    private boolean takes;
+    private boolean throwing;
+    private int readBack;
+    private Function<byte[], Optional<String>> decode = raw -> Optional.of(new String(raw, StandardCharsets.UTF_8));
+
+    private final RecordKeeper.Container container = new RecordKeeper.Container() {
+        @Override
+        public Reading read() {
+            return Reading.of(held);
+        }
+
+        @Override
+        public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
+            return new RecordKeeper.Built(new CompanionRecord.Written(List.of(), 0L, true), () -> {
+                if (!throwing || takes) {
+                    held = record;
+                }
+                if (throwing) {
+                    throw new IllegalStateException("set");
+                }
+            });
+        }
+    };
+
+    private static CompanionRecord record(String... slots) {
+        Map<Integer, byte[]> rows = new TreeMap<>();
+        for (String item : slots) {
+            rows.put(rows.size(), item.getBytes(StandardCharsets.UTF_8));
+        }
+        return new CompanionRecord(rows, List.of(), List.of(), 20, 5.0, OptionalDouble.empty());
+    }
+
+    private static RecordKeeper.Pack<String> pack(CompanionRecord asRecord, String... withoutBytes) {
+        return new RecordKeeper.Pack<>(asRecord, List.of(withoutBytes), place -> "heavy", true);
+    }
+
+    /** A login whose container holds this record, and whose last settled pack before the quit left out these. */
+    private RecordKeeper<String> login(CompanionRecord before, String... leftOut) {
+        held = before;
+        RecordKeeper<String> keeper = new RecordKeeper<>(container, new BoundedLog(line -> { }, 10), String::equals);
+        keeper.read();
+        keeper.openOnThePackInMemory();
+        keeper.compareAndWrite(pack(before, leftOut));
+        return keeper;
+    }
+
+    private LeftOutAtTheQuit.Answer<String> afterAQuitThatThrew(RecordKeeper<String> keeper,
+                                                                RecordKeeper.Pack<String> last) {
+        throwing = true;
+        assertEquals(RecordKeeper.Result.FAILED, keeper.quit(last), "the case's start");
+        return asked(keeper, last, () -> Reading.of(held));
+    }
+
+    private LeftOutAtTheQuit.Answer<String> asked(RecordKeeper<String> keeper, RecordKeeper.Pack<String> last,
+                                                  Supplier<Reading> reading) {
+        return LeftOutAtTheQuit.of(keeper, last, () -> {
+            readBack++;
+            return reading.get();
+        }, raw -> decode.apply(raw), String::equals);
+    }
+
+    private static void expect(List<String> goes, List<String> keptBack, LeftOutAtTheQuit.Answer<String> answer) {
+        assertAll(
+                () -> assertEquals(goes, answer.goes(), "goes to the owner"),
+                () -> assertEquals(keptBack, answer.keptBack(), "kept back"),
+                () -> assertEquals(keptBack.isEmpty(), answer.why().isEmpty(), "why: " + answer.why()));
+    }
+
+    @Test
+    void withNothingLeftOutTheContainerIsNotReadBack() {
+        expect(List.of(), List.of(), afterAQuitThatThrew(login(record("sword")), pack(record("bread"))));
+        assertEquals(0, readBack);
+    }
+
+    /** Left out by the last good write, and by this one: whichever the container holds, the piece is in neither. */
+    @Test
+    void aPieceTheKeeperCountedGoesWhetherTheSetTookOrNot() {
+        for (boolean took : new boolean[] {false, true}) {
+            throwing = false;
+            takes = took;
+            RecordKeeper<String> keeper = login(record("sword"), X);
+            expect(List.of(X), List.of(), afterAQuitThatThrew(keeper, pack(record("bread"), X)));
+        }
+        assertEquals(2, readBack, "read back once each time");
+    }
+
+    /** The base held its earlier form. The new record took: the piece is in none, and off the keeper's list too. */
+    @Test
+    void aPieceThatLostItsBytesGoesIfTheNewRecordTook() {
+        takes = true;
+        RecordKeeper<String> keeper = login(record("sword", "x of before"));
+        RecordKeeper.Pack<String> last = pack(record("sword"), X);
+        LeftOutAtTheQuit.Answer<String> answer = afterAQuitThatThrew(keeper, last);
+        assertEquals(List.of(), keeper.leftOut(), "the keeper has no proof of its own");
+        expect(List.of(X), List.of(), answer);
+    }
+
+    /** Else it would be there twice: given now, and in its earlier form at the next login. */
+    @Test
+    void aPieceThatLostItsBytesIsKeptBackIfTheOldRecordStayed() {
+        expect(List.of(), List.of(X),
+                afterAQuitThatThrew(login(record("sword", "x of before")), pack(record("sword"), X)));
+    }
+
+    @Test
+    void ofTwoEqualPiecesWithOneRowOneGoes() {
+        expect(List.of(X), List.of(), afterAQuitThatThrew(login(record("sword", X)), pack(record("sword"), X, X)));
+    }
+
+    @Test
+    void ofTwoEqualPiecesOnlyTheCountedOneGoesIfTheOtherMayBeStoredInAnEarlierForm() {
+        expect(List.of(X), List.of(X),
+                afterAQuitThatThrew(login(record("sword", "x of before"), X), pack(record("sword"), X, X)));
+    }
+
+    @Test
+    void aPieceTooBigForOneArrayIsAskedAboutToo() {
+        Map<Integer, byte[]> rows = new TreeMap<>(record("sword").slots());
+        rows.put(5, new byte[RecordBound.ARRAY_LIMIT]);
+        CompanionRecord withAHeavyOne = new CompanionRecord(rows, List.of(), List.of(), 20, 5.0,
+                OptionalDouble.empty());
+        RecordKeeper<String> keeper = login(record("bread"));
+        throwing = true;
+        RecordKeeper.Pack<String> last = pack(withAHeavyOne);
+        keeper.quit(last);
+        expect(List.of("heavy"), List.of(), asked(keeper, last, () -> Reading.of(record("sword"))));
+    }
+
+    @Test
+    void nothingGoesIfTheContainerCannotBeReadBack() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        RecordKeeper.Pack<String> last = pack(record("bread"), X);
+        throwing = true;
+        keeper.quit(last);
+        expect(List.of(), List.of(X), asked(keeper, last, () -> Reading.unreadable("newer")));
+        LeftOutAtTheQuit.Answer<String> threw = asked(keeper, last, () -> {
+            throw new IllegalStateException("read back");
+        });
+        expect(List.of(), List.of(X), threw);
+        assertTrue(threw.why().contains("read back"), threw.why());
+    }
+
+    /** Bytes nobody can read may be the piece itself; those of before the pack was made are not. */
+    @Test
+    void nothingGoesIfTheContainerHoldsUnreadBytesThatAreNew() {
+        CompanionRecord.Unread old = new CompanionRecord.Unread(3, new byte[] {1});
+        CompanionRecord.Unread other = new CompanionRecord.Unread(4, new byte[] {2});
+        RecordKeeper<String> keeper = login(record("sword").withUnread(List.of(old)), X);
+        RecordKeeper.Pack<String> last = pack(record("sword", "bread"), X);
+        expect(List.of(X), List.of(), afterAQuitThatThrew(keeper, last));
+        expect(List.of(), List.of(X), asked(keeper, last,
+                () -> Reading.of(record("sword").withUnread(List.of(old, other)))));
+        decode = raw -> Optional.empty();
+        expect(List.of(), List.of(X), asked(keeper, last, () -> Reading.of(record("sword", "something else"))));
+    }
+
+    @Test
+    void everythingLeftOutGoesIfThereIsNoRecordAtAll() {
+        RecordKeeper<String> keeper = login(record("sword"));
+        RecordKeeper.Pack<String> last = pack(record("bread"), X);
+        throwing = true;
+        keeper.quit(last);
+        expect(List.of(X), List.of(), asked(keeper, last, Reading::missing));
+    }
+
+    @Test
+    void anErrorGoesOnToTheCaller() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        Error error = new AssertionError("read back");
+        assertSame(error, assertThrows(AssertionError.class, () -> asked(keeper, pack(record("sword"), X), () -> {
+            throw error;
+        })));
+    }
+}

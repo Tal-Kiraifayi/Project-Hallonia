@@ -203,6 +203,18 @@ final class CompanionPack implements InventoryHolder {
         return PackStore.addWhole(inventory, SIZE, item);
     }
 
+    /** Takes out one stack that is this very piece, data and amount too, whichever slot it is in; false if none is. */
+    boolean takeOut(ItemStack piece) {
+        for (int slot : CARRIED_SLOTS) {
+            if (piece.equals(inventory.getItem(slot))) {
+                inventory.setItem(slot, null);
+                markEmptySlots();
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The carried slots only, every row above the worn one. */
     ItemStack[] storage() {
         return Arrays.copyOf(inventory.getContents(), STORAGE_SLOTS);

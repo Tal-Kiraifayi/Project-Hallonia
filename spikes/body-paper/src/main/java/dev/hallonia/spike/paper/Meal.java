@@ -122,6 +122,11 @@ final class Meal {
         keptForThePack.addAll(beside);
     }
 
+    /** Takes this very piece out of what is kept beside the pack; false if it is not there. */
+    boolean letsGoOf(ItemStack piece) {
+        return keptForThePack.remove(piece);
+    }
+
     List<ItemStack> keptForThePack() {
         return List.copyOf(keptForThePack);
     }

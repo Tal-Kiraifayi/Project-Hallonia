@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.JoinLines;
+import dev.hallonia.spike.core.LeftOutAtTheQuit;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Reading;
@@ -11,6 +12,7 @@ import dev.hallonia.spike.core.RecordAtJoin;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.Restored;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -61,6 +63,8 @@ final class LiveRecord implements OwnerRecord {
     private final PackDraft pack = new PackDraft();
     private final PackDoor door;
     private final BoundedLog log;
+    private final RecordKeeper.Container container;
+    private final Function<byte[], Optional<ItemStack>> decode;
     private final RecordKeeper<ItemStack> keeper;
     private final RecordAtJoin<ItemStack, DemoCompanion> join;
 
@@ -70,9 +74,11 @@ final class LiveRecord implements OwnerRecord {
         this.imageBefore = imageBefore;
         this.log = new BoundedLog(sink, LOG_LINES);
         this.door = new PackDoor(pack, seams.bound(), this::kept);
-        this.keeper = new RecordKeeper<>(seams.through().apply(containerOf(login)), log, ItemStack::equals);
+        this.container = seams.through().apply(containerOf(login));
+        this.decode = seams.decoding().apply(ItemBytes::read);
+        this.keeper = new RecordKeeper<>(container, log, ItemStack::equals);
         PlayerRecord shadow = new PlayerRecord(PlayerRecord.TRIAL);
-        this.join = new RecordAtJoin<>(keeper, seams.decoding().apply(ItemBytes::read),
+        this.join = new RecordAtJoin<>(keeper, decode,
                 () -> shadow.remove(login.getPersistentDataContainer()), log);
     }
 
@@ -160,9 +166,61 @@ final class LiveRecord implements OwnerRecord {
         return outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
     }
 
+    /**
+     * The quit's write; after one that threw, an Error too, what is surely in no record goes to the owner before this
+     * returns. After a good one a piece with no row in the record stays in the pack: that hand-over is slice 7's.
+     *
+     * @platform.paper quit-hand-over: In the PlayerQuitEvent handler the player's PersistentDataContainer is read back
+     *     once, and a piece goes into the player's inventory (Inventory#addItem) or to their feet, before the game
+     *     saves the player. Hypothesis: second_login_after_a_quit_that_threw_hands_over_once has not run on a server
+     *     yet.
+     * @platform.neoforge quit-hand-over: Not built.
+     */
     @Override
     public WriteOutcome writeLast(Player player, DemoCompanion companion) {
-        return outcomeOf(keeper.quit(settledPackOf(companion)));
+        RecordKeeper.Pack<ItemStack> last = settledPackOf(companion);
+        boolean writes = keeper.state() == RecordKeeper.State.OPEN || keeper.state() == RecordKeeper.State.FROZEN;
+        try {
+            return outcomeOf(keeper.quit(last));
+        } finally {
+            if (writes && keeper.imageOfTheQuit().isEmpty()) {
+                handOverWhatIsInNoRecord(last, companion);
+            }
+        }
+    }
+
+    private void handOverWhatIsInNoRecord(RecordKeeper.Pack<ItemStack> last, DemoCompanion companion) {
+        try {
+            LeftOutAtTheQuit.Answer<ItemStack> leftOut =
+                    LeftOutAtTheQuit.of(keeper, last, container::read, decode, ItemStack::equals);
+            sayWhatStays(leftOut.keptBack(), leftOut.why());
+            List<ItemStack> notGiven = new ArrayList<>();
+            for (ItemStack piece : leftOut.goes()) {
+                if (!givenUp(companion, piece)) {
+                    notGiven.add(piece);
+                }
+            }
+            sayWhatStays(notGiven, "it is not sure that the owner or the ground took them");
+        } catch (RuntimeException threw) {
+            log.once("hand-over", "handing over what is in no record threw: " + threw);
+        }
+    }
+
+    /** One that throws keeps none of the others back. */
+    private static boolean givenUp(DemoCompanion companion, ItemStack piece) {
+        try {
+            return companion.givesUp(piece);
+        } catch (RuntimeException threw) {
+            return false;
+        }
+    }
+
+    private void sayWhatStays(List<ItemStack> pieces, String why) {
+        if (!pieces.isEmpty()) {
+            log.once(why, "the quit's last write threw, and these pieces, in no record, were not handed over: "
+                    + pieces.stream().map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList() + ": "
+                    + why);
+        }
     }
 
     private static WriteOutcome outcomeOf(RecordKeeper.Result result) {

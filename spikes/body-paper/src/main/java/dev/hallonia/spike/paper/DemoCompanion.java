@@ -695,6 +695,24 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
+     * A piece that is in no record goes to its owner, as their quit's last write threw (the record's page, section 3):
+     * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
+     * piece of which it is not known whether the owner has it: that one is given and kept nowhere else.
+     *
+     * @return true if all of it is surely with the owner or on the ground at their feet
+     */
+    boolean givesUp(ItemStack piece) {
+        if (!pack.takeOut(piece) && !meal.letsGoOf(piece)) {
+            return false;
+        }
+        GiveToOwner.Given given = GiveToOwner.give(owner, piece, this::say);
+        if (!given.unknown()) {
+            given.refused().forEach(meal::keepUntilThereIsRoom);
+        }
+        return given.refused().isEmpty();
+    }
+
+    /**
      * At a second login whose record has the word (the record's page, section 10.2, the second table): it has what the
      * record says and nothing of what it had. All of it is staged in a pack aside first, then put in the place of the
      * old in this same pack, so its jobs go on and look there. Its body and that one's health stay; the body is dressed
