@@ -2477,7 +2477,6 @@ final class ShadowRecordChecks {
                         self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE));
                         Interferer lifter = new Interferer();
                         lifter.beforeOurs = click -> click.setCancelled(false);
-                        lifter.afterOurs = click -> click.setCancelled(false);
                         hear(lifter);
                         try {
                             player.clickNow(37, 0, "PICKUP");
