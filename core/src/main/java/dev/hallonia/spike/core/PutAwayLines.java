@@ -8,13 +8,25 @@ package dev.hallonia.spike.core;
  * @param away told once the companion is put away
  */
 public record PutAwayLines(String notYet, String away) {
+    /** Where a thing that found no room in the pack is, as the companion left; the worst place, if it is in several. */
+    public enum Place {
+        INVENTORY("is in your inventory."),
+        GROUND("is on the ground beside you."),
+        /** Neither the owner nor the ground took it: the companion still has it, and brings it back. */
+        KEPT("could not be put anywhere: they keep it.");
+
+        private final String words;
+
+        Place(String words) {
+            this.words = words;
+        }
+    }
+
     /**
      * What the owner is told if what was left of a meal, as the companion of this name left, found no room in the pack:
-     * "Ranger's pack is full: what was left of their meal is in your inventory.", or "is on the ground beside you." if
-     * some of it is. The wording is Proposed.
+     * "Ranger's pack is full: what was left of their meal is in your inventory." The wording is Proposed.
      */
-    public static String mealGivenToYou(String name, boolean onTheGround) {
-        return name + "'s pack is full: what was left of their meal is "
-                + (onTheGround ? "on the ground beside you." : "in your inventory.");
+    public static String mealWent(String name, Place place) {
+        return name + "'s pack is full: what was left of their meal " + place.words;
     }
 }

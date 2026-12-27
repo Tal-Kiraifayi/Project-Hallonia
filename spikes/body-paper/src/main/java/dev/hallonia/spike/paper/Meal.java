@@ -10,6 +10,7 @@ import io.papermc.paper.datacomponent.item.Consumable;
 import io.papermc.paper.datacomponent.item.FoodProperties;
 import io.papermc.paper.datacomponent.item.UseRemainder;
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -31,11 +32,12 @@ import org.bukkit.potion.PotionEffectType;
  *
  * <p>An error never costs the companion its things or stops it for good. Whenever a meal ends (eaten, cut short, or
  * given up) the meal is taken out of hand first, and then each step runs on its own: the leftover or the piece into
- * the pack (dropped at its feet if the pack has no room or throws), the food points, the line, the hands dressed from
- * the pack. The first throw goes on to the caller, later ones added to it as suppressed. A start that throws gives the
- * piece back at once. If reading whether the meal was eaten throws on a tick, the meal stays in hand and is read again.
- * After {@link MealTrouble#MEAL_TRIES} tries that threw, with no meal eaten between them, a piece in hand goes back and
- * the meal rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told once.
+ * the pack (dropped at its feet if the pack has no room or throws; as the companion leaves by itself its owner gets it
+ * instead, and what nobody takes is kept for the pack), the food points, the line, the hands dressed from the pack. The
+ * first throw goes on to the caller, later ones added to it as suppressed. A start that throws gives the piece back at
+ * once. If reading whether the meal was eaten throws on a tick, the meal stays in hand and is read again. After
+ * {@link MealTrouble#MEAL_TRIES} tries that threw, with no meal eaten between them, a piece in hand goes back and the
+ * meal rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told once.
  *
  * @platform.both eating: The game runs a meal for any living entity and feeds only players, so the food
  *     level and saturation a meal gives a companion are Hallonia's to add on both platforms. Tested on Paper.
@@ -58,6 +60,8 @@ final class Meal {
     /** The count and the rest belong to this meal, so a new body does not reset them. */
     private final MealTrouble trouble = new MealTrouble();
     private ItemStack food;
+    /** What was left of a meal and nobody took as its companion left by itself; see {@link #keepUntilThereIsRoom}. */
+    private final List<ItemStack> keptForThePack = new ArrayList<>();
 
     Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
@@ -69,6 +73,7 @@ final class Meal {
 
     /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
     void tick(Mannequin body) {
+        putInThePackWhatWasKept();
         if (!trouble.mayTry()) {
             return;
         }
@@ -91,6 +96,34 @@ final class Meal {
 
     boolean isEating() {
         return food != null;
+    }
+
+    /**
+     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner: it
+     * is kept here, and goes into the pack on the first tick the companion may eat and the pack has room.
+     */
+    void keepUntilThereIsRoom(ItemStack left) {
+        keptForThePack.add(left);
+    }
+
+    List<ItemStack> keptForThePack() {
+        return List.copyOf(keptForThePack);
+    }
+
+    /** What the companion whose place this one's takes still kept. */
+    void takeOver(Meal old) {
+        keptForThePack.addAll(old.keptForThePack);
+        old.keptForThePack.clear();
+    }
+
+    private void putInThePackWhatWasKept() {
+        if (keptForThePack.isEmpty()) {
+            return;
+        }
+        ItemStack[] kept = keptForThePack.stream().map(ItemStack::clone).toArray(ItemStack[]::new);
+        Collection<ItemStack> noRoom = pack.getInventory().addItem(kept).values();
+        keptForThePack.clear();
+        keptForThePack.addAll(noRoom);
     }
 
     /**

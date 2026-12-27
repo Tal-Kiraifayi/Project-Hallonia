@@ -55,7 +55,8 @@ final class RequestScreens implements Listener {
     /** In a trade screen's own numbering, slots 0 and 1 take the price and slot 2 holds the result. */
     private static final int RESULT_SLOT = 2;
 
-    private record Screen(RequestMenu menu, DemoCompanion companion) {
+    /** A request screen, and the player it was opened for, who has it until its close event ({@link #onClose}). */
+    private record Screen(RequestMenu menu, DemoCompanion companion, Player player) {
     }
 
     private final Plugin plugin;
@@ -77,7 +78,7 @@ final class RequestScreens implements Listener {
             return;
         }
         player.openMerchant(menu.merchant(), true);
-        open.put(player.getUniqueId(), new Screen(menu, companion));
+        open.put(player.getUniqueId(), new Screen(menu, companion, player));
     }
 
     /**
@@ -105,10 +106,7 @@ final class RequestScreens implements Listener {
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
             if (which.test(entry.getValue())) {
                 parts.run(() -> {
-                    Player player = Bukkit.getPlayer(entry.getKey());
-                    if (player != null) {
-                        player.closeInventory();
-                    }
+                    entry.getValue().player().closeInventory();
                     open.remove(entry.getKey());
                 });
             }

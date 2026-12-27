@@ -225,6 +225,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             hunger.takeOver(old.hunger);
             hungerUpkeep.adopted(old.hungerUpkeep);
         });
+        parts.run(() -> meal.takeOver(old.meal));
         parts.run(() -> stance.obeyed(old.stance.order()));
         try {
             parts.finish();
@@ -491,7 +492,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * It begins to leave by itself: its pack takes no click from now on, and whatever is put off to a later tick for
      * its screens is dropped ({@link CompanionPack#number}); then its screens are closed and the tidying that a click
-     * or the closing would have put off is done now. What fits nowhere in the pack goes to its owner
+     * or the closing would have put off is done now. With a full pack a misplaced piece stays in the slot it lies in,
+     * the one slot that tidying has just emptied; should any ever fit nowhere, it goes to its owner
      * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click.
      */
     @Override
@@ -502,7 +504,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         closeScreens(requestScreens);
         TickParts parts = new TickParts();
         for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> GiveToOwner.give(owner, homeless));
+            parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
+                    .forEach(meal::keepUntilThereIsRoom));
         }
         parts.finish();
     }
@@ -541,8 +544,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {
-        boolean onTheGround = GiveToOwner.give(owner, left);
-        owner.tell(PutAwayLines.mealGivenToYou(name, onTheGround));
+        GiveToOwner.Given given = GiveToOwner.give(owner, left, this::say);
+        given.refused().forEach(meal::keepUntilThereIsRoom);
+        owner.tell(PutAwayLines.mealWent(name, given.place()));
+    }
+
+    /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
+    List<ItemStack> keptForThePack() {
+        return meal.keptForThePack();
     }
 
     /**

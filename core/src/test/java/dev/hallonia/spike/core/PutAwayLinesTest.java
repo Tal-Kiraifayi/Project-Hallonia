@@ -9,8 +9,10 @@ class PutAwayLinesTest {
     @Test
     void theOwnerIsToldWhereTheRestOfTheMealIs() {
         assertEquals("Ranger's pack is full: what was left of their meal is in your inventory.",
-                PutAwayLines.mealGivenToYou("Ranger", false));
+                PutAwayLines.mealWent("Ranger", PutAwayLines.Place.INVENTORY));
         assertEquals("Ranger's pack is full: what was left of their meal is on the ground beside you.",
-                PutAwayLines.mealGivenToYou("Ranger", true));
+                PutAwayLines.mealWent("Ranger", PutAwayLines.Place.GROUND));
+        assertEquals("Ranger's pack is full: what was left of their meal could not be put anywhere: they keep it.",
+                PutAwayLines.mealWent("Ranger", PutAwayLines.Place.KEPT));
     }
 }
