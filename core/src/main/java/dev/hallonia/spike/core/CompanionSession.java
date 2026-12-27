@@ -150,8 +150,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
-        if (waiting.remove(id) != null && toldOf.contains(id) && !away.containsKey(id)) {
+        boolean waited = waiting.remove(id) != null;
+        if (waited && toldOf.contains(id) && !away.containsKey(id)) {
             tellListener(() -> listener.isBack(id));
+        }
+        Away putAwayNow = away.get(id);
+        if (waited && putAwayNow != null && putAwayNow.confirmed()) {
+            // The wait ends for one put away with a number of its own, so that nothing asked for during the wait, or
+            // before it, brings it back: a contact of the app after the rejoin asks anew.
+            puttingsAway++;
+            Away renumbered = new Away(puttingsAway, putAwayNow.lines(), true);
+            away.put(id, renumbered);
+            if (toldOf.contains(id)) {
+                tellListener(() -> listener.isPutAway(id, renumbered.number()));
+            }
         }
         companion.seat().take(newLogin);
         say(JoinLines.STILL_HERE);
@@ -339,7 +351,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         } catch (RuntimeException trouble) {
             report("telling it that it comes back threw; it comes back all the same", trouble);
         }
-        say(COMES_BACK_LINE);
+        try {
+            say(COMES_BACK_LINE);
+        } catch (RuntimeException logFailed) {
+            // A line that cannot be written must not stop the loop from being told.
+        }
         if (toldOf.contains(id)) {
             tellListener(() -> listener.cameBack(id));
         }

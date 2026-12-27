@@ -221,22 +221,68 @@ public final class Loop {
      * is queued for one who is away, but what a check or test put there is dropped as by a typed order.
      */
     public void companionCameBack(String key) {
-        Optional<Taken> taken = Optional.empty();
-        if (isAway(key)) {
-            taken = taken(key);
-        }
+        List<QueuedEvent> dropped;
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
             if (companion == null || !companion.isAway()) {
                 return;
             }
-            logDrops(game.now(), key, raiseVersion(key, false), DecisionLines.Dropped.TYPED_ORDER);
+            // The transition first, whatever a snapshot or the log may do after it: version, then a candidate again.
+            dropped = raiseVersion(key, false);
             companion.setHere();
             returnRequests.removeIf(request -> request.key().equals(key));
-            // The one telling of the return, with the version just raised; delivered with a snapshot taken then.
-            taken.ifPresent(made -> queue(made, new EventDetail.Returned(), NOBODY));
+            companion.setNoticeDue(true);
             changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+        try {
+            lock.lock();
+            try {
+                logDrops(game.now(), key, dropped, DecisionLines.Dropped.TYPED_ORDER);
+            } finally {
+                lock.unlock();
+            }
+        } catch (RuntimeException logFailed) {
+            // The return has happened; a line that cannot be written changes nothing of it.
+        }
+        queueTheNotice(key);
+    }
+
+    /**
+     * The one telling of a return ({@code returned}), made with a snapshot taken now and delivered with another taken
+     * as it is sent. If the snapshot cannot be taken, or the companion is gone, the notice stays due and is tried
+     * again at the next {@link #askWhetherToReturn}; it is also due again if an AI going away dropped it unsent (N7).
+     * Main thread.
+     */
+    private void queueTheNotice(String key) {
+        try {
+            if (!noticeIsDue(key)) {
+                return;
+            }
+            Optional<Taken> taken = taken(key);
+            lock.lock();
+            try {
+                taken.ifPresent(made -> {
+                    if (made.companion().noticeDue() && !made.companion().isAway()) {
+                        queue(made, new EventDetail.Returned(), NOBODY);
+                    }
+                });
+                changed.signalAll();
+            } finally {
+                lock.unlock();
+            }
+        } catch (RuntimeException notNow) {
+            // Tried again at the next second; the return itself has happened.
+        }
+    }
+
+    private boolean noticeIsDue(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            return companion != null && companion.noticeDue() && !companion.isAway();
         } finally {
             lock.unlock();
         }
@@ -376,6 +422,9 @@ public final class Loop {
             event.markForRefresh();
         }
         QueueChange change = companion.queue().offer(event);
+        if (detail instanceof EventDetail.Returned) {
+            companion.setNoticeDue(false);
+        }
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
             game.log(DecisionLines.eventMade(now, companion.key(), event));
@@ -553,6 +602,10 @@ public final class Loop {
         List<Kept> kept = new ArrayList<>();
         for (TrackedCompanion companion : companions.values()) {
             for (QueuedEvent event : companion.queue().clear()) {
+                if (event.detail() instanceof EventDetail.Returned) {
+                    // The AI app is still to be told of the return: the notice is due again, kept apart from the queue.
+                    companion.setNoticeDue(true);
+                }
                 if (event.detail() instanceof EventDetail.NoRowMatches) {
                     kept.add(new Kept(companion, event.withNoAi()));
                 } else {
@@ -656,6 +709,15 @@ public final class Loop {
             lock.unlock();
         }
         due.forEach(request -> game.bringBack(request.key(), request.number()));
+        List<String> noticesDue;
+        lock.lock();
+        try {
+            noticesDue = companions.values().stream().filter(TrackedCompanion::noticeDue).map(TrackedCompanion::key)
+                    .toList();
+        } finally {
+            lock.unlock();
+        }
+        noticesDue.forEach(this::queueTheNotice);
     }
 
     /**

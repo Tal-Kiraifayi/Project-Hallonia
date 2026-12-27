@@ -113,6 +113,8 @@ final class FakeGame implements LoopGame {
     volatile boolean bringsBack = true;
     /** The presence every snapshot shows. */
     volatile Presence snapshotPresence = Presence.HERE;
+    /** How far from its owner every snapshot shows the companion; null: in another world. */
+    volatile Double snapshotBlocksAway = 2.0;
 
     @Override
     public boolean bringBack(String companionKey, long number) {
@@ -149,7 +151,7 @@ final class FakeGame implements LoopGame {
         if (noSnapshotOf.contains(companionKey)) {
             return Optional.empty();
         }
-        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet(), snapshotPresence));
+        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet(), snapshotPresence, snapshotBlocksAway));
     }
 
     @Override
@@ -227,10 +229,14 @@ final class FakeGame implements LoopGame {
     }
 
     static Snapshot snapshotNumbered(int number, Presence presence) {
+        return snapshotNumbered(number, presence, 2.0);
+    }
+
+    static Snapshot snapshotNumbered(int number, Presence presence, Double blocksAway) {
         Snapshot.Companion companion = new Snapshot.Companion("Ranger", presence,
                 new Snapshot.Place("world", 10, 64, -3), 20.0, 20.0, number, Snapshot.HungerState.STEADY,
                 Snapshot.Order.FOLLOW, null, null, List.of(), Map.of(), null, null);
-        Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), 2.0, false, false);
+        Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), blocksAway, false, false);
         return new Snapshot(companion, owner);
     }
 

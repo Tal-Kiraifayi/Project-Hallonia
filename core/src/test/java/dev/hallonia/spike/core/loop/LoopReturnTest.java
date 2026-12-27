@@ -89,6 +89,59 @@ class LoopReturnTest {
         assertEquals(List.of(KEY + "#2"), game.broughtBack);
     }
 
+    /** A live body in another world is alive, not beside its owner. */
+    @Test
+    void besideItsOwnerNeedsTheOwnerWithinSixteenBlocks() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        game.snapshotBlocksAway = null;
+        loop.companionCameBack(KEY);
+        assertEquals(false, eventOf(loop.waitForEvent()).get("beside_owner"), "owner in another world");
+        loop.companionPutAway(KEY, 2);
+        game.snapshotBlocksAway = 40.0;
+        loop.companionCameBack(KEY);
+        assertEquals(false, eventOf(loop.waitForEvent()).get("beside_owner"), "40 blocks away");
+        loop.companionPutAway(KEY, 3);
+        game.snapshotBlocksAway = 16.0;
+        loop.companionCameBack(KEY);
+        assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"), "16 blocks away");
+    }
+
+    /** The transition does not depend on the snapshot: one that throws leaves them back, one version, told once. */
+    @Test
+    void aSnapshotThatThrowsAtTheReturnLeavesThemBackAndTheNoticeDue() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        java.util.concurrent.atomic.AtomicInteger throwing = new java.util.concurrent.atomic.AtomicInteger(1);
+        game.beforeEachSnapshot = () -> {
+            if (throwing.getAndDecrement() > 0) {
+                throw new IllegalStateException("the owner's location could not be read");
+            }
+        };
+        loop.companionCameBack(KEY);
+        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "no notice yet, they are a candidate");
+        loop.askWhetherToReturn();
+        Map<String, Object> event = eventOf(loop.waitForEvent());
+        assertEquals("returned", event.get("kind"));
+        assertEquals(1L, event.get("version"), "one version");
+        loop.askWhetherToReturn();
+        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "told once");
+    }
+
+    /** An AI that goes away before it hears of the return does not lose the notice: it is due again (N7). */
+    @Test
+    void aStopBeforeTheFirstWaitDoesNotLoseTheNotice() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        at(T0.plusSeconds(300));
+        loop.waitForEvent();
+        loop.companionCameBack(KEY);
+        loop.stop();
+        loop.askWhetherToReturn();
+        assertEquals("returned", eventOf(loop.waitForEvent()).get("kind"));
+        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "once");
+    }
+
     /** A {@code stop} is deliberate: it ends the count and asks for no return, put away or not. */
     @Test
     void aStopWhilePutAwayMakesNoRequest() {
@@ -266,16 +319,16 @@ class LoopReturnTest {
         assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"));
     }
 
-    /** {@code /companion come} is a typed order that raises the version after the return; the telling stays. */
+    /** A word the owner types after the return, a hold, raises the version once more; the telling stays. */
     @Test
     void anOrderTheOwnerTypedAfterTheReturnDoesNotTakeTheTellingAway() {
         companionHere(KEY);
         putAway(KEY, 1);
         loop.companionCameBack(KEY);
-        loop.typedOrderRaisedVersion(KEY, new TypedOrder("come", Map.of(), Outcome.DONE));
+        loop.typedOrderRaisedVersion(KEY, new TypedOrder("hold", Map.of(), Outcome.DONE));
         Map<String, Object> event = eventOf(loop.waitForEvent());
         assertEquals("returned", event.get("kind"));
-        assertEquals(2L, event.get("version"), "refreshed to the version now");
+        assertEquals(2L, event.get("version"), "the version and the snapshot are current as it is sent");
     }
 
     @Test
