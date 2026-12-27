@@ -147,6 +147,16 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         });
     }
 
+    @Override
+    public boolean removeBodyAgain() {
+        return presence.takeOutAgain();
+    }
+
+    @Override
+    public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+        presence.gateBodiesOn(earlierBodiesOut);
+    }
+
     public Optional<B> body() {
         return presence.body();
     }
