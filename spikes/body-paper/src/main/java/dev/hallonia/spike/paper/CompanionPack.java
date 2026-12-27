@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
@@ -41,7 +42,8 @@ import org.bukkit.persistence.PersistentDataType;
  * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
  *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
- * @platform.paper starting-kit: The pack gives the six items (giveIronKit) and the body wears them from the pack: one
+ * @platform.paper starting-kit: The pack gives the six items (giveIronKit; what was in those slots goes to the pack,
+ *     the owner or the ground first) and the body wears them from the pack: one
  *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new. Only a new companion gets
  *     them, with its rations: one that takes the place of another has only what the other had.
  */
@@ -212,13 +214,100 @@ final class CompanionPack implements InventoryHolder {
         return homeless;
     }
 
-    void giveIronKit() {
-        inventory.setItem(Worn.HELMET.index, new ItemStack(Material.IRON_HELMET));
-        inventory.setItem(Worn.CHESTPLATE.index, new ItemStack(Material.IRON_CHESTPLATE));
-        inventory.setItem(Worn.LEGGINGS.index, new ItemStack(Material.IRON_LEGGINGS));
-        inventory.setItem(Worn.BOOTS.index, new ItemStack(Material.IRON_BOOTS));
-        inventory.setItem(Worn.MAIN_HAND.index, new ItemStack(Material.IRON_SWORD));
-        inventory.setItem(Worn.OFF_HAND.index, new ItemStack(Material.SHIELD));
+    /** Where what a companion wore or held went when the kit came: the worst place, if it went to several. */
+    enum Where {
+        PACK("in their pack"),
+        INVENTORY("in your inventory"),
+        GROUND("on the ground beside you"),
+        /** Nobody took it: it is still in its slot, and that slot got no kit piece. */
+        KEPT("still in its slot, as nothing took it");
+
+        private final String words;
+
+        Where(String words) {
+            this.words = words;
+        }
+
+        String words() {
+            return words;
+        }
+    }
+
+    /** What was in a worn or held slot before the kit, and where it is now. */
+    record Moved(ItemStack item, Where where) {
+    }
+
+    /**
+     * Puts the six kit pieces in the worn row and hands. What was in a slot goes first to a free slot of the pack
+     * ({@link PackStore#addWhole}), else to the owner, else to the ground beside them ({@link GiveToOwner}); only then
+     * does the kit piece go in. A piece that is already the kit's own kind is moved like any other. If nothing takes
+     * a piece, it stays in its slot and that slot gets no kit piece.
+     *
+     * <p>Order, per slot: the slot is emptied, the old item is given a home, the kit piece is set. The item is never
+     * in two places: it leaves the slot before it is put elsewhere, and it is not given to the owner before the pack
+     * has said it has no room. If emptying the slot throws, nothing changed. The homing does not throw: a pack or an
+     * inventory that throws counts as having no room, and a drop that is refused leaves the item in its slot. If
+     * setting the kit piece throws, the old item is at its home and the slot is empty; the slots before it are done,
+     * those after are untouched, and the throw goes on to the caller.
+     *
+     * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
+     */
+    List<Moved> giveIronKit(Owner owner, Consumer<String> say) {
+        List<Moved> moved = new ArrayList<>();
+        try {
+            for (Worn worn : Worn.values()) {
+                ItemStack old = inventory.getItem(worn.index);
+                if (!Items.isNothing(old) && !isMarker(old)) {
+                    Where where = findHome(worn, old.clone(), owner, say);
+                    moved.add(new Moved(old.clone(), where));
+                    if (where == Where.KEPT) {
+                        continue;
+                    }
+                }
+                inventory.setItem(worn.index, kitPiece(worn));
+            }
+        } finally {
+            markEmptySlots();
+        }
+        return moved;
+    }
+
+    private static ItemStack kitPiece(Worn worn) {
+        return new ItemStack(switch (worn) {
+            case HELMET -> Material.IRON_HELMET;
+            case CHESTPLATE -> Material.IRON_CHESTPLATE;
+            case LEGGINGS -> Material.IRON_LEGGINGS;
+            case BOOTS -> Material.IRON_BOOTS;
+            case MAIN_HAND -> Material.IRON_SWORD;
+            case OFF_HAND -> Material.SHIELD;
+        });
+    }
+
+    /** Empties the slot and gives its item a home; an item nobody takes is put back in the slot. */
+    private Where findHome(Worn worn, ItemStack old, Owner owner, Consumer<String> say) {
+        inventory.setItem(worn.index, null);
+        Collection<ItemStack> noRoom;
+        try {
+            noRoom = takeIn(old);
+        } catch (RuntimeException packThrew) {
+            noRoom = List.of(old);
+        }
+        Where where = Where.PACK;
+        List<ItemStack> refused = new ArrayList<>();
+        for (ItemStack left : noRoom) {
+            GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
+            refused.addAll(given.refused());
+            Where placed = switch (given.place()) {
+                case INVENTORY -> Where.INVENTORY;
+                case GROUND -> Where.GROUND;
+                case KEPT -> Where.KEPT;
+            };
+            where = placed.compareTo(where) > 0 ? placed : where;
+        }
+        if (!refused.isEmpty()) {
+            inventory.setItem(worn.index, refused.getFirst());
+        }
+        return where;
     }
 
     /** Bread to eat when hurt, unless the pack already has some. */

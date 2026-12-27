@@ -75,6 +75,17 @@ final class CompanionCommand implements TabExecutor {
             "Only an operator can give %s the kit again: it is a test command."
                     + " You have it once, with your first companion.";
 
+    /**
+     * What an operator is told when the kit displaced something (Proposed): each item, with its amount and kind, and
+     * where it is now.
+     */
+    static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
+        return name + " has the kit on. What was in those slots: " + String.join(", ", moved.stream()
+                .map(each -> each.item().getAmount() + " " + Items.id(each.item().getType()) + " "
+                        + each.where().words())
+                .toList()) + ".";
+    }
+
     /** What a player who is not an operator is told, with the companion's name. */
     static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
 
@@ -255,9 +266,12 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
-                    companion.pack().giveIronKit();
+                    List<CompanionPack.Moved> moved = companion.giveKit();
                     companion.pack().giveRations();
                     companion.dress();
+                    if (!moved.isEmpty()) {
+                        player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                    }
                 } else {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
                 }

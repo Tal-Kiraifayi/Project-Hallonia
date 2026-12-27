@@ -1,12 +1,15 @@
 package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mob;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * An owner with no player behind it. A check changes its fields to script what a player would do. It is no entity and
@@ -22,6 +25,7 @@ final class StandInOwner implements Owner {
     private RespawnPoint respawnPoint;
     private Location spawn;
     private int respawnPointReads;
+    private Inventory carried;
 
     StandInOwner(Location at) {
         this.at = at;
@@ -117,5 +121,15 @@ final class StandInOwner implements Owner {
     @Override
     public void tell(String message) {
         told.add(message);
+    }
+
+    /** Gives this owner an inventory: what they are handed goes in as far as it fits, as a player's does. */
+    void carries(Inventory inventory) {
+        carried = inventory;
+    }
+
+    @Override
+    public Collection<ItemStack> takeIn(ItemStack item) {
+        return carried == null ? Owner.super.takeIn(item) : PackStore.addWhole(carried, carried.getSize(), item);
     }
 }
