@@ -46,6 +46,7 @@ done
 STAGE=$(mktemp -d ./.server-partial.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
 : > "$STAGE/.hallonia-copy-unfinished"
+# Names are compared in lower case, so a folder or file is left out whatever its case (Windows treats them alike).
 for item in "$SOURCE"/*; do
   case "$(basename "$item" | tr 'A-Z' 'a-z')" in
     demo*|town|reload-check|logs|spike-results*|usercache.json|ops.json|whitelist.json|banned-*.json|"$SETTINGS") continue ;;
