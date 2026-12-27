@@ -87,12 +87,12 @@ final class CompanionPack implements InventoryHolder {
     @FunctionalInterface
     interface Door {
         /**
-         * @param incoming what would come in
-         * @param displaced what the move takes out of the pack in the same move, or null
+         * @param incoming what would come in, all of it in one move (a drag or a hand-over has several parts)
+         * @param displaced what the move takes out of the pack in the same move
          * @param forAJob true for a companion's own work (a pick-up, a furnace): the owner is told once, not each time
          * @return why it may not come in, a line for the owner; null if it may
          */
-        String refusal(ItemStack incoming, ItemStack displaced, boolean forAJob);
+        String refusal(List<ItemStack> incoming, List<ItemStack> displaced, boolean forAJob);
     }
 
     private static final int SIZE = 45;
@@ -145,12 +145,19 @@ final class CompanionPack implements InventoryHolder {
 
     /** Why this item may not come into the pack from outside (a click, a hand-over); null if it may. */
     String refusalFor(ItemStack incoming, ItemStack displaced) {
+        return refusalForAll(java.util.Collections.singletonList(incoming),
+                java.util.Collections.singletonList(displaced));
+    }
+
+    /** As {@link #refusalFor}, for a move of several parts: the sum of all of them is judged, not each alone. */
+    String refusalForAll(List<ItemStack> incoming, List<ItemStack> displaced) {
         return door.refusal(incoming, displaced, false);
     }
 
     /** As {@link #refusalFor}, for a companion's own work: a pick-up or a furnace. The owner is told once. */
     String refusalForAJob(ItemStack incoming) {
-        return door.refusal(incoming, null, true);
+        return door.refusal(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
+                true);
     }
 
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */

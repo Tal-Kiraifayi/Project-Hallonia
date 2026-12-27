@@ -328,6 +328,10 @@ final class SmeltErrand implements Errand {
                 int noRoomFor = store.add(uncooked.clone());
                 slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
             }, store.snapshot());
+        } else if (!Items.isNothing(uncooked)) {
+            // As a full pack leaves it: it stays in the furnace, and the owner is told where it is.
+            worker.say().accept("the " + uncooked.getAmount() + " " + Toolbelt.name(uncooked)
+                    + " not cooked stay in the furnace: the pack cannot keep them safely");
         }
         return refuse(worker, Ending.NO_FUEL,
                 "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");

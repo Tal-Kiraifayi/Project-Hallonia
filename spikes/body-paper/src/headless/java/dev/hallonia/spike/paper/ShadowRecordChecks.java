@@ -136,8 +136,9 @@ final class ShadowRecordChecks {
             SpikePlugin plugin = RealPlayerChecks.plugin();
             demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
             demo.shadowSeams(through(), bound(), lines::add);
-            List<Listener> listeners = List.of(demo, new PackScreens(plugin, demo, demo.requests()),
-                    new PackRecordEvents(demo), demo.requests());
+            // The window's listeners are the plugin's own, from the same call its start registers them by.
+            List<Listener> listeners = new ArrayList<>(List.of(demo, demo.requests()));
+            listeners.addAll(demo.windowListeners());
             listeners.forEach(Checks::listen);
             BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, demo::tick, 1L, 1L);
             ending.onEnd(() -> {

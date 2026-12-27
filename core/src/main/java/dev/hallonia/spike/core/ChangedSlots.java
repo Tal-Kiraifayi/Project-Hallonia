@@ -12,7 +12,8 @@ import java.util.function.UnaryOperator;
 /**
  * What changed in the pack since the last write, so that only a changed slot is turned into bytes again. It keeps, for
  * each filled slot, a copy of the item as it was encoded and its bytes; an item that equals its copy is not encoded
- * again. An item that cannot be encoded is reported, and is retried at the next update.
+ * again. An item that cannot be encoded is reported at each update; it is
+ * tried again only when the item in that slot has changed, as a slot that works is.
  *
  * @param <I> the platform's item
  */
@@ -35,6 +36,7 @@ public final class ChangedSlots<I> {
     private final Function<I, byte[]> encode;
     private final Map<Integer, I> seen = new HashMap<>();
     private final Map<Integer, byte[]> bytes = new HashMap<>();
+    private final Map<Integer, I> failedWith = new HashMap<>();
 
     /**
      * @param copy a copy of an item, so that a later change of the item itself is seen
@@ -58,13 +60,19 @@ public final class ChangedSlots<I> {
             if (seen.containsKey(slot) && same.test(seen.get(slot), item)) {
                 continue;
             }
+            if (failedWith.containsKey(slot) && same.test(failedWith.get(slot), item)) {
+                failed.add(slot);
+                continue;
+            }
             try {
                 byte[] made = encode.apply(item);
+                failedWith.remove(slot);
                 seen.put(slot, copy.apply(item));
                 bytes.put(slot, made);
                 encoded++;
             } catch (RuntimeException cannot) {
                 seen.remove(slot);
+                failedWith.put(slot, copy.apply(item));
                 failed.add(slot);
                 if (bytes.remove(slot) != null) {
                     // The bytes stored are of an item that is gone: the file must lose them, or it holds it twice.
@@ -72,6 +80,7 @@ public final class ChangedSlots<I> {
                 }
             }
         }
+        failedWith.keySet().removeIf(slot -> !now.containsKey(slot));
         for (Integer slot : List.copyOf(seen.keySet())) {
             if (!now.containsKey(slot)) {
                 seen.remove(slot);

@@ -437,6 +437,11 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
+    /** The pack window's listeners, as the plugin registers them; the checks register these same ones. */
+    List<Listener> windowListeners() {
+        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this));
+    }
+
     /**
      * Registers the demo's listeners and makes every world peaceful. The operator rights a stop left behind are taken
      * back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
@@ -449,8 +454,7 @@ final class DemoMode implements Listener, CompanionRoster {
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        Bukkit.getPluginManager().registerEvents(new PackScreens(plugin, this, requests), plugin);
-        Bukkit.getPluginManager().registerEvents(new PackRecordEvents(this), plugin);
+        windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         Path settings = Bukkit.getWorldContainer().toPath().resolve("config").resolve("paper-global.yml");
         if (SavingSetting.disabledIn(settings)) {
             plugin.getLogger().warning("SPIKE|record|shadow|saving is disabled (players.disable-saving): the record's"
@@ -545,6 +549,11 @@ final class DemoMode implements Listener, CompanionRoster {
      * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
      * event comes for whoever is still online: their companions end here, and every operator right the demo gave,
      * the player online or not.
+     *
+     * @platform.paper plugin-stop-writes: The server disables its plugins before it saves its players, and a disabled
+     *     plugin gets no events, so the last write of the shadow is made here (page, fact P2). Hypothesis: the
+     *     real stop is a manual case.
+     * @platform.neoforge plugin-stop-writes: Not built.
      */
     void removeAll() {
         try {
@@ -644,7 +653,14 @@ final class DemoMode implements Listener, CompanionRoster {
         }
     }
 
-    /** The operator rights are taken back and the player forgotten first, for both kinds of leave. */
+    /**
+     * The operator rights are taken back and the player forgotten first, for both kinds of leave.
+     *
+     * @platform.paper quit-event-writes: PlayerQuitEvent comes before the game saves the player, with the window
+     *     already closed, so the shadow's last write is made here (page, fact P2). Hypothesis until a server has run
+     *     record_at_a_quit.
+     * @platform.neoforge quit-event-writes: Not built.
+     */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID ownerId = event.getPlayer().getUniqueId();

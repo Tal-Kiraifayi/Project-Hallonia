@@ -53,6 +53,7 @@ final class ShadowRecord {
     private BoundedLog log;
     private RecordShadow shadow;
     private ChangedSlots<ItemStack> changes;
+    private ChangedSlots<ItemStack> besideChanges;
     private final Set<String> told = new HashSet<>();
     private RecordShadow.Cost lastLogin = new RecordShadow.Cost(0, 0, 0, 0, 0, 0);
 
@@ -95,11 +96,6 @@ final class ShadowRecord {
         return shadow == null ? lastLogin : shadow.cost();
     }
 
-    /** True if the container of this login could not be read, so that nothing is written over it. */
-    boolean isShut() {
-        return shadow != null && shadow.isShut();
-    }
-
     /** One line of what the shadow cost this login, for the log at its end. */
     String costLine() {
         RecordShadow.Cost cost = cost();
@@ -118,6 +114,7 @@ final class ShadowRecord {
         login = player;
         log = new BoundedLog(sink, LOG_LINES);
         changes = ItemBytes.changes();
+        besideChanges = ItemBytes.changes();
         PlayerRecord record = new PlayerRecord(PlayerRecord.TRIAL);
         shadow = new RecordShadow(through.apply(new RecordShadow.Target() {
             @Override
@@ -136,6 +133,7 @@ final class ShadowRecord {
     Draft draftOf(DemoCompanion companion) {
         if (changes == null) {
             changes = ItemBytes.changes();
+            besideChanges = ItemBytes.changes();
         }
         Inventory inventory = companion.pack().getInventory();
         Map<Integer, ItemStack> carried = new TreeMap<>();
@@ -148,19 +146,18 @@ final class ShadowRecord {
         ChangedSlots.Result result = changes.update(carried);
         List<String> without = new ArrayList<>();
         result.failed().forEach(slot -> without.add("slot " + slot));
-        List<byte[]> beside = new ArrayList<>();
-        List<ItemStack> besideItems = new ArrayList<>(companion.keptForThePack());
+        // The pieces beside the pack are compared first, as the slots are: only a changed one is made into bytes again.
+        Map<Integer, ItemStack> besideNow = new TreeMap<>();
+        for (ItemStack kept : companion.keptForThePack()) {
+            besideNow.put(besideNow.size(), kept);
+        }
         ItemStack inHand = companion.mealInHand();
         if (inHand != null) {
-            besideItems.add(inHand);
+            besideNow.put(besideNow.size(), inHand);
         }
-        for (int index = 0; index < besideItems.size(); index++) {
-            try {
-                beside.add(ItemBytes.write(besideItems.get(index)));
-            } catch (RuntimeException cannot) {
-                without.add("beside " + index);
-            }
-        }
+        ChangedSlots.Result besideResult = besideChanges.update(besideNow);
+        besideResult.failed().forEach(index -> without.add("beside " + index));
+        List<byte[]> beside = new ArrayList<>(besideResult.slots().values());
         boolean dead = companion.presence() == Presence.DEAD;
         int food = dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel();
         double saturation = dead ? HungerRules.START_SATURATION : companion.hunger().saturation();
@@ -174,22 +171,32 @@ final class ShadowRecord {
      * whole under the bound. Judged on the pack in memory and the item, never on the shadow's own state. A throw lets
      * the item in, as before, and is logged.
      */
-    String refusal(DemoCompanion companion, ItemStack incoming, ItemStack displaced, boolean forAJob) {
+    String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced, boolean forAJob) {
         try {
-            if (Items.isNothing(incoming) || CompanionPack.isMarker(incoming)) {
+            long added = 0L;
+            String first = null;
+            for (ItemStack part : incoming) {
+                if (Items.isNothing(part) || CompanionPack.isMarker(part)) {
+                    continue;
+                }
+                first = first == null ? Toolbelt.name(part) : first;
+                try {
+                    added += RecordBound.rowCost(ItemBytes.write(part).length);
+                } catch (RuntimeException cannot) {
+                    return tell(forAJob, Toolbelt.name(part) + " cannot be saved, so it is not taken in.");
+                }
+            }
+            if (first == null) {
                 return null;
             }
-            String name = Toolbelt.name(incoming);
-            byte[] bytes;
-            try {
-                bytes = ItemBytes.write(incoming);
-            } catch (RuntimeException cannot) {
-                return tell(forAJob, name + " cannot be saved, so it is not taken in.");
+            long taken = 0L;
+            for (ItemStack part : displaced) {
+                taken += outOf(part);
             }
+            // Judged on the pack in memory with nothing kept outside it: the shadow's state never governs a door.
             long before = draftOf(companion).record().counted(0L);
-            long after = before + RecordBound.rowCost(bytes.length) - outOf(displaced);
-            if (!RecordBound.doorTakes(before, after, true, bound)) {
-                return tell(forAJob, name + " is too heavy to keep safely in the pack, so it is not taken in.");
+            if (!RecordBound.doorTakes(before, before + added - taken, true, bound)) {
+                return tell(forAJob, first + " is too heavy to keep safely in the pack, so it is not taken in.");
             }
             return null;
         } catch (RuntimeException threw) {
@@ -211,7 +218,7 @@ final class ShadowRecord {
 
     /** A click's refusal is told by its caller each time; a job's is told here, once for each line. */
     private String tell(boolean forAJob, String line) {
-        if (forAJob && told.add(line) && login != null) {
+        if (forAJob && login != null && told.add(line)) {
             login.sendMessage(Component.text(line));
         }
         return line;

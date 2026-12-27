@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -134,12 +136,20 @@ final class PackScreens implements Listener {
                 return;
             }
             int packSlots = event.getInventory().getSize();
+            // What the drag puts into the pack is judged as a sum, not each slot alone.
+            List<ItemStack> incoming = new ArrayList<>();
+            List<ItemStack> displaced = new ArrayList<>();
             for (Map.Entry<Integer, ItemStack> into : event.getNewItems().entrySet()) {
-                if (into.getKey() < packSlots && refusal(pack, into.getValue(),
-                        event.getInventory().getItem(into.getKey()), event.getWhoClicked())) {
-                    event.setCancelled(true);
-                    return;
+                if (into.getKey() < packSlots) {
+                    incoming.add(into.getValue());
+                    displaced.add(event.getInventory().getItem(into.getKey()));
                 }
+            }
+            String why = incoming.isEmpty() ? null : pack.refusalForAll(incoming, displaced);
+            if (why != null) {
+                event.getWhoClicked().sendMessage(Component.text(why));
+                event.setCancelled(true);
+                return;
             }
             tidyNextTick(pack, event.getWhoClicked());
         }

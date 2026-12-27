@@ -140,16 +140,16 @@ final class RequestMenu {
             return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
         }
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
-        for (Part part : parts) {
-            String why = pack.refusalFor(part.items(), null);
-            if (why != null) {
-                return new HandOver.Refused(why);
-            }
-        }
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
+        }
+        // The sum of all parts is judged at once, after the room: a full pack is told as it always was.
+        String why = pack.refusalForAll(parts.stream().map(Part::items).toList(),
+                java.util.Collections.nCopies(parts.size(), null));
+        if (why != null) {
+            return new HandOver.Refused(why);
         }
         Errand errand = errandFor(offer);
         if (!roomForTheErrand.test(errand)) {

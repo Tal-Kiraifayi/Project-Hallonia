@@ -150,7 +150,7 @@ public final class CompanionRecord {
      *
      * @param slot the pack slot, or {@link #BESIDE}
      * @param besideIndex the place in the {@code beside} list, or -1 for a pack slot
-     * @param bytes the item's bytes, for the caller to give back
+     * @param bytes the item's bytes; the item stays in the pack in memory, it only has no row in the record
      */
     public record LeftOut(int slot, int besideIndex, byte[] bytes) {
     }

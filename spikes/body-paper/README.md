@@ -654,8 +654,7 @@ log-out or a stop). Built, and called by nothing: a player notices nothing. The 
 food, saturation, health; `format` 1; a key it does not know survives a write; missing, empty and unreadable are three
 answers, [Reading](../../core/src/main/java/dev/hallonia/spike/core/Reading.java)), what changed since the last write
 ([ChangedSlots](../../core/src/main/java/dev/hallonia/spike/core/ChangedSlots.java): only a changed slot is encoded again)
-and the bound of 1,048,576 bytes ([RecordBound](../../core/src/main/java/dev/hallonia/spike/core/RecordBound.java): the
-heaviest stack first until it fits). The plugin has `ItemBytes` and `PlayerRecord`, which reads and writes the container
+and the bound of 1,048,576 bytes (RecordBound: since step 3 no stack is cut for it; it only measures and answers the doors). The plugin has `ItemBytes` and `PlayerRecord`, which reads and writes the container
 under a key given to it (`PlayerRecord.KEY` is the real one, `hallonia:companion`). Not built: writing at clicks, reading
 at a join (step 4), the mod (Not built). Step 3, the shadow written under the trial key, is below.
 
@@ -681,17 +680,17 @@ stop (`SPIKE|record|shadow|cost`), and shown by `record_write_time`.
 |---|---|---|---|
 | `record_click_then_quit_in_the_same_tick` | Not run yet | A move into the pack, the quit before the queued tidying: each item once in the file, the shadow the pack as the quit left it. | the quit's tidy (`settlesForTheRecord`) made a no-op |
 | `record_outlives_a_change_of_world` | Not run yet | The shadow stays through the End and back, and a change in each world is written. | the write skipped while the player is in the End |
-| `record_shift_click_with_no_room` | Not run yet | A shift-click into a full inventory writes nothing: 64 in the shadow, none in the inventory, at a save at once and at the game's. | the write made before the click is handled |
-| `record_shift_click_with_room_for_one` | Not run yet | With room for one: 63 in the shadow, 64 in the inventory, at both saves. | the shadow written one tick late |
-| `record_after_each_click` | Not run yet | Twelve kinds of click and close: no item twice, none missing but on the cursor or ground. | `PackRecordEvents` not registered |
-| `record_write_that_throws_is_only_logged` | Not run yet | A write that throws is logged once; the click and the meal go on; the next write is whole. | the throw let out of `ShadowRecord.write` |
-| `record_follows_work_and_meals` | Not run yet | A pick-up, a craft, a kept piece and a meal under way are in the shadow once. | the meal's piece left out of beside |
+| `record_shift_click_with_no_room` | Not run yet | A shift-click into a full inventory writes nothing: 64 in the shadow, none in the inventory, at a save at once and at the game's. | no write while the owner's inventory has no free slot (no-room), none while it holds 63 cobblestones (room for one) |
+| `record_shift_click_with_room_for_one` | Not run yet | With room for one: 63 in the shadow, 64 in the inventory, at both saves. | no write while the owner's inventory has no free slot (no-room), none while it holds 63 cobblestones (room for one) |
+| `record_after_each_click` | Not run yet | Twelve kinds of click and close: no item twice, none missing but on the cursor or ground. | the slot-change handler of `PackRecordEvents` writes nothing (the check registers the plugin's own list, `DemoMode.windowListeners`) |
+| `record_write_that_throws_is_only_logged` | Not run yet | A write that throws is logged once; the click and the meal go on; the next write is whole. | the base moved before the write, so a write that threw is never tried again |
+| `record_follows_work_and_meals` | Not run yet | A pick-up, a craft and a kept piece are made as changes of the pack (not by the real jobs), and a meal under way is real; each is in the shadow once. | the meal's piece left out of beside |
 | `record_at_a_quit` | Not run yet | A quit with a full pack, a wrong slot, a meal and a stack in hand: once each in the file. | the write at the quit removed |
 | `record_at_a_quit_seen_by_the_connections` | Not run yet | The same, the quit seen first by the connections. | the tidy at the quit removed |
 | `record_while_leaving_and_put_away` | Not run yet | As the companion leaves: each kind once in a save in the same call and one after. | the write after `startsToLeave` removed |
-| `record_too_heavy_is_not_taken` | Not run yet | A stack too heavy for the record stays out of the pack at every door; a job's refusal is told once. | `RecordBound.doorTakes` always true |
-| `record_over_the_bound_is_whole` | Not run yet | Over the bound by growth in place: whole, one warning, one write; nothing more goes in. | the old cut put back in `CompanionRecord.put` |
-| `record_write_time` | Not run yet | Reports the time of a write of a full pack and that an idle pack is not written. | every tick written (compare skipped) |
+| `record_too_heavy_is_not_taken` | Not run yet | A stack too heavy for the record stays out of the pack at the window; the door of a hand-over and of a job is asked directly (not through Pickup, SmeltErrand or RequestMenu: the harness has no companion at work), and a job's refusal is told once. | `RecordBound.doorTakes` always true |
+| `record_over_the_bound_is_whole` | Not run yet | Over the bound by growth in place: whole, one warning, one write; nothing more goes in. | a stack over 5000 bytes cut out in `CompanionRecord.put` |
+| `record_write_time` | Not run yet | Reports the time of a write of a full pack and that an idle pack is not written. | the pack taken for changed at every look |
 
 ### An error halfway through an item move
 
