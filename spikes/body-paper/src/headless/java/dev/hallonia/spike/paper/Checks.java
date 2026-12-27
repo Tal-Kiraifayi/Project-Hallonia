@@ -89,6 +89,7 @@ final class Checks {
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(ShadowRecordChecks.all());
         checks.addAll(JoinChecks.all());
+        checks.addAll(SecondLoginChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
     }

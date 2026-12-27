@@ -40,14 +40,14 @@ import org.bukkit.persistence.PersistentDataType;
  * Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
  */
 final class JoinChecks {
-    private static final int HELMET = 36;
+    static final int HELMET = 36;
     private static final int CHESTPLATE = 37;
     private static final int LEGGINGS = 38;
     private static final int BOOTS = 39;
     private static final int MAIN_HAND = 40;
     private static final int OFF_HAND = 41;
     /** Below what heals and above what starves, so that neither changes the health. */
-    private static final int HUNGRY = 7;
+    static final int HUNGRY = 7;
     private static final double HURT = 11.0;
     private static final double FULL_HEALTH = 20.0;
 
@@ -60,14 +60,14 @@ final class JoinChecks {
                 new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin());
     }
 
-    private static ItemStack named(Material kind, String name) {
+    static ItemStack named(Material kind, String name) {
         ItemStack item = new ItemStack(kind);
         item.editMeta(meta -> meta.displayName(Component.text(name)));
         return item;
     }
 
     /** The starting kit, by slot: the six pieces it puts on and the bread. */
-    private static Map<Integer, ItemStack> theKit() {
+    static Map<Integer, ItemStack> theKit() {
         return new TreeMap<>(Map.of(0, new ItemStack(Material.BREAD, 8), HELMET, new ItemStack(Material.IRON_HELMET),
                 CHESTPLATE, new ItemStack(Material.IRON_CHESTPLATE), LEGGINGS, new ItemStack(Material.IRON_LEGGINGS),
                 BOOTS, new ItemStack(Material.IRON_BOOTS), MAIN_HAND, new ItemStack(Material.IRON_SWORD),
@@ -75,7 +75,7 @@ final class JoinChecks {
     }
 
     /** A pack no kit looks like: named and worn-down pieces, two worn slots bare, and nothing to eat. */
-    private static Map<Integer, ItemStack> aPackOfItsOwn() {
+    static Map<Integer, ItemStack> aPackOfItsOwn() {
         ItemStack chestplate = new ItemStack(Material.IRON_CHESTPLATE);
         chestplate.editMeta(Damageable.class, meta -> meta.setDamage(30));
         return new TreeMap<>(Map.of(4, named(Material.DIAMOND_PICKAXE, "Ranger's own pick"),
@@ -85,8 +85,11 @@ final class JoinChecks {
     }
 
     /** A demo with live records, and a player who logs out and in again. */
-    private abstract static class JoinCheck extends ShadowRecordChecks.ShadowCheck {
+    abstract static class JoinCheck extends ShadowRecordChecks.ShadowCheck {
         final PlayerRecord stored = new PlayerRecord(PlayerRecord.KEY);
+        /** A form of the record that this version cannot read. */
+        static final int NEWER = 99;
+        private static final NamespacedKey FORMAT = new NamespacedKey("hallonia", "format");
         /** What is done to the container after the demo's own quit handler and before the game saves the player. */
         private Consumer<PersistentDataContainer> atTheQuit = container -> { };
 
@@ -238,6 +241,18 @@ final class JoinChecks {
             return stored.read(self().getPersistentDataContainer());
         }
 
+        final PersistentDataContainer recordIn(PersistentDataContainer container) {
+            return container.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+        }
+
+        /** The record in the container says it has this form; its bytes otherwise as they were. */
+        final PersistentDataContainer withFormat(PersistentDataContainer container, int format) {
+            PersistentDataContainer inside = recordIn(container);
+            inside.set(FORMAT, PersistentDataType.INTEGER, format);
+            container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
+            return inside;
+        }
+
         /** The live container's record has this in its slots, and nothing beside or unread. */
         final void expectRecord(String when, Map<Integer, ItemStack> items) {
             Reading read = reading();
@@ -248,6 +263,93 @@ final class JoinChecks {
             PlayerRecord.Items held = PlayerRecord.Items.of(read.record());
             expect(items.equals(held.slots()) && held.beside().isEmpty() && held.unread().isEmpty(), when
                     + ": the record holds " + held + ", and should hold " + items);
+        }
+    }
+
+    /** Where a join can be made to throw; the last three only at a second login or the quit before it. */
+    enum Throwing { NOWHERE, READING, DECODING, A_LATE_SLOT, THE_FIRST_SET_BEFORE_IT_TOOK, THE_FIRST_SET_AFTER_IT_TOOK,
+        THE_BODY, THE_WELCOME, THE_SWAP, THE_DRESSING, THE_END_OF_A_MEAL }
+
+    /** A join check whose seams throw at the step it names, an exception or an Error. */
+    abstract static class ThrowingCheck extends JoinCheck {
+        private Throwing where = Throwing.NOWHERE;
+        private boolean asAnError;
+        private boolean threw;
+
+        ThrowingCheck(int number) {
+            super(number);
+        }
+
+        final void nowThrowsAt(Throwing step, boolean error) {
+            where = step;
+            asAnError = error;
+            threw = false;
+        }
+
+        final void throwsAt(Throwing step) {
+            if (where == step) {
+                threw = true;
+                if (asAnError) {
+                    throw new AssertionError("staged by a check: " + step);
+                }
+                throw new IllegalStateException("staged by a check: " + step);
+            }
+        }
+
+        /** The staged throw came; none comes from now on. */
+        final void expectItThrew(String when) {
+            expect(threw, when + ": not staged, nothing threw");
+            where = Throwing.NOWHERE;
+        }
+
+        @Override
+        RecordKeeper.Container container(RecordKeeper.Container usual) {
+            return new RecordKeeper.Container() {
+                @Override
+                public Reading read() {
+                    throwsAt(Throwing.READING);
+                    return usual.read();
+                }
+
+                @Override
+                public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
+                    RecordKeeper.Built built = usual.build(record, ofTry);
+                    return new RecordKeeper.Built(built.written(), () -> {
+                        throwsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK);
+                        built.set().run();
+                        throwsAt(Throwing.THE_FIRST_SET_AFTER_IT_TOOK);
+                    });
+                }
+            };
+        }
+
+        @Override
+        Function<byte[], Optional<ItemStack>> decoding(Function<byte[], Optional<ItemStack>> usual) {
+            return raw -> {
+                throwsAt(Throwing.DECODING);
+                return usual.apply(raw);
+            };
+        }
+
+        @Override
+        void put(CompanionPack pack, int slot, ItemStack item) {
+            if (slot == HELMET) {
+                throwsAt(Throwing.A_LATE_SLOT);
+            }
+            super.put(pack, slot, item);
+        }
+
+        @Override
+        BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
+            return at -> {
+                throwsAt(Throwing.THE_BODY);
+                return usual.make(at);
+            };
+        }
+
+        @Override
+        void beforeTheWelcome() {
+            throwsAt(Throwing.THE_WELCOME);
         }
     }
 
@@ -448,8 +550,6 @@ final class JoinChecks {
      * were after that login's quit. Once it can be read again the companion is as they went. Fails on a write over it.
      */
     private static final class WithARecordItCannotRead extends JoinCheck {
-        private static final NamespacedKey FORMAT = new NamespacedKey("hallonia", "format");
-        private static final int NEWER = 99;
         private PersistentDataContainer asWritten;
 
         WithARecordItCannotRead() {
@@ -499,17 +599,6 @@ final class JoinChecks {
                     again(() -> expectPack("readable again", own)),
                     List.of(this::whatCame));
         }
-
-        private PersistentDataContainer recordIn(PersistentDataContainer container) {
-            return container.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
-        }
-
-        private PersistentDataContainer withFormat(PersistentDataContainer container, int format) {
-            PersistentDataContainer inside = recordIn(container);
-            inside.set(FORMAT, PersistentDataType.INTEGER, format);
-            container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
-            return inside;
-        }
     }
 
     /**
@@ -520,14 +609,7 @@ final class JoinChecks {
      * keeper is opened only once the pack is whole does not show here, as nobody is there to write: the unit tests of
      * {@code RecordAtJoin} have it.
      */
-    private static final class ThatThrowsAtEachStep extends JoinCheck {
-        private enum Throwing { NOWHERE, READING, DECODING, A_LATE_SLOT, THE_FIRST_SET_BEFORE_IT_TOOK,
-            THE_FIRST_SET_AFTER_IT_TOOK, THE_BODY, THE_WELCOME }
-
-        private Throwing where = Throwing.NOWHERE;
-        private boolean asAnError;
-        private boolean threw;
-
+    private static final class ThatThrowsAtEachStep extends ThrowingCheck {
         ThatThrowsAtEachStep() {
             super(48);
         }
@@ -543,66 +625,6 @@ final class JoinChecks {
                     + " after it took), makes the body or says the welcome, the last two with an Error as well: nobody"
                     + " comes and nothing is written over;"
                     + " the next login brings the pack whole, or one kit";
-        }
-
-        private void throwsAt(Throwing step) {
-            if (where == step) {
-                threw = true;
-                if (asAnError) {
-                    throw new AssertionError("staged by a check: " + step);
-                }
-                throw new IllegalStateException("staged by a check: " + step);
-            }
-        }
-
-        @Override
-        RecordKeeper.Container container(RecordKeeper.Container usual) {
-            return new RecordKeeper.Container() {
-                @Override
-                public Reading read() {
-                    throwsAt(Throwing.READING);
-                    return usual.read();
-                }
-
-                @Override
-                public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
-                    RecordKeeper.Built built = usual.build(record, ofTry);
-                    return new RecordKeeper.Built(built.written(), () -> {
-                        throwsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK);
-                        built.set().run();
-                        throwsAt(Throwing.THE_FIRST_SET_AFTER_IT_TOOK);
-                    });
-                }
-            };
-        }
-
-        @Override
-        Function<byte[], Optional<ItemStack>> decoding(Function<byte[], Optional<ItemStack>> usual) {
-            return raw -> {
-                throwsAt(Throwing.DECODING);
-                return usual.apply(raw);
-            };
-        }
-
-        @Override
-        void put(CompanionPack pack, int slot, ItemStack item) {
-            if (slot == HELMET) {
-                throwsAt(Throwing.A_LATE_SLOT);
-            }
-            super.put(pack, slot, item);
-        }
-
-        @Override
-        BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
-            return at -> {
-                throwsAt(Throwing.THE_BODY);
-                return usual.make(at);
-            };
-        }
-
-        @Override
-        void beforeTheWelcome() {
-            throwsAt(Throwing.THE_WELCOME);
         }
 
         @Override
@@ -637,7 +659,7 @@ final class JoinChecks {
                                 nowThrowsAt(step, error);
                             })),
                     again(() -> {
-                        expectItThrew(when);
+                        expectNobodyAsItThrew(when);
                         expectRecord(when, own);
                     }),
                     again(() -> expectPack(when + ", the next login", own)));
@@ -649,7 +671,7 @@ final class JoinChecks {
             boolean neverTook = step == Throwing.READING || step == Throwing.THE_FIRST_SET_BEFORE_IT_TOOK;
             return oneAfterTheOther(
                     asANewPlayer(() -> nowThrowsAt(step, error), () -> {
-                        expectItThrew(when);
+                        expectNobodyAsItThrew(when);
                         if (neverTook) {
                             expect(reading().kind() == Reading.Kind.MISSING, when + ": the record is "
                                     + reading().kind());
@@ -663,16 +685,9 @@ final class JoinChecks {
                     }));
         }
 
-        private void nowThrowsAt(Throwing step, boolean error) {
-            where = step;
-            asAnError = error;
-            threw = false;
-        }
-
-        private void expectItThrew(String when) {
-            expect(threw, when + ": not staged, nothing threw");
+        private void expectNobodyAsItThrew(String when) {
+            expectItThrew(when);
             expectNobody(when);
-            where = Throwing.NOWHERE;
         }
     }
 

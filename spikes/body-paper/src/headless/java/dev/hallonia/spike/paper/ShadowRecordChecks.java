@@ -82,7 +82,7 @@ final class ShadowRecordChecks {
         return found;
     }
 
-    private static Map<Material, Integer> plus(Map<Material, Integer> one, Map<Material, Integer> other) {
+    static Map<Material, Integer> plus(Map<Material, Integer> one, Map<Material, Integer> other) {
         Map<Material, Integer> sum = new TreeMap<>(one);
         other.forEach((kind, amount) -> sum.merge(kind, amount, Integer::sum));
         return sum;
