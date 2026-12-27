@@ -226,6 +226,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return asks;
     }
 
+    /** Asked, and it could not be replaced yet, since it stands still by now: it asks again once it doesn't. */
+    void goesOnAskingToBeReplaced() {
+        asksToBeReplaced = true;
+    }
+
     /**
      * Takes the place of {@code old}: this companion has no body yet, and gets the old one's place, facing and health
      * ({@link BodyPresence#takeThePlaceOf}), then what the old one has ({@link #takeOver}), then is dressed from its

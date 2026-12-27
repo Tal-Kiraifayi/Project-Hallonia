@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
@@ -40,7 +41,8 @@ import org.bukkit.plugin.Plugin;
  * record follows. Limit: a lift at MONITOR after ours stays open.
  *
  * @platform.paper standstill-recancel-at-monitor: InventoryClickEvent#setCancelled and InventoryDragEvent#setCancelled
- *     at EventPriority.MONITOR, only over a live record. Hypothesis: the checks of a standstill have not run yet.
+ *     at EventPriority.MONITOR, only over a live record. Hypothesis: the checks of a standstill ran once, and no
+ *     fault of this place has been shown yet.
  * @platform.neoforge standstill-recancel-at-monitor: Not built.
  */
 final class PackScreens implements Listener {
@@ -76,12 +78,12 @@ final class PackScreens implements Listener {
     }
 
     /**
-     * Whether this click may not be, whoever makes it: its companion was replaced, has left or stands still. The one
-     * answer for the click's three handlers, and the place for the one click a pack that stands still is to allow
-     * later: a whole piece taken with an empty cursor, if {@code RecordKeeper#goesOut} lets it out (section 3 of the
-     * page; slice 7, not built). Until then it takes none.
+     * Whether no click may be, whoever makes it: its companion was replaced, has left or stands still. The one answer
+     * for the click's three handlers, and the place for the one click a pack that stands still is to allow later: a
+     * whole piece taken with an empty cursor, if {@code RecordKeeper#goesOut} lets it out (section 3 of the page;
+     * slice 7, not built: it needs the click's event here). Until then it takes none.
      */
-    private static boolean takesNoClick(InventoryClickEvent event, CompanionPack pack) {
+    private static boolean takesNoClick(CompanionPack pack) {
         return pack.movesNothing();
     }
 
@@ -91,7 +93,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (takesNoClick(event, pack)) {
+        if (takesNoClick(pack)) {
             // Its companion was replaced, and what it held is the new one's, or it has left, or stands still.
             event.setCancelled(true);
             return;
@@ -119,7 +121,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (takesNoClick(event, pack) || ownerOf(event.getWhoClicked(), pack) == null) {
+        if (takesNoClick(pack) || ownerOf(event.getWhoClicked(), pack) == null) {
             // Asked again: a handler since NORMAL may have lifted the cancel of a shut pack or someone else's view, and
             // the game would then move the item with no door asked and no record written.
             event.setCancelled(true);
@@ -166,7 +168,7 @@ final class PackScreens implements Listener {
             UUID owner = ownerOf(event.getWhoClicked(), pack);
             if (owner != null) {
                 // Section 10.4: from here every write counts the cursor beside the pack, until the move's end.
-                cancelUnlessHeld(event, owner, companions.moveUnderWay(owner));
+                cancelUnlessHeld(event, owner, () -> companions.moveUnderWay(owner));
             }
         }
     }
@@ -183,7 +185,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
             return;
         }
-        if (takesNoClick(event, pack)) {
+        if (takesNoClick(pack)) {
             event.setCancelled(true);
             return;
         }
@@ -193,14 +195,26 @@ final class PackScreens implements Listener {
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
         boolean movesIn = inPack && cursorMovesIn(event) && !event.isCancelled();
-        cancelUnlessHeld(event, owner, movesIn ? companions.moveUnderWay(owner) : companions.recordNow(owner));
+        cancelUnlessHeld(event, owner,
+                () -> movesIn ? companions.moveUnderWay(owner) : companions.recordNow(owner));
     }
 
-    /** Before the game moves anything: a move whose write isn't held isn't made, and what was noted of it is over. */
-    private void cancelUnlessHeld(Cancellable move, UUID owner, WriteOutcome before) {
-        if (!move.isCancelled() && !companions.letsMoveOn(before)) {
-            move.setCancelled(true);
-            companions.moveEnded(owner);
+    /**
+     * Before the game moves anything: a move whose write isn't held isn't made, and what was noted of it is over. A
+     * write that throws (an Error: {@link CompanionRoster#recordNow} lets it pass) is no held one, and goes on from
+     * here with the event cancelled: the server logs what a handler throws and goes on with the event as it is.
+     *
+     * @param write the write before the move, made here
+     */
+    private void cancelUnlessHeld(Cancellable move, UUID owner, Supplier<WriteOutcome> write) {
+        WriteOutcome before = WriteOutcome.FAILED;
+        try {
+            before = write.get();
+        } finally {
+            if (!move.isCancelled() && !companions.letsMoveOn(before)) {
+                move.setCancelled(true);
+                companions.moveEnded(owner);
+            }
         }
     }
 
@@ -270,7 +284,7 @@ final class PackScreens implements Listener {
             tellWhy(event.getWhoClicked(), why);
             return;
         }
-        cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
+        cancelUnlessHeld(event, owner, () -> companions.dragUnderWay(owner, imageOf(pack, into)));
     }
 
     /**
@@ -294,7 +308,7 @@ final class PackScreens implements Listener {
         if (event.isCancelled()) {
             companions.moveEnded(owner);
         } else {
-            cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
+            cancelUnlessHeld(event, owner, () -> companions.dragUnderWay(owner, imageOf(pack, into)));
         }
     }
 

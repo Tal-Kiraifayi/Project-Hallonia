@@ -224,16 +224,21 @@ final class LiveRecord implements OwnerRecord {
             // The seat holds another login: this one's record writes nothing, lifts nothing and tries nothing.
             return WriteOutcome.SKIPPED;
         }
-        tries.takeTheAnswer();
-        WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
-        tries.beginIfDue(() -> settledPackOf(companion));
-        tellsThatItStandsStill(companion);
-        return outcome;
+        try {
+            tries.takeTheAnswer();
+            WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+            tries.beginIfDue(() -> settledPackOf(companion));
+            return outcome;
+        } finally {
+            // Also when an Error leaves here: that write began the standstill, and its owner hears so at once.
+            tellsThatItStandsStill(companion);
+        }
     }
 
     /**
      * Here, since this runs at each tick whatever the companion does: one that is dead or put away tells it too. A
-     * freeze is lifted at the next tick at the earliest, so none ends untold.
+     * freeze is lifted at the next tick at the earliest, so none ends untold. One that is lifted and begins again
+     * within one tick is one uninterrupted standstill, told once.
      */
     private void tellsThatItStandsStill(DemoCompanion companion) {
         try {

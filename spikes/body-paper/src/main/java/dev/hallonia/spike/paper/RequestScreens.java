@@ -22,10 +22,12 @@ import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
@@ -177,6 +179,33 @@ final class RequestScreens implements Listener {
     /** Its slots take no drag either while the companion stands still. */
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /**
+     * Asked again at the last priority at which a handler may change anything, as {@link PackScreens} does: a handler
+     * since NORMAL may have lifted our cancel, and the game would then move the owner's items into the two slots or
+     * make the trade itself, with no order given and no record written. A handler after this one at HIGHEST, or one at
+     * MONITOR, is the case left open.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLineChosenLast(TradeSelectEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /** As {@link #onLineChosenLast}, for a click on any of the screen's slots. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClickLast(InventoryClickEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /** As {@link #onLineChosenLast}, for a drag. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDragLast(InventoryDragEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    private void refusesWhileItStandsStill(InventoryInteractEvent event) {
         Screen screen = screenOf(event.getWhoClicked());
         if (screen != null && event.getInventory() instanceof MerchantInventory
                 && screen.companion.standstill().isPresent()) {
@@ -214,7 +243,8 @@ final class RequestScreens implements Listener {
      * typed ({@link LoopCompanions#ownerOrdered}): taken on, it raises the version and does to queued events what a typed
      * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
      * for the next tick. A hand-over asks first whether the backlog has room ({@link DemoCompanion#roomForAnErrand}),
-     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace.
+     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace, nor
+     * does one whose companion stands still by the next tick.
      * What waits for the next tick is dropped if the companion has left by itself in between, also if it is back
      * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}).
      *
@@ -235,8 +265,9 @@ final class RequestScreens implements Listener {
                         return;
                     }
                     player.closeInventory();
-                    // A refused smelt has no furnace to show: the companion is not going to use one.
-                    if (taken.isPresent() && errand instanceof SmeltErrand) {
+                    // A refused smelt has no furnace to show: the companion is not going to use one. Nor is one that
+                    // stands still by now, also if closing the screen is what began that.
+                    if (taken.isPresent() && errand instanceof SmeltErrand && companion.standstill().isEmpty()) {
                         showFurnace(player, companion);
                     }
                 });

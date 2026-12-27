@@ -2,7 +2,10 @@ package dev.hallonia.spike.core.loop;
 
 import java.util.Optional;
 
-/** When a companion says by itself that it stands still: once for each standstill, however long it is. */
+/**
+ * When a companion says by itself that it stands still: once for each uninterrupted standstill, however long it is and
+ * however often its reason ends and begins again between two asks.
+ */
 public final class StandstillNotice {
     private boolean told;
 
