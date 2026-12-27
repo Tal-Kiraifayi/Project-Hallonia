@@ -97,4 +97,11 @@ public interface LoopGame {
      * that thread; one that throws loses that line only.
      */
     void log(LogLine line);
+
+    /**
+     * A warning for the server's log about the decision log itself: a line lost, or lines left unwritten at a stop.
+     * Any thread may call it. By default it says nothing.
+     */
+    default void warn(String message) {
+    }
 }

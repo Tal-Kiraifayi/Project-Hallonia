@@ -67,7 +67,7 @@ final class AiLeaveChecks {
         }
 
         @Override
-        java.util.function.LongSupplier monotonicNanos() {
+        dev.hallonia.spike.core.loop.LoopClock monotonicNanos() {
             return clock::nanos;
         }
 

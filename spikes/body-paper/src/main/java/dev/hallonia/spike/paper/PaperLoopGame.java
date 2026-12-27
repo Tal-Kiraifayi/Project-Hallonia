@@ -301,4 +301,9 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public void log(LogLine line) {
         logFile.append(line);
     }
+
+    @Override
+    public void warn(String message) {
+        plugin.getLogger().warning("SPIKE|ai-loop|log|" + message);
+    }
 }

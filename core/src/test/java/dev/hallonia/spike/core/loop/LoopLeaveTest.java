@@ -36,14 +36,14 @@ class LoopLeaveTest {
 
     private final FakeGame game = new FakeGame();
     /** The monotonic clock the count runs on, moved with the game's wall clock by {@link #at}; never by real time. */
-    private final AtomicLong monotonic = new AtomicLong();
+    private final SteppedLoopClock monotonic = new SteppedLoopClock();
     /** A wait call with nothing queued ends at once. */
     private final Loop loop = loopWith(Duration.ofMillis(1), GONE_AFTER, LEAVE_AFTER);
     private final ExecutorService calls = Executors.newCachedThreadPool();
 
     private Loop loopWith(Duration waitLimit, Duration goneAfter, Duration leaveAfter) {
         return new Loop(game, 16, waitLimit, Duration.ofMillis(100), Duration.ofMinutes(5), goneAfter, leaveAfter,
-                System::nanoTime, monotonic::get);
+                monotonic);
     }
 
     /** Both clocks to {@code time}: the wall clock the game reads and the monotonic one the count runs on. */
@@ -516,7 +516,7 @@ class LoopLeaveTest {
     void theTimeIsTheSettingsLeaveAfterSeconds() {
         LoopSettings sixty = LoopSettings.read(Map.of("gone-after-seconds", 60, "leave-after-seconds", 60,
                 "wait-seconds", 5), line -> { });
-        Loop fromSettings = Loop.of(game, sixty, monotonic::get);
+        Loop fromSettings = Loop.of(game, sixty, monotonic);
         game.candidates.add(KEY);
         fromSettings.companionMade(KEY, DecisionLines.Made.JOINED);
         fromSettings.raise(KEY, new EventDetail.Request(PersonText.byOwner("so the wait call ends at once")));

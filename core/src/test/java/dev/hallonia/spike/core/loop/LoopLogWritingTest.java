@@ -91,6 +91,7 @@ class LoopLogWritingTest {
         assertTrue(game.logged.size() >= 3, "later lines were not tried after one failed: " + game.logged.size());
     }
 
+    /** A guard: it passes before TD-17 too, and fails if the lines ever come out of the lock's order. */
     @Test
     void linesMadeOnTwoThreadsAreWrittenInTheOrderTheLockGaveThem() throws Exception {
         game.candidates.add(KEY);
@@ -122,7 +123,7 @@ class LoopLogWritingTest {
         }
     }
 
-    /** What is gathered when the AI stops is written by the time the call returns: nothing waits in the outbox. */
+    /** A guard, passing before TD-17 too: what is gathered when the AI stops is written when the call returns. */
     @Test
     void theLinesOfAStopAreWrittenWhenTheCallReturns() {
         game.candidates.add(KEY);
@@ -132,5 +133,52 @@ class LoopLogWritingTest {
         loop.stop();
         assertEquals(before + 1, game.logged.size(), "the gone line was not written when stop returned");
         assertEquals(LogLine.Kind.GONE, game.logged.getLast().kind());
+    }
+
+    /**
+     * Thread A is stalled in the log with the first line; the AI's {@code stop} on thread B finds A writing and would
+     * leave its {@code gone} line to A. B waits for A, on the loop's clock, no longer than the limit: past it, B
+     * answers {@code stopped} and one warning says how many lines are left. (Before TD-17, B waited for the lock A held.)
+     */
+    @Test
+    void aStopWaitsForAStalledWriteOnlyUntilTheClockPassesItsLimitAndWarnsWithTheCount() throws Exception {
+        FakeLoopClock clock = new FakeLoopClock();
+        Loop onClock = new Loop(game, 16, WAIT, HAND_OFF, LoopSettings.DEFAULTS.nudgeInterval(),
+                LoopSettings.DEFAULTS.goneAfter(), LoopSettings.DEFAULTS.leaveAfter(), clock);
+        game.candidates.add(KEY);
+        onClock.companionMade(KEY, DecisionLines.Made.JOINED);
+        onClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("so the wait call ends at once")));
+        onClock.waitForEvent();
+        CountDownLatch inTheLog = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean armed = new AtomicBoolean(true);
+        game.asALineIsLogged = () -> {
+            if (armed.getAndSet(false)) {
+                inTheLog.countDown();
+                try {
+                    release.await(REAL_SECONDS, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        Future<?> stalled = calls.submit(
+                () -> onClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("its line stalls the log"))));
+        try {
+            assertTrue(inTheLog.await(REAL_SECONDS, TimeUnit.SECONDS), "the log was never reached");
+            Future<Map<String, Object>> stop = calls.submit(onClock::stop);
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(REAL_SECONDS);
+            while (!stop.isDone() && System.nanoTime() < giveUp) {
+                clock.advance(Duration.ofSeconds(1));
+                Thread.sleep(1);
+            }
+            assertEquals(Map.of("stopped", true), stop.get(1, TimeUnit.SECONDS));
+            assertEquals(1, game.warnings.size(), game.warnings.toString());
+            assertTrue(game.warnings.getFirst().contains("lines are still waiting"), game.warnings.getFirst());
+        } finally {
+            release.countDown();
+        }
+        stalled.get(REAL_SECONDS, TimeUnit.SECONDS);
+        assertTrue(game.logged.stream().anyMatch(line -> line.kind() == LogLine.Kind.GONE), "the gone line was lost");
     }
 }

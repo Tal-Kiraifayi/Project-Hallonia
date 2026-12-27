@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -34,6 +33,9 @@ public final class Loop {
     /** Who is asked with no AI, for every event but a {@code no_row_matches}. */
     private static final Escalation.Asked NOBODY = new Escalation.Asked.Nobody();
 
+    /** How long a {@code stop} waits for lines another thread is writing, on the loop's clock. */
+    private static final Duration LOG_FLUSH_LIMIT = HandOff.LIMIT;
+
     private final LoopGame game;
     private final int queueLength;
     private final Duration waitLimit;
@@ -42,8 +44,6 @@ public final class Loop {
     private final Duration nudgeInterval;
     private final Duration goneAfter;
     private final Duration leaveAfter;
-    /** The monotonic clock the count of leaving runs on; {@link System#nanoTime} unless a check or test moves its own. */
-    private final LongSupplier contactNanos;
     /** The decision log's lines, gathered with {@link #lock} held and written once it is let go (TD-17). */
     private final LogOutbox outbox;
     private final ReentrantLock lock;
@@ -62,7 +62,7 @@ public final class Loop {
     /** When the last {@code wait_for_event} call arrived; "gone" by the clock counts from it (contract, section 4). */
     private Instant lastWaitArrived;
     /**
-     * When the AI app was last heard from, on the monotonic clock ({@link #contactNanos}, so a jump of the wall clock
+     * When the AI app was last heard from, on the monotonic clock ({@link #clock}, so a jump of the wall clock
      * cannot make a companion leave early): the latest arrival of any message the endpoint read, a wait call and a
      * {@code stop} included ({@link #heardFrom}). The leaving of {@link #askWhetherToLeave} counts from it.
      */
@@ -104,83 +104,49 @@ public final class Loop {
 
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter) {
-        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, System::nanoTime);
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, LoopSettings.DEFAULTS.leaveAfter());
     }
 
-    /**
-     * With the monotonic clock given: {@code monotonicNanos} has {@link System#nanoTime}'s contract (nanoseconds, only
-     * differences are meaningful). The wait timer's deadline and the hand-off's retry interval are read from it, so a
-     * test moves them by moving the clock. The blocking waits themselves use real time; for them
-     * to follow the clock, give a {@link LoopClock} ({@link #Loop(LoopGame, LoopSettings, LoopClock)}).
-     */
-    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
-                Duration goneAfter, LongSupplier monotonicNanos) {
-        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, LoopSettings.DEFAULTS.leaveAfter(),
-                monotonicNanos);
-    }
-
-    /** With the leave-after time given, and the monotonic clock as {@link System#nanoTime}. */
+    /** With the leave-after time given, and the system's clock. */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, Duration leaveAfter) {
-        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, System::nanoTime);
-    }
-
-    /** With every time given: the leave-after time is {@code ai-loop.leave-after-seconds} (contract N15). */
-    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
-                Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos) {
-        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, monotonicNanos,
-                System::nanoTime);
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, LoopClock.system());
     }
 
     /**
-     * With the clock the count of leaving runs on given apart from the wait timer's: both have {@link System#nanoTime}'s
-     * contract. A test moves the count's clock without stopping the wait timer's.
+     * With every time given: the leave-after time is {@code ai-loop.leave-after-seconds} (contract N15). The one
+     * {@link LoopClock} is the clock of every duration counted here: the wait timer, the hand-off limit, the retry
+     * interval, the count of leaving and the wait for the log at a stop. A test moves it and waits for nothing.
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
-                Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos, LongSupplier contactNanos) {
-        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter,
-                asClock(monotonicNanos), contactNanos);
-    }
-
-    /**
-     * With the settings, and the one clock every duration here is counted on given ({@link LoopClock}): the wait timer,
-     * the hand-off limit, the retry interval and the count of leaving. A test that moves the clock waits for nothing.
-     */
-    public Loop(LoopGame game, LoopSettings settings, LoopClock clock) {
-        this(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter(), settings.leaveAfter(), clock, clock::nanos);
-    }
-
-    private Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
-                 Duration goneAfter, Duration leaveAfter, LoopClock clock, LongSupplier contactNanos) {
-        this.contactNanos = contactNanos;
+                Duration goneAfter, Duration leaveAfter, LoopClock clock) {
         this.leaveAfter = leaveAfter;
         this.clock = clock;
         this.game = game;
-        this.outbox = new LogOutbox(game::log);
-        this.lock = new LetGoLock(outbox::write);
-        this.changed = lock.newCondition();
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
+        this.outbox = new LogOutbox(game::log, game::warn);
+        this.lock = new LetGoLock(outbox::write);
+        this.changed = lock.newCondition();
         this.handOff = new HandOff(game, handOffLimit, clock);
         this.handOffLimit = handOffLimit;
         this.nudgeInterval = nudgeInterval;
         this.goneAfter = goneAfter;
     }
 
-    /** A clock that is only a reading: the blocking waits on it run in real time, as they always did. */
-    private static LoopClock asClock(LongSupplier nanos) {
-        return nanos::getAsLong;
+    /** With the settings, and the one clock given ({@link LoopClock}). */
+    public Loop(LoopGame game, LoopSettings settings, LoopClock clock) {
+        this(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
+                settings.goneAfter(), settings.leaveAfter(), clock);
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
-        return of(game, settings, System::nanoTime);
+        return of(game, settings, LoopClock.system());
     }
 
-    /** As above, with the clock the count of leaving runs on given ({@link System#nanoTime}'s contract). */
-    public static Loop of(LoopGame game, LoopSettings settings, LongSupplier contactNanos) {
-        return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter(), settings.leaveAfter(), LoopClock.system(), contactNanos);
+    /** As above, with the one clock given ({@link LoopClock}); a check that moves time moves this. */
+    public static Loop of(LoopGame game, LoopSettings settings, LoopClock clock) {
+        return new Loop(game, settings, clock);
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -531,7 +497,7 @@ public final class Loop {
             Instant arrived = game.now();
             lastWaitArrived = arrived;
             // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.
-            lastContactNanos = contactNanos.getAsLong();
+            lastContactNanos = clock.nanos();
             if (!attached) {
                 attached = true;
                 toLeave = null;
@@ -562,7 +528,7 @@ public final class Loop {
     public Map<String, Object> stop() {
         lock.lock();
         try {
-            lastContactNanos = contactNanos.getAsLong();
+            lastContactNanos = clock.nanos();
             toLeave = null;
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());
@@ -570,6 +536,9 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+        // The AI is going and the server may be too: the lines are written before this answers, or the wait for another
+        // thread's slow write is given up at the limit, with one warning of how many lines are left.
+        outbox.flush(clock, LOG_FLUSH_LIMIT);
         return Answers.stopped();
     }
 
@@ -689,7 +658,7 @@ public final class Loop {
     public void heardAStop() {
         lock.lock();
         try {
-            lastContactNanos = contactNanos.getAsLong();
+            lastContactNanos = clock.nanos();
         } finally {
             lock.unlock();
         }
@@ -704,7 +673,7 @@ public final class Loop {
      * wait call, moves the time on but asks for nothing, as the state may have changed since the arrival.
      */
     private void heard() {
-        lastContactNanos = contactNanos.getAsLong();
+        lastContactNanos = clock.nanos();
         List<TrackedCompanion> putAway = companions.values().stream().filter(TrackedCompanion::isPutAway).toList();
         if (putAway.size() == 1) {
             ReturnRequest request = new ReturnRequest(putAway.getFirst().key(), putAway.getFirst().putAwayNumber());
@@ -777,7 +746,7 @@ public final class Loop {
                 toLeave = null;
                 return Optional.empty();
             }
-            if (contactNanos.getAsLong() - lastContactNanos < leaveAfter.toNanos()
+            if (clock.nanos() - lastContactNanos < leaveAfter.toNanos()
                     || !candidates().contains(toLeave)) {
                 return Optional.empty();
             }
@@ -1050,8 +1019,8 @@ public final class Loop {
                 return timerRanOut();
             }
             if (!linesWritten && outbox.hasLines() && lock.getHoldCount() == 1) {
-                // Lines this call made before it waits are written now, not when the wait ends: the lock is let go, which
-                // writes them, and the state is read again before the wait begins, so no change is missed.
+                // Lines this call made before it waits are written now, not when the wait ends: the lock is let go,
+                // which writes them, and the state is read again before the wait begins, so no change is missed.
                 linesWritten = true;
                 lock.unlock();
                 lock.lock();

@@ -215,8 +215,16 @@ final class FakeGame implements LoopGame {
     /** Every line of the decision log handed on, in the order handed on (S0.2.5). */
     final List<LogLine> logged = new CopyOnWriteArrayList<>();
 
-    /** What the game does as a line of the log is handed on, with the loop's lock held, for as long as it is set. */
+    /** What the game does as a line of the log is handed on, after the loop's lock is let go, while it is set. */
     volatile Runnable asALineIsLogged = () -> { };
+
+    /** The warnings about the decision log itself, in the order given. */
+    final List<String> warnings = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void warn(String message) {
+        warnings.add(message);
+    }
 
     @Override
     public void log(LogLine line) {

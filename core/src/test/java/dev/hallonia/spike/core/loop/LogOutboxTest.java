@@ -20,6 +20,7 @@ class LogOutboxTest {
     private static final long REAL_SECONDS = 5;
 
     private final List<String> written = new CopyOnWriteArrayList<>();
+    private final List<String> warnings = new CopyOnWriteArrayList<>();
 
     private static LogLine line(String name) {
         return new LogLine(Instant.parse("2026-12-27T10:00:00.000Z"), LogLine.Kind.TABLE_ROW, name, LogLine.Tier.TABLE,
@@ -28,7 +29,7 @@ class LogOutboxTest {
 
     @Test
     void linesAreWrittenInTheOrderGatheredAndNotBefore() {
-        LogOutbox outbox = new LogOutbox(line -> written.add(line.companion()));
+        LogOutbox outbox = new LogOutbox(line -> written.add(line.companion()), warnings::add);
         outbox.gather(line("a"));
         outbox.gather(line("b"));
         outbox.gather(line("c"));
@@ -46,13 +47,92 @@ class LogOutboxTest {
                 throw new IllegalStateException("the disk is full");
             }
             written.add(line.companion());
-        });
+        }, warnings::add);
         outbox.gather(line("a"));
         outbox.gather(line("bad"));
         outbox.gather(line("c"));
         outbox.write();
         assertEquals(List.of("a", "c"), written);
         assertFalse(outbox.hasLines());
+        assertEquals(2, warnings.size(), "one warning for the failure, one for writing again: " + warnings);
+        assertTrue(warnings.getFirst().contains("could not be written"), warnings.getFirst());
+        assertTrue(warnings.getLast().contains("written again"), warnings.getLast());
+    }
+
+    @Test
+    void aRunOfFailuresGivesOneWarningNotOneForEachLine() {
+        LogOutbox outbox = new LogOutbox(line -> {
+            throw new IllegalStateException("the disk is full");
+        }, warnings::add);
+        for (int i = 0; i < 5; i++) {
+            outbox.gather(line("n" + i));
+        }
+        outbox.write();
+        assertEquals(1, warnings.size(), warnings.toString());
+    }
+
+    @Test
+    void aWarningThatCannotBeGivenChangesNothing() {
+        LogOutbox outbox = new LogOutbox(line -> {
+            throw new IllegalStateException("the disk is full");
+        }, warning -> {
+            throw new IllegalStateException("no warning either");
+        });
+        outbox.gather(line("a"));
+        outbox.write();
+        assertFalse(outbox.hasLines());
+    }
+
+    /** A thread that must not leave its lines to another waits for that one, up to the clock's limit, then warns. */
+    @Test
+    void flushWaitsForAnotherThreadsWriteUntilTheClockPassesItsLimitThenWarnsWithTheCount() throws Exception {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        LogOutbox outbox = new LogOutbox(line -> {
+            if (line.companion().equals("slow")) {
+                writing.countDown();
+                try {
+                    release.await(REAL_SECONDS, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            written.add(line.companion());
+        }, warnings::add);
+        outbox.gather(line("slow"));
+        Thread writer = new Thread(outbox::write, "log-outbox-test-writer");
+        writer.setDaemon(true);
+        writer.start();
+        FakeLoopClock clock = new FakeLoopClock();
+        try {
+            assertTrue(writing.await(REAL_SECONDS, TimeUnit.SECONDS), "the writer never began");
+            outbox.gather(line("gone"));
+            Thread flusher = new Thread(() -> outbox.flush(clock, java.time.Duration.ofSeconds(2)),
+                    "log-outbox-test-flush");
+            flusher.setDaemon(true);
+            flusher.start();
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(REAL_SECONDS);
+            while (flusher.isAlive() && System.nanoTime() < giveUp) {
+                clock.advance(java.time.Duration.ofSeconds(1));
+                Thread.sleep(1);
+            }
+            assertFalse(flusher.isAlive(), "the flush did not end when the clock passed its limit");
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.getFirst().contains("1 lines are still waiting"), warnings.getFirst());
+        } finally {
+            release.countDown();
+        }
+        writer.join(TimeUnit.SECONDS.toMillis(REAL_SECONDS));
+        assertEquals(List.of("slow", "gone"), written);
+    }
+
+    @Test
+    void flushReturnsAtOnceWhenNothingIsLeft() {
+        LogOutbox outbox = new LogOutbox(line -> written.add(line.companion()), warnings::add);
+        outbox.gather(line("a"));
+        outbox.flush(new FakeLoopClock(), java.time.Duration.ofSeconds(2));
+        assertEquals(List.of("a"), written);
+        assertEquals(List.of(), warnings);
     }
 
     @Test
@@ -69,7 +149,7 @@ class LogOutboxTest {
                     Thread.currentThread().interrupt();
                 }
             }
-        });
+        }, warnings::add);
         outbox.gather(line("slow"));
         Thread first = new Thread(outbox::write, "log-outbox-test-writer");
         first.setDaemon(true);
