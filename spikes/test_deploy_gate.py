@@ -7,6 +7,7 @@ that command said AS EXPECTED on its commit"; its amendment of 2026-12-08 has th
 expected lines below are the rule's table, word for word.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -489,6 +490,15 @@ class InstalledJarTest(unittest.TestCase):
                          (True, f"verified: the installed jar is the built one and is stamped {C[:7]}, "
                                 f"the approved commit {C}"))
 
+    def test_a_pinned_hash_stands_in_for_the_built_jar_and_a_changed_file_cannot_pass_it(self):
+        installed, built = self.pair()
+        pin = "sha256:" + hashlib.sha256(built.read_bytes()).hexdigest()
+        self.assertTrue(self.check(installed, pin).deploy)
+        built.unlink()  # the pin does not depend on the build folder
+        self.assertTrue(self.check(installed, pin).deploy)
+        other = self.jar("other.jar", entries={"plugin.yml": plugin_yml(C[:7]), "extra.txt": "x"})
+        self.assert_refused(self.check(other, pin), "differs", "SHA-256")
+
     def test_other_bytes_refuse_even_when_the_stamp_is_right(self):
         built = self.jar("built.jar")
         installed = self.jar("installed.jar", entries={"plugin.yml": plugin_yml(C[:7]), "extra.txt": "x"})
@@ -885,8 +895,14 @@ STUB_RULE = """import json, pathlib, sys
 here = pathlib.Path(__file__).parent
 if sys.argv[1] == "verify-jar":
     (here / "verify-args").write_text(json.dumps(sys.argv[2:]))
+    # Each question is counted; verify.json is [line, status, first question it applies from] (1 when absent).
+    asked_count = here / "verify-count"
+    call = int(asked_count.read_text()) + 1 if asked_count.exists() else 1
+    asked_count.write_text(str(call))
     verify = here / "verify.json"
-    line, status = json.loads(verify.read_text()) if verify.exists() else ("verified: a stand-in answer", 0)
+    line, status, *from_call = json.loads(verify.read_text()) if verify.exists() else ("verified: a stand-in answer", 0)
+    if call < (from_call[0] if from_call else 1):
+        line, status = "verified: a stand-in answer", 0
     print(line)
     sys.exit(status)
 answers = json.loads((here / "answers.json").read_text())
@@ -894,6 +910,10 @@ count = here / "asked"
 n = int(count.read_text()) if count.exists() else 0
 count.write_text(str(n + 1))
 line, status = answers[min(n, len(answers) - 1)]
+# A file rewrite-built makes the second answer come after a rewrite of the built jar (the window of TD-10).
+rewrite = here / "body-paper" / "rewrite-built"
+if n == 1 and rewrite.exists():
+    (here / "body-paper" / "build" / "libs" / "hallonia-body-spike.jar").write_bytes(rewrite.read_bytes())
 print(line)
 sys.exit(status)
 """
@@ -905,7 +925,7 @@ echo >> "$(dirname "$0")/gradle-was-run"
 # script must not run (TD-10), would install other bytes: a jar rebuilt after the rule was asked.
 if [ "$1" = jar ]; then
   mkdir -p "$(dirname "$0")/build/libs"
-  if [ -f "$(dirname "$0")/new.jar" ]; then cp "$(dirname "$0")/new.jar" "$(dirname "$0")/build/libs/hallonia-body-spike.jar"
+  if [ -f "$(dirname "$0")/new.jar" ]; then cat "$(dirname "$0")/new.jar" > "$(dirname "$0")/build/libs/hallonia-body-spike.jar"
   else printf 'built jar\\n' > "$(dirname "$0")/build/libs/hallonia-body-spike.jar"; fi
 fi
 if [ "$1" = installPlugin ]; then
@@ -913,13 +933,20 @@ if [ "$1" = installPlugin ]; then
 fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
-# A cp that, for the copy of the built jar onto the installed one, fails (before copying: "fail") or copies and then
-# fails ("copy-fail"), as the file cp-mode says; every other copy is the real one.
+# A cp that, for the copy of the built jar into the plugins folder, fails (before copying: "fail"), copies and then
+# fails ("copy-fail"), or is interrupted halfway ("partial": half the bytes, then TERM to the script), as the file
+# cp-mode says; every other copy is the real one.
 FAILING_INSTALL_CP = """#!/usr/bin/env bash
 case "$1:$2" in
-  */libs/hallonia-body-spike.jar:*hallonia-body-spike.jar)
+  */libs/hallonia-body-spike.jar:*hallonia-body-spike.jar*)
     mode=$(cat "CP_MODE")
     if [ "$mode" = fail ]; then exit 1; fi
+    if [ "$mode" = partial ]; then
+      head -c 4 "$1" > "$2"
+      kill -TERM $PPID
+      sleep 5
+      exit 1
+    fi
     "REAL_CP" "$@"
     exit 1 ;;
 esac
@@ -935,14 +962,18 @@ exec "REAL_CP" "$@"
 # The matrix of the install step: the installer fails before copying, copies then fails, or the check refuses, each
 # with and without a jar installed before; and the install that succeeds.
 INSTALL_MATRIX = {
-    "installer fails before copying, prior jar": "test_an_installer_that_fails_before_copying_leaves_the_prior_jar",
-    "installer fails before copying, no prior jar":
-        "test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none",
-    "installer copies then fails, prior jar": "test_an_installer_that_copies_then_fails_restores_the_prior_jar",
-    "installer copies then fails, no prior jar":
-        "test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none",
-    "check refuses, prior jar": "test_a_refused_check_restores_the_prior_jar",
-    "check refuses, no prior jar": "test_a_refused_check_with_no_prior_jar_leaves_none",
+    "copy fails before copying, prior jar": "test_a_copy_that_fails_before_copying_leaves_the_prior_jar",
+    "copy fails before copying, no prior jar":
+        "test_a_copy_that_fails_before_copying_with_no_prior_jar_leaves_none",
+    "copy fails after copying, prior jar": "test_a_copy_that_fails_after_copying_restores_the_prior_jar",
+    "copy fails after copying, no prior jar":
+        "test_a_copy_that_fails_after_copying_with_no_prior_jar_leaves_none",
+    "copy checked and refused, prior jar": "test_a_refused_check_of_the_copy_leaves_the_prior_jar_untouched",
+    "copy checked and refused, no prior jar": "test_a_refused_check_of_the_copy_with_no_prior_jar_leaves_none",
+    "installed jar refused, prior jar": "test_a_refused_check_of_the_installed_jar_restores_the_prior_jar",
+    "installed jar refused, no prior jar": "test_a_refused_check_of_the_installed_jar_with_no_prior_jar_leaves_none",
+    "built jar rewritten after the build": "test_a_built_jar_rewritten_after_it_was_tested_is_not_installed",
+    "interrupted in the middle of the copy": "test_an_interruption_in_the_middle_of_the_copy_leaves_the_prior_jar_whole",
     "success": "test_a_good_install_replaces_the_prior_jar",
 }
 
@@ -1093,8 +1124,8 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         installed, built, commit = self.asked_to_verify()
         self.assertEqual(commit, C)
+        self.assertEqual(built, "sha256:" + hashlib.sha256(b"built jar\n").hexdigest())
         self.assertTrue(installed.replace("\\", "/").endswith("server/plugins/hallonia-body-spike.jar"), installed)
-        self.assertTrue(built.replace("\\", "/").endswith("body-paper/build/libs/hallonia-body-spike.jar"), built)
         self.assertLess(done.stdout.index("verified:"), done.stdout.index("installed into"))
 
     JAR = "hallonia-body-spike.jar"
@@ -1103,7 +1134,7 @@ class RedeployScriptTest(unittest.TestCase):
         path = self.server / "plugins" / self.JAR
         return path.read_bytes() if path.exists() else None
 
-    def setup_install(self, mode, prior, refuse_check=False):
+    def setup_install(self, mode, prior, refuse_check=False, refuse_from=1):
         """The installer's mode, the jar it would install, the jar installed before (None for none), the check."""
         (self.spike / "new.jar").write_bytes(b"new jar\n")
         if mode != "copy":
@@ -1116,7 +1147,7 @@ class RedeployScriptTest(unittest.TestCase):
         if prior is not None:
             (self.server / "plugins" / self.JAR).write_bytes(prior)
         if refuse_check:
-            (self.spike.parent / "verify.json").write_text(json.dumps(["refused: a stand-in reason", 1]),
+            (self.spike.parent / "verify.json").write_text(json.dumps(["refused: a stand-in reason", 1, refuse_from]),
                                                            encoding="utf-8")
 
     def assert_failed_and_restored(self, prior, reason=None):
@@ -1130,18 +1161,18 @@ class RedeployScriptTest(unittest.TestCase):
             self.assertEqual(done.stdout.count(reason), 1)
         return done
 
-    def test_an_installer_that_copies_then_fails_restores_the_prior_jar(self):
+    def test_a_copy_that_fails_after_copying_restores_the_prior_jar(self):
         self.setup_install("copy-fail", b"prior good jar\n")
         done = self.assert_failed_and_restored(b"prior good jar\n")
         self.assertIsNone(self.asked_to_verify())
-        self.assertIn("restored", done.stdout + done.stderr)
+        self.assertIn("nothing is deployed", done.stdout + done.stderr)
 
-    def test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none(self):
+    def test_a_copy_that_fails_before_copying_with_no_prior_jar_leaves_none(self):
         self.setup_install("fail", None)
         self.assert_failed_and_restored(None)
 
     def test_a_failed_restore_keeps_the_prior_jar_and_names_where(self):
-        self.setup_install("copy-fail", b"prior good jar\n")
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
         stand_ins = self.tmp / "failing-cp"
         stand_ins.mkdir()
         # Fails only for a copy onto the installed jar from anything but the built jar: the restore.
@@ -1153,6 +1184,9 @@ class RedeployScriptTest(unittest.TestCase):
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), env=env)
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("installed into", done.stdout + done.stderr)
+        # The built jar was made and copied in (so the restore is what failed, not the build), and was then refused.
+        self.assertTrue((self.spike / "build" / "libs" / self.JAR).exists())
+        self.assertEqual(self.installed_jar(), b"new jar\n")
         # The path is the rest of the message's line, so a space in it does not cut it short.
         named = re.search(r"^restore failed \(status \d+\); the jar installed before is kept at (.+)$", done.stderr,
                           re.MULTILINE)
@@ -1169,22 +1203,42 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
         self.assertEqual(list(scratch.iterdir()), [])
 
-    def test_an_installer_that_fails_before_copying_leaves_the_prior_jar(self):
+    def test_a_copy_that_fails_before_copying_leaves_the_prior_jar(self):
         self.setup_install("fail", b"prior good jar\n")
         self.assert_failed_and_restored(b"prior good jar\n")
 
-    def test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none(self):
+    def test_a_copy_that_fails_after_copying_with_no_prior_jar_leaves_none(self):
         self.setup_install("copy-fail", None)
         self.assert_failed_and_restored(None)
 
-    def test_a_refused_check_restores_the_prior_jar(self):
+    def test_a_refused_check_of_the_copy_leaves_the_prior_jar_untouched(self):
         self.setup_install("copy", b"prior good jar\n", refuse_check=True)
+        self.assert_failed_and_restored(b"prior good jar\n", "refused: a stand-in reason")
+
+    def test_a_refused_check_of_the_copy_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy", None, refuse_check=True)
+        self.assert_failed_and_restored(None, "refused: a stand-in reason")
+
+    def test_a_refused_check_of_the_installed_jar_restores_the_prior_jar(self):
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
         done = self.assert_failed_and_restored(b"prior good jar\n", "refused: a stand-in reason")
         self.assertIn("restored", done.stdout + done.stderr)
 
-    def test_a_refused_check_with_no_prior_jar_leaves_none(self):
-        self.setup_install("copy", None, refuse_check=True)
+    def test_a_refused_check_of_the_installed_jar_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy", None, refuse_check=True, refuse_from=2)
         self.assert_failed_and_restored(None, "refused: a stand-in reason")
+
+    def test_a_built_jar_rewritten_after_it_was_tested_is_not_installed(self):
+        """TD-10: the jar in the build folder changes between the build and the copy; the pinned hash refuses it."""
+        self.setup_install("copy", b"prior good jar\n")
+        (self.spike / "rewrite-built").write_bytes(b"a different jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIn("differs from the jar that was built and tested", done.stdout + done.stderr)
+
+    def test_an_interruption_in_the_middle_of_the_copy_leaves_the_prior_jar_whole(self):
+        self.setup_install("partial", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertEqual(sorted(p.name for p in (self.server / "plugins").iterdir()), ["hallonia-body-spike.jar", "old.jar"])
 
     def test_a_good_install_replaces_the_prior_jar(self):
         self.setup_install("copy", b"prior good jar\n")

@@ -264,6 +264,9 @@ def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
         return refuse_unexpected(error)
 
 
+PINNED_HASH = re.compile(r"sha256:([0-9a-f]{64})")
+
+
 def refuse_jar(why):
     return Answer(False, f"refused: the installed jar is not verified: {why}; do not start the server with it")
 
@@ -292,11 +295,15 @@ def check_installed_jar(installed, built, commit):
     try:
         if not run_record.FULL_COMMIT.fullmatch(commit):
             return refuse_jar("the approved commit is not a full commit name")
-        installed, built = Path(installed), Path(built)
-        for label, path in (("installed", installed), ("built", built)):
+        installed = Path(installed)
+        # The built jar is a path, or the hash pinned when it was built ("sha256:" and 64 hex digits): a path can
+        # change after the checks answered, a pinned hash cannot.
+        pinned = PINNED_HASH.fullmatch(str(built))
+        labelled = [("installed", installed)] + ([] if pinned else [("built", Path(built))])
+        for label, path in labelled:
             if not path.is_file():
                 return refuse_jar(f"the {label} jar is missing")
-        if sha256_of(installed) != sha256_of(built):
+        if sha256_of(installed) != (pinned.group(1) if pinned else sha256_of(Path(built))):
             return refuse_jar("it differs from the jar that was built (SHA-256)")
         try:
             stamp = stamp_in(installed)

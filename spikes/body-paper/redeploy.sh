@@ -6,16 +6,17 @@
 # The rule is ../deploy_gate.py, asked about this worktree's head; it refuses when the worktree has uncommitted
 # changes. In order:
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
-#   2. build the jar;
+#   2. build the jar and pin its SHA-256: those are the tested bytes, whatever happens to the build folder later;
 #   3. ask the rule again;
-#   4. install into the folder given only if the second answer is a deploy for the same commit as the first, by
-#      copying the jar built in step 2 (TD-10: not through Gradle's installPlugin, which can rebuild the jar after
-#      the rule was asked, so that a jar the rule never saw is installed);
-#   5. verify the installed jar: `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256) and that
-#      its stamp is the commit of the first answer, clean.
-# Before the install the jar already installed is kept aside (absent, or a copy). If the copy fails, or the check
-# refuses, that state is put back and the script stops: after any failure the plugins folder holds what it held
-# before the script started.
+#   4. only if the second answer is a deploy for the same commit as the first, copy the built jar under a temporary
+#      name in the plugins folder (TD-10: not through Gradle's installPlugin, which can rebuild the jar after the
+#      rule was asked), check that copy against the pinned hash and `deploy_gate.py verify-jar` (hash, and a stamp that
+#      is the commit of the first answer, clean), and only then rename it over the installed jar;
+#   5. check the installed jar against the pinned hash again, the same way.
+# Before the rename the jar already installed is kept aside (absent, or a copy). If the copy, a check or the rename
+# fails, or the script is interrupted (INT, TERM) after the rename and before the last check, that state is put back
+# and the script stops; the installed jar is only ever replaced by a rename of a checked file, so an interruption
+# during the copy leaves it untouched. A kill that cannot be trapped (KILL) is the one case not covered.
 # The folder needs no check server's mark: the copy is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
@@ -74,21 +75,34 @@ restore_prior_jar() {
   fi
 }
 
-# Asks whether the installed jar is the built one and is stamped with the approved commit. Fail closed: only an exit
-# status of 0 together with a "verified" first line passes; anything else restores the prior state and stops.
-verify_installed_jar() {
-  local status=0 answer first
-  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$INSTALLED_JAR" "$BUILT_JAR" "$FIRST") || status=$?
+sha_of() {
+  "$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+}
+
+# Asks whether the given file is the pinned (tested) bytes and is stamped with the approved commit. Fail closed: only
+# a matching hash, an exit status of 0 and a "verified" first line pass. Returns 1 when it does not pass.
+file_is_the_tested_jar() {
+  local file=$1 status=0 answer first actual
+  actual=$(sha_of "$file") || return 1
+  [ "$actual" = "$PINNED" ] || { echo "refused: $file differs from the jar that was built and tested (SHA-256)" >&2; return 1; }
+  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$file" "sha256:$PINNED" "$FIRST") || status=$?
   printf '%s\n' "$answer"
   first=${answer%%$'\n'*}
   case "$status:$first" in
-    "0:verified: "*) ;;
-    *)
-      restore_prior_jar
-      echo "refused: the installed jar was not verified; nothing is deployed" >&2
-      exit 1
-      ;;
+    "0:verified: "*) return 0 ;;
+    *) return 1 ;;
   esac
+}
+
+# On every exit: the temporary copy goes; a jar renamed in but not yet verified is put back as it was; the kept copy
+# goes, except after a restore that failed.
+cleanup() {
+  rm -f "${STAGED_JAR:-}"
+  if [ "${RENAMED:-no}" = yes ] && [ "${VERIFIED:-no}" != yes ]; then
+    RENAMED=no
+    restore_prior_jar || true
+  fi
+  if [ "${KEEP_PRIOR_JAR:-no}" != yes ]; then rm -f "${PRIOR_JAR:-}"; fi
 }
 
 ask_the_rule
@@ -97,6 +111,7 @@ BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
 INSTALLED_JAR="$TARGET/plugins/hallonia-body-spike.jar"
 cd "$SPIKE"
 ./gradlew jar
+PINNED=$(sha_of "$BUILT_JAR") || { echo "refused: the built jar cannot be read" >&2; exit 1; }
 ask_the_rule
 if [ "$DEPLOYED" != "$FIRST" ]; then
   echo "refused: the commit changed while the jar was built, from $FIRST to $DEPLOYED; nothing was installed" >&2
@@ -104,20 +119,35 @@ if [ "$DEPLOYED" != "$FIRST" ]; then
 fi
 PRIOR_JAR=$(mktemp)
 KEEP_PRIOR_JAR=no
-# The kept copy goes with the script, except after a restore that failed: then it is the only copy left.
-trap 'if [ "$KEEP_PRIOR_JAR" != yes ]; then rm -f "$PRIOR_JAR"; fi' EXIT
+STAGED_JAR=""
+RENAMED=no
+VERIFIED=no
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if [ -f "$INSTALLED_JAR" ]; then
   cp "$INSTALLED_JAR" "$PRIOR_JAR"
   HAD_PRIOR_JAR=yes
 else
   HAD_PRIOR_JAR=no
 fi
-INSTALL_STATUS=0
-mkdir -p "$TARGET/plugins" && cp "$BUILT_JAR" "$INSTALLED_JAR" || INSTALL_STATUS=$?
-if [ "$INSTALL_STATUS" -ne 0 ]; then
-  restore_prior_jar
-  echo "refused: copying the built jar failed (status $INSTALL_STATUS); nothing is deployed" >&2
+# Copy beside the installed jar (same folder, so the rename is one step), check the copy, then rename it over.
+STAGED_JAR="$TARGET/plugins/.hallonia-body-spike.jar.new.$$"
+STATUS=0
+{ mkdir -p "$TARGET/plugins" && cp "$BUILT_JAR" "$STAGED_JAR"; } || STATUS=$?
+if [ "$STATUS" -ne 0 ]; then
+  echo "refused: copying the built jar failed (status $STATUS); nothing is deployed" >&2
   exit 1
 fi
-verify_installed_jar
+if ! file_is_the_tested_jar "$STAGED_JAR"; then
+  echo "refused: the copy of the built jar was not verified; nothing is deployed" >&2
+  exit 1
+fi
+RENAMED=yes
+mv -f "$STAGED_JAR" "$INSTALLED_JAR" || { echo "refused: the rename failed; nothing is deployed" >&2; exit 1; }
+if ! file_is_the_tested_jar "$INSTALLED_JAR"; then
+  echo "refused: the installed jar was not verified; nothing is deployed" >&2
+  exit 1
+fi
+VERIFIED=yes
 echo "installed into $TARGET; start the server there"
