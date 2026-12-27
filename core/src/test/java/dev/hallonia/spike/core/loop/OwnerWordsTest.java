@@ -29,7 +29,16 @@ class OwnerWordsTest {
         assertEquals("No AI is attached to Scout.", OwnerLine.NO_AI_ATTACHED.text("Scout"));
         assertEquals("Scout is trying to leave and does nothing meanwhile.", OwnerLine.STILL_LEAVING.text("Scout"));
         assertEquals("Scout has left. /companion come brings them back.", OwnerLine.HAS_LEFT.text("Scout"));
+        assertEquals("Scout is back.", OwnerLine.IS_BACK.text("Scout"));
         assertEquals("Scout heard you and carries on as before.", OwnerLine.HEARD_YOU.text("Scout"));
+    }
+
+    /** What the owner must know as their companion leaves: that the pack is kept, how it comes back, what is lost. */
+    @Test
+    void theLineOfACompanionWhoLeavesBecauseTheAppWasClosed() {
+        assertEquals("Ranger has left with their pack: their AI has not come back. /companion come brings them back."
+                + " Their job was dropped, and if you log out before they are back, what they carry is lost.",
+                OwnerLine.AI_NOT_BACK.text("Ranger"));
     }
 
     @Test

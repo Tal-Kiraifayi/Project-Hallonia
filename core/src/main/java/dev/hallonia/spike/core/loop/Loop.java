@@ -616,7 +616,7 @@ public final class Loop {
             lock.unlock();
         }
         Optional<Optional<Snapshot>> taken = handOff.run(
-                () -> isHere(key) ? game.snapshot(key) : Optional.<Snapshot>empty());
+                () -> tracked(key) == null ? Optional.<Snapshot>empty() : game.snapshot(key));
         if (taken.isEmpty()) {
             logWithTheLock(() -> DecisionLines.getStatusBusy(game.now(), key));
             return Answers.refused(Answers.SERVER_BUSY);
@@ -928,7 +928,7 @@ public final class Loop {
     private Optional<Optional<QueuedEvent>> refreshedOnTheMainThread(TrackedCompanion companion, QueuedEvent head) {
         lock.unlock();
         try {
-            return handOff.run(() -> tracked(companion.key()) != companion || !isHere(companion.key())
+            return handOff.run(() -> tracked(companion.key()) != companion
                     ? Optional.<QueuedEvent>empty()
                     : game.snapshot(companion.key()).map(snapshot -> head.refreshed(versionOf(companion), snapshot)));
         } finally {
@@ -987,17 +987,6 @@ public final class Loop {
         lock.lock();
         try {
             return companions.get(key);
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    /** Known and not away: one who left while the main server thread was asked is no candidate any more. */
-    private boolean isHere(String key) {
-        lock.lock();
-        try {
-            TrackedCompanion companion = companions.get(key);
-            return companion != null && !companion.isAway();
         } finally {
             lock.unlock();
         }
