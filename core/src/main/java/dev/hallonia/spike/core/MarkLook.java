@@ -33,8 +33,10 @@ public final class MarkLook {
 
     /**
      * Opens the player's file; may block (it runs beside). A missing file is an {@link IOException}. The game replaces
-     * that file at every save, so it must be opened in a way that lets it be renamed meanwhile: on Windows with
-     * {@code Files.newInputStream}, not {@code FileInputStream} (Hypothesis, to be shown on a server).
+     * that file by renames at every save, so on Windows it must be opened with {@code Files.newInputStream}: three saves
+     * in a row then worked with the file held open. With {@code FileInputStream} each of them failed and the player's
+     * backup was gone (Tested on Windows 11 with JDK 25.0.5 and a program that does the game's three steps, not on a
+     * server).
      */
     @FunctionalInterface
     public interface Opener {
