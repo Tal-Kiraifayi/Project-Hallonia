@@ -25,7 +25,37 @@ LEAVES_AT_GONE = (LOOP, "        if (clock.nanos() - lastContactNanos < leaveAft
                   "        if (clock.nanos() - lastContactNanos < leaveAfter.toNanos() - goneAfter.toNanos()\n")
 NOT_LEFT = r"the AI's side threw java\.lang\.IllegalStateException: the companion had not left within 15 seconds of {}; "
 
-STARTS = {}
+STARTS = {
+    "126a": {
+        "run": 1,
+        "edits": [CONTACT_NOT_COUNTED],
+        "only": True,
+        "proofs": [
+            ("a contact at 150 does not move the count on", CONTACT, "FAIL",
+             r"wrong: \[the companion was gone at 200 seconds, after a contact at 150"),
+        ],
+    },
+    "126b": {
+        "run": 2,
+        "edits": [LEAVES_AT_400],
+        "only": True,
+        "proofs": [
+            ("the companion does not leave at 200 seconds", LEAVES, "FAIL", NOT_LEFT.format(200)),
+            ("the companion does not leave 200 seconds after the contact", CONTACT, "FAIL", NOT_LEFT.format(350)),
+        ],
+    },
+    "126c": {
+        "run": 3,
+        "edits": [LEAVES_AT_GONE],
+        "only": True,
+        "proofs": [
+            ("the companion leaves as the AI goes gone, at 120", LEAVES, "FAIL",
+             r"the companion was gone at 199 seconds"),
+            ("the companion has left before 200 seconds, after a contact at 150", CONTACT, "FAIL",
+             r"the companion was gone at 200 seconds, after a contact at 150"),
+        ],
+    },
+}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 

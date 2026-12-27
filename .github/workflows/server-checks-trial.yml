@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #459 (the NeoForge run guard) at 170927e88c50c517d17724389a5a48a938a45661: five passes of NeoForge, each after a start in an unmarked run folder that must be refused. No Paper job: the change touches no Paper file.
-  BASELINE: 170927e88c50c517d17724389a5a48a938a45661
+  # #479 (at most five searches for a way start on a tick) at 1f5e37f595111fc1a10013dc77b55b7b45f97b9e: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper jobs 1 and 2 also make one start each with a fault of #479 (faults.py).
+  BASELINE: 1f5e37f595111fc1a10013dc77b55b7b45f97b9e
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 170927e88c50c517d17724389a5a48a938a45661
+  RELOAD_COMMIT: 1f5e37f595111fc1a10013dc77b55b7b45f97b9e
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [neoforge]
+        platform: [paper, neoforge, reload]
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         exclude:
           - { platform: paper, run: 6 }
@@ -242,33 +242,6 @@ jobs:
             echo "dependency resolution failed; pause ${pause}s before the next try"; sleep "$pause"
           done
           exit 1
-
-      # Runs 74, 100 and 101, #213: the guard of #459 asked of a folder with no marker. runChecks must stop at requireCheckServer with
-      # check_server.py's own words, and nothing may be written into run/ (listed before and after). Not counted.
-      - name: NeoForge, a runChecks start in a run folder with no marker is refused (not counted)
-        id: refusal
-        if: matrix.platform == 'neoforge'
-        working-directory: spikes/body-neoforge
-        run: |
-          set -uo pipefail
-          test ! -e run/.hallonia-check-server
-          ls -A run | sort > "$RUNNER_TEMP/run-before.txt"
-          status=0
-          ./gradlew runChecks -x downloadAssets > "$RUNNER_TEMP/refusal.log" 2>&1 || status=$?
-          cat "$RUNNER_TEMP/refusal.log"
-          ls -A run | sort > "$RUNNER_TEMP/run-after.txt"
-          words=$(grep -c 'refused: .*run is not marked as a check server' "$RUNNER_TEMP/refusal.log" || true)
-          same=no; cmp -s "$RUNNER_TEMP/run-before.txt" "$RUNNER_TEMP/run-after.txt" && same=yes
-          shown=SHOWN; { [ "$status" != 0 ] && [ "$words" -ge 1 ] && [ "$same" = yes ]; } || shown="NOT SHOWN"
-          line="runChecks in a run folder with no marker is refused by check_server.py and writes nothing in run/: $shown; exit status $status, refusal line found $words time(s), run/ unchanged: $same"
-          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          echo "run/ before: $(tr '\n' ' ' < "$RUNNER_TEMP/run-before.txt")"; echo "run/ after: $(tr '\n' ' ' < "$RUNNER_TEMP/run-after.txt")"
-          [ "$shown" = SHOWN ]
-
-      - name: NeoForge, mark run/ as a check server, as its README says
-        if: matrix.platform == 'neoforge'
-        working-directory: spikes/body-neoforge
-        run: touch run/.hallonia-check-server
 
       - name: NeoForge, run the checks
         if: matrix.platform == 'neoforge'
