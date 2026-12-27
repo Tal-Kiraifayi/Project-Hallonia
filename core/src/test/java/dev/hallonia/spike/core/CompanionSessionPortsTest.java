@@ -264,7 +264,7 @@ class CompanionSessionPortsTest {
         assertEquals(2, members.size());
     }
 
-    /** Issue 447, a second login's wait that runs out: the removal that fails is kept, and only that body is retried. */
+    /** Issue 447, a second login's wait runs out: the failed removal is kept, and only that body is retried. */
     @Test
     void aBodyThatCouldNotBeRemovedWhenASecondLoginsWaitRunsOutIsTakenOutAndNoNewBodyIsTakenForIt() {
         session.joined(ID, login("Ann"));
