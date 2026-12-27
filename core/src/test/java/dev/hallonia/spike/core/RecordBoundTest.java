@@ -52,6 +52,24 @@ class RecordBoundTest {
         assertFalse(RecordBound.doorTakes(1_000_000, BOUND + 1, true, BOUND));
     }
 
+    /** The record's keys and empty lists with a mark, in the file's own format. Fails if FIXED is too small for them. */
+    @Test
+    void whatIsFixedHasRoomForOurKeysAndTheSixtyBytesOfAMark() {
+        byte[] mark = NbtBytes.join(NbtBytes.byteArray("hallonia:mark", new byte[SavedMark.RANDOM_LENGTH]),
+                NbtBytes.intNumber("hallonia:mark_try", 1));
+        assertEquals(60, mark.length);
+        byte[] record = NbtBytes.compound("hallonia:companion",
+                NbtBytes.intNumber("hallonia:format", 1),
+                NbtBytes.list("hallonia:slots", NbtBytes.COMPOUND),
+                NbtBytes.list("hallonia:beside", NbtBytes.COMPOUND),
+                NbtBytes.list("hallonia:unread", NbtBytes.COMPOUND),
+                NbtBytes.intNumber("hallonia:food", 20),
+                NbtBytes.entry(NbtBytes.DOUBLE, "hallonia:saturation", NbtBytes.int64(0)),
+                NbtBytes.entry(NbtBytes.DOUBLE, "hallonia:health", NbtBytes.int64(0)),
+                mark);
+        assertTrue(record.length <= RecordBound.FIXED, "they take " + record.length);
+    }
+
     @Test
     void aMoveThatMakesItLargerIsRefusedWhileAPartCannotBeMeasured() {
         assertFalse(RecordBound.doorTakes(10, 11, false, BOUND));

@@ -2,11 +2,13 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import org.junit.jupiter.api.Test;
 
@@ -280,6 +282,52 @@ class CompanionRecordTest {
                 List.of(new CompanionRecord.Unread(2, new byte[7])), 20, 5.0, OptionalDouble.empty());
         // 10 + 20 + 5 + 7 item bytes, 512 for our keys, four rows of 96, and 1,000 kept by a newer version.
         assertEquals(42 + 512 + 4 * 96 + 1_000, given.counted(1_000));
+    }
+
+    // Section 10.6: the mark of a try to lift a freeze stands beside the record and is no part of it.
+
+    private static Optional<SavedMark> markOf(int attempt) {
+        return Optional.of(new SavedMark(new byte[SavedMark.RANDOM_LENGTH], attempt));
+    }
+
+    /** Fails if a mark stays after an ordinary write, or if one of its two values is not replaced or not taken out. */
+    @Test
+    void aMarkIsReplacedByTheNextTryAndTakenOutByAnyOtherWrite() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord given = sample(List.of());
+        given.write(store, RecordBound.BYTES, markOf(1));
+        assertEquals(1, store.integer("mark_try"));
+        assertArrayEquals(new byte[SavedMark.RANDOM_LENGTH], store.bytes("mark"));
+        byte[] others = new byte[SavedMark.RANDOM_LENGTH];
+        others[3] = 5;
+        given.replace(store, RecordBound.BYTES, Optional.of(new SavedMark(others, 2)));
+        assertEquals(2, store.integer("mark_try"));
+        assertArrayEquals(others, store.bytes("mark"));
+        given.replace(store);
+        assertFalse(store.has("mark"));
+        assertFalse(store.has("mark_try"));
+    }
+
+    @Test
+    void aRecordWithAMarkReadsAsTheSameRecord() {
+        MapRecordStore store = new MapRecordStore();
+        sample(List.of()).write(store, RecordBound.BYTES, markOf(1));
+        assertEquals(sample(List.of()), CompanionRecord.read(store).record());
+    }
+
+    /** Fails if the mark's keys are not the record's own: they would count as what a newer version keeps. */
+    @Test
+    void theDoorCountsTheSameBeforeDuringAndAfterAMark() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord given = sample(List.of());
+        store.putRaw("of_a_newer_version", "text");
+        given.write(store);
+        long before = given.counted(CompanionRecord.outsideOf(store));
+        CompanionRecord.Written marked = given.replace(store, before, markOf(1));
+        assertEquals(before, given.counted(CompanionRecord.outsideOf(store)));
+        assertEquals(0, marked.stillOver());
+        given.replace(store);
+        assertEquals(before, given.counted(CompanionRecord.outsideOf(store)));
     }
 
     @Test

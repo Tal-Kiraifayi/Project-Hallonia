@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -18,6 +19,10 @@ import java.util.TreeMap;
  *
  * <p>Only the top level keeps keys it does not know. A row of a list is written whole, so a key a newer version adds
  * to a row is lost by an older writer: a new key in a row needs a new {@code format}, which an older version refuses.
+ *
+ * <p>Beside them can stand the mark of a try to lift a freeze ({@link SavedMark}). It is given with a write and is no
+ * part of the record: a write with another mark replaces it, any other write takes it out, and no reading, comparison
+ * or size sees it.
  */
 public final class CompanionRecord {
     /** The format this version writes and the newest it reads. */
@@ -142,7 +147,8 @@ public final class CompanionRecord {
     }
 
     private static final List<String> KNOWN_KEYS =
-            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH);
+            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH, SavedMark.RANDOM_KEY,
+                    SavedMark.ATTEMPT_KEY);
 
     /**
      * An item the write left out because its bytes cannot be an array of the record ({@link RecordBound#ARRAY_LIMIT}):
@@ -191,10 +197,15 @@ public final class CompanionRecord {
      * @throws IllegalStateException if the store holds one of our keys and cannot be read; nothing is touched
      */
     public Written write(RecordStore store, long bound) {
+        return write(store, bound, Optional.empty());
+    }
+
+    /** {@link #write(RecordStore, long)} with the mark of a try to lift a freeze; empty for any other write. */
+    public Written write(RecordStore store, long bound, Optional<SavedMark> ofTry) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
             refuseIfUnreadable(store);
         }
-        return put(store, bound);
+        return put(store, bound, ofTry);
     }
 
     /** {@link #replace(RecordStore, long)} with the bound of the page, {@link RecordBound#BYTES}. */
@@ -211,8 +222,13 @@ public final class CompanionRecord {
      * @throws IllegalStateException if the store cannot be read; nothing is touched
      */
     public Written replace(RecordStore store, long bound) {
+        return replace(store, bound, Optional.empty());
+    }
+
+    /** {@link #replace(RecordStore, long)} with the mark of a try to lift a freeze; empty for any other write. */
+    public Written replace(RecordStore store, long bound, Optional<SavedMark> ofTry) {
         refuseIfUnreadable(store);
-        return put(store, bound);
+        return put(store, bound, ofTry);
     }
 
     private static void refuseIfUnreadable(RecordStore store) {
@@ -233,7 +249,8 @@ public final class CompanionRecord {
 
     /**
      * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item, our keys
-     * and the framing of each row, and {@code outside}, what a newer version keeps beside them.
+     * (a mark's too, whether one is there or not) and the framing of each row, and {@code outside}, what a newer
+     * version keeps beside them.
      */
     public long counted(long outside) {
         long rows = (long) slots.size() + beside.size() + unread.size();
@@ -293,10 +310,11 @@ public final class CompanionRecord {
         return found;
     }
 
-    private Written put(RecordStore store, long bound) {
+    private Written put(RecordStore store, long bound, Optional<SavedMark> ofTry) {
         List<LeftOut> left = tooBig();
         CompanionRecord kept = without(left);
         kept.writeAll(store);
+        ofTry.ifPresentOrElse(mark -> mark.putInto(store), () -> SavedMark.takeOutOf(store));
         // A failure to measure counts as 0 for the report only. It is no proof of room: a later step must not read
         // that 0 as space for new items; Written.measured says it was not measured.
         long outside = 0;

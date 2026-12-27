@@ -12,9 +12,9 @@ import java.util.Arrays;
  * section 10.6, "Confirmed by a mark"). The mark is 16 random bytes and the number of a try.
  *
  * <p><b>Proposed form of the mark</b> (the design leaves it open; this is the simplest that Paper's
- * PersistentDataContainer can write, Hypothesis: nothing here was run). Two entries at the top of the record, which is
- * the container under {@code hallonia:companion}; the keys of a nested container are namespaced, as the record's other
- * keys are ({@code PlayerRecord.Store.key}):
+ * PersistentDataContainer can write, Hypothesis: no server has run it yet). {@link CompanionRecord} puts it there. Two
+ * entries at the top of the record, which is the container under {@code hallonia:companion}; the keys of a nested
+ * container are namespaced, as the record's other keys are ({@code PlayerRecord.Store.key}):
  * <pre>
  * root (compound) &gt; BukkitValues (compound) &gt; hallonia:companion (compound)
  *     &gt; hallonia:mark      ByteArray (tag 7), exactly 16 bytes   (PersistentDataType.BYTE_ARRAY)
@@ -52,7 +52,8 @@ import java.util.Arrays;
  * fails only there; both leave the data proven. A second member that adds data after a complete root is a fault.
  * Optional header fields (a file name, say) are read: another tool may write them.
  *
- * <p><b>Fixtures.</b> Every test file comes from our own writer; a file the game wrote is still to be tried (slice 6).
+ * <p><b>Fixtures.</b> Every unit test's file comes from our own writer. A file the game wrote is read by the server's
+ * check {@code write_that_threw_is_lifted_by_the_mark} (Hypothesis: not run yet).
  *
  * <p><b>The time limit is the caller's.</b> This class has no clock. It stops soon when its thread is interrupted (the
  * flag is checked before each read from the stream, and stays set) and when its stream fails, as a closed stream does:
@@ -69,6 +70,10 @@ public final class SavedMark {
     public static final int MAX_DEPTH = 512;
     /** The length of the random part. */
     public static final int RANDOM_LENGTH = 16;
+
+    /** The keys of the two values in a record; the platform's store puts the namespace before each. */
+    static final String RANDOM_KEY = "mark";
+    static final String ATTEMPT_KEY = "mark_try";
 
     /** What the walk found. */
     public enum Result { FOUND, NOT_FOUND }
@@ -87,6 +92,18 @@ public final class SavedMark {
         }
         this.random = Arrays.copyOf(random, random.length);
         this.attempt = attempt;
+    }
+
+    /** Puts this mark into a record, in the place of the one before. */
+    void putInto(RecordStore record) {
+        record.putBytes(RANDOM_KEY, random.clone());
+        record.putInteger(ATTEMPT_KEY, attempt);
+    }
+
+    /** Takes any mark out of a record. */
+    static void takeOutOf(RecordStore record) {
+        record.remove(RANDOM_KEY);
+        record.remove(ATTEMPT_KEY);
     }
 
     /** Looks for this mark in a player's {@code .dat}: gzip, then tags. A null stream is nothing at all. */

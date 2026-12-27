@@ -19,7 +19,11 @@ public final class RecordBound {
     public static final int BYTES = 1_048_576;
     /** The game's limit for one byte array: 16,777,216 bytes or more is refused on reading (P8 of the page). */
     public static final int ARRAY_LIMIT = 16_777_216;
-    /** What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). */
+    /**
+     * What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). The 60 bytes
+     * of a mark ({@link SavedMark}) are in it once, whether one is there or not, so that a door admits the same before,
+     * during and after a try to lift a freeze.
+     */
     public static final int FIXED = 512;
     /** What each row of a list holds besides its bytes: key names, the slot number and the framing (an estimate). */
     public static final int PER_ROW = 96;

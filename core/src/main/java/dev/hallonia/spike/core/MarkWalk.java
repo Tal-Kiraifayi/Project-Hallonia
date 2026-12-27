@@ -36,7 +36,7 @@ final class MarkWalk {
     private static final List<List<String>> NAMES_AT_LEVEL = List.of(
         List.of("BukkitValues"),
         List.of("hallonia:companion"),
-        List.of("hallonia:mark", "hallonia:mark_try"));
+        List.of("hallonia:" + SavedMark.RANDOM_KEY, "hallonia:" + SavedMark.ATTEMPT_KEY));
     /** The game refuses one byte array of this many bytes or more (design P8), so it could not read such a file. */
     private static final int BYTE_ARRAY_REFUSED_AT = 16_777_216;
 
