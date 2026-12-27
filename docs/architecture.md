@@ -922,7 +922,7 @@ classDiagram
     class CompanionPack {
         +getInventory() Inventory
         +dress(Mannequin) void
-        +giveIronKit() void
+        +giveIronKit(Owner, Consumer) List~Moved~
         +showHunger(int, float, boolean) void
     }
     class InventoryHolder {

@@ -1,12 +1,15 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.TickParts;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
@@ -41,7 +44,8 @@ import org.bukkit.persistence.PersistentDataType;
  * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
  *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
- * @platform.paper starting-kit: The pack gives the six items (giveIronKit) and the body wears them from the pack: one
+ * @platform.paper starting-kit: The pack gives the six items (giveIronKit; what was in those slots goes to the pack,
+ *     the owner or the ground first) and the body wears them from the pack: one
  *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new. Only a new companion gets
  *     them, with its rations: one that takes the place of another has only what the other had.
  */
@@ -288,13 +292,131 @@ final class CompanionPack implements InventoryHolder {
         return homeless;
     }
 
-    void giveIronKit() {
-        inventory.setItem(Worn.HELMET.index, new ItemStack(Material.IRON_HELMET));
-        inventory.setItem(Worn.CHESTPLATE.index, new ItemStack(Material.IRON_CHESTPLATE));
-        inventory.setItem(Worn.LEGGINGS.index, new ItemStack(Material.IRON_LEGGINGS));
-        inventory.setItem(Worn.BOOTS.index, new ItemStack(Material.IRON_BOOTS));
-        inventory.setItem(Worn.MAIN_HAND.index, new ItemStack(Material.IRON_SWORD));
-        inventory.setItem(Worn.OFF_HAND.index, new ItemStack(Material.SHIELD));
+    /** Where what a companion wore or held went when the kit came: the worst place, if it went to several. */
+    enum Where {
+        PACK("in their pack"),
+        INVENTORY("in your inventory"),
+        GROUND("on the ground beside you"),
+        /** Nobody took it: it is still in its slot, and that slot got no kit piece. */
+        KEPT("stays where it was, in its slot, as nothing took it"),
+        /** A write threw and so did its undo: not known where it is; the command stopped here. */
+        STOPPED("not known to be anywhere safe: the kit stopped here");
+
+        private final String words;
+
+        Where(String words) {
+            this.words = words;
+        }
+
+        String words() {
+            return words;
+        }
+    }
+
+    /** What was in a worn or held slot before the kit, and where it is now. */
+    record Moved(ItemStack item, Where where, String slot) {
+    }
+
+    /**
+     * Puts the six kit pieces in the worn row and hands. What was in a slot goes first to a storage slot of the pack
+     * (never one of the six: {@link PackStore#add} reaches only the carried rows), else to the owner, else to the
+     * ground beside them ({@link GiveToOwner}); only then is the kit piece set. A piece that is already the kit's own
+     * kind is moved like any other. If nothing takes a piece, it stays in its slot and that slot gets no kit piece.
+     *
+     * <p>Order, per slot: the home is found and filled first, then the kit piece is set over the old item. A throw
+     * while the pack is being filled is undone from a snapshot, so the item is in its slot only. The one step after
+     * the home is the write of the kit piece: if it throws, the old item is in its slot and at its home, doubled
+     * rather than lost, which is the side to err on; the slots before it are done, those after are untouched, and the
+     * throw goes on to the caller. A server's own throw there, or one of {@code remove()} after a refused drop, is not
+     * guarded. A write that throws and whose undo throws too leaves nothing known: the command stops at that slot,
+     * gives the piece nowhere else, leaves it in its slot, logs it and says in the answer that it stopped (STOPPED);
+     * the slots after it are untouched.
+     *
+     * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
+     */
+    List<Moved> giveIronKit(Owner owner, Consumer<String> say) {
+        List<Moved> moved = new ArrayList<>();
+        try {
+            for (Worn worn : Worn.values()) {
+                ItemStack old = inventory.getItem(worn.index);
+                if (!Items.isNothing(old) && !isMarker(old)) {
+                    List<Moved> homes = findHome(worn, old.clone(), owner, say);
+                    moved.addAll(homes);
+                    if (homes.stream().anyMatch(each -> each.where() == Where.STOPPED)) {
+                        break;
+                    }
+                    if (homes.stream().anyMatch(each -> each.where() == Where.KEPT)) {
+                        continue;
+                    }
+                }
+                inventory.setItem(worn.index, kitPiece(worn));
+            }
+        } finally {
+            markEmptySlots();
+        }
+        return moved;
+    }
+
+    private static ItemStack kitPiece(Worn worn) {
+        return new ItemStack(switch (worn) {
+            case HELMET -> Material.IRON_HELMET;
+            case CHESTPLATE -> Material.IRON_CHESTPLATE;
+            case LEGGINGS -> Material.IRON_LEGGINGS;
+            case BOOTS -> Material.IRON_BOOTS;
+            case MAIN_HAND -> Material.IRON_SWORD;
+            case OFF_HAND -> Material.SHIELD;
+        });
+    }
+
+    /**
+     * Gives the item a home outside the six slots and says where each part of it is: what the pack took, what the owner
+     * or the ground took, and what nobody took. What nobody took is put back in the slot, exactly that amount, so that
+     * what was moved is not also in the slot; the answer then has a KEPT part, and the caller sets no kit piece there.
+     * The item stays in its slot as well, until the caller overwrites it, when nobody refused any of it.
+     */
+    private List<Moved> findHome(Worn worn, ItemStack old, Owner owner, Consumer<String> say) {
+        PackStore store = PackStore.of(this);
+        int[] noRoom = {old.getAmount()};
+        try {
+            GiveBack.runChecked(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
+        } catch (GiveBack.UndoFailed unknown) {
+            // The undo threw as well: what the pack holds is not known, so offer it nowhere else and stop.
+            new TickParts().run(() -> say.accept("the pack threw while taking " + old + " and could not be put"
+                    + " back; the kit stopped at " + worn.label + ": " + unknown));
+            return List.of(new Moved(old, Where.STOPPED, worn.label));
+        } catch (RuntimeException packThrew) {
+            noRoom[0] = old.getAmount();
+        }
+        List<Moved> moved = new ArrayList<>();
+        int inPack = old.getAmount() - noRoom[0];
+        if (inPack > 0) {
+            moved.add(new Moved(old.asQuantity(inPack), Where.PACK, worn.label));
+        }
+        if (noRoom[0] == 0) {
+            return moved;
+        }
+        ItemStack left = old.asQuantity(noRoom[0]);
+        GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
+        if (given.unknown()) {
+            inventory.setItem(worn.index, left);
+            moved.add(new Moved(left, Where.STOPPED, worn.label));
+            return moved;
+        }
+        int refused = given.refused().stream().mapToInt(ItemStack::getAmount).sum();
+        int inInventory = given.inInventory();
+        int onGround = left.getAmount() - refused - inInventory;
+        if (inInventory > 0) {
+            moved.add(new Moved(left.asQuantity(inInventory), Where.INVENTORY, worn.label));
+        }
+        if (onGround > 0) {
+            moved.add(new Moved(left.asQuantity(onGround), Where.GROUND, worn.label));
+        }
+        if (refused > 0) {
+            ItemStack stays = left.asQuantity(refused);
+            inventory.setItem(worn.index, stays);
+            moved.add(new Moved(stays, Where.KEPT, worn.label));
+        }
+        return moved;
     }
 
     /** Bread to eat when hurt, unless the pack already has some. */

@@ -43,4 +43,44 @@ class GiveBackTest {
         assertSame(first, out);
         assertArrayEquals(new Throwable[] {second}, out.getSuppressed());
     }
+
+    @Test
+    void aWriteAndAGiveBackThatThrowTheSameObjectStillThrowThatObject() {
+        IllegalStateException same = new IllegalStateException("one object for both");
+        IllegalStateException out = assertThrows(IllegalStateException.class, () -> GiveBack.run(() -> {
+            throw same;
+        }, () -> {
+            throw same;
+        }));
+        assertSame(same, out);
+        assertEquals(0, out.getSuppressed().length);
+    }
+
+    @Test
+    void aCheckedGiveBackThatWorksLetsTheFirstThrowGoOn() {
+        IllegalStateException first = new IllegalStateException("put");
+        IllegalStateException out = assertThrows(IllegalStateException.class, () -> GiveBack.runChecked(() -> {
+            throw first;
+        }, () -> { }));
+        assertSame(first, out);
+    }
+
+    @Test
+    void aCheckedGiveBackThatThrowsIsItsOwnResultEvenForTheSameObject() {
+        IllegalStateException same = new IllegalStateException("one object for both");
+        GiveBack.UndoFailed out = assertThrows(GiveBack.UndoFailed.class, () -> GiveBack.runChecked(() -> {
+            throw same;
+        }, () -> {
+            throw same;
+        }));
+        assertSame(same, out.getCause());
+        assertSame(same, out.undoThrew());
+    }
+
+    @Test
+    void aCheckedPutThatWorksNeedsNoGiveBack() {
+        AtomicInteger givenBack = new AtomicInteger();
+        GiveBack.runChecked(() -> { }, givenBack::incrementAndGet);
+        assertEquals(0, givenBack.get());
+    }
 }
