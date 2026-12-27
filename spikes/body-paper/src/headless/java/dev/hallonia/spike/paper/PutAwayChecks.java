@@ -1280,7 +1280,8 @@ final class PutAwayChecks {
         public String claim() {
             return leavesBetween
                     ? "A smelt picked on the request screen, and before its next tick the companion put away, called"
-                    + " back with a new body and asked for a new request screen: no screen is closed and no furnace opened"
+                    + " back with a new body and asked for a new request screen: no screen is closed and no furnace"
+                    + " opened"
                     : "The same smelt with no leaving in between: on the next tick the request screen is closed once"
                     + " and the furnace's opened";
         }
