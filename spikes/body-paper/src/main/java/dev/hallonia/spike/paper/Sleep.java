@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.NightBeds;
+import dev.hallonia.spike.core.NightSteps;
 import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -104,7 +105,7 @@ final class Sleep {
      * one distance does no harm here: it lies down on the tick it stands.
      */
     private static final double STOP_AND_START = 0.4;
-    /** Room for no bed, the choice of a post and the walk to each post it tries, each one search for a way at most. */
+    /** Room for no bed, the choice of a post and the walk to each post it tries; a step that searched ends the tick. */
     private static final int MOST_STEPS_A_TICK = 8;
     /** Posts closed, each by a search for a way, before it stands where it is. */
     private static final int MOST_POSTS_TRIED = 4;
@@ -215,7 +216,8 @@ final class Sleep {
     /**
      * Call every tick the owner is in bed. {@code ownerBed} is the head block of that bed. Asleep, it gets up first if
      * the bed is no longer its own, or if it was moved from where it lay, as {@code /companion come} does. Awake, it
-     * takes the steps of the night until one is enough for this tick.
+     * takes the steps of the night until one is enough for this tick, or one has made a search for a way
+     * ({@link NightSteps}).
      */
     void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
         ticksAsleep++;
@@ -228,22 +230,28 @@ final class Sleep {
         }
         // Left by a lying down or a waking that threw half way: its own mark must not read as a player's.
         undoLyingDown(body);
-        for (int steps = 0; steps < MOST_STEPS_A_TICK; steps++) {
-            if (isEnoughForThisTick(body, steering, ownerBed)) {
-                return;
-            }
+        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,
+                () -> isEnoughForThisTick(body, steering, ownerBed))) {
+            steering.stop();
         }
-        steering.stop();
     }
 
     /** One step from where the night stands; true if there is nothing more to do on this tick. */
     private boolean isEnoughForThisTick(Mannequin body, FollowSteering steering, Block ownerBed) {
-        return switch (doing) {
+        boolean roundWasOver = roundOver;
+        boolean enough = switch (doing) {
             case NOTHING -> roundOver ? choosePost(body, steering, ownerBed) : chooseBed(body, steering, ownerBed);
             case TO_BED -> walkToBed(body, steering);
             case TO_POST, ON_GUARD -> guard(body, steering, ownerBed);
             case ASLEEP -> true;
         };
+        if (!enough && roundOver && !roundWasOver) {
+            // The round ended on this step, maybe far out on the way to a bed: the leash is asked again, on the next
+            // tick, before a post is chosen and walked to (issue 464).
+            steering.stop();
+            return true;
+        }
+        return enough;
     }
 
     /**
@@ -610,6 +618,16 @@ final class Sleep {
             }
         }
         return Optional.empty();
+    }
+
+    /** The posts it found no way to, in no order. For the checks. */
+    Set<Cell> closedPosts() {
+        return Set.copyOf(closedPosts);
+    }
+
+    /** True once this bed has failed it, this round or for the night. For the checks. */
+    boolean hasFailed(Block head) {
+        return !beds.isOpen(cellOf(head));
     }
 
     /** The guard's post as the book of posts holds it, for the checks; null if it has none. */

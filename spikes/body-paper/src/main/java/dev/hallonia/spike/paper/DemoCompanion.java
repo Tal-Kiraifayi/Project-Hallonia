@@ -202,7 +202,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 () -> worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         if (startingKit) {
-            pack.giveIronKit();
+            pack.giveIronKit(this.owner, this::say);
             pack.giveRations();
         }
     }
@@ -327,6 +327,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     CompanionPack pack() {
         return pack;
+    }
+
+    /** True while a meal is in its hand: that food is outside the pack. */
+    boolean isEating() {
+        return meal.isEating();
+    }
+
+    /** The kit command: what the worn and held slots had goes elsewhere first ({@link CompanionPack#giveIronKit}). */
+    List<CompanionPack.Moved> giveKit() {
+        return pack.giveIronKit(owner, this::say);
     }
 
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */

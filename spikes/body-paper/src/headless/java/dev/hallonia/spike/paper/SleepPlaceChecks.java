@@ -57,6 +57,7 @@ final class SleepPlaceChecks {
                 new NotInWater("sleep_not_in_shallow_water", false),
                 new NotInWater("sleep_not_in_deep_water", true),
                 new WayRoundLeavesTheLeash(),
+                new PostNotWalkedToOutsideTheLeash(),
                 new NewBodyStartsAfresh(),
                 new NotABedClosesNothing(),
                 new FightReopensNothing(),
@@ -543,6 +544,109 @@ final class SleepPlaceChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("timed out; asleep first at tick " + upAt + ", in bed again at " + againAt + "; "
                     + firstNight + "; log: " + log());
+        }
+    }
+
+    /**
+     * The only empty bed is walled in more than 16 blocks from its owner. The leash yields to the walk to bed, so the
+     * companion goes out past it and finds no way (issue 464, known issue HAL-DEF-27). What its owner sees must then
+     * be right: it comes back inside the leash first, and only then goes to stand guard at a post by the bed, awake;
+     * it never sets off for a post from outside the leash, tries the bed once, and does not leave the sleep and take
+     * it up again on the post. Written to fail on the code before, which chose the post and walked towards it on the
+     * tick the round ended, outside the leash.
+     */
+    private static final class PostNotWalkedToOutsideTheLeash extends ScriptedCompanionCheck {
+        private static final int OWNER_STANDS_DX = -12;
+        private static final int OWNER_STANDS_DZ = -4;
+        private static final int WATCHED_ON_GUARD = 30;
+        private Block ownerBed;
+        private Block emptyBed;
+        private double farthest;
+        private double whenItSetOffForAPost = -1.0;
+        private boolean everMarked;
+        private int guardFrom = -1;
+        /** The cell it stood in on the tick it first said "on guard": a body that has just stopped still slides on. */
+        private Cell guardCell;
+        private int ticksInThatCell;
+        private int leftItAt = -1;
+
+        @Override
+        public String id() {
+            return "sleep_guard_post_not_walked_to_outside_the_leash";
+        }
+
+        @Override
+        public String claim() {
+            return "When the only empty bed is walled in more than 16 blocks from its owner, the demo companion goes "
+                    + "out to it once, finds no way, and says it goes to stand guard only once it is back inside the "
+                    + "leash (the first notice is what is sampled, not every tick on the way back); it then stands "
+                    + "at a post by the bed, awake, and says \"on guard\" once";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = bed(arena, -14, 1, OWNER_STANDS_DZ, true);
+            emptyBed = bed(arena, 10, 1, 0, false);
+            wallRound(arena, 8, -2, 13, 2);
+            startCompanion(arena, OWNER_STANDS_DX, OWNER_STANDS_DZ);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_TO_BED_AT) {
+                owner.lieIn(ownerBed);
+            }
+            double away = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            farthest = Math.max(farthest, away);
+            everMarked |= isMarked(emptyBed);
+            if (whenItSetOffForAPost < 0.0 && timesSaid(TO_THE_POST) > 0) {
+                whenItSetOffForAPost = away;
+            }
+            if (guardFrom < 0 && timesSaid(ON_GUARD) > 0) {
+                guardFrom = tick;
+                guardCell = feetCell(body().getLocation());
+            }
+            if (guardFrom < 0) {
+                return null;
+            }
+            if (tick == guardFrom) {
+                return null;
+            }
+            if (leftItAt < 0 && feetCell(body().getLocation()).equals(guardCell)) {
+                ticksInThatCell++;
+            } else if (leftItAt < 0) {
+                leftItAt = tick;
+            }
+            if (tick < guardFrom + WATCHED_ON_GUARD && leftItAt < 0) {
+                return null;
+            }
+            boolean stoodStill = leftItAt < 0;
+            boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
+            boolean wentOut = farthest > WorkArea.LEASH;
+            boolean setOffInside = whenItSetOffForAPost >= 0.0 && whenItSetOffForAPost <= WorkArea.LEASH;
+            String detail = Checks.fmt("it went out to %.2f blocks from its owner, the leash %.0f; it set off for the "
+                    + "bed %d time(s), 1 asked; it said it goes to stand guard at %.2f blocks from its owner; on "
+                    + "guard from tick %d at a post by the owner's bed: %b; it stayed in its cell of that tick for %d "
+                    + "of the %d ticks watched after the one it first said it (position is not compared: it slides on a little "
+                    + "after it stops), and left it at tick %d (-1: never): %b; "
+                    + "it said \"on guard\" %d time(s), 1 asked; the bed was marked: %b; log: %s", farthest,
+                    WorkArea.LEASH, timesSaid(SET_OFF_FOR_A_BED), whenItSetOffForAPost, guardFrom, atAPost,
+                    ticksInThatCell, WATCHED_ON_GUARD, leftItAt, stoodStill, timesSaid(ON_GUARD), everMarked,
+                    log());
+            return verdict(wentOut && setOffInside && timesSaid(SET_OFF_FOR_A_BED) == 1 && atAPost && stoodStill
+                    && timesSaid(ON_GUARD) == 1 && !everMarked, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("timed out; it went out to " + farthest + " blocks, the leash " + WorkArea.LEASH
+                    + "; it said it goes to stand guard at " + whenItSetOffForAPost + " blocks from its owner; on "
+                    + "guard from tick " + guardFrom + "; log: " + log());
         }
     }
 

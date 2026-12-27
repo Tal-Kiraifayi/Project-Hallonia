@@ -58,6 +58,8 @@ jobs:
           python3 spikes/test_decision_log_measures.py
           python3 spikes/test_loop_tokens.py
           python3 spikes/test_server_time.py
+          python3 spikes/test_server_time_scenes.py
+          python3 spikes/test_search_cost.py
 
       - name: Verified versions, the build files and the README match verified-versions.json
         run: python3 spikes/verified_versions.py .

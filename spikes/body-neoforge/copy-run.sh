@@ -38,10 +38,22 @@ done
 cd "$(dirname "$0")"
 if [ -e "$TARGET" ]; then
   echo "$TARGET/ already exists here" >&2
+  [ -f "$TARGET/.hallonia-copy-unfinished" ] && echo "note: $TARGET/ is unfinished: cut off, or just being finished by another copy;" \
+         "look again when no copy is running, and remove it only if the marker is still there" >&2
   exit 1
 fi
+# A copy cut off hard (kill, power loss) cannot clean up. Its folder is said to be unfinished only when it holds this
+# script's own marker, written first and removed last; it is never deleted here, and a folder without the marker is
+# not mentioned, as it cannot be shown to be ours.
+for old in ./.run-partial.*; do
+  if [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/.hallonia-copy-unfinished" ]; then
+    echo "note: $old is unfinished: cut off, or still being made by another copy;" \
+         "it is not used and not deleted: remove it only when no copy is running" >&2
+  fi
+done
 STAGE=$(mktemp -d ./.run-partial.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
+: > "$STAGE/.hallonia-copy-unfinished"
 cp "$SOURCE/eula.txt" "$STAGE"/
 for folder in config defaultconfigs; do
   if [ -d "$SOURCE/$folder" ]; then
@@ -113,7 +125,8 @@ awk -v port="$PORT" '
     # filter; an even number is a backslash of the value and joins nothing.
     line = $0
     sub(/\r$/, "", line)
-    if (match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
+    if (index(line, "\r")) stop("has a carriage return inside it, which the game reads as a line break; fix it there first")
+    if (line !~ /^[ \t\f]*[#!]/ && match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
     # A commented-out secret is dropped too, whichever secret it names.
     if (line ~ /^[ \t\f]*[#!].*(management-server-secret|rcon\.password|management-server-tls-keystore-password)/) next
     if (!parse($0)) { print; next }
@@ -129,6 +142,10 @@ awk -v port="$PORT" '
 # Marks the copy as a check server, as ../body-paper/copy-server.sh does (check_server.py). Written last, so only a
 # complete copy is marked; empty, because only its name counts.
 : > "$STAGE/.hallonia-check-server"
-mv "$STAGE" "$TARGET"
+# Published without nesting: it fails, leaving the target alone, if another copy got there first with anything in
+# its folder; an EMPTY folder made meanwhile is replaced. -T is GNU mv (Git Bash, Linux).
+mv -T "$STAGE" "$TARGET"
 trap - EXIT
+[ ! -e "$STAGE" ] && [ ! -e "$TARGET/$(basename "$STAGE")" ] || { echo "the copy was not published cleanly" >&2; exit 1; }
+rm "$TARGET/.hallonia-copy-unfinished"
 echo "copied to $(pwd)/$TARGET, port $PORT"
