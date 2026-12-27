@@ -127,7 +127,8 @@ final class PutAwayChecks {
                 new AsleepInABed(), new OnGuard(), new FreshKeepsThePack(), new FreshWhilePutAway(),
                 new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER),
                 new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY), new FreshWhenThePackThrowsHalfWay(),
-                new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion());
+                new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
+                new FreshWhileDead());
     }
 
     static ItemStack named() {
@@ -450,7 +451,7 @@ final class PutAwayChecks {
      * worn and what is held come along each at its slot, nothing is given again, health and food are full as a fresh
      * companion always had, one body is left, and every item is counted before and after ({@link ItemCount}).
      */
-    private abstract static class FreshScene extends Scene {
+    private abstract static class FreshScene extends ScreenScene {
         static final int CHESTPLATE_SLOT = 37;
         static final double HURT = 8.0;
         static final int HUNGRY = 5;
@@ -807,7 +808,7 @@ final class PutAwayChecks {
         public String claim() {
             return "/companion fresh while the old body cannot be taken out: the throw reaches the caller as it always"
                     + " did, nothing is handed over, the old companion has every item and its one body, no second body"
-                    + " is made; every item counted";
+                    + " is made; every item counted; the AI loop is not told that the old one ended";
         }
 
         @Override
@@ -833,10 +834,158 @@ final class PutAwayChecks {
                 expectEqual(1L, livingBodies(), "bodies alive");
                 expectNoItemLostOrDoubled("after the fresh that threw");
                 expectEqual(List.of(), heardSince(heard), "the lines");
+                // The end is told after the removal worked (CompanionSessionPortsTest, the removal that throws).
+                expectEqual(List.of("made"), loopTold, "the loop's side was told");
                 takingOut = TakingOut.GOES;
-                seen.add("old body would not go: nothing moved");
+                seen.add("old body would not go: nothing moved, the loop told of nothing");
                 return null;
             }
+            return finish();
+        }
+    }
+
+    /**
+     * {@code /companion fresh} with its pack window and its request screen open: both are closed before anything
+     * moves, as at a replacement ({@link DemoMode}: {@code old.closeScreens}). That a real client's screen goes, and
+     * that the game gives back what lay in the price slots, only a real player can show (manual case PCK-14).
+     */
+    private static final class FreshClosesItsScreens extends FreshScene {
+        private static final int RESULT_SLOT = 2;
+        private Inventory priceSlots;
+        private boolean typed;
+
+        @Override
+        public String id() {
+            return "fresh_closes_its_screens_and_nothing_goes_into_the_old_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion fresh with its pack window and its request screen open and the owner's coal and stick in"
+                    + " the price slots: both screens are closed, once each; a click on the old pack and a hand-over on"
+                    + " the old request screen move nothing, the coal and stick are with the owner once and in no pack,"
+                    + " it takes on no job, and the new companion has the pack as it was; every item counted";
+        }
+
+        @Override
+        void setUp() {
+            super.setUp();
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (!typed) {
+                typed = true;
+                type("trade");
+                expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+                List<HumanEntity> viewers = pack().getViewers();
+                viewers.add(player.asPlayer());
+                ending.onEnd(() -> viewers.remove(player.asPlayer()));
+                expect(pack().getViewers().contains(player.asPlayer()), "cannot stage: not a viewer of the pack");
+                countAnew();
+                heard = heard();
+                typeFresh();
+                expect(companion != old, "fresh kept the old companion");
+                expectEqual(2, player.screensClosed(), "screens closed for its owner");
+                InventoryClickEvent onThePack = new InventoryClickEvent(packScreen(player, old.pack().getInventory()),
+                        InventoryType.SlotType.CONTAINER, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+                screens.onPackClick(onThePack);
+                expect(onThePack.isCancelled(), "a click on the old pack was taken");
+                InventoryClickEvent handOver = new InventoryClickEvent(AiOrderChecks.screenWith(player, priceSlots,
+                        new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT,
+                        RESULT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+                demo.requests().onResultClicked(handOver);
+                expectEqual("1 coal, 1 stick", Items.stockOf(priceSlots.getContents()).toString(),
+                        "price slots after the hand-over click");
+                expect(!old.pack().getInventory().contains(Material.COAL)
+                        && !old.pack().getInventory().contains(Material.STICK), "coal or stick in the old pack");
+                List<ItemStack> owns = Arrays.asList(player.asPlayer().getInventory().getStorageContents());
+                expectEqual(1, count(owns, Material.COAL), "coal with the owner");
+                expectEqual(1, count(owns, Material.STICK), "sticks with the owner");
+                expectEqual(0, inPack(Material.COAL) + inPack(Material.STICK), "coal and sticks in the new pack");
+                expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
+                        "a job after fresh");
+                return null;
+            }
+            if (!standsThere()) {
+                return null;
+            }
+            expectOneBodyBeside(player.asPlayer().getLocation());
+            expectEqual(2, inPack(Material.OAK_LOG), "oak logs in the new pack");
+            expectEqual(List.of(FRESH_LINE), heardSince(heard), "the lines");
+            expectNoItemLostOrDoubled("once the fresh one stands");
+            seen.add("both screens closed, nothing into the old pack");
+            return finish();
+        }
+    }
+
+    /**
+     * {@code /companion fresh} while it is dead and its return counts down: the fresh one stands at once, with the
+     * pack, and when the old countdown would have ended nobody comes and nothing more is said.
+     */
+    private static final class FreshWhileDead extends FreshScene {
+        private static final int FRESH_AT = START_AT + 20;
+        /** The old companion's own ticks from the kill to its return: 101 ({@link WhileDead}). */
+        private static final int OLD_RETURN_AT = START_AT + 101;
+        private static final int LOOKS_AT = OLD_RETURN_AT + 30;
+        private Map<Integer, ItemStack> before;
+        private boolean typed;
+
+        @Override
+        public String id() {
+            return "fresh_while_dead_brings_a_fresh_one_at_once_and_the_old_return_brings_nobody";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion fresh from an operator while the companion is dead with its return counting down:"
+                    + " another companion stands beside its owner, alive, at full health and food, with the same slots"
+                    + " and no kit again; 30 ticks after the old countdown would have ended there are two bodies made"
+                    + " in all, one alive, and the owner has heard only the fresh line since; every item counted";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                stageThePack();
+                before = slotsOf(companion);
+                companion.body().setHealth(0.0);
+                return null;
+            }
+            if (tick < FRESH_AT) {
+                return null;
+            }
+            if (!typed) {
+                typed = true;
+                expect(companion.presence() == Presence.DEAD, "cannot stage: not dead");
+                countAnew();
+                heard = heard();
+                typeFresh();
+                expect(companion != old, "fresh kept the dead companion");
+                return null;
+            }
+            if (tick < LOOKS_AT) {
+                return null;
+            }
+            if (!standsThere()) {
+                expect(false, "no body stands beside the owner");
+                return finish();
+            }
+            expect(companion.presence() == Presence.HERE, "the fresh one is not here");
+            expectEqual(before, slotsOf(companion), "the carried slots");
+            expectNoSecondKit("after the old countdown would have ended");
+            expectFullHealthAndFood("after the old countdown would have ended");
+            expectWearsWhatThePackShows("after the old countdown would have ended");
+            expectOneBodyBeside(player.asPlayer().getLocation());
+            expectEqual(2, bodies.size(), "bodies made in all");
+            expectEqual(List.of(FRESH_LINE), heardSince(heard), "the lines since fresh");
+            expectNoItemLostOrDoubled("after the old countdown would have ended");
+            seen.add("fresh at tick " + FRESH_AT + " while dead, looked at tick " + tick);
             return finish();
         }
     }

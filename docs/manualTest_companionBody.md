@@ -189,6 +189,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | PCK-11 | Hands hold anything | Put a pickaxe on the main-hand slot and a torch on the off-hand slot | Both show in its hands | B-04 | Not run | | If `/companion kit` is typed afterwards, the tester must be an operator. |
 | PCK-12 | Pack keeps its contents | Put items in storage, close, reopen | Everything is where you left it | | Not run | | |
 | PCK-13 | Gear survives death | Let it die and return | It returns wearing what it wore | | Not run | | |
+| PCK-14 | Fresh with both screens open | Set-up: an operator. Right-click the companion so its pack is open; with coal and a stick on you, sneak and right-click it for the request screen and put the coal and stick in the price slots. Type `/companion fresh` | The pack window and the request screen close; the coal and stick are back in your inventory once, none in a pack; the new companion has the pack as it was | | Not run | | The server side is the check `fresh_closes_its_screens_and_nothing_goes_into_the_old_pack`; only a real client shows that the screens go and that the game gives back the price slots. |
 
 ### Trade
 

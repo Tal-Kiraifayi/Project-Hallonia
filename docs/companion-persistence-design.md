@@ -266,6 +266,13 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   before names its number, which the session no longer has, so nobody is brought back and no second body is made.
   The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for
   it (Verified by reading; `LoopReturnTest` and `CompanionSessionPortsTest`).
+- **Screens and the dead.** Both screens of the old companion, its pack window and the owner's request screen, are
+  closed before anything moves (`DemoMode`: `old.closeScreens`); a click on either afterwards moves nothing into the
+  old pack. A dead one that is made fresh is replaced at once: the old countdown is not ticked any more, so it brings
+  nobody and says nothing. Both are server checks (Hypothesis): `fresh_closes_its_screens_and_nothing_goes_into_the_old_pack`,
+  `fresh_while_dead_brings_a_fresh_one_at_once_and_the_old_return_brings_nobody`.
+- **A second login** has no `fresh`: an owner whose login is paused is logged out and cannot type it, so there is
+  no check for it; the wait of #270 is not touched.
 - **Not carried:** health and hunger (a fresh companion starts full and fed, as the table in section 1 always said),
   the order, the errand and the backlog (forgotten, as at a replacement), the skin.
 - **The kit** is given once, when a companion is made for a join. `fresh` gives none, whatever the pack holds. The
