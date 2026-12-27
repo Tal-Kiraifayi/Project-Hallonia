@@ -890,6 +890,8 @@ final class FreezeChecks {
                             }
                         });
                         expect(companion.mealInHand() != null, "not staged: the meal is over before the quit");
+                        // Told anew, so that the throw asked for below is the quit's own.
+                        nowThrowsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, false);
                         logOut();
                     }),
                     until(() -> !isOn()),
