@@ -2262,14 +2262,23 @@ final class ShadowRecordChecks {
             return "The door is asked at HIGHEST for the stack and click as they are then, not as the event was made:"
                     + " a stick made a heavy paper, a heavy paper made a stick (admitted both times), a cursor stack"
                     + " made heavy, a heavy paper into a bare worn slot with the storage full, an empty cursor and"
-                    + " a number key over a stick or an empty slot that a handler fills with the paper; at the exact"
+                    + " a number key over a stick or an empty slot that a handler fills with the paper, and a stick onto a"
+                    + " partly filled bundle (no credit for the bundle's row); at the exact"
                     + " bound each paper goes in, one byte under it is refused and stays where it was";
         }
 
         /** One case: how it is staged and clicked, what the bound is measured against, and what the source holds. */
         private record Door(String name, boolean storageFull, Runnable stage, long credit, boolean paper,
                             boolean goesInUnder, Consumer<Interferer> how, Runnable action, Runnable lastMoment,
-                            boolean writtenAtTheEnd, java.util.function.Function<Boolean, String> source) {
+                            boolean writtenAtTheEnd, java.util.function.Function<Boolean, String> source,
+                            ItemStack costly) {
+            /** A case whose costly stack is the heavy paper. */
+            Door(String name, boolean storageFull, Runnable stage, long credit, boolean paper, boolean goesInUnder,
+                 Consumer<Interferer> how, Runnable action, Runnable lastMoment, boolean writtenAtTheEnd,
+                 java.util.function.Function<Boolean, String> source) {
+                this(name, storageFull, stage, credit, paper, goesInUnder, how, action, lastMoment, writtenAtTheEnd,
+                        source, null);
+            }
         }
 
         private Step stage(Door door) {
@@ -2288,7 +2297,8 @@ final class ShadowRecordChecks {
         private Step click(Door door, String when, long lessThanItTakes, boolean goesIn) {
             return doIt(() -> {
                 String name = door.name() + " " + when;
-                long row = RecordBound.rowCost(ItemBytes.write(heavy).length);
+                ItemStack costly = door.costly() == null ? heavy : door.costly();
+                long row = RecordBound.rowCost(ItemBytes.write(costly).length);
                 // The last moment comes first: what it changes in the pack is part of what the bound is measured from.
                 door.lastMoment().run();
                 demo.shadowBoundTo(login.id(),
@@ -2304,12 +2314,13 @@ final class ShadowRecordChecks {
                 expect(probe.heardBeforeOurs > 0, name + ": the other plugin's handler did not run");
                 int inThePack = of(inPack(), Material.PAPER);
                 int elsewhere = of(inInventory(self()), Material.PAPER) + of(onTheCursor(), Material.PAPER);
-                expect(!door.paper() || inThePack == (goesIn ? 1 : 0), name + ": the paper is in the pack " + inThePack
-                        + " times");
-                expect(!door.paper() || elsewhere == (goesIn ? 0 : 1), name + ": the paper is with the owner or on the"
-                        + " cursor " + elsewhere + " times");
-                expect(door.paper() || of(inPack(), Material.STICK) == (goesIn ? 1 : 0), name + ": the stick is in the"
-                        + " pack " + of(inPack(), Material.STICK) + " times");
+                boolean plain = door.costly() == null;
+                expect(!plain || !door.paper() || inThePack == (goesIn ? 1 : 0), name + ": the paper is in the pack "
+                        + inThePack + " times");
+                expect(!plain || !door.paper() || elsewhere == (goesIn ? 0 : 1), name + ": the paper is with the owner"
+                        + " or on the cursor " + elsewhere + " times");
+                expect(!plain || door.paper() || of(inPack(), Material.STICK) == (goesIn ? 1 : 0), name + ": the stick"
+                        + " is in the pack " + of(inPack(), Material.STICK) + " times");
                 String source = door.source().apply(goesIn);
                 expect(source == null, name + ": " + source);
                 if (door.writtenAtTheEnd()) {
@@ -2420,8 +2431,37 @@ final class ShadowRecordChecks {
                     () -> player.clickNow(35, 1, "SWAP"), nothing, true,
                     in -> first(slotIs(35, in ? Material.PAPER : null),
                             ownersSlotIs(1, in ? null : Material.PAPER)))));
+            // A stick put onto a partly filled bundle in the slot (design rule 3): the bundle's row is not credited, so
+            // the bound at the stick's own row admits it, one byte under refuses it (a credit for the bundle's row
+            // would admit it: it costs more than the stick), and then the stick really is in the bundle.
+            ItemStack stick = new ItemStack(Material.STICK);
+            steps.addAll(pair(new Door("a stick onto a partly filled bundle", false, () -> setSlot(34, partlyFilled()),
+                    0, false, false, probe -> {
+                    }, () -> player.clickNow(34, 0, "PICKUP"), () -> self().setItemOnCursor(stick.clone()), false,
+                    in -> first(slotIs(34, Material.BUNDLE),
+                            sticksInTheBundle() == (in ? 1 : 0) ? null
+                                    : "the bundle holds " + sticksInTheBundle() + " sticks",
+                            cursorIs(in ? null : Material.STICK)), stick)));
             steps.add(() -> verdict(String.join("; ", saw)));
             return steps;
+        }
+
+        /** A bundle with logs in it: its row costs more than a stick's. */
+        private static ItemStack partlyFilled() {
+            ItemStack bundle = new ItemStack(Material.BUNDLE);
+            org.bukkit.inventory.meta.BundleMeta meta = (org.bukkit.inventory.meta.BundleMeta) bundle.getItemMeta();
+            meta.setItems(List.of(new ItemStack(Material.OAK_LOG, 16), new ItemStack(Material.BREAD, 8)));
+            bundle.setItemMeta(meta);
+            return bundle;
+        }
+
+        private int sticksInTheBundle() {
+            ItemStack there = packInventory().getItem(34);
+            if (there == null || !(there.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta meta)) {
+                return 0;
+            }
+            return meta.getItems().stream().filter(item -> item.getType() == Material.STICK)
+                    .mapToInt(ItemStack::getAmount).sum();
         }
     }
 
