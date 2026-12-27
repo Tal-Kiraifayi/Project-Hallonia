@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerAppetite;
 import dev.hallonia.spike.core.HungerRules;
@@ -298,6 +299,11 @@ final class Meal {
         Collection<ItemStack> leftOver;
         try {
             leftOver = pack.takeIn(item);
+        } catch (GiveBack.UndoFailed unknown) {
+            // The pack threw and so did its undo: what it holds is not known, so the piece is offered nowhere else.
+            say.accept("the pack threw while taking " + item + " and could not be put back; it was given nowhere"
+                    + " else: " + unknown);
+            throw unknown;
         } catch (RuntimeException packThrew) {
             try {
                 noRoom.accept(item);
