@@ -64,7 +64,8 @@ final class ShadowRecordChecks {
                 new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace(),
                 new WornPieceAtTheExactBound(), new HearsOnlyItsOwnLogin(),
                 new HandOverIsRecorded(), new KitIsRecorded(), new HungerGiveIsRecorded(),
-                new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes());
+                new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(),
+                new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false));
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -2163,6 +2164,12 @@ final class ShadowRecordChecks {
                 steps.add(click(door, when, exact ? 0 : 1, exact || door.goesInUnder()));
                 steps.add(ticks(2));
                 steps.add(theFileAfterTheTick(door.name() + " " + when));
+                if (door.costly() != null) {
+                    steps.add(doIt(() -> {
+                        String saved = bundleSaved(exact || door.goesInUnder());
+                        expect(saved == null, door.name() + " " + when + ": the saved slot: " + saved);
+                    }));
+                }
             }
             return steps;
         }
@@ -2242,8 +2249,8 @@ final class ShadowRecordChecks {
                     in -> first(slotIs(34, in ? Material.PAPER : Material.STICK),
                             ownersSlotIs(1, in ? Material.STICK : Material.PAPER)))));
             // Both empty at the start: the click was NOTHING.
-            // Not read at the packet's end: the hotbar slot is empty before and after, so the game announces no slot
-            // and nothing is written until the tick (Hypothesis, the stored-record page's "not covered yet").
+            // Not read at the packet's end here: the hotbar slot is empty before and after, so the game may announce no
+            // slot and write nothing until the tick (Hypothesis). The next two checks ask that question on its own.
             steps.addAll(pair(new Door("a number key over an empty slot, both empty", false, nothing, 0, true, false,
                     probe -> probe.beforeOurs = click -> heavyInHotbarOne.run(),
                     () -> player.clickNow(35, 1, "SWAP"), nothing, false,
@@ -2273,6 +2280,21 @@ final class ShadowRecordChecks {
             return bundle;
         }
 
+        /** The saved slot holds the pack's own bundle: the logs, the bread and the stick if it went in. */
+        private String bundleSaved(boolean stickIn) {
+            PlayerRecord.Items items = shadowItems(self());
+            ItemStack saved = items == null ? null : items.slots().get(34);
+            if (saved == null || !(saved.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta meta)) {
+                return "slot 34 of the file holds " + (saved == null ? "nothing" : saved.getType());
+            }
+            Map<Material, Integer> inside = tally(meta.getItems());
+            int sticks = of(inside, Material.STICK);
+            if (of(inside, Material.OAK_LOG) != 16 || of(inside, Material.BREAD) != 8 || sticks != (stickIn ? 1 : 0)) {
+                return "the bundle in the file holds " + inside;
+            }
+            return null;
+        }
+
         private int sticksInTheBundle() {
             ItemStack there = packInventory().getItem(34);
             if (there == null || !(there.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta meta)) {
@@ -2280,6 +2302,76 @@ final class ShadowRecordChecks {
             }
             return meta.getItems().stream().filter(item -> item.getType() == Material.STICK)
                     .mapToInt(ItemStack::getAmount).sum();
+        }
+    }
+
+    /**
+     * A number key over a pack slot, with another plugin changing the hotbar stack inside the click's own event: what
+     * the file holds when the packet is done. With the hotbar slot empty before and after the swap the game may
+     * announce no slot, and nothing is then written until the tick: that case is a known gap. With a stack in it
+     * before and after (pack X, hotbar X, a HIGH handler makes the hotbar Y, the swap leaves the hotbar X) the changed
+     * pack slot is announced or the hotbar is, and the file should hold Y in the pack and X in the hotbar.
+     */
+    private static final class NumberKeyIsInTheFile extends ShadowCheck {
+        private final boolean emptyHotbar;
+
+        NumberKeyIsInTheFile(int number, boolean emptyHotbar) {
+            super(number);
+            this.emptyHotbar = emptyHotbar;
+        }
+
+        @Override
+        public String id() {
+            return emptyHotbar ? "number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done"
+                    : "number_key_hotbar_stack_changed_by_a_handler_is_in_the_file_when_the_packet_is_done";
+        }
+
+        @Override
+        public String claim() {
+            return emptyHotbar
+                    ? "A number key over an empty pack slot, the hotbar slot empty until another plugin fills it in the"
+                    + " click's own event: the stack is in the pack slot and in the file when the packet is done"
+                    : "A number key over a pack slot holding X, the hotbar slot holding X until another plugin makes it"
+                    + " Y in the click's own event: Y is in the pack slot, X in the hotbar, and the file holds both when"
+                    + " the packet is done";
+        }
+
+        @Override
+        List<Step> script() {
+            ItemStack made = new ItemStack(Material.OAK_LOG, 5);
+            ItemStack stack = new ItemStack(Material.BREAD, 3);
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        if (!emptyHotbar) {
+                            setSlot(34, stack.clone());
+                            self().getInventory().setItem(1, stack.clone());
+                        }
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        Interferer probe = new Interferer();
+                        probe.beforeOurs = click -> self().getInventory().setItem(1, made.clone());
+                        hear(probe);
+                        try {
+                            player.clickNow(emptyHotbar ? 35 : 34, 1, "SWAP");
+                        } finally {
+                            HandlerList.unregisterAll(probe);
+                        }
+                        int slot = emptyHotbar ? 35 : 34;
+                        ItemStack there = packInventory().getItem(slot);
+                        expect(there != null && there.getType() == Material.OAK_LOG && there.getAmount() == 5,
+                                "the pack slot " + slot + " does not hold the five logs");
+                        ItemStack hotbar = self().getInventory().getItem(1);
+                        boolean xBack = hotbar != null && hotbar.getType() == Material.BREAD && hotbar.getAmount() == 3;
+                        expect(emptyHotbar ? Items.isNothing(hotbar) : xBack,
+                                "the hotbar slot holds " + (hotbar == null ? "nothing" : hotbar.getType()));
+                        // At the packet's end: nothing has run since the click.
+                        wrong.addAll(conservation(everything(), savedNow(), plus(onTheCursor(), onTheGround())).stream()
+                                .map(problem -> "at the packet's end: " + problem).toList());
+                    }),
+                    () -> verdict("the file holds the click's result when the packet is done"));
         }
     }
 }
