@@ -7,6 +7,7 @@ the script. One test for each refusal; a single late row changed must never give
 import contextlib
 import io
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -27,8 +28,9 @@ def tearDownModule():
 
 
 def head(mode, job, **over):
-    notes = {'mode': mode, 'job': job, 'build': 'trial', 'measured': 'm1', 'run': '7', 'attempt': '1',
-             'machine': 'r%d' % job}
+    # The complete header the writer gives, in its order (the count run on a PC, 52909733, with its values changed).
+    notes = {'mode': mode, 'job': job, 'version': '0.0.1+abc', 'java': '25.0.5.1', 'processor': '16 cores',
+             'build': 'trial', 'machine': 'r%d' % job, 'measured': 'm1', 'run': '7', 'attempt': '1'}
     notes.update(over)
     return [f'# {key}\t{value}' for key, value in notes.items() if value is not None]
 
@@ -85,6 +87,23 @@ def last_row(place, batch):
                 row[index] = value
         return mutate
     return change
+
+
+class HeaderTests(unittest.TestCase):
+    def test_the_judge_knows_exactly_the_keys_the_writer_writes(self):
+        source = (pathlib.Path(__file__).parent
+                  / 'body-paper/src/headless/java/dev/hallonia/spike/paper/SearchCostRun.java')
+        written = set(re.findall(r'"# (\w+)\\t', source.read_text(encoding='utf-8'))) - {'fault'}
+        self.assertEqual(written, sc.KNOWN)
+
+    def test_a_file_with_the_real_header_of_both_modes_is_read_without_complaint(self):
+        for text in (time_text(1), count_text()):
+            self.assertEqual(sc.parse(text).bad, [])
+
+    def test_a_set_with_one_time_file_is_invalid_for_the_missing_eleven_and_nothing_else(self):
+        _, _, lines, _ = sc.judge([sc.parse(time_text(2)), sc.parse(count_text())])
+        self.assertEqual(lines, [f'INVALID: job {j} has no file (lost: the whole run is repeated)'
+                                 for j in range(1, 13) if j != 2])
 
 
 class ValueTests(unittest.TestCase):

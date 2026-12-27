@@ -408,7 +408,7 @@ final class SearchCostRun {
         StringBuilder text = new StringBuilder();
         text.append("# mode\t").append(counting ? "count" : "time").append('\n');
         text.append("# job\t").append(job).append('\n');
-        text.append("# commit\t").append(version).append('\n');
+        text.append("# version\t").append(version).append('\n');
         text.append("# java\t").append(System.getProperty("java.version")).append('\n');
         text.append("# processor\t").append(Runtime.getRuntime().availableProcessors()).append(" cores\n");
         text.append("# build\t").append(System.getenv().getOrDefault("GITHUB_SHA", "")).append('\n');

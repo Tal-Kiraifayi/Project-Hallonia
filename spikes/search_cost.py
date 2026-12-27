@@ -46,7 +46,8 @@ COUNT_REPEATS = 3
 FROZEN = {'no_way': ('NO_ROUTE', 0, 1496), 'long_way': ('FOUND', 46, 565), 'uneven': ('FOUND', 26, 204),
           'small_pen': ('NO_ROUTE', 0, 25)}
 # "machine" is known and never compared: it is for diagnosis, the job number decides who is who.
-KNOWN = {'mode', 'job', 'build', 'measured', 'run', 'attempt', 'machine', 'java', 'processor', 'done'}
+# Exactly the keys SearchCostRun writes (a test reads them out of its source): the plugin version is not compared.
+KNOWN = {'mode', 'job', 'version', 'java', 'processor', 'build', 'machine', 'measured', 'run', 'attempt', 'done'}
 
 KEEP, DROP, INCONCLUSIVE, INVALID, FAULT = 'keep', 'drop', 'inconclusive', 'invalid', 'fault'
 FASTER, NOT_FASTER, HOLDS, FAILS = 'faster', 'not faster', 'holds', 'fails'
