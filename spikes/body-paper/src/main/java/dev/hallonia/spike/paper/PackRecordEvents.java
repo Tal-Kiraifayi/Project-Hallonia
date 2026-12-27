@@ -118,7 +118,8 @@ final class PackRecordEvents implements Listener {
         CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
         event.setCancelled(true);
         if (!companions.ownsPack(player, pack)) {
-            // Someone else's view, its cancel perhaps lifted by a handler since: nothing is exchanged.
+            // Stays although PackScreens cancels such a click too: which of two HIGHEST handlers of ours runs first is
+            // not defined, and this one must exchange nothing for someone else's view in either order.
             return;
         }
         ItemStack inSlot = event.getCurrentItem();

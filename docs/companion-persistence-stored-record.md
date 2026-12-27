@@ -91,6 +91,11 @@ There the pack is already as the click left it, and no save can come between. So
   | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
 
+  *The same hole is on `main` today (#473, found in the review of #434):* the NORMAL cancel of a shut pack, of a retired
+  one and of someone else's view can be lifted by another plugin's handler at HIGH, and nothing at HIGHEST cancels it
+  again there: the game then moves the item with no door asked and no record written (a stack lost or doubled on a
+  crash); the off-hand key too.
+
   *Must be closed before live use (seen in a run, not only predicted):* a number key over a pack slot while another
   plugin changes the hotbar stack inside the click's own event. At the packet's end the file holds one stack twice and
   the other missing (pack X, hotbar X, the hotbar made Y: X twice, Y missing; Tested, one local run on 2026-12-27,
