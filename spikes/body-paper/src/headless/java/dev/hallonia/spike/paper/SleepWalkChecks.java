@@ -59,6 +59,7 @@ final class SleepWalkChecks {
                 new WalksTheWholeWay(),
                 new FromTheWrongFloor(),
                 new NoWayToTheBed(),
+                new OneSearchATickAtNight(),
                 new BedTakenOnTheWay(),
                 new MoveComesToNothing("sleep_move_refused",
                         "a listener cancels the move onto the bed", event -> event.setCancelled(true)),
@@ -247,6 +248,79 @@ final class SleepWalkChecks {
             String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; "
                 + "the walled bed was marked: %b; log: %s", tick, atAPost, sleep.isAsleep(), everMarked, log());
             return verdict(setOffForABed() && atAPost && !sleep.isAsleep() && !everMarked, detail);
+        }
+    }
+
+    /**
+     * One companion, four empty beds and every post by its owner's bed shut in by one wall: every place fails it. It
+     * makes one search for a way in each tick (issue 458, docs/search-cost-design.md, section 5), eight in all, one for
+     * each of the four beds a round tries and one for each of the four posts it closes; then it stands guard with no
+     * post held, and makes no more. Written to fail on the code before, where a tick of eight steps made up to six
+     * searches (by the code, five here, the first in the tick that fails the fourth bed). The time of the tick with
+     * most searches is shown, not judged.
+     */
+    private static final class OneSearchATickAtNight extends Scene {
+        /** The beds a round tries, and the posts it closes ({@code NightBeds.MOST_TRIED}, {@code MOST_POSTS_TRIED}). */
+        private static final int PLACES_TRIED = 8;
+        /** Ticks watched on guard: long enough for a search that should not be made to show. */
+        private static final int WATCHED_ON_GUARD = 30;
+        private int searchesBefore;
+        private int mostInATick;
+        private int tickOfMost;
+        private long nanosOfMost;
+        private int guardFrom = -1;
+
+        @Override
+        public String id() {
+            return "sleep_one_search_a_tick_at_night";
+        }
+
+        @Override
+        public String claim() {
+            return "With four beds and every post shut off by a wall, the companion makes at most one search for a "
+                    + "way in each tick, eight in all, then stands guard with no post held and makes no more";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            bed(arena, 0, 1, 3, false);
+            bed(arena, 0, 1, -3, false);
+            bed(arena, 0, 1, 6, false);
+            bed(arena, 0, 1, -6, false);
+            wallRound(arena, -6, -8, 6, 8);
+            begin(arena, owners, -9, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            searchesBefore = steering.searches();
+            long from = System.nanoTime();
+            tickSleep();
+            long took = System.nanoTime() - from;
+            int made = steering.searches() - searchesBefore;
+            if (made > mostInATick) {
+                mostInATick = made;
+                tickOfMost = tick;
+                nanosOfMost = took;
+            }
+            if (guardFrom < 0 && said.contains(ON_GUARD)) {
+                guardFrom = tick;
+            }
+            if (guardFrom < 0 || tick < guardFrom + WATCHED_ON_GUARD) {
+                return null;
+            }
+            String detail = Checks.fmt("most searches in one tick: %d (tick %d, %.2f ms); in all: %d, %d asked; on "
+                    + "guard from tick %d; post held: %s; asleep: %b; log: %s", mostInATick, tickOfMost,
+                    nanosOfMost / 1.0E6, steering.searches(), PLACES_TRIED, guardFrom, sleep.guardPost(),
+                    sleep.isAsleep(), log());
+            return verdict(mostInATick == 1 && steering.searches() == PLACES_TRIED && sleep.guardPost() == null
+                    && !sleep.isAsleep(), detail);
         }
     }
 
