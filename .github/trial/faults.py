@@ -1,5 +1,13 @@
-# Not counted: one Paper start for #436 with #437's mend (run 46, 2026-12-27): only the lines changed since run 44.
-# Start a: Loop.waitForEvent asks for a return again (LEAVING, loosely: the pattern matches any failure; Hypothesis).
+# Not counted: four Paper starts for #433 at b188f366 (2026-12-27), the comeback after a death: seven faults and one control.
+# Each start holds at most one fault for each of the two checks. RETURN's body 2 refuses its health, its job throws as the second
+# death puts it down, and its body 3 throws once as it is dressed; AWAY's bodies 2 and 3 cannot be bound.
+# Start a: the binding left out when the health throws (RETURN); the roll-back left out (AWAY).
+# Start b: the health's throw not contained (RETURN); the roll-back's removal staged to fail, and what it leaves over is not taken
+# out as the companion is put away (AWAY).
+# Start c: a throw is raised at each try of a death, not once (AWAY); a body that could not be dressed is not tried again (RETURN).
+# Start d: a letting go that throws is not contained, so the second death has no killed line (RETURN); and the control for b's
+# second: the same removal staged to fail and nothing else. The body left over is out once the companion is put away, so AWAY fails
+# for the tries alone. No server check stages a removal that fails; the core's unit tests do.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -7,105 +15,83 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-PAPER = "src/main/java/dev/hallonia/spike/paper/"
-HEADLESS = "src/headless/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-LOG_THROWS = "put_away_in_a_meal_with_the_drop_refused_and_a_log_that_throws"
-STUBBORN_JOB = "put_away_job_that_will_not_be_put_down_is_dropped_too"
-OLD_ORDER = "put_away_old_order_is_refused_after_come"
+BODY = CORE + "BodyPresence.java"
+RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
+AWAY = "put_away_while_a_return_that_threw_is_tried_again"
 
-LOG_NOT_CONTAINED = (PAPER + "GiveToOwner.java",
-                     "                new TickParts().run(() ->\n"
-                     "                        say.accept(\"could not drop \" + left + \" beside their owner; they keep it: \""
-                     " + notTaken));\n",
-                     "                say.accept(\"could not drop \" + left + \" beside their owner; they keep it: \""
-                     " + notTaken);\n")
-LET_GO_OF_LAST = (PAPER + "CurrentErrand.java",
-                  "        hold(null);\n"
-                  "        ended.pause(worker);\n"
-                  "        say.accept(\"errand ended early: \" + ended.name());\n",
-                  "        ended.pause(worker);\n"
-                  "        say.accept(\"errand ended early: \" + ended.name());\n"
-                  "        hold(null);\n")
-RAISED_TWICE = (PAPER + "CompanionCommand.java",
-                "            loop.broughtBackBy(ownerId, TypedOrder.of(word, Outcome.DONE));\n",
-                "            noteTypedOrder(player, Optional.of(TypedOrder.of(word, Outcome.DONE)));\n")
+HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
+               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
+BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
+                    "        try {\n"
+                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
+                    "        } catch (RuntimeException refused) {\n"
+                    "            body = made;\n"
+                    "            return;\n"
+                    "        }\n")
+HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
+                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
+ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
+REMOVAL_FAILS = (BODY, "        undo.run(this::takeOutTheLeftOver);\n",
+                 "        undo.run(() -> {\n"
+                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
+                 "        });\n")
+LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
+RAISED_EACH_TIME = (CORE + "Resurrection.java",
+                    "            if (!causes.add(threw.toString())) {\n"
+                    "                return Optional.empty();\n"
+                    "            }\n", "")
+NOT_DRESSED_AGAIN = (BODY, "        if (undressed == body) {\n", "        if (false) {\n")
+LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
+                            "        changes.lettingGo(body);\n")
 
-# Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-LOOP = CORE + "loop/Loop.java"
-COMMAND = PAPER + "CompanionCommand.java"
-BACK = "back_when_ai_app_talks_comes_back_as_it_went"
-LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
-TWO = "back_when_ai_app_talks_with_two_put_away_brings_none"
-COME_FIRST = "back_when_ai_app_talks_same_tick_come_then_contact_is_one_body"
-CONTACT_FIRST = "back_when_ai_app_talks_same_tick_contact_then_come_is_one_body"
-CLOSES = "fresh_closes_its_screens_and_nothing_goes_into_the_old_pack"
-DEAD = "fresh_while_dead_brings_a_fresh_one_at_once_and_the_old_return_brings_nobody"
-KEEPS = "fresh_keeps_the_pack_worn_and_held_and_gives_no_second_kit"
-PUT_AWAY = "fresh_while_put_away_brings_a_fresh_one_with_the_kept_pack"
-LEAVING_NOW = "fresh_while_leaving_is_refused_and_nothing_moves"
-MEAL_OWNER = "fresh_in_a_meal_with_a_full_pack_gives_the_owner_the_stew"
-MEAL_KEPT = "fresh_in_a_meal_nobody_takes_the_stew_keeps_it_with_the_companion"
-STAGED = "fresh_that_cannot_be_staged_stops_and_loses_nothing"
-CALLBACK = "fresh_old_request_callback_does_nothing_after_fresh"
-STAGE_FAILS_OWNER = "fresh_in_a_meal_when_the_stage_fails_the_owner_has_the_stew_once"
-STAGE_FAILS_KEPT = "fresh_in_a_meal_when_the_stage_fails_the_companion_keeps_the_stew"
-WILL_NOT_GO = "fresh_whose_old_body_will_not_go_moves_nothing"
-NO_COMPANION = "fresh_with_no_companion_answers_the_help_and_gives_no_kit"
-
-NO_REQUEST = (LOOP, "        if (putAway.size() == 1) {", "        if (false && putAway.size() == 1) {")
-FIRST_OF_SEVERAL = (LOOP, "        if (putAway.size() == 1) {", "        if (!putAway.isEmpty()) {")
-NOT_TOLD = (LOOP, "                        queue(made, new EventDetail.Returned(), NOBODY);\n", "")
-STAGE_SKIPPED = (PAPER + "CompanionMaker.java",
-                 "        return next.stagesThePackOf(old, write, look) ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();\n",
-                 "        return Optional.of(() -> next.keepsThePackOf(old));\n")
-WRAPPER_FORGETS_STAGE = (HEADLESS + "PutAwayChecks.java",
-                         "                    return real.stage(next, old);\n",
-                         "                    return Optional.of(Staged.nothingToKeep());\n")
-READ_BACK_NOT_NEEDED = (CORE + "PackStage.java", "            if (ports.same().test(item, ports.lookInNew().apply(slot))) {", "            if (true) {")
-WRITE_THAT_THREW_IS_A_YES = (CORE + "PackStage.java",
-                             "so it is not staged: \" + refused);\n            return false;\n",
-                             "so it is not staged: \" + refused);\n            return true;\n")
-CALLBACK_NUMBER = (PAPER + "CompanionPack.java",
-                   "        // What a screen put off to a later tick noted is over: it must not close or show anything of the next stay.\n        number++;\n", "")
-CALLBACK_GUARD = (PAPER + "RequestScreens.java", "if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()) {",
-                  "if (companion.pack().number() != orderedUnder) {")
-LEAVING_WRONG_LINE = (COMMAND, "OwnerLine.STILL_LEAVING.text(companion.name())", "OwnerLine.HAS_LEFT.text(companion.name())")
-REMOVAL_SWALLOWED = ("../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java",
-                     "            old.member().remove();\n            tellEnded(id, SessionListener.Ended.FRESH);\n",
-                     "            try {\n                old.member().remove();\n            } catch (RuntimeException ignored) {\n"
-                     "                // fault\n            }\n            tellEnded(id, SessionListener.Ended.FRESH);\n")
-NO_ANSWER_WITHOUT_ONE = (COMMAND, "        if (companion == null || args.length == 0) {\n            player.sendMessage(Component.text(HELP));\n",
-                         "        if (companion == null || args.length == 0) {\n")
-MEAL_LEFT_BEHIND = (PAPER + "Meal.java", "        keptForThePack.addAll(old.keptForThePack);\n        old.keptForThePack.clear();\n", "")
-PUT_AWAY_REFUSED = (COMMAND, "        } else if (!companions.isPutAway(ownerId) || word.equals(\"fresh\")) {",
-                    "        } else if (!companions.isPutAway(ownerId)) {")
-MEAL_NOT_SETTLED = (PAPER + "DemoCompanion.java",
-                    "        TickParts parts = new TickParts();\n        settleWhatItsBodyDoes(parts);\n        try {\n"
-                    "            parts.finish();\n        } catch (RuntimeException wouldNotStop) {\n"
-                    "            say(\"as it was made fresh",
-                    "        TickParts parts = new TickParts();\n        try {\n"
-                    "            parts.finish();\n        } catch (RuntimeException wouldNotStop) {\n"
-                    "            say(\"as it was made fresh")
-
-SCREENS_NOT_CLOSED = (PAPER + "DemoMode.java", "                old.closeScreens(requests);\n                DemoCompanion next = maker.makeFresh(seat, old);",
-                      "                DemoCompanion next = maker.makeFresh(seat, old);")
-DEAD_NOT_MADE = (COMMAND, "        if (word.equals(\"fresh\")) {\n            makeFresh(player, companion);",
-                 "        if (word.equals(\"fresh\") && !companion.isDeadOrReturning()) {\n            makeFresh(player, companion);")
-ENDED_BEFORE_REMOVE = (CORE + "CompanionSession.java",
-                       "            old.member().remove();\n            tellEnded(id, SessionListener.Ended.FRESH);\n",
-                       "            tellEnded(id, SessionListener.Ended.FRESH);\n            old.member().remove();\n")
-
-WAIT_ASKS_FOR_A_RETURN = (LOOP,
-                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
-                          "            lastContactNanos = contactNanos.getAsLong();\n",
-                          "            heard();\n")
-
-# Run 46: only the lines changed since run 44 (#437's 80f6649d: the wait call asks for nothing; #436: a line break, no code).
+# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
+ALIVE = r"bodies of theirs alive {}: 1, not 0"
+STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
+                    + ALIVE.format("on its own tick 1 after the come"))
 STARTS = {
-    "a": {"edits": [WAIT_ASKS_FOR_A_RETURN],
-          "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
-                      "is brought back by an earlier contact", LEAVING, "FAIL", r".")]},
+    "a": {
+        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
+        "only": True,
+        "proofs": [
+            ("the binding is left out when the health throws", RETURN, "FAIL",
+             r"^wrong: it is steered by the dead body's steering after death 1 / "),
+            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
+    },
+    "b": {
+        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
+        "only": True,
+        "proofs": [
+            ("the health's throw is not contained", RETURN, "FAIL",
+             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
+             r", Ranger has run into a problem and may not respond\.\], not \["),
+            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
+    },
+    "c": {
+        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
+        "only": True,
+        "proofs": [
+            ("the owner is told of the trouble at each try", AWAY, "FAIL",
+             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
+             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
+             r" times its owner was told of the trouble: 2, not 1"),
+            ("a body that could not be dressed stays bare", RETURN, "FAIL",
+             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
+        ],
+    },
+    "d": {
+        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
+        "only": True,
+        "proofs": [
+            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
+             "^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("on its own tick 20 after the come")),
+            ("a letting go that throws skips the killed line", RETURN, "FAIL",
+             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
+             r" at your respawn point\.\], not \[Ranger was killed\."),
+        ],
+    },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
