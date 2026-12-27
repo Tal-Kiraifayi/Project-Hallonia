@@ -94,10 +94,12 @@ final class RecipeReloadChangedCheck extends RecipeReloadTwice {
         boolean planned = !plan.isRefused() && plan.steps().size() == 1 && plan.steps().get(0).crafts() == 1
                 && plan.steps().get(0).uses().count("cobblestone") == 1 && plan.steps().get(0).uses().count("sand") == 1
                 && plan.steps().get(0).uses().count("dirt") == 0;
+        String planText = plan.isRefused() ? "refused: " + plan.refusal() : plan.steps().isEmpty() ? "no step"
+                : plan.steps().size() + " step(s), first " + plan.steps().get(0).crafts() + " craft(s) using "
+                        + plan.steps().get(0).uses();
         String detail = Checks.fmt("reload done; the book gives %s; offered once and not for dirt: %s;"
-                + " plan for 3 %s from 3 dirt, 1 cobblestone and 1 sand: %s", describe(formulas), offered, MADE,
-                plan.isRefused() ? "refused: " + plan.refusal() : plan.steps().size() + " step(s), first "
-                        + plan.steps().get(0).crafts() + " craft(s) using " + plan.steps().get(0).uses());
+                + " plan for 3 %s from 3 dirt, 1 cobblestone and 1 sand: %s",
+                describe(formulas), offered, MADE, planText);
         return one && offered && planned ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 

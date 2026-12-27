@@ -49,6 +49,7 @@ final class RecipeReloadCheck implements Check {
     /** The server's book as an errand in hand holds it: got before the reload. */
     private RecipeBook held;
     private int before;
+    private final ReloadGrace grace = new ReloadGrace();
 
     static List<Check> all() {
         return List.of(new RecipeReloadCheck());
@@ -106,11 +107,16 @@ final class RecipeReloadCheck implements Check {
         int inHand = held.formulasFor(MADE_UP_OUTPUT).size();
         String detail = Checks.fmt("live=true cached=%s; formulas for %s: %d before, %d from the book after,"
                 + " %d from the book held since before", cached == before + 1, MADE_UP_OUTPUT, before, cached, inHand);
+        Outcome now = cached == before + 1 && inHand == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
+        Outcome settled = grace.settled(tick, now);
+        if (settled == null) {
+            return null;
+        }
         deleteWhatItMade();
         if (cached != before && cached != before + 1) {
             throw new IllegalStateException("inconclusive: " + detail);
         }
-        return cached == before + 1 && inHand == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
+        return settled;
     }
 
     @Override

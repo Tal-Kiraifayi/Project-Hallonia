@@ -20,7 +20,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  * {@link #beforeIsLive()} it notes what the book gives, makes the pack what {@link #after()} says (files rewritten or
  * deleted) and reloads again; when the iterator shows {@link #afterIsLive()} it judges {@link #judge(RecipeBook)}. If
  * a state never shows, the check throws "inconclusive", which is not a FAIL. The book is not asked to be right in
- * between: a book that never refreshes ends in a FAIL, not in "inconclusive".
+ * between: a book that never refreshes ends in a FAIL, not in "inconclusive", after the grace of {@link ReloadGrace}.
  *
  * <p>Like {@link RecipeReloadCheck} it runs alone, with {@code -Dhallonia.spike.reload=true}, in the world of its own
  * ({@link #WORLD}), makes its own pack folder and takes away the files it made, and only those (README, "A reload
@@ -45,6 +45,7 @@ abstract class RecipeReloadTwice implements Check {
     private RecipeBook held;
     private String atTheFirstState;
     private boolean reloadedAgain;
+    private final ReloadGrace grace = new ReloadGrace();
 
     RecipeReloadTwice(String namespace) {
         this.namespace = namespace;
@@ -115,9 +116,12 @@ abstract class RecipeReloadTwice implements Check {
             return null;
         }
         Outcome outcome = judge(held);
-        deleteWhatItMade();
-        return new Outcome(outcome.pass(),
-                outcome.detail() + "; after the first reload the book gave " + atTheFirstState);
+        Outcome settled = grace.settled(tick, new Outcome(outcome.pass(),
+                outcome.detail() + "; after the first reload the book gave " + atTheFirstState));
+        if (settled != null) {
+            deleteWhatItMade();
+        }
+        return settled;
     }
 
     @Override
