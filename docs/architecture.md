@@ -201,6 +201,7 @@ classDiagram
         <<interface>>
         +bodyMade(B) void
         +dress(B) void
+        +mayDressAgain(B) boolean
         +remaking(B) void
         +leavingWithItsArea(Standing, B) void
         +lettingGo(B) void
