@@ -1,7 +1,7 @@
-# Not counted: the full run of #445 (the kit command) with #443 taken in. Paper jobs 1 to 3 each run the starts of their
-# `run` below, after their counted pass: 5 starts and 8 faults in all, at most two starts (12 minutes each) in a job.
-# Run 1 and 2: #445's three starts (no home; the whole inventory as the home; owner step skipped with giving twice).
-# Run 2 and 3: #443's two join starts. The other starts of earlier runs are kept with run 0: not run here.
+# Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
+# `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
+# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
+# two starts (a body made on the road of come or contact), run 4: the two join starts. #437's and #440's starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -16,6 +16,7 @@ RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
 AWAY = "put_away_while_a_return_that_threw_is_tried_again"
 JOIN_LOG = "demo_join_whose_log_throws_is_logged_and_the_companion_stays"
 JOIN = "demo_join_that_throws_is_contained"
+LOGOUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
 COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
 
 HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
@@ -58,31 +59,6 @@ WAIT_ASKS_FOR_A_RETURN = (LOOP,
 
 
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
-
-KIT = MAIN + "CompanionPack.java"
-PACK_ROW = "kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack"
-OWNER_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full"
-GROUND_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too"
-# No home for the old item at all: it is overwritten by the kit piece.
-NO_HOME = (KIT, "                    List<Moved> homes = findHome(worn, old.clone(), owner, say);\n",
-           "                    List<Moved> homes = List.of(new Moved(old.clone(), Where.PACK, worn.label));\n")
-# The home is any of the 45 slots, the worn row among them, as addItem on the whole inventory reached them.
-WHOLE_INVENTORY = (MAIN + "PackStore.java", "return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);",
-                   "return new PackStore(pack.getInventory(), 45);")
-# What found no room in the pack is counted as put there: nothing goes to the owner or the ground.
-OWNER_STEP_SKIPPED = (KIT, "        ItemStack left = old.asQuantity(noRoom[0]);\n",
-                      "        ItemStack left = old.asQuantity(noRoom[0]);\n        if (left.getAmount() > 0) {\n"
-                      "            moved.add(new Moved(left, Where.PACK, worn.label));\n            return moved;\n        }\n")
-# What the pack took is also given to the owner: it is in two places.
-GIVEN_TWICE = (KIT, "        if (noRoom[0] == 0) {\n            return moved;\n        }\n",
-               "        if (noRoom[0] == 0) {\n            GiveToOwner.give(owner, old.clone(), say);\n"
-               "            return moved;\n        }\n")
-# What the check prints (CompanionPack and KitChecks at the head): the old pieces by place, each on its own.
-NOWHERE = (r"the old pieces in the pack \{\}, with the owner \{\}, new on the ground beside the owner \{\}, "
-           r"new at the body \{\}")
-SNOWBALLS_LOST = r"after \{(?![^}]*snowball)[^}]*\}; expected \{[^}]*snowball=16\}"
-IN_TWO_PLACES = (r"the old pieces in the pack \{[^}]*diamond_chestplate=1[^}]*\}, with the owner \{[^}]*"
-                 r"diamond_chestplate=1")
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
     "433a": {
@@ -133,28 +109,6 @@ STARTS = {
              r" at your respawn point\.\], not \[Ranger was killed\."),
         ],
     },
-    "445a": {
-        "run": 1,
-        "edits": [NO_HOME],
-        "proofs": [("no home: the old items are overwritten", row, "FAIL", NOWHERE)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445b": {
-        "run": 1,
-        "edits": [WHOLE_INVENTORY],
-        "proofs": [("the home is the whole inventory: the hand's own partial stack takes the other hand's snowballs"
-                    " and the kit piece then overwrites them", row, "FAIL", SNOWBALLS_LOST)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445c": {
-        "run": 2,
-        "edits": [OWNER_STEP_SKIPPED, GIVEN_TWICE],
-        "proofs": [
-            ("what the pack took is given to the owner too", PACK_ROW, "FAIL", IN_TWO_PLACES),
-            ("no owner step: what the full pack could not take is lost", OWNER_ROW, "FAIL", NOWHERE),
-            ("no owner step: what the full pack could not take is lost (ground case)", GROUND_ROW, "FAIL", NOWHERE),
-        ],
-    },
     "442a": {
         "run": 0,
         "edits": [ROLL_BACK_LEFT_OUT],
@@ -168,19 +122,55 @@ STARTS = {
                     COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
     },
     "442c": {
-        "run": 2,
+        "run": 0,
         "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
                    "        say.accept(\"body spawned\");\n")],
         "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
                     r"the companion is not the player's")],
     },
     "442d": {
-        "run": 3,
+        "run": 0,
         "edits": [(CORE + "CompanionSession.java",
                    "            report(doing + \" threw; the companion is taken out\", trouble);\n"
                    "            takeOut(id, SessionListener.Ended.LEFT);\n",
                    "            report(doing + \" threw; the companion is taken out\", trouble);\n")],
         "proofs": [("a join that cannot be completed leaves its companion", JOIN, "FAIL", r"a companion is left")],
+    },
+    "447a": {
+        "run": 1,
+        "edits": [(CORE + "CompanionSession.java",
+                   "            List.copyOf(notRemoved.keySet()).forEach(this::drainRound);\n", "")],
+        "proofs": [("no retry from the tick: the waiting login is never joined", LOGOUT, "FAIL",
+                    r"the waiting login was not joined within 30 ticks")],
+    },
+    "447b": {
+        "run": 1,
+        "edits": [(CORE + "CompanionSession.java",
+                   "                gone = debt.member.removeBodyAgain();\n",
+                   "                Seated<O, M> seated = companions.get(id);\n"
+                   "                gone = seated != null && seated.member().removeBodyAgain();\n")],
+        "proofs": [("the retry takes the owner's new body, not the old one: the old one is never taken out", LOGOUT,
+                    "FAIL", r"the waiting login was not joined within 30 ticks")],
+    },
+    "447c": {
+        "run": 2,
+        "edits": [(CORE + "BodyPresence.java", "        return body == null || takenOut(body);\n",
+                   "        if (body != null) {\n            takenOut(body);\n        }\n        return true;\n")],
+        "proofs": [("a removal that does not throw counts as out: the login joins beside a body that stands", LOGOUT,
+                    "FAIL", r"the login was joined, but the body was not out")],
+    },
+    "447d": {
+        "run": 2,
+        "edits": [(CORE + "CompanionSession.java", "                joined(id, login);\n", "")],
+        "proofs": [("the waiting login is never joined by the retry that gets the body out", LOGOUT, "FAIL",
+                    r"the waiting login was not joined within 30 ticks")],
+    },
+    "447e": {
+        "run": 3,
+        "edits": [(CORE + "CompanionSession.java",
+                   "add(new Debt<>(member));\n        ticksToDrain = 0;\n", "add(new Debt<>(member));\n")],
+        "proofs": [("the drain's count is left over from the last round: a new body is first tried a round late",
+                    LOGOUT, "FAIL", r"no retry within 3 ticks of the second quit")],
     },
     "436a": {
         "run": 0,
