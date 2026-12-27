@@ -155,8 +155,8 @@ it is not in the session the stored copy has the word, and a companion is made f
 4. **A restored world beside a newer file of ours.** Closed: there is no file of ours.
 5. **A click, or a tidying still to run, after the companion left.** The screens are closed first, as #424 does;
    the tidying that a close leaves for the next tick must be run at once and fenced (slice 1a, T1).
-6. **A second login.** Memory has the word and is bound again, never read a second time; the stored record's
-   page, section 4.
+6. **A second login.** Memory is bound again; the record's revision is compared once, so a quit whose save
+   failed puts pack and inventory back to one moment; the stored record's page, section 4.
 7. **The record cannot be read, or grows too large.** The same page, section 3: missing, empty and damaged are
    told apart, and a damaged one is never written over.
 8. **The owner dies.** Paper: Hypothesis that a player's container outlives death. Mod: lost unless the
@@ -196,9 +196,11 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
 
 - The server, not the caller, says who comes back. Any message on the AI endpoint is only a reason to look; it
   names nobody (the endpoint has no token in Epic 0, decision record 7).
-- The session numbers each owner's companion: the number goes up when one is made, replaced or ended. Putting away
-  notes the owner's id and that number. A return asks for that pair and is carried out only on the server thread,
-  only if the pair is still the one put away and the owner is online. So one return matches, whoever asked first.
+- The session numbers each owner's companion: the number goes up when one is made, replaced or ended, and at
+  every putting away. A contact makes a request only if a companion is put away at that moment, and the request
+  takes the owner's id and the number as they are then. It is carried out on the server thread, only if that
+  pair is still the one put away and the owner is online, and it is used up by the first return. So a contact
+  from before a leave, or a request left from an earlier leave, never brings back a later one.
 - The loop decides the leave and takes the companion off its list of candidates in one step, under its lock, with
   no game call inside. A wait call that arrives before that step moves the count on and attaches; one that
   arrives after it finds no candidate, counts as contact and asks for the return. There is no third case.
@@ -207,20 +209,24 @@ The cases:
 
 - **A new login of the owner** (they quit while it was away): the quit ended it (LIM-5). The join makes a new
   one with a new number; an old request matches nothing.
-- **A contact from before the leave, handled after it:** a request for the return, carried out once.
+- **A contact from before the leave was decided:** it moved the count on; it asks for nothing later.
 - **No companion put away by the loop:** a contact does nothing more than today.
-- **Several put away:** cannot be; the loop puts away only the one it drove (#424: with two gone, neither leaves).
+- **Several put away** (one is put away, another owner joins, their companion becomes the one candidate and is
+  put away later): a contact brings back none, since it names nobody; each owner's `/companion come` works.
 - **`/companion come` in the same tick as a contact:** both run on the server thread; the first returns it, the
   second finds it here.
-- **The owner offline:** the quit ended it. A second login: the wait of #270 holds it, still put away; a leave
-  that falls due during that wait is put off and looked at again once the owner is back.
+- **The owner offline:** the quit ended it. A second login: the wait of #270 holds it, still put away; nobody is
+  brought back during the wait, and a request made then is dropped. A leave that falls due during the wait is
+  put off and looked at again once the owner is back.
 - **Server stop:** ended with all others; nothing written (LIM-5).
 
-**What the AI app is told, once:** on its first wait call after the return, one event that says the companion had
-left for silence, is back beside its owner, and that its job and waiting jobs were dropped; the snapshot shows
-the pack, health and food as they were. The return raises the version, so an order decided before the leave is
-refused as stale by the contract's own rule (section 6 there; that the rule covers it is a Hypothesis for the
-builder to read). Follow or hold stays as it was. The wording of the event is a Proposed change to the contract.
+**What the AI app is told, once:** on its first wait call after the return, one event that says the companion had left
+for silence, has returned, and that its job and waiting jobs were dropped; "beside its owner" is said only if a body
+stands there, and a dead or held one, or one with no ground, is told as what it is; the snapshot shows the pack,
+health and food as they were. The return raises the version before the companion is a candidate again (slice 1a, T2),
+so an order decided before the leave is refused as stale by the contract's own rule (section 6 there; that the rule
+covers it is a Hypothesis for the builder to read). Follow or hold stays as it was. The wording of the event is a
+Proposed change to the contract.
 
 ## 7. Recommendation (Proposed) and the slices
 
@@ -239,7 +245,7 @@ in memory. Slice 1 as first written was too large and unsafe in two places (heal
 the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`) used for `fresh`.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
-its states, two transitions, files, unit tests and seven server checks.
+its states, two transitions, files, unit tests and ten server checks.
 
 **Left out of all slices:** jobs across any leave; the mod's own pack; work while the owner is offline; an
 operator's command to look into a pack; a pack moved between servers; the kept place across a restart.
@@ -262,9 +268,9 @@ once slice 2 is built, and never of the job in hand (section 6).
 **Still open, for slice 2 only.** How the pack window behaves (the stored record's page, section 2):
 
 - *Like a chest (recommended).* You pick items up and put them where you like. If the server crashes while you
-  hold an item in the window, that one item can be gone, as with any chest.
-- *One click moves a stack.* Nothing can ever be lost in the window, but you cannot choose the slot or split a
-  stack there.
+  hold a stack on the cursor, or while items lie in the request slots, those can be gone, as with any chest.
+- *One click moves a stack.* Nothing is ever held in between in the window, so the window itself loses nothing;
+  you cannot choose the slot or split a stack there. Windows 9 and 10 and a failed save stay as they are.
 
 ## 9. Outside sources
 

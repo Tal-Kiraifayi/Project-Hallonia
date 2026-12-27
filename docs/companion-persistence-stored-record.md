@@ -15,7 +15,8 @@ kit given) and the rules below; the checks give it a record in memory.
 
 **One copy has the word.** While a companion is in the session, here or put away, its pack in memory has the word
 and the record follows. With no companion in the session the record has the word, and a join makes the companion
-from it. The record is never read while a companion is in the session.
+from it. While a companion is in the session the record is read at one moment only: its revision, once, as a
+second login is bound (section 4).
 
 ## 2. Who has an item at each step
 
@@ -42,18 +43,20 @@ else may be left to the game, because its in-between place is the cursor, and th
 - **Request screen, the hand-over:** our code, one call (`RequestMenu.java:131`); a refusal moves nothing (#416).
 - **The late tidying,** what fits nowhere going back to the owner or the ground: our code, one call.
 
-So the record is written in every handler (the state before this move is the state after all earlier ones), after
-every move of our own, and after the tidying. What stays open is loss of an item held on the cursor or lying in
-the request slots at a crash, the game's own window for a chest (Hypothesis until S14 is read). Nothing is
-doubled. The owner's open question on the first page (section 8) is whether to close that too by allowing only
-whole moves.
+So the record is written in every handler, the close's included, from the pack as it is then (the state before this
+move is the state after all earlier ones), after every move of our own, and after the tidying; a close tidies at once,
+not a tick later. A stack picked up and then given back to the inventory by an ordinary close is therefore out of the
+record before any save can see it in the inventory. What stays open is loss of an item held on the cursor or lying in
+the request slots at a crash, the game's own window for a chest (Hypothesis until S14 is read). Nothing is doubled.
+The owner's open question on the first page (section 8) is whether to close that too by allowing only whole moves.
 
 - **A rest that does not fit** stays where it was: a whole move moves what fits and no more.
 - **A throw** in a move of ours: the move is tried on copies first and undone from a snapshot
   (`PackStore.java:33-46`); the record is written only after a move that ran to its end.
-- **The late tidying** carries the pack's number and the login's number from when it was queued
-  (`PackScreens.java:96` keeps the old viewer). If either has changed, it gives nothing to that viewer: what fits
-  nowhere goes to the owner's present login, or falls beside them and they are told.
+- **One rule for every late callback** (a queued tidying, a handler of an old login): it carries the pack's
+  number from when it was queued (`PackScreens.java:96` keeps the old viewer), and under another number it does
+  nothing. The number goes up at a putting away, a return, a replacement and a new login's binding. What such
+  a tidying would have placed is placed by the next one, for the owner's present login.
 - **A quit with the window open:** in the quit handler, before the game's last save (S10): close, tidy now, put a
   cursor item back in the owner's inventory if the game has not, end the meal, write the record.
 
@@ -67,10 +70,11 @@ load before the plugin could do anything.
   measured before a move is accepted: our own moves, the companion's pick-ups and what its work puts in the pack.
   Over the bound, or any failure to encode: the move is refused, the item stays where it was (on the ground for
   a pick-up), the owner is told once, the last good record stays.
-- A put-down or a drag by the game's own hand is measured in its handler, before the items move: the pack as it
-  is plus the whole stack on the cursor, which is never less than the result. Over the bound, the event is
-  cancelled and the item stays on the cursor. The tidying measures again as a second guard and gives back what
-  was put down last until the record fits.
+- A put-down or a drag by the game's own hand is measured in its handler, before the items move, on the exact
+  slots the event proposes (for a drag, `InventoryDragEvent.getNewItems`; equipment that would be displaced
+  too): one stack with much data spread over three slots is encoded three times, so "pack plus cursor" is no
+  upper bound. Over the bound, or a move whose result cannot be worked out beforehand: the event is cancelled
+  and the stack stays on the cursor. The tidying measures again as a second guard.
 - **Three answers of a read, told apart:** *missing* (no record: the first companion, with the kit); *empty* (a
   record with no items: a companion with nothing, no kit); *damaged* (bytes that do not decode, a format number
   not known, items from a newer game, S2b: no companion is made, nothing is written, the owner and the log are
@@ -79,23 +83,31 @@ load before the plugin could do anything.
 
 ## 4. A second login, and the other ways out
 
-- **A second login** (#270). Memory has the word throughout. In the old login's quit handler: settle as for any
-  quit (section 2), then write. At the join the same companion is bound to the new login (`OwnerSeat.java:17`),
-  the login's number goes up, and the record is **written** to the new login from memory, never read.
-- **A late callback** from the old login (a tidying, a quit handler that runs after the join) carries an old
-  number and does nothing.
+- **A second login** (#270). In the old login's quit handler: settle as for any quit (section 2), then write.
+  Every write raises the record's **revision**, and memory knows the revision it wrote last. At the join the
+  same companion is bound to the new login (`OwnerSeat.java:17`) and the revision in that login's record is
+  compared once:
+  - *equal:* the quit's save worked; memory goes on and has the word.
+  - *older, or no record:* the save failed and the game loaded an older inventory. The file's record then has
+    the word, with the inventory of the same file: the pack, health and hunger in memory are replaced from it
+    (no record: as for a first companion), so both go back to one moment. The owner and the log are told.
+  - *newer, or damaged:* cannot be by our own writes; handled as damaged (section 3).
+  - *a server that saves no players* (S3): nothing is stored and nothing compared; memory goes on, as the
+    inventory does; the log says so once at the start.
+- **A late callback** from the old login: the one rule of section 2.
 - **No second arrival:** at the limit the owner is offline and cannot be written to (S1). Nothing changed since
   the quit's write, since a waiting companion is not ticked, so the record already has the word. A hurt taken by
   the standing body in that time is not stored: health can be up to 120 seconds old, items never.
-- **A quit whose save failed,** or a server that saves no players (S3): the file is the earlier one, inventory
-  and record together. Both go back to the same moment; neither is ahead.
+- **An ordinary quit whose save failed:** the next join reads the earlier file, inventory and record together.
 - **An ordinary quit, a death of the owner and a change of world** need no copy of their own: the record is on
   the player and goes where the player's data goes. By reading only; to be shown by the played cases below.
 
 ## 5. Proof
 
-Unit tests in the core for sections 1 to 4. Server checks, each comparing the record and the owner's inventory
-right after the handler returns, with no tick between: a named item is in exactly one of them.
+Unit tests in the core for sections 1 to 4. Server checks assert, at each phase (after a handler returns, after
+the game's move, after the tidying), who has the named item: the owner, the pack, the cursor or the request
+slots. And at each of those points, where a save could fall, the stored pair (inventory and record) holds it at
+most once; it holds it not at all only while it is on the cursor or in the request slots.
 
 - `pack_shift_click_is_one_step_both_ways`. Fails on a record written before the move.
 - `pack_cursor_item_is_never_in_both`: pick up, put down in the pack and in the inventory. Fails on a record
@@ -107,8 +119,10 @@ right after the handler returns, with no tick between: a named item is in exactl
 - `pack_quit_with_the_window_open_settles_first`: a quit with a cursor item and a meal. Fails on either in
   neither.
 - `record_missing_empty_and_damaged_differ`. Fails on a kit for an empty record, and on a write over a damaged one.
-- `second_login_writes_and_never_reads`: a wait, a join, an old callback. Fails on a read at the join, and on an
-  old tidying that moves an item.
+- `second_login_compares_the_revision_once`: a wait and a join with the revision equal, older and missing, and an
+  old callback. Fails on memory kept over an older file (an item twice), and on an old tidying that moves an item.
+- `pack_pick_up_then_close_is_out_of_the_record`. Fails on a record that still holds the stack after the close.
+- `pack_drag_of_a_heavy_stack_is_measured_slot_by_slot`. Fails on a bound measured as pack plus cursor.
 
 Played cases, because the checks' stand-in player has no player file (`StandInPlayer.java:19-31`): a quit and a
 join; a stop and a start; a stopped server process and a start; the owner's death with keepInventory on and off;
