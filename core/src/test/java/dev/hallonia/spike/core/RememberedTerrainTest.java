@@ -1,7 +1,9 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -108,23 +110,32 @@ class RememberedTerrainTest {
         assertNotEquals(before, after);
     }
 
-    /** A world that answers only edges, and counts what it was asked. */
-    private static final class Edges implements Terrain {
+    /** Answers each edge by the parity below, "empty" and "no" to the rest; counts what it is asked. */
+    private static class Edges implements Terrain {
         int asked;
+        int standingAsked;
+        int roomAsked;
+        boolean throwOnce;
 
         @Override
         public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
             asked++;
-            return answer(x, dx, feet);
+            if (throwOnce) {
+                throwOnce = false;
+                throw new IllegalStateException("the world failed once");
+            }
+            return answer(x, z, dx, dz, feet);
         }
 
         @Override
         public OptionalDouble standingHeight(int x, int y, int z) {
+            standingAsked++;
             return OptionalDouble.empty();
         }
 
         @Override
         public boolean hasRoom(int x, int y, int z) {
+            roomAsked++;
             return false;
         }
 
@@ -160,28 +171,60 @@ class RememberedTerrainTest {
     }
 
     /**
-     * Fault: the height or the sign left out of the key. The answer is the parity of three choices (the column, the
-     * sign of the direction, the height), so two edges that differ in one choice only always answer differently.
-     * Each of the eight is asked twice; the world must be asked eight times, not more, not fewer.
+     * Fault: any part of the key left out (the column along x or z, the sign of either direction, the height, even to
+     * the next double). The answer is the parity of five choices, so two edges that differ in one choice only always
+     * answer differently. Each of the 32 is asked twice; the world must be asked 32 times, not more, not fewer.
      */
     @Test
-    void oneEdgeAtTwoHeightsAndFromBothEndsIsEightQuestions() {
+    void oneEdgeInEveryMirroredFormAndAtNeighbouringHeightsIsThirtyTwoQuestions() {
         Edges world = new Edges();
         RememberedTerrain remembered = new RememberedTerrain(world);
+        double[] heights = {1.0, Math.nextUp(1.0)};
         for (int round = 0; round < 2; round++) {
             for (int x : new int[] {0, 1}) {
-                for (int dx : new int[] {1, -1}) {
-                    for (double feet : new double[] {1.0, 1.5}) {
-                        assertEquals(answer(x, dx, feet), remembered.hasRoomAcross(x, 0, dx, 0, feet),
-                                "column " + x + " direction " + dx + " feet " + feet);
+                for (int z : new int[] {0, 1}) {
+                    for (int dx : new int[] {1, -1}) {
+                        for (int dz : new int[] {1, -1}) {
+                            for (double feet : heights) {
+                                assertEquals(answer(x, z, dx, dz, feet), remembered.hasRoomAcross(x, z, dx, dz, feet),
+                                        "x " + x + " z " + z + " dx " + dx + " dz " + dz + " feet " + feet);
+                            }
+                        }
                     }
                 }
             }
         }
-        assertEquals(8, world.asked);
+        assertEquals(32, world.asked);
     }
 
-    private static boolean answer(int x, int dx, double feet) {
-        return (x == 1) ^ (dx == 1) ^ (feet == 1.5);
+    /** Fault: an empty answer or a "no" taken for "not asked yet", so the world is asked again every time. */
+    @Test
+    void anEmptyStandingHeightAndANoOfRoomAreAnswersToo() {
+        Edges world = new Edges();
+        RememberedTerrain remembered = new RememberedTerrain(world);
+        for (int i = 0; i < 3; i++) {
+            assertTrue(remembered.standingHeight(new Cell(1, 2, 3)).isEmpty());
+            assertTrue(remembered.standingHeight(1, 2, 3).isEmpty());
+            assertFalse(remembered.hasRoom(new Cell(1, 2, 3)));
+            assertFalse(remembered.hasRoom(1, 2, 3));
+        }
+        assertEquals(1, world.standingAsked);
+        assertEquals(1, world.roomAsked);
+    }
+
+    /** Fault: a failed question remembered, or the failure swallowed. The second try asks the world again. */
+    @Test
+    void aQuestionThatThrewIsAskedAgainAndThenRemembered() {
+        Edges world = new Edges();
+        world.throwOnce = true;
+        RememberedTerrain remembered = new RememberedTerrain(world);
+        assertThrows(IllegalStateException.class, () -> remembered.hasRoomAcross(0, 0, 1, 0, 1.0));
+        assertEquals(answer(0, 0, 1, 0, 1.0), remembered.hasRoomAcross(0, 0, 1, 0, 1.0));
+        assertEquals(answer(0, 0, 1, 0, 1.0), remembered.hasRoomAcross(0, 0, 1, 0, 1.0));
+        assertEquals(2, world.asked);
+    }
+
+    private static boolean answer(int x, int z, int dx, int dz, double feet) {
+        return (x == 1) ^ (z == 1) ^ (dx == 1) ^ (dz == 1) ^ (feet != 1.0);
     }
 }

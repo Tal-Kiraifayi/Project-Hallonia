@@ -65,6 +65,13 @@ final class SearchCostRun {
     private final BlockTerrain terrain;
     private final List<Place> places = new ArrayList<>();
     private final List<Task> tasks = new ArrayList<>();
+    /** What each place gives, found once before the first sample and not timed; every search must equal it. */
+    private final List<Route> references = new ArrayList<>();
+    /** Every route of a batch, kept in arrays made beforehand and compared after the timing, not during it. */
+    private final Route[] withStore = new Route[BATCH];
+    private final Route[] withoutStore = new Route[BATCH];
+    /** The floor of each place (west edge, width, depth): nothing may be standable just outside it. */
+    private final List<int[]> floors = new ArrayList<>();
     private final StringBuilder rows = new StringBuilder();
     private int ticks;
     private boolean finished;
@@ -123,6 +130,10 @@ final class SearchCostRun {
     }
 
     private void planTasks() {
+        checkTheRims();
+        for (Place place : places) {
+            references.add(WayFinder.findWithoutMemory(terrain, place.start(), place.goal(), Set.of()));
+        }
         for (int sample = 0; sample < SINGLE_SAMPLES; sample++) {
             for (int place = 0; place < places.size(); place++) {
                 tasks.add(new Task(place, 1, sample));
@@ -135,53 +146,73 @@ final class SearchCostRun {
         }
     }
 
+    /**
+     * A search must not see anything beyond the floor built for it: a fixed clear margin, shown here and not assumed.
+     * A cell a body could stand in, within 3 blocks of the floor's height just outside its edge, is a fault of the
+     * scene, which the judge refuses.
+     */
+    private void checkTheRims() {
+        for (int[] floor : floors) {
+            for (int x = floor[0] - 1; x <= floor[0] + floor[1]; x++) {
+                for (int z = ORIGIN_Z - 1; z <= ORIGIN_Z + floor[2]; z++) {
+                    boolean outside = x < floor[0] || x >= floor[0] + floor[1] || z < ORIGIN_Z
+                            || z >= ORIGIN_Z + floor[2];
+                    for (int y = BODY_Y - 3; outside && y <= BODY_Y; y++) {
+                        if (terrain.standingHeight(x, y, z).isPresent()) {
+                            rows.append("# fault\tscene\tstandable ground outside the floor at ").append(x).append(' ')
+                                    .append(y).append(' ').append(z).append('\n');
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** One search with the memory and one without, in an order that alternates with the sample and the job. */
     private void searchPair(Place place, int batch, int sample, boolean record) {
         boolean withFirst = ((sample + job) & 1) == 0;
-        Route with = null;
-        Route without = null;
         long withNanos;
         long withoutNanos;
         if (withFirst) {
             long t0 = System.nanoTime();
-            with = searchWith(place, batch);
+            searchWith(place, batch);
             withNanos = System.nanoTime() - t0;
             t0 = System.nanoTime();
-            without = searchWithout(place, batch);
+            searchWithout(place, batch);
             withoutNanos = System.nanoTime() - t0;
         } else {
             long t0 = System.nanoTime();
-            without = searchWithout(place, batch);
+            searchWithout(place, batch);
             withoutNanos = System.nanoTime() - t0;
             t0 = System.nanoTime();
-            with = searchWith(place, batch);
+            searchWith(place, batch);
             withNanos = System.nanoTime() - t0;
         }
         if (record) {
+            Route reference = references.get(places.indexOf(place));
+            boolean identical = true;
+            for (int i = 0; i < batch; i++) {
+                identical &= withStore[i].equals(withoutStore[i]) && withStore[i].equals(reference);
+            }
             String row = "%s\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%s\t%d\n";
             rows.append(String.format(Locale.ROOT, row, place.name(), batch, sample,
-                    withFirst ? "with-first" : "without-first", withNanos, withoutNanos, with.equals(without) ? 1 : 0,
-                    with.expanded(), with.outcome(), with.steps().size()));
+                    withFirst ? "with-first" : "without-first", withNanos, withoutNanos, identical ? 1 : 0,
+                    reference.expanded(), reference.outcome(), reference.steps().size()));
         }
     }
 
     /** The memory is made inside {@link WayFinder#find}, so its making and dropping are in the time. */
-    private Route searchWith(Place place, int batch) {
-        Route last = null;
+    private void searchWith(Place place, int batch) {
         for (int i = 0; i < batch; i++) {
-            last = WayFinder.find(terrain, place.start(), place.goal(), Set.of());
-            use(last);
+            withStore[i] = WayFinder.find(terrain, place.start(), place.goal(), Set.of());
         }
-        return last;
     }
 
-    private Route searchWithout(Place place, int batch) {
-        Route last = null;
+    private void searchWithout(Place place, int batch) {
         for (int i = 0; i < batch; i++) {
-            last = WayFinder.findWithoutMemory(terrain, place.start(), place.goal(), Set.of());
-            use(last);
+            withoutStore[i] = WayFinder.findWithoutMemory(terrain, place.start(), place.goal(), Set.of());
         }
-        return last;
     }
 
     private void use(Route route) {
@@ -280,6 +311,7 @@ final class SearchCostRun {
 
     /** A level floor of width by depth, clear above it, and kept loaded. */
     private void level(int ox, int width, int depth) {
+        floors.add(new int[] {ox, width, depth});
         for (int cx = ox >> 4; cx <= (ox + width) >> 4; cx++) {
             for (int cz = ORIGIN_Z >> 4; cz <= (ORIGIN_Z + depth) >> 4; cz++) {
                 world.setChunkForceLoaded(cx, cz, true);
@@ -383,6 +415,9 @@ final class SearchCostRun {
         text.append("# commit\t").append(version).append('\n');
         text.append("# java\t").append(System.getProperty("java.version")).append('\n');
         text.append("# processor\t").append(Runtime.getRuntime().availableProcessors()).append(" cores\n");
+        text.append("# build\t").append(System.getenv().getOrDefault("GITHUB_SHA", "")).append('\n');
+        text.append("# machine\t").append(System.getenv().getOrDefault("RUNNER_NAME", "local")).append(' ')
+                .append(System.getenv().getOrDefault("GITHUB_RUN_ID", "")).append('\n');
         text.append("# sink\t").append(sink).append('\n');
         text.append(rows);
         text.append("# done\t").append(complete).append('\n');
