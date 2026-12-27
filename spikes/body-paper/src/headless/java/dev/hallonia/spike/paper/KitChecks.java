@@ -95,7 +95,8 @@ final class KitChecks {
     static List<Check> all() {
         return List.of(new KitKeepsWhatIsWorn(Home.PACK), new KitKeepsWhatIsWorn(Home.OWNER),
                 new KitKeepsWhatIsWorn(Home.GROUND), new KitWhenTheDropIsRefused(true),
-                new KitWhenTheDropIsRefused(false), new KitStopsWhenTheUndoThrowsToo());
+                new KitWhenTheDropIsRefused(false), new KitStopsWhenTheUndoThrowsToo(),
+                new KitStopsWhenTheOwnersUndoThrowsToo());
     }
 
     private static final class KitKeepsWhatIsWorn extends ScriptedCompanionCheck {
@@ -375,8 +376,8 @@ final class KitChecks {
                     + " take what was there, so it stays and the kit piece was not put in." : COMPANION
                     + " has the kit on.";
             String snowballs = refused
-                    ? room + " snowball in your inventory, " + (8 - room) + " snowball still in its slot, as nothing"
-                    + " took it"
+                    ? room + " snowball in your inventory, " + (8 - room) + " snowball stays where it was, in its slot,"
+                    + " as nothing took it"
                     : room + " snowball in your inventory, " + (8 - room) + " snowball" + home;
             String expectedLine = start + " What was in those slots: 1 iron_helmet" + home + ", 1 diamond_chestplate"
                     + home + ", 1 chainmail_leggings" + home + ", 1 golden_boots" + home + ", " + snowballs
@@ -403,6 +404,8 @@ final class KitChecks {
      */
     private static final class KitStopsWhenTheUndoThrowsToo implements Check {
         private static final String STAGED = "staged for the kit's stop";
+        /** One object for the write and for its undo: it cannot be suppressed by itself. */
+        private static final IllegalStateException SAME = new IllegalStateException(STAGED);
 
         @Override
         public String id() {
@@ -435,7 +438,7 @@ final class KitChecks {
                         boolean toTheCarriedRows = method.getName().equals("setItem")
                                 && (int) args[0] < CompanionPack.STORAGE_SLOTS;
                         if (armed[0] && toTheCarriedRows && ++writes[0] > 1) {
-                            throw new IllegalStateException(STAGED);
+                            throw SAME;
                         }
                         try {
                             return method.invoke(real, args);
@@ -477,6 +480,83 @@ final class KitChecks {
                     && expectedLine.equals(line);
             String saw = Checks.fmt("four pieces on %b, hand slot %s, off hand %s, dropped %s, moved %d, the line %s,"
                     + " logged %s", before, hand, off, dropped, moved.size(), line, said);
+            return pass ? Outcome.pass(saw) : Outcome.fail(saw);
+        }
+    }
+
+    /**
+     * The same at the owner's side: the pack is full, the owner's inventory takes part of the 8 snowballs and throws,
+     * and its undo throws the very same object. Nothing is known of it, so the snowballs are not dropped, they stay in
+     * the hand slot, and the answer says the command stopped.
+     */
+    private static final class KitStopsWhenTheOwnersUndoThrowsToo implements Check {
+        private static final IllegalStateException SAME = new IllegalStateException("staged for the owner's stop");
+
+        @Override
+        public String id() {
+            return "kit_stops_when_the_owners_inventory_and_its_undo_throw_the_same_object";
+        }
+
+        @Override
+        public String claim() {
+            return "The kit given with the pack full and an owner whose inventory takes part of 8 snowballs, throws,"
+                    + " and throws the same object as it is put back: the command stops, the snowballs stay in the"
+                    + " hand slot, nothing is dropped, the off hand is not touched and the answer says it stopped";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            boolean[] armed = {false};
+            Inventory real = Bukkit.createInventory(null, SLOTS);
+            Inventory carried = (Inventory) Proxy.newProxyInstance(Inventory.class.getClassLoader(),
+                    new Class<?>[] {Inventory.class}, (proxy, method, args) -> {
+                        if (armed[0] && method.getName().equals("setItem")) {
+                            throw SAME;
+                        }
+                        try {
+                            Object result = method.invoke(real, args);
+                            if (armed[0] && method.getName().equals("addItem")) {
+                                throw SAME;
+                            }
+                            return result;
+                        } catch (InvocationTargetException wrapped) {
+                            throw wrapped.getCause();
+                        }
+                    });
+            CompanionPack pack = new CompanionPack(COMPANION);
+            Inventory inventory = pack.getInventory();
+            for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+                inventory.setItem(slot, new ItemStack(Material.COBBLESTONE, 64));
+            }
+            inventory.setItem(40, new ItemStack(Material.SNOWBALL, 8));
+            inventory.setItem(41, new ItemStack(Material.STICK));
+            StandInOwner standIn = new StandInOwner(arena.at(-6.0, 0, Arena.FACING_PLUS_X));
+            standIn.carries(carried);
+            Set<UUID> seen = lyingIds(standIn.location());
+            List<String> said = new java.util.ArrayList<>();
+            armed[0] = true;
+            List<CompanionPack.Moved> moved = pack.giveIronKit(standIn, said::add);
+            armed[0] = false;
+            Map<String, Integer> dropped = KitKeepsWhatIsWorn.ground(standIn.location(), seen);
+            arena.world.getNearbyEntitiesByType(Item.class, standIn.location(), 20.0).forEach(arena::track);
+            ItemStack hand = inventory.getItem(40);
+            ItemStack off = inventory.getItem(41);
+            boolean kept = hand.getType() == Material.SNOWBALL && hand.getAmount() == 8;
+            boolean untouched = off.getType() == Material.STICK;
+            boolean stopped = moved.size() == 1 && moved.getFirst().where() == CompanionPack.Where.STOPPED;
+            boolean logged = said.size() == 1 && said.getFirst().contains("the owner's inventory threw");
+            String saw = Checks.fmt("hand slot %s, off hand %s, dropped %s, moved %s, logged %s", hand, off, dropped,
+                    moved, said);
+            boolean pass = kept && untouched && dropped.isEmpty() && stopped && logged;
             return pass ? Outcome.pass(saw) : Outcome.fail(saw);
         }
     }
