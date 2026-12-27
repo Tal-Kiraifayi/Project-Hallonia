@@ -26,8 +26,9 @@ final class OwnerLines {
 
     /**
      * As above, the translation key of an item asked of {@code keyOf} (null for an id the game has no item for, which is
-     * shown as the id). The key is the item's own, not a stack's: a line carries an id, never a stack, and the recipes the
-     * errands read (shaped, shapeless and furnace) make no item whose name differs from its material's.
+     * shown as the id). The key is the item's own, not a stack's: a line carries an id, never a stack, and
+     * {@code RecipeBook} keeps only a recipe result's type and amount (lines 122, 149 and 166), so a recipe whose
+     * result has a name of its own shows the material's name (known limit LIM-16).
      */
     static Component component(ItemLine line, Function<String, String> keyOf) {
         Component whole = Component.empty();

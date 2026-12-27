@@ -110,7 +110,7 @@ final class CraftChecks {
                         refused(ReasonCode.PACK_FULL, "their pack has no room for 4 oak_planks"), List.of(LONG_FULL_PACK_LINE)),
                 new Crafts("craft_taken_on_says_a_line",
                         "A craft taken on as the owner's order (typed, or chosen on the request screen) answers with one"
-                                + " short line first, \"Ranger will craft 4 stick.\", as a gather does, and then says"
+                                + " short line first, \"Ranger will craft 4 \u00d7 Stick.\" (each item by the game's own name), as a gather does, and then says"
                                 + " what it made as before",
                         Map.of(Material.OAK_LOG, 1), false, "stick", 4,
                         "crafted 4 stick from 2 oak_planks",
@@ -136,7 +136,7 @@ final class CraftChecks {
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal")),
                 new Smelts("smelt_taken_on_says_a_line",
                         "A smelt taken on as the owner's order, with no count, answers with one short line first, \"Ranger"
-                                + " will smelt all the charcoal they can.\", as a gather does, and then says what it"
+                                + " will smelt all the Charcoal they can.\" (the item by the game's own name), as a gather does, and then says what it"
                                 + " smelted as before",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.withPlanksBeforeLogs(),
                         List.of("oak_planks", "charcoal"), "smelted 2 charcoal",
