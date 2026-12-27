@@ -1035,6 +1035,54 @@ class RecordKeeperTest {
         assertEquals(Result.UNCHANGED, keeper.compareAndWrite(withAHeavyOne(CHANGED)));
     }
 
+    /** Fails if the try stays open: its number was given to nobody, so no other could begin until the quit. */
+    @Test
+    void anErrorOfTheLogAfterAGoodMendEndsThatTryAndTheNextOneMayBegin() {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        whenSaid = () -> {
+            throw new OutOfMemoryError("the log's");
+        };
+        assertThrows(OutOfMemoryError.class, () -> keeper.mend(withAHeavyOne(CHANGED)));
+        assertEquals(State.FROZEN, keeper.state());
+        whenSaid = () -> { };
+        int next = keeper.mend(now(CHANGED)).orElseThrow();
+        for (int lost = 0; lost < next; lost++) {
+            keeper.markFound(lost);
+            assertEquals(State.FROZEN, keeper.state(), "an answer for the try " + lost);
+        }
+        keeper.markFound(next);
+        assertEquals(State.OPEN, keeper.state());
+    }
+
+    /** Fails if a call gives out whichever try is open: two callers would then act on one. */
+    @Test
+    void aTryBegunFromTheLogOfAnotherMendIsGivenToItsOwnCallerOnly() {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        List<Integer> begunInside = new ArrayList<>();
+        int first = keeper.mend(now(CHANGED)).orElseThrow() + 1;
+        keeper.markNotFound(first - 1);
+        whenSaid = () -> {
+            keeper.markNotFound(first);
+            begunInside.add(keeper.mend(now(CHANGED)).orElseThrow());
+        };
+        assertTrue(keeper.mend(withAHeavyOne(CHANGED)).isEmpty(), "the outer call's own try is over");
+        assertEquals(List.of(first + 1), begunInside);
+        keeper.markFound(first);
+        assertEquals(State.FROZEN, keeper.state());
+        keeper.markFound(first + 1);
+        assertEquals(State.OPEN, keeper.state());
+    }
+
+    /** Fails if a refused call ends the try that is open. */
+    @Test
+    void aMendRefusedWhileATryIsOpenLeavesThatTryOpen() {
+        RecordKeeper<String> keeper = keeperIn(State.FROZEN);
+        int open = keeper.mend(now(CHANGED)).orElseThrow();
+        assertThrows(IllegalStateException.class, () -> keeper.mend(now(CHANGED)));
+        keeper.markFound(open);
+        assertEquals(State.OPEN, keeper.state());
+    }
+
     /** Fails if a plain {@code finally} says the lines: the log's Error then hides the write's. */
     @Test
     void ofTwoErrorsTheWritesGoesOnWithTheLogsBesideIt() {

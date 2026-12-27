@@ -261,20 +261,31 @@ public final class RecordKeeper<I> {
      * neither the login nor the file: each keeper counts from 1, and an answer is only as good as the look behind it.
      * The mark's random bytes, the seat, the time limit and the reading of the file are the caller's to add.
      *
-     * @return the number of the try; empty if the write threw, which leaves no try open and the wait as it was, or if
-     *     the keeper is closed, also by a quit that came from this call's own log lines
+     * <p>A throw that goes on, the log's too, ends the try it began: still frozen, and the next one may begin.
+     *
+     * @return the number of the try this call began; empty if its write threw, which leaves no try open and the wait as
+     *     it was, if the keeper is closed, or if a call from its own log lines has ended that try already
      */
     public OptionalInt mend(Pack<I> pack) {
         boolean mayBegin = state == State.FROZEN && !tryOpen && pack.settled();
-        alone(mayBegin || state == State.CLOSED, "begin a try to lift a freeze with this pack", () -> {
-            if (state == State.FROZEN) {
-                tryNumber++;
-                tryOpen = contained(() -> writeWhole(pack, OptionalInt.of(tryNumber))) == Result.WRITTEN;
+        int ofThisCall = tryNumber + 1;
+        try {
+            alone(mayBegin || state == State.CLOSED, "begin a try to lift a freeze with this pack", () -> {
+                if (state == State.FROZEN) {
+                    tryNumber = ofThisCall;
+                    tryOpen = contained(() -> writeWhole(pack, OptionalInt.of(ofThisCall))) == Result.WRITTEN;
+                }
+                return tryOpen;
+            });
+        } catch (RuntimeException | Error threw) {
+            // The caller never learns this number, so nobody would end the try and no other could begin.
+            if (tryNumber == ofThisCall) {
+                tryOpen = false;
             }
-            return tryOpen;
-        });
-        // Asked once the log has spoken: a quit from there has closed the keeper, and the try with it.
-        return tryOpen ? OptionalInt.of(tryNumber) : OptionalInt.empty();
+            throw threw;
+        }
+        // Asked once the log has spoken: from there a quit may have ended this try, or an answer, and begun another.
+        return tryOpen && tryNumber == ofThisCall ? OptionalInt.of(ofThisCall) : OptionalInt.empty();
     }
 
     /** The mark of this try was found in the player's file: the freeze is lifted, if that try is still open. */
@@ -330,6 +341,9 @@ public final class RecordKeeper<I> {
      * The quit or the stop: closed for good, whatever the last write does. An open keeper writes the pack if it
      * differs, a frozen one tries once more, whole; one that never opened, or is closed, writes nothing. The pack is
      * settled: its screens are closed. When it returns, all is done: the last record is set, unless it says FAILED.
+     *
+     * @param pack a settled one; one that is not is written all the same, but a piece newly left out is then missing
+     *     in {@link #leftOut}
      */
     public Result quit(Pack<I> pack) {
         return alone(true, "quit", () -> {
@@ -432,7 +446,8 @@ public final class RecordKeeper<I> {
                 state = State.FROZEN;
                 waitSeconds = 0;
             }
-            say(WRITE_THREW, "the companion's record could not be written: " + threw);
+            // Put into words after the guard too: a throwable's own words are anybody's code.
+            forTheLog.add(() -> log.once(WRITE_THREW, "the companion's record could not be written: " + threw));
             if (threw instanceof Error error) {
                 throw error;
             }
