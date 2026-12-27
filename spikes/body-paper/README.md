@@ -838,7 +838,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 
 ### An order while the body is not ticked
 
-1 check ([WalkWhileNotTickedChecks.java](src/headless/java/dev/hallonia/spike/paper/WalkWhileNotTickedChecks.java), known issue HAL-DEF-28), written to fail on the code before the mend; not run yet.
+1 check ([WalkWhileNotTickedChecks.java](src/headless/java/dev/hallonia/spike/paper/WalkWhileNotTickedChecks.java), known issue HAL-DEF-28), Tested in one local run on 2026-12-27: failed without the mend, the errand given up 203 ticks after the order; passed with it.
 
 | Check | Result |
 |---|---|
