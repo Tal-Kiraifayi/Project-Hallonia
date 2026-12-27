@@ -105,6 +105,8 @@ final class Checks {
         checks.add(new SessionChecks.SecondLoginKeeps(held));
         // A companion whose tick keeps failing gets a new body, in its own arena, last so that no arena before moves.
         checks.add(new BodyResetCheck(held));
+        // Last of all: it walks a mannequin in an arena of its own (#471).
+        checks.add(new RoomOverAWallInTheRowBelowCheck());
         return List.copyOf(checks);
     }
 

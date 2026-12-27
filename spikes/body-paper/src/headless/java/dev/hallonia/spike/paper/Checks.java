@@ -92,6 +92,8 @@ final class Checks {
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());
+        // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).
+        checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
         return checks;
     }
 
