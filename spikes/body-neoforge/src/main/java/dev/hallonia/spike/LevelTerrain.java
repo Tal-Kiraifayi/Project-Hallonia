@@ -42,8 +42,9 @@ import net.minecraft.world.phys.AABB;
  *     across a corner beside one; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of one cell in
  *     a chunk ticketed for full load and not yet full, and none waits for it). The skip of a column the sweep never
  *     enters, kept at 0.002 from the sweep so that a footprint entering it by a hair is refused:
- *     terrain_room_beside_an_unloaded_chunk is written and not run on the mod yet (Hypothesis); Paper's twin passed
- *     with the mend and failed without it in one local run, its third query not yet run.
+ *     terrain_room_beside_an_unloaded_chunk, its first two queries Tested here in GitHub run 52097595314 (5 of 5), its
+ *     third query (a footprint entering the column by a hair) not run on the mod yet (Hypothesis; Tested on Paper in one
+ *     local run).
  */
 final class LevelTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */

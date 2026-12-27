@@ -73,8 +73,8 @@ import org.bukkit.util.BoundingBox;
  *     Tested headless (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded,
  *     and two steps across a corner beside one). The skip of a column the sweep never enters, kept at 0.002 from the
  *     sweep so that a footprint entering it by a hair is refused: terrain_room_beside_an_unloaded_chunk, its first
- *     two queries Tested in one local run on 2026-12-27 (failed without the mend, passed with it), its third query
- *     (the hair) not yet run.
+ *     two queries Tested in GitHub run 52097595314 (5 of 5), its third query (the hair) Tested in one local run on
+ *     2026-12-27 (failed before the second mend, passed after it).
  * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
  *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
  *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
