@@ -164,11 +164,30 @@ val serverTimeRehearsal = providers.gradleProperty("serverTimeRehearsal").isPres
 if ((serverTimeScenes || serverTimeRehearsal) && serverTimeJob == null) {
     throw GradleException("-PserverTimeScenes and -PserverTimeRehearsal go with -PserverTime=<job>.")
 }
+// -PsearchCost=<job, 1 to 12> runs the search-cost measurement (issue #458, docs/search-cost-design.md section 4)
+// instead of the checks, as -PserverTime does: it has no judge here, spikes/search_cost.py judges the files.
+// -PsearchCostCount makes it the run that counts questions to the world, not the one that takes time.
+val searchCostJob: Int? = providers.gradleProperty("searchCost").orNull?.let { asked ->
+    asked.toIntOrNull()?.takeIf { it in 1..12 }
+        ?: throw GradleException("-PsearchCost takes a job from 1 to 12, not \"$asked\".")
+}
+val searchCostCount = providers.gradleProperty("searchCostCount").isPresent
+if (searchCostCount && searchCostJob == null) {
+    throw GradleException("-PsearchCostCount goes with -PsearchCost=<job>.")
+}
+if (searchCostJob != null && serverTimeJob != null) {
+    throw GradleException("-PsearchCost is not combined with -PserverTime.")
+}
+val measuringRun = serverTimeJob != null || searchCostJob != null
 if (serverTimeJob != null && (withLongCheck || reloadCheckAlone)) {
     throw GradleException("-PserverTime is not combined with -Plong or -Preload.")
 }
-if (serverTimeJob != null && gradle.startParameter.taskNames.any { it.endsWith("headlessChecks") }) {
-    throw GradleException("-PserverTime starts the run with headlessRun: it has no judge here (spikes/server_time.py).")
+if (searchCostJob != null && (withLongCheck || reloadCheckAlone)) {
+    throw GradleException("-PsearchCost is not combined with -Plong or -Preload.")
+}
+if (measuringRun && gradle.startParameter.taskNames.any { it.endsWith("headlessChecks") }) {
+    throw GradleException("-PserverTime and -PsearchCost start the run with headlessRun: they have no judge here " +
+        "(spikes/server_time.py, spikes/search_cost.py).")
 }
 // The run's own limit (TD-31): Gradle's task timeout ends a run that passes it, the server's process with it (Gradle
 // user manual, "Task timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another.
@@ -177,7 +196,7 @@ val longRunLimitMinutes = 30L
 val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes").orNull?.let { asked ->
     asked.toLongOrNull()?.takeIf { it > 0 }
         ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
-} ?: if (withLongCheck || serverTimeJob != null) longRunLimitMinutes else runLimitMinutes
+} ?: if (withLongCheck || measuringRun) longRunLimitMinutes else runLimitMinutes
 
 // Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
@@ -245,11 +264,11 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
         }
-        if (serverTimeJob == null) {
+        if (!measuringRun) {
             // The server-time run starts no AI loop, so it needs no port.
             writeLoopPortForTheChecks()
         } else {
-            for (name in listOf("server-time.tsv", "server-time-scenes.tsv")) {
+            for (name in listOf("server-time.tsv", "server-time-scenes.tsv", "search-cost.tsv")) {
                 val old = serverDir.file(name).asFile
                 if (old.exists() && !old.delete()) {
                     throw GradleException("Could not delete $old. An old result could be taken for this run's.")
@@ -278,7 +297,13 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
                 asked += "-Dhallonia.spike.serverTimeRehearsal=true"
             }
         }
-        val world = if (reloadCheckAlone) "reload-check" else if (serverTimeJob != null) "server-time" else "world"
+        if (searchCostJob != null) {
+            asked += "-Dhallonia.spike.searchCost=$searchCostJob"
+            if (searchCostCount) {
+                asked += "-Dhallonia.spike.searchCostCount=true"
+            }
+        }
+        val world = if (reloadCheckAlone) "reload-check" else if (serverTimeJob != null) "server-time" else if (searchCostJob != null) "search-cost" else "world"
         commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", world))
     }
 }
@@ -306,7 +331,7 @@ val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
     dependsOn(headlessRun)
     isIgnoreExitValue = true
     // The reload check's run has one row; the demo's two would break its total.
-    onlyIf { !reloadCheckAlone && serverTimeJob == null }
+    onlyIf { !reloadCheckAlone && !measuringRun }
     doFirst {
         commandLine(python, startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
     }
