@@ -167,8 +167,8 @@ final class CompanionRecordChecks {
         public String claim() {
             return "A named, a worn down and an enchanted item, a full box, a stew, a stack and one in each worn"
                     + " slot go into a record in a container of its own and come out equal, with food, saturation and"
-                    + " health, and a key that nobody here knows survives a second write, and a stack changed in place is"
-                    + " written again";
+                    + " health, and a key that nobody here knows survives a second write, and a stack"
+                    + " changed in place is written again";
         }
 
         @Override
@@ -265,8 +265,8 @@ final class CompanionRecordChecks {
             boolean toSlot = retried.slots().containsKey(NEWER_SLOT) && retried.beside().size() == 1
                     && retried.unread().isEmpty();
             String detail = Checks.fmt("newer bytes %d long; after a write, a read, a decode and a second write: pack"
-                            + " whole %b, unread %d (one from slots, one from beside) kept as the same bytes %b, no item beside or in"
-                            + " its slot %b; the"
+                            + " whole %b, unread %d (one from slots, one from beside) kept as the same"
+                            + " bytes %b, no item beside or in its slot %b; the"
                             + " same bytes read later: to a free slot %b, beside from a taken one %b",
                     newer.length, packWhole, second.unread().size(), bytesKept, noItemBeside,
                     retried.slots().containsKey(NEWER_SLOT), retried.beside().size() == 1);
