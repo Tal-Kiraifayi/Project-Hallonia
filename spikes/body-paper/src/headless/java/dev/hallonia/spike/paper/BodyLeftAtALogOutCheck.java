@@ -31,7 +31,7 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
     @Override
     Outcome play(int tick) {
         int made = bodies.size();
-        takingOut = TakingOut.STAYS;
+        takingOut = PutAwayChecks.TakingOut.STAYS;
         quit();
         expect(demo.of(player.id()) == null, "a companion is left after the quit");
         expectEqual(1L, livingBodies(), "bodies of theirs alive after a quit whose removal fails");
@@ -39,7 +39,7 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
         expect(demo.of(player.id()) == null, "a companion was made while the first body still stands");
         expectEqual(made, bodies.size(), "bodies made by a login while the first stands");
         expectEqual(1L, livingBodies(), "bodies of theirs alive after a login while the first stands");
-        takingOut = TakingOut.GOES;
+        takingOut = PutAwayChecks.TakingOut.GOES;
         demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
         DemoCompanion now = demo.of(player.id());
         expect(now != null && now.body() != null && now.body().isValid(), "the last login gave no companion and body");
