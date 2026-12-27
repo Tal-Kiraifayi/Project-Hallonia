@@ -283,7 +283,11 @@ final class CompanionCommand implements TabExecutor {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
                     List<CompanionPack.Moved> moved = companion.giveKit();
-                    companion.pack().giveRations();
+                    // Stopped: nothing after the stop is changed, so no rations. The body is dressed from the pack as it
+                    // is, so that it shows what the pack says it wears.
+                    if (moved.stream().noneMatch(each -> each.where() == CompanionPack.Where.STOPPED)) {
+                        companion.pack().giveRations();
+                    }
                     companion.dress();
                     if (!moved.isEmpty()) {
                         player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
