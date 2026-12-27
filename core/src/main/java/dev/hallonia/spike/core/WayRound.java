@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -125,6 +126,8 @@ public final class WayRound {
     private boolean towards;
     /** True while it is behind because its leader is out of every reach, not because a search found no way nearer. */
     private boolean outOfReach;
+    /** True if its last search found no way with every step open to it, none left out as one it was stuck on. */
+    private boolean foundNoneAtAll;
 
     /** {@code gameTime} is the game's time, in ticks, of the world the body is in. */
     public WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
@@ -135,6 +138,15 @@ public final class WayRound {
 
     public Mode mode() {
         return mode;
+    }
+
+    /**
+     * True while it stands because there is no way, as far as a search looks: one found none, or none nearer, and had
+     * no step left out. False when it was stuck, could not get back to where it can stand, or found none only without
+     * the steps it was stuck on ({@link StuckSteps}): what was in the way then may go.
+     */
+    public boolean hasNoWayAtAll() {
+        return (mode == Mode.NO_WAY || mode == Mode.BEHIND) && foundNoneAtAll;
     }
 
     /** How many searches it has made, for the checks: one costs up to 2,000 cells. */
@@ -188,6 +200,7 @@ public final class WayRound {
         mode = Mode.BEHIND;
         legs = List.of();
         outOfReach = true;
+        foundNoneAtAll = false;
         reason = why;
     }
 
@@ -344,6 +357,7 @@ public final class WayRound {
      * with nowhere to land within a safe drop, it waits to land.
      */
     private Stride search(Terrain terrain, Position leader, double stopDistance) {
+        foundNoneAtAll = false;
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
             return isInTheAir() ? Stride.stand() : walkBack(terrain);
@@ -351,18 +365,20 @@ public final class WayRound {
         searches++;
         Cell start = here.get();
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
+        Set<Step> leftOut = stuckSteps.leftOutAt(at().world(), gameTime.getAsLong());
         Route route = WayFinder.find(terrain, start,
-                Destination.near(leader.x(), leader.y(), leader.z(), radius, HEIGHT_SLACK),
-                stuckSteps.leftOutAt(at().world(), gameTime.getAsLong()));
+                Destination.near(leader.x(), leader.y(), leader.z(), radius, HEIGHT_SLACK), leftOut);
         searchedFor = leader;
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
             backoff.foundNothing();
+            foundNoneAtAll = leftOut.isEmpty();
             return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells; %s",
                     route.expanded(), describeStart(start, true)));
         }
         if (!route.isFound() && !route.getsNearer()) {
             backoff.foundNothing();
+            foundNoneAtAll = leftOut.isEmpty();
             return noWay(String.format(Locale.ROOT, "%s after looking at %d cells",
                     route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded()), start, true);
         }

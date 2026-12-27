@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
@@ -240,7 +241,7 @@ final class CompanionCommand implements TabExecutor {
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {
-        Pose pose = Mannequin.validPoses().stream()
+        Pose pose = posesToAskFor()
                 .filter(candidate -> candidate.name().equalsIgnoreCase(name))
                 .findFirst()
                 .orElse(null);
@@ -308,6 +309,11 @@ final class CompanionCommand implements TabExecutor {
     }
 
     private static List<String> poseNames() {
-        return Mannequin.validPoses().stream().map(pose -> pose.name().toLowerCase(Locale.ROOT)).sorted().toList();
+        return posesToAskFor().map(pose -> pose.name().toLowerCase(Locale.ROOT)).sorted().toList();
+    }
+
+    /** What a mannequin can do, without sleeping: a companion sleeps in a bed only ({@link Posture#canBeAsked}). */
+    private static Stream<Pose> posesToAskFor() {
+        return Mannequin.validPoses().stream().filter(pose -> Posture.canBeAsked(Appearance.corePose(pose)));
     }
 }

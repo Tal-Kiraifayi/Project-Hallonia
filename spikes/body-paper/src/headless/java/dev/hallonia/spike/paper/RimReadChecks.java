@@ -343,7 +343,7 @@ final class RimReadChecks {
 
     /**
      * The bed search round the owner's bed ({@code Sleep.nearestEmptyBed}, as the companion asks it when its owner lies
-     * down, 8 blocks): the owner's own block stands for their bed, and the head of an empty bed is on the loaded side.
+     * down, 30 blocks): the owner's own block stands for their bed, and the head of an empty bed is on the loaded side.
      */
     private static final class BedSearch extends RimRead {
         @Override

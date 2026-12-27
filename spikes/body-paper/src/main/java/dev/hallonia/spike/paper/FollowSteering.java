@@ -183,14 +183,23 @@ final class FollowSteering {
      *
      * @platform.paper walk-round-to-a-spot: The way is Hallonia's own search over the blocks, as for following
      *     (way-round above), called for a drop's place or the cell beside a bed. Tested headless for the drop
-     *     (gather_walks_round_to_a_drop_behind_the_trunk); the bed's walk is Hypothesis, not yet run.
+     *     (gather_walks_round_to_a_drop_behind_the_trunk) and for the bed (sleep_way_round_leaves_the_leash).
      * @platform.neoforge walk-round-to-a-spot: Neither gathering nor sleep is built on NeoForge, so nothing calls a
      *     walk round to a spot there. Not built.
      */
     boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
+        return walkRoundTo(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE);
+    }
+
+    /**
+     * As {@link #walkRoundTo(Location, double, double)}, with the straight-line reach beyond which it answers false
+     * given by the caller: the walk to a bed up to 30 blocks from the owner's may start further than 24 from it. What
+     * bounds the walk then is the way-finding's own budget ({@code WayFinder.MOST_EXPANDED}).
+     */
+    boolean walkRoundTo(Location spot, double stopDistance, double startDistance, double reach) {
         afterItsLeader = false;
         wayRound.noteWhereItStands();
-        return steer(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE, wayRound::stride);
+        return steer(spot, stopDistance, startDistance, reach, wayRound::stride);
     }
 
     /** Any way round it has is from an earlier walk: the next {@link #walkRoundTo} looks afresh from where it is. */
@@ -266,6 +275,11 @@ final class FollowSteering {
     /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
     boolean hasNoWay() {
         return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
+    }
+
+    /** True while it stands because there is no way as far as a search looks, not because it was stuck. */
+    boolean hasNoWayAtAll() {
+        return walking && wayRound.hasNoWayAtAll();
     }
 
     /** True while it cannot get nearer its leader: out of every reach, or no way nearer one beyond its search. */

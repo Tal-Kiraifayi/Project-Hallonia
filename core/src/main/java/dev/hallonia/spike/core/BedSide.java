@@ -72,14 +72,19 @@ public final class BedSide {
 
     /**
      * True if there is no way to the place: the walk did not answer (the place is beyond its reach), the way-finding
-     * has no way or the body is left behind, or it stands on the ground and has not arrived. The last covers a body
-     * straight under or over the cell: the walk measures across only, sees no distance to go and looks for no way up or
-     * down. In the air it is not yet said. A walk that leaves its owner's leash is closed by the caller (see
-     * Sleep.leave), as the leash is the companion's, not the bed's.
+     * has no way or the body is left behind, or it is on the wrong floor ({@link #isOnTheWrongFloor}).
      */
     public static boolean hasNoWay(boolean walkAnswered, boolean noWay, boolean leftBehind, boolean walking,
             boolean onGround, boolean arrived) {
-        return !walkAnswered || noWay || leftBehind || (onGround && !walking && !arrived);
+        return !walkAnswered || noWay || leftBehind || isOnTheWrongFloor(walkAnswered, walking, onGround, arrived);
+    }
+
+    /**
+     * True if the walk stands on the ground and has not arrived: the body is straight under or over the cell. The walk
+     * measures across only, sees no distance to go and looks for no way up or down. In the air it is not yet said.
+     */
+    public static boolean isOnTheWrongFloor(boolean walkAnswered, boolean walking, boolean onGround, boolean arrived) {
+        return walkAnswered && !walking && onGround && !arrived;
     }
 
     /**

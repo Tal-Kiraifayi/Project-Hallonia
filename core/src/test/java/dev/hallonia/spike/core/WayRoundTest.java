@@ -247,6 +247,45 @@ class WayRoundTest {
         throw new AssertionError("it did not search again in 1,000 calls");
     }
 
+    /**
+     * Without a way at all, then out of every reach, or asked afresh: neither is a search that found none. Catches a
+     * copy that keeps the last search's answer.
+     */
+    @Test
+    void whatASearchFoundIsNotKeptWhenItIsLeftBehindOrStartsAfresh() {
+        islandWithNoWay();
+        assertTrue(round.hasNoWayAtAll());
+
+        round.forget();
+        assertFalse(round.hasNoWayAtAll());
+
+        walk(FAR_LEADER);
+        assertTrue(round.hasNoWayAtAll());
+
+        round.leftBehind("its owner is in another world");
+        assertFalse(round.hasNoWayAtAll());
+    }
+
+    /**
+     * Without a way at all, then a floor all round and a route, then stuck on five: stuck is what it is now. Catches a
+     * copy that keeps the first search's answer.
+     */
+    @Test
+    void stuckAfterASearchThatFoundNoneIsStuck() {
+        islandWithNoWay();
+        field();
+        callsUntilItSearchesAgain(FAR_LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+
+        for (int stuck = 1; stuck <= 5; stuck++) {
+            standStillOnTheRoute(FAR_LEADER);
+        }
+
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("stuck on 5 routes in a row"), round.reason());
+        assertFalse(round.hasNoWayAtAll());
+    }
+
     // S: straight at the leader.
 
     /**
@@ -751,6 +790,7 @@ class WayRoundTest {
 
         assertEquals(2, round.searches());
         assertEquals(Mode.NO_WAY, round.mode());
+        assertFalse(round.hasNoWayAtAll(), "a step was left out: what was in the way may go");
         assertTrue(round.reason().startsWith("no route after looking at 1 cells"), round.reason());
         assertTrue(round.reason().contains(new Step(new Cell(0, 1, 0), new Cell(1, 1, 0)).describe()), round.reason());
     }
@@ -773,6 +813,7 @@ class WayRoundTest {
 
         assertTrue(fifth.stands());
         assertEquals(Mode.NO_WAY, round.mode());
+        assertFalse(round.hasNoWayAtAll(), "stuck is not without a way");
         assertTrue(round.reason().startsWith("stuck on 5 routes in a row"), round.reason());
         assertEquals(5, round.searches());
     }
@@ -929,6 +970,7 @@ class WayRoundTest {
 
         assertTrue(stride.stands());
         assertEquals(Mode.NO_WAY, round.mode());
+        assertFalse(round.hasNoWayAtAll(), "it has not looked for a way");
         assertTrue(round.reason().startsWith("not back where it can stand after 40 ticks"), round.reason());
         assertEquals(0, round.searches());
     }
@@ -1136,6 +1178,7 @@ class WayRoundTest {
 
         assertTrue(stride.stands());
         assertEquals(Mode.BEHIND, round.mode());
+        assertTrue(round.hasNoWayAtAll());
         assertTrue(round.reason().startsWith("no way nearer after looking at 1 cells"), round.reason());
         assertEquals(1, round.searches());
         assertEquals(40, callsUntilItSearchesAgain(OUT_OF_SEARCH_REACH));
@@ -1149,6 +1192,7 @@ class WayRoundTest {
     @Test
     void noRouteIsNoWayAndTheWaitDoublesFromFortyUpToFourHundred() {
         islandWithNoWay();
+        assertTrue(round.hasNoWayAtAll());
         assertTrue(round.reason().startsWith("no route after looking at 1 cells"), round.reason());
 
         List<Integer> waits = List.of(

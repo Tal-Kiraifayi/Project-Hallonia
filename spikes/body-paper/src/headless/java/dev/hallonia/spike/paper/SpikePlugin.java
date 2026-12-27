@@ -22,6 +22,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * closes when the plugin stops ({@link AiLoop}).
  *
  * @platform.paper per-tick: A scheduler task that runs every tick drives the companions.
+ * @platform.paper scan-turn: Bukkit#getCurrentTick, the server's own tick for all worlds, gives the turns at the scan
+ *     for a bed (core SearchTurns); a world's time can stand still. Unit tested in core, with a tick the test sets.
+ * @platform.neoforge scan-turn: MinecraftServer.getTickCount(). Not built.
  */
 public final class SpikePlugin extends JavaPlugin {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
@@ -32,7 +35,7 @@ public final class SpikePlugin extends JavaPlugin {
     private final HeldBodies heldBodies = new HeldBodies();
     private final WorldBeds worldBeds = new WorldBeds();
     /** The beds companions have marked and not given back: one set, handed to the maker and told of each chunk. */
-    private final BedMarks bedMarks = new BedMarks(worldBeds);
+    private final BedMarks bedMarks = new BedMarks(worldBeds, Bukkit::getCurrentTick);
     private final BedMarkUpkeep bedMarkUpkeep = new BedMarkUpkeep(bedMarks, worldBeds);
     /** What the rule for saved bodies has said since the plugin started, for the checks to read. */
     private final List<String> savedBodyLines = new ArrayList<>();
