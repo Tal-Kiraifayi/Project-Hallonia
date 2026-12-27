@@ -489,7 +489,6 @@ public final class Loop {
     public Map<String, Object> stop() {
         lock.lock();
         try {
-            // Contact for the count, but a deliberate stop asks for no return: it is not the app talking again.
             lastContactNanos = contactNanos.getAsLong();
             toLeave = null;
             if (attached) {
@@ -600,6 +599,20 @@ public final class Loop {
         lock.lock();
         try {
             heard();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * A message that is a call of the {@code stop} tool arrived (told by {@link McpProtocol}, which decides it once,
+     * before the tool runs): contact for the count of leaving, but a deliberate stop is not the app talking again, so it
+     * asks for no return. A request an earlier message made stays.
+     */
+    public void heardAStop() {
+        lock.lock();
+        try {
+            lastContactNanos = contactNanos.getAsLong();
         } finally {
             lock.unlock();
         }
