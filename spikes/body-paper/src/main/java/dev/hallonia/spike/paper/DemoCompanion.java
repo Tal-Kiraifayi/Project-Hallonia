@@ -699,17 +699,17 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
      * piece of which it is not known whether the owner has it: that one is given and kept nowhere else.
      *
-     * @return true if all of it is surely with the owner or on the ground at their feet
+     * @return the part that is not surely with the owner or on the ground at their feet; empty if all of it is
      */
-    boolean givesUp(ItemStack piece) {
+    List<ItemStack> givesUp(ItemStack piece) {
         if (!pack.takeOut(piece) && !meal.letsGoOf(piece)) {
-            return false;
+            return List.of(piece);
         }
         GiveToOwner.Given given = GiveToOwner.give(owner, piece, this::say);
         if (!given.unknown()) {
             given.refused().forEach(meal::keepUntilThereIsRoom);
         }
-        return given.refused().isEmpty();
+        return given.refused();
     }
 
     /**
@@ -820,6 +820,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
      * food goes back into the pack, the errand is paused and kept, the shield is lowered and it wakes from sleep. With
      * no body, or a dead one, nothing. The next tick after the new login joins carries on as after any pause.
+     *
+     * <p>The quit's last write came before this, so nothing here may leave the companion: a piece that finds no room in
+     * the pack is kept beside it. On the ground it would be there twice, as the record has it.
      */
     @Override
     public void pause() {
@@ -828,7 +831,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return;
         }
         steering.stop();
-        meal.interrupt(body);
+        meal.interrupt(body, meal::keepUntilThereIsRoom);
         work.pause();
         ShieldArm.lower(body);
         sleep.wake(body);

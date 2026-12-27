@@ -42,7 +42,7 @@ final class PackScreens implements Listener {
             return;
         }
         DemoCompanion companion = companions.of(event.getPlayer().getUniqueId());
-        if (companion == null || !companion.hasBody(clicked)) {
+        if (companion == null || !companions.isThePresentLogin(event.getPlayer()) || !companion.hasBody(clicked)) {
             return;
         }
         event.setCancelled(true);

@@ -153,8 +153,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /**
      * The maker is asked first, contained as a join is ({@link MemberMaker#goesOn}): a throw there takes the companion
      * out, no place is kept, and the new login is told as after a join that threw. Otherwise the companion is kept
-     * ({@link #keep}); from then on nothing here takes it out, whatever throws, and a throw of the welcome or the log
-     * does not keep the maker's last step from being done.
+     * ({@link #keep}); from then on nothing here takes it out, whatever throws, and each step is tried whatever the one
+     * before it threw, so that no log keeps a line from the owner, or the maker's last step from being done.
      */
     private void goesOn(UUID id, Seated<O, M> companion, O newLogin) {
         List<MemberMaker.GoneOn> came = new ArrayList<>(1);
@@ -164,11 +164,35 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             tell(newLogin, whyNobodyCame(trouble.get()));
             return;
         }
-        try {
-            keep(id, companion, newLogin);
-            came.getFirst().ownerLine().ifPresent(line -> tell(newLogin, line));
-        } finally {
-            lastStepOf(came.getFirst());
+        MemberMaker.GoneOn secondLogin = came.getFirst();
+        eachTried(List.of(
+                () -> keep(id, companion, newLogin),
+                () -> say(JoinLines.STILL_HERE),
+                () -> tell(newLogin, words.welcome().apply(words.name())),
+                () -> secondLogin.ownerLine().ifPresent(line -> say(JoinLines.PUT_BACK)),
+                () -> secondLogin.ownerLine().ifPresent(line -> tell(newLogin, line)),
+                () -> lastStepOf(secondLogin)));
+    }
+
+    /** The first throw goes on once every step was tried, an Error too, with the later ones added to it. */
+    private static void eachTried(List<Runnable> steps) {
+        Throwable first = null;
+        for (Runnable step : steps) {
+            try {
+                step.run();
+            } catch (RuntimeException | Error threw) {
+                if (first == null) {
+                    first = threw;
+                } else if (threw != first) {
+                    first.addSuppressed(threw);
+                }
+            }
+        }
+        if (first instanceof Error error) {
+            throw error;
+        }
+        if (first instanceof RuntimeException trouble) {
+            throw trouble;
         }
     }
 
@@ -181,10 +205,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /**
-     * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
-     * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
-     * as they were. Nothing here takes the companion out. One that waited for a second login's owner waits no longer.
-     * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
+     * The companion answers the new login. Nothing else changes: no join rule asked, no body made or moved, what is
+     * kept and the guard's memory of a trouble as they were. Nothing here takes the companion out. One that waited for
+     * a second login's owner waits no longer. One leaving or put away stays that, and the listener, which was not told
+     * that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
         // First, so that no throw of a listener or a log leaves the old login in the seat.
@@ -204,8 +228,6 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                 tellListener(() -> listener.isPutAway(id, renumbered.number()));
             }
         }
-        say(JoinLines.STILL_HERE);
-        tell(newLogin, words.welcome().apply(words.name()));
     }
 
     private void join(UUID id, O owner) {

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -197,5 +198,59 @@ class LeftOutAtTheQuitTest {
         assertSame(error, assertThrows(AssertionError.class, () -> asked(keeper, pack(record("sword"), X), () -> {
             throw error;
         })));
+    }
+
+    /** Fails if the log comes before the hand-over: a log that throws then keeps the proven pieces back. */
+    @Test
+    void allThatGoesIsHandedOutBeforeAnythingIsSaid() {
+        List<String> done = new ArrayList<>();
+        Error error = new AssertionError("log");
+        assertSame(error, assertThrows(AssertionError.class, () -> LeftOutAtTheQuit.handOver(
+                new LeftOutAtTheQuit.Answer<>(List.of("a", "b"), List.of("c"), "unknown"), piece -> {
+                    done.add("gives " + piece);
+                    return List.of();
+                }, (what, pieces) -> {
+                    done.add("says " + pieces);
+                    throw error;
+                })));
+        assertEquals(List.of("gives a", "gives b", "says [c]"), done);
+    }
+
+    /** The first piece is taken in part, the second throws, the third throws an Error; the fourth goes all the same. */
+    @Test
+    void whatWasNotTakenIsSaidAndNoPieceKeepsAnotherBack() {
+        List<String> gives = new ArrayList<>();
+        Map<String, List<String>> said = new TreeMap<>();
+        Error error = new AssertionError("gives");
+        assertSame(error, assertThrows(AssertionError.class, () -> LeftOutAtTheQuit.handOver(
+                new LeftOutAtTheQuit.Answer<>(List.of("100 bones", "b", "c", "d"), List.of("e"), "unknown"),
+                piece -> {
+                    gives.add(piece);
+                    return switch (piece) {
+                        case "100 bones" -> List.of("36 bones");
+                        case "b" -> throw new IllegalStateException("gives");
+                        case "c" -> throw error;
+                        default -> List.of();
+                    };
+                }, said::put)));
+        assertAll(
+                () -> assertEquals(List.of("100 bones", "b", "c", "d"), gives),
+                () -> assertEquals(Map.of(
+                        "not proven to be in no record, so not handed over (unknown)", List.of("e"),
+                        "in no record, and not surely taken by the owner or the ground",
+                        List.of("36 bones", "b", "c")), said));
+    }
+
+    /** The limit: with no pack there is nothing to compare, and the log says so. */
+    @Test
+    void aPackThatCannotBeDrawnUpIsSaidAndItsThrowGoesOn() {
+        List<String> said = new ArrayList<>();
+        Error error = new AssertionError("pack");
+        assertSame(error, assertThrows(AssertionError.class,
+                () -> LeftOutAtTheQuit.<String>drawnUp(() -> {
+                    throw error;
+                }, said::add)));
+        assertEquals(List.of("the pack could not be drawn up for the quit's last write, so nothing was written, read"
+                + " back or handed over: " + error), said);
     }
 }

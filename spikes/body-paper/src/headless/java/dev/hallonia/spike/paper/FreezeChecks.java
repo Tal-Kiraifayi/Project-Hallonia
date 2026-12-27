@@ -84,7 +84,7 @@ final class FreezeChecks {
         final AtomicInteger opened = new AtomicInteger();
         final AtomicInteger closed = new AtomicInteger();
         final AtomicInteger reads = new AtomicInteger();
-        private final AtomicLong clock = new AtomicLong();
+        private final AtomicLong clockOfTheWaits = new AtomicLong();
         private Consumer<Runnable> saving = Runnable::run;
         /** Null while the looks are not held. */
         private volatile CountDownLatch hold;
@@ -115,9 +115,9 @@ final class FreezeChecks {
         @Override
         final LiveRecord.TrySeams tries() {
             return new LiveRecord.TrySeams(usual -> () -> {
-                savedAt.add(clock.get() / NANOS_IN_A_SECOND);
+                savedAt.add(clockOfTheWaits.get() / NANOS_IN_A_SECOND);
                 saving.accept(usual);
-            }, usual -> () -> watched(usual), clock::get);
+            }, usual -> () -> watched(usual), clockOfTheWaits::get);
         }
 
         /** What each try's save does from now on, given the game's own. */
@@ -126,7 +126,7 @@ final class FreezeChecks {
         }
 
         final void passes(long seconds) {
-            clock.addAndGet(seconds * NANOS_IN_A_SECOND);
+            clockOfTheWaits.addAndGet(seconds * NANOS_IN_A_SECOND);
         }
 
         /** On the look's own thread: the file opened, and with the looks held not read until they are let go. */
@@ -197,10 +197,15 @@ final class FreezeChecks {
 
         /** This change of the pack is written at once and the write throws, once: the next one works. */
         final void freezesOnce(String when, Runnable change) {
-            nowThrowsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, false);
+            freezes(when, Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, change);
+            expectItThrew(when);
+        }
+
+        /** The same, but every write throws at this step until {@link #expectItThrew}. */
+        final void freezes(String when, Throwing step, Runnable change) {
+            nowThrowsAt(step, false);
             change.run();
             demo.recordNow(login.id());
-            expectItThrew(when);
             expect(isFrozen(), when + ": not frozen");
         }
 
@@ -249,7 +254,7 @@ final class FreezeChecks {
         private static final int TICKS = 5;
 
         Freezes() {
-            super(60);
+            super(64);
         }
 
         @Override
@@ -323,7 +328,7 @@ final class FreezeChecks {
         }
 
         JoinAfterIt() {
-            super(61);
+            super(65);
         }
 
         @Override
@@ -387,7 +392,8 @@ final class FreezeChecks {
                                          boolean bySecondLogin) {
             String when = move.name() + (untilTheQuit ? ", thrown until the quit, " : ", thrown once, ")
                     + (bySecondLogin ? "a second login" : "a join");
-            List<Step> isMended = List.of(doIt(() -> expectItThrew(when)), until(() -> !isFrozen()));
+            Throwing step = untilTheQuit ? Throwing.THE_FIRST_SET_BEFORE_IT_TOOK
+                    : Throwing.THE_FIRST_SET_AFTER_IT_TOOK;
             Runnable look = () -> {
                 if (untilTheQuit) {
                     expectItThrew(when);
@@ -405,18 +411,19 @@ final class FreezeChecks {
                                 packIs(own);
                                 self().getInventory().setItem(0, move.inTheHotbar());
                                 self().openInventory(packInventory());
+                                demo.recordNow(login.id());
+                                expect(recordHolds(own), when + ": not staged, the record is not the pack before");
                             }),
-                            until(() -> recordHolds(own)),
                             doIt(() -> {
-                                nowThrowsAt(untilTheQuit ? Throwing.THE_FIRST_SET_BEFORE_IT_TOOK
-                                        : Throwing.THE_FIRST_SET_AFTER_IT_TOOK, false);
-                                move.make().run();
+                                freezes(when, step, move.make());
                                 expect(move.pack().equals(carried()) && move.owners().equals(inInventory(self())),
                                         when + ": not staged, the move left " + carried() + " and "
                                                 + inInventory(self()));
-                            }),
-                            until(this::isFrozen)),
-                    untilTheQuit ? List.of() : isMended,
+                                if (!untilTheQuit) {
+                                    expectItThrew(when);
+                                }
+                            })),
+                    untilTheQuit ? List.of() : List.of(until(() -> !isFrozen())),
                     bySecondLogin ? secondLogin(() -> { }, look) : again(look));
         }
     }
@@ -434,7 +441,7 @@ final class FreezeChecks {
         private byte[] randomOfTheLoginBefore;
 
         LiftedByTheMark() {
-            super(62);
+            super(66);
         }
 
         @Override
@@ -621,12 +628,12 @@ final class FreezeChecks {
      */
     private static final class TriedAfterEachChange extends FreezeCheck {
         private static final int A_MINUTE = 60;
-        /** From a floor towards the main island there is only void: past every floor, 8 chunks off. */
-        private static final int FAR_OFF = 128;
+        /** Towards the main island, past the row of floors nearer to it: void, 8 chunks or more from any floor. */
+        private static final int FAR_OFF = 192;
         private int before;
 
         TriedAfterEachChange() {
-            super(63);
+            super(67);
         }
 
         @Override
@@ -756,7 +763,7 @@ final class FreezeChecks {
         private static final int SAVES = 3;
 
         SavedBesideAnOpenLook() {
-            super(64);
+            super(68);
         }
 
         @Override

@@ -161,8 +161,9 @@ final class Meal {
     }
 
     /**
-     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go: what finds no room in the pack, or
-     * the whole of it if the pack throws, is given to {@code noRoom} and not dropped at the companion's feet.
+     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go, or whose record has had its last
+     * write: what finds no room in the pack, or the whole of it if the pack throws, is given to {@code noRoom} and not
+     * dropped at the companion's feet.
      */
     void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
         if (food == null) {

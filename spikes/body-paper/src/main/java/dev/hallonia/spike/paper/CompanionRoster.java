@@ -41,6 +41,12 @@ interface CompanionRoster {
     void recordNow(UUID ownerId);
 
     /**
+     * True if this very player, not only one of this id, is the owner's login that is on the server now. Asked of an
+     * event's own player before what is kept by the owner's id is touched for it.
+     */
+    boolean isThePresentLogin(org.bukkit.entity.HumanEntity who);
+
+    /**
      * True if this very player, not only one of this id, is the login that the pack's companion belongs to now: the
      * event's own player is compared with the seat's, so that a view another plugin opened for someone else is no one's.
      */

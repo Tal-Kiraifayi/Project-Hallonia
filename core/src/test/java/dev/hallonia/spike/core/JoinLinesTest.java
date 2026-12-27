@@ -102,6 +102,11 @@ class JoinLinesTest {
         assertEquals("Ranger's pack is as it was at your last save.", JoinLines.asAtTheLastSave("Ranger"));
     }
 
+    @Test
+    void theLogLineOfACompanionPutBackReadsInFull() {
+        assertEquals("joining: their companion is put back to what the stored record holds", JoinLines.PUT_BACK);
+    }
+
     /** Each answer of the rule reads as its own words. */
     @Test
     void theJoiningLineReadsForEachAim() {
