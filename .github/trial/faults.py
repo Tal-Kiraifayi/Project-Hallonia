@@ -1,13 +1,12 @@
-# Not counted: two Paper starts for #424, slice 1a (2026-12-26): a companion that leaves by itself is put away and comes back.
-# Each fault takes one rule out; the check named with it must fail for that reason.
-# Start a, what it carries: (1) DemoCompanion.startsToLeave: the pack is forgotten as it is put away. (2) PackScreens: a click's
-# tidying from before the leaving still runs after the return. (3) BodyPresence.putAway: the health is not kept.
-# (4) Loop.askWhetherToLeave: it leaves a second early, at 199.
-# Start b, what it leaves behind: (5) BodyPresence.takenOut: a body that is not in the world, as its chunk is unloaded, is not
-# taken out. (6) DemoCompanion.putAway: what is left of a meal is dropped at its feet, not given to its owner. (7) RequestScreens: a
-# furnace callback from before the leaving still runs. (8) PackScreens: the pack opens while it leaves. (9) DemoCompanion.putAway:
-# the sleep is not ended, so the bed's mark, and on guard the post, are not given back.
-# (1) is not with (6), (7) and (8): an emptied pack changes what their checks see. (5) is in the last start, as it leaves bodies.
+# Not counted: two Paper starts for #424, slice 1a, as mended after its review (2026-12-26). The nine faults of run 31 are not
+# repeated; these take out the new rules only. Each fault takes one rule out; the check named with it must fail for that reason.
+# Start a: (1) GiveToOwner: a drop that is refused is forgotten, so the stew is lost. (2) BodyPresence: dead is also read from the
+# return's own count, so a living body after a return that threw is not taken out.
+# Start b: (3) DemoCompanion.putAway: the job is not dropped. (4) DemoCompanion.startsToLeave: no screen is closed.
+# (5) Meal: what was kept never goes into the pack. (6) DemoCompanion: what is left of a meal is given to the owner and kept as
+# well, a doubled stew: the count of every item must see it.
+# (1) is not with (5) and (6): all three are about the same stew.
+# Not here: the leave after a second login's wait, which only a unit test shows (LoopLeaveTest).
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -18,60 +17,39 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-KEEPS_THE_PACK = "put_away_keeps_the_pack_and_takes_the_body_out"
-OLD_TIDYING = "put_away_old_tidying_does_not_run_after_come"
-AS_IT_WENT = "put_away_companion_comes_back_as_it_went"
-AFTER_THE_COUNT = "loop_ai_app_closed_companion_leaves_after_the_count"
-WHILE_UNLOADED = "put_away_while_unloaded_leaves_no_body_in_the_chunk"
+DROP_REFUSED = "put_away_in_a_meal_with_the_drop_refused"
 IN_A_MEAL = "put_away_in_a_meal_with_a_full_pack"
-OLD_CALLBACK = "put_away_old_request_callback_does_nothing_after_come"
-NO_SCREEN = "put_away_leaving_body_opens_no_screen"
-ASLEEP = "put_away_asleep_gives_the_bed_back"
-ON_GUARD = "put_away_on_guard_gives_the_post_back"
+LIVING_BODY = "put_away_living_body_after_a_return_that_threw"
+MID_CRAFT = "put_away_mid_craft_drops_the_job_and_keeps_the_items"
+MID_SMELT = "put_away_mid_smelt_leaves_the_furnace_as_it_is"
+SCREENS = "put_away_closes_its_screens"
 
-FORGETS_THE_PACK = (PAPER + "DemoCompanion.java", "        pack.startsToLeave();\n",
-                    "        pack.startsToLeave();\n        pack.getInventory().clear();\n")
-TIDIES_LATE = (PAPER + "PackScreens.java", "if (pack.number() != queuedUnder) {", "if (false && pack.number() != queuedUnder) {")
-FORGETS_THE_HEALTH = (CORE + "BodyPresence.java", "            keptHealth.keep(health);\n", "")
-LEAVES_AT_199 = (CORE + "loop/Loop.java", "lastContactNanos < leaveAfter.toNanos()",
-                 "lastContactNanos < leaveAfter.minusSeconds(1).toNanos()")
-LEAVES_AN_UNLOADED_BODY = (CORE + "BodyPresence.java", "            going.takeOutOfTheWorld();\n",
-                           "            if (stood) {\n                going.takeOutOfTheWorld();\n            }\n")
-MEAL_AT_ITS_FEET = (PAPER + "DemoCompanion.java", "meal.interrupt(body, this::giveWhatIsLeftOfTheMeal)", "meal.interrupt(body)")
-CALLS_BACK_LATE = (PAPER + "RequestScreens.java", "if (companion.pack().number() != orderedUnder) {",
-                   "if (false && companion.pack().number() != orderedUnder) {")
-OPENS_WHILE_LEAVING = (PAPER + "PackScreens.java", "if (companion.pack().takesNothing()) {",
-                       "if (false && companion.pack().takesNothing()) {")
-SLEEPS_ON = (PAPER + "DemoCompanion.java", "            parts.run(() -> sleep.wake(body));\n            if (body.isValid()) {",
-             "            if (body.isValid()) {")
+LOSES_A_REFUSED_DROP = (PAPER + "GiveToOwner.java", "                refused.add(left);\n", "")
+TRUSTS_THE_RETURN = (CORE + "BodyPresence.java", "        return presence() == Presence.DEAD;\n",
+                     "        return presence() == Presence.DEAD || deathReturn.isUnderway();\n")
+KEEPS_THE_JOB = (PAPER + "DemoCompanion.java", "        parts.run(work::forgetAll);\n        try {\n", "        try {\n")
+CLOSES_NO_SCREEN = (PAPER + "DemoCompanion.java", "        closeScreens(requestScreens);\n", "")
+NEVER_IN_THE_PACK = (PAPER + "Meal.java", "        putInThePackWhatWasKept();\n", "")
+DOUBLES_THE_STEW = (PAPER + "DemoCompanion.java", "        given.refused().forEach(meal::keepUntilThereIsRoom);\n",
+                    "        meal.keepUntilThereIsRoom(left);\n")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start a:
-# put_away_just_unloaded_with_food_in_hand (1, 3), put_away_body_that_will_not_go_stays_one_body (3), the two meal checks (1),
-# put_away_leaving_body_opens_no_screen and the old request callback's (1: no logs left to ask with), and
-# loop_ai_app_contact_during_the_count_moves_it_on (4). In start b: put_away_just_unloaded_with_food_in_hand (5) and
-# put_away_as_a_meal_ends_with_full_packs (6).
+# "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start b:
+# put_away_old_request_callback_does_nothing_after_come (3, 4), and the dead owner's and the eaten meal's checks (6).
 STARTS = {
-    "a": {"edits": [FORGETS_THE_PACK, TIDIES_LATE, FORGETS_THE_HEALTH, LEAVES_AT_199],
-          "proofs": [("#424 (1) the pack forgotten", KEEPS_THE_PACK, "FAIL", r"^wrong: .*the named item's slot: null, not "),
-                     ("#424 (2) an old tidying runs after the return", OLD_TIDYING, "FAIL",
-                      r"^wrong: .*the helmet slot after the old tidying's tick: AIR, not DIRT"),
-                     ("#424 (3) the health not kept", AS_IT_WENT, "FAIL", r"^wrong: .*its health: [\d.]+, not 7\.0"),
-                     ("#424 (4) leaves at 199 seconds", AFTER_THE_COUNT, "FAIL",
-                      r"^wrong: .*the companion was gone at 199 seconds")]},
-    "b": {"edits": [LEAVES_AN_UNLOADED_BODY, MEAL_AT_ITS_FEET, CALLS_BACK_LATE, OPENS_WHILE_LEAVING, SLEEPS_ON],
-          "proofs": [("#424 (5) the old body left in its unloaded chunk", WHILE_UNLOADED, "FAIL",
-                      r"^wrong: .*the old body was not taken out"),
-                     ("#424 (6) the rest of a meal not given to its owner", IN_A_MEAL, "FAIL",
-                      r"^wrong: .*stews with the owner: 0, not 1"),
-                     ("#424 (7) an old furnace callback runs after the return", OLD_CALLBACK, "FAIL",
-                      r"^wrong: .*screens closed by the callback: 1, not 0"),
-                     ("#424 (8) the pack opens while it leaves", NO_SCREEN, "FAIL",
-                      r"^wrong: .*pack screens opened while it leaves: \d+, not \d+"),
-                     ("#424 (9) the bed's mark kept", ASLEEP, "FAIL",
-                      r"there at tick \d+; held 1, put away true, held after 1;"),
-                     ("#424 (9) the guard's post kept", ON_GUARD, "FAIL",
-                      r"there at tick \d+; held (\d+), put away true, held after \1;")]},
+    "a": {"edits": [LOSES_A_REFUSED_DROP, TRUSTS_THE_RETURN],
+          "proofs": [("#424 (1) a refused drop is lost", DROP_REFUSED, "FAIL",
+                      r"^wrong: .*stews kept by the companion: 0, not 1"),
+                     ("#424 (2) a living body left standing", LIVING_BODY, "FAIL",
+                      r"^wrong: .*bodies of theirs alive once put away: 1, not 0")]},
+    "b": {"edits": [KEEPS_THE_JOB, CLOSES_NO_SCREEN, NEVER_IN_THE_PACK, DOUBLES_THE_STEW],
+          "proofs": [("#424 (3) the crafting job kept", MID_CRAFT, "FAIL", r"^wrong: .*a job once put away"),
+                     ("#424 (3) the smelting job kept", MID_SMELT, "FAIL", r"^wrong: .*a job once put away"),
+                     ("#424 (4) no screen closed", SCREENS, "FAIL", r"^wrong: .*screens closed for its owner: 0, not 2"),
+                     ("#424 (5) what was kept never in the pack", DROP_REFUSED, "FAIL",
+                      r"^wrong: .*stews in the pack once it is back: 0, not 1"),
+                     ("#424 (6) a stew doubled", IN_A_MEAL, "FAIL",
+                      r"every item there is, once put away: \{[^}]*mushroom_stew=2[^}]*\}, not \{[^}]*mushroom_stew=1\b")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
