@@ -25,8 +25,8 @@ import java.util.Arrays;
  *
  * <p>{@link Result#FOUND} only if both values stand at that path with those tag types and are equal, and the whole
  * stream was read to its end without a fault. Everything else is {@link Result#NOT_FOUND}: the same bytes elsewhere,
- * another number, other bytes, a wrong type or length, a missing part, a file that is cut, a damaged gzip, bytes after
- * the root tag or after the gzip member, a tag type nobody knows, nothing at all.
+ * another number, other bytes, a wrong type or length, a missing part, a file that is cut, a damaged gzip,
+ * unpacked bytes after the root tag, a tag type nobody knows, nothing at all.
  *
  * <p><b>Duplicates:</b> a name on the path that stands twice in one compound, whatever its type, is a fault. The game
  * would keep the last of them; a file that says it twice is not one a keeper wrote, and which one counts is no
@@ -36,12 +36,13 @@ import java.util.Arrays;
  * 64 KiB each): malformed text is a fault, and names are compared decoded, so a second spelling of one name is a
  * duplicate. A byte array of 16,777,216 bytes or more is a fault (design P8: the game refuses it), whatever its place.
  *
- * <p><b>Limits.</b> The data is read as a stream through an 8 KiB buffer; what is not on the path is skipped by its
- * length, and no length the data gives is allocated, so a length of -1 or {@link Integer#MAX_VALUE} is a fault or an
- * early end, never memory. Nesting is bounded by {@link #MAX_DEPTH} and the walk does not recurse.
+ * <p><b>Limits.</b> The data is read as a stream through an 8 KiB buffer; arrays and
+ * numbers off the path are skipped by their length with nothing allocated for them, so a length of -1 or
+ * {@link Integer#MAX_VALUE} is a fault or an early end, never memory; a name or text is read, at most 65,535 encoded
+ * bytes each. Nesting is bounded by {@link #MAX_DEPTH} and the walk does not recurse.
  * The JDK's read calls itself once for each joined empty member, so the stack is not bounded against a hostile
- * chain of empty members: the file is the server's own. Only an {@link IOException} gives NOT_FOUND; a
- * StackOverflowError is not caught.
+ * chain of empty members: the file is the server's own. A fault that is no
+ * {@link IOException}, such as that StackOverflowError, goes on to the caller.
  *
  * <p><b>The gzip is read by the JDK's GZIPInputStream</b> (Hypothesis: the game reads its player files the same way,
  * with NbtIo.readCompressed; recalled, not read here). So FOUND proves one complete, marked root across the unpacked

@@ -7,8 +7,9 @@ import java.io.InputStream;
 
 /**
  * Big-endian reads of the game's binary tag format from a stream (java.io.DataInputStream, which the format is: lengths
- * and numbers big-endian, text as modified UTF-8 with an unsigned short length). It never allocates for a length it
- * was told by the data: a skip is a count, and a name or text is at most 64 KiB, the most a short can say.
+ * and numbers big-endian, text as modified UTF-8 with an unsigned short length). A skip is a count and
+ * allocates nothing for what it skips; a name or text is read whole, at most 65,535 encoded bytes, the most its length
+ * can say.
  */
 final class TagInput {
     private static final int CHUNK = 8192;
