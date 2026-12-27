@@ -761,9 +761,10 @@ final class SecondLoginChecks {
                     }),
                     List.of(ticks(1)),
                     secondLogin(() -> {
-                        demo.onKick(aSecondLoginsKickOf(first));
+                        // Each alone: as a pair they would leave the companion waiting even if both counted.
                         demo.onQuit(new PlayerQuitEvent(first, Component.empty()));
                         expect(demo.of(login.id()) == waited, "a late quit in the gap ended the wait");
+                        demo.onKick(aSecondLoginsKickOf(first));
                     }, () -> {
                         expectTheSameCompanion("the third login");
                         expectPack("the third login", ofTheSecond);
