@@ -317,6 +317,8 @@ final class DemoMode implements Listener, CompanionRoster {
                     companion.pack().attach((incoming, displaced, move) -> records.refusal(ownerId,
                             presentLogin(ownerId).filter(login -> of(ownerId) == companion), companion, incoming,
                             displaced, move));
+                    companion.pack().standsStillWhile(() -> of(ownerId) == companion
+                            ? records.standstill(ownerId, presentLogin(ownerId)) : Optional.empty());
                 } catch (RuntimeException threw) {
                     records.log().once("seat", "the record could not note a companion: " + threw);
                 }
@@ -400,12 +402,13 @@ final class DemoMode implements Listener, CompanionRoster {
      * Contained: nothing it does or throws reaches play.
      */
     @Override
-    public void recordNow(UUID ownerId) {
-        writeNow(ownerId);
+    public WriteOutcome recordNow(UUID ownerId) {
+        return written(ownerId, OwnerRecord::write);
     }
 
-    private WriteOutcome writeNow(UUID ownerId) {
-        return written(ownerId, OwnerRecord::write);
+    @Override
+    public boolean letsMoveOn(WriteOutcome before) {
+        return records.letsMoveOn(before);
     }
 
     /** One of the writes of an {@link OwnerRecord}. */
@@ -438,8 +441,9 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * Whether this owner's companion's pack may take anything in and hand anything over ({@link OwnerRecords#isOpen}):
-     * for whatever stands still while its record is frozen. Always so where the records are shadows.
+     * Whether this owner's companion's pack may take anything in and hand anything over ({@link OwnerRecords#isOpen}).
+     * Always so where the records are shadows. Why a companion stands still is another question, asked of its pack
+     * ({@link CompanionPack#standstill}).
      */
     boolean recordIsOpen(UUID ownerId) {
         return records.isOpen(ownerId, presentLogin(ownerId));
@@ -460,26 +464,26 @@ final class DemoMode implements Listener, CompanionRoster {
     @Override
     public WriteOutcome moveUnderWay(UUID ownerId) {
         records.of(ownerId).ifPresent(OwnerRecord::beginClick);
-        return writeNow(ownerId);
+        return recordNow(ownerId);
     }
 
     @Override
     public WriteOutcome dragUnderWay(UUID ownerId, DragImage<ItemStack> image) {
         records.of(ownerId).ifPresent(record -> record.beginDrag(image));
-        return writeNow(ownerId);
+        return recordNow(ownerId);
     }
 
     @Override
     public void clickEnded(UUID ownerId) {
         if (records.of(ownerId).map(OwnerRecord::endClick).orElse(false)) {
-            writeNow(ownerId);
+            recordNow(ownerId);
         }
     }
 
     @Override
     public void moveEnded(UUID ownerId) {
         if (records.of(ownerId).map(OwnerRecord::endMove).orElse(false)) {
-            writeNow(ownerId);
+            recordNow(ownerId);
         }
     }
 

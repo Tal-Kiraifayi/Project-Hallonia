@@ -36,9 +36,9 @@ interface CompanionRoster {
 
     /**
      * Writes the owner's companion's record now, outside the tick: after a tidying, after a click that moved something
-     * in the pack's window, as the window closes. Contained: it throws nothing.
+     * in the pack's window, as the window closes. Contained: it throws nothing, and says what came of it.
      */
-    void recordNow(UUID ownerId);
+    WriteOutcome recordNow(UUID ownerId);
 
     /**
      * True if this very player, not only one of this id, is the owner's login that is on the server now. Asked of an
@@ -60,6 +60,9 @@ interface CompanionRoster {
 
     /** As {@link #moveUnderWay}, for a drag into the pack: the writes have the pack as the drag will leave it. */
     WriteOutcome dragUnderWay(UUID ownerId, DragImage<ItemStack> image);
+
+    /** Whether a move may go on after the write before it came to this ({@link OwnerRecords#letsMoveOn}). */
+    boolean letsMoveOn(WriteOutcome before);
 
     /** The end of a click under way only, if there is one: a drag's image is left, it ends itself. */
     void clickEnded(UUID ownerId);

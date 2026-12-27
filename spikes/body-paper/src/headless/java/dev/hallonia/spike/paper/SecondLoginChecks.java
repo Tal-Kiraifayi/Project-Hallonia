@@ -1247,12 +1247,14 @@ final class SecondLoginChecks {
                         packIs(Map.of());
                         demo.recordNow(login.id());
                         expect(whyNot(companion) == null, "staging: the pack takes nothing in to begin with");
+                    })),
+                    // Frozen once the screen is open: a companion that stands still opens none.
+                    handOver(() -> companion, () -> {
                         nowThrowsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, false);
                         setSlot(3, new ItemStack(Material.EMERALD, 2));
                         demo.recordNow(login.id());
                         expect(!demo.recordIsOpen(login.id()), "staging: the write did not freeze the record");
-                    })),
-                    handOver(() -> companion, () -> { }, () -> expectNotHandedOver(companion)),
+                    }, () -> expectNotHandedOver(companion)),
                     List.of(doIt(() -> {
                         WriteOutcome next = demo.moveUnderWay(login.id());
                         expect(next == WriteOutcome.SKIPPED, "the next write was " + next);

@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.LookThreads;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
+import dev.hallonia.spike.core.loop.Standstill;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +106,17 @@ final class LiveRecords implements OwnerRecords {
     public boolean isOpen(UUID ownerId, Optional<Player> present) {
         LiveRecord record = records.get(ownerId);
         return isOfThePresent(record, present) && record.isOpen();
+    }
+
+    @Override
+    public Optional<Standstill> standstill(UUID ownerId, Optional<Player> present) {
+        LiveRecord record = records.get(ownerId);
+        return isOfThePresent(record, present) ? record.standstill() : Optional.empty();
+    }
+
+    @Override
+    public boolean letsMoveOn(WriteOutcome before) {
+        return before == WriteOutcome.HELD;
     }
 
     private static boolean isOfThePresent(LiveRecord record, Optional<Player> present) {

@@ -4,9 +4,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.bukkit.Bukkit;
 
 /**
- * Whether the server saves its players at all: Paper's {@code players.disable-saving} (the page's fact P4: it stops the
+ * Whether the server saves its players at all. It is asked in two ways, which name two files: the plugin's start reads
+ * a settings file ({@link #disabledIn}), and a companion that stands still asks the server ({@link #isDisabledNow}).
+ * In the jars of 26.3 build 273 the game's own saving tests what is read from spigot.yml, so the start's warning
+ * likely looks into the wrong file. It is left as it is here and is to be mended apart.
+ *
+ * <p>The start's: Paper's {@code players.disable-saving} (the page's fact P4: it stops the
  * writing only; a login still reads the file). With it on, the record's shadow is written into a player that is never
  * saved, so the plugin says so once in the log.
  *
@@ -43,6 +49,25 @@ final class SavingSetting {
             }
         }
         return false;
+    }
+
+    /**
+     * What the server's own settings say now; false if they can't be asked. It decides only which line an owner is
+     * told.
+     *
+     * @platform.paper saving-disabled-now: Server.Spigot#getSpigotConfig, key players.disable-saving of spigot.yml.
+     *     Read in the classes of 26.3 build 273: SpigotConfig#disablePlayerDataSaving is set from that key, and
+     *     PlayerDataStorage#save tests it. The method is deprecated for removal, with no other way in the API found.
+     *     Hypothesis: not yet run on a server.
+     * @platform.neoforge saving-disabled-now: Not built.
+     */
+    @SuppressWarnings({"deprecation", "removal"})
+    static boolean isDisabledNow() {
+        try {
+            return Bukkit.getServer().spigot().getSpigotConfig().getBoolean("players.disable-saving", false);
+        } catch (RuntimeException | LinkageError notAsked) {
+            return false;
+        }
     }
 
     private static String withoutComment(String line) {

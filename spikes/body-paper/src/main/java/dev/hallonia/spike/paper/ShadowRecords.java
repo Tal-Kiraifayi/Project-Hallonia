@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordShadow;
+import dev.hallonia.spike.core.loop.Standstill;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,16 @@ final class ShadowRecords implements OwnerRecords {
     /** A shadow governs nothing in play. */
     @Override
     public boolean isOpen(UUID ownerId, Optional<Player> present) {
+        return true;
+    }
+
+    @Override
+    public Optional<Standstill> standstill(UUID ownerId, Optional<Player> present) {
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean letsMoveOn(WriteOutcome before) {
         return true;
     }
 

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
+import dev.hallonia.spike.core.loop.Standstill;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +36,20 @@ interface OwnerRecords {
      * @param present the login that is on the server and in the companion's seat; else empty
      */
     boolean isOpen(UUID ownerId, Optional<Player> present);
+
+    /**
+     * Why this owner's companion stands still: the record of the present login is frozen. Empty for one that is closed,
+     * whose quit still hands things over, and always where the records are shadows.
+     *
+     * @param present as for {@link #isOpen}
+     */
+    Optional<Standstill> standstill(UUID ownerId, Optional<Player> present);
+
+    /**
+     * Whether an item may move after a write that came to this. A shadow's never holds a move back; a live record's
+     * does unless it is held: one that was skipped threw nothing, and yet nothing holds the pack.
+     */
+    boolean letsMoveOn(WriteOutcome before);
 
     /**
      * The door of this owner's companion's pack.

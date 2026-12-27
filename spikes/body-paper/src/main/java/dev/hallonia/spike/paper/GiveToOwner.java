@@ -29,6 +29,10 @@ final class GiveToOwner {
      *     the ground
      */
     record Given(Place place, List<ItemStack> refused, int inInventory, boolean unknown) {
+        /** Nothing of it was given: the caller keeps it whole. */
+        static Given nothingOf(ItemStack piece) {
+            return new Given(Place.KEPT, List.of(piece), 0, false);
+        }
     }
 
     /**

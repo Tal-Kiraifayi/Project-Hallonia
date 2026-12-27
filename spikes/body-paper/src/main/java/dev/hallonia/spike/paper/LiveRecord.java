@@ -15,6 +15,8 @@ import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.SavedMark;
+import dev.hallonia.spike.core.loop.Standstill;
+import dev.hallonia.spike.core.loop.StandstillNotice;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Optional;
@@ -33,9 +35,10 @@ import org.bukkit.inventory.ItemStack;
  * what a throw leaves is the core's ({@link RecordAtJoin}); this is Paper's side of it, the player's container, the
  * game's items and the pack.
  *
- * <p>A write that throws freezes it: nothing goes into the pack, and at each tick {@link FreezeTries} is asked to go on
- * with the tries to lift that. Not built yet: which moves, meals and clicks stand still meanwhile, and what the owner
- * is told; all that goes on beside a frozen record.
+ * <p>A write that throws freezes it: at each tick {@link FreezeTries} is asked to go on with the tries to lift that,
+ * and until then the companion stands still ({@link #standstill}) and nothing goes into the pack or out of it. The mark
+ * in the file proves the record that is in it, not that the inventory beside it is of the same moment, so nothing may
+ * go either way before the freeze is lifted. Its owner is told once for each freeze.
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
@@ -91,6 +94,7 @@ final class LiveRecord implements OwnerRecord {
     /** In this login's marks and no other's: each keeper counts its tries from 1. */
     private final byte[] randomOfItsMarks = drawn();
     private final FreezeTries<ItemStack> tries;
+    private final StandstillNotice notice = new StandstillNotice();
 
     /**
      * @param imageBefore what the quit of the login before this one left; empty if there is none
@@ -223,7 +227,20 @@ final class LiveRecord implements OwnerRecord {
         tries.takeTheAnswer();
         WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
         tries.beginIfDue(() -> settledPackOf(companion));
+        tellsThatItStandsStill(companion);
         return outcome;
+    }
+
+    /**
+     * Here, since this runs at each tick whatever the companion does: one that is dead or put away tells it too. A
+     * freeze is lifted at the next tick at the earliest, so none ends untold.
+     */
+    private void tellsThatItStandsStill(DemoCompanion companion) {
+        try {
+            notice.toTell(standstill()).ifPresent(companion::tellOwner);
+        } catch (RuntimeException untold) {
+            log.once("untold standstill", "the owner could not be told that their companion stands still: " + untold);
+        }
     }
 
     /** This login is over or its demo is: nobody waits for a look any more. */
@@ -234,6 +251,17 @@ final class LiveRecord implements OwnerRecord {
     /** Whether the pack's word is the record; asked through {@link OwnerRecords#isOpen}. */
     boolean isOpen() {
         return keeper.takesIn();
+    }
+
+    /**
+     * Why the companion stands still: the record is frozen. Not when it is closed: the quit's own hand-over comes after
+     * that. Asked through {@link OwnerRecords#standstill}.
+     */
+    Optional<Standstill> standstill() {
+        if (keeper.state() != RecordKeeper.State.FROZEN) {
+            return Optional.empty();
+        }
+        return Optional.of(SavingSetting.isDisabledNow() ? Standstill.playersNotSaved() : Standstill.packNotSaved());
     }
 
     /**
@@ -304,8 +332,8 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /**
-     * Nothing comes in unless the record is open. That refuses a frozen one too, with the line of a closed one: a line
-     * of its own is not built yet.
+     * Nothing comes in unless the record is open. A frozen one refuses with the line of the standstill, and a job's
+     * refusal is then not told by itself: the owner hears that line at the tick's end.
      *
      * <p>Then the door's rule 2 (section 10.4 of the page): the whole record is asked, with the bytes nobody here can
      * read and what a newer version keeps in the container. A door that throws takes nothing in: the pack's word is the
@@ -321,6 +349,10 @@ final class LiveRecord implements OwnerRecord {
         } catch (RuntimeException threw) {
             log.once("door", "the pack's door threw; the item is not taken in: " + threw);
             why = "Something went wrong, so that is not taken in.";
+        }
+        Optional<Standstill> still = standstill();
+        if (why != null && still.isPresent()) {
+            return still.get().line();
         }
         if (why != null && move == CompanionPack.Door.Move.JOB) {
             door.tellOnce(login, why, untold -> log.once("untold",

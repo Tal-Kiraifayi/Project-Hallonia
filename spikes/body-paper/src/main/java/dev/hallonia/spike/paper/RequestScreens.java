@@ -25,6 +25,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
@@ -72,7 +73,11 @@ final class RequestScreens implements Listener {
         this.companions = companions;
     }
 
+    /** Not while the companion stands still: the owner is told why. */
     void open(Player player, DemoCompanion companion) {
+        if (companion.saysItStandsStill()) {
+            return;
+        }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
         RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {
@@ -126,10 +131,10 @@ final class RequestScreens implements Listener {
 
     /**
      * Its companion has left by itself, or the screen is one an older login never closed: the companion serves the
-     * present login by then, whose record an order from here would write.
+     * present login by then, whose record an order from here would write. Or the companion stands still.
      */
     private boolean ordersNothing(Screen screen) {
-        return screen.companion.pack().takesNothing() || !companions.isThePresentLogin(screen.player());
+        return screen.companion.pack().movesNothing() || !companions.isThePresentLogin(screen.player());
     }
 
     @EventHandler
@@ -167,6 +172,16 @@ final class RequestScreens implements Listener {
             return;
         }
         ask(player, screen.companion, () -> handedOver(player, screen, chosen, tradeSlots));
+    }
+
+    /** Its slots take no drag either while the companion stands still. */
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        Screen screen = screenOf(event.getWhoClicked());
+        if (screen != null && event.getInventory() instanceof MerchantInventory
+                && screen.companion.standstill().isPresent()) {
+            event.setCancelled(true);
+        }
     }
 
     /** The owner's items handed over for the line clicked, and its errand; or why not, told to the owner, and nothing. */

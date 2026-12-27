@@ -24,6 +24,7 @@ import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.OwnerLine;
+import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
@@ -211,9 +212,15 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
     }
 
-    /** True once, from the moment its tick finds that it cannot recover ({@link BodyReset}) until it is asked. */
+    /**
+     * True once, from the moment its tick finds that it cannot recover ({@link BodyReset}) until it is asked. While it
+     * stands still that waits: the hand-over to another pack may drop a piece at its owner's feet.
+     */
     @Override
     public boolean asksToBeReplaced() {
+        if (standstill().isPresent()) {
+            return false;
+        }
         boolean asks = asksToBeReplaced;
         asksToBeReplaced = false;
         return asks;
@@ -334,6 +341,24 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return pack;
     }
 
+    /** Why it stands still now; empty if it doesn't ({@link CompanionPack#standstill}). */
+    Optional<Standstill> standstill() {
+        return pack.standstill();
+    }
+
+    /** For what its owner asks of it by hand: true if it stands still and so refuses, and they have been told why. */
+    boolean saysItStandsStill() {
+        Optional<Standstill> why = standstill();
+        why.ifPresent(still -> owner.tell(still.line()));
+        return why.isPresent();
+    }
+
+    /** Its pack's window, to look into while it stands still too: they are then told why nothing in it moves. */
+    void showsItsPackTo(HumanEntity who) {
+        saysItStandsStill();
+        who.openInventory(pack.getInventory());
+    }
+
     /** True while a meal is in its hand: that food is outside the pack. */
     boolean isEating() {
         return meal.isEating();
@@ -390,6 +415,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
      */
     Optional<TypedOrder> take(Errand newErrand) {
+        if (saysItStandsStill()) {
+            return Optional.empty();
+        }
         // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
         // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
         newErrand.tellWhenChecksPass(name(), this::tellOwner);
@@ -397,12 +425,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * Whether a new errand would find room on the backlog, asked before the owner's items are moved for it. If not,
-     * the owner has been told why, as {@link #take} tells it. It is asked and {@link #take} follows in the same call,
+     * Whether a new errand would be taken on, asked before the owner's items are moved for it: the companion doesn't
+     * stand still, and there is room on the backlog. If not, the owner has been told why, as {@link #take} tells it. It
+     * is asked and {@link #take} follows in the same call,
      * on the main thread, so nothing can end a job or open a second screen between the two.
      */
     boolean roomForAnErrand(Errand errand) {
-        return work.roomBeforeMovingFor(errand.orderWord());
+        return !saysItStandsStill() && work.roomBeforeMovingFor(errand.orderWord());
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
@@ -533,7 +562,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * its screens is dropped ({@link CompanionPack#number}); then its screens are closed and the tidying that a click
      * or the closing would have put off is done now. With a full pack a misplaced piece stays in the slot it lies in,
      * the one slot that tidying has just emptied; should any ever fit nowhere, it goes to its owner
-     * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click.
+     * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click. While it stands still
+     * nothing is tidied or given, also if closing a screen is what began that.
      */
     @Override
     public void startsToLeave() {
@@ -543,7 +573,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         closeScreens(requestScreens);
         TickParts parts = new TickParts();
         for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
+            parts.run(() -> pack.giveToOwner(owner, homeless, this::say).refused()
                     .forEach(meal::keepUntilThereIsRoom));
         }
         parts.finish();
@@ -646,7 +676,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {
-        GiveToOwner.Given given = GiveToOwner.give(owner, left, this::say);
+        GiveToOwner.Given given = pack.giveToOwner(owner, left, this::say);
         given.refused().forEach(meal::keepUntilThereIsRoom);
         owner.tell(PutAwayLines.mealWent(name, given.place()));
     }
@@ -697,7 +727,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * A piece that is in no record goes to its owner, as their quit's last write threw (the record's page, section 3):
      * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
-     * piece of which it is not known whether the owner has it: that one is given and kept nowhere else.
+     * piece of which it is not known whether the owner has it: that one is given and kept nowhere else. It is the one
+     * way to the owner that a standstill doesn't close: the record is closed by then.
      *
      * @return the part that is not surely with the owner or on the ground at their feet; empty if all of it is
      */
@@ -762,16 +793,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     void settlesForTheRecord() {
         TickParts parts = new TickParts();
         for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
+            parts.run(() -> pack.giveToOwner(owner, homeless, this::say).refused()
                     .forEach(meal::keepUntilThereIsRoom));
         }
         endsWhatIsUnderWay(parts, this::giveWhatIsLeftOfTheMeal);
     }
 
     /**
-     * {@link #settlesForTheRecord} for a pack whose record is frozen (section 3: one more try, no tidying). The old
-     * record may be what the player's file keeps, so nothing of it goes to the owner: a meal's piece with no room in
-     * the pack stays beside it.
+     * {@link #settlesForTheRecord} for a pack whose record is not open (section 3: one more try, no tidying). The old
+     * record may be what the player's file keeps, so nothing of it goes to the owner: a meal's piece stays beside the
+     * pack, with a frozen record also if there is room in it.
      */
     void settlesWithNothingHandedOver() {
         endsWhatIsUnderWay(new TickParts(), meal::keepUntilThereIsRoom);
@@ -847,7 +878,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * noticed, and with no body a new one is tried; then their time away is counted; with still no body, nothing more;
      * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
      * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
-     * doing.
+     * doing. While they stand still ({@link CompanionPack#standstill}) there is damage and hunger, and none of the
+     * rest.
      *
      * <p>Each of those is a part ({@link TickParts}): one that throws does not stop the others, and the tick ends by
      * throwing the first thing a part threw, so that it is reported once. The body's presence is not a part: if it
@@ -900,6 +932,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
+        if (standstill().isPresent()) {
+            standStill(parts, body, steering);
+            return;
+        }
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
@@ -925,6 +961,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             restOrFollow(parts, body, steering);
         }
         parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
+    }
+
+    /**
+     * Whatever it was doing ends or waits, each on its own and safe to do at every tick: the job is kept, and so is an
+     * order that waits for it; the meal is over, its piece beside the pack; it gets up; the opponent is forgotten.
+     */
+    private void standStill(TickParts parts, Mannequin body, FollowSteering steering) {
+        parts.run(work::pause);
+        parts.run(() -> meal.interrupt(body));
+        parts.run(() -> sleep.leave(body, steering));
+        parts.run(() -> fight.noteOpponent(null, body));
+        parts.run(() -> ShieldArm.lower(body));
+        parts.run(steering::stop);
+        parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), false, false));
     }
 
     /** What one look found: the mob to fight, or null, and whether its owner is near enough for it to go after it. */

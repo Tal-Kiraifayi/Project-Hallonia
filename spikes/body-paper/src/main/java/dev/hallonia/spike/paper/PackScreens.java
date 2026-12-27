@@ -12,6 +12,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -24,7 +25,24 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
-/** The pack and request screens: which click opens which, and what the pack screen allows. */
+/**
+ * The pack and request screens: which click opens which, and what the pack screen allows.
+ *
+ * <p>Section 10.4 of the stored-record page: a click or a drag that puts something into the pack is written before the
+ * game moves anything. If that write isn't held, it is cancelled and nothing has moved; one that throws after the move
+ * freezes the record, and that move alone is in doubt. A record that is a shadow holds nothing back
+ * ({@link CompanionRoster#letsMoveOn}).
+ *
+ * <p><b>A written exception to Paper's rule that a MONITOR handler changes nothing,</b> as the keys' is
+ * ({@link PackRecordEvents#onKeyLeftToTheGame}): a click or a drag is cancelled at MONITOR too, if the companion stands
+ * still by then or if the write there isn't held. Why: a click that takes something out has its only write before the
+ * move there, and a handler after ours at HIGHEST may have lifted our cancel; the game would then move an item that no
+ * record follows. Limit: a lift at MONITOR after ours stays open.
+ *
+ * @platform.paper standstill-recancel-at-monitor: InventoryClickEvent#setCancelled and InventoryDragEvent#setCancelled
+ *     at EventPriority.MONITOR, only over a live record. Hypothesis: the checks of a standstill have not run yet.
+ * @platform.neoforge standstill-recancel-at-monitor: Not built.
+ */
 final class PackScreens implements Listener {
     private final Plugin plugin;
     private final CompanionRoster companions;
@@ -53,8 +71,18 @@ final class PackScreens implements Listener {
         if (event.getPlayer().isSneaking()) {
             requests.open(event.getPlayer(), companion);
         } else {
-            event.getPlayer().openInventory(companion.pack().getInventory());
+            companion.showsItsPackTo(event.getPlayer());
         }
+    }
+
+    /**
+     * Whether this click may not be, whoever makes it: its companion was replaced, has left or stands still. The one
+     * answer for the click's three handlers, and the place for the one click a pack that stands still is to allow
+     * later: a whole piece taken with an empty cursor, if {@code RecordKeeper#goesOut} lets it out (section 3 of the
+     * page; slice 7, not built). Until then it takes none.
+     */
+    private static boolean takesNoClick(InventoryClickEvent event, CompanionPack pack) {
+        return pack.movesNothing();
     }
 
     /** A click already cancelled by an earlier handler is left alone: nothing is worn, moved or written for it. */
@@ -63,8 +91,8 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (pack.takesNothing()) {
-            // Its companion was replaced, and what it held is the new one's, or it has left: nothing may be moved.
+        if (takesNoClick(event, pack)) {
+            // Its companion was replaced, and what it held is the new one's, or it has left, or stands still.
             event.setCancelled(true);
             return;
         }
@@ -91,7 +119,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (refusesAnyone(event.getWhoClicked(), pack)) {
+        if (takesNoClick(event, pack) || ownerOf(event.getWhoClicked(), pack) == null) {
             // Asked again: a handler since NORMAL may have lifted the cancel of a shut pack or someone else's view, and
             // the game would then move the item with no door asked and no record written.
             event.setCancelled(true);
@@ -138,7 +166,7 @@ final class PackScreens implements Listener {
             UUID owner = ownerOf(event.getWhoClicked(), pack);
             if (owner != null) {
                 // Section 10.4: from here every write counts the cursor beside the pack, until the move's end.
-                companions.moveUnderWay(owner);
+                cancelUnlessHeld(event, owner, companions.moveUnderWay(owner));
             }
         }
     }
@@ -147,11 +175,16 @@ final class PackScreens implements Listener {
      * A click that was started at HIGHEST is reconciled here whatever became of it: cancelled, its cursor emptied by
      * a handler that moved the stack to a place the window does not announce, or its target changed. A click that
      * can put the cursor into a pack slot and is not cancelled is under way now, if no earlier handler let it be: no
-     * door was asked for it, and it is written whole. Anything else is only written again.
+     * door was asked for it, and it is written whole. Anything else is only written again. A click that is still to be
+     * made is cancelled here if that write isn't held, or if the companion stands still.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPackClickSeen(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        if (takesNoClick(event, pack)) {
+            event.setCancelled(true);
             return;
         }
         UUID owner = ownerOf(event.getWhoClicked(), pack);
@@ -159,10 +192,15 @@ final class PackScreens implements Listener {
             return;
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
-        if (inPack && cursorMovesIn(event) && !event.isCancelled()) {
-            companions.moveUnderWay(owner);
-        } else {
-            companions.recordNow(owner);
+        boolean movesIn = inPack && cursorMovesIn(event) && !event.isCancelled();
+        cancelUnlessHeld(event, owner, movesIn ? companions.moveUnderWay(owner) : companions.recordNow(owner));
+    }
+
+    /** Before the game moves anything: a move whose write isn't held isn't made, and what was noted of it is over. */
+    private void cancelUnlessHeld(Cancellable move, UUID owner, WriteOutcome before) {
+        if (!move.isCancelled() && !companions.letsMoveOn(before)) {
+            move.setCancelled(true);
+            companions.moveEnded(owner);
         }
     }
 
@@ -172,9 +210,9 @@ final class PackScreens implements Listener {
                 && !Items.isNothing(event.getCursor());
     }
 
-    /** True if nothing may move in this pack for this person: it takes nothing now, or it is not their companion's. */
-    private boolean refusesAnyone(HumanEntity who, CompanionPack pack) {
-        return pack.takesNothing() || ownerOf(who, pack) == null;
+    /** True if this person may drag nothing in this pack: it moves nothing now, or it is not their companion's. */
+    private boolean takesNoDrag(HumanEntity who, CompanionPack pack) {
+        return pack.movesNothing() || ownerOf(who, pack) == null;
     }
 
     /** The person's id if the pack is their own companion's, else null: no one else's click is noted. */
@@ -214,7 +252,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (refusesAnyone(event.getWhoClicked(), pack)) {
+        if (takesNoDrag(event.getWhoClicked(), pack)) {
             // A handler since NORMAL may have lifted the cancel of a shut or retired pack or of someone else's.
             event.setCancelled(true);
             return;
@@ -232,13 +270,20 @@ final class PackScreens implements Listener {
             tellWhy(event.getWhoClicked(), why);
             return;
         }
-        companions.dragUnderWay(owner, imageOf(pack, into));
+        cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
     }
 
-    /** A drag refused or cancelled since is not saved: its stack is back on the cursor, and a cursor is in no file. */
+    /**
+     * A drag refused or cancelled since is not saved: its stack is back on the cursor, and a cursor is in no file. One
+     * that is still to be made is cancelled here as a click is ({@link #onPackClickSeen}).
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPackDragSeen(InventoryDragEvent event) {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        if (pack.movesNothing()) {
+            event.setCancelled(true);
             return;
         }
         Map<Integer, ItemStack> into = intoPack(event);
@@ -249,7 +294,7 @@ final class PackScreens implements Listener {
         if (event.isCancelled()) {
             companions.moveEnded(owner);
         } else {
-            companions.dragUnderWay(owner, imageOf(pack, into));
+            cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
         }
     }
 
@@ -307,7 +352,7 @@ final class PackScreens implements Listener {
     @EventHandler
     public void onPackDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof CompanionPack pack) {
-            if (pack.takesNothing() || ownerOf(event.getWhoClicked(), pack) == null) {
+            if (takesNoDrag(event.getWhoClicked(), pack)) {
                 event.setCancelled(true);
                 return;
             }
@@ -333,7 +378,7 @@ final class PackScreens implements Listener {
 
     @EventHandler
     public void onPackClose(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() instanceof CompanionPack pack && !pack.takesNothing()
+        if (event.getInventory().getHolder() instanceof CompanionPack pack && !pack.movesNothing()
                 && ownerOf(event.getPlayer(), pack) != null) {
             tidyNextTick(pack, event.getPlayer());
         }

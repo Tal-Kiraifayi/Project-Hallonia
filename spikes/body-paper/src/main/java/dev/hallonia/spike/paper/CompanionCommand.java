@@ -177,8 +177,8 @@ final class CompanionCommand implements TabExecutor {
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            noteTypedOrder(player,
-                    companion.comeToOwner() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
+            noteTypedOrder(player, !companion.saysItStandsStill() && companion.comeToOwner()
+                    ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
             return true;
         }
         if (word.equals("ask")) {
@@ -289,6 +289,9 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
+                    if (companion.saysItStandsStill()) {
+                        return Optional.empty();
+                    }
                     if (companion.isEating()) {
                         // Before anything is touched: the meal in its hand is outside the pack, and what the kit moves
                         // could take its place or dress the hand empty. The errand's tool is a copy and a furnace
@@ -317,11 +320,12 @@ final class CompanionCommand implements TabExecutor {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
                 }
             }
-            case "pack" -> player.openInventory(companion.pack().getInventory());
+            case "pack" -> companion.showsItsPackTo(player);
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.workload().drop() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
+                return !companion.saysItStandsStill() && companion.workload().drop()
+                        ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
@@ -346,6 +350,9 @@ final class CompanionCommand implements TabExecutor {
     private void makeFresh(Player player, DemoCompanion companion) {
         if (!player.isOp()) {
             player.sendMessage(Component.text(OPERATOR_ONLY_FRESH.formatted(companion.name())));
+            return;
+        }
+        if (companion.saysItStandsStill()) {
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);

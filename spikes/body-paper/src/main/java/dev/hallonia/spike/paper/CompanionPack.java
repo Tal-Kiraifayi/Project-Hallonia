@@ -3,14 +3,17 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.core.loop.Standstill;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
@@ -120,6 +123,7 @@ final class CompanionPack implements InventoryHolder {
     private final Inventory inventory;
     private GaugeReading gaugeShown;
     private Door door = (incoming, displaced, move) -> null;
+    private Supplier<Optional<Standstill>> standstill = Optional::empty;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
     /** True while its companion is leaving by itself or put away: no click moves anything in it. */
@@ -148,6 +152,19 @@ final class CompanionPack implements InventoryHolder {
     /** The door of the owner's record; the demo attaches it to each companion made. */
     void attach(Door door) {
         this.door = door;
+    }
+
+    /** What says why its companion stands still now, if it does; the demo attaches it with the door. */
+    void standsStillWhile(Supplier<Optional<Standstill>> why) {
+        standstill = why;
+    }
+
+    /**
+     * Why its companion stands still now; empty if it doesn't. The one question for all that then keeps still: the
+     * tick, the clicks, the tidying, what goes to the owner, and every order.
+     */
+    Optional<Standstill> standstill() {
+        return standstill.get();
     }
 
     /** Why this item may not come into the pack from outside (a click, a hand-over); null if it may. */
@@ -254,6 +271,16 @@ final class CompanionPack implements InventoryHolder {
         return handedOver || shut;
     }
 
+    /** True if nothing goes into it or out of it now: {@link #takesNothing}, or its companion stands still. */
+    boolean movesNothing() {
+        return takesNothing() || standstill().isPresent();
+    }
+
+    /** {@link GiveToOwner#give}; but while its companion stands still nothing is given, and all of it comes back. */
+    GiveToOwner.Given giveToOwner(Owner owner, ItemStack piece, Consumer<String> say) {
+        return standstill().isPresent() ? GiveToOwner.Given.nothingOf(piece) : GiveToOwner.give(owner, piece, say);
+    }
+
     /**
      * What is put off to a later tick for this pack's screens notes this number and does nothing under another: it
      * belongs to a stay that has ended, and must not touch a screen or an item of the next.
@@ -284,10 +311,11 @@ final class CompanionPack implements InventoryHolder {
 
     /**
      * Puts the worn row right after a click: a piece in the wrong worn slot moves to its own slot, or into the
-     * pack, and empty worn slots get their marker back. Returns what did not fit anywhere.
+     * pack, and empty worn slots get their marker back. Returns what did not fit anywhere. While its companion stands
+     * still nothing is tidied; the next click or close after that does it.
      */
     List<ItemStack> tidy() {
-        if (handedOver) {
+        if (handedOver || standstill().isPresent()) {
             return List.of();
         }
         List<ItemStack> homeless = new ArrayList<>();
@@ -409,7 +437,7 @@ final class CompanionPack implements InventoryHolder {
             return moved;
         }
         ItemStack left = old.asQuantity(noRoom[0]);
-        GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
+        GiveToOwner.Given given = giveToOwner(owner, left, say);
         if (given.unknown()) {
             inventory.setItem(worn.index, left);
             moved.add(new Moved(left, Where.STOPPED, worn.label));

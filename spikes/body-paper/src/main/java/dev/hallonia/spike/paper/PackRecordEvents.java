@@ -212,10 +212,10 @@ final class PackRecordEvents implements Listener {
      */
     private void exchange(InventoryClickEvent event, Player player, Place owners, Refusal refusal) {
         CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
-        if (pack.takesNothing() || !companions.ownsPack(player, pack)) {
+        if (pack.movesNothing() || !companions.ownsPack(player, pack)) {
             // PackScreens cancels such a click first (PackScreens.java:94) and refuses it by itself; the guard stays
             // because which of two HIGHEST handlers of ours runs first is not defined, and this one must exchange
-            // nothing for someone else's view or a shut pack in either order.
+            // nothing for someone else's view, a shut pack or a companion that stands still in either order.
             event.setCancelled(true);
             return;
         }

@@ -105,8 +105,9 @@ final class Meal {
     }
 
     /**
-     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner: it
-     * is kept here, and goes into the pack on the first tick the companion may eat and the pack has room.
+     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner, or
+     * as it stood still: it is kept here, and goes into the pack on the first tick the companion may eat and the pack
+     * has room.
      */
     void keepUntilThereIsRoom(ItemStack left) {
         keptForThePack.add(left);
@@ -309,13 +310,18 @@ final class Meal {
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
      * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
-     * still reported.
+     * still reported. While the companion stands still nothing goes into the pack or away from them, whoever ends the
+     * meal: it is kept beside the pack.
      */
     private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
+        if (pack.standstill().isPresent()) {
+            keepUntilThereIsRoom(item);
+            return;
+        }
         Collection<ItemStack> leftOver;
         try {
             leftOver = pack.takeIn(item);
