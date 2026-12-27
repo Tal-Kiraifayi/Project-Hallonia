@@ -322,7 +322,8 @@ tasks.register<Exec>("headlessChecks") {
     val judge = mutableListOf<Any>(python, file("../check_results.py"), results,
         file(if (reloadCheckAlone) "expected-reload-results.tsv" else "expected-results.tsv"))
     if (reloadCheckAlone) {
-        judge += "recipe_reload_refresh"
+        judge += listOf("recipe_reload_refresh", "recipe_reload_changed_recipe_replaces_the_old",
+            "recipe_reload_removed_recipe_is_no_longer_planned_or_offered")
     } else {
         judge += "--stamp=$buildStamp"
     }
