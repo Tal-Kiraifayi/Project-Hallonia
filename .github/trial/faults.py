@@ -1,9 +1,9 @@
-# Not counted: the two starts with a fault for the reload checks of #333 (HAL-DEF-17, pull request #460) at
-# 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9. The reload job runs the three reload checks alone (-Preload, counted pass,
-# all three must PASS), then these starts, 12 minutes at most each, each with -Preload: "stale" (the book keeps what it read
-# once: all three checks FAIL) and "adds_only" (a reload keeps the old formulas beside the new: the changed and the removed
-# recipe FAIL, the added one still passes) and "skips_the_change" (only the listener call that first sees the changed recipe is
-# skipped: the changed recipe FAILs, the others pass). The starts of earlier runs are removed.
+# Not counted: the address starts of #190 (HAL-CHK-16) and the stall start 189d of #189 (HAL-CHK-15) at
+# 2324f7aca973cb2648201d9bf549cb9c87d7d8b6. Paper job 1 runs 190a and 190b after its counted pass (12 minutes at most each): a
+# machine with no address but the loopback, and one whose other address drops the connection; both must FAIL, as the check's
+# README row says. They are a second try after run 70, where the namespace cut the build off from the idle daemon of the
+# counted pass. Paper job 2 runs 189d: a sleep on the main thread in the away-order check, which must still PASS. The other
+# 189 starts were shown in run 70 and are removed.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -23,50 +23,31 @@ STALL_AFTER_THE_BODY_WENT = (AWAY_CHECKS, "            untilItsOwnTickSawTheBody
                              "{ Thread.currentThread().interrupt(); } });\n"
                              "            requestQueued(\"fetch wood\");\n            Typed fiveWords")
 
-RECIPE_BOOK = "src/main/java/dev/hallonia/spike/paper/RecipeBook.java"
-RELOAD = ["./gradlew", "--console=plain", "headlessChecks", "-Preload"]
-ADDED = "recipe_reload_refresh"
-CHANGED = "recipe_reload_changed_recipe_replaces_the_old"
-REMOVED = "recipe_reload_removed_recipe_is_no_longer_planned_or_offered"
+# A machine of its own inside the job's machine (a network namespace; no setting of the job's network is changed, and the
+# namespace is deleted at the end). The check server runs in it as the job's user, offline: the counted pass has cached all.
+NAMESPACE = "trialnet"
 
-STARTS = {
-    # The book keeps its old instance: the listener hears the reload and does nothing (as before #392). The changed and the
-    # removed check stop before the change: the old recipes were never in the book.
-    "stale": {"platform": "reload", "run": 1, "edits": [(RECIPE_BOOK, "ofServer.read(Bukkit.recipeIterator());", "// stale: the book keeps what it read once")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("an added recipe, the book never refreshed", ADDED, "FAIL",
-         r"^live=true cached=false; formulas for bedrock: 0 before, 0 from the book after, 0 from the book held since before$"),
-        ("a changed recipe, the old one never in the book", CHANGED, "FAIL",
-         r"^before the change, the book gives 0 formula\(s\)\[\]; offered: 0; plan for 1 barrier from 3 dirt: refused"),
-        ("a removed recipe, the old one never in the book", REMOVED, "FAIL",
-         r"^before the change, the book gives 0 formula\(s\) for command_block and 0 for structure_void; "
-         r"offered for command_block: 0; plan for 1 command_block from 1 dirt: refused$")]},
-    # A reload only adds: what the book read before stays, and what is new comes beside it.
-    "adds_only": {"platform": "reload", "run": 1, "edits": [(RECIPE_BOOK, "crafts = crafted;\n        smelts = smelted;",
-        "if (crafts != null) {\n            crafts.forEach((made, old) -> crafted.merge(made, old, (fresh, was) -> {\n"
-        "                List<Formula> both = new ArrayList<>(fresh);\n                both.addAll(was);\n"
-        "                return both;\n            }));\n        }\n        crafts = crafted;\n        smelts = smelted;")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("a changed recipe, the old one kept beside the new", CHANGED, "FAIL",
-         r"^reload done; the book gives 2 formula\(s\)\[ \[yield 3 from .*\], \[yield 1 from \{\[dirt\]=1\}\]\]; "
-         r"offered once and not for dirt: false;"),
-        ("a removed recipe, still there", REMOVED, "FAIL",
-         r"^reload done; the book gives 1 formula\(s\) for command_block and 2 for structure_void; offered for command_block: 1; "
-         r"plan for 1 command_block from 1 dirt: 1 step\(s\);")]},
-    # Only the listener call that first sees the changed recipe is skipped; the removed check's reload then heals the book.
-    "skips_the_change": {"platform": "reload", "run": 1, "edits": [
-        (RECIPE_BOOK, "        @EventHandler\n        public void onReloaded(ServerResourcesReloadedEvent event) {\n            if (ofServer != null) {",
-         "        private static boolean skipped;\n\n        @EventHandler\n        public void onReloaded(ServerResourcesReloadedEvent event) {\n"
-         "            boolean seen = false;\n            for (Iterator<Recipe> it = Bukkit.recipeIterator(); it.hasNext();) {\n"
-         "                if (it.next() instanceof ShapelessRecipe s && s.getKey().toString().equals(\"hallonia_reload_changed:barrier\")"
-         " && s.getResult().getAmount() == 3) {\n                    seen = true;\n                }\n            }\n"
-         "            if (seen && !skipped) {\n                skipped = true;\n                return;\n            }\n"
-         "            if (ofServer != null) {")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("a changed recipe, the listener skipped the call that first saw it", CHANGED, "FAIL",
-         r"^reload done; the book gives 1 formula\(s\)\[ \[yield 1 from \{\[dirt\]=1\}\]\]; offered once and not for dirt: false; "
-         r"plan for 3 barrier from 3 dirt, 1 cobblestone and 1 sand: 1 step\(s\), first 3 craft\(s\)")]},
-}
+
+def in_namespace(setup):
+    """The command of a start inside a network namespace with only what `setup` (root, inside it) adds to its loopback."""
+    return ["bash", "-c", f"""set -euo pipefail
+# The job's own daemons hold locks of ~/.gradle that are handed over through the loopback, which the namespace cuts off.
+./gradlew --stop
+sudo ip netns add {NAMESPACE}
+trap 'sudo ip netns delete {NAMESPACE}' EXIT
+sudo ip netns exec {NAMESPACE} ip link set lo up
+{setup}
+sudo ip netns exec {NAMESPACE} sudo -H -u "$(id -un)" env "PATH=$PATH" "JAVA_HOME=${{JAVA_HOME:-}}" ./gradlew --offline --no-daemon --console=plain headlessChecks
+"""]
+
+
+VETH = (f"sudo ip netns exec {NAMESPACE} sh -c 'ip link add va type veth peer name vb && ip addr add 10.99.0.1/24 dev va"
+        " && ip link set va up && ip link set vb up'")
+SILENT = f"sudo ip netns exec {NAMESPACE} iptables -A INPUT -d 10.99.0.1 -j DROP"
+LOOPBACK = "loop_endpoint_on_loopback_only"
+
+# Run 7x (#213): no Paper start; the run proves the NeoForge guard (the workflow's refusal step).
+STARTS = {}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
@@ -184,9 +165,8 @@ def main():
             report.write(line + "\n")
 
     run = int(os.environ.get("TRIAL_RUN", "0"))
-    platform = os.environ.get("TRIAL_PLATFORM", "paper")
     for name, start in STARTS.items():
-        if start["run"] == run and start.get("platform", "paper") == platform and not one_start(root, out, name, start, counted, say):
+        if start["run"] == run and not one_start(root, out, name, start, counted, say):
             break
 
 
