@@ -1,6 +1,6 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed, ready to build; the owner's two answers in section 1 are Confirmed. For bug
+- **Status:** Proposed, ready to build; the owner's answers in sections 1 and 3 are Confirmed. For bug
   [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (LIM-5). A page of [the persistence
   design](companion-persistence-design.md). No product code; nothing was run.
 - **Read at:** our code at `5b9a205e` (pull request #424, slice 1a as built) and `a0a193ed` (slice 1c, not merged);
@@ -88,10 +88,10 @@ no click rule is written a second time.
    - *none:* as for a first companion: kit and rations in place of the old pack. The inventory beside it is as old;
    - *it cannot be read:* the companion ends as at a log-out, nothing is written (section 5).
 
-   A save that failed is the same case. **A Reading, ours:** the ruling of 2026-12-17 ("A leave caused by a second
-   login keeps the companion and what it carries") holds in full when the quit's save worked. When it did not, the
-   companion and its body stay, and what it carries goes back with the owner's inventory; keeping it would double
-   items.
+   A save that failed is the same case. **The owner's ruling, Confirmed, 2026-12-26,** on a card that asked what
+   happens to the pack then: "Goes back too (Recommended)": "Pack and inventory always come from the same moment, so
+   nothing is doubled and nothing vanishes between them. This only applies when a save failed; a normal second login
+   still keeps the companion and its pack as you ruled on December 17."
 
 **Put away.** `/companion come` reads nothing: memory has the word. After a log-out while it was put away, the next
 join brings the companion beside its owner like any other, no longer put away, with what it had.
@@ -232,7 +232,7 @@ companion body plan](manualTest_companionBody.md), beside SES-16:
 - **The update itself.** A version from before step 3 stores nothing, so what companions carry at the stop for that
   update is lost one last time; nothing in the new version can prevent it. The release note says: take out what you
   want to keep. Each owner then has no record and gets one kit at the next join, as at every join until now, and never
-  again. Going from step 3 to step 4 loses nothing. `/companion kit`, a test command, still gives one.
+  again. Going from step 3 to step 4 loses nothing. `/companion kit`, an operator's command (#436), still gives one.
 - **Back to a version before step 3.** The server keeps the container unread in the player's file (P10). Companions
   are as before the fix: new at each join. When the new version returns, the pack is there as it was when the new one
   was taken out; nothing in it could be touched meanwhile, so nothing is doubled.
