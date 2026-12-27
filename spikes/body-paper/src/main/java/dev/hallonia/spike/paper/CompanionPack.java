@@ -140,6 +140,8 @@ final class CompanionPack implements InventoryHolder {
     /** Its companion is replaced and what it holds goes to the new one's: no screen or tidying writes to it again. */
     void handedOver() {
         handedOver = true;
+        // What a screen put off to a later tick noted is over: it must not close or show anything of the next stay.
+        number++;
     }
 
     /** Its companion begins to leave by itself: from now on no click is taken, whether or not its screens close. */

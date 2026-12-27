@@ -69,6 +69,25 @@ class LoopReturnTest {
         assertEquals(List.of(KEY + "#7"), game.broughtBack);
     }
 
+    /**
+     * {@code /companion fresh} while put away ends it and makes a new one that is here: the request a contact just made
+     * stays and is carried out by its old number, which the session no longer has (see CompanionSessionPortsTest), and
+     * a contact after it asks for nothing: the fresh one is here, not put away.
+     */
+    @Test
+    void aFreshCompanionAfterARequestIsHereAndTheRequestBringsNobodyBack() {
+        companionHere(KEY);
+        putAway(KEY, 4);
+        loop.heardFrom();
+        loop.companionEnded(KEY, DecisionLines.Ended.FRESH);
+        loop.companionMade(KEY, DecisionLines.Made.FRESH);
+        loop.askWhetherToReturn();
+        assertEquals(List.of(KEY + "#4"), game.broughtBack, "the request, by the number of the putting away that ended");
+        loop.heardFrom();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(KEY + "#4"), game.broughtBack, "a contact after it: the fresh one is not put away");
+    }
+
     /** The wait call that follows its arrival moves the time on but asks for nothing: the state may have changed. */
     @Test
     void aWaitToolRunningAfterItsArrivalAsksForNothingAfterARenumbering() {
@@ -133,10 +152,11 @@ class LoopReturnTest {
         loop.companionPutAway(KEY, 3);
         game.snapshotBlocksAway = 16.0;
         loop.companionCameBack(KEY);
-        assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"), "16 blocks away");
+        assertEquals(true, eventOf(loop.waitForEvent()).get("beside_owner"), "16 horizontal blocks away");
     }
 
-    /** The transition does not depend on the snapshot: one that throws leaves them back, one version, told once. */
+    /** The transition does not depend on the snapshot: one that throws leaves them back and the
+     * notice due: the test itself gets nothing yet on its first wait, then one delivery, not one event_made (N7). */
     @Test
     void aSnapshotThatThrowsAtTheReturnLeavesThemBackAndTheNoticeDue() {
         companionHere(KEY);

@@ -107,7 +107,8 @@ there; a dead or held one, or one with no ground, answers `come` with the line i
 
 ## 5. The rest
 
-**Other words while leaving or put away:** `fresh` and every word but `come` answer one line (until 1c). A second
+**Other words while leaving or put away:** every word but `come` answers one line; `fresh` too while leaving, but,
+from slice 1c, once put away it brings a fresh companion with the kept pack (the design, section 7). A second
 login keeps it, put away, and nobody is brought back while their owner is offline: the join's `isBack`
 (`CompanionSession.keep`) is not told for it, so a login does not make it a candidate.
 

@@ -110,6 +110,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private boolean asksToBeReplaced;
     /** What the hand-over of the old companion's pack came to, once a replacement has had it. */
     private SlotHandOver.Result handedOver;
+    /** True if the meal's leftovers of the old companion did not come over in {@link #keepsThePackOf}. */
+    private boolean mealNotTaken;
     /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
     private RequestScreens requestScreens;
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
@@ -156,6 +158,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Before its first body is made, which wears it.
         next.appearance.skinOf(old.appearance);
         return next;
+    }
+
+    /**
+     * A companion made by {@code /companion fresh}: a clean slate (no trouble of the old one's, full health, a new
+     * hunger) that gets no starting kit and no rations, as the kit is given once for a companion's whole life. What the
+     * old one holds goes to it in {@link #keepsThePackOf}, once the old one's body is out.
+     *
+     * @param making what the usual body maker is made into; the checks stage a body that does not go
+     */
+    static DemoCompanion keepingThePack(HeldBodies held, BedMarks beds, String name, Owner owner,
+                                        Consumer<String> events,
+                                        UnaryOperator<BodyMaker<MannequinBody>> making) {
+        return new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), false,
+                making);
     }
 
     private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
@@ -206,6 +222,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      */
     boolean takeThePlaceOf(DemoCompanion old, PackHandOver.PackWrite write) {
         return presence.takeThePlaceOf(old.presence, () -> takeOver(old, write));
+    }
+
+    /**
+     * False if the meal's leftovers of the old companion did not come over in {@code /companion fresh}: they are then
+     * not known to be safe. The pack never loses an item there, as it is staged before anything is touched.
+     */
+    boolean keptTheMealsLeftovers() {
+        return !mealNotTaken;
     }
 
     /** What the pack's hand-over came to; empty if it did not run to its end. */
@@ -521,6 +545,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     @Override
     public boolean putAway() {
         TickParts parts = new TickParts();
+        settleWhatItsBodyDoes(parts);
+        try {
+            parts.finish();
+        } catch (RuntimeException wouldNotStop) {
+            if (!saidWhatWouldNotStop) {
+                saidWhatWouldNotStop = true;
+                new TickParts().run(() -> say("as it left, something would not stop: " + wouldNotStop));
+            }
+        }
+        return presence.putAway();
+    }
+
+    /** The steps of {@link #putAway} that end what its body is doing, each on its own and none to be done twice. */
+    private void settleWhatItsBodyDoes(TickParts parts) {
         Mannequin body = body();
         if (body != null) {
             parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));
@@ -532,15 +570,64 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }
         }
         parts.run(work::forgetAll);
+    }
+
+    /**
+     * Before {@code /companion fresh} takes its body out: what its body is doing ends as for a companion that leaves by
+     * itself ({@link #putAway}), so that a meal in its hand is back in the pack, or with its owner, and nothing is
+     * outside the pack when it is handed over. A step that throws is logged once and stops nothing. Its screens are
+     * closed by the caller first ({@link #closeScreens}).
+     */
+    void settlesForFresh() {
+        TickParts parts = new TickParts();
+        settleWhatItsBodyDoes(parts);
         try {
             parts.finish();
         } catch (RuntimeException wouldNotStop) {
-            if (!saidWhatWouldNotStop) {
-                saidWhatWouldNotStop = true;
-                new TickParts().run(() -> say("as it left, something would not stop: " + wouldNotStop));
-            }
+            say("as it was made fresh, something would not stop: " + wouldNotStop);
         }
-        return presence.putAway();
+    }
+
+    /**
+     * {@code /companion fresh}, before the old companion is touched: this new companion, which has no body yet and no
+     * kit, is staged with copies of what the old one holds that is the owner's: its pack, worn and held items each at
+     * the same slot ({@link PackHandOver#stage}). The old pack has the word until this says yes, and nothing is
+     * dropped. False if any slot is not surely in this pack, or if staging threw: this one is then thrown away.
+     *
+     * @param write how the new pack's slots are written; the checks give one that refuses
+     * @param look how a slot is looked at after it was written; the checks give one that throws
+     */
+    boolean stagesThePackOf(DemoCompanion old, PackHandOver.PackWrite write, PackHandOver.PackLook look) {
+        try {
+            return PackHandOver.stage(old.pack, pack, this::say, write, look);
+        } catch (RuntimeException unsure) {
+            say("staging the old companion's pack threw, so nothing is handed over: " + unsure);
+            return false;
+        }
+    }
+
+    /**
+     * {@code /companion fresh}, after the swap: this companion's pack has the word, the old pack is retired
+     * ({@link PackHandOver#retire}), and what its meal left beside the pack goes over ({@link Meal#takeOver}). Not its
+     * health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always did.
+     * Each part on its own, and nothing throws. Call it once the old body is out of the world.
+     */
+    void keepsThePackOf(DemoCompanion old) {
+        TickParts parts = new TickParts();
+        parts.run(() -> PackHandOver.retire(old.pack, this::say));
+        parts.run(() -> {
+            try {
+                meal.takeOver(old.meal);
+            } catch (RuntimeException notTaken) {
+                mealNotTaken = true;
+                throw notTaken;
+            }
+        });
+        try {
+            parts.finish();
+        } catch (RuntimeException failed) {
+            say("keeping the old pack threw; the rest was still handed over: " + failed);
+        }
     }
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {

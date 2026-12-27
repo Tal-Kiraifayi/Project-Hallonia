@@ -106,13 +106,14 @@ public sealed interface EventDetail {
 
     /**
      * Slice 1b (Proposed; contract, section 2): a companion that left because its AI app stayed away has returned. Made
-     * once for each return, whoever asked for it, and delivered once, on the first wait call after it, with a snapshot
-     * taken then. It says why they left and that their job and waiting jobs were dropped; {@code beside_owner} is true
+     * once for each return, whoever asked for it, and delivered once the telling is queued, on the first eligible
+     * wait call, with the version and snapshot that are current at delivery. N7 can make the telling again, so it is one
+     * delivery, not one {@code event_made}. It says why they left and that their job and waiting jobs were dropped; {@code beside_owner} is true
      * only if the snapshot shows a live body, so a dead or held one, or one with no ground yet, is read from the
      * snapshot's {@code state} as what it is.
      */
     record Returned() implements EventDetail {
-        /** The distance within which a live body counts as beside its owner: the checks' 16 blocks. */
+        /** The distance within which a live body counts as beside its owner: the checks' 16 horizontal blocks. */
         static final double BESIDE_BLOCKS = 16.0;
 
         @Override
