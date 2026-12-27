@@ -46,10 +46,16 @@ final class BackWhenAiTalksChecks {
 
         /** The AI drove the companion, and the app went silent: put away at 200 seconds after its last contact. */
         void putAwayAtTheCount() throws Exception {
+            putAwayAtTheCount(() -> { });
+        }
+
+        /** As above; {@code beforeTheLeave} runs just before the last 80 seconds, so just before it goes. */
+        void putAwayAtTheCount(Runnable beforeTheLeave) throws Exception {
             int heard = heardCount(owner);
             call("wait_for_event", Map.of());
             clock.advance(120);
             within(() -> goneLineHeard(heard), "no gone line within 15 seconds of 120");
+            beforeTheLeave.run();
             clock.advance(80);
             within(this::companionAbsent, "the companion was not put away within 15 seconds of 200");
         }
@@ -117,11 +123,29 @@ final class BackWhenAiTalksChecks {
             ItemStack kept = PutAwayChecks.named();
             onMain(() -> {
                 companion.pack().getInventory().setItem(NAMED_SLOT, kept);
-                companion.body().setHealth(HEALTH);
-                companion.hunger().set(FOOD, 0.0F);
             });
+            // The 200 seconds run on the game's own ticks too: a companion that is hurt and hungry, with food, eats and
+            // heals before it goes. So the food is taken out of its pack first, and named, and it is hurt and hungry
+            // as late as it can be: just before the last 80 seconds. What counts is that it returns as it LEFT.
+            Map<Material, Integer> taken = onMain(() -> takeFoodOut(companion));
             Map<String, Integer> items = itemsOf(companion, stood);
-            putAwayAtTheCount();
+            double[] leftWith = new double[2];
+            putAwayAtTheCount(() -> {
+                try {
+                    onMain(() -> {
+                        companion.body().setHealth(HEALTH);
+                        companion.hunger().set(FOOD, 0.0F);
+                    });
+                    leftWith[0] = onMain(() -> companion.body().getHealth());
+                    leftWith[1] = onMain(() -> (double) companion.hunger().foodLevel());
+                } catch (Exception unreadable) {
+                    throw new IllegalStateException(unreadable);
+                }
+            });
+            expect(leftWith[0] < 20.0 && leftWith[1] < 20.0, "it was not hurt and hungry as it left: " + leftWith[0]
+                    + " health, " + leftWith[1] + " food");
+            seen.add("food taken out of the pack first: " + taken + "; left with health " + leftWith[0] + ", food "
+                    + leftWith[1]);
             expectEqual(items, itemsOf(companion, stood), "every item there is, once put away");
             Map<String, Object> event = nextEventOrNull();
             expect(event != null, "three wait calls after the leave brought no event");
@@ -139,8 +163,8 @@ final class BackWhenAiTalksChecks {
             until(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "no body stood beside the owner in time");
             onMain(() -> {
                 expect(owner.companion() == companion, "another companion came");
-                expectEqual(HEALTH, companion.body().getHealth(), "its health");
-                expectEqual(FOOD, companion.hunger().foodLevel(), "its food");
+                expectEqual(leftWith[0], companion.body().getHealth(), "its health, as it left");
+                expectEqual((int) leftWith[1], companion.hunger().foodLevel(), "its food, as it left");
                 expectEqual(kept, companion.pack().getInventory().getItem(NAMED_SLOT), "the named item's slot");
                 double away = companion.body().getLocation().distance(owner.player.asPlayer().getLocation());
                 expect(away <= 16.0, Checks.fmt("it stands %.1f blocks from its owner", away));
@@ -159,6 +183,20 @@ final class BackWhenAiTalksChecks {
             expect(told.stream().noneMatch(line -> line.contains("too far away")), "the owner heard " + told);
             expect(nextEventOrNull() == null, "the AI app was told a second time");
             seen.add("back as it went; the owner heard " + lines(heard));
+        }
+
+        /** Every edible item out of the pack, counted by kind: what the companion could eat while it waited. */
+        private static Map<Material, Integer> takeFoodOut(DemoCompanion companion) {
+            Map<Material, Integer> taken = new java.util.TreeMap<>();
+            org.bukkit.inventory.Inventory pack = companion.pack().getInventory();
+            for (int slot = 0; slot < pack.getSize(); slot++) {
+                ItemStack item = pack.getItem(slot);
+                if (item != null && item.getType().isEdible() && !CompanionPack.isMarker(item)) {
+                    taken.merge(item.getType(), item.getAmount(), Integer::sum);
+                    pack.setItem(slot, null);
+                }
+            }
+            return taken;
         }
 
         private static int countOf(DemoCompanion companion, Material type) {
