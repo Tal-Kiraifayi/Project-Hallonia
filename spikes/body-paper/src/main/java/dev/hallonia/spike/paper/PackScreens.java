@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.ComesIntoPack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
@@ -10,6 +12,7 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -119,44 +122,35 @@ final class PackScreens implements Listener {
      * The door of the stored record's shadow for a click (section 5 of the page): what this click would put into the
      * pack, asked of the pack's door. The owner is told why. Nothing else of the click is touched.
      *
-     * @platform.paper pack-door: InventoryClickEvent#getAction and getClick say which item a click moves into the pack
+     * @platform.paper pack-door: InventoryClickEvent#getClick (its action is fixed when the event is made, and a
+     *     handler that changes the cursor or the hotbar outdates it) says which item a click moves into the pack
      *     window's top inventory: the cursor (a place or a swap with the cursor), the hotbar slot a number key names,
      *     or, for a shift-click in the owner's own inventory, the clicked item. Hypothesis: the page's checks for these
      *     have not run on a server yet.
      * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
-        ItemStack incoming = null;
-        ItemStack displaced = null;
-        switch (event.getAction()) {
-            case PLACE_ALL, PLACE_SOME, PLACE_ONE, SWAP_WITH_CURSOR -> {
-                if (inPack) {
-                    incoming = event.getCursor();
-                    displaced = event.getCurrentItem();
-                }
-            }
-            case HOTBAR_SWAP, HOTBAR_MOVE_AND_READD -> {
-                if (inPack && event.getWhoClicked() instanceof org.bukkit.entity.Player player
-                        && event.getHotbarButton() >= 0) {
-                    incoming = player.getInventory().getItem(event.getHotbarButton());
-                    displaced = event.getCurrentItem();
-                }
-            }
-            case MOVE_TO_OTHER_INVENTORY -> {
-                if (!inPack && !Items.isNothing(event.getCurrentItem())) {
-                    // A shift-click is added as the pack's own add does it: one that merges adds no row.
-                    String why = pack.refusalForShiftClick(event.getCurrentItem());
-                    if (why == null) {
-                        return false;
-                    }
-                    tellWhy(event.getWhoClicked(), why);
-                    return true;
-                }
-            }
-            default -> {
-            }
+        // By the click's own type and what the slot, the cursor and the hotbar hold now: the action the event named
+        // when it was made is out of date as soon as a handler changes the cursor or the hotbar.
+        ItemStack hotbar = event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0
+                && event.getWhoClicked() instanceof org.bukkit.entity.Player player
+                ? player.getInventory().getItem(event.getHotbarButton()) : null;
+        Optional<ComesIntoPack.Move<ItemStack>> move = ComesIntoPack.of(
+                ComesIntoPack.Click.named(event.getClick().name()), inPack, event.getCurrentItem(), event.getCursor(),
+                hotbar, Items::isNothing);
+        if (move.isEmpty()) {
+            return false;
         }
-        return refusal(pack, incoming, displaced, event.getWhoClicked());
+        if (move.get().shift()) {
+            // A shift-click is added as the pack's own add does it: one that merges adds no row.
+            String why = pack.refusalForShiftClick(move.get().incoming());
+            if (why == null) {
+                return false;
+            }
+            tellWhy(event.getWhoClicked(), why);
+            return true;
+        }
+        return refusal(pack, move.get().incoming(), move.get().displaced(), event.getWhoClicked());
     }
 
     /** The refusal stands whether or not the line reaches them. */
