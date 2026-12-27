@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #467 (issue #464, a guard post is not walked to from outside the leash) at 3338dc9d96e5d45b1454981b449817c815c2e578, which includes main at e1508be7: 488 checks, 484 expected to pass and 4 known gaps; paper 5, neoforge 5, reload 4. Paper job 1 also makes the 1 start with the mend taken out (.github/trial/faults.py): its check must fail.
-  BASELINE: 3338dc9d96e5d45b1454981b449817c815c2e578
+  # The full counted run of #466 (issue #132, the copy scripts) at d59cfc1e930073ace9d3cdbd4b32236c274bfa0c: paper 5, neoforge 5, reload 4, no start with a fault (.github/trial/faults.py has none). Not the measurement: that is the search-cost run.
+  BASELINE: d59cfc1e930073ace9d3cdbd4b32236c274bfa0c
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 3338dc9d96e5d45b1454981b449817c815c2e578
+  RELOAD_COMMIT: d59cfc1e930073ace9d3cdbd4b32236c274bfa0c
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
