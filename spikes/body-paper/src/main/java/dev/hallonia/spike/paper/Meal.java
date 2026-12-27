@@ -10,6 +10,7 @@ import io.papermc.paper.datacomponent.item.Consumable;
 import io.papermc.paper.datacomponent.item.FoodProperties;
 import io.papermc.paper.datacomponent.item.UseRemainder;
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -31,11 +32,12 @@ import org.bukkit.potion.PotionEffectType;
  *
  * <p>An error never costs the companion its things or stops it for good. Whenever a meal ends (eaten, cut short, or
  * given up) the meal is taken out of hand first, and then each step runs on its own: the leftover or the piece into
- * the pack (dropped at its feet if the pack has no room or throws), the food points, the line, the hands dressed from
- * the pack. The first throw goes on to the caller, later ones added to it as suppressed. A start that throws gives the
- * piece back at once. If reading whether the meal was eaten throws on a tick, the meal stays in hand and is read again.
- * After {@link MealTrouble#MEAL_TRIES} tries that threw, with no meal eaten between them, a piece in hand goes back and
- * the meal rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told once.
+ * the pack (dropped at its feet if the pack has no room or throws; as the companion leaves by itself its owner gets it
+ * instead, and what nobody takes is kept for the pack), the food points, the line, the hands dressed from the pack. The
+ * first throw goes on to the caller, later ones added to it as suppressed. A start that throws gives the piece back at
+ * once. If reading whether the meal was eaten throws on a tick, the meal stays in hand and is read again. After
+ * {@link MealTrouble#MEAL_TRIES} tries that threw, with no meal eaten between them, a piece in hand goes back and the
+ * meal rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told once.
  *
  * @platform.both eating: The game runs a meal for any living entity and feeds only players, so the food
  *     level and saturation a meal gives a companion are Hallonia's to add on both platforms. Tested on Paper.
@@ -58,6 +60,8 @@ final class Meal {
     /** The count and the rest belong to this meal, so a new body does not reset them. */
     private final MealTrouble trouble = new MealTrouble();
     private ItemStack food;
+    /** What was left of a meal and nobody took as its companion left by itself; see {@link #keepUntilThereIsRoom}. */
+    private final List<ItemStack> keptForThePack = new ArrayList<>();
 
     Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
@@ -69,6 +73,13 @@ final class Meal {
 
     /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
     void tick(Mannequin body) {
+        TickParts parts = new TickParts();
+        parts.run(this::putInThePackWhatWasKept);
+        parts.run(() -> eat(body));
+        parts.finish();
+    }
+
+    private void eat(Mannequin body) {
         if (!trouble.mayTry()) {
             return;
         }
@@ -94,11 +105,46 @@ final class Meal {
     }
 
     /**
+     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner: it
+     * is kept here, and goes into the pack on the first tick the companion may eat and the pack has room.
+     */
+    void keepUntilThereIsRoom(ItemStack left) {
+        keptForThePack.add(left);
+    }
+
+    List<ItemStack> keptForThePack() {
+        return List.copyOf(keptForThePack);
+    }
+
+    /** What the companion whose place this one's takes still kept. */
+    void takeOver(Meal old) {
+        keptForThePack.addAll(old.keptForThePack);
+        old.keptForThePack.clear();
+    }
+
+    private void putInThePackWhatWasKept() {
+        // One at a time, each off the list as soon as it is in: a throw at a later one must not put it in again.
+        for (int left = keptForThePack.size(); left > 0; left--) {
+            Collection<ItemStack> noRoom = pack.takeIn(keptForThePack.getFirst());
+            keptForThePack.removeFirst();
+            keptForThePack.addAll(noRoom);
+        }
+    }
+
+    /**
      * Call when something more urgent than eating comes up. A meal the game has already finished counts as
      * eaten: its effects are on the body by then, so the piece is used up and the food is added. The meal is over after
      * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
     void interrupt(Mannequin body) {
+        interrupt(body, left -> drop(left, body));
+    }
+
+    /**
+     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go: what finds no room in the pack, or
+     * the whole of it if the pack throws, is given to {@code noRoom} and not dropped at the companion's feet.
+     */
+    void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
         if (food == null) {
             return;
         }
@@ -106,7 +152,7 @@ final class Meal {
         // The game may have ended the meal already. Whether it was eaten is read off the hand, dead or alive.
         boolean ended = steps.ask(() -> !body.hasActiveItem(), false);
         boolean eaten = ended && steps.ask(() -> wasEaten(body), false);
-        end(body, eaten, steps);
+        end(body, eaten, steps, noRoom);
         steps.finish();
     }
 
@@ -169,13 +215,17 @@ final class Meal {
      * not eaten, so that it cannot finish it after the piece has gone back.
      */
     private void end(Mannequin body, boolean eaten, TickParts steps) {
+        end(body, eaten, steps, left -> drop(left, body));
+    }
+
+    private void end(Mannequin body, boolean eaten, TickParts steps, Consumer<ItemStack> noRoom) {
         ItemStack piece = takeOutOfHand();
         if (eaten) {
             trouble.eaten();
         } else {
             steps.run(body::clearActiveItem);
         }
-        settle(piece, eaten, body, steps);
+        settle(piece, eaten, body, steps, noRoom);
     }
 
     /** The meal is no longer in hand, before anything is put anywhere or said, so that nothing after can repeat it. */
@@ -189,9 +239,10 @@ final class Meal {
      * Each step of the end of a meal runs on its own, so that one that throws does not stop the next: what the pack
      * is given, the food points, the line, then the hands dressed from the pack.
      */
-    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps) {
+    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps,
+                        Consumer<ItemStack> noRoom) {
         if (eaten) {
-            steps.run(() -> keep(remainderOf(piece), body));
+            steps.run(() -> keep(remainderOf(piece), noRoom));
             steps.run(() -> {
                 FoodProperties props = piece.getData(DataComponentTypes.FOOD);
                 hunger.eat(props.nutrition(), props.saturation());
@@ -200,7 +251,7 @@ final class Meal {
                     name(piece), hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(),
                     effectsNowOn(body, piece))));
         } else {
-            steps.run(() -> keep(piece, body));
+            steps.run(() -> keep(piece, noRoom));
             steps.run(() -> say.accept("stopped eating"));
         }
         steps.run(() -> pack.dress(body));
@@ -236,26 +287,27 @@ final class Meal {
 
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
-     * throws, it is dropped at the companion's feet. A pack that throws is then still reported.
+     * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
+     * still reported.
      */
-    private void keep(ItemStack remainder, Mannequin body) {
+    private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
-        Collection<ItemStack> noRoom;
+        Collection<ItemStack> leftOver;
         try {
-            noRoom = pack.getInventory().addItem(item).values();
+            leftOver = pack.takeIn(item);
         } catch (RuntimeException packThrew) {
             try {
-                drop(item, body);
+                noRoom.accept(item);
             } catch (RuntimeException dropThrew) {
                 packThrew.addSuppressed(dropThrew);
             }
             throw packThrew;
         }
         TickParts dropping = new TickParts();
-        noRoom.forEach(left -> dropping.run(() -> drop(left, body)));
+        leftOver.forEach(left -> dropping.run(() -> noRoom.accept(left)));
         dropping.finish();
     }
 

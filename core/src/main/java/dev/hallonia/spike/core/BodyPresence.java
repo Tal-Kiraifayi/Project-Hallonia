@@ -190,16 +190,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the companion's own tick has not yet seen is taken for gone first, as their tick would, and never for dead. A
      * body there is moved by {@code moveBody}, true if it was moved. True if they were brought; false, and nothing
      * done, with no ground there, or while they are dead, in their return: then their owner is told that they are dead
-     * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead when their return
-     * is underway, or, in the tick they are killed, before their first tick dead, when their body is still in the world
-     * and dead. A body is made at once even while the next body waits after a run of suspect losses; that does not end
-     * the run, so if the platform still misreads, the next loss waits again (decision 10).
+     * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead by their body
+     * ({@link #isDeadOrReturning}), so from the tick they are killed, before their first tick dead. A body is
+     * made at once even while the next body waits after a run of suspect losses; that does not end the run, so if the
+     * platform still misreads, the next loss waits again (decision 10).
      */
     public boolean comeToOwner(Predicate<Standing> moveBody) {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
         }
-        if (deathReturn.isUnderway() || body != null && body.isDead()) {
+        if (isDeadOrReturning()) {
             owner.tell(deathReturn.comeLine());
             return false;
         }
@@ -209,7 +209,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
         if (body == null) {
             stoodWhenUnloaded = null;
-            makeBody(place.get());
+            makeBody(place.get(), false);
             return true;
         }
         return moveBody.test(place.get());
@@ -223,6 +223,65 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             beforeTakingOut.accept(body);
             body.takeOutOfTheWorld();
         }
+    }
+
+    /**
+     * One try at taking the companion's body out of the world for a companion that is put away
+     * ({@link CompanionSession#putAway}), who comes back beside their owner at the health they went with. True once no
+     * living body of theirs is in the world; false, or a throw, and nothing forgotten: try again, with the health read
+     * again then.
+     *
+     * <p>A body, in the world or gone with its area before any tick has seen it go, is really taken out, also when it
+     * already reads as gone: on Paper a body in a chunk kept below full would be valid again when that chunk is full
+     * ({@link #wasUnloaded}). It counts as out once the world no longer has it. So does a body whose taking out threw,
+     * if it stood in the world before and does not after; one that did not stand there before proves nothing by not
+     * standing there after, so it is tried again. None of what is said and done for a body gone with its area is, and
+     * no suspect loss is counted. With no body, the health kept from an unload stays kept. In all of these the next
+     * body is aimed beside the owner, a time away and a run of suspect losses end with nothing said.
+     *
+     * <p>Dead: nothing is done, and the answer is true. The dead body stays referenced and the count of the return
+     * stands still until the companion is ticked again. A living body is taken out whatever the return says of itself.
+     */
+    public boolean putAway() {
+        if (isDeadOrReturning()) {
+            return true;
+        }
+        if (body != null) {
+            double health = body.health();
+            if (!takenOut(body)) {
+                return false;
+            }
+            keptHealth.keep(health);
+            body = null;
+        }
+        stoodWhenUnloaded = null;
+        arrival.aimBesideOwner();
+        timeAway.tick(false);
+        remakes.startOver();
+        return true;
+    }
+
+    /**
+     * True while they are dead, from the tick they are killed until they are back: read from their body, which stays
+     * referenced until the next one is made. The return is not asked: if dressing the new body throws, the return never
+     * hears that it is over, while a living body stands there.
+     */
+    public boolean isDeadOrReturning() {
+        return presence() == Presence.DEAD;
+    }
+
+    /** Takes a body out; true if the world let it go, also when it threw after that, which is logged. */
+    private boolean takenOut(B going) {
+        boolean stood = going.isInTheWorld();
+        try {
+            going.takeOutOfTheWorld();
+        } catch (RuntimeException trouble) {
+            if (!stood || going.isInTheWorld()) {
+                throw trouble;
+            }
+            say.accept("taking its body out threw after the world let it go; it counts as out: " + trouble);
+        }
+        return !going.isInTheWorld();
     }
 
     /**
@@ -426,21 +485,19 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * {@link #spawnBody} for a caller that paces its own tries ({@link Arrival#placeAsAsked}): the return after
      * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks. A throw while making the body goes on to the
-     * caller and is tried again; one while dressing a body that stands ends the return (issue 432).
+     * caller, the body still dead, and is tried again. Once the new body stands, its health, the companion's binding
+     * to it ({@link BodyChanges#bodyMade}) and the log line each run on their own and a throw in one is logged, never
+     * raised: the return is over when a living body stands, and the companion must hold that body, not the dead one
+     * (issue 432).
      */
     public boolean spawnBodyAsAsked() {
         Optional<Standing> place = arrival.placeAsAsked();
-        try {
-            return spawnAt(place);
-        } catch (RuntimeException threw) {
-            // Making the body threw: it is still dead, and the return tries again. Dressing it threw: a living body
-            // stands, so the return is over and it is told so; thrown on, the return would stay under way for ever.
-            if (body == null || body.isDead()) {
-                throw threw;
-            }
-            say.accept("the new body was made but its dressing threw: " + threw);
-            return true;
+        if (place.isEmpty()) {
+            return false;
         }
+        stoodWhenUnloaded = null;
+        makeBody(place.get(), true);
+        return true;
     }
 
     private boolean spawnAt(Optional<Standing> place) {
@@ -448,7 +505,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return false;
         }
         stoodWhenUnloaded = null;
-        makeBody(place.get());
+        makeBody(place.get(), false);
         return true;
     }
 
@@ -467,13 +524,33 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * health does not take it for damage. Its hunger is the companion's and carries over. What is on the body itself
      * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
      */
-    private void makeBody(Standing place) {
+    private void makeBody(Standing place, boolean eachStepOnItsOwn) {
         if (body != null) {
             body.takeOutOfTheWorld();
         }
         body = maker.make(place);
-        body.setHealth(keptHealth.startingHealth(body.greatestHealth()));
-        changes.bodyMade(body);
-        say.accept("body spawned");
+        if (!eachStepOnItsOwn) {
+            body.setHealth(keptHealth.startingHealth(body.greatestHealth()));
+            changes.bodyMade(body);
+            say.accept("body spawned");
+            return;
+        }
+        B made = body;
+        contained("setting its health", () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
+        contained("telling the companion of its new body", () -> changes.bodyMade(made));
+        contained("logging it", () -> say.accept("body spawned"));
+    }
+
+    /** One step of a return whose body already stands: a throw is logged, and the log may throw too. */
+    private void contained(String step, Runnable run) {
+        try {
+            run.run();
+        } catch (RuntimeException threw) {
+            try {
+                say.accept("the new body stands, but " + step + " threw: " + threw);
+            } catch (RuntimeException logFailed) {
+                // Nothing more can be said; the return is over all the same.
+            }
+        }
     }
 }

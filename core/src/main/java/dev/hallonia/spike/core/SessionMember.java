@@ -40,6 +40,27 @@ public interface SessionMember {
         return false;
     }
 
+    /**
+     * It begins to leave by itself ({@link CompanionSession#putAway}): called once, before the first
+     * {@link #putAway}. From now on it takes nothing from its owner's screens, whether or not they close.
+     */
+    void startsToLeave();
+
+    /**
+     * One try at putting it away: whatever its body is doing is settled, then the body is taken out of the world, with
+     * everything it carries, its health and its hunger kept by this member. Called again each tick until it answers
+     * true, so what a try has done must not be done twice. A throw counts as false.
+     *
+     * @return true once no living body of it is in the world; only then does it count as put away
+     */
+    boolean putAway();
+
+    /**
+     * It comes back after it was put away ({@link CompanionSession#comeBack}): the next tick carries on, and makes a
+     * body by the usual pacing.
+     */
+    void comesBack();
+
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
 }

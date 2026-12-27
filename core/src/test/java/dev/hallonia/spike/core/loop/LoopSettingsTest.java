@@ -34,7 +34,7 @@ class LoopSettingsTest {
     @Test
     void aMissingSectionGivesEveryDefaultAndNoLine() {
         LoopSettings settings = read(Map.of());
-        assertEquals(new LoopSettings(true, 25580, 45, 5, 120, 16, 30, ""), settings);
+        assertEquals(new LoopSettings(true, 25580, 45, 5, 120, 200, 16, 30, ""), settings);
         assertEquals(List.of(), lines);
     }
 
@@ -51,6 +51,7 @@ class LoopSettingsTest {
         "wait-seconds, 5, 45, 45",
         "nudge-minutes, 1, 60, 5",
         "gone-after-seconds, 60, 600, 120",
+        "leave-after-seconds, 60, 600, 200",
         "queue-length, 1, 256, 16",
         "log-days, 0, 365, 30",
     })
@@ -66,7 +67,8 @@ class LoopSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"port", "wait-seconds", "nudge-minutes", "gone-after-seconds", "queue-length", "log-days"})
+    @CsvSource({"port", "wait-seconds", "nudge-minutes", "gone-after-seconds", "leave-after-seconds", "queue-length",
+        "log-days"})
     void aWholeNumberOfTheWrongTypeGivesTheDefaultAndOneLine(String key) {
         int byDefault = valueOf(key, LoopSettings.DEFAULTS);
         assertEquals(byDefault, valueOf(key, readOne(key, "twenty")));
@@ -224,11 +226,13 @@ class LoopSettingsTest {
      */
     @Test
     void eachTimeSettingIsReadInItsOwnUnit() {
-        LoopSettings settings = read(Map.of("wait-seconds", 17, "nudge-minutes", 3, "gone-after-seconds", 137));
+        LoopSettings settings = read(Map.of("wait-seconds", 17, "nudge-minutes", 3, "gone-after-seconds", 137,
+                "leave-after-seconds", 251));
         assertEquals(List.of(), lines);
         assertEquals(Duration.ofSeconds(17), settings.waitLimit());
         assertEquals(Duration.ofSeconds(180), settings.nudgeInterval());
         assertEquals(Duration.ofSeconds(137), settings.goneAfter());
+        assertEquals(Duration.ofSeconds(251), settings.leaveAfter());
     }
 
     private static int valueOf(String key, LoopSettings settings) {
@@ -237,6 +241,7 @@ class LoopSettingsTest {
             case "wait-seconds" -> settings.waitSeconds();
             case "nudge-minutes" -> settings.nudgeMinutes();
             case "gone-after-seconds" -> settings.goneAfterSeconds();
+            case "leave-after-seconds" -> settings.leaveAfterSeconds();
             case "queue-length" -> settings.queueLength();
             case "log-days" -> settings.logDays();
             default -> throw new IllegalArgumentException(key);
