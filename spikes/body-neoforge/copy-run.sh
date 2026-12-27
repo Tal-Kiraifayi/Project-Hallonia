@@ -40,8 +40,17 @@ if [ -e "$TARGET" ]; then
   echo "$TARGET/ already exists here" >&2
   exit 1
 fi
+# A copy cut off hard (kill, power loss) cannot clean up. Its folder is said to be unfinished only when it holds this
+# script's own marker, written first and removed last; it is never deleted here, and a folder without the marker is
+# not mentioned, as it cannot be shown to be ours.
+for old in ./.run-partial.*; do
+  if [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/.hallonia-copy-unfinished" ]; then
+    echo "note: $old is an unfinished copy left by an earlier run that was cut off; it is not used and not deleted, remove it yourself" >&2
+  fi
+done
 STAGE=$(mktemp -d ./.run-partial.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
+: > "$STAGE/.hallonia-copy-unfinished"
 cp "$SOURCE/eula.txt" "$STAGE"/
 for folder in config defaultconfigs; do
   if [ -d "$SOURCE/$folder" ]; then
@@ -113,7 +122,7 @@ awk -v port="$PORT" '
     # filter; an even number is a backslash of the value and joins nothing.
     line = $0
     sub(/\r$/, "", line)
-    if (match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
+    if (line !~ /^[ \t\f]*[#!]/ && match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
     # A commented-out secret is dropped too, whichever secret it names.
     if (line ~ /^[ \t\f]*[#!].*(management-server-secret|rcon\.password|management-server-tls-keystore-password)/) next
     if (!parse($0)) { print; next }
@@ -129,6 +138,7 @@ awk -v port="$PORT" '
 # Marks the copy as a check server, as ../body-paper/copy-server.sh does (check_server.py). Written last, so only a
 # complete copy is marked; empty, because only its name counts.
 : > "$STAGE/.hallonia-check-server"
+rm "$STAGE/.hallonia-copy-unfinished"
 mv "$STAGE" "$TARGET"
 trap - EXIT
 echo "copied to $(pwd)/$TARGET, port $PORT"

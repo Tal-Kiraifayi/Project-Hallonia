@@ -25,6 +25,7 @@ MADE_UP = "MadeUpTestValueNotASecret0123456789abcd"
 sys.path.insert(0, str(HERE))
 from check_server import MARKER  # noqa: E402  (the path line above has to come first)
 
+UNFINISHED = ".hallonia-copy-unfinished"
 PAPER = ("copy-server.sh", HERE / "copy-server.sh", "server")
 NEOFORGE = ("copy-run.sh", HERE.parent / "body-neoforge" / "copy-run.sh", "run")
 BOTH = (PAPER, NEOFORGE)
@@ -352,6 +353,29 @@ class ReviewNitsTest(CopyCase):
                         self.assertFalse(any(MADE_UP in line for line in copied), "a commented secret was copied")
                         self.assertIn("# kept comment", copied)
 
+    def test_a_comment_line_ending_in_backslashes_joins_nothing_and_is_not_refused(self):
+        # Java's Properties never continues a comment line, so any number of trailing backslashes is fine.
+        for script in BOTH:
+            for comment in ("# a note\\", "! a note\\\\\\", "   # a note\\"):
+                for ending in ("\n", "\r\n"):
+                    with self.subTest(script=script[0], comment=comment, ending=repr(ending)):
+                        self.settings("server-port=1" + ending + comment + ending + "motd=kept" + ending)
+                        result, work = self.run_script(script, "25638")
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        copied = self.copied_settings(script, work)
+                        self.assertIn("motd=kept", copied)
+                        self.assertEqual(len([l for l in copied if l.startswith("server-port")]), 1)
+
+    def test_a_commented_secret_ending_in_a_backslash_is_still_dropped(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings(f"server-port=1\n# management-server-secret={MADE_UP}\\\nmotd=kept\n")
+                result, work = self.run_script(script, "25639")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                copied = self.copied_settings(script, work)
+                self.assertFalse(any(MADE_UP in l for l in copied))
+                self.assertIn("motd=kept", copied)
+
     def test_duplicate_port_and_level_lines_give_one_each(self):
         for script in BOTH:
             with self.subTest(script=script[0]):
@@ -450,6 +474,39 @@ class HardKillTest(CopyCase):
                 again, _ = self.run_script(script, "25641", work=work)
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertTrue((work / script[2] / MARKER).is_file())
+
+
+    def test_a_killed_copys_folder_is_recognised_as_unfinished_and_kept(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                for folder in ("config", "libraries", "plugins"):
+                    (self.source / folder).mkdir(exist_ok=True)
+                    (self.source / folder / "a.txt").write_text("x\n", encoding="utf-8")
+                result, work, _ = self.kill_halfway(script)
+                left = [p for p in work.iterdir() if p.name.startswith((".server-partial.", ".run-partial."))]
+                self.assertEqual(len(left), 1, "the killed copy left no partial folder")
+                self.assertTrue((left[0] / UNFINISHED).is_file(), "the partial folder carries no unfinished marker")
+                # A look-alike without the marker cannot be shown to be ours: not mentioned, and kept too.
+                lookalike = work / (left[0].name[:-6] + "other1")
+                lookalike.mkdir()
+                (lookalike / "keep.txt").write_text("x\n", encoding="utf-8")
+                again, _ = self.run_script(script, "25642", work=work)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                self.assertIn(left[0].name, again.stderr)
+                self.assertIn("unfinished", again.stderr)
+                self.assertNotIn(lookalike.name, again.stderr)
+                self.assertTrue((left[0] / UNFINISHED).is_file(), "the unfinished folder was deleted")
+                self.assertTrue((lookalike / "keep.txt").is_file(), "a folder not shown to be ours was deleted")
+                self.assertFalse((work / script[2] / UNFINISHED).exists(), "a finished copy carries the marker")
+
+    def test_a_clean_copy_says_nothing_of_unfinished_copies(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                result, work = self.run_script(script, "25643")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("unfinished", result.stderr)
 
 
 class MakeTownServerTest(unittest.TestCase):
