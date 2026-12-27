@@ -76,12 +76,10 @@ final class PackScreens implements Listener {
     }
 
     /**
-     * Whether this click may not be, whoever makes it: its companion was replaced, has left or stands still. The one
-     * answer for the click's three handlers, and the place for the one click a pack that stands still is to allow
-     * later: a whole piece taken with an empty cursor, if {@code RecordKeeper#goesOut} lets it out (section 3 of the
-     * page; slice 7, not built). Until then it takes none.
+     * Whether no click may be, whoever makes it: its companion was replaced, has left or stands still. The one answer
+     * for the click's three handlers, with no exception.
      */
-    private static boolean takesNoClick(InventoryClickEvent event, CompanionPack pack) {
+    private static boolean takesNoClick(CompanionPack pack) {
         return pack.movesNothing();
     }
 
@@ -91,7 +89,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (takesNoClick(event, pack)) {
+        if (takesNoClick(pack)) {
             // Its companion was replaced, and what it held is the new one's, or it has left, or stands still.
             event.setCancelled(true);
             return;
@@ -119,7 +117,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (takesNoClick(event, pack) || ownerOf(event.getWhoClicked(), pack) == null) {
+        if (takesNoClick(pack) || ownerOf(event.getWhoClicked(), pack) == null) {
             // Asked again: a handler since NORMAL may have lifted the cancel of a shut pack or someone else's view, and
             // the game would then move the item with no door asked and no record written.
             event.setCancelled(true);
@@ -183,7 +181,7 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
             return;
         }
-        if (takesNoClick(event, pack)) {
+        if (takesNoClick(pack)) {
             event.setCancelled(true);
             return;
         }

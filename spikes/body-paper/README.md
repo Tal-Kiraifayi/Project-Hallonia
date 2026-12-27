@@ -815,10 +815,9 @@ the record in it, not that the inventory beside it is of the same moment. Every 
 owner is told once for each freeze, and at each thing they type.
 
 A click or a drag whose write before the move is not held (`WriteOutcome`) is cancelled. A marker's piece, one worn by
-a shift-click and the two keys' exchanges are made by our own code and have a write after them only. Not built: the one
-click a frozen pack is to allow, a whole piece the record's count lets out (`PackScreens.takesNoClick`; slice 7). Known:
-after the lift the worn row is tidied at the next click or close, not by itself; and a handler of another plugin that
-lifts our cancel at `MONITOR` after ours is not seen.
+a shift-click and the two keys' exchanges are made by our own code and have a write after them only. A pack that
+stands still takes no click at all. Known: after the lift the worn row is tidied at the next click or close, not by
+itself; and a handler of another plugin that lifts our cancel at `MONITOR` after ours is not seen.
 
 The first two checks run the staging of `record_pack_internal_move_is_in_the_record_when_the_packet_is_done`
 (`PackScenes`). Not staged with a write that throws: the page's cases i (bundles), n, o and r, a handler before ours at
