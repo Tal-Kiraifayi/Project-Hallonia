@@ -504,6 +504,12 @@ final class RimReadChecks {
      * load (33) through the arena's forced chunks, with the body in it, and chunk z 4 drops below full (34), where
      * {@code World#isChunkLoaded} is false.
      *
+     * <p>The errand is given once the server ticks the body, seen by its age going up, and not before tick 5. Its chunk
+     * lies beyond the arena's nine, so the wait before the check says nothing of it ({@link Arena#isTicking}), and a
+     * body not ticked does not move while the walk's allowance runs out ({@link WalkToSpot}; known issue HAL-CHK-25). A
+     * body not ticked within 600 ticks, a cap and not a wait, fails the check as "cannot stage". Every detail says how
+     * long the order waited, the body's age and its chunk's load level then, and the ticks from the order to the trunk.
+     *
      * <p>The scene is staged only if, at the let-go, a break is running: the errand says its hand is busy
      * ({@code GatherWood.isHandBusy}) and it has broken nothing yet, so the hand holds a block and is not resting after
      * one (a rest follows only a "broke" line); and if, from the tick after the let-go until chunk z 4 is held again, the
@@ -521,12 +527,18 @@ final class RimReadChecks {
         private static final int TREE_DZ = 56;
         private static final int LOGS = 4;
         private static final int START_AT = 5;
+        /** The check's own cap for the body to be ticked; the longest wait worked out from past runs is about 190. */
+        private static final int TICKED_WITHIN = 600;
         private static final int LET_GO_AFTER = 15;
         private static final int WATCH_FOR = 100;
         private HeldArea ownersArea;
         private HeldArea treesArea;
         private Block foot;
         private World world;
+        private int ageAtLastLook;
+        private int orderedAt = -1;
+        private int ageAtOrder;
+        private String chunkAtOrder = "";
         private int besideAt = -1;
         private int letGoAt = -1;
         private int unloadedAt = -1;
@@ -548,7 +560,7 @@ final class RimReadChecks {
 
         @Override
         public int timeoutTicks() {
-            return 300 + UNLOAD_WITHIN + WATCH_FOR + FloorCount.FULL_WITHIN;
+            return TICKED_WITHIN + 300 + UNLOAD_WITHIN + WATCH_FOR + FloorCount.FULL_WITHIN;
         }
 
         @Override
@@ -571,9 +583,8 @@ final class RimReadChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (tick == START_AT) {
-                wood = new GatherWood(1);
-                companion.start(wood);
+            if (orderedAt < 0) {
+                return orderOnceTicked(arena, tick);
             }
             if (besideAt < 0 && body() != null && timesSaid("going to the oak tree") > 0
                     && FollowSteering.horizontalDistance(body().getLocation(), foot.getLocation().add(0.5, 0.0, 0.5))
@@ -632,6 +643,43 @@ final class RimReadChecks {
             return finish(pass ? null : detail, detail);
         }
 
+        /** Gives the errand on the first tick, from {@link #START_AT}, on which the body is older than a tick ago. */
+        private Outcome orderOnceTicked(Arena arena, int tick) {
+            int age = body() == null ? 0 : body().getTicksLived();
+            boolean ticked = age > ageAtLastLook;
+            ageAtLastLook = age;
+            if (ticked && tick >= START_AT) {
+                wood = new GatherWood(1);
+                companion.start(wood);
+                orderedAt = tick;
+                ageAtOrder = age;
+                chunkAtOrder = bodysChunk(arena);
+                return null;
+            }
+            return tick < TICKED_WITHIN ? null : finish(Checks.fmt("cannot stage: the server did not tick the body"
+                    + " within %d ticks: a body %b, its age %d, its chunk %s", TICKED_WITHIN, body() != null, age,
+                    bodysChunk(arena)));
+        }
+
+        /** How far the body's chunk is loaded; asking loads nothing. */
+        private String bodysChunk(Arena arena) {
+            if (body() == null) {
+                return "unknown";
+            }
+            Location at = body().getLocation();
+            return arena.loadLevel(at.getBlockX() >> 4, at.getBlockZ() >> 4).name();
+        }
+
+        /** For every detail: what the order waited for, and how long the walk took from it. */
+        private String settling() {
+            if (orderedAt < 0) {
+                return "no errand given";
+            }
+            return Checks.fmt("the errand given at tick %d, %d ticks waited for the body to be ticked, its age then %d,"
+                    + " its chunk %s; from the errand to the trunk: %s", orderedAt, orderedAt - START_AT, ageAtOrder,
+                    chunkAtOrder, besideAt < 0 ? "not reached" : (besideAt - orderedAt) + " ticks");
+        }
+
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish("timed out; log: " + log());
@@ -663,8 +711,8 @@ final class RimReadChecks {
 
         /**
          * Takes the tree down, puts both floors back to what was there, with the tree's chunk held, and gives the
-         * verdict: a pass if no failure. The tree's blocks are set to air, not put back: its trunk and leaf stand in open
-         * air, so air is what was there; by reading, not seen.
+         * verdict, with {@link #settling} after the detail: a pass if no failure. The tree's blocks are set to air, not
+         * put back: its trunk and leaf stand in open air, so air is what was there; by reading, not seen.
          */
         private Outcome finish(String failure, String detail) {
             treesArea.hold();
@@ -674,7 +722,8 @@ final class RimReadChecks {
             foot.getRelative(1, LOGS, 0).setType(Material.AIR, false);
             treesArea.putBack();
             ownersArea.putBack();
-            return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
+            String told = detail + "; " + settling();
+            return failure == null ? Outcome.pass(told) : Outcome.fail(told);
         }
     }
 
