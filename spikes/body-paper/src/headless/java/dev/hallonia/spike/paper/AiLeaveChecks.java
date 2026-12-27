@@ -240,8 +240,8 @@ final class AiLeaveChecks {
             clock.advance(300);
             quietly();
             expect(own.loop().loop().hasOpenWait(),
-                    "the wait call did not stay open (expected: open; a timeout or an early answer, its 30-second"
-                    + " real timer run out in the listening on a slow server, shows nothing of one); its reply: "
+                    "the wait call should still be open; it may have timed out (30 seconds of real time) or answered"
+                    + " early, and then this shows nothing of an open one; its reply: "
                     + (open.isDone() && !open.isCompletedExceptionally() ? open.join() : "none"));
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
@@ -251,10 +251,9 @@ final class AiLeaveChecks {
             CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
             Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
             expectEqual(Map.of("replaced", true), first,
-                    "the reply of the wait call open for 300 seconds (expected: replaced by the"
-                    + " next call; a timeout or an early answer means its real timer ran out before the next call"
-                    + " arrived: for a moment no wait call was open, 300 seconds after the last arrived, and the"
-                    + " question asked then tells \"gone\")");
+                    "the reply of the first wait call, which should have answered replaced when the next one came; it"
+                    + " may have timed out or answered early, and then for a moment none was open, 300 seconds after"
+                    + " the last arrived, and the question asked then tells \"gone\"");
             for (int round = 0; round < 2; round++) {
                 if (round > 0) {
                     next = callInTheBackground("wait_for_event");
