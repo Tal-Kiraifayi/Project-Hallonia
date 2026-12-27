@@ -8,10 +8,11 @@ A job whose file is not given is a lost job. The report goes to standard output;
 verdict is, 2 for a wrong call.
 
 The file of one job (written by ServerTimeRun): lines that start with "#" are tab separated notes ("# job", "# clock
-test <whole tick median without the wait, with it>", "# fault <kind [count block]> <text>", "# done"); every other line
-is one measured tick with the columns of ROW_COLUMNS. A fault of kind "body" is one that has nothing to do with speed
-(a body that was never made, a put that failed, cells that are not the intended ones); any other kind is not known to be
-such, so it counts as perhaps too slow.
+test <whole tick median without the wait, with it, the wait timed>", "# fault <kind [count block]> <text>", "# crowd
+<count> <owners> <group size>", "# distance <text>", "# done"); every other line is one measured tick with the columns
+of ROW_COLUMNS. A fault of kind "body" marks the block it names, which then has no value; it never stops a run. What
+ended an unfinished job is not known to be anything but time, so it counts as perhaps too slow, whatever body faults it
+holds.
 
 Python 3.11 or later.
 """
@@ -29,7 +30,7 @@ JOBS = 12
 SLOW_TICK_MS = 50.0
 
 OK, MISSING, INVALID = 'ok', 'missing', 'invalid'
-COMPLETE, PERHAPS_SLOW, NOT_SPEED = 'complete', 'perhaps too slow', 'not speed'
+COMPLETE, PERHAPS_SLOW = 'complete', 'perhaps too slow'
 WITHIN, OVER, INCONCLUSIVE, NO_VERDICT = 'within', 'over', 'inconclusive', 'no verdict'
 # The job's number decides: odd jobs run with, without, without, with; even jobs the reverse (design, section 3).
 ORDERS = (('with', 'without', 'without', 'with'), ('without', 'with', 'with', 'without'))
@@ -37,7 +38,7 @@ ORDERS = (('with', 'without', 'without', 'with'), ('without', 'with', 'with', 'w
 ROW_COLUMNS = ('job', 'count', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking', 'searched',
                'searching', 'said', 'gc_ms')
 Row = namedtuple('Row', 'job count block side tick own_ms whole_ms aged opponent walking searched searching said gc_ms')
-Job = namedtuple('Job', 'number done clock faults rows')
+Job = namedtuple('Job', 'number done clock faults rows crowd distance', defaults=((), ''))
 Block = namedtuple('Block', 'state reason side rows')
 JobValue = namedtuple('JobValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion without_us')
 Status = namedtuple('Status', 'kind reason')
@@ -85,7 +86,7 @@ def clock_test_passes(without_wait_ms, with_wait_ms, waited_ms=None):
 # ---- reading a file ----
 
 def parse_job(text):
-    number, done, clock, faults, rows = None, False, None, [], []
+    number, done, clock, faults, rows, crowd, distance = None, False, None, [], [], [], ''
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -97,6 +98,10 @@ def parse_job(text):
                 done = parts[1] == 'true'
             elif parts[0] == 'clock test':
                 clock = tuple(float(p) for p in parts[1:4])
+            elif parts[0] == 'crowd':
+                crowd.append((int(parts[1]), int(parts[2]), int(parts[3])))
+            elif parts[0] == 'distance':
+                distance = parts[1]
             elif parts[0] == 'fault':
                 faults.append((parts[1], parts[2] if len(parts) > 2 else ''))
             continue
@@ -106,7 +111,7 @@ def parse_job(text):
         rows.append(Row(int(cells[0]), int(cells[1]), int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
                         float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:13]),
                         int(cells[13]) if len(cells) > 13 and cells[13] != '' else 0))
-    return Job(number, done, clock, faults, rows)
+    return Job(number, done, clock, faults, rows, tuple(crowd), distance)
 
 
 def classify_job(job):
@@ -114,8 +119,8 @@ def classify_job(job):
         return Status(PERHAPS_SLOW, 'no file')
     if job.done:
         return Status(COMPLETE, '')
-    if any(kind.split()[0] == 'body' for kind, _ in job.faults):
-        return Status(NOT_SPEED, 'a fault that has nothing to do with speed')
+    # Only what really ended the job may decide it. A fault of kind "body" never stops a run (it marks its block), so
+    # it cannot explain a job that did not finish: a job that was too slow could be explained away by it.
     return Status(PERHAPS_SLOW, 'the file does not end with "done"')
 
 
@@ -271,6 +276,16 @@ def report(jobs, result):
                   f'  drift, unsigned:    {_span(a.drift_abs_interval)}',
                   '  used without us (median whole tick, without blocks): '
                   + ('none' if a.without_us is None else f'{a.without_us:.3f} ms')]
+    shown = next((j for j in jobs.values() if j is not None and j.crowd), None)
+    if shown is not None:
+        lines += ['', 'the crowd (from the file of the first job that has it):']
+        lines += [f'  count {c}: {o} owner(s), group size {g}' for c, o, g in shown.crowd]
+        lines.append(f'  distances: {shown.distance}')
+    lines += ['', 'blocks that are not valid, and why:']
+    invalid = [f'  job {n}, count {c}, block {b}: {blk.state}: {blk.reason}'
+               for n, j in sorted(jobs.items()) if j is not None and j.done
+               for c in counts_in({n: j}) for b, blk in judge_blocks(j, c).items() if blk.state != OK]
+    lines += invalid or ['  none']
     lines += ['', f'ticks over {SLOW_TICK_MS:.0f} ms of the whole tick, by side (all kept in):']
     for side in ('with', 'without'):
         over = sum(1 for j in jobs.values() if j is not None for r in j.rows

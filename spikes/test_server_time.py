@@ -284,10 +284,11 @@ class JobStatusTests(unittest.TestCase):
         job = st.parse_job(job_text(1, done=False))
         self.assertEqual(st.classify_job(job).kind, st.PERHAPS_SLOW)
 
-    def test_a_fault_unrelated_to_speed_is_its_own_kind(self):
-        # Rule: a fault that has nothing to do with speed, such as a body never made: no value, not "too slow".
-        job = st.parse_job(job_text(1, done=False, faults=[('body', 'never made')]))
-        self.assertEqual(st.classify_job(job).kind, st.NOT_SPEED)
+    def test_an_unfinished_job_with_a_body_fault_is_still_perhaps_too_slow(self):
+        # Rule: body faults never stop a run; only what really ended the job may decide it. Else a job that was too
+        # slow could be explained away by a body fault it also had.
+        job = st.parse_job(job_text(1, done=False, faults=[('body 25 2', 'not in its cell')]))
+        self.assertEqual(st.classify_job(job).kind, st.PERHAPS_SLOW)
 
     def test_an_unknown_fault_kind_is_perhaps_too_slow(self):
         # Rule: "the reason is not known" counts as perhaps too slow.
@@ -397,10 +398,11 @@ class VerdictTests(unittest.TestCase):
         result = st.verdict(jobs)
         self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
 
-    def test_a_lost_job_of_the_other_kind_leaves_eleven_values(self):
-        # Rule 2: a fault unrelated to speed leaves no value for that job; with 11 values the verdict stands.
+    def test_a_finished_job_with_an_invalid_block_leaves_eleven_values(self):
+        # Rule 2: a fault that has nothing to do with speed leaves no value for that job's scene; with 11 values the
+        # verdict stands.
         jobs = self.jobs_with_effect(lambda n: 1.0)
-        jobs[12] = st.parse_job(job_text(12, done=False, faults=[('body', 'never made')]))
+        jobs[12] = parsed(12, blocks={(25, 3): {'walking': 1}})
         result = st.verdict(jobs)
         self.assertEqual(result.code, st.WITHIN)
         self.assertEqual(result.values_used, 11)
@@ -485,6 +487,22 @@ class ReportTests(unittest.TestCase):
         jobs = {n: parsed(n) for n in range(1, 13)}
         jobs[7] = None
         self.assertIn('job 7: no file', st.report(jobs, st.verdict(jobs)))
+
+
+class ReportContentTests(unittest.TestCase):
+    def test_the_report_says_why_a_block_is_invalid(self):
+        jobs = {n: parsed(n) for n in range(1, 13)}
+        jobs[3] = parsed(3, blocks={(25, 2): {'walking': lambda t: 1 if t == 40 else 0}})
+        text = st.report(jobs, st.verdict(jobs))
+        self.assertIn('job 3, count 25, block 2: invalid: tick 40: not at rest', text)
+
+    def test_the_report_gives_owners_group_size_and_distances_from_the_file(self):
+        extra = '# crowd\t25\t1\t25\n# crowd\t100\t4\t25\n# distance\tarenas 96 blocks apart\n'
+        jobs = {n: parsed(n) for n in range(1, 13)}
+        jobs[1] = st.parse_job(extra + job_text(1))
+        text = st.report(jobs, st.verdict(jobs))
+        self.assertIn('count 100: 4 owner(s), group size 25', text)
+        self.assertIn('distances: arenas 96 blocks apart', text)
 
 
 class ParseTests(unittest.TestCase):

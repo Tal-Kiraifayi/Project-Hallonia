@@ -140,7 +140,8 @@ final class ServerTimeRun implements Listener {
      * Fired at the start of {@code MinecraftServer#tickServer}, before the scheduler's tasks, with the number the end
      * event of the same tick carries (Paper's MinecraftServer patch: both read {@code tickCount}). Our task reads
      * it here and not from {@code Bukkit#getCurrentTick}, which is another counter
-     * ({@code MinecraftServer.currentTick}, raised once in the main loop before each tick): equal in practice, not by construction.
+     * ({@code MinecraftServer.currentTick}, raised once in the main loop before each
+     * tick): equal in practice, not by construction.
      */
     @EventHandler
     public void onTickStart(ServerTickStartEvent event) {
@@ -584,6 +585,14 @@ final class ServerTimeRun implements Listener {
         head.append("# heap\t").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append(" MB max\n");
         head.append("# clock cost ns\t").append(clockCostNanos()).append('\n');
         head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
+        for (int count : COUNTS) {
+            head.append("# crowd\t").append(count).append('\t').append(Math.max(1, count / GROUP)).append('\t')
+                    .append(Math.min(GROUP, count)).append('\n');
+        }
+        head.append(String.format(Locale.ROOT,
+                "# distance\tarenas %.0f blocks apart; every companion within %.2f blocks of its owner, in the owner's"
+                        + " cell or the 5 by 5 cells round it\n",
+                arenas.get(1).x(0) - arenas.get(0).x(0), Math.hypot(2, 2)));
         head.append("# block order\t").append(String.join(",", sides())).append('\n');
         head.append("job\tcount\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\tsearching\t")
                 .append("said\tgc_ms\n");
