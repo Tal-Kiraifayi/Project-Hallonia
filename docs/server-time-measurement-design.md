@@ -42,8 +42,8 @@ on the test server (question 2), and for the three shares (question 3). The shar
 | **Slow tick** | Time in our own ticks: 99th percentile, without the ticks in which all search | 5 ms | 10% |
 | **Search tick** | Time in our own ticks when all N search at once: median | 25 ms | 50% |
 
-- **They are marks for the median job, not caps.** A server at 49 ms that gets 2 ms more passes, and still misses 20
-  ticks a second. So the report also says how much of the 50 ms was used without us.
+- **They are marks for the median job, not caps.** A server at 49 ms that gets 2 ms more passes, and still no longer
+  reaches 20 ticks a second. So the report also says how much of the 50 ms was used without us.
 - **The search mark is the same in every option of question 3:** it is for a moment that passes, not for every tick.
 - **The marks are for all N, not for each one.** With 50 companions there is half as much for each; that does not mean
   the cost grows in a straight line. Step 1 shows how it grows at rest, and only there.
@@ -79,8 +79,7 @@ fight all health is put back after every tick, on both sides and outside our clo
 blocks since its last search and that is 40 ticks old or more; if it finds nothing, again 40 ticks later (Verified:
 `WayRound.java:332-339` and `451-453`, `SearchBackoff`). So every owner moves 3 blocks inside the walls at measured tick
 1, after the 100 ticks of settling, and then every 100 ticks. The run checks that the last search is at least 40 ticks
-old at each move, and that all N search at ticks 1, 41, 101, 141 and so on to 1,141: 24 times in a block. It is not
-proven to be the worst case.
+old at each move, and that all N search, and find nothing, at ticks 1, 41, 101, 141 and so on to 1,141: 24 times.
 
 **The crowd is the same in every scene:** groups of at most 25, each with one stand-in owner, in an arena of its own, 96
 blocks from the next. A block starts with one companion to a floor block, within 3 blocks of their owner. So 50 are two
@@ -143,10 +142,10 @@ opposite directions cancel in a median, so each job's drift is also given withou
 
 - **Within every mark in every scene:** our own code passes the marks for this crowd on machines like these. All must
   hold together, so many scenes do not make this easier to reach by luck.
-- **Over in any scene:** a flag to look closer, not a finding that is 96% sure, since one of many comparisons can be
-  over by chance. spark shows where the time goes. If it is walking, fighting or searching, that is mended; the game's
-  own versions of these need a `Mob` (record 11), so another route would need our code for them too. If it is looking
-  round and deciding, that is a reason to pay for section 6.
+- **Over in any scene:** a flag to look closer, not 96% sure: one of many comparisons can be over by chance. spark shows
+  where the time goes, and the decision waits for that. If it is walking, fighting or searching, that is mended; the
+  game's own versions of these need a `Mob` (record 11), so another route would need our code for them too. If it is
+  looking round and deciding, that speaks for section 6.
 - **Inconclusive:** said so, with the interval. Whether another run is worth it is the owner's call.
 
 ### Which machines
@@ -167,13 +166,15 @@ round one owner. It does not show the other scenes, or what the game's brain wou
 - **Judged on the typical tick only,** at the owner's N, or 25 without one, by the table in section 4. No verdict: the
   method is mended and step 1 run anew. Over: the reason is found first. Only after "within" or "inconclusive" does step
   2 follow. None of these says anything about record 11.
+- **Built on what exists:** `SpikeRun`, `Arena`, `StandInOwner`, `makeCompanion`. A slow time never makes the run fail.
 - **Blocks:** 1, 25, 50 and 100 companions, 600 ticks each here, four blocks for each number. About 18 minutes for a job
   with the build (Hypothesis), twelve side by side.
-- **Step 2** takes the owner's N only, in five scenes: about 30 minutes for a job (Hypothesis; today's limit is 10).
+- **Step 2** takes the owner's N only, in five scenes: about 30 minutes for a job (Hypothesis); a run's time limit is 10
+  today.
 
 | File | What it does |
 |---|---|
-| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | Runs the blocks, a line a tick; no time makes it fail |
+| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | Runs the blocks and writes one line for each tick |
 | `spikes/body-paper/build.gradle.kts` | `-PserverTime`: this run alone, as `-Preload` does it |
 | `spikes/server_time.py`, `spikes/test_server_time.py` | Validity, values, intervals, verdict; tests in CI |
 | The workflow on `trial/github-server-checks` | Twelve jobs; raw files and the list of starts are kept |
@@ -205,8 +206,8 @@ every tick and the game's sensors every 20.
 **1. What should be known before you decide whether companions keep reflexes we wrote, rather than use the game's own
 way of steering its creatures? In every case you decide after companions on NeoForge can walk and fight. The first test
 alone settles nothing.**
-- **Whether ours pass our marks in five situations, on Paper and NeoForge (recommended).** You give up the comparison:
-  which way is cheaper stays unknown, and issue 24 stops asking.
+- **Whether ours take little enough of the server's time, in five situations, on Paper and NeoForge (recommended).** You
+  give up knowing which way is cheaper; issue 24 stops asking.
 - The same, plus a comparison with the game's way on NeoForge. Later. You give up the comparison on Paper: which is
   cheaper there stays unknown.
 - The same, plus a comparison on both. Latest. You give up a rule, for this test only: it may use hidden parts of Paper
@@ -224,7 +225,7 @@ grows by. Slow: our work in the slowest of 100 steps. Searching, counted apart: 
   full can still fall behind.
 - Typical 10%, slow 20%, searching 50%. Easier to pass, so heavier companions are accepted. A busy server has less room
   left.
-- Typical 2%, slow 5%, searching 50%. Harder to pass. If companions miss a mark, we make them lighter first, and your
+- Typical 2%, slow 5%, searching 50%. Harder to pass. If companions miss a mark, we look for the cause first, and your
   decision comes later.
 
 ## Standards alignment
