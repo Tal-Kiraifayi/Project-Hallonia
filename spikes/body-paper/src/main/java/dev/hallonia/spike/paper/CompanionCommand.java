@@ -70,6 +70,10 @@ final class CompanionCommand implements TabExecutor {
             + " are test commands for operators. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
+    /** The end of what an operator is told for a piece nothing could take all of: the rest stays, no kit piece. */
+    static final String KIT_PIECE_NOT_PUT_IN = ": nothing could take all of what was there, so what was not taken stays"
+            + " and the kit piece was not put in.";
+
     /** What an operator is told when kit is asked for while the companion eats (Proposed), with their name. */
     static final String KIT_WHILE_EATING = "%s is eating; try again when they have finished.";
 
@@ -94,8 +98,7 @@ final class CompanionCommand implements TabExecutor {
         }
         String start = notOn.isEmpty() ? name + " has the kit on."
                 : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
-                + ": nothing could take all of what was there, so what was not taken stays and the kit piece was not"
-                + " put in.";
+                + KIT_PIECE_NOT_PUT_IN;
         return start + " What was in those slots: " + movedList(moved) + ".";
     }
 
