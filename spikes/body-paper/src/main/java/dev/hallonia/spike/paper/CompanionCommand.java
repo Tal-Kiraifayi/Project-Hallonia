@@ -80,7 +80,12 @@ final class CompanionCommand implements TabExecutor {
      * where it is now.
      */
     static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
-        return name + " has the kit on. What was in those slots: " + String.join(", ", moved.stream()
+        List<String> notOn = moved.stream().filter(each -> each.where() == CompanionPack.Where.KEPT)
+                .map(CompanionPack.Moved::slot).toList();
+        String start = notOn.isEmpty() ? name + " has the kit on."
+                : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
+                + ": nothing could take what was there, so it stays and the kit piece was not put in.";
+        return start + " What was in those slots: " + String.join(", ", moved.stream()
                 .map(each -> each.item().getAmount() + " " + Items.id(each.item().getType()) + " "
                         + each.where().words())
                 .toList()) + ".";

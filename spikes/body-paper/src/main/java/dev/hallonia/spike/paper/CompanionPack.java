@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
@@ -234,21 +235,20 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** What was in a worn or held slot before the kit, and where it is now. */
-    record Moved(ItemStack item, Where where) {
+    record Moved(ItemStack item, Where where, String slot) {
     }
 
     /**
-     * Puts the six kit pieces in the worn row and hands. What was in a slot goes first to a free slot of the pack
-     * ({@link PackStore#addWhole}), else to the owner, else to the ground beside them ({@link GiveToOwner}); only then
-     * does the kit piece go in. A piece that is already the kit's own kind is moved like any other. If nothing takes
-     * a piece, it stays in its slot and that slot gets no kit piece.
+     * Puts the six kit pieces in the worn row and hands. What was in a slot goes first to a storage slot of the pack
+     * (never one of the six: {@link PackStore#add} reaches only the carried rows), else to the owner, else to the
+     * ground beside them ({@link GiveToOwner}); only then is the kit piece set. A piece that is already the kit's own
+     * kind is moved like any other. If nothing takes a piece, it stays in its slot and that slot gets no kit piece.
      *
-     * <p>Order, per slot: the slot is emptied, the old item is given a home, the kit piece is set. The item is never
-     * in two places: it leaves the slot before it is put elsewhere, and it is not given to the owner before the pack
-     * has said it has no room. If emptying the slot throws, nothing changed. The homing does not throw: a pack or an
-     * inventory that throws counts as having no room, and a drop that is refused leaves the item in its slot. If
-     * setting the kit piece throws, the old item is at its home and the slot is empty; the slots before it are done,
-     * those after are untouched, and the throw goes on to the caller.
+     * <p>Order, per slot: the home is found and filled first, then the kit piece is set over the old item. A throw
+     * while the pack is being filled is undone from a snapshot, so the item is in its slot only. The one step after
+     * the home is the write of the kit piece: if it throws, the old item is in its slot and at its home, doubled
+     * rather than lost, which is the side to err on; the slots before it are done, those after are untouched, and the
+     * throw goes on to the caller. The owner and the ground cannot be taken back, so a throw there is the same case.
      *
      * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
      */
@@ -259,7 +259,7 @@ final class CompanionPack implements InventoryHolder {
                 ItemStack old = inventory.getItem(worn.index);
                 if (!Items.isNothing(old) && !isMarker(old)) {
                     Where where = findHome(worn, old.clone(), owner, say);
-                    moved.add(new Moved(old.clone(), where));
+                    moved.add(new Moved(old.clone(), where, worn.label));
                     if (where == Where.KEPT) {
                         continue;
                     }
@@ -283,31 +283,37 @@ final class CompanionPack implements InventoryHolder {
         });
     }
 
-    /** Empties the slot and gives its item a home; an item nobody takes is put back in the slot. */
+    /**
+     * Gives the item a home outside the six slots and returns where it is. The item stays in its slot as well until the
+     * caller overwrites it; one that nobody took is left there and the answer is KEPT, with a part that the pack took
+     * taken out of the slot's count, so that nothing is doubled.
+     */
     private Where findHome(Worn worn, ItemStack old, Owner owner, Consumer<String> say) {
-        inventory.setItem(worn.index, null);
-        Collection<ItemStack> noRoom;
+        PackStore store = PackStore.of(this);
+        int[] noRoom = {old.getAmount()};
         try {
-            noRoom = takeIn(old);
+            GiveBack.run(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
         } catch (RuntimeException packThrew) {
-            noRoom = List.of(old);
+            noRoom[0] = old.getAmount();
         }
-        Where where = Where.PACK;
-        List<ItemStack> refused = new ArrayList<>();
-        for (ItemStack left : noRoom) {
-            GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
-            refused.addAll(given.refused());
-            Where placed = switch (given.place()) {
-                case INVENTORY -> Where.INVENTORY;
-                case GROUND -> Where.GROUND;
-                case KEPT -> Where.KEPT;
-            };
-            where = placed.compareTo(where) > 0 ? placed : where;
+        if (noRoom[0] == 0) {
+            return Where.PACK;
         }
-        if (!refused.isEmpty()) {
-            inventory.setItem(worn.index, refused.getFirst());
+        ItemStack left = old.asQuantity(noRoom[0]);
+        GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
+        if (!given.refused().isEmpty()) {
+            inventory.setItem(worn.index, left);
+            return Where.KEPT;
         }
-        return where;
+        return whereOf(given);
+    }
+
+    private static Where whereOf(GiveToOwner.Given given) {
+        return switch (given.place()) {
+            case INVENTORY -> Where.INVENTORY;
+            case GROUND -> Where.GROUND;
+            case KEPT -> Where.KEPT;
+        };
     }
 
     /** Bread to eat when hurt, unless the pack already has some. */

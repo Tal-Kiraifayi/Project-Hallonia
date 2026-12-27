@@ -20,7 +20,9 @@ import org.bukkit.inventory.ItemStack;
  * the six the kit adds, written out here, not read from the code. Not yet run on a server: Hypothesis.
  *
  * <p>Faults that each make a check fail, to be put into the code for a run (none has been run yet): giving the kit
- * with a plain {@code setItem} and no home for the old item fails all three; skipping the owner step in
+ * with a plain {@code setItem} and no home for the old item fails all three; bringing back the whole inventory
+ * (45 slots, {@code Inventory#addItem}) as the home, so that an old item lands on the other hand's partial stack of
+ * snowballs or in an emptied worn slot and is then overwritten, fails the owner and ground cases; skipping the owner step in
  * {@code CompanionPack#findHome} fails the owner and ground cases; giving to the owner as well as to the pack fails
  * the pack case by a doubled item; dropping at the companion instead of at the owner's feet fails the ground case.
  */
@@ -54,7 +56,7 @@ final class KitChecks {
 
     private static final class KitKeepsWhatIsWorn extends ScriptedCompanionCheck {
         private static final int FILL = 64;
-        private static final int SNOWBALLS = 16;
+        private static final int SNOWBALLS = 8;
         private static final String KEEPSAKE = "Keepsake";
         private final Home home;
 
@@ -75,7 +77,7 @@ final class KitChecks {
                 case GROUND -> "the pack and the owner's inventory are full: all six lie on the ground beside the owner";
             };
             return "/companion kit with six filled slots (a named iron helmet, a diamond chestplate, chainmail leggings,"
-                    + " golden boots, a diamond sword, 16 snowballs): " + where + ", the kit is worn, every item"
+                    + " golden boots, 8 snowballs in each hand): " + where + ", the kit is worn, every item"
                     + " counted before and after (the six plus the kit's six, none lost, none doubled), and the owner"
                     + " is told what was moved and where";
         }
@@ -132,8 +134,8 @@ final class KitChecks {
             String line = CompanionCommand.kitMovedLine(COMPANION, moved);
             String expectedLine = COMPANION + " has the kit on. What was in those slots: 1 iron_helmet " + home.words
                     + ", 1 diamond_chestplate " + home.words + ", 1 chainmail_leggings " + home.words
-                    + ", 1 golden_boots " + home.words + ", 1 diamond_sword " + home.words + ", " + SNOWBALLS
-                    + " snowball " + home.words + ".";
+                    + ", 1 golden_boots " + home.words + ", " + SNOWBALLS + " snowball "
+                    + home.words + ", " + SNOWBALLS + " snowball " + home.words + ".";
             boolean pass = expected.equals(after) && wornKit && whereRight && expectedLine.equals(line);
             return verdict(pass, Checks.fmt("every item before %s; after %s; expected %s; kit worn %b; the chestplate"
                             + " in the pack %d, with the owner %d, on the ground %d; the line %s",
@@ -148,7 +150,7 @@ final class KitChecks {
             worn.setItem(37, new ItemStack(Material.DIAMOND_CHESTPLATE));
             worn.setItem(38, new ItemStack(Material.CHAINMAIL_LEGGINGS));
             worn.setItem(39, new ItemStack(Material.GOLDEN_BOOTS));
-            worn.setItem(40, new ItemStack(Material.DIAMOND_SWORD));
+            worn.setItem(40, new ItemStack(Material.SNOWBALL, SNOWBALLS));
             worn.setItem(41, new ItemStack(Material.SNOWBALL, SNOWBALLS));
             if (home != Home.PACK) {
                 for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
