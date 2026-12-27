@@ -386,7 +386,9 @@ final class SleepWalkChecks {
     /**
      * The only empty bed is across a wall whose only way round has a block in it one high: the way found needs a jump.
      * With the real {@link Sleep}, the search that finds it is the last of its tick but does not stop the steering:
-     * after that tick the route is live, the first jump is made, no second search is made, and it lies in the bed.
+     * after that tick the route is live, the steering asks for a jump, no second search is made, and it lies in the
+     * bed. It counts the steering's request for a jump on or after the tick of the search and the later arrival,
+     * not a sight of the first take-off.
      * Written to fail on a loop that stops the steering after every search, which forgets the route and its jump and
      * searches again.
      */
