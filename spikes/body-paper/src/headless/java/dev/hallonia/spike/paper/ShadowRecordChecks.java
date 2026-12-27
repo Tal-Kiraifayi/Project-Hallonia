@@ -288,6 +288,14 @@ final class ShadowRecordChecks {
             return tally(floor.itemsLying().stream().map(Item::getItemStack).toList());
         }
 
+        /** What lies about and what is on the cursor, with place and age: a neighbour's drop or one of our own. */
+        final String whatIsLoose() {
+            return "on the cursor " + onTheCursor() + ", on the ground " + floor.itemsLying().stream()
+                    .map(item -> item.getItemStack() + " at " + item.getLocation().toVector() + ", "
+                            + item.getTicksLived() + " ticks old").toList()
+                    + ", the owner at " + self().getLocation().toVector();
+        }
+
         final Map<Material, Integer> onTheCursor() {
             return tally(List.of(self().getItemOnCursor()));
         }
@@ -3184,8 +3192,7 @@ final class ShadowRecordChecks {
                         press(one);
                         expectSides(one.name() + ", in play", sidesInPlay(), after);
                         expectSides(one.name() + ", the file at the packet's end", savedSides(), after);
-                        expect(onTheGround().isEmpty() && onTheCursor().isEmpty(), one.name()
-                                + ": something is on the ground or on the cursor");
+                        expect(onTheGround().isEmpty() && onTheCursor().isEmpty(), one.name() + ": " + whatIsLoose());
                         // carried() leaves the markers out, so the slot of the worn marker is read by itself.
                         expect(!markerBefore.get() || CompanionPack.isMarker(packInventory().getItem(MARKER_SLOT)),
                                 one.name() + ": the marker at slot " + MARKER_SLOT + " was lost");
