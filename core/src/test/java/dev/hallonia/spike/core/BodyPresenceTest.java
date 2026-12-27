@@ -279,13 +279,13 @@ class BodyPresenceTest {
         assertEquals(List.of(), done);
     }
 
+    /** A return that never heard that it is over, as when dressing the new body threw: the living body has the word. */
     @Test
-    void comeWhileItsReturnIsUnderwayTellsTheReturnLine() {
+    void comeOfALivingBodyIsNotAnsweredAsDeadByAReturnLeftUnderway() {
         BodyPresence<FakeBody> presence = arrived();
         deathReturn.underway = true;
-        assertFalse(presence.comeToOwner(place -> true));
-        assertEquals(List.of(COME_WHILE_DEAD), owner.told());
-        assertEquals(List.of(), done);
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(List.of(), owner.told());
     }
 
     /** No body is made or moved; the wait is told, each time they call, by the arrival ({@link Arrival#placeNow}). */
@@ -540,13 +540,15 @@ class BodyPresenceTest {
         assertEquals(List.of(), done);
     }
 
+    /** As above: a living body is taken out, and the companion comes back as one who is not dead. */
     @Test
-    void putAwayWhileItsReturnIsUnderwayDoesNothing() {
+    void putAwayTakesALivingBodyOutAlsoWithAReturnLeftUnderway() {
         BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(9.0);
         deathReturn.underway = true;
-        assertTrue(presence.putAway());
-        assertEquals(List.of(), done);
-        assertEquals(Optional.of(made.getFirst()), presence.body());
+        assertFalse(presence.isDeadOrReturning());
+        putAwayTakingOutOnly(presence, "body 1 taken out");
+        comesBackBesideTheOwner(presence, "9.0");
     }
 
     private List<List<String>> run(BodyPresence<FakeBody> presence, int ticks) {

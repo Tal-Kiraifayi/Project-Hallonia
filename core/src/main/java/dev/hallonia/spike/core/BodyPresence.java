@@ -190,16 +190,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the companion's own tick has not yet seen is taken for gone first, as their tick would, and never for dead. A
      * body there is moved by {@code moveBody}, true if it was moved. True if they were brought; false, and nothing
      * done, with no ground there, or while they are dead, in their return: then their owner is told that they are dead
-     * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead when their return
-     * is underway, or, in the tick they are killed, before their first tick dead, when their body is still in the world
-     * and dead. A body is made at once even while the next body waits after a run of suspect losses; that does not end
-     * the run, so if the platform still misreads, the next loss waits again (decision 10).
+     * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead by their body
+     * ({@link #isDeadOrReturning}), so from the tick they are killed, before their first tick dead. A body is
+     * made at once even while the next body waits after a run of suspect losses; that does not end the run, so if the
+     * platform still misreads, the next loss waits again (decision 10).
      */
     public boolean comeToOwner(Predicate<Standing> moveBody) {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
         }
-        if (deathReturn.isUnderway() || body != null && body.isDead()) {
+        if (isDeadOrReturning()) {
             owner.tell(deathReturn.comeLine());
             return false;
         }
@@ -239,8 +239,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * no suspect loss is counted. With no body, the health kept from an unload stays kept. In all of these the next
      * body is aimed beside the owner, a time away and a run of suspect losses end with nothing said.
      *
-     * <p>Dead, or their return underway: nothing is done, and the answer is true. The dead body stays referenced and
-     * the count of the return stands still until the companion is ticked again.
+     * <p>Dead: nothing is done, and the answer is true. The dead body stays referenced and the count of the return
+     * stands still until the companion is ticked again. A living body is taken out whatever the return says of itself.
      */
     public boolean putAway() {
         if (isDeadOrReturning()) {
@@ -261,9 +261,13 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         return true;
     }
 
-    /** True while they are dead, from the tick they are killed until they are back. */
+    /**
+     * True while they are dead, from the tick they are killed until they are back: read from their body, which stays
+     * referenced until the next one is made. The return is not asked: if dressing the new body throws, the return never
+     * hears that it is over, while a living body stands there.
+     */
     public boolean isDeadOrReturning() {
-        return presence() == Presence.DEAD || deathReturn.isUnderway();
+        return presence() == Presence.DEAD;
     }
 
     /** Takes a body out; true if the world let it go, also when it threw after that, which is logged. */
