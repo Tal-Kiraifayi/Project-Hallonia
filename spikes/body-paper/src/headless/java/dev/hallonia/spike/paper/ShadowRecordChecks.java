@@ -52,7 +52,7 @@ import org.bukkit.scheduler.BukkitTask;
 final class ShadowRecordChecks {
     /** The raw number of the first hotbar slot in the pack's window: its 45 slots, then 27 above the hotbar. */
     static final int HOTBAR_RAW = 72;
-    private static final int OUTSIDE_THE_WINDOW = -999;
+    static final int OUTSIDE_THE_WINDOW = -999;
 
     private ShadowRecordChecks() {
     }
@@ -1660,18 +1660,6 @@ final class ShadowRecordChecks {
         @Override
         final List<Step> script() {
             ItemStack bread = new ItemStack(Material.BREAD, 3);
-            Runnable twoSlots = () -> {
-                player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
-                player.clickNow(1, 1, "QUICK_CRAFT");
-                player.clickNow(2, 1, "QUICK_CRAFT");
-                player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
-            };
-            Runnable mixed = () -> {
-                player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
-                player.clickNow(1, 1, "QUICK_CRAFT");
-                player.clickNow(HOTBAR_RAW, 1, "QUICK_CRAFT");
-                player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
-            };
             List<Step> steps = new ArrayList<>();
             // a. the pick-up and the put-down ticks apart: the shadow, written between, no longer holds the bread
             steps.add(begin(() -> setSlot(0, bread.clone())));
@@ -1679,204 +1667,29 @@ final class ShadowRecordChecks {
             steps.add(act("a. pick-up", () -> player.clickNow(0, 0, "PICKUP")));
             steps.add(ticks(3));
             steps.add(act("a. put-down, ticks apart", () -> player.clickNow(1, 0, "PICKUP")));
-            // b. both in one tick
-            steps.add(begin(() -> setSlot(0, bread.clone())));
-            steps.add(until(this::shadowIsPack));
-            steps.add(act("b. pick-up and put-down in one tick", () -> {
-                player.clickNow(0, 0, "PICKUP");
-                player.clickNow(1, 0, "PICKUP");
-            }));
-            // c. a drag inside the pack only
-            steps.add(begin(() -> {
-            }));
-            steps.add(until(this::shadowIsPack));
-            // The cursor is set once the window is open: opening one leaves the cursor of the screen before it behind.
-            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
-            steps.add(act("c. a drag inside the pack only", twoSlots));
-            // d. a drag over the pack and the owner's inventory
-            steps.add(begin(() -> {
-            }));
-            steps.add(until(this::shadowIsPack));
-            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
-            steps.add(act("d. a mixed drag", mixed));
-            // e. an immediate save before any tick: the window opened and the pick-up in one call
-            steps.add(doIt(() -> {
-                clearScene();
-                setSlot(0, bread.clone());
-                self().openInventory(packInventory());
-            }));
-            steps.add(act("e. a pick-up and a save before any tick", () -> player.clickNow(0, 0, "PICKUP")));
-            // f. a number key swap: our own exchange, written by us; whether the game then announces the hotbar slot
-            // too is in the trace, and not demanded
-            steps.add(begin(() -> {
-                setSlot(0, bread.clone());
-                self().getInventory().setItem(0, new ItemStack(Material.OAK_LOG, 5));
-            }));
-            steps.add(until(this::shadowIsPack));
-            steps.add(act("f. a number key swap", () -> player.clickNow(0, 0, "SWAP")));
-            // The cases of section 10.4 that follow; i (bundles), n, o, r and a handler before ours at HIGHEST or at
-            // MONITOR are not here (the page's "not covered yet"); m is here with the handler after ours at HIGHEST.
-            ItemStack logs = new ItemStack(Material.OAK_LOG, 6);
-            Runnable nothing = () -> {
-            };
-            cursorCase(steps, "g. a right click puts one of three down", new ItemStack(Material.BREAD, 3), nothing,
-                    () -> player.clickNow(1, 1, "PICKUP"), Map.of(Material.BREAD, 3),
-                    () -> unless(slot(1, Material.BREAD, 1) && cursor(Material.BREAD, 2),
-                            "g: one bread should be in slot 1 and two on the cursor"));
-            cursorCase(steps, "h. a swap with the cursor in the pack", logs, () -> setSlot(0, bread.clone()),
-                    () -> player.clickNow(0, 0, "PICKUP"), Map.of(Material.OAK_LOG, 6),
-                    () -> unless(slot(0, Material.OAK_LOG, 6) && cursor(Material.BREAD, 3),
-                            "h: the logs should be in slot 0 and the bread on the cursor"));
-            // t. a merge into a held stack: all five are one stack in the pack, and the cursor is empty
-            cursorCase(steps, "t. a put-down onto an equal stack", new ItemStack(Material.BREAD, 3),
-                    () -> setSlot(1, new ItemStack(Material.BREAD, 2)), () -> player.clickNow(1, 0, "PICKUP"),
-                    Map.of(Material.BREAD, 3), () -> unless(slot(1, Material.BREAD, 5) && cursor(null, 0),
-                            "t: five bread should be in slot 1 and the cursor empty"));
-            cursorCase(steps, "j. one put down, then the rest into the hotbar, in one tick", logs, nothing, () -> {
-                player.clickNow(1, 1, "PICKUP");
-                player.clickNow(HOTBAR_RAW, 0, "PICKUP");
-            }, Map.of(Material.OAK_LOG, 6),
-                    () -> unless(slot(1, Material.OAK_LOG, 1) && ownersLogs(0, 5) && cursor(null, 0),
-                            "j: one log should be in slot 1, five in the owner's slot 0, and the cursor empty"));
-            // Cancelled before our HIGHEST: no write of ours counted the cursor, so the file has none of it.
-            cursorCase(steps, "k. a click cancelled by another handler before ours", bread.clone(), nothing,
-                    with(probe -> probe.beforeOurs = click -> click.setCancelled(true),
-                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(),
-                    () -> unless(slot(1, null, 0) && cursor(Material.BREAD, 3),
-                            "k: nothing should have moved: slot 1 empty, the bread on the cursor"));
-            cursorCase(steps, "k. a click cancelled by another handler after ours", bread.clone(), nothing,
-                    with(probe -> probe.afterOurs = click -> click.setCancelled(true),
-                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
-                    () -> unless(slot(1, null, 0) && cursor(Material.BREAD, 3),
-                            "k: nothing should have moved: slot 1 empty, the bread on the cursor"));
-            // m. another handler after ours cancels, puts the stack into the off hand and clears the cursor: nothing
-            // announces the off hand, and MONITOR must write what is left
-            cursorCase(steps, "m. cancelled, and the stack put into the off hand", bread.clone(), nothing,
-                    with(probe -> probe.afterOurs = click -> {
-                        click.setCancelled(true);
-                        Player who = (Player) click.getWhoClicked();
-                        who.getInventory().setItemInOffHand(who.getItemOnCursor().clone());
-                        who.setItemOnCursor(null);
-                    }, () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
-                    () -> unless(slot(1, null, 0) && cursor(null, 0)
-                            && self().getInventory().getItemInOffHand().getType() == Material.BREAD
-                            && self().getInventory().getItemInOffHand().getAmount() == 3,
-                            "m: all three bread should be in the off hand, slot 1 empty and the cursor empty"));
-            // A refused or cancelled drag is not saved: its stack is back on the cursor, and a cursor is in no file.
-            cursorCase(steps, "k. a drag cancelled by another handler after ours", logs, nothing,
-                    with(probe -> probe.dragAfterOurs = drag -> drag.setCancelled(true), twoSlots), Map.of(),
-                    () -> unless(slot(1, null, 0) && slot(2, null, 0) && cursor(Material.OAK_LOG, 6),
-                            "k: the cancelled drag should leave slots 1 and 2 empty and the logs on the cursor"));
-            cursorCase(steps, "l. cancelled, and the cursor's stack put into the inventory", bread.clone(), nothing,
-                    with(probe -> probe.afterOurs = click -> {
-                        click.setCancelled(true);
-                        Player who = (Player) click.getWhoClicked();
-                        who.getInventory().addItem(who.getItemOnCursor().clone());
-                        who.setItemOnCursor(null);
-                    }, () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
-                    () -> unless(slot(1, null, 0) && cursor(null, 0)
-                            && of(inInventory(self()), Material.BREAD) == 3,
-                            "l: slot 1 and the cursor should be empty and the owner hold all three bread"));
-            cursorCase(steps, "p. the window closed in the click", bread.clone(), nothing,
-                    with(probe -> probe.afterOurs = click -> click.getWhoClicked().closeInventory(),
-                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
-                    () -> unless(slot(1, null, 0) && cursor(null, 0) && of(inInventory(self()), Material.BREAD) == 3,
-                            "p: slot 1 should be empty and the three bread with the owner"));
-            // p. the window closed by a handler after ours in a drag's own event: the game still fills the slots
-            cursorCase(steps, "p. the window closed in a drag", logs, nothing,
-                    with(probe -> probe.dragMonitorAfterOurs = drag -> drag.getWhoClicked().closeInventory(), twoSlots),
-                    Map.of(Material.OAK_LOG, 6),
-                    () -> unless(slot(1, Material.OAK_LOG, 3) && slot(2, Material.OAK_LOG, 3) && cursor(null, 0),
-                            "p: the drag should have filled slots 1 and 2 with three logs each"));
-            int[] drags = {0};
-            cursorCase(steps, "q. two drags in one tick, the first cancelled", logs, nothing,
-                    with(probe -> probe.dragAfterOurs = drag -> drag.setCancelled(drags[0]++ == 0), () -> {
-                        twoSlots.run();
-                        player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
-                        player.clickNow(3, 1, "QUICK_CRAFT");
-                        player.clickNow(4, 1, "QUICK_CRAFT");
-                        player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
-                    }), Map.of(Material.OAK_LOG, 6),
-                    () -> unless(slot(1, null, 0) && slot(2, null, 0) && slot(3, Material.OAK_LOG, 3)
-                            && slot(4, Material.OAK_LOG, 3) && cursor(null, 0),
-                            "q: slots 1 and 2 should be empty, 3 and 4 hold three logs each, and the cursor be empty"));
-            // s. the cancel of a shift-click that wears a piece is taken back by another handler
-            steps.add(begin(() -> {
-                bare(36);
-                self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
-            }));
-            steps.add(until(this::shadowIsPack));
-            steps.add(doIt(() -> afterIt = () -> unless(slot(36, Material.IRON_HELMET, 1)
-                    && self().getInventory().getItem(0) == null,
-                    "s: the helmet should be worn in slot 36 and gone from the owner's slot")));
-            steps.add(act("s. the cancel of a shift-click that wears is taken back",
-                    with(probe -> probe.afterOurs = click -> click.setCancelled(false),
-                            () -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE")), Map.of()));
-            // s2. a held piece put on a marker, cancelled before ours and un-cancelled after it: the game swaps it
-            steps.add(begin(() -> bare(37)));
-            steps.add(until(this::shadowIsPack));
-            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE))));
-            steps.add(doIt(() -> afterIt = () -> unless(slot(37, Material.IRON_CHESTPLATE, 1),
-                    "s: the chestplate should be in slot 37")));
-            steps.add(act("s. a marker click cancelled before ours and un-cancelled after",
-                    with(probe -> {
-                        probe.beforeOurs = click -> click.setCancelled(true);
-                        probe.afterOurs = click -> click.setCancelled(false);
-                    }, () -> player.clickNow(37, 0, "PICKUP")), Map.of(Material.IRON_CHESTPLATE, 1)));
+            for (PackScenes.Scene scene : new PackScenes(this).all()) {
+                steps.add(begin(scene.setUp()));
+                steps.add(until(this::shadowIsPack));
+                if (scene.cursor() != null) {
+                    // Set once the window is open: opening one leaves the cursor of the screen before it behind.
+                    steps.add(doIt(() -> self().setItemOnCursor(scene.cursor().clone())));
+                }
+                if (scene.notSo() != null) {
+                    steps.add(doIt(() -> afterIt = scene.notSo()));
+                }
+                steps.add(act(scene.name(), scene.action(), scene.adds()));
+                if (scene.name().startsWith("d.")) {
+                    // e. an immediate save before any tick: the window opened and the pick-up in one call
+                    steps.add(doIt(() -> {
+                        clearScene();
+                        setSlot(0, bread.clone());
+                        self().openInventory(packInventory());
+                    }));
+                    steps.add(act("e. a pick-up and a save before any tick", () -> player.clickNow(0, 0, "PICKUP")));
+                }
+            }
             steps.add(() -> judged());
             return steps;
-        }
-
-        private String unless(boolean so, String line) {
-            return so ? null : line;
-        }
-
-        private boolean slot(int index, Material kind, int amount) {
-            ItemStack there = packInventory().getItem(index);
-            if (kind == null) {
-                return Items.isNothing(there) || CompanionPack.isMarker(there);
-            }
-            return there != null && there.getType() == kind && there.getAmount() == amount;
-        }
-
-        private boolean ownersLogs(int index, int amount) {
-            ItemStack there = self().getInventory().getItem(index);
-            return there != null && there.getType() == Material.OAK_LOG && there.getAmount() == amount;
-        }
-
-        private boolean cursor(Material kind, int amount) {
-            ItemStack held = self().getItemOnCursor();
-            return kind == null ? Items.isNothing(held) : held.getType() == kind && held.getAmount() == amount;
-        }
-
-        /** A case that starts with something on the cursor, set once the window is open (opening leaves the old one). */
-        private void cursorCase(List<Step> steps, String name, ItemStack cursor, Runnable setUp, Runnable action,
-                                Map<Material, Integer> inTheFile) {
-            cursorCase(steps, name, cursor, setUp, action, inTheFile, () -> null);
-        }
-
-        /** As above; {@code after} says what is not so in the slots, the cursor and the hands once it is done. */
-        private void cursorCase(List<Step> steps, String name, ItemStack cursor, Runnable setUp, Runnable action,
-                                Map<Material, Integer> inTheFile, Supplier<String> after) {
-            steps.add(begin(setUp));
-            steps.add(until(this::shadowIsPack));
-            steps.add(doIt(() -> self().setItemOnCursor(cursor.clone())));
-            steps.add(doIt(() -> afterIt = after));
-            steps.add(act(name, action, inTheFile));
-        }
-
-        /** The action with another plugin's handler listening for it, registered after ours, and gone again after. */
-        private Runnable with(Consumer<Interferer> how, Runnable action) {
-            return () -> {
-                Interferer probe = new Interferer();
-                how.accept(probe);
-                hear(probe);
-                try {
-                    action.run();
-                } finally {
-                    HandlerList.unregisterAll(probe);
-                }
-            };
         }
 
         abstract Outcome judged();
