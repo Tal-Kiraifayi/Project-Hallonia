@@ -18,7 +18,7 @@ final class CurrentErrand {
     private final PartTrouble trouble = new PartTrouble(PartTrouble.ERRAND_TRIES);
     private Errand errand;
 
-    /** What an errand taken out of hand for good was called and was doing (in the words a player reads), and what it left unfinished. */
+    /** What an errand taken out of hand for good was called and was doing, and what it left unfinished. */
     record Stopped(String name, String doing, Optional<Errand.PartDone> unfinished) {
     }
 
@@ -121,7 +121,7 @@ final class CurrentErrand {
         Errand broken = errand;
         hold(null);
         String name = asked(original, broken::name, "errand");
-        String doing = asked(original, broken::doingForOwner, null);
+        String doing = asked(original, broken::doing, null);
         Optional<Errand.PartDone> unfinished = asked(original, broken::partDone, Optional.empty());
         contained(original, () -> broken.pause(worker));
         contained(original, () -> say.accept("errand stopped, it kept throwing: " + name));

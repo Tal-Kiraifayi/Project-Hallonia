@@ -35,6 +35,11 @@ final class CraftChecks {
     /** The owner's short full-pack line, for each further full-pack ending within 30 minutes of the long one. */
     private static final String SHORT_FULL_PACK_LINE = "Ranger: Aren't you gonna get that?";
 
+    /** What a stand-in owner keeps of an item the owner is told by the game's own name: its translation key in braces. */
+    static String k(String id) {
+        return OwnerLines.flatItem(id);
+    }
+
     private CraftChecks() {
     }
 
@@ -53,7 +58,7 @@ final class CraftChecks {
                     Map.of(Material.SPRUCE_LOG, 45), true, FuelRule.withPlanksBeforeLogs(),
                     List.of("spruce_planks", "charcoal", "charcoal", "charcoal", "charcoal", "charcoal", "charcoal"),
                     "smelted 44 charcoal",
-                    "smelted 44 \u00d7 Charcoal, fuel used: 1 \u00d7 Spruce Planks, then 6 \u00d7 Charcoal", "38 charcoal, 3 spruce_planks",
+                    "smelted 44 \u00d7 " + k("charcoal") + ", fuel used: 1 \u00d7 " + k("spruce_planks") + ", then 6 \u00d7 " + k("charcoal"), "38 charcoal, 3 spruce_planks",
                     succeeded("smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal")));
         }
         return checks;
@@ -65,43 +70,43 @@ final class CraftChecks {
                         "A recipe that fits a player's own 2 by 2 grid is crafted from the pack with no crafting table",
                         Map.of(Material.OAK_LOG, 3), false, "oak_planks", 8,
                         "crafted 8 oak_planks from 2 oak_log",
-                        "crafted 8 \u00d7 Oak Planks from 2 \u00d7 Oak Log", "1 oak_log, 8 oak_planks",
+                        "crafted 8 \u00d7 " + k("oak_planks") + " from 2 \u00d7 " + k("oak_log"), "1 oak_log, 8 oak_planks",
                         succeeded("crafted 8 oak_planks from 2 oak_log")),
                 new Crafts("craft_table_missing",
                         "A 3 by 3 recipe is refused when no crafting table is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), false, "wooden_pickaxe", 1,
                         "cannot craft wooden_pickaxe: they need a crafting table within 8 blocks",
-                        "cannot craft Wooden Pickaxe: they need a crafting table within 8 blocks", "3 oak_planks, 2 stick",
+                        "cannot craft " + k("wooden_pickaxe") + ": they need a crafting table within 8 blocks", "3 oak_planks, 2 stick",
                         refused(ReasonCode.NOTHING_IN_REACH, "they need a crafting table within 8 blocks")),
                 new Crafts("craft_at_table",
                         "A 3 by 3 recipe is crafted at a crafting table the companion walks to",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), true, "wooden_pickaxe", 1,
-                        "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table", "crafted 1 \u00d7 Wooden Pickaxe from 3 \u00d7 Oak Planks, 2 \u00d7 Stick at the crafting table", "1 wooden_pickaxe",
+                        "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table", "crafted 1 \u00d7 " + k("wooden_pickaxe") + " from 3 \u00d7 " + k("oak_planks") + ", 2 \u00d7 " + k("stick") + " at the crafting table", "1 wooden_pickaxe",
                         succeeded("crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table")),
                 new Crafts("craft_intermediate",
                         "An item the recipe needs and the pack lacks is crafted first: planks on the way to sticks",
                         Map.of(Material.OAK_LOG, 1), false, "stick", 4,
                         "crafted 4 stick from 2 oak_planks",
-                        "crafted 4 \u00d7 Stick from 2 \u00d7 Oak Planks", "2 oak_planks, 4 stick",
+                        "crafted 4 \u00d7 " + k("stick") + " from 2 \u00d7 " + k("oak_planks"), "2 oak_planks, 4 stick",
                         succeeded("crafted 4 stick from 2 oak_planks")),
                 new Crafts("craft_two_levels",
                         "Needed items are crafted two levels deep: logs to planks to sticks to a pickaxe",
                         Map.of(Material.OAK_LOG, 2), true, "wooden_pickaxe", 1,
                         "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table",
-                        "crafted 1 \u00d7 Wooden Pickaxe from 3 \u00d7 Oak Planks, 2 \u00d7 Stick at the crafting table",
+                        "crafted 1 \u00d7 " + k("wooden_pickaxe") + " from 3 \u00d7 " + k("oak_planks") + ", 2 \u00d7 " + k("stick") + " at the crafting table",
                         "3 oak_planks, 2 stick, 1 wooden_pickaxe",
                         succeeded("crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table")),
                 new Crafts("craft_missing_ingredient",
                         "A request the pack cannot meet is refused with what is missing",
                         Map.of(Material.COBBLESTONE, 5), false, "stick", 1,
-                        "cannot craft stick: they need 2 more planks of any kind", "cannot craft Stick: they need 2 more planks of any kind", "5 cobblestone",
+                        "cannot craft stick: they need 2 more planks of any kind", "cannot craft " + k("stick") + ": they need 2 more planks of any kind", "5 cobblestone",
                         refused(ReasonCode.OTHER, "they need 2 more planks of any kind")),
                 new Crafts("craft_full_pack",
                         "A craft whose result has no room in the pack is refused, the owner's full-pack line follows the"
                                 + " refusal, and the pack is left as it was",
                         Map.of(Material.COBBLESTONE, 34 * 64, Material.OAK_LOG, 2), false, "oak_planks", 4,
                         "cannot craft oak_planks: their pack has no room for 4 oak_planks",
-                        "cannot craft Oak Planks: their pack has no room for 4 \u00d7 Oak Planks", "2176 cobblestone, 2 oak_log",
+                        "cannot craft " + k("oak_planks") + ": their pack has no room for 4 \u00d7 " + k("oak_planks"), "2176 cobblestone, 2 oak_log",
                         refused(ReasonCode.PACK_FULL, "their pack has no room for 4 oak_planks"), List.of(LONG_FULL_PACK_LINE)),
                 new Crafts("craft_taken_on_says_a_line",
                         "A craft taken on as the owner's order (typed, or chosen on the request screen) answers with one"
@@ -109,14 +114,14 @@ final class CraftChecks {
                                 + " what it made as before",
                         Map.of(Material.OAK_LOG, 1), false, "stick", 4,
                         "crafted 4 stick from 2 oak_planks",
-                        "crafted 4 \u00d7 Stick from 2 \u00d7 Oak Planks", "2 oak_planks, 4 stick",
+                        "crafted 4 \u00d7 " + k("stick") + " from 2 \u00d7 " + k("oak_planks"), "2 oak_planks, 4 stick",
                         succeeded("crafted 4 stick from 2 oak_planks"))
-                        .takenOn("Ranger will craft 4 \u00d7 Stick."),
+                        .takenOn("Ranger will craft 4 stick."),
                 new Crafts("craft_refused_at_the_start_says_no_taken_on_line",
                         "A craft the owner orders that its first checks refuse (no planks or logs for a stick) is heard"
                                 + " as the refusal alone, with no \"will craft\" line before it",
                         Map.of(Material.COBBLESTONE, 5), false, "stick", 1,
-                        "cannot craft stick: they need 2 more planks of any kind", "cannot craft Stick: they need 2 more planks of any kind", "5 cobblestone",
+                        "cannot craft stick: they need 2 more planks of any kind", "cannot craft " + k("stick") + ": they need 2 more planks of any kind", "5 cobblestone",
                         refused(ReasonCode.OTHER, "they need 2 more planks of any kind"))
                         .refusedAtTheStart(),
                 new FuelOrder(),
@@ -127,7 +132,7 @@ final class CraftChecks {
                                 + " charcoal is the next fuel",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.withPlanksBeforeLogs(),
                         List.of("oak_planks", "charcoal"), "smelted 2 charcoal",
-                        "smelted 2 \u00d7 Charcoal, fuel used: 1 \u00d7 Oak Planks, then 1 \u00d7 Charcoal", "1 charcoal, 3 oak_planks",
+                        "smelted 2 \u00d7 " + k("charcoal") + ", fuel used: 1 \u00d7 " + k("oak_planks") + ", then 1 \u00d7 " + k("charcoal"), "1 charcoal, 3 oak_planks",
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal")),
                 new Smelts("smelt_taken_on_says_a_line",
                         "A smelt taken on as the owner's order, with no count, answers with one short line first, \"Ranger"
@@ -135,15 +140,15 @@ final class CraftChecks {
                                 + " smelted as before",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.withPlanksBeforeLogs(),
                         List.of("oak_planks", "charcoal"), "smelted 2 charcoal",
-                        "smelted 2 \u00d7 Charcoal, fuel used: 1 \u00d7 Oak Planks, then 1 \u00d7 Charcoal", "1 charcoal, 3 oak_planks",
+                        "smelted 2 \u00d7 " + k("charcoal") + ", fuel used: 1 \u00d7 " + k("oak_planks") + ", then 1 \u00d7 " + k("charcoal"), "1 charcoal, 3 oak_planks",
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal"))
-                        .takenOn("Ranger will smelt all the Charcoal they can."),
+                        .takenOn("Ranger will smelt all the charcoal they can."),
                 new Smelts("smelt_refused_at_the_start_says_no_taken_on_line",
                         "A smelt the owner orders that its first checks refuse (no furnace in reach) is heard as the"
                                 + " refusal alone, with no \"will smelt\" line before it",
                         Map.of(Material.OAK_LOG, 3), false, FuelRule.withPlanksBeforeLogs(),
                         List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks",
-                        "cannot smelt Charcoal: they need a furnace within 8 blocks", "3 oak_log",
+                        "cannot smelt " + k("charcoal") + ": they need a furnace within 8 blocks", "3 oak_log",
                         refused(ReasonCode.NOTHING_IN_REACH, "they need a furnace within 8 blocks"))
                         .refusedAtTheStart(),
                 new Smelts("smelt_charcoal_owner_rule",
@@ -151,25 +156,25 @@ final class CraftChecks {
                                 + " charcoal is made",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.asTheOwnerGaveIt(),
                         List.of("oak_log", "charcoal"), "smelted 2 charcoal",
-                        "smelted 2 \u00d7 Charcoal, fuel used: 1 \u00d7 Oak Log, then 1 \u00d7 Charcoal", "1 charcoal",
+                        "smelted 2 \u00d7 " + k("charcoal") + ", fuel used: 1 \u00d7 " + k("oak_log") + ", then 1 \u00d7 " + k("charcoal"), "1 charcoal",
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_log, then 1 charcoal")),
                 new Smelts("smelt_kindling_first",
                         "Saplings are burnt before any log, and the first charcoal replaces them",
                         Map.of(Material.OAK_LOG, 2, Material.OAK_SAPLING, 2), true, FuelRule.withPlanksBeforeLogs(),
                         List.of("oak_sapling", "oak_sapling", "charcoal"), "smelted 2 charcoal",
-                        "smelted 2 \u00d7 Charcoal, fuel used: 2 \u00d7 Oak Sapling, then 1 \u00d7 Charcoal", "1 charcoal",
+                        "smelted 2 \u00d7 " + k("charcoal") + ", fuel used: 2 \u00d7 " + k("oak_sapling") + ", then 1 \u00d7 " + k("charcoal"), "1 charcoal",
                         succeeded("smelted 2 charcoal, fuel used: 2 oak_sapling, then 1 charcoal")),
                 new Smelts("smelt_no_furnace",
                         "Smelting is refused when no furnace is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_LOG, 3), false, FuelRule.withPlanksBeforeLogs(),
                         List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks",
-                        "cannot smelt Charcoal: they need a furnace within 8 blocks", "3 oak_log",
+                        "cannot smelt " + k("charcoal") + ": they need a furnace within 8 blocks", "3 oak_log",
                         refused(ReasonCode.NOTHING_IN_REACH, "they need a furnace within 8 blocks")),
                 new Smelts("smelt_single_log",
                         "One log cannot be both the fuel and the charcoal: it is refused and the log stays a log",
                         Map.of(Material.OAK_LOG, 1), true, FuelRule.withPlanksBeforeLogs(),
                         List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)",
-                        "cannot smelt Charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)",
+                        "cannot smelt " + k("charcoal") + ": they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)",
                         "1 oak_log",
                         refused(ReasonCode.OTHER, "they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)")),
                 new FullPackAfterCraftAndSmelt(),
@@ -572,9 +577,9 @@ final class CraftChecks {
         private static final int FURNACE_DX = 0;
         private static final int FURNACE_DZ = 2;
         private static final List<String> TOLD = List.of(
-                "Ranger cannot craft Oak Planks: their pack has no room for 4 \u00d7 Oak Planks.",
+                "Ranger cannot craft " + k("oak_planks") + ": their pack has no room for 4 \u00d7 " + k("oak_planks") + ".",
                 LONG_FULL_PACK_LINE,
-                "Ranger cannot smelt Charcoal: their pack has no room; the rest is in the furnace.",
+                "Ranger cannot smelt " + k("charcoal") + ": their pack has no room; the rest is in the furnace.",
                 SHORT_FULL_PACK_LINE);
         private Block furnace;
         private int finished;
@@ -756,8 +761,8 @@ final class CraftChecks {
         @Override
         Outcome judge(Arena arena) {
             String pack = carried(companion);
-            List<String> told = List.of("Ranger cannot craft Wooden Pickaxe: " + CRAFT_REASON + ".",
-                    "Ranger cannot smelt Charcoal: " + SMELT_REASON + ".");
+            List<String> told = List.of("Ranger cannot craft " + k("wooden_pickaxe") + ": " + CRAFT_REASON + ".",
+                    "Ranger cannot smelt " + k("charcoal") + ": " + SMELT_REASON + ".");
             boolean pass = said.contains("cannot craft wooden_pickaxe: " + CRAFT_REASON)
                     && said.contains("cannot smelt charcoal: " + SMELT_REASON) && owner.told().equals(told)
                     && craft.ending().equals(refused(ReasonCode.OTHER, CRAFT_REASON))
@@ -777,8 +782,8 @@ final class CraftChecks {
         private static final Map<Material, Integer> GIVEN = Map.of(Material.OAK_LOG, 1);
         private static final String REFUSAL = "they hold nothing that smelts into it (cod)";
         private static final String TALLY = "smelted 1 charcoal, fuel used: none of their own";
-        private static final String TALLY_HEARD = "smelted 1 \u00d7 Charcoal, fuel used: none of their own";
-        private static final String REFUSAL_HEARD = "they hold nothing that smelts into it (Cod)";
+        private static final String TALLY_HEARD = "smelted 1 \u00d7 " + k("charcoal") + ", fuel used: none of their own";
+        private static final String REFUSAL_HEARD = "they hold nothing that smelts into it (" + k("cod") + ")";
         private SmeltErrand nothing;
         private SmeltErrand fuelled;
         private Block furnace;
@@ -826,7 +831,7 @@ final class CraftChecks {
         Outcome judge(Arena arena) {
             String pack = carried(companion);
             String left = Smelts.leftIn(furnace);
-            List<String> told = List.of("Ranger cannot smelt Cooked Cod: " + REFUSAL_HEARD + ".",
+            List<String> told = List.of("Ranger cannot smelt " + k("cooked_cod") + ": " + REFUSAL_HEARD + ".",
                     "Ranger " + TALLY_HEARD + ". Look in their pack.");
             boolean pass = said.contains("cannot smelt cooked_cod: " + REFUSAL) && said.contains(TALLY)
                     && timesSaid("fuel: ") == 0 && owner.told().equals(told)
@@ -983,7 +988,7 @@ final class CraftChecks {
             boolean accepted = withRoom instanceof RequestMenu.HandOver.Accepted;
             boolean slotEmptied = Items.isNothing(tradeSlots.getItem(0));
 
-            boolean pass = answer.equals("Ranger has no room in their pack for 1 \u00d7 Oak Planks. Nothing was taken.") && keptInSlot && packUntouched
+            boolean pass = answer.equals("Ranger has no room in their pack for 1 oak_planks. Nothing was taken.") && keptInSlot && packUntouched
                     && accepted && slotEmptied && namedInPack() == 1;
             return verdict(pass, Checks.fmt("pack full (%s), owner hands over 1 named oak_planks for sticks; answer: \"%s\";"
                             + " still in the trade slot with its name: %b; pack as it was: %b; with one slot freed,"
@@ -1089,7 +1094,7 @@ final class CraftChecks {
             List<RequestList.Offer> fromPack = list(all, new Stock(), true);
             List<String> tooltip = fromPack.size() == 1 ? RequestMenu.tooltip("Ranger", fromPack.getFirst()) : List.of();
             boolean threeKindsListed = fromPack.size() == 1 && fromPack.getFirst().makes().equals(WANTED)
-                    && tooltip.getFirst().equals("Uses from Ranger's pack: 1 \u00d7 Brown Mushroom, 1 \u00d7 Spider Eye, 1 \u00d7 Sugar");
+                    && tooltip.getFirst().equals("Uses from Ranger's pack: 1 brown_mushroom, 1 spider_eye, 1 sugar");
             List<RequestList.Offer> threeFromOwner = list(new Stock(), all, true);
             List<RequestList.Offer> twoFromOwner = list(sugar, others, true);
             boolean twoKindsHandedOver = threeFromOwner.isEmpty() && twoFromOwner.size() == 1

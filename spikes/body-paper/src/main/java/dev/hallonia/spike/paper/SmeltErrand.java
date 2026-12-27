@@ -1,7 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
-import dev.hallonia.spike.core.ItemNames;
+import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.GiveBack;
@@ -127,11 +127,6 @@ final class SmeltErrand implements Errand {
     }
 
     @Override
-    public String doingForOwner() {
-        return "smelting " + (count == ALL ? ItemNames.name(wanted) : ItemNames.count(count, wanted));
-    }
-
-    @Override
     public boolean tick(Worker worker) {
         if (!decided) {
             decided = true;
@@ -167,7 +162,7 @@ final class SmeltErrand implements Errand {
         if (held == 0) {
             return refuse(worker, Ending.NOTHING_TO_SMELT,
                     "they hold nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")",
-                    "they hold nothing that smelts into it (" + ItemNames.kind(smelting.accepts()) + ")");
+                    ItemLine.of("they hold nothing that smelts into it (").kind(smelting.accepts()).then(")"));
         }
         Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.FURNACE);
         if (nearest == null) {
@@ -319,8 +314,8 @@ final class SmeltErrand implements Errand {
 
     private boolean finish(Worker worker) {
         ending = Report.done(worker, StopReasons.of(Ending.SMELTED),
-                "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary(false),
-                "smelted " + ItemNames.count(smelted, wanted) + ", fuel used: " + fuelSummary(true));
+                "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary(),
+                ItemLine.of("smelted ").count(smelted, wanted).then(", fuel used: ").line(fuelLine()));
         return false;
     }
 
@@ -348,27 +343,42 @@ final class SmeltErrand implements Errand {
     }
 
     /** The fuel in the order it went in, with repeats counted: "1 oak_planks, then 6 charcoal", or in words. */
-    private String fuelSummary(boolean inWords) {
+    private String fuelSummary() {
         List<String> runs = new ArrayList<>();
         for (int from = 0; from < fuelUsed.size(); ) {
             int to = from;
             while (to < fuelUsed.size() && fuelUsed.get(to).equals(fuelUsed.get(from))) {
                 to++;
             }
-            runs.add(inWords ? ItemNames.count(to - from, fuelUsed.get(from)) : (to - from) + " " + fuelUsed.get(from));
+            runs.add((to - from) + " " + fuelUsed.get(from));
             from = to;
         }
         return runs.isEmpty() ? "none of their own" : String.join(", then ", runs);
     }
 
-    /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
-    private boolean refuse(Worker worker, Ending why, String reason) {
-        return refuse(worker, why, reason, reason);
+    /** The same fuel, with each item for the game to name. */
+    private ItemLine fuelLine() {
+        ItemLine line = ItemLine.of("");
+        int runs = 0;
+        for (int from = 0; from < fuelUsed.size(); ) {
+            int to = from;
+            while (to < fuelUsed.size() && fuelUsed.get(to).equals(fuelUsed.get(from))) {
+                to++;
+            }
+            line.then(runs++ == 0 ? "" : ", then ").count(to - from, fuelUsed.get(from));
+            from = to;
+        }
+        return runs == 0 ? ItemLine.of("none of their own") : line;
     }
 
-    private boolean refuse(Worker worker, Ending why, String reason, String reasonInWords) {
-        ending = Report.refuse(worker, "smelt " + wanted, "smelt " + ItemNames.name(wanted), StopReasons.of(why), reason,
-                reasonInWords);
+    /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
+    private boolean refuse(Worker worker, Ending why, String reason) {
+        return refuse(worker, why, reason, ItemLine.of(reason));
+    }
+
+    private boolean refuse(Worker worker, Ending why, String reason, ItemLine reasonLine) {
+        ending = Report.refuse(worker, "smelt " + wanted, ItemLine.of("smelt ").item(wanted), StopReasons.of(why), reason,
+                reasonLine);
         return false;
     }
 }

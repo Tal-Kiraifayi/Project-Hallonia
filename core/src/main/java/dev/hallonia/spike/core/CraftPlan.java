@@ -8,7 +8,7 @@ import java.util.Set;
  * The crafts that turn a stock into a wanted item, in the order they have to be done, or the reason there
  * is no way. The last step makes the wanted item; any step before it makes something a later step needs.
  */
-public record CraftPlan(List<Step> steps, String refusal, String refusalInWords) {
+public record CraftPlan(List<Step> steps, String refusal, ItemLine refusalForPlayer) {
     /**
      * One recipe, made a number of times. {@code picked} says which items fill each kind of cell, summed
      * over all the crafts.
@@ -30,13 +30,13 @@ public record CraftPlan(List<Step> steps, String refusal, String refusalInWords)
         return new CraftPlan(List.copyOf(steps), null, null);
     }
 
-    /** A refusal whose ids are also given in the words a player reads. */
-    public static CraftPlan refused(String reason, String inWords) {
-        return new CraftPlan(List.of(), reason, inWords);
+    /** A refusal that is also given as a line with items in it, for the player. */
+    public static CraftPlan refused(String reason, ItemLine forPlayer) {
+        return new CraftPlan(List.of(), reason, forPlayer);
     }
 
     public static CraftPlan refused(String reason) {
-        return new CraftPlan(List.of(), reason, reason);
+        return new CraftPlan(List.of(), reason, ItemLine.of(reason));
     }
 
     public boolean isRefused() {

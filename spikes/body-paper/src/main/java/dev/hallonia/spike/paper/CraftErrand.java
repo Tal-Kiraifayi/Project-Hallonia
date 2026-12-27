@@ -1,7 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
-import dev.hallonia.spike.core.ItemNames;
+import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.WorkLines;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -86,11 +86,6 @@ final class CraftErrand implements Errand {
     }
 
     @Override
-    public String doingForOwner() {
-        return "crafting " + ItemNames.count(count, wanted);
-    }
-
-    @Override
     public boolean tick(Worker worker) {
         if (!decided) {
             decided = true;
@@ -149,13 +144,13 @@ final class CraftErrand implements Errand {
             worker.say().accept("crafted " + made(step) + " on the way to " + wanted);
         }
         ending = Report.done(worker, StopReasons.of(Ending.CRAFTED), "crafted " + made(plan.steps().getLast()),
-                "crafted " + madeInWords(plan.steps().getLast()));
+                ItemLine.of("crafted ").line(madeLine(plan.steps().getLast())));
         return false;
     }
 
-    private static String madeInWords(CraftPlan.Step step) {
+    private static ItemLine madeLine(CraftPlan.Step step) {
         String where = step.formula().needsTable() ? " at the crafting table" : "";
-        return ItemNames.count(step.made(), step.formula().makes()) + " from " + ItemNames.stock(step.uses()) + where;
+        return ItemLine.of("").count(step.made(), step.formula().makes()).then(" from ").stock(step.uses()).then(where);
     }
 
     private static String made(CraftPlan.Step step) {
@@ -164,17 +159,17 @@ final class CraftErrand implements Errand {
     }
 
     private boolean refuse(Worker worker, PackCrafter.Refusal refusal) {
-        return refuse(worker, refusal.ending(), refusal.reason(), refusal.reasonInWords());
+        return refuse(worker, refusal.ending(), refusal.reason(), refusal.reasonForPlayer());
     }
 
     /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
     private boolean refuse(Worker worker, Ending why, String reason) {
-        return refuse(worker, why, reason, reason);
+        return refuse(worker, why, reason, ItemLine.of(reason));
     }
 
-    private boolean refuse(Worker worker, Ending why, String reason, String reasonInWords) {
-        ending = Report.refuse(worker, "craft " + wanted, "craft " + ItemNames.name(wanted), StopReasons.of(why), reason,
-                reasonInWords);
+    private boolean refuse(Worker worker, Ending why, String reason, ItemLine reasonLine) {
+        ending = Report.refuse(worker, "craft " + wanted, ItemLine.of("craft ").item(wanted), StopReasons.of(why),
+                reason, reasonLine);
         return false;
     }
 }

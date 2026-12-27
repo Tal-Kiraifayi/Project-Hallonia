@@ -31,24 +31,16 @@ public record Formula(String makes, int yield, int width, int height, List<Set<S
 
     /** A few words for a kind of ingredient: its id, or what its ids have in common ("planks of any kind"). */
     public static String describe(Set<String> kind) {
-        return describe(kind, false);
-    }
-
-    /** As {@link #describe(Set)}, with the ids in the words a player reads ({@link ItemNames}) when {@code inWords}. */
-    static String describe(Set<String> kind, boolean inWords) {
         List<String> ids = kind.stream().sorted().toList();
         if (ids.size() == 1) {
-            return inWords ? ItemNames.name(ids.getFirst()) : ids.getFirst();
+            return ids.getFirst();
         }
         String shared = sharedEnding(ids);
-        if (!shared.isEmpty()) {
-            return (inWords ? shared.replace('_', ' ') : shared) + " of any kind";
-        }
-        return (inWords ? ItemNames.name(ids.getFirst()) : ids.getFirst()) + " or one of " + (ids.size() - 1) + " others";
+        return shared.isEmpty() ? ids.getFirst() + " or one of " + (ids.size() - 1) + " others" : shared + " of any kind";
     }
 
     /** The longest run of whole words that every id ends with: "planks" for oak_planks and spruce_planks. */
-    private static String sharedEnding(List<String> ids) {
+    static String sharedEnding(List<String> ids) {
         String[] words = ids.getFirst().split("_");
         for (int from = 1; from < words.length; from++) {
             String ending = String.join("_", List.of(words).subList(from, words.length));

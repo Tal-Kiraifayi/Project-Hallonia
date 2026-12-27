@@ -39,13 +39,14 @@ public final class CraftPlanner {
 
     private CraftPlan plan(String wanted, int count, Stock held, int levels) {
         Attempt attempt = make(wanted, count, held, levels, Set.of(wanted));
-        return attempt.worked() ? CraftPlan.of(attempt.steps) : CraftPlan.refused(attempt.reason, attempt.reasonInWords);
+        return attempt.worked() ? CraftPlan.of(attempt.steps)
+                : CraftPlan.refused(attempt.reason, attempt.reasonForPlayer);
     }
 
     /** Tries every recipe for the item as the stock stands, and only then with intermediate crafting. */
     private Attempt make(String wanted, int count, Stock stock, int levels, Set<String> beingMade) {
         Attempt closest = Attempt.failed("no crafting recipe makes " + wanted,
-                "no crafting recipe makes " + ItemNames.name(wanted), Integer.MAX_VALUE);
+                ItemLine.of("no crafting recipe makes ").item(wanted), Integer.MAX_VALUE);
         for (int allowed : levels == 0 ? List.of(0) : List.of(0, levels)) {
             for (Formula formula : formulasFor.apply(wanted)) {
                 Attempt attempt = follow(formula, count, stock.copy(), allowed, beingMade);
@@ -77,7 +78,7 @@ public final class CraftPlanner {
             }
             if (lacking > 0) {
                 return Attempt.failed("they need " + lacking + " more " + Formula.describe(kind.getKey()),
-                        "they need " + lacking + " more " + ItemNames.kind(kind.getKey()), lacking);
+                        ItemLine.of("they need " + lacking + " more ").kind(kind.getKey()), lacking);
             }
             picked.put(kind.getKey(), pick);
         }
@@ -111,14 +112,14 @@ public final class CraftPlanner {
         private final List<CraftPlan.Step> steps;
         private final Stock stockAfter;
         private final String reason;
-        private final String reasonInWords;
+        private final ItemLine reasonForPlayer;
         private final int missing;
 
-        private Attempt(List<CraftPlan.Step> steps, Stock stockAfter, String reason, String reasonInWords, int missing) {
+        private Attempt(List<CraftPlan.Step> steps, Stock stockAfter, String reason, ItemLine reasonForPlayer, int missing) {
             this.steps = steps;
             this.stockAfter = stockAfter;
             this.reason = reason;
-            this.reasonInWords = reasonInWords;
+            this.reasonForPlayer = reasonForPlayer;
             this.missing = missing;
         }
 
@@ -126,8 +127,8 @@ public final class CraftPlanner {
             return new Attempt(steps, stockAfter, null, null, 0);
         }
 
-        static Attempt failed(String reason, String reasonInWords, int missing) {
-            return new Attempt(List.of(), null, reason, reasonInWords, missing);
+        static Attempt failed(String reason, ItemLine reasonForPlayer, int missing) {
+            return new Attempt(List.of(), null, reason, reasonForPlayer, missing);
         }
 
         boolean worked() {

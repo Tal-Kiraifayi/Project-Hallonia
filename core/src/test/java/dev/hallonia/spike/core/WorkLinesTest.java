@@ -9,19 +9,19 @@ import org.junit.jupiter.api.Test;
 /** Expectations: the owner's decision of 2026-12-26 ("Yes, like gather") and the wording of the lines beside these. */
 class WorkLinesTest {
     @Test
-    void aCraftNamesTheCompanionTheCountAndTheItemAsTheGameShowsIt() {
-        assertEquals("Ranger will craft 4 \u00d7 Stick.", WorkLines.willCraft("Ranger", "stick", 4));
-        assertEquals("Wren will craft 1 \u00d7 Wooden Pickaxe.", WorkLines.willCraft("Wren", "wooden_pickaxe", 1));
+    void aCraftNamesTheCompanionTheCountAndTheItemAsItsGameId() {
+        assertEquals("Ranger will craft 4 stick.", WorkLines.willCraft("Ranger", "stick", 4));
+        assertEquals("Wren will craft 1 wooden_pickaxe.", WorkLines.willCraft("Wren", "wooden_pickaxe", 1));
     }
 
     @Test
     void aSmeltWithACountNamesIt() {
-        assertEquals("Ranger will smelt 2 \u00d7 Charcoal.", WorkLines.willSmelt("Ranger", "charcoal", 2));
+        assertEquals("Ranger will smelt 2 charcoal.", WorkLines.willSmelt("Ranger", "charcoal", 2));
     }
 
     @Test
     void aSmeltWithNoCountSmeltsAllItCan() {
-        assertEquals("Ranger will smelt all the Iron Ingot they can.", WorkLines.willSmeltAll("Ranger", "iron_ingot"));
+        assertEquals("Ranger will smelt all the iron_ingot they can.", WorkLines.willSmeltAll("Ranger", "iron_ingot"));
     }
 
     @Test

@@ -90,4 +90,9 @@ record PlayerOwner(Player player) implements Owner {
     public void tell(String message) {
         player.sendMessage(Component.text(message));
     }
+
+    @Override
+    public void tell(Component line) {
+        player.sendMessage(line);
+    }
 }

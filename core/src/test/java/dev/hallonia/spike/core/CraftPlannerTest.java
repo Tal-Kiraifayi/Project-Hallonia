@@ -111,14 +111,13 @@ class CraftPlannerTest {
     }
 
     @Test
-    void theRefusalIsAlsoToldInTheWordsAPlayerReads() {
-        CraftPlan lacking = planner.plan("stick", 1, Recipes.stock("cobblestone", 5));
-        assertEquals("they need 2 more planks of any kind", lacking.refusalInWords());
-        CraftPlan none = planner.plan("oak_planks", 1, new Stock());
-        assertEquals("they need 1 more oak_log", none.refusal());
-        assertEquals("they need 1 more Oak Log", none.refusalInWords());
-        CraftPlan nothingMakesIt = planner.plan("unobtainium", 1, Recipes.stock("oak_log", 5));
-        assertEquals("no crafting recipe makes Unobtainium", nothingMakesIt.refusalInWords());
+    void theRefusalIsAlsoALineWithItemsInIt() {
+        assertEquals(java.util.List.of(new ItemLine.Text("they need 2 more planks of any kind")),
+                planner.plan("stick", 1, Recipes.stock("cobblestone", 5)).refusalForPlayer().parts());
+        assertEquals(java.util.List.of(new ItemLine.Text("they need 1 more "), new ItemLine.Item("oak_log")),
+                planner.plan("oak_planks", 1, new Stock()).refusalForPlayer().parts());
+        assertEquals(java.util.List.of(new ItemLine.Text("no crafting recipe makes "), new ItemLine.Item("unobtainium")),
+                planner.plan("unobtainium", 1, Recipes.stock("oak_log", 5)).refusalForPlayer().parts());
     }
 
     @Test

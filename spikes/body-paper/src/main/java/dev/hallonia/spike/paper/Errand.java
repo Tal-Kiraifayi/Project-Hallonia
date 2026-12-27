@@ -54,14 +54,9 @@ interface Errand {
     default void tellWhenChecksPass(String companionName, Consumer<String> tell) {
     }
 
-    /** What it is doing, in ids as an AI app reads it, for example "crafting 4 oak_planks". */
+    /** What it is doing, for the owner, for example "gathering wood". */
     default String doing() {
         return name();
-    }
-
-    /** What it is doing, in the words a player reads: "crafting 4 \u00d7 Oak Planks". By default as {@link #doing()}. */
-    default String doingForOwner() {
-        return doing();
     }
 
     /** How far it has got, for the owner, for example "3 of 8 logs"; empty if there is nothing to count. */
