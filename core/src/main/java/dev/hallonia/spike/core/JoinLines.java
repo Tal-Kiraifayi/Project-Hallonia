@@ -7,6 +7,9 @@ public final class JoinLines {
     /** The log line of a join that finds the owner's companion still in the session, and keeps them. */
     static final String STILL_HERE = "joining: their companion is still here";
 
+    /** The log line of a second login whose record has the word: what the companion had in memory since is dropped. */
+    static final String PUT_BACK = "joining: their companion is put back to what the stored record holds";
+
     private JoinLines() {
     }
 

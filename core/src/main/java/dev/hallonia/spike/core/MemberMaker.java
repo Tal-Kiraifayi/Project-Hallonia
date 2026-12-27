@@ -15,7 +15,8 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     /**
      * What a second login came to for the companion that is still here.
      *
-     * @param ownerLine what the new login is told after the welcome
+     * @param ownerLine what the new login is told after the welcome if the companion is put back to what the stored
+     *     record holds, which the session logs too; empty if nothing of it has changed
      * @param afterwards what is done last, once the companion answers the new login; a throw is logged, and the
      *     companion goes on
      */

@@ -41,6 +41,8 @@ class CompanionSessionPortsTest {
     private boolean nextThrowsAsItArrives;
     private boolean makerThrows;
     private boolean logThrows;
+    /** The log of what goes on throws, not the one of troubles. */
+    private boolean lineThrows;
     /** Troubles go here as they were thrown, not into the lines, for the one test that asks. */
     private List<RuntimeException> troubles;
     private final CompanionSession<Login, Member> session = sessionWith(LIMIT);
@@ -55,6 +57,9 @@ class CompanionSessionPortsTest {
             new JoinRule(new CompanionSettings(1), () -> now), listener, new SessionLog() {
                 @Override
                 public void line(String line) {
+                    if (lineThrows) {
+                        throw new IllegalStateException("line");
+                    }
                     lines.add(line);
                 }
 
@@ -450,6 +455,7 @@ class CompanionSessionPortsTest {
         asking.leftForSecondLogin(ID);
         assertEquals(List.of("Ann again asks, Ann is in the seat", "isBack 1",
                         "T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren.",
+                        "T|Wren|joining: their companion is put back to what the stored record holds",
                         "Ann again hears: As it was.", "last, for Ann again"),
                 linesOf(() -> asking.joined(ID, login("Ann again"))));
         assertSame(members.getFirst(), asking.companionOf(ID).orElse(null), "the companion");
@@ -516,6 +522,19 @@ class CompanionSessionPortsTest {
         logThrows = true;
         assertThrows(IllegalStateException.class, () -> asking.joined(ID, again));
         assertEquals("last", lines.getLast(), lines.toString());
+    }
+
+    /** Fails if the log and the owner's line are one attempt: the owner then does not hear that it was put back. */
+    @Test
+    void aSecondLoginWhoseLogThrowsStillTellsTheOwnerThatItWasPutBack() {
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(
+                () -> new MemberMaker.GoneOn(Optional.of("As it was."), () -> lines.add("last")));
+        asking.joined(ID, login("Ann"));
+        int from = lines.size();
+        lineThrows = true;
+        assertThrows(IllegalStateException.class, () -> asking.joined(ID, login("Ann again")));
+        assertEquals(List.of("Ann again asks, Ann is in the seat", "Ann again hears: Hello from Wren.",
+                "Ann again hears: As it was.", "last"), List.copyOf(lines.subList(from, lines.size())));
     }
 
     /** Fails if the seat is taken after the listener was told: the old login then stays in it. */
