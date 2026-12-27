@@ -937,20 +937,44 @@ NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
 # fails ("copy-fail"), or is interrupted halfway ("partial": half the bytes, then TERM to the script), as the file
 # cp-mode says; every other copy is the real one.
 FAILING_INSTALL_CP = """#!/usr/bin/env bash
+echo "$*" >> "CP_LOG"
 case "$1:$2" in
   */libs/hallonia-body-spike.jar:*hallonia-body-spike.jar*)
     mode=$(cat "CP_MODE")
     if [ "$mode" = fail ]; then exit 1; fi
+    if [ "$mode" = corrupt ]; then printf 'corrupt' > "$2"; exit 0; fi
     if [ "$mode" = partial ]; then
       head -c 4 "$1" > "$2"
       kill -TERM $PPID
       sleep 5
       exit 1
     fi
-    "REAL_CP" "$@"
-    exit 1 ;;
+    if [ "$mode" = copy-fail ]; then "REAL_CP" "$@"; exit 1; fi ;;
 esac
 exec "REAL_CP" "$@"
+"""
+# An mv that logs, and as the file cp-mode says: "mv-fail" fails the rename of the staged file onto the installed jar
+# before touching either; "restore-fail" fails the rename of the kept jar back; "term-after" renames the staged file in
+# and then sends TERM to the script (the gap right after the rename).
+STAND_IN_MV = """#!/usr/bin/env bash
+echo "$*" >> "MV_LOG"
+mode=$(cat "CP_MODE")
+case "$mode:$3" in
+  mv-fail:*/hallonia-body-spike.jar) exit 1 ;;
+  restore-fail:*/hallonia-body-spike.jar) case "$2" in *.old.*) exit 1 ;; esac ;;
+  term-before:*/hallonia-body-spike.jar) kill -TERM $PPID; sleep 5; exit 1 ;;
+  term-after:*/hallonia-body-spike.jar)
+    case "$2" in *.new.*) "REAL_MV" "$@"; kill -TERM $PPID; sleep 5; exit 0 ;; esac ;;
+esac
+exec "REAL_MV" "$@"
+"""
+# An rm that cannot remove the installed jar when the mode is "rm-fail".
+STAND_IN_RM = """#!/usr/bin/env bash
+mode=$(cat "CP_MODE")
+case "$mode:$2" in
+  rm-fail:*/hallonia-body-spike.jar) exit 1 ;;
+esac
+exec "REAL_RM" "$@"
 """
 FAILING_RESTORE_CP = """#!/usr/bin/env bash
 case "$2" in
@@ -1140,9 +1164,15 @@ class RedeployScriptTest(unittest.TestCase):
         if mode != "copy":
             stand_ins = self.tmp / "install-cp"
             stand_ins.mkdir()
-            (self.tmp / "cp-mode").write_text(mode, encoding="utf-8")
-            self.write_executable(stand_ins / "cp", FAILING_INSTALL_CP.replace("REAL_CP", shutil.which("cp"))
-                                  .replace("CP_MODE", (self.tmp / "cp-mode").as_posix()))
+            mode_file = (self.tmp / "cp-mode")
+            mode_file.write_text(mode, encoding="utf-8")
+            fill = lambda text: (text.replace("REAL_CP", shutil.which("cp")).replace("REAL_MV", shutil.which("mv"))
+                                 .replace("REAL_RM", shutil.which("rm")).replace("CP_MODE", mode_file.as_posix())
+                                 .replace("CP_LOG", (self.tmp / "cp-log").as_posix())
+                                 .replace("MV_LOG", (self.tmp / "mv-log").as_posix()))
+            self.write_executable(stand_ins / "cp", fill(FAILING_INSTALL_CP))
+            self.write_executable(stand_ins / "mv", fill(STAND_IN_MV))
+            self.write_executable(stand_ins / "rm", fill(STAND_IN_RM))
             self.env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""))
         if prior is not None:
             (self.server / "plugins" / self.JAR).write_bytes(prior)
@@ -1171,37 +1201,68 @@ class RedeployScriptTest(unittest.TestCase):
         self.setup_install("fail", None)
         self.assert_failed_and_restored(None)
 
-    def test_a_failed_restore_keeps_the_prior_jar_and_names_where(self):
-        self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
-        stand_ins = self.tmp / "failing-cp"
-        stand_ins.mkdir()
-        # Fails only for a copy onto the installed jar from anything but the built jar: the restore.
-        self.write_executable(stand_ins / "cp", FAILING_RESTORE_CP.replace("REAL_CP", shutil.which("cp")))
-        # The kept copy is made inside the test's own tree, in a folder whose name has a space in it.
-        scratch = self.tmp / "kept copies here"
-        scratch.mkdir()
-        env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""), TMPDIR=str(scratch))
-        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), env=env)
+    def logged(self, name):
+        log = self.tmp / name
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def test_a_failed_restore_keeps_a_whole_backup_and_names_where(self):
+        """The install succeeds, the check of the installed jar refuses, and putting the old jar back fails."""
+        self.setup_install("restore-fail", b"prior good jar\n", refuse_check=True, refuse_from=2)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("installed into", done.stdout + done.stderr)
-        # The built jar was made and copied in (so the restore is what failed, not the build), and was then refused.
+        # The new jar went in (so it is the restore that failed, not the install) and is said to be still there.
         self.assertTrue((self.spike / "build" / "libs" / self.JAR).exists())
         self.assertEqual(self.installed_jar(), b"new jar\n")
-        # The path is the rest of the message's line, so a space in it does not cut it short.
-        named = re.search(r"^restore failed \(status \d+\); the jar installed before is kept at (.+)$", done.stderr,
-                          re.MULTILINE)
+        named = re.search(r"^restore failed: the jar installed before is kept whole at (.+?); the new jar is still "
+                          r"installed$", done.stderr, re.MULTILINE)
         self.assertIsNotNone(named, done.stderr)
-        bash = shutil.which("bash")
-        path = named.group(1).rstrip("\r")
-        # Exactly one file, directly inside the scratch folder (the folder as a Windows path under Git Bash).
-        folder = subprocess.run([bash, "-c", 'cd "$(dirname "$1")" && { pwd -W 2>/dev/null || pwd; }', "_", path],
-                                capture_output=True, text=True).stdout.strip()
-        name = path.rsplit("/", 1)[-1]
-        self.assertTrue(os.path.samefile(folder, scratch), (folder, path))
-        self.assertEqual([p.name for p in scratch.iterdir()], [name])
-        kept = subprocess.run([bash, "-c", 'cat "$1" && rm -f "$1"', "_", path], capture_output=True)
+        kept = subprocess.run([shutil.which("bash"), "-c", 'cat "$1"', "_", named.group(1).rstrip("\r")],
+                              capture_output=True)
         self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
-        self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_a_failed_rename_leaves_the_installed_jar_untouched_and_is_never_restored_over(self):
+        self.setup_install("mv-fail", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIn("was not touched", done.stdout + done.stderr)
+        # No copy was ever made onto the installed jar's own name.
+        self.assertEqual([line for line in self.logged("cp-log") if line.endswith("/plugins/" + self.JAR)], [])
+
+    def test_a_signal_before_the_rename_happened_never_rewrites_the_untouched_jar(self):
+        self.setup_install("term-before", b"prior good jar\n")
+        self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertEqual([line for line in self.logged("mv-log") if ".old." in line], [])
+
+    def test_a_signal_right_after_the_rename_puts_the_old_jar_back(self):
+        self.setup_install("term-after", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIn("put back", done.stdout + done.stderr)
+
+    def test_a_signal_right_after_the_rename_with_no_prior_jar_leaves_none(self):
+        self.setup_install("term-after", None)
+        self.assert_failed_and_restored(None)
+
+    def test_a_folder_with_the_jars_name_is_refused_before_the_rename(self):
+        self.setup_install("log-only", None)
+        (self.server / "plugins" / self.JAR).mkdir()
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("is a folder", done.stdout + done.stderr)
+        self.assertEqual(list((self.server / "plugins" / self.JAR).iterdir()), [])
+        self.assertEqual(self.logged("mv-log"), [])
+
+    def test_no_prior_jar_and_a_removal_that_fails_is_not_reported_as_none_left(self):
+        self.setup_install("rm-fail", None, refuse_check=True, refuse_from=2)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("none is left", done.stdout + done.stderr)
+        self.assertIn("could not be removed", done.stderr)
+
+    def test_a_staged_copy_that_is_not_the_build_is_never_renamed_in(self):
+        """Even with the rule's verify-jar stubbed to pass, the script's own hash check stops a bad staged copy."""
+        self.setup_install("corrupt", b"prior good jar\n")
+        self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertEqual([line for line in self.logged("mv-log") if line.endswith("/plugins/" + self.JAR)], [])
 
     def test_a_copy_that_fails_before_copying_leaves_the_prior_jar(self):
         self.setup_install("fail", b"prior good jar\n")
@@ -1222,7 +1283,7 @@ class RedeployScriptTest(unittest.TestCase):
     def test_a_refused_check_of_the_installed_jar_restores_the_prior_jar(self):
         self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
         done = self.assert_failed_and_restored(b"prior good jar\n", "refused: a stand-in reason")
-        self.assertIn("restored", done.stdout + done.stderr)
+        self.assertIn("put back", done.stdout + done.stderr)
 
     def test_a_refused_check_of_the_installed_jar_with_no_prior_jar_leaves_none(self):
         self.setup_install("copy", None, refuse_check=True, refuse_from=2)
@@ -1233,12 +1294,12 @@ class RedeployScriptTest(unittest.TestCase):
         self.setup_install("copy", b"prior good jar\n")
         (self.spike / "rewrite-built").write_bytes(b"a different jar\n")
         done = self.assert_failed_and_restored(b"prior good jar\n")
-        self.assertIn("differs from the jar that was built and tested", done.stdout + done.stderr)
+        self.assertIn("differs from the jar this run built", done.stdout + done.stderr)
 
     def test_an_interruption_in_the_middle_of_the_copy_leaves_the_prior_jar_whole(self):
         self.setup_install("partial", b"prior good jar\n")
         done = self.assert_failed_and_restored(b"prior good jar\n")
-        self.assertEqual(sorted(p.name for p in (self.server / "plugins").iterdir()), ["hallonia-body-spike.jar", "old.jar"])
+        self.assertEqual(self.logged("mv-log"), [])
 
     def test_a_good_install_replaces_the_prior_jar(self):
         self.setup_install("copy", b"prior good jar\n")
