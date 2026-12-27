@@ -1,11 +1,11 @@
-# Not counted: two Paper starts for #424, slice 1a, after its second review (2026-12-26). The faults of runs 31 and 32 are not
-# repeated but for the kept stew, whose code changed. Each fault takes one rule out; the check named with it must fail for that.
-# Start a: (1) PackStore.addWhole: an inventory that throws half way is not put back as it was, so the item is there twice, in the
-# pack and in the owner's inventory. (2) RequestScreens: a line picked while the companion leaves is taken.
-# (3) GiveToOwner: a drop that is refused is forgotten, so the stew is lost.
-# Start b: (4) RequestScreens: a hand-over clicked while the companion leaves is taken. (5) Meal: what was kept never goes into the
-# pack.
-# (2) is not with (4), nor (3) with (5): each pair is shown by one check.
+# Not counted: two Paper starts for #437, slice 1b, after its review (2026-12-26). Each fault takes one rule out; the check named with it
+# must fail for that. Start a: (1) Loop.heard: a contact makes no request, so the AI app's talking brings nobody back.
+# Start b: (2) Loop.heard: with several put away the first is brought back, though a contact names nobody. (3) Loop.companionCameBack:
+# the AI app is not told of the return.
+# (1) and (3) both break the check of a return as it went and of the two same-tick checks, so they are in different starts; (2) only
+# the check of two put away. A request made while the companion is still leaving cannot be shown by a server check: the session
+# refuses a return that is not put away, so that guard (Loop.heard counts only the put away) is proved by the unit test
+# LoopReturnTest.aContactWhileLeavingMakesNoRequestEvenForAGameThatAlwaysBringsBack. The same holds for a request not used up.
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -21,34 +21,35 @@ OWNER_THROWS = "put_away_in_a_meal_with_an_inventory_that_throws"
 PACK_THROWS = "meal_kept_piece_is_in_one_place_though_the_pack_throws_half_way"
 LEFT_OPEN = "put_away_request_screen_left_open_takes_nothing"
 
-NOT_PUT_BACK = (PAPER + "PackStore.java",
-                "        GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),\n"
-                "                new PackStore(inventory, slots).snapshot());\n",
-                "        noRoom.addAll(inventory.addItem(item.clone()).values());\n")
-TAKES_A_LINE = (PAPER + "RequestScreens.java", "        if (screen.companion.pack().takesNothing()) {",
-                "        if (false && screen.companion.pack().takesNothing()) {")
-LOSES_A_REFUSED_DROP = (PAPER + "GiveToOwner.java", "                refused.add(left);\n", "")
-TAKES_A_HAND_OVER = (PAPER + "RequestScreens.java", "                && screen.companion.pack().takesNothing()) {",
-                     "                && false && screen.companion.pack().takesNothing()) {")
-NEVER_IN_THE_PACK = (PAPER + "Meal.java", "        parts.run(this::putInThePackWhatWasKept);\n", "")
+LOOP = CORE + "loop/Loop.java"
+BACK = "back_when_ai_app_talks_comes_back_as_it_went"
+LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
+TWO = "back_when_ai_app_talks_with_two_put_away_brings_none"
+COME_FIRST = "back_when_ai_app_talks_same_tick_come_then_contact_is_one_body"
+CONTACT_FIRST = "back_when_ai_app_talks_same_tick_contact_then_come_is_one_body"
+
+NO_REQUEST = (LOOP, "        if (putAway.size() == 1) {", "        if (false && putAway.size() == 1) {")
+FIRST_OF_SEVERAL = (LOOP, "        if (putAway.size() == 1) {", "        if (!putAway.isEmpty()) {")
+NOT_TOLD = (LOOP, "            taken.ifPresent(made -> queue(made, new EventDetail.Returned(), NOBODY));\n", "")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start b:
-# the check of the pack that throws (5).
+# "only" is not set: a start has several faults; any other change is listed in the report. Expected there: in start b the
+# check of a contact first (3), which also needs the AI app told.
 STARTS = {
-    "a": {"edits": [NOT_PUT_BACK, TAKES_A_LINE, LOSES_A_REFUSED_DROP],
-          "proofs": [("#424 (1) doubled by a pack that throws half way", PACK_THROWS, "FAIL",
-                      r"^3 of 3 ticks threw; no log in the pack and all kept each time false;"),
-                     ("#424 (1) doubled by an owner's inventory that throws", OWNER_THROWS, "FAIL",
-                      r"^wrong: .*stews with the owner: 1, not 0"),
-                     ("#424 (2) a line taken while it leaves", LEFT_OPEN, "FAIL", r"^wrong: .*a job while it leaves"),
-                     ("#424 (3) a refused drop is lost", DROP_REFUSED, "FAIL",
-                      r"^wrong: .*stews kept by the companion: 0, not 1")]},
-    "b": {"edits": [TAKES_A_HAND_OVER, NEVER_IN_THE_PACK],
-          "proofs": [("#424 (4) a hand-over taken while it leaves", LEFT_OPEN, "FAIL",
-                      r"^wrong: .*price slots while it leaves: .*, not 1 coal, 1 stick"),
-                     ("#424 (5) what was kept never in the pack", DROP_REFUSED, "FAIL",
-                      r"^wrong: .*stews in the pack once it is back: 0, not 1")]},
+    "a": {"edits": [NO_REQUEST],
+          "proofs": [("#437 (1) a contact makes no request: no return as it went", BACK, "FAIL",
+                      r"three wait calls after the leave brought no event"),
+                     ("#437 (1) no request: not brought back once put away", LEAVING, "FAIL",
+                      r"the next contact did not bring it back"),
+                     ("#437 (1) no request: the contact's request returns nothing", CONTACT_FIRST, "FAIL",
+                      r"the contact's request did not return it")]},
+    "b": {"edits": [FIRST_OF_SEVERAL, NOT_TOLD],
+          "proofs": [("#437 (2) the first of two put away is brought back", TWO, "FAIL",
+                      r"a contact brought one of them back"),
+                     ("#437 (3) the AI app is not told after a return as it went", BACK, "FAIL",
+                      r"three wait calls after the leave brought no event"),
+                     ("#437 (3) the AI app is not told after come and a contact", COME_FIRST, "FAIL",
+                      r"the AI app was not told")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
