@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #463 (issue #458, slice 1: the search memory) at ef994f1887e587c1cc6d10f54d7c8eb66af63dbf: paper 5, neoforge 5, reload 4, no start with a fault (.github/trial/faults.py has none). Not the measurement: that is the search-cost run.
-  BASELINE: ef994f1887e587c1cc6d10f54d7c8eb66af63dbf
+  # The full counted run of #463 (issue #458, slice 1: the search memory) at af45dfc2723a2042c800265017737ee6192826b3: paper 5, neoforge 5, reload 4, no start with a fault (.github/trial/faults.py has none). Not the measurement: that is the search-cost run.
+  BASELINE: af45dfc2723a2042c800265017737ee6192826b3
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: ef994f1887e587c1cc6d10f54d7c8eb66af63dbf
+  RELOAD_COMMIT: af45dfc2723a2042c800265017737ee6192826b3
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
