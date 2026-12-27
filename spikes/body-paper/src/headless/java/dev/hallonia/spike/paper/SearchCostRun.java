@@ -31,7 +31,7 @@ import org.bukkit.World;
  *
  * <p>In the time run each tick does one task: one search with and one without (in an order that alternates), or a
  * batch of 25 of each in a row. Each search makes its own memory and drops it; nothing is kept over a batch. The route
- * of each search is used (summed into {@link #sink}), so that nothing is optimised away. Nothing is written to a file
+ * of each search is kept in an array and compared afterwards, which is what uses it: the JIT cannot drop a search whose result is read. Nothing is written to a file
  * inside the timed work.
  */
 final class SearchCostRun {
@@ -75,8 +75,6 @@ final class SearchCostRun {
     private final StringBuilder rows = new StringBuilder();
     private int ticks;
     private boolean finished;
-    /** What the routes added up to: the use that keeps a search from being thrown away. Written in the header. */
-    private long sink;
 
     SearchCostRun(Logger logger, World world, String version, int job, boolean counting) {
         this.logger = logger;
@@ -215,25 +213,23 @@ final class SearchCostRun {
         }
     }
 
-    private void use(Route route) {
-        sink += route.steps().size() + 31L * route.expanded() + route.outcome().ordinal();
-    }
-
     /** The count run: each place, a few times, with and without the memory, the counter between it and the world. */
     private void countStep(int after) {
         if (after >= places.size() * COUNT_REPEATS) {
             finish(true);
             return;
         }
-        Place place = places.get(after % places.size());
+        int index = after % places.size();
+        Place place = places.get(index);
+        Route reference = references.get(index);
         for (boolean withMemory : new boolean[] {true, false}) {
             Counting counter = new Counting(terrain);
             Route route = withMemory ? WayFinder.find(counter, place.start(), place.goal(), Set.of())
                     : WayFinder.findWithoutMemory(counter, place.start(), place.goal(), Set.of());
-            use(route);
-            rows.append(String.format(Locale.ROOT, "%s\t%s\t%d\t%d\t%d\t%d\t%s\n", place.name(),
-                    withMemory ? "with" : "without", counter.standing, counter.room, counter.across, route.expanded(),
-                    route.outcome()));
+            String row = "%s\t%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\n";
+            rows.append(String.format(Locale.ROOT, row, place.name(), withMemory ? "with" : "without", counter.standing,
+                    counter.room, counter.across, route.expanded(), route.outcome(), route.steps().size(),
+                    route.equals(reference) ? 1 : 0));
         }
     }
 
@@ -416,9 +412,10 @@ final class SearchCostRun {
         text.append("# java\t").append(System.getProperty("java.version")).append('\n');
         text.append("# processor\t").append(Runtime.getRuntime().availableProcessors()).append(" cores\n");
         text.append("# build\t").append(System.getenv().getOrDefault("GITHUB_SHA", "")).append('\n');
-        text.append("# machine\t").append(System.getenv().getOrDefault("RUNNER_NAME", "local")).append(' ')
-                .append(System.getenv().getOrDefault("GITHUB_RUN_ID", "")).append('\n');
-        text.append("# sink\t").append(sink).append('\n');
+        text.append("# machine\t").append(System.getenv().getOrDefault("RUNNER_NAME", "local")).append('\n');
+        text.append("# measured\t").append(System.getenv().getOrDefault("MEASURED", "")).append('\n');
+        text.append("# run\t").append(System.getenv().getOrDefault("GITHUB_RUN_ID", "")).append('\n');
+        text.append("# attempt\t").append(System.getenv().getOrDefault("GITHUB_RUN_ATTEMPT", "")).append('\n');
         text.append(rows);
         text.append("# done\t").append(complete).append('\n');
         try {
