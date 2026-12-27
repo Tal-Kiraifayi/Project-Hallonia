@@ -14,6 +14,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.util.Vector;
 
 /** Checks that prove how a mannequin walks, climbs and takes knockback when it is moved by added velocity. */
 final class MovementChecks {
@@ -39,7 +40,8 @@ final class MovementChecks {
                 new Obstacle("jump_full_block", Material.STONE, true),
                 new Knockback(),
                 new PushFromOneHit(),
-                new SlideAfterWalking());
+                new SlideAfterWalking(),
+                new WalkOncePerTick());
     }
 
     /** Full forward input along +X, through the same walking rule the demo companion uses. */
@@ -526,6 +528,112 @@ final class MovementChecks {
                         speedAtStop, expectedSpeed, SPEED_TOLERANCE, slide(), slideFrom(expectedSpeed, friction),
                         SLIDE_TOLERANCE, lastMove, NO_PROGRESS, floor(), right());
             }
+        }
+    }
+
+    /**
+     * A body the server does not tick is stood in for by asking the steering many times in one tick: the body's age
+     * does not move between the calls, as it does not while the server holds the body. Only this scene is touched.
+     */
+    private static final class WalkOncePerTick implements Check {
+        private static final int CALLS = 10;
+        private static final double OWNER_AWAY = 6.0;
+        /** One walking push at most: speed 0.1 times the input damping 0.98, on stone. */
+        private static final double ONE_WALK_PUSH = Walker.WALK_SPEED * 0.98;
+        /** The push in the air or water: 0.02 times the input damping 0.98. */
+        private static final double AIR_PUSH = 0.02 * 0.98;
+        private Mannequin mannequin;
+        private FollowSteering steering;
+        private int firstAge;
+        private boolean firstSeen;
+
+        @Override
+        public String id() {
+            return "walk_pushes_a_body_once_however_often_called";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked to follow ten times in one tick, with its age not moving, the body's velocity grows by exactly one"
+                    + " ordinary walking push (0.098 on stone, 0.0196 in the air);"
+                    + " once the age has moved, the next calls push again, by one";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(-10, 0);
+            steering = new FollowSteering(mannequin);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            int ageBefore = mannequin.getTicksLived();
+            if (firstSeen) {
+                return nextAge(ageBefore);
+            }
+            double expected = expectedPush();
+            boolean[] right = new boolean[1];
+            boolean onGround = mannequin.isOnGround();
+            String seen = askTenTimes(expected, right);
+            boolean sameAge = mannequin.getTicksLived() == ageBefore;
+            boolean exact = right[0];
+            String detail = Checks.fmt("%d calls at age %d (age unchanged: %b), on the ground %b; %s", CALLS, ageBefore,
+                    sameAge, onGround, seen);
+            if (!(sameAge && exact)) {
+                return Outcome.fail(detail);
+            }
+            firstSeen = true;
+            firstAge = ageBefore;
+            return null;
+        }
+
+        /** What one walking push is now: the ground's on stone, the air's off the ground. */
+        private double expectedPush() {
+            return mannequin.isOnGround() ? ONE_WALK_PUSH : AIR_PUSH;
+        }
+
+        /** Speed before the first call, then after each call: the first adds the push, the others add nothing. */
+        private String askTenTimes(double expected, boolean[] right) {
+            Vector start = mannequin.getVelocity();
+            Vector first = null;
+            double firstAdded = 0.0;
+            double laterMost = 0.0;
+            for (int call = 0; call < CALLS; call++) {
+                steering.tick(mannequin.getLocation().add(OWNER_AWAY, 0.0, 0.0));
+                Vector now = mannequin.getVelocity();
+                if (first == null) {
+                    first = now;
+                    firstAdded = change(start, now);
+                } else {
+                    laterMost = Math.max(laterMost, change(first, now));
+                }
+            }
+            right[0] = Math.abs(firstAdded - expected) <= expected * 0.01 && laterMost < 1e-9;
+            return Checks.fmt("speed before %.4f; first call added %.4f (expected %.4f); the other %d calls changed it by"
+                    + " at most %.4f (none expected)", Math.hypot(start.getX(), start.getZ()), firstAdded, expected,
+                    CALLS - 1, laterMost);
+        }
+
+        private static double change(Vector from, Vector to) {
+            return Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
+        }
+
+        /** Once the body has been ticked, the steering pushes it again, by one push at most. */
+        private Outcome nextAge(int age) {
+            if (age == firstAge) {
+                return null;
+            }
+            double expected = expectedPush();
+            boolean[] right = new boolean[1];
+            String seen = askTenTimes(expected, right);
+            boolean again = right[0];
+            String detail = Checks.fmt("age moved %d to %d; %s", firstAge, age, seen);
+            return again ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }

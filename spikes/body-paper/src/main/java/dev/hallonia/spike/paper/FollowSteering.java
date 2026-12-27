@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HorizontalDistance;
+import dev.hallonia.spike.core.OnePushPerAge;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.WalkingBody;
@@ -30,6 +31,11 @@ import org.bukkit.entity.Mannequin;
  *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
  * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not
  *     apply as it is. Not built.
+ * @platform.paper push-once-per-age: Walking adds to the velocity ({@link Walker}), so it is done once per
+ *     Entity#getTicksLived of the body ({@link OnePushPerAge}); the age stands still while the server does not tick the
+ *     body. Hypothesis: the check walk_pushes_a_body_once_however_often_called has not run on a server; in play Hypothesis too.
+ * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
+ *     the body, so it has no push to pile up. Not built.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
  * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
@@ -80,6 +86,8 @@ final class FollowSteering {
     private boolean jumpingObstacle;
     private int walkingTicks;
     private Location lastPosition;
+    /** Walking adds to the body's velocity, so it is done only for a body that has been ticked since the last push. */
+    private final OnePushPerAge pushes = new OnePushPerAge();
 
     FollowSteering(Mannequin mannequin) {
         this(mannequin, () -> true);
@@ -207,6 +215,12 @@ final class FollowSteering {
         }
         double distance = horizontalDistance(here, leader);
         walking = walking ? distance > stopDistance : distance > resumeDistance;
+        if (walking && pushes.pushedAt(mannequin.getTicksLived())) {
+            // Not ticked since the last push (the server holds the body, or a second call in one tick; the first direction wins, another goal is asked again next tick): no push, no
+            // count towards "blocked", no new search; reach and stop were checked above.
+            lastPosition = here;
+            return true;
+        }
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
@@ -236,6 +250,7 @@ final class FollowSteering {
         sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
         mannequin.setJumping(stride.jump() || mannequin.isInWater());
         Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+        pushes.record(mannequin.getTicksLived());
     }
 
     boolean isWalking() {
