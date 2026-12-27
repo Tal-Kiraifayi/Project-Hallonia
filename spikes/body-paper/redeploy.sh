@@ -6,16 +6,38 @@
 # The rule is ../deploy_gate.py, asked about this worktree's head; it refuses when the worktree has uncommitted
 # changes. In order:
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
-#   2. build the jar;
-#   3. ask the rule again;
-#   4. install into the folder given only if the second answer is a deploy for the same commit as the first;
-#   5. verify the installed jar (TD-10): `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256)
-#      and that its stamp is the commit of the first answer, clean. installPlugin can rebuild, so a jar can be
-#      installed that the rule never approved.
-# Before the install the jar already installed is kept aside (absent, or a copy). If the install fails, or the check
-# refuses, that state is put back and the script stops: after any failure the plugins folder holds what it held
-# before the script started.
-# The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
+#   2. build the jar and pin its SHA-256: this run's build, whatever happens to the build folder later;
+#   3. ask the rule again; it must be a deploy for the same commit as the first answer;
+#   4. keep the jar installed now aside as a sibling file in the plugins folder, copy the built jar to another
+#      sibling (TD-10: not through Gradle's installPlugin, which can rebuild the jar after the rule was asked), and
+#      check that staged file against the pinned hash and `deploy_gate.py verify-jar` (hash, and a stamp that is
+#      the commit of the first answer, clean);
+#   5. replace the installed jar by renaming the staged file over it;
+#   6. check the installed jar against the pinned hash the same way.
+# What stands where, step by step (jar installed / left over / said):
+#   copy to the kept sibling or the staged file fails or is interrupted | old jar, untouched | nothing (exit trap
+#     removes both siblings) | "refused: ..."
+#   staged file differs from the pin or fails verify-jar   | old jar, untouched | nothing | "refused: ... not verified"
+#   a folder has the jar's name                            | the folder, untouched | nothing | "refused: ... is a folder"
+#   rename reports failure, staged file still there        | old jar, untouched, not rewritten | nothing |
+#     "the rename reported failure"
+#   rename reports failure, staged file gone               | old jar put back by rename (or none, removal
+#     checked) | nothing | "the rename reported failure", then "put back" / "none is left"
+#   interrupted before the rename took effect              | old jar, untouched | nothing (staged file still there
+#     means no restore) | none
+#   interrupted right after the rename, or installed jar refused | old jar put back by rename (or no jar, removal
+#     checked) | nothing | "put back" / "none is left"
+#   the put-back itself fails                              | the NEW jar | the old jar whole at a named sibling path |
+#     "restore failed: ... kept whole at <path>"
+#   all checks pass                                        | the new jar | nothing | "installed into ..."
+# What stands where: the installed jar is only ever replaced by a
+# rename, never rewritten in place, and an original that was not replaced is never touched. Armed from just before the
+# rename, the exit trap (EXIT, INT, TERM) asks whether the staged file is still there: if it is, nothing was
+# replaced and nothing is restored; if it is gone and step 6 has not passed, the kept sibling is renamed back (or,
+# when no jar was installed before, the new jar is removed and the removal checked). If even that fails, the kept
+# jar stays where it is, its path is printed, and the new jar is left in place. A kill that cannot be trapped (KILL)
+# is not covered.
+# The folder needs no check server's mark: the copy is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
 # the operator's (README, "Deploying a build for testing").
@@ -55,68 +77,126 @@ ask_the_rule() {
   DEPLOYED=${DEPLOYED%%:*}
 }
 
-# Puts the installed jar back as it was before the install: the kept copy, or no jar when there was none. If the copy
-# back fails, the kept copy stays where it is (the exit trap leaves it) and its path is printed.
-restore_prior_jar() {
-  local status=0
-  if [ "$HAD_PRIOR_JAR" = yes ]; then
-    cp "$PRIOR_JAR" "$INSTALLED_JAR" || status=$?
-    if [ "$status" -ne 0 ]; then
-      KEEP_PRIOR_JAR=yes
-      echo "restore failed (status $status); the jar installed before is kept at $PRIOR_JAR" >&2
-      exit 1
-    fi
-    echo "the jar installed before was restored in $TARGET/plugins" >&2
-  else
-    rm -f "$INSTALLED_JAR"
-    echo "no jar was installed before; none is left in $TARGET/plugins" >&2
-  fi
+sha_of() {
+  "$PYTHON" -c 'import hashlib, sys; sys.stdout.write(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
 }
 
-# Asks whether the installed jar is the built one and is stamped with the approved commit. Fail closed: only an exit
-# status of 0 together with a "verified" first line passes; anything else restores the prior state and stops.
-verify_installed_jar() {
-  local status=0 answer first
-  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$INSTALLED_JAR" "$BUILT_JAR" "$FIRST") || status=$?
+# Asks whether the given file is the pinned build and is stamped with the approved commit. Fail closed: only a
+# matching hash, an exit status of 0 and a "verified" first line pass. Returns 1 when it does not pass.
+file_is_this_runs_jar() {
+  local file=$1 status=0 answer first actual
+  actual=$(sha_of "$file") || return 1
+  [ "$actual" = "$PINNED" ] || { echo "refused: $file differs from the jar this run built (SHA-256)" >&2; return 1; }
+  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$file" "sha256:$PINNED" "$FIRST") || status=$?
   printf '%s\n' "$answer"
   first=${answer%%$'\n'*}
   case "$status:$first" in
-    "0:verified: "*) ;;
-    *)
-      restore_prior_jar
-      echo "refused: the installed jar was not verified; nothing is deployed" >&2
-      exit 1
-      ;;
+    "0:verified: "*) return 0 ;;
+    *) return 1 ;;
   esac
 }
+
+# Puts back what stood before, by rename; returns 1 (saying where things are) when it cannot. The rename's status does
+# not prove what happened: the installed jar's hash and the kept file decide what is done and said.
+restore_prior_jar() {
+  if [ "$HAD_PRIOR_JAR" = yes ]; then
+    mv -f "$BACKUP_JAR" "$INSTALLED_JAR" || echo "the rename that puts the old jar back reported failure" >&2
+    if [ "$(sha_of "$INSTALLED_JAR")" = "$PRIOR_SHA" ]; then
+      echo "the jar installed before was put back in $TARGET/plugins" >&2
+      return 0
+    fi
+    if [ -f "$BACKUP_JAR" ] && [ "$(sha_of "$BACKUP_JAR")" = "$PRIOR_SHA" ]; then
+      echo "restore failed: the jar installed before is kept whole at $BACKUP_JAR; it is not the one installed" >&2
+    else
+      echo "restore failed: neither $INSTALLED_JAR nor $BACKUP_JAR could be shown to be the jar installed before; check both by hand" >&2
+    fi
+    return 1
+  fi
+  if rm -f "$INSTALLED_JAR" && [ ! -e "$INSTALLED_JAR" ]; then
+    echo "no jar was installed before; none is left in $TARGET/plugins" >&2
+    return 0
+  fi
+  echo "restore failed: no jar was installed before, but the new jar could not be removed from $TARGET/plugins" >&2
+  return 1
+}
+
+# On every exit. The staged file goes if it is still there; if the rename was armed and the staged file is gone while
+# the installed jar is not verified, the rename happened and is undone; the kept sibling goes unless it is the only
+# whole copy of the jar installed before.
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if [ "$ARMED" = yes ] && [ -n "$STAGED_JAR" ] && [ ! -e "$STAGED_JAR" ]; then
+    restore_prior_jar || { status=1; KEEP_BACKUP=yes; }
+  fi
+  [ -z "$STAGED_JAR" ] || rm -f "$STAGED_JAR"
+  if [ "$KEEP_BACKUP" != yes ] && [ -n "$BACKUP_JAR" ]; then rm -f "$BACKUP_JAR"; fi
+  exit "$status"
+}
+
+ARMED=no
+STAGED_JAR=""
+BACKUP_JAR=""
+KEEP_BACKUP=no
+HAD_PRIOR_JAR=no
+PRIOR_SHA=""
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 ask_the_rule
 FIRST=$DEPLOYED
 BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
-INSTALLED_JAR="$TARGET/plugins/hallonia-body-spike.jar"
+PLUGINS="$TARGET/plugins"
+INSTALLED_JAR="$PLUGINS/hallonia-body-spike.jar"
 cd "$SPIKE"
 ./gradlew jar
+PINNED=$(sha_of "$BUILT_JAR") || { echo "refused: the built jar cannot be read" >&2; exit 1; }
 ask_the_rule
 if [ "$DEPLOYED" != "$FIRST" ]; then
   echo "refused: the commit changed while the jar was built, from $FIRST to $DEPLOYED; nothing was installed" >&2
   exit 1
 fi
-PRIOR_JAR=$(mktemp)
-KEEP_PRIOR_JAR=no
-# The kept copy goes with the script, except after a restore that failed: then it is the only copy left.
-trap 'if [ "$KEEP_PRIOR_JAR" != yes ]; then rm -f "$PRIOR_JAR"; fi' EXIT
-if [ -f "$INSTALLED_JAR" ]; then
-  cp "$INSTALLED_JAR" "$PRIOR_JAR"
-  HAD_PRIOR_JAR=yes
-else
-  HAD_PRIOR_JAR=no
-fi
-INSTALL_STATUS=0
-./gradlew installPlugin "-PserverDir=$TARGET" || INSTALL_STATUS=$?
-if [ "$INSTALL_STATUS" -ne 0 ]; then
-  restore_prior_jar
-  echo "refused: installPlugin failed (status $INSTALL_STATUS); nothing is deployed" >&2
+mkdir -p "$PLUGINS" || { echo "refused: no plugins folder; nothing is deployed" >&2; exit 1; }
+if [ -d "$INSTALLED_JAR" ]; then
+  echo "refused: $INSTALLED_JAR is a folder, not a jar; nothing is deployed" >&2
   exit 1
 fi
-verify_installed_jar
+# A sibling copy of the jar installed now: whole, checked against the original, and put back by rename.
+if [ -f "$INSTALLED_JAR" ]; then
+  BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.old.XXXXXX")
+  if ! cp -p "$INSTALLED_JAR" "$BACKUP_JAR" || ! cmp -s "$INSTALLED_JAR" "$BACKUP_JAR"; then
+    echo "refused: the jar installed now could not be kept aside; nothing is deployed" >&2
+    exit 1
+  fi
+  PRIOR_SHA=$(sha_of "$BACKUP_JAR") || { echo "refused: the kept jar cannot be read; nothing is deployed" >&2; exit 1; }
+  HAD_PRIOR_JAR=yes
+fi
+STAGED_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.new.XXXXXX")
+# mktemp makes files owner-only; the installed jar must stay readable as it was (or by others, when it is new).
+if [ "$HAD_PRIOR_JAR" = yes ]; then
+  cp -p "$INSTALLED_JAR" "$STAGED_JAR" || { echo "refused: the staged file could not take the installed jar's mode; nothing is deployed" >&2; exit 1; }
+else
+  chmod 644 "$STAGED_JAR" || { echo "refused: the staged file could not be made readable; nothing is deployed" >&2; exit 1; }
+fi
+if ! cp "$BUILT_JAR" "$STAGED_JAR"; then
+  echo "refused: copying the built jar failed; nothing is deployed" >&2
+  exit 1
+fi
+if ! file_is_this_runs_jar "$STAGED_JAR"; then
+  echo "refused: the staged copy of the built jar was not verified; nothing is deployed" >&2
+  exit 1
+fi
+ARMED=yes
+# A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
+# file whether anything was replaced, and says what it did.
+if ! mv -f "$STAGED_JAR" "$INSTALLED_JAR"; then
+  echo "refused: the rename reported failure; nothing is deployed" >&2
+  exit 1
+fi
+if ! file_is_this_runs_jar "$INSTALLED_JAR"; then
+  echo "refused: the installed jar was not verified; nothing is deployed" >&2
+  exit 1
+fi
+ARMED=no
 echo "installed into $TARGET; start the server there"
