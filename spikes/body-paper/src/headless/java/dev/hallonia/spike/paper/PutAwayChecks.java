@@ -188,6 +188,8 @@ final class PutAwayChecks {
         Set<Integer> bodiesThatThrowAsTheyAreMade = Set.of();
         /** Which body, counted from 1, throws once as its health is set; 0 for none. */
         int bodyThatRefusesItsHealth;
+        /** Which body, counted from 1, throws as it is taken out and stays; 0 for none. */
+        int bodyThatStays;
         /** How often a body has refused its health. */
         int healthsRefused;
         /** Which body, counted from 1, throws once as it is dressed for the first time; 0 for none. */
@@ -315,6 +317,7 @@ final class PutAwayChecks {
                 return new MannequinBody(mannequin, arena.held) {
                     private boolean throwsWhenAsked = bodiesThatThrowAsTheyAreMade.contains(bodies.size());
                     private boolean refusesHealth = bodies.size() == bodyThatRefusesItsHealth;
+                    private final boolean staysWhenTakenOut = bodies.size() == bodyThatStays;
                     private final boolean refusesDressing = bodies.size() == bodyThatRefusesItsDressing;
                     private int asked;
 
@@ -349,7 +352,7 @@ final class PutAwayChecks {
                         if (takingOut == TakingOut.STAYS_QUIETLY) {
                             return;
                         }
-                        if (takingOut == TakingOut.STAYS) {
+                        if (takingOut == TakingOut.STAYS || staysWhenTakenOut && bodyThatStays > 0) {
                             throw new IllegalStateException(id());
                         }
                         super.takeOutOfTheWorld();
@@ -1125,6 +1128,8 @@ final class PutAwayChecks {
      */
     private static final class FreshAfterAReturnThatThrewWhilePutAway extends FreshScene {
         private static final int AFTER_FRESH = 140;
+        /** The return counts 101 own ticks from the kill ({@link WhileDead}); then the second body is made. */
+        private static final int STAGING_TICKS = 150;
         private Map<Integer, ItemStack> before;
         private int leftAt = -1;
         private int freshAt = -1;
@@ -1148,15 +1153,22 @@ final class PutAwayChecks {
                 stageThePack();
                 before = slotsOf(companion);
                 bodiesThatThrowAsTheyAreMade = Set.of(2);
-                takingOut = PutAwayChecks.TakingOut.STAYS;
+                // Only the return's new body stays; the dead one goes out as in play, or the return makes none.
+                bodyThatStays = 2;
                 companion.body().setHealth(0.0);
                 return null;
             }
             if (leftAt < 0) {
                 if (bodies.size() < 2) {
+                    if (tick > START_AT + STAGING_TICKS) {
+                        expect(false, "cannot stage: the return made no second body within " + STAGING_TICKS
+                                + " ticks; bodies made " + bodies.size());
+                        return finish();
+                    }
                     return null;
                 }
                 expect(bodies.get(1).isValid(), "cannot stage: the body that could not be bound went out");
+                bodyThatStays = 0;
                 takingOut = PutAwayChecks.TakingOut.GOES;
                 leftAt = tick;
                 leave();
