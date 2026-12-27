@@ -1,6 +1,9 @@
-# The full run of HAL-CHK-26 (the walks-in fight check's bound along each axis). Paper jobs 1 and 2 run one start each after
-# their counted pass, 12 minutes at most. 26a: the zombie is put 3 blocks to the side, so it is noticed further off than
-# 10.70 in a straight line; the check must pass. 26b: the same, with the bound in a straight line as before; it must fail.
+# Not counted: the full run of #445 (the kit command) with #443 and #448 taken in. Paper jobs 1 to 4 each run the starts of
+# their `run` below, after their counted pass: 7 starts and 10 faults in all, at most two starts (12 minutes each) in a job.
+# Run 1 and 2: #445's three starts (no home; the whole inventory as the home; owner step skipped with giving twice).
+# Run 3 and 4: #445's two starts of the review (no refusal while eating; a failed undo only suppressed, as `run` does it).
+# Run 2 and 3: #443's two join starts. All other starts are kept with run 0: not run here.
+# Not shown by any check: dressing after STOPPED (the checks call giveKit, not the command), so there is no start for it.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -8,28 +11,266 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-CHECKS_FILE = "src/headless/java/dev/hallonia/spike/paper/DemoChecks.java"
-WALKS_IN = "demo_fight_walks_to_a_mob_that_walks_in"
-FROM_THE_SIDE = (CHECKS_FILE, "zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 0);\n"
-                 "                HuntCompanionGoal.attachTo(zombie);",
-                 "zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 3);\n"
-                 "                HuntCompanionGoal.attachTo(zombie);")
-IN_A_STRAIGHT_LINE = (CHECKS_FILE, "targetedAtNotice && alongOneAxis <= NOTICED_WITHIN",
-                      "targetedAtNotice && gap <= NOTICED_WITHIN")
-FURTHER_OFF = r"with the body as its target: true, 1(0\.[7-9]|1\.)\d+ blocks off"
 
+CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+BODY = CORE + "BodyPresence.java"
+RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
+AWAY = "put_away_while_a_return_that_threw_is_tried_again"
+JOIN_LOG = "demo_join_whose_log_throws_is_logged_and_the_companion_stays"
+JOIN = "demo_join_that_throws_is_contained"
+LOGOUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
+SEQUENCE = "fresh_after_a_return_that_threw_while_put_away_brings_one_body_and_the_pack_once"
+COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
+
+HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
+               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
+BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
+                    "        try {\n"
+                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
+                    "        } catch (RuntimeException refused) {\n"
+                    "            body = made;\n"
+                    "            return;\n"
+                    "        }\n")
+HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
+                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
+ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
+REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheLeftOver);\n",
+                 "        undo.run(() -> {\n"
+                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
+                 "        });\n")
+LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
+RAISED_EACH_TIME = (CORE + "Resurrection.java",
+                    "            causes.tell(threw, \"the return threw again, for another cause: \", say);\n"
+                    "            return Optional.empty();\n",
+                    "            throw threw;\n")
+NOT_DRESSED_AGAIN = (BODY, "        if (toDressAgain == body && undressed == body) {\n", "        if (false) {\n")
+LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
+                            "        changes.lettingGo(body);\n")
+
+
+# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
+ALIVE = r"bodies of theirs alive {}: 1, not 0"
+STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
+                    + ALIVE.format("on its own tick 1 after the come"))
+
+LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
+LOOP = CORE + "loop/Loop.java"
+WAIT_ASKS_FOR_A_RETURN = (LOOP,
+                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
+                          "            lastContactNanos = contactNanos.getAsLong();\n",
+                          "            heard();\n")
+
+
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
+KIT = MAIN + "CompanionPack.java"
+PACK_ROW = "kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack"
+OWNER_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full"
+GROUND_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too"
+# No home for the old item at all: it is overwritten by the kit piece.
+NO_HOME = (KIT, "                    List<Moved> homes = findHome(worn, old.clone(), owner, say);\n",
+           "                    List<Moved> homes = List.of(new Moved(old.clone(), Where.PACK, worn.label));\n")
+# The home is any of the 45 slots, the worn row among them, as addItem on the whole inventory reached them.
+WHOLE_INVENTORY = (MAIN + "PackStore.java", "return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);",
+                   "return new PackStore(pack.getInventory(), 45);")
+# What found no room in the pack is counted as put there: nothing goes to the owner or the ground.
+OWNER_STEP_SKIPPED = (KIT, "        ItemStack left = old.asQuantity(noRoom[0]);\n",
+                      "        ItemStack left = old.asQuantity(noRoom[0]);\n        if (left.getAmount() > 0) {\n"
+                      "            moved.add(new Moved(left, Where.PACK, worn.label));\n            return moved;\n        }\n")
+# What the pack took is also given to the owner: it is in two places.
+GIVEN_TWICE = (KIT, "        if (noRoom[0] == 0) {\n            return moved;\n        }\n",
+               "        if (noRoom[0] == 0) {\n            GiveToOwner.give(owner, old.clone(), say);\n"
+               "            return moved;\n        }\n")
+# What the check prints (CompanionPack and KitChecks at the head): the old pieces by place, each on its own.
+NOWHERE = (r"the old pieces in the pack \{\}, with the owner \{\}, new on the ground beside the owner \{\}, "
+           r"new at the body \{\}")
+SNOWBALLS_LOST = r"after \{(?![^}]*snowball)[^}]*\}; expected \{[^}]*snowball=16\}"
+IN_TWO_PLACES = (r"the old pieces in the pack \{[^}]*diamond_chestplate=1[^}]*\}, with the owner \{[^}]*"
+                 r"diamond_chestplate=1")
+EATING_ROW = "kit_while_the_companion_eats_is_refused_before_anything_moves_and_works_after"
+UNDO_PACK_ROW = "kit_stops_when_a_pack_write_and_its_undo_both_throw"
+UNDO_OWNER_ROW = "kit_stops_when_the_owners_inventory_and_its_undo_throw_the_same_object"
+# The kit goes on while the meal is in the companion's hand.
+NO_REFUSAL_WHILE_EATING = (MAIN + "CompanionCommand.java", "                    if (companion.isEating()) {\n",
+                           "                    if (false) {\n")
+# A failed undo is only added as suppressed, as GiveBack.run does: one exception object for both throws IAE out of it,
+# and no UndoFailed is thrown, so the pack and the owner side take the undo for done and go on after a partial write.
+UNDO_ONLY_SUPPRESSED = (CORE + "GiveBack.java", "                throw new UndoFailed(first, second);\n",
+                        "                first.addSuppressed(second);\n")
+# What the checks print (KitChecks and PutAwayChecks at the head).
+EATING_REFUSAL_LOST = (r"the lines after kit in the meal: \[.*\], not \[\S+ is eating; try again when they have"
+                       r" finished\.\]")
+NOT_THE_STOP_LINE = r"the line (?!\S+ does not have all of the kit on: the command stopped at Main hand)"
+SNOWBALLS_DROPPED = r"dropped \{[^}]*snowball=8"
+KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
-    "26a": {
-        "run": 1,
-        "only": False,
-        "edits": [FROM_THE_SIDE],
-        "proofs": [("from the side: noticed further off than 10.70, and right", WALKS_IN, "PASS", FURTHER_OFF)],
+    "433a": {
+        "run": 0,
+        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
+        "only": True,
+        "proofs": [
+            ("the binding is left out when the health throws", RETURN, "FAIL",
+             r"^wrong: it is steered by the dead body's steering after death 1 / "),
+            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
     },
-    "26b": {
+    "433b": {
+        "run": 0,
+        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
+        "only": True,
+        "proofs": [
+            ("the health's throw is not contained", RETURN, "FAIL",
+             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
+             r", Ranger has run into a problem and may not respond\.\], not \["),
+            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
+        ],
+    },
+    "433c": {
+        "run": 0,
+        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
+        "only": True,
+        "proofs": [
+            ("the owner is told of the trouble at each try", AWAY, "FAIL",
+             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
+             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
+             r" times its owner was told of the trouble: 2, not 1"),
+            ("a body that could not be dressed stays bare", RETURN, "FAIL",
+             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
+        ],
+    },
+    "433d": {
+        "run": 0,
+        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
+        "only": True,
+        "proofs": [
+            # The " / " ends what was wrong: nothing alive once put away, nor on its first own tick after the come.
+            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
+             r"^wrong: bodies of theirs alive after the first try: 1, not 0 / ; 2 bodies made, 0 alive;"
+             r" the loop told \[made, isPutAway, cameBack\];"),
+            ("a letting go that throws skips the killed line", RETURN, "FAIL",
+             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
+             r" at your respawn point\.\], not \[Ranger was killed\."),
+        ],
+    },
+    "445a": {
+        "run": 1,
+        "edits": [NO_HOME],
+        "proofs": [("no home: the old items are overwritten", row, "FAIL", NOWHERE)
+                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
+    },
+    "445b": {
+        "run": 1,
+        "edits": [WHOLE_INVENTORY],
+        "proofs": [("the home is the whole inventory: the hand's own partial stack takes the other hand's snowballs"
+                    " and the kit piece then overwrites them", row, "FAIL", SNOWBALLS_LOST)
+                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
+    },
+    "445c": {
         "run": 2,
-        "only": False,
-        "edits": [FROM_THE_SIDE, IN_A_STRAIGHT_LINE],
-        "proofs": [("the bound as before: the same scene fails", WALKS_IN, "FAIL", FURTHER_OFF)],
+        "edits": [OWNER_STEP_SKIPPED, GIVEN_TWICE],
+        "proofs": [
+            ("what the pack took is given to the owner too", PACK_ROW, "FAIL", IN_TWO_PLACES),
+            ("no owner step: what the full pack could not take is lost", OWNER_ROW, "FAIL", NOWHERE),
+            ("no owner step: what the full pack could not take is lost (ground case)", GROUND_ROW, "FAIL", NOWHERE),
+        ],
+    },
+    "445d": {
+        "run": 3,
+        "edits": [NO_REFUSAL_WHILE_EATING],
+        "proofs": [("no refusal while eating: the kit goes on in the meal and the command's answer is not the refusal",
+                    EATING_ROW, "FAIL", EATING_REFUSAL_LOST)],
+    },
+    "445e": {
+        "run": 4,
+        "edits": [UNDO_ONLY_SUPPRESSED],
+        "proofs": [
+            ("a failed undo that is only suppressed: one object for both throws and the pack goes on after the"
+             " partial write", UNDO_PACK_ROW, "FAIL", NOT_THE_STOP_LINE),
+            ("the same on the owner's side: the snowballs are dropped after a partial write", UNDO_OWNER_ROW, "FAIL",
+             SNOWBALLS_DROPPED),
+        ],
+    },
+    "442a": {
+        "run": 0,
+        "edits": [ROLL_BACK_LEFT_OUT],
+        "proofs": [("no roll-back on the road of come: the body it could not be bound to stays", COME,
+                    "FAIL", r"the body it could not be bound to is still there")],
+    },
+    "442b": {
+        "run": 0,
+        "edits": [HEALTH_NOT_CONTAINED],
+        "proofs": [("the health's throw is not contained on the road of come: the body stands unbound, another is made",
+                    COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
+    },
+    "442c": {
+        "run": 2,
+        "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
+                   "        say.accept(\"body spawned\");\n")],
+        "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
+                    r"the companion is not the player's")],
+    },
+    "442d": {
+        "run": 3,
+        "edits": [(CORE + "CompanionSession.java",
+                   "            report(doing + \" threw; the companion is taken out\", trouble);\n"
+                   "            takeOut(id, SessionListener.Ended.LEFT);\n",
+                   "            report(doing + \" threw; the companion is taken out\", trouble);\n")],
+        "proofs": [("a join that cannot be completed leaves its companion", JOIN, "FAIL", r"a companion is left")],
+    },
+    "436a": {
+        "run": 0,
+        "edits": [WAIT_ASKS_FOR_A_RETURN],
+        "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
+                    "is brought back by an earlier contact", LEAVING, "FAIL", r".")],
+    },
+    "440a": {
+        "run": 0,
+        "edits": [
+            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
+            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
+            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
+            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
+             "return new Items(slots, beside, List.of());"),
+            # A container that is there is taken for a new one when it holds none of our keys.
+            (MAIN + "PlayerRecord.java", "CompanionRecord.Written written = there ? record.replace(store) : record.write(store);",
+             "CompanionRecord.Written written = record.write(store);"),
+        ],
+        "only": True,
+        "proofs": [
+            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
+             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
+            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
+             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
+             r" kept as the same bytes false"),
+            ("a container that is there and unreadable is written over", "record_container_that_is_there_and_unreadable_is_refused",
+             "FAIL", r"empty container there: refused false, left empty false; one with only a key of a newer version there:"
+             r" refused false, left as it was false"),
+        ],
+    },
+    "440b": {
+        "run": 0,
+        "edits": [
+            # What a newer version keeps is measured as nothing: the excess is not said.
+            (MAIN + "PlayerRecord.java",
+             "return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);", "return 0L;"),
+        ],
+        "only": True,
+        "proofs": [
+            ("the excess of the kept content is not said", KEPT, "FAIL",
+             r"two 600000-byte arrays: 0 left out, 0 still over, pack whole, key kept"),
+        ],
+    },
+    "440c": {
+        "run": 0,
+        "edits": [
+            # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
+            (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
+             "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS),"),
+        ],
+        "only": True,
+        "proofs": [
+            ("the kept content pushes the items out", KEPT, "FAIL",
+             r"two 600000-byte arrays: 2 left out, \d+ still over, measured, pack not whole, key kept"),
+        ],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
@@ -71,8 +312,7 @@ def one_start(root, out, name, start, counted, say):
         for file, text in edited(root, start["edits"]).items():
             (root / file).write_text(text, encoding="utf-8", newline="\n")
         with open(out / f"gradle-{name}.txt", "w", encoding="utf-8") as gradle:
-            command = start.get("command") or ["./gradlew", "--console=plain", "headlessChecks"]
-            status = subprocess.run(command, cwd=root, stdout=gradle,
+            status = subprocess.run(["./gradlew", "--console=plain", "headlessChecks"], cwd=root, stdout=gradle,
                                     stderr=subprocess.STDOUT, timeout=720).returncode
     except subprocess.TimeoutExpired:
         say("INCONCLUSIVE: this start took over 12 minutes; no start after it, as its server may still run")
