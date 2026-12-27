@@ -73,6 +73,7 @@ final class Checks {
         checks.addAll(SummonRefusalChecks.all());
         checks.addAll(SessionTroubleChecks.all());
         checks.addAll(ItemMoveChecks.all());
+        checks.addAll(CompanionRecordChecks.all());
         checks.addAll(MealThatThrowsChecks.all());
         checks.addAll(TickPartsChecks.all());
         // Last, so that no other check's arena moves.

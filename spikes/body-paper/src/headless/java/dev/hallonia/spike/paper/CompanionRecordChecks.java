@@ -1,0 +1,294 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.ChangedSlots;
+import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.Reading;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.TreeMap;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.ShulkerBox;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+
+/**
+ * The form of a companion's stored record (step 2 of the fix for #434): items go through their bytes, a container and
+ * back unchanged, and an item this server cannot read is kept as the bytes it was. Each runs on a container of its own,
+ * taken from an item's meta: no player, no file, no companion. Nobody calls the record in play yet.
+ *
+ * <p>Expected values come from the stored-record page: section 2 (what the record holds), section 5 (what cannot be
+ * read) and fact P12 (a newer item's bytes are refused with an exception).
+ */
+final class CompanionRecordChecks {
+    private static final NamespacedKey UNKNOWN = new NamespacedKey("hallonia", "key_of_a_newer_version");
+    private static final int FOOD = 17;
+    private static final double SATURATION = 3.5;
+    private static final double HEALTH = 11.5;
+
+    private CompanionRecordChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new ItemsGoRound(), new NewerItemIsKeptAsBytes());
+    }
+
+    /** A check that needs no scene: it is decided on its first tick. */
+    private abstract static class OnItsOwn implements Check {
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            try {
+                return decide();
+            } catch (IOException | RuntimeException thrown) {
+                return Outcome.fail("threw " + thrown);
+            }
+        }
+
+        abstract Outcome decide() throws IOException;
+    }
+
+    /** A container with nothing in it, as a player's would be, taken from an item's meta. */
+    private static PersistentDataContainer containerOfItsOwn() {
+        return new ItemStack(Material.STONE).getItemMeta().getPersistentDataContainer();
+    }
+
+    private static ItemStack named(Material type, String name) {
+        ItemStack item = new ItemStack(type);
+        item.editMeta(meta -> meta.displayName(Component.text(name)));
+        return item;
+    }
+
+    private static ItemStack wornDown(Material type, int damage) {
+        ItemStack item = new ItemStack(type);
+        item.editMeta(Damageable.class, meta -> meta.setDamage(damage));
+        return item;
+    }
+
+    private static ItemStack enchanted(Material type) {
+        ItemStack item = new ItemStack(type);
+        item.editMeta(meta -> meta.addEnchant(Enchantment.SHARPNESS, 3, true));
+        return item;
+    }
+
+    private static ItemStack fullBox() {
+        ItemStack box = new ItemStack(Material.SHULKER_BOX);
+        BlockStateMeta meta = (BlockStateMeta) box.getItemMeta();
+        ShulkerBox state = (ShulkerBox) meta.getBlockState();
+        for (int slot = 0; slot < state.getInventory().getSize(); slot++) {
+            state.getInventory().setItem(slot, new ItemStack(Material.COBBLESTONE, 64));
+        }
+        meta.setBlockState(state);
+        box.setItemMeta(meta);
+        return box;
+    }
+
+    /** One item in each of the pack's kinds, and one in each worn slot: 36 to 41 are helmet to off hand. */
+    private static Map<Integer, ItemStack> aPackOfEveryKind() {
+        Map<Integer, ItemStack> pack = new TreeMap<>();
+        pack.put(0, named(Material.DIAMOND_PICKAXE, "Ranger's own pick"));
+        pack.put(1, wornDown(Material.IRON_SWORD, 100));
+        pack.put(2, enchanted(Material.IRON_AXE));
+        pack.put(3, fullBox());
+        pack.put(4, new ItemStack(Material.MUSHROOM_STEW));
+        pack.put(5, new ItemStack(Material.OAK_LOG, 37));
+        pack.put(36, new ItemStack(Material.IRON_HELMET));
+        pack.put(37, wornDown(Material.IRON_CHESTPLATE, 30));
+        pack.put(38, new ItemStack(Material.IRON_LEGGINGS));
+        pack.put(39, enchanted(Material.IRON_BOOTS));
+        pack.put(40, named(Material.IRON_SWORD, "In hand"));
+        pack.put(41, new ItemStack(Material.SHIELD));
+        return pack;
+    }
+
+    private static CompanionRecord recordOf(Map<Integer, ItemStack> pack, List<ItemStack> beside,
+            List<CompanionRecord.Unread> unread, ChangedSlots<ItemStack> changes) {
+        ChangedSlots.Result result = changes.update(pack);
+        if (!result.failed().isEmpty()) {
+            throw new IllegalStateException("slots that could not be encoded: " + result.failed());
+        }
+        List<byte[]> besideBytes = new ArrayList<>();
+        for (ItemStack item : beside) {
+            besideBytes.add(ItemBytes.write(item));
+        }
+        return new CompanionRecord(result.slots(), besideBytes, unread, FOOD, SATURATION, OptionalDouble.of(HEALTH));
+    }
+
+    /** Where two packs differ, in words; empty if they do not. */
+    private static String differences(Map<Integer, ItemStack> expected, Map<Integer, ItemStack> found) {
+        List<String> differing = new ArrayList<>();
+        for (int slot = 0; slot < CompanionRecord.SLOT_COUNT; slot++) {
+            ItemStack want = expected.get(slot);
+            ItemStack got = found.get(slot);
+            if (want == null ? got != null : !want.equals(got)) {
+                differing.add(slot + ": " + (want == null ? "nothing" : want.getType()) + " became "
+                        + (got == null ? "nothing" : got.getType() + " x" + got.getAmount()));
+            }
+        }
+        return String.join("; ", differing);
+    }
+
+    /**
+     * Named, worn down, enchanted, a full box, a stew and one in each worn slot are made into a record, written into a
+     * container of its own, read back and made into items: every item equals what went in, the food, saturation and
+     * health are as they were, and a key the container holds that nobody here knows is still there after a second
+     * write. Fails on any item that does not equal.
+     */
+    private static final class ItemsGoRound extends OnItsOwn {
+        @Override
+        public String id() {
+            return "record_items_go_round";
+        }
+
+        @Override
+        public String claim() {
+            return "A named, a worn down and an enchanted item, a full box, a stew, a stack and one in each worn"
+                    + " slot go into a record in a container of its own and come out equal, with food, saturation and"
+                    + " health, and a key that nobody here knows survives a second write";
+        }
+
+        @Override
+        Outcome decide() {
+            PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
+            PersistentDataContainer owner = containerOfItsOwn();
+            Reading before = record.read(owner);
+            Map<Integer, ItemStack> pack = aPackOfEveryKind();
+            List<ItemStack> beside = List.of(new ItemStack(Material.BREAD, 3));
+            ChangedSlots<ItemStack> changes = ItemBytes.changes();
+            record.write(owner, recordOf(pack, beside, List.of(), changes));
+            PersistentDataContainer inside = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+            inside.set(UNKNOWN, PersistentDataType.STRING, "kept");
+            owner.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
+            record.write(owner, recordOf(pack, beside, List.of(), changes));
+            boolean unknownKept = "kept".equals(owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER)
+                    .get(UNKNOWN, PersistentDataType.STRING));
+            Reading after = record.read(owner);
+            if (after.kind() != Reading.Kind.FOUND) {
+                return Outcome.fail("read back as " + after.kind() + " " + after.reason());
+            }
+            PlayerRecord.Items items = PlayerRecord.Items.of(after.record());
+            String differing = differences(pack, items.slots());
+            boolean besideEqual = items.beside().equals(beside);
+            boolean rest = items.unread().isEmpty() && after.record().food() == FOOD
+                    && after.record().saturation() == SATURATION && after.record().health().orElse(-1) == HEALTH;
+            boolean slotCount = CompanionPack.CARRIED_SLOTS.size() == CompanionRecord.SLOT_COUNT;
+            String detail = Checks.fmt("before the first write: %s; %d slots written (%d bytes), differing slots: [%s];"
+                            + " beside equal: %b; food, saturation, health and no unread as written: %b; unknown key"
+                            + " kept: %b; the core's 42 slots are the pack's: %b",
+                    before.kind(), pack.size(), after.record().size(), differing, besideEqual, rest, unknownKept,
+                    slotCount);
+            boolean pass = before.kind() == Reading.Kind.MISSING && differing.isEmpty() && besideEqual && rest
+                    && unknownKept && slotCount;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /**
+     * An item whose bytes carry a newer data version than this server's cannot be read (P12). It is stored as unread,
+     * with its slot, beside a pack that loads whole; through a container, a read, a decode and a second write, its
+     * bytes are still the bytes they were. Bytes that were unread and can be read go to their slot, or beside if it is
+     * taken. Fails on a lost item or a lost pack.
+     */
+    private static final class NewerItemIsKeptAsBytes extends OnItsOwn {
+        private static final int NEWER_SLOT = 5;
+
+        @Override
+        public String id() {
+            return "record_newer_item_is_kept_as_bytes";
+        }
+
+        @Override
+        public String claim() {
+            return "An item in the bytes of a newer data version is not read, the rest of the pack is, and its"
+                    + " bytes are written back as they were; once readable it goes to its slot, or beside if that is"
+                    + " taken";
+        }
+
+        @Override
+        Outcome decide() throws IOException {
+            ItemStack pick = named(Material.DIAMOND_PICKAXE, "Ranger's own pick");
+            ItemStack sword = wornDown(Material.IRON_SWORD, 100);
+            byte[] readable = ItemBytes.write(enchanted(Material.DIAMOND_AXE));
+            byte[] newer = withNewerDataVersion(readable);
+            if (ItemBytes.read(readable).isEmpty() || ItemBytes.read(newer).isPresent()) {
+                return Outcome.fail("not staged: the item's own bytes read " + ItemBytes.read(readable).isPresent()
+                        + " and the newer ones read " + ItemBytes.read(newer).isPresent());
+            }
+            PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
+            PersistentDataContainer owner = containerOfItsOwn();
+            Map<Integer, ItemStack> pack = new TreeMap<>(Map.of(0, pick, 1, sword));
+            ChangedSlots<ItemStack> changes = ItemBytes.changes();
+            record.write(owner, recordOf(pack, List.of(),
+                    List.of(new CompanionRecord.Unread(NEWER_SLOT, newer)), changes));
+            PlayerRecord.Items first = PlayerRecord.Items.of(record.read(owner).record());
+            record.write(owner, recordOf(first.slots(), first.beside(), first.unread(), changes));
+            Reading again = record.read(owner);
+            PlayerRecord.Items second = PlayerRecord.Items.of(again.record());
+            boolean packWhole = differences(pack, second.slots()).isEmpty();
+            boolean bytesKept = second.unread().size() == 1 && second.unread().get(0).slot() == NEWER_SLOT
+                    && Arrays.equals(second.unread().get(0).bytes(), newer);
+            boolean noItemBeside = second.beside().isEmpty() && !second.slots().containsKey(NEWER_SLOT);
+            PlayerRecord.Items retried = PlayerRecord.Items.of(new CompanionRecord(Map.of(0, ItemBytes.write(pick)),
+                    List.of(), List.of(new CompanionRecord.Unread(NEWER_SLOT, readable),
+                            new CompanionRecord.Unread(0, readable)), FOOD, SATURATION, OptionalDouble.empty()));
+            boolean toSlot = retried.slots().containsKey(NEWER_SLOT) && retried.beside().size() == 1
+                    && retried.unread().isEmpty();
+            String detail = Checks.fmt("newer bytes %d long; after a write, a read, a decode and a second write: pack"
+                            + " whole %b, unread %d kept as the same bytes %b, no item beside or in its slot %b; the"
+                            + " same bytes read later: to a free slot %b, beside from a taken one %b",
+                    newer.length, packWhole, second.unread().size(), bytesKept, noItemBeside,
+                    retried.slots().containsKey(NEWER_SLOT), retried.beside().size() == 1);
+            boolean pass = again.kind() == Reading.Kind.FOUND && packWhole && bytesKept && noItemBeside && toSlot;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        /** The same item with its data version raised: the tag's name is found in the game's own bytes (gzip, NBT). */
+        private static byte[] withNewerDataVersion(byte[] bytes) throws IOException {
+            byte[] nbt = new GZIPInputStream(new ByteArrayInputStream(bytes)).readAllBytes();
+            byte[] tag = ("\u0003\u0000\u000bDataVersion").getBytes(StandardCharsets.ISO_8859_1);
+            int at = indexOf(nbt, tag);
+            if (at < 0) {
+                throw new IllegalStateException("no DataVersion tag in the item's bytes");
+            }
+            int value = ByteBuffer.wrap(nbt, at + tag.length, 4).getInt();
+            ByteBuffer.wrap(nbt, at + tag.length, 4).putInt(value + 100_000);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (GZIPOutputStream zip = new GZIPOutputStream(out)) {
+                zip.write(nbt);
+            }
+            return out.toByteArray();
+        }
+
+        private static int indexOf(byte[] whole, byte[] part) {
+            for (int at = 0; at + part.length <= whole.length; at++) {
+                if (Arrays.equals(whole, at, at + part.length, part, 0, part.length)) {
+                    return at;
+                }
+            }
+            return -1;
+        }
+    }
+}

@@ -1,0 +1,271 @@
+package dev.hallonia.spike.core;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * What a companion's owner's saved data holds of it, over plain bytes with no game class: the table of section 2 of
+ * the stored-record page. Items are the bytes the platform made of them; this class never looks inside.
+ *
+ * <p>Writing sets the keys it knows and leaves every other key as it is, so a newer version's key survives. Reading
+ * is tolerant: a key it does not know is ignored, a missing list is an empty one; but a missing or newer {@code
+ * format}, or a row not of our shape, makes the record unreadable, and nothing is then written over it.
+ */
+public final class CompanionRecord {
+    /** The format this version writes and the newest it reads. */
+    public static final int FORMAT = 1;
+    /** Slots 0 to 41: the pack's rows and the worn row ({@code CompanionPack.CARRIED_SLOTS}). */
+    public static final int SLOT_COUNT = 42;
+    /** The slot of an {@link Unread} that came from {@code beside}. */
+    public static final int BESIDE = -1;
+
+    private static final String FORMAT_KEY = "format";
+    private static final String SLOTS = "slots";
+    private static final String BESIDE_KEY = "beside";
+    private static final String UNREAD = "unread";
+    private static final String SLOT = "slot";
+    private static final String ITEM = "item";
+    private static final String BYTES = "bytes";
+    private static final String FOOD = "food";
+    private static final String SATURATION = "saturation";
+    private static final String HEALTH = "health";
+
+    /** Bytes this server could not read as an item, with the slot they were in; kept and written back as they were. */
+    public record Unread(int slot, byte[] bytes) {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Unread that && that.slot == slot && Arrays.equals(that.bytes, bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * slot + Arrays.hashCode(bytes);
+        }
+    }
+
+    private final SortedMap<Integer, byte[]> slots;
+    private final List<byte[]> beside;
+    private final List<Unread> unread;
+    private final int food;
+    private final double saturation;
+    private final OptionalDouble health;
+
+    /**
+     * @param slots the bytes of each filled slot, by number 0 to {@link #SLOT_COUNT} - 1
+     * @param beside items that are the companion's and in no slot
+     * @param health the body's, or what was kept; empty: full
+     */
+    public CompanionRecord(Map<Integer, byte[]> slots, List<byte[]> beside, List<Unread> unread, int food,
+            double saturation, OptionalDouble health) {
+        this.slots = new TreeMap<>(slots);
+        for (int slot : this.slots.keySet()) {
+            if (slot < 0 || slot >= SLOT_COUNT) {
+                throw new IllegalArgumentException("slot " + slot + " is not 0 to " + (SLOT_COUNT - 1));
+            }
+        }
+        this.beside = List.copyOf(beside);
+        this.unread = List.copyOf(unread);
+        this.food = food;
+        this.saturation = saturation;
+        this.health = health;
+    }
+
+    public SortedMap<Integer, byte[]> slots() {
+        return new TreeMap<>(slots);
+    }
+
+    public List<byte[]> beside() {
+        return beside;
+    }
+
+    public List<Unread> unread() {
+        return unread;
+    }
+
+    public int food() {
+        return food;
+    }
+
+    public double saturation() {
+        return saturation;
+    }
+
+    public OptionalDouble health() {
+        return health;
+    }
+
+    public boolean hasItems() {
+        return !slots.isEmpty() || !beside.isEmpty() || !unread.isEmpty();
+    }
+
+    /** All bytes of items together, those unread too: what the bound counts. */
+    public int size() {
+        int total = 0;
+        for (byte[] bytes : slots.values()) {
+            total += bytes.length;
+        }
+        for (byte[] bytes : beside) {
+            total += bytes.length;
+        }
+        for (Unread each : unread) {
+            total += each.bytes().length;
+        }
+        return total;
+    }
+
+    /**
+     * Writes the record into the store, which may already hold one and other keys.
+     *
+     * @throws IllegalStateException if the store holds a record this version cannot read: nothing is written over it
+     */
+    public void write(RecordStore store) {
+        if (store.has(FORMAT_KEY)) {
+            Integer found = store.integer(FORMAT_KEY);
+            if (found == null || found > FORMAT) {
+                throw new IllegalStateException("the stored record has a format this version cannot read");
+            }
+        }
+        store.putInteger(FORMAT_KEY, FORMAT);
+        List<RecordStore> slotRows = new ArrayList<>();
+        slots.forEach((number, bytes) -> {
+            RecordStore row = store.child();
+            row.putInteger(SLOT, number);
+            row.putBytes(ITEM, bytes);
+            slotRows.add(row);
+        });
+        store.putList(SLOTS, slotRows);
+        List<RecordStore> besideRows = new ArrayList<>();
+        for (byte[] bytes : beside) {
+            RecordStore row = store.child();
+            row.putBytes(ITEM, bytes);
+            besideRows.add(row);
+        }
+        store.putList(BESIDE_KEY, besideRows);
+        List<RecordStore> unreadRows = new ArrayList<>();
+        for (Unread each : unread) {
+            RecordStore row = store.child();
+            row.putInteger(SLOT, each.slot());
+            row.putBytes(BYTES, each.bytes());
+            unreadRows.add(row);
+        }
+        store.putList(UNREAD, unreadRows);
+        store.putInteger(FOOD, food);
+        store.putDecimal(SATURATION, saturation);
+        if (health.isPresent()) {
+            store.putDecimal(HEALTH, health.getAsDouble());
+        } else {
+            store.remove(HEALTH);
+        }
+    }
+
+    /** Reads a store that holds a record's keys; "missing" is the caller's answer, for no store at all. */
+    public static Reading read(RecordStore store) {
+        Integer format = store.integer(FORMAT_KEY);
+        if (format == null) {
+            return Reading.unreadable("no format number");
+        }
+        if (format > FORMAT || format < 1) {
+            return Reading.unreadable("format " + format + ", this version reads up to " + FORMAT);
+        }
+        Map<Integer, byte[]> slots = new TreeMap<>();
+        List<RecordStore> slotRows = rows(store, SLOTS);
+        if (slotRows == null) {
+            return Reading.unreadable("slots is not a list");
+        }
+        for (RecordStore row : slotRows) {
+            Integer number = row.integer(SLOT);
+            byte[] bytes = row.bytes(ITEM);
+            if (number == null || bytes == null || number < 0 || number >= SLOT_COUNT || slots.containsKey(number)) {
+                return Reading.unreadable("a slot row is not of our shape");
+            }
+            slots.put(number, bytes);
+        }
+        List<byte[]> beside = new ArrayList<>();
+        List<RecordStore> besideRows = rows(store, BESIDE_KEY);
+        if (besideRows == null) {
+            return Reading.unreadable("beside is not a list");
+        }
+        for (RecordStore row : besideRows) {
+            byte[] bytes = row.bytes(ITEM);
+            if (bytes == null) {
+                return Reading.unreadable("a beside row is not of our shape");
+            }
+            beside.add(bytes);
+        }
+        List<Unread> unread = new ArrayList<>();
+        List<RecordStore> unreadRows = rows(store, UNREAD);
+        if (unreadRows == null) {
+            return Reading.unreadable("unread is not a list");
+        }
+        for (RecordStore row : unreadRows) {
+            Integer number = row.integer(SLOT);
+            byte[] bytes = row.bytes(BYTES);
+            if (number == null || bytes == null) {
+                return Reading.unreadable("an unread row is not of our shape");
+            }
+            unread.add(new Unread(number, bytes));
+        }
+        Integer food = store.integer(FOOD);
+        Double saturation = store.decimal(SATURATION);
+        if (food == null || saturation == null) {
+            return Reading.unreadable("food or saturation is missing");
+        }
+        if (store.has(HEALTH) && store.decimal(HEALTH) == null) {
+            return Reading.unreadable("health is not a number");
+        }
+        Double health = store.decimal(HEALTH);
+        return Reading.of(new CompanionRecord(slots, beside, unread, food, saturation,
+                health == null ? OptionalDouble.empty() : OptionalDouble.of(health)));
+    }
+
+    /** The rows of a list key; an absent key is an empty list; null if the key holds something else. */
+    private static List<RecordStore> rows(RecordStore store, String key) {
+        if (!store.has(key)) {
+            return List.of();
+        }
+        return store.list(key);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (!(other instanceof CompanionRecord that)) {
+            return false;
+        }
+        return food == that.food && Double.compare(saturation, that.saturation) == 0 && health.equals(that.health)
+                && unread.equals(that.unread) && sameBytes(beside, that.beside) && sameSlots(that);
+    }
+
+    private boolean sameSlots(CompanionRecord that) {
+        if (!slots.keySet().equals(that.slots.keySet())) {
+            return false;
+        }
+        for (Map.Entry<Integer, byte[]> entry : slots.entrySet()) {
+            if (!Arrays.equals(entry.getValue(), that.slots.get(entry.getKey()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameBytes(List<byte[]> a, List<byte[]> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!Arrays.equals(a.get(i), b.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * food + slots.keySet().hashCode();
+    }
+}
