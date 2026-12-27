@@ -53,6 +53,11 @@ does not stop the next, all in one tick:
    - *Dead:* nothing; the dead body stays referenced, so the return after death goes on later. That it still
      reads as dead once the game has cleared it away is a Hypothesis; the check of the dead one shows it.
    - *Not arrived:* nothing.
+   - *Here and away, besides:* the time away ends with nothing said (`timeAway`), as at an owner's leave, so no
+     "too far away" follows; and a run of suspect losses ends (`remakes.startOver`), since the place it was about
+     is forgotten, so the first tick after T2 may try for a body at once.
+   - `changes.leavingWithItsArea` is not called: steps 2 and 3 have done what it does (meal, work, sleep), and
+     its "cannot keep up" line would be untrue here.
 5. The session marks it put away and its guard forgets it (`guard.forget`), as on every way out, so a trouble
    from before is not carried over. The loop is told by a telling of its own (`SessionListener`, beside `waits`):
    it keeps the companion as known and not a candidate, as for one that waits (`PaperLoopGame.waits`), and does
@@ -61,9 +66,10 @@ does not stop the next, all in one tick:
    the last part goes once the stored record is built).
 
 **T2, come back** (`/companion come` by the owner; in 1b also the loop's request). Only if put away with the same
-number. The mark goes, the loop is told it came back (the second telling), the companion is ticked again. Nothing
-else: its own tick makes the body (`BodyPresence.tick`: with no body, a new one is tried), at the kept health,
-with no kit, since no companion is made.
+number. The mark goes; the loop is told it came back (the second telling) and clears its own "leaving" mark in
+that same telling, so the companion is a candidate again; the companion is ticked again. Nothing else: its own
+tick makes the body (`BodyPresence.tick`: with no body, a new one is tried), at the kept health, with no kit,
+since no companion is made.
 
 What it was when put away decides the rest; a contact or `come` never gets round a death or a hold:
 
@@ -87,8 +93,9 @@ join's `isBack` (`CompanionSession.keep`) is not told for it, so it does not bec
 `expected-results.tsv`, the README; `known-issues.md` (LIM-5), the loop contract (N15). About 20. The mod: Not built,
 but for the core's part.
 
-**Unit tests (core):** each transition and each case of the list above; a return with an old number does nothing; a
-second login while put away tells no `isBack`.
+**Unit tests (core):** each transition and each case of the list above; a return with an old number does nothing;
+after a return the loop offers the companion as a candidate again; a second login while put away tells no
+`isBack`.
 
 **Server checks,** seven. Each names what it must fail on.
 
