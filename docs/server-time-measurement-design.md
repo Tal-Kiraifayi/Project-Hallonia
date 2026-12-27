@@ -1,6 +1,8 @@
 # Server time of a companion's reflexes: how to measure it
 
-- **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is being built (#431); nothing is measured.
+- **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is built (#431) and was measured once,
+  with the verdict "within":
+  [its results](server-time-step-1-results.md).
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
   11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked to accept it, the owner said "Measure first"
   (2026-12-26).
