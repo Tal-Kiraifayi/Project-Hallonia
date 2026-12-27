@@ -24,6 +24,19 @@ class WorkLinesTest {
         assertEquals("Ranger will smelt all the iron_ingot they can.", WorkLines.willSmeltAll("Ranger", "iron_ingot"));
     }
 
+    /** The words proposed for the owner's ruling of 2026-12-26: it stands still and says so until saving works. */
+    @Test
+    void aPackThatCannotBeSavedIsSaidWithTheStandstill() {
+        assertEquals("I can't save my pack right now, so I'm standing still until I can.", WorkLines.packNotSaved());
+    }
+
+    /** With no saving at all, waiting ends nothing: the line names the new login that does. */
+    @Test
+    void aServerThatSavesNoPlayersIsSaidWithWhatEndsIt() {
+        assertEquals("This server doesn't save its players, so I can't save my pack. I'm standing still until you log"
+                + " out and back in.", WorkLines.playersNotSaved());
+    }
+
     @Test
     void theLinesCallTheCompanionTheyAndStayShort() {
         assertFalse(WorkLines.willSmeltAll("Ranger", "charcoal").contains(" it "));
