@@ -85,6 +85,7 @@ final class Checks {
         checks.addAll(PutAwayChecks.all());
         checks.addAll(KitChecks.all());
         checks.addAll(ReturnWithARefusedHealthCheck.all());
+        checks.addAll(ComeWithAFaultyBodyCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
