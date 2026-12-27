@@ -800,6 +800,20 @@ class BodyPresenceTest {
         assertEquals(2, dressingsAsked - before, "the next try in the next tick");
     }
 
+    /** Issue 447: a body that went with its chunk while its removal failed is still taken out when it can be. */
+    @Test
+    void aBodyInAnUnloadedChunkWhoseRemovalFailedIsTakenOutWhenItCanBe() {
+        BodyPresence<FakeBody> presence = arrived();
+        FakeBody stubborn = made.getFirst();
+        stubborn.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.remove(body -> { }));
+        stubborn.goneWithItsChunk();
+        stubborn.refusesTakeOut = false;
+        done.clear();
+        presence.remove(body -> { });
+        assertTrue(done.contains("body 1 taken out"), "it is taken out again, in an unloaded chunk too: " + done);
+    }
+
     /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
     @Test
     void aThrowIsToldAgainAfterAPuttingAway() {

@@ -264,6 +264,35 @@ class CompanionSessionPortsTest {
         assertEquals(2, members.size());
     }
 
+    /** Issue 447, a second login's wait that runs out: the removal that fails is kept, and only that body is retried. */
+    @Test
+    void aBodyThatCouldNotBeRemovedWhenASecondLoginsWaitRunsOutIsTakenOutAndNoNewBodyIsTakenForIt() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.leftForSecondLogin(ID);
+        now = START.plus(LIMIT);
+        session.tick();
+        assertFalse(session.hasCompanion(ID));
+        session.joined(ID, login("Ann"));
+        assertEquals(1, members.size(), "no second body while the first stands");
+        first.throwsAsItIsRemoved = false;
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+            session.tick();
+        }
+        session.joined(ID, login("Ann"));
+        Member second = members.get(1);
+        List<String> later = linesOf(() -> {
+            for (int tick = 0; tick < 3 * Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(2, members.size()),
+                () -> assertSame(second, session.companionOf(ID).orElse(null), "the new body is the owner's"),
+                () -> assertTrue(later.stream().noneMatch("removed"::equals), "an old retry reached it: " + later));
+    }
+
     /** One whose removal throws is not handed over: the items stay with the old one, which stays in the session. */
     @Test
     void madeFreshWhenTheOldOneWillNotBeRemovedNothingIsHandedOver() {
