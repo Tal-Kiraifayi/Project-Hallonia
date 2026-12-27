@@ -2664,6 +2664,9 @@ final class DemoChecks {
             companion.pack().getInventory().addItem(new ItemStack(Material.COBBLESTONE, 64), new ItemStack(Material.DIAMOND, 3));
             companion.hunger().set(5, 0.0F);
             companion.body().setHealth(8.0);
+            // Hungry with bread in its pack, it eats: Paper ends a meal by the clock as well as by ticks, so one hiccup of
+            // the server finishes it before fresh. The kit's bread is out until the tick of fresh (see below).
+            companion.pack().getInventory().remove(Material.BREAD);
             run("hold");
             companion.start(new Chores());
         }
@@ -2678,6 +2681,8 @@ final class DemoChecks {
                 List<String> offered = demo.command().onTabComplete(player.asPlayer(), null, "companion", new String[] {"fr"});
                 expect(offered.equals(List.of("fresh")), "tab after fr offered " + offered);
                 expect(CompanionCommand.HELP.contains("| fresh."), "the help does not name fresh");
+                // The bread is back in the pack in the tick of fresh, with no tick between: nothing can be eaten first.
+                companion.pack().getInventory().addItem(new ItemStack(Material.BREAD, 8));
                 old = companion;
                 oldBody = companion.body();
                 player.asPlayer().setOp(false);
