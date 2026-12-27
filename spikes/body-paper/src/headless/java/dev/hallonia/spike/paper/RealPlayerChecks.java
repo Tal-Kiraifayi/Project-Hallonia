@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
@@ -19,6 +22,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -427,14 +431,66 @@ final class RealPlayerChecks {
         }
     }
 
+    /**
+     * Three quits, one after the other, each of a player new to the server. The player ticks with the world, and the
+     * server looks at its connections after that. So a client that goes away is mostly seen first by the player's own
+     * tick, which closes the screen of a player who still counts as here. A client that goes between the two is seen
+     * first by the connections, and then the player counts as gone when its screen closes.
+     *
+     * @platform.paper screen-at-a-quit: ServerPlayer#tick closes the screen of a player whose connection is closed
+     *     (CANT_USE), so cursor and trade slots go back into the inventory; else PlayerList#remove closes it
+     *     (DISCONNECT) and they are dropped. Either way before the quit event and the save. Read in the jar of 26.3
+     *     build 273; the first way seen on a server.
+     * @platform.neoforge screen-at-a-quit: The game's own tick does not ask for the connection. It closes the screen as
+     *     it removes the player, after the save, so they are always dropped. Read in the game's 26.3 jar. Not built.
+     */
     private static final class HeldIsInNoFile extends RealPlayerCheck {
         private static final ItemStack ON_THE_CURSOR = new ItemStack(Material.DIAMOND, 3);
         private static final ItemStack FIRST_PAID = new ItemStack(Material.EMERALD, 5);
         private static final ItemStack SECOND_PAID = new ItemStack(Material.GOLD_INGOT, 7);
-        private static final List<ItemStack> HELD = List.of(ON_THE_CURSOR, FIRST_PAID, SECOND_PAID);
         /** In the inventory, so that a file that holds it is known to have been written. */
         private static final ItemStack CARRIED = new ItemStack(Material.BREAD, 2);
-        private List<String> whileHeld;
+        /** Room for two of the three on the cursor. */
+        private static final ItemStack NEARLY_A_STACK = new ItemStack(Material.DIAMOND, 62);
+        private static final ItemStack FILLING = new ItemStack(Material.COBBLESTONE, 64);
+        /** An inventory's 36 slots without the two of {@link #CARRIED} and {@link #NEARLY_A_STACK}. */
+        private static final int FILLED = 34 * 64;
+
+        private enum Quit {
+            WITH_ROOM(InventoryCloseEvent.Reason.CANT_USE,
+                    Map.of(Material.BREAD, 2),
+                    Map.of(Material.BREAD, 2, Material.DIAMOND, 3, Material.EMERALD, 5, Material.GOLD_INGOT, 7),
+                    Map.of()),
+            WITHOUT_ROOM(InventoryCloseEvent.Reason.CANT_USE,
+                    Map.of(Material.BREAD, 2, Material.DIAMOND, 62, Material.COBBLESTONE, FILLED),
+                    Map.of(Material.BREAD, 2, Material.DIAMOND, 64, Material.COBBLESTONE, FILLED),
+                    Map.of(Material.DIAMOND, 1, Material.EMERALD, 5, Material.GOLD_INGOT, 7)),
+            SEEN_AFTER_THE_PLAYERS_TICK(InventoryCloseEvent.Reason.DISCONNECT,
+                    Map.of(Material.BREAD, 2),
+                    Map.of(Material.BREAD, 2),
+                    Map.of(Material.DIAMOND, 3, Material.EMERALD, 5, Material.GOLD_INGOT, 7));
+
+            private final List<String> events;
+            private final Map<Material, Integer> inFileWhileHeld;
+            private final Map<Material, Integer> inFileAfter;
+            private final Map<Material, Integer> onTheGround;
+
+            Quit(InventoryCloseEvent.Reason closing, Map<Material, Integer> inFileWhileHeld,
+                 Map<Material, Integer> inFileAfter, Map<Material, Integer> onTheGround) {
+                this.events = List.of(closed(closing), QUIT);
+                this.inFileWhileHeld = new TreeMap<>(inFileWhileHeld);
+                this.inFileAfter = new TreeMap<>(inFileAfter);
+                this.onTheGround = new TreeMap<>(onTheGround);
+            }
+        }
+
+        private static final String QUIT = "quit";
+        private final Iterator<Quit> toCome = List.of(Quit.values()).iterator();
+        private final List<String> events = new ArrayList<>();
+        private final List<String> seen = new ArrayList<>();
+        private boolean asClaimed = true;
+        private Quit quit = toCome.next();
+        private Map<Material, Integer> whileHeld;
 
         HeldIsInNoFile() {
             super(3);
@@ -447,29 +503,55 @@ final class RealPlayerChecks {
 
         @Override
         public String claim() {
-            return "What is on the cursor and in a trade's two slots is in no save of the player, and at the quit each "
-                    + "lies on the ground once";
+            return "What is on the cursor and in a trade's two slots is in no save while held. At a quit the screen "
+                    + "closes before the quit event, and each piece is there once: in the inventory, what finds no "
+                    + "room on the ground; all on the ground if the client goes between the player's tick and the "
+                    + "server's look at its connections";
+        }
+
+        private static String closed(InventoryCloseEvent.Reason reason) {
+            return "closed " + reason;
+        }
+
+        @EventHandler
+        public void onClose(InventoryCloseEvent event) {
+            if (isMine((Player) event.getPlayer())) {
+                events.add(closed(event.getReason()));
+            }
+        }
+
+        @EventHandler
+        public void onQuit(PlayerQuitEvent event) {
+            if (isMine(event.getPlayer())) {
+                events.add(QUIT);
+            }
         }
 
         @Override
         Outcome play() {
             if (whileHeld == null) {
-                return holdSaveAndHangUp();
+                return holdSaveAndLeave();
             }
             if (isOn()) {
                 return null;
             }
-            List<String> afterTheQuit = inTheFile();
-            List<String> lying = floor.itemsLying().stream().map(item -> told(item.getItemStack())).sorted().toList();
-            List<String> onceEach = HELD.stream().map(HeldIsInNoFile::told).sorted().toList();
-            List<String> carriedOnly = List.of(told(CARRIED));
-            return judged(whileHeld.equals(carriedOnly) && afterTheQuit.equals(carriedOnly) && lying.equals(onceEach),
-                    "in the file while held " + whileHeld + ", after the quit " + afterTheQuit + " (both " + carriedOnly
-                            + "); on the ground " + lying + " (" + onceEach + ")");
+            compare();
+            if (!toCome.hasNext()) {
+                return judged(asClaimed, String.join("; ", seen));
+            }
+            startOver();
+            return null;
         }
 
-        private Outcome holdSaveAndHangUp() {
-            self().getInventory().addItem(CARRIED.clone());
+        private Outcome holdSaveAndLeave() {
+            Inventory carried = self().getInventory();
+            carried.addItem(CARRIED.clone());
+            if (quit == Quit.WITHOUT_ROOM) {
+                carried.addItem(NEARLY_A_STACK.clone());
+                while (carried.firstEmpty() >= 0) {
+                    carried.setItem(carried.firstEmpty(), FILLING.clone());
+                }
+            }
             Merchant merchant = Bukkit.createMerchant();
             MerchantRecipe trade = new MerchantRecipe(new ItemStack(Material.STICK), 1);
             trade.addIngredient(new ItemStack(Material.PAPER));
@@ -488,35 +570,57 @@ final class RealPlayerChecks {
             }
             self().saveData();
             whileHeld = inTheFile();
-            player.hangUp();
+            if (quit == Quit.SEEN_AFTER_THE_PLAYERS_TICK) {
+                player.hangUpAfterItsTick();
+            } else {
+                player.hangUp();
+            }
             return null;
         }
 
-        /** Every stack that a second player gets from the file, wherever the player had it. */
-        private List<String> inTheFile() {
+        private void compare() {
+            Map<Material, Integer> after = inTheFile();
+            Map<Material, Integer> lying = new TreeMap<>();
+            floor.itemsLying().forEach(item -> add(lying, item.getItemStack()));
+            asClaimed &= events.equals(quit.events) && whileHeld.equals(quit.inFileWhileHeld)
+                    && after.equals(quit.inFileAfter) && lying.equals(quit.onTheGround);
+            seen.add(quit + ": " + events + " (" + quit.events + "), in the file while held " + whileHeld + " ("
+                    + quit.inFileWhileHeld + "), after the quit " + after + " (" + quit.inFileAfter
+                    + "), on the ground " + lying + " (" + quit.onTheGround + ")");
+        }
+
+        /** The next quit, with nothing left of the one before. */
+        private void startOver() {
+            RealPlayer.takeAway(login);
+            floor.itemsLying().forEach(Item::remove);
+            events.clear();
+            whileHeld = null;
+            quit = toCome.next();
+            player = RealPlayer.join(login, floor.middle());
+        }
+
+        /** How much of each kind a second player gets from the file, wherever the player had it. */
+        private Map<Material, Integer> inTheFile() {
             Player saved = fromItsFile();
-            List<String> found = new ArrayList<>();
-            addStacks(found, saved.getInventory().getContents());
-            addStacks(found, saved.getEnderChest().getContents());
-            addStacks(found, saved.getItemOnCursor());
+            Map<Material, Integer> found = new TreeMap<>();
+            add(found, saved.getInventory().getContents());
+            add(found, saved.getEnderChest().getContents());
+            add(found, saved.getItemOnCursor());
             return found;
         }
 
-        private static void addStacks(List<String> found, ItemStack... stacks) {
+        private static void add(Map<Material, Integer> found, ItemStack... stacks) {
             for (ItemStack stack : stacks) {
                 if (stack != null && !stack.isEmpty()) {
-                    found.add(told(stack));
+                    found.merge(stack.getType(), stack.getAmount(), Integer::sum);
                 }
             }
         }
 
-        private static String told(ItemStack stack) {
-            return stack.getAmount() + " " + stack.getType();
-        }
-
         @Override
         String standing() {
-            return "the client hung up with the screen open, the player is still on; in the file " + whileHeld;
+            return quit + ": the client went with the screen open, the player is still on; in the file " + whileHeld
+                    + ", events " + events + "; before that " + seen;
         }
     }
 

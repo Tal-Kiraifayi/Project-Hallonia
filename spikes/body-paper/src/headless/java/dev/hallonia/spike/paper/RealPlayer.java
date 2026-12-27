@@ -42,8 +42,8 @@ import org.bukkit.entity.Player;
  *
  * @platform.paper real-player: Reached by reflection, as the build compiles against the API alone: PlayerList's
  *     placeNewPlayer with a ServerPlayer on a Connection in a netty EmbeddedChannel. A packet is handed to its listener
- *     on another thread, which queues it for the server's thread. Read in the jar of 26.3 build 273; that it
- *     runs on a server is a Hypothesis.
+ *     on another thread, which queues it for the server's thread. Read in the jar of 26.3 build 273 and tested
+ *     on it.
  * @platform.neoforge real-player: SessionChecks#putOn makes one the same way for a single call, without a file, a tick
  *     or a packet. One that stays on the server: Not built.
  */
@@ -124,9 +124,17 @@ final class RealPlayer {
         Inside.call(handle, "showEndCredits");
     }
 
-    /** The client is gone; the server notices as it ticks its connections. */
+    /** The client is gone. The player's own tick comes next, and after it the server's look at its connections. */
     void hangUp() {
         Inside.call(channel, "close");
+    }
+
+    /**
+     * The client is gone just after the player's tick, so that the server's look at its connections comes first. A
+     * check cannot run between the two, so it does here what the server does there.
+     */
+    void hangUpAfterItsTick() {
+        closeAndHandle(handle);
     }
 
     /** What the server does with who is on when the same player logs in again; that login itself is {@link #join}. */
@@ -167,12 +175,16 @@ final class RealPlayer {
     }
 
     private static void takeOffTheServer(Login login, Object handle) {
-        Object connection = Inside.read(Inside.read(handle, "connection"), "connection");
-        Inside.call(Inside.read(connection, "channel"), "close");
-        Inside.call(connection, "handleDisconnection");
+        closeAndHandle(handle);
         if (Bukkit.getPlayer(login.id()) != null) {
             Inside.call(playerList(), "remove", handle);
         }
+    }
+
+    private static void closeAndHandle(Object handle) {
+        Object connection = Inside.read(Inside.read(handle, "connection"), "connection");
+        Inside.call(Inside.read(connection, "channel"), "close");
+        Inside.call(connection, "handleDisconnection");
     }
 
     /**
