@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.function.BiPredicate;
 
 /**
- * How many of each piece are in no record the container may hold now, so that they may leave the pack with nothing
- * written first (the stored-record page of bug #434, section 3 and group 5 of section 10.5). Counted, because of two
- * equal pieces one can be in no record and the other still be in it. {@link RecordKeeper} owns the count and is the
- * only one to fill or cut it.
+ * How many of each piece there are, as those in no record the container may hold now (the stored-record page of bug
+ * #434, section 3 and group 5 of section 10.5). Counted, because of two equal pieces one can be in no record and the
+ * other still be in it. {@link RecordKeeper} has that count and is the only one to fill or cut it;
+ * {@link LeftOutAtTheQuit} and {@link OmissionNotice} count with one of their own.
  *
  * @param <I> the platform's item
  */

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Expectations: the stored-record page, section 3 (a piece whose bytes can't be made) and group 5 of section 10.5: the
- * pieces are counted, the same item and amount in whichever slot, and each that goes out uses one up.
+ * pieces are counted, the same item and amount in whichever slot, and each that is matched uses one up.
  */
 class OmissionCountTest {
     /** A piece as the game has one: its item, its amount and the slot it lies in. */
@@ -31,7 +31,7 @@ class OmissionCountTest {
 
     /** Fails with a set in place of the count, and without the {@code from.remove(index)}. */
     @Test
-    void eachThatGoesOutUsesOneUpInWhicheverSlotItLies() {
+    void eachThatIsMatchedUsesOneUpInWhicheverSlotItLies() {
         count.replaceWith(List.of(BROKEN));
         assertTrue(count.useUp(EQUAL_ELSEWHERE));
         assertFalse(count.useUp(BROKEN));

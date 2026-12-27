@@ -44,9 +44,9 @@ import java.util.function.Supplier;
  * it, and it moves on only once the container has taken the write. A copy of it is the image the quit leaves for the
  * next login ({@link #imageOfTheQuit}), unless the last write failed.
  *
- * <p>It also keeps which pieces may leave the pack with nothing written first ({@link #goesOut}): only one that is in
- * no record the container may hold now (section 3). It counts them itself at every write and comparison, so no caller
- * can forget to. Where it can't be sure it says no, also to a piece that is in no record: that is the safe side.
+ * <p>It also keeps which pieces are in no record the container may hold now (section 3; {@link #leftOut}). It counts
+ * them itself at every write and comparison, so no caller can forget to. One it can't be sure of is not counted, also
+ * if it is in no record: that is the safe side.
  *
  * @param <I> the platform's item
  */
@@ -108,8 +108,8 @@ public final class RecordKeeper<I> {
      *     change of a piece changes nothing here
      * @param pieceAt a copy of the piece at a place of {@code asRecord}, for one that is too big for an array. Pure: it
      *     looks up, does nothing else, and never calls the keeper
-     * @param settled whether no click, drag or other move is under way in it, as at the tick. Inside one, a piece that
-     *     was just let out may still lie in the pack, so what may leave is then never counted anew, only cut
+     * @param settled whether no click, drag or other move is under way in it, as at the tick. Inside one, a piece on
+     *     its way out may still lie in the pack, so what is in no record is then never counted anew, only cut
      * @param <I> the platform's item
      */
     public record Pack<I>(CompanionRecord asRecord, List<I> withoutBytes,
@@ -258,7 +258,7 @@ public final class RecordKeeper<I> {
     /**
      * Writes the pack if it differs from the base. A write that throws freezes the keeper; frozen or closed, it writes
      * nothing here. If there is nothing to write, the container surely holds the base, so what lies in a settled pack
-     * and not in the base may leave.
+     * and not in the base is in no record.
      */
     public Result compareAndWrite(Pack<I> pack) {
         return alone(state != State.NEW, "write a pack",
@@ -273,8 +273,8 @@ public final class RecordKeeper<I> {
     /**
      * Begins a try to lift the freeze: writes the pack whole, not compared, since a container that threw may hold the
      * old record or the new one. The caller then saves the player and looks for this try's mark in the file. One try
-     * at a time, and only with a settled pack: what may leave is counted anew after it, so it is refused inside a
-     * click.
+     * at a time, and only with a settled pack: what is in no record is counted anew after it, so it is refused inside
+     * a click.
      *
      * <p>The try's number is taken before the write, goes with it, and is used up even if the write throws: a container
      * that took the record first holds that number, and any save can put it into the file. The number alone proves
@@ -339,19 +339,8 @@ public final class RecordKeeper<I> {
     }
 
     /**
-     * A piece is about to leave the pack: whether it may with nothing written first, and if so one of its kind is used
-     * up. Open or frozen only. A frozen pack takes no click at all, so none asks this of one.
-     *
-     * @return false if a record the container may hold now may have the piece
-     */
-    public boolean goesOut(I piece) {
-        return alone(true, "let a piece out",
-                () -> (state == State.OPEN || state == State.FROZEN) && omissions.useUp(piece));
-    }
-
-    /**
      * The pieces that are in no record the container may hold now. Readable after the quit too, for the hand-over of
-     * what still lies in the pack then; that is no permission for a click.
+     * what still lies in the pack then.
      */
     public List<I> leftOut() {
         return omissions.pieces();
@@ -450,10 +439,10 @@ public final class RecordKeeper<I> {
     }
 
     /**
-     * Two steps: the record is built aside, then set at once. If the building throws, nothing was set, and what may
-     * leave stays as it was. A set that throws may have taken the record or not, so before it what may leave is cut to
-     * what the new record leaves out as well. The cut starts from what is left and never from the base again: after a
-     * set that threw the container may hold a record that is neither.
+     * Two steps: the record is built aside, then set at once. If the building throws, nothing was set, and the count of
+     * what is in no record stays as it was. A set that throws may have taken the record or not, so before it that count
+     * is cut to what the new record leaves out as well. The cut starts from what is left and never from the base again:
+     * after a set that threw the container may hold a record that is neither.
      */
     private Result writeWhole(Pack<I> pack, OptionalInt ofTry) {
         CompanionRecord whole = pack.asRecord().withUnread(stillUnread);

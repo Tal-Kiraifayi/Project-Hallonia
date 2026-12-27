@@ -674,7 +674,7 @@ class RecordKeeperTest {
     }
 
     @Test
-    void aNewPieceTooBigForOneArrayIsLeftOutWithNoWriteAndMayLeave() {
+    void aNewPieceTooBigForOneArrayIsLeftOutWithNoWriteAndCounted() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
         assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(withOneTooBig(KIT, 5))));
         assertEquals(List.of(HEAVY), keeper.leftOut());
@@ -722,7 +722,7 @@ class RecordKeeperTest {
         assertFalse(said.getFirst().contains("whole"), said.toString());
     }
 
-    // What may leave the pack with nothing written first (3): a piece that is in no record the container may hold now.
+    // What is in no record the container may hold now (3).
 
     /** The kit, with so many X that have their bytes, and a bread if it is the changed pack. */
     private static CompanionRecord holding(int stored, boolean changed) {
@@ -750,9 +750,9 @@ class RecordKeeperTest {
 
     /**
      * Two equal pieces; the container may hold the old record or the new one after the throw, so those left out of both
-     * may leave. Fails without {@code cutTo}, or with it after the set; and if a quit that throws counts anew.
+     * are counted. Fails without {@code cutTo}, or with it after the set; and if a quit that throws counts anew.
      */
-    @ParameterizedTest(name = "left out of the old {0}, of the new {1}: may leave {2}")
+    @ParameterizedTest(name = "left out of the old {0}, of the new {1}: counted {2}")
     @CsvSource(textBlock = """
             0, 0, 0
             0, 1, 0
@@ -764,7 +764,7 @@ class RecordKeeperTest {
             2, 1, 1
             2, 2, 2
             """)
-    void afterASetThatThrewOnlyWhatIsInNeitherRecordMayLeave(int old, int fresh, int mayLeave) {
+    void afterASetThatThrewOnlyWhatIsInNeitherRecordIsCounted(int old, int fresh, int inNeither) {
         for (Throwing when : List.of(Throwing.BEFORE_IT_TOOK, Throwing.AFTER_IT_TOOK)) {
             for (Throwing atTheQuit : List.of(Throwing.NEVER, when)) {
                 container.writes = Throwing.NEVER;
@@ -773,11 +773,11 @@ class RecordKeeperTest {
                 container.writes = when;
                 RecordKeeper.Pack<String> pack = now(holding(2 - fresh, true), times(fresh));
                 assertEquals(Result.FAILED, keeper.compareAndWrite(pack));
-                assertEquals(List.of(times(mayLeave)), keeper.leftOut(), when.toString());
+                assertEquals(List.of(times(inNeither)), keeper.leftOut(), when.toString());
 
                 container.writes = atTheQuit;
                 keeper.quit(pack);
-                int handedOver = atTheQuit == Throwing.NEVER ? fresh : mayLeave;
+                int handedOver = atTheQuit == Throwing.NEVER ? fresh : inNeither;
                 assertEquals(List.of(times(handedOver)), keeper.leftOut(), when + ", then at the quit " + atTheQuit);
             }
         }
@@ -785,7 +785,7 @@ class RecordKeeperTest {
 
     /** Nothing was set, so the container has the old record. Fails if the cut comes before the building. */
     @Test
-    void aBuildingThatThrowsKeepsWhatMayLeaveAlsoAtTheQuit() {
+    void aBuildingThatThrowsKeepsTheCountAlsoAtTheQuit() {
         RecordKeeper<String> keeper = keeperLeavingOut(1);
         container.writes = Throwing.IN_THE_BUILDING;
         assertEquals(Result.FAILED, keeper.compareAndWrite(now(holding(2, true))));
@@ -813,71 +813,33 @@ class RecordKeeperTest {
     }
 
     @Test
-    void aStoredPieceWhoseBytesCanNoLongerBeMadeStaysUntilAGoodWriteLeftItOut() {
+    void aStoredPieceWhoseBytesCanNoLongerBeMadeIsCountedOnceAGoodWriteLeftItOut() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
         keeper.compareAndWrite(now(holding(1, false)));
         container.writes = Throwing.BEFORE_IT_TOOK;
         keeper.compareAndWrite(now(KIT, X));
-        assertFalse(keeper.goesOut(X), "the record still has it");
+        assertEquals(List.of(), keeper.leftOut(), "the record still has it");
         container.writes = Throwing.NEVER;
         assertTrue(keeper.mend(now(KIT, X)).isPresent());
         assertEquals(KIT, container.held());
-        assertTrue(keeper.goesOut(X), "out of the frozen pack: it is in no record");
-        assertFalse(keeper.goesOut(X));
+        assertEquals(List.of(X), keeper.leftOut(), "it is in no record");
     }
 
+    /** Fails if an unsettled comparison or a good unsettled write counts anew: a piece may be on its way out then. */
     @Test
-    void ofTwoEqualPiecesWithOnePermissionOnlyOneLeaves() {
-        RecordKeeper<String> keeper = keeperLeavingOut(1);
-        assertTrue(keeper.goesOut(X));
-        assertFalse(keeper.goesOut(X), "the record still has the other");
-    }
-
-    @Test
-    void aPermissionThatWasUsedStaysUsedThroughAThrow() {
-        RecordKeeper<String> keeper = keeperLeavingOut(2);
-        assertTrue(keeper.goesOut(X));
-        container.writes = Throwing.AFTER_IT_TOOK;
-        keeper.compareAndWrite(now(holding(0, true), X));
-        assertTrue(keeper.goesOut(X));
-        assertFalse(keeper.goesOut(X));
-        container.writes = Throwing.BEFORE_IT_TOOK;
-        keeper.quit(now(holding(0, true)));
-        assertEquals(List.of(), keeper.leftOut());
-    }
-
-    /**
-     * Fails if an unsettled comparison or a good unsettled write counts anew: the piece that was let out still lies in
-     * the pack then, and one like it could leave as well.
-     */
-    @Test
-    void aPieceOnItsWayOutIsNotCountedAgainUntilThePackIsSettled() {
+    void insideAClickNothingIsCountedAnew() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        keeper.compareAndWrite(now(KIT, X));
-        assertTrue(keeper.goesOut(X));
         assertEquals(Result.UNCHANGED, keeper.compareAndWrite(inAClick(KIT, X)));
         assertEquals(List.of(), keeper.leftOut());
         assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(CHANGED, X)));
         assertEquals(List.of(), keeper.leftOut());
-        keeper.compareAndWrite(now(CHANGED, X));
-        assertEquals(List.of(X), keeper.leftOut(), "the click came to nothing: it is still there");
-    }
-
-    /** Fails if a good unsettled write counts anew as long as no piece was let out before. */
-    @Test
-    void insideAClickNoPieceGetsLeaveThoughNoneWentOutBefore() {
-        RecordKeeper<String> keeper = keeperIn(State.OPEN);
-        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(inAClick(KIT, X)));
-        assertFalse(keeper.goesOut(X));
-        assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(CHANGED, X)));
-        assertFalse(keeper.goesOut(X));
         assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(CHANGED, X)));
-        assertTrue(keeper.goesOut(X), "the next tick grants it");
+        assertEquals(List.of(X), keeper.leftOut(), "the next tick counts it");
     }
 
     /** Fails if an unsettled write replaces the count, or takes it all away. */
     @Test
-    void insideAClickAGoodWriteStillCutsWhatMayLeave() {
+    void insideAClickAGoodWriteStillCutsTheCount() {
         RecordKeeper<String> keeper = keeperLeavingOut(2);
         assertEquals(Result.WRITTEN, keeper.compareAndWrite(inAClick(holding(1, true), X)));
         assertEquals(List.of(X), keeper.leftOut());
@@ -895,12 +857,11 @@ class RecordKeeperTest {
     }
 
     @Test
-    void afterTheQuitTheListIsReadableAndIsNoPermission() {
+    void afterTheQuitTheListIsReadable() {
         RecordKeeper<String> keeper = keeperIn(State.OPEN);
         assertEquals(Result.UNCHANGED, keeper.quit(now(KIT, X)));
         assertEquals(List.of(X), keeper.leftOut(), "for the hand-over");
-        assertFalse(keeper.goesOut(X));
-        assertFalse(login().goesOut(X), "nor before the opening");
+        assertEquals(List.of(), login().leftOut(), "none before the opening");
     }
 
     // One call at a time, and what the log may do (10.6: closed, for good).
@@ -971,7 +932,6 @@ class RecordKeeperTest {
                 () -> keeper.mend(other),
                 () -> keeper.markFound(1),
                 () -> keeper.markNotFound(1),
-                () -> keeper.goesOut(HEAVY),
                 () -> keeper.quit(other));
         for (Executable each : calls) {
             String why = assertThrows(IllegalStateException.class, each).getMessage();
@@ -1070,7 +1030,6 @@ class RecordKeeperTest {
         assertEquals(OptionalInt.empty(), begun, "no try is given out for a closed login");
         assertEquals(OptionalInt.empty(), container.mark);
         assertEquals(List.of(X), keeper.leftOut());
-        assertFalse(keeper.goesOut(X));
         assertClosedForGood(keeper);
     }
 
