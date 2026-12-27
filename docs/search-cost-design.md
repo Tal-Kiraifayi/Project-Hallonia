@@ -1,6 +1,6 @@
 # What a search for a way costs, and how to bound it
 
-- **Status:** Proposed. Slice 1 is in work (#463). Issue
+- **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); section 6 is asked. Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -68,7 +68,9 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 - **Expected (Hypothesis):** 64% fewer reads. If time follows, 17 to 28 ms become 6.1 to 10.2 ms. The memory's 32
   look-ups a cell, at 50 ns (a scenario), add 3.2 ms for 1,989 cells: 9 to 13 ms.
 - **Counted (Tested, one untimed run on one PC, #463 at 52909733):** one "No way" search asks the world 24,813 times for a standing height without the memory and 2,081 with it; 13,264 against 2,068 for room; 11,820 across an edge in both. 49,897 questions fall to 15,969. Reads inside them and time are not counted.
-- **Not promised: the mark.** 25 at once stay far over it: about 230 to 330 ms (Hypothesis).
+- **Not promised: the mark.** 25 at once stay far over it: about 25 times 9.7 ms, about 240 ms (the one-search time with
+  the memory at 25 in a row, 9,685,517 ns, times 25: a projection, Hypothesis).
+- **Measured (Tested: GitHub run 52094198573, trial/search-cost, on af45dfc2, twelve time jobs and one count job, judged by `spikes/search_cost.py`: KEEP; GitHub's machines, staged scenes):** ratio of the time with the memory to that without, the interval over the jobs. One search at a time: no_way 0.553 to 0.597, long_way 0.526 to 0.546, uneven 0.514 to 0.539, small_pen 0.564 to 0.601. 25 in a row: no_way 0.525 to 0.558, long_way 0.511 to 0.534, uneven 0.492 to 0.517, small_pen 0.462 to 0.481. Faster everywhere; no place more than 5% slower. One failed search takes 40 to 45% less time (25 in a row: 44 to 47%). One "No way" search with the memory, median of each job: interval 8.733 to 12.695 ms (about 11 ms against 18.5 ms without, over all samples). Twice its upper end, 25.390 ms, is a projection, not two searches measured together: inconclusive against 25 ms. These are staged scenes (no_way expanded 1,496 cells), not the server-time scene's 1,989, so nothing here says what 25 companions cost against the mark.
 
 **Unit tests,** each with its fault:
 
@@ -127,7 +129,8 @@ today; only its walk waits. The rule moves to a small core class. No queue.
 ## 6. Slice 3: turns across companions
 
 **Only if** owners get several companions, or slice 1's measurement asks: twice the upper end for one failed search is
-over 25 ms.
+over 25 ms. **Asked (Tested, section 4):** the upper end is 12.695 ms, twice it 25.390 ms, over 25 ms by that rule, though the
+range is inconclusive (a projection, not two searches measured together). Slice 3 is to be decided with that.
 
 Rules, with tests in brackets:
 
