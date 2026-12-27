@@ -108,7 +108,8 @@ final class PlayerRecord {
      *
      * @platform.paper set-aside: A nested container is copied whole under another key of ours in the player's own
      *     PersistentDataContainer (PersistentDataContainer#get and #set with TAG_CONTAINER), which the game saves with
-     *     the inventory. Tested by the record checks that plant a newer and a malformed record.
+     *     the inventory. Tested in one local full run at a064e740 by the join_with_a_pack_it_cannot_read_ checks,
+     *     which plant a newer and a malformed record.
      * @platform.neoforge set-aside: A second player attachment, or the old tag in the same one. Not built.
      */
     RecordKeeper.SetAside buildOverWhatCannotBeRead(PersistentDataContainer owner, CompanionRecord first,
