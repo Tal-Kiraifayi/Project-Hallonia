@@ -1,144 +1,276 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed. The second page of [the persistence design](companion-persistence-design.md), for issue
-  [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). No product code; nothing was run.
-- **Read at:** `ed66bb4a`. Facts about our code are Verified by reading. The S numbers are the sources of the
-  first page, section 9.
-- **Not built before** slices 1a to 1c of the first page.
+- **Status:** Proposed, ready to build; the owner's two answers in section 1 are Confirmed. Fixes bug
+  [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (LIM-5). A page of [the persistence
+  design](companion-persistence-design.md). No product code; nothing was run.
+- **Read at:** our code at `5b9a205e` (pull request #424, slice 1a as built) and `a0a193ed` (slice 1c, not merged);
+  Paper 26.3 build 273, source commit `f9a98983`, its patches and the classes in its jar. Facts P1 to P12 are in
+  section 8. "Verified" there means read, not run.
+- **Paper only.** The mod: section 9.
 
-## 1. What it is
+## 1. What a player gets
 
-One record for each owner, in the owner's own saved data: on Paper the player's persistent data container, on the
-mod a data attachment on the player (S12). It holds a format number, "the kit was given", health, food level and
-saturation, and the pack's slots as item bytes (S2). A port in the core has three questions (read, write, is the
-kit given) and the rules below; the checks give it a record in memory.
+A companion comes back as it went: the same pack, worn and held things, health and hunger, after a log-out, a server
+stop or a crash. The kit is given once. The owner, 2026-12-26, on cards:
 
-**One copy has the word.** While a companion is in the session, here or put away, its pack in memory has the word
-and the record follows. With no companion in the session the record has the word, and a join makes the companion
-from it. While a companion is in the session the record is read at one moment only: its revision, once, as a
-second login is bound (section 4).
+- The pack window, "Like a chest (Recommended)": "You pick items up and put them where you like, as you do now. If the
+  server crashes at the moment you're holding a stack, that stack can be gone, as with any chest."
+- The fix: "Yes, next in line (Recommended)".
 
-## 2. Who has an item at each step
+## 2. The record
 
-A file is not a transaction. The player's file holds what is in the inventory and in the record at the moment of
-a save. Two things break "one file, one moment" (both read in `PackScreens.java:46-105`):
+One container, `hallonia:companion`, in the player's own persistent data container.
 
-- A click and a drag are reported **before** the items move, and the pack is tidied a tick later. A record
-  written in the handler is one move old; a save can fall before the next write.
-- An item on the cursor or in the request screen's slots is in neither inventory (S14).
+| Key | Holds | Note |
+|---|---|---|
+| `format` | 1 | Section 7 |
+| `slots` | For each filled slot of 0 to 41 (`CompanionPack.CARRIED_SLOTS`): its number and the item's bytes | Worn row too; markers and the gauge are not items. A piece in the wrong worn slot is stored where it lies |
+| `beside` | Items that are the companion's and in no slot | Slice 1a's `Meal.keptForThePack`, and the piece in its hand while a meal is under way (`Meal.food`, taken out of the pack as it begins) |
+| `unread` | Bytes this server could not read as an item, with their slot | Section 5 |
+| `food`, `saturation` | As they are | Exhaustion and the timers are not kept: less than one food point |
+| `health` | The body's; with no body, what `KeptHealth` holds | Absent: full. `KeptHealth` needs a way to be read without being used up |
 
-**The rule.** A move that takes an item from one inventory to the other in a single step is not left to the game:
-the event is cancelled and our code makes the move whole, then writes the record, in the same call. Everything
-else may be left to the game, because its in-between place is the cursor, and the cursor is in no file.
+- **The record is the proof that the kit was given.** No flag beside it. The kit goes only to an owner with no record.
+- **What the body wears is not read.** It wears copies; so does an errand's tool in the hand (`ToolHand`).
+- **Dead, or counting down to its return:** stored as it will return, full health and fed (`Respawn`). A join after
+  that brings it at once, as a join does today.
+- **Not stored,** as today after a join: jobs, follow or hold, effects, the skin.
 
-- **Shift-click, number key or off-hand key across the border:** our code, one call. No in-between.
-- **Pick up from the pack onto the cursor:** the game. A save now finds the record still holding it and no
-  cursor: after a crash it is back in the pack, not doubled.
-- **Put down from the cursor into the owner's inventory:** the game. The record written in this handler, before
-  the move, is already without it.
-- **Put down or drag from the cursor into the pack:** the game. Until the tidying's write the record is without
-  it and the cursor is in no file: after a crash it is lost, as with a chest.
-- **A double-click that gathers onto the cursor:** as a pick up.
-- **Request screen, items lying in its slots:** in no file (S14): lost at a crash, as in a trade.
-- **Request screen, the hand-over:** our code, one call (`RequestMenu.java:131`); a refusal moves nothing (#416).
-- **The late tidying,** what fits nowhere going back to the owner or the ground: our code, one call.
+## 3. Who has the word, and when the record is written
 
-So the record is written in every handler, the close's included, from the pack as it is then (the state before this
-move is the state after all earlier ones), after every move of our own, and after the tidying; a close tidies at once,
-not a tick later. A stack picked up and then given back to the inventory by an ordinary close is therefore out of the
-record before any save can see it in the inventory. What stays open is loss of an item held on the cursor or lying in
-the request slots at a crash, the game's own window for a chest (Hypothesis until S14 is read). Nothing is doubled.
-The owner's open question on the first page (section 8) is whether to close that too by allowing only whole moves.
+While a companion is in the session, here, leaving or put away, its pack in memory has the word. With none in the
+session the record has it.
 
-- **A rest that does not fit** stays where it was: a whole move moves what fits and no more.
-- **A throw** in a move of ours: the move is tried on copies first and undone from a snapshot
-  (`PackStore.java:33-46`); the record is written only after a move that ran to its end.
-- **One rule for every late callback** (a queued tidying, a handler of an old login): it carries the pack's
-  number from when it was queued (`PackScreens.java:96` keeps the old viewer), and under another number it does
-  nothing. The number goes up at a putting away, a return, a replacement and a new login's binding. What such
-  a tidying would have placed is placed by the next one, for the owner's present login.
-- **A quit with the window open:** in the quit handler, before the game's last save (S10): close, tidy now, put a
-  cursor item back in the owner's inventory if the game has not, end the meal, write the record.
+**Once a tick.** `DemoMode.tick`, after the session's tick, compares every companion whose owner is online with what
+was last written, and writes if something differs; one leaving or put away too. No part of our code has to remember to
+write: a pick-up, a craft, a meal, a replacement, `/companion fresh` are all seen by the comparison. Only a slot that
+changed is turned into bytes again. The write goes to the seat's present login, never to a player object kept from
+before.
 
-## 3. Size, and a record that cannot be read
+**Why that is enough for the game's own saves.** In a tick the server handles packets (clicks), then runs the
+scheduler (the tidying a click queued, then our tick), then the levels, then saves players (P1). So a save the game
+makes by itself finds the inventory and the record of one moment.
 
-"A few kB" was a guess with no bound. A pack of boxes full of written books can be megabytes, and the game
-refuses a byte array of 16,777,216 bytes or more as it reads saved data (S13): the whole player could fail to
-load before the plugin could do anything.
+**Write at once** where no tick of ours follows before a save:
 
-- **The bound:** the encoded record is at most 1,048,576 bytes (Proposed: a sixteenth of the limit). It is
-  measured before a move is accepted: our own moves, the companion's pick-ups and what its work puts in the pack.
-  Over the bound, or any failure to encode: the move is refused, the item stays where it was (on the ground for
-  a pick-up), the owner is told once, the last good record stays.
-- A put-down or a drag by the game's own hand is measured in its handler, before the items move, on the exact
-  slots the event proposes (for a drag, `InventoryDragEvent.getNewItems`; equipment that would be displaced
-  too): one stack with much data spread over three slots is encoded three times, so "pack plus cursor" is no
-  upper bound. Over the bound, or a move whose result cannot be worked out beforehand: the event is cancelled
-  and the stack stays on the cursor. The tidying measures again as a second guard.
-- **Three answers of a read, told apart:** *missing* (no record: the first companion, with the kit); *empty* (a
-  record with no items: a companion with nothing, no kit); *damaged* (bytes that do not decode, a format number
-  not known, items from a newer game, S2b: no companion is made, nothing is written, the owner and the log are
-  told, and the bytes stay for an operator).
-- **Tests of the limits in memory only**, on the port's own record, never on a player's file.
+| Moment | What |
+|---|---|
+| The owner's quit, both kinds | Our quit handler, before the player's last save (P2): tidy now, raise the pack's number so that a queued tidying does nothing, end the meal (`Meal.interrupt`; what finds no room goes to `keptForThePack`), write. Only then `session.left` or `leftForSecondLogin`: their pause and removal find no meal to drop |
+| The plugin's stop | The same for every companion, with the screens closed first, before `session.stopping()`. Plugins stop before players are saved (P3), and no quit reaches us then |
+| A leave by itself | Write at the end of `startsToLeave` and of each `putAway` try: both can give the owner an item, and the AI loop's own task can run after our tick |
+| A tidying | Write at its end: it can give the owner an item, and one queued during our tick runs after it |
 
-## 4. A second login, and the other ways out
+**A save in the middle of a tick** (a typed `/save-all`, another plugin's `Player.saveData`) can fall between a click
+and its tidying. For that the click, drag and close handlers of the pack screen write the pack as it is **without the
+slot that was clicked**, before the game moves anything. Whatever the click then does, the item is never in both. If
+that save is the last one before the process dies, what the click moved can be missing.
 
-- **A second login** (#270). In the old login's quit handler: settle as for any quit (section 2), then write.
-  Every write raises the record's **revision**, and memory knows the revision it wrote last. At the join the
-  same companion is bound to the new login (`OwnerSeat.java:17`) and the revision in that login's record is
-  compared once:
-  - *equal:* the quit's save worked; memory goes on and has the word.
-  - *older, or no record:* the save failed and the game loaded an older inventory. The file's record then has
-    the word, with the inventory of the same file: the pack, health and hunger in memory are replaced from it
-    (no record: as for a first companion), so both go back to one moment. The owner and the log are told.
-  - *newer, or damaged:* cannot be by our own writes; handled as damaged (section 3).
-  - *a server that saves no players* (S3): nothing is stored and nothing compared; memory goes on, as the
-    inventory does; the log says so once at the start.
-- **A late callback** from the old login: the one rule of section 2.
-- **No second arrival:** at the limit the owner is offline and cannot be written to (S1). Nothing changed since
-  the quit's write, since a waiting companion is not ticked, so the record already has the word. A hurt taken by
-  the standing body in that time is not stored: health can be up to 120 seconds old, items never.
-- **An ordinary quit whose save failed:** the next join reads the earlier file, inventory and record together.
-- **An ordinary quit, a death of the owner and a change of world** need no copy of their own: the record is on
-  the player and goes where the player's data goes. By reading only; to be shown by the played cases below.
+**This replaces the "whole moves by our own code"** of this page's first version. The game goes on moving the items;
+no click rule is written a second time.
 
-## 5. Proof
+### The two questions this page left open
 
-Unit tests in the core for sections 1 to 4. Server checks assert, at each phase (after a handler returns, after
-the game's move, after the tidying), who has the named item: the owner, the pack, the cursor or the request
-slots. And at each of those points, where a save could fall, the stored pair (inventory and record) holds it at
-most once; it holds it not at all only while it is on the cursor or in the request slots.
+1. **A stack picked up from the pack and put down in it again. Settled: the proof's wording gives; no further write.**
+   The tidying and our tick run after the put-down and before the game's next save of that player (P1), so no save of
+   the game's own can see the gap. Rejected: writing the put-down ahead of the move, which needs the game's placing
+   rules copied for each kind of click and drag. The sentence that holds is in section 6.
+2. **A server that saves no players, and a second login. Settled: the player's file has the word, always, and there is
+   no special case.** Such a server still reads the file at a login (P4), so the inventory goes back to the file's
+   moment; a pack kept from memory would double all its owner had put in since. At every second login the record in
+   the new login is compared with what was last written, by content, so no revision number is needed:
+   - *the same:* memory goes on, nothing is touched;
+   - *different:* pack, `beside` and hunger are replaced from the record, and the owner and the log are told. A
+     standing body keeps its own health, which is no item;
+   - *none:* as for a first companion: kit and rations in place of the old pack. The inventory beside it is as old;
+   - *it cannot be read:* the companion ends as at a log-out, nothing is written (section 5).
 
-- `pack_shift_click_is_one_step_both_ways`. Fails on a record written before the move.
-- `pack_cursor_item_is_never_in_both`: pick up, put down in the pack and in the inventory. Fails on a record
-  that holds a cursor item after its put-down.
-- `pack_drag_is_stored_after_it`: a drag over three slots. Fails on a record one drag old after the tidying.
-- `request_hand_over_is_one_step`. Fails on items in the pack and still in the slots.
-- `pack_full_leaves_the_rest_with_the_owner`: a full pack, and one at the size bound. Fails on a rest in
-  neither, and on a record over the bound.
-- `pack_quit_with_the_window_open_settles_first`: a quit with a cursor item and a meal. Fails on either in
-  neither.
-- `record_missing_empty_and_damaged_differ`. Fails on a kit for an empty record, and on a write over a damaged one.
-- `second_login_compares_the_revision_once`: a wait and a join with the revision equal, older and missing, and an
-  old callback. Fails on memory kept over an older file (an item twice), and on an old tidying that moves an item.
-- `pack_pick_up_then_close_is_out_of_the_record`. Fails on a record that still holds the stack after the close.
-- `pack_drag_of_a_heavy_stack_is_measured_slot_by_slot`. Fails on a bound measured as pack plus cursor.
+   A save that failed is the same case.
 
-Played cases, because the checks' stand-in player has no player file (`StandInPlayer.java:19-31`): a quit and a
-join; a stop and a start; a stopped server process and a start; the owner's death with keepInventory on and off;
-a trip to the End and back; a second login. Each: the pack, the kit count, health and food before and after.
+## 4. The cursor, the request slots and the way out
 
-## 6. Open, to be settled before slice 2 is built
+- An item on the cursor or in the request screen's slots is in no file (P5): gone if the process dies then, as the
+  owner chose.
+- **A log-out with a stack in hand,** or with items in the request slots: the game drops them at the player's feet
+  (P2), as for a chest and a villager. Left so: ours to change only at the cost of a second rule for the same hand.
+- **A stop:** our stop closes the screens while the player is still connected, so the game puts both back in the
+  inventory.
+- **Death of the owner, the End, another world:** the player object stays the same and its container is not cleared
+  (P6). Nothing to do.
+- **Death of the companion** drops nothing of what it wears (P7). The pack stays, as today.
 
-- **A stack that was in the pack, picked up and put down in the pack again:** between the put-down and the
-  tidying's write the record is without it, though it never left the pack. Section 2 calls that a loss "as with
-  a chest"; the proof in section 5 says the pair may hold an item not at all only on the cursor or in the
-  request slots. One of the two must give: a write right after the game's move, or the proof's wording.
-- **A server that saves no players, and a second login:** section 4 says nothing is compared and memory goes
-  on, but the new login then starts from whatever file there is, and the inventory it loads may be older than
-  the pack in memory. What has the word there is not settled.
+## 5. Size, and what cannot be read
 
-## 7. The mod
+A stored byte array of 16 MiB makes the player's file unreadable; the game then tries the file before it, and if that
+is no better the player starts new (P8). The whole player is at stake, not the pack.
 
-Not built. When the pack is in the core (TD-29): a player attachment with a serializer and `copyOnDeath` (S6),
-with our own format number, since NeoForge runs no data fixers on a mod's data (S8).
+- **The bound:** all bytes of the record together at most 1,048,576 (Proposed).
+- **Over it, or an item that cannot be turned into bytes:** in our tick the heaviest stack leaves the pack for the
+  owner by the way slice 1a has (`GiveToOwner`: inventory, else at their feet), the owner is told, and so on until it
+  fits. If nobody takes it, it stays in the pack and the record is written without it: a crash can lose it, nothing
+  doubles it. In a click handler it is only left out. One rule for clicks, pick-ups and work; no measuring ahead of a
+  move.
+- **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
+  as they were at every write, and count for the bound. Each join tries again; once read it goes to its slot, or to
+  `beside` if that is taken. The owner and the log are told at the join.
+- **The record as a whole cannot be read** (a newer `format`, or not our shape): no companion is made, nothing is
+  written, the owner and the log are told. `CompanionMaker.make` throws and the session's containment of a join does
+  the rest. `/companion fresh` makes none either: with no companion it answers the help text (slice 1c).
+
+## 6. Proof
+
+**The sentence to prove.** In what a save writes, inventory and record together, an item is never twice. At every save
+the game makes by itself it is there once, unless it is on the cursor or in the request slots. At a save made in the
+middle of a tick it can also be missing if a click moved it in that tick.
+
+**A real player with no person.** The stand-in player has no file and no moves of the game's own. The server's jar
+holds the game's own way to make one: `GameTestHelper.makeMockServerPlayerInLevel` puts a real `ServerPlayer` on an
+in-memory connection through `PlayerList.placeNewPlayer` (P9). It has a real inventory, container, file, join, quit
+and clicks. The checks reach it by reflection, which the check sources may use (`spikes/paper_internals.py` counts
+only the plugin and the core), so the build keeps compiling against the API alone. That it runs on Paper outside the
+game's test server is a **Hypothesis**: step 1 settles it. If it fails: a client with no screen, not looked into.
+
+### The steps, one pull request each
+
+Steps 1 and 2 can start now and in parallel. Step 3 needs 1a, 1 and 2 merged; step 4 needs 1b, 1c and 3; steps 5 and 6
+need step 4.
+
+**Step 1. A real player for the checks.** Check sources only (`RealPlayer`, `RealPlayerChecks`), the README, the
+totals. A player notices nothing. Clicks are sent from another thread, so that the server handles them where it
+handles a client's.
+
+- `real_player_file_holds_container_and_inventory`: both set, saved, read back by a second player of the same id.
+  Fails if they are not in one file (P10).
+- `real_player_quit_handler_writes_into_the_last_save`: a value written in the quit handler is in the file. Fails on
+  P2.
+- `real_player_click_is_tidied_before_the_game_saves`: players saved every tick; a task queued in the click's handler
+  has run before the file is next written. Fails on P1; then question 1 of section 3 is open again.
+- `real_player_cursor_and_trade_slots_are_in_no_file`, and at the quit both lie on the ground once. Fails on P5, P2.
+- `real_player_container_outlives_death_and_the_end`, with keepInventory on and off. Fails on P6.
+- `real_player_second_login_reads_the_file_of_the_first_quit`: kick cause, quit, file, join, in that order. Fails on
+  P11.
+
+**Step 2. The record's form.** Core: `CompanionRecord` (the table of section 2 over plain bytes), what changed, the
+bound, `unread`; Paper: `ItemBytes`, `PlayerRecord` (reads and writes the container). Nobody calls it. A player
+notices nothing.
+
+- Unit tests: only a changed slot is encoded again; the heaviest goes first until it fits; unread bytes come out as
+  they went in; an unknown key survives a write; missing, empty and unreadable are three answers.
+- `record_items_go_round`: named, worn down, enchanted, a full box, a stew, one in each worn slot. Fails on any item
+  not equal.
+- `record_newer_item_is_kept_as_bytes`: bytes with a raised data version. Fails on a lost item or a lost pack.
+
+**Step 3. The record is written; nobody reads it.** `DemoMode` (tick, quit, stop), `DemoCompanion`, `Meal`,
+`CompanionPack`, `PackScreens`, `BodyPresence` and `KeptHealth` (health read, not used up). Written under a trial key,
+`hallonia:companion_trial`, for the reason in section 7. A player notices one thing: a stack too heavy for the bound
+comes back.
+
+- `record_after_each_click`: shift-click, number key and off-hand key both ways, pick up and put down in the pack and
+  in the inventory, a drag over both, a double-click, the request hand-over; at the next save by the game, the
+  sentence above holds. Fails on a write that misses one.
+- `record_saved_in_the_middle_of_a_click`: the same moves with `saveData` between the move and the tidying. Fails on
+  an item twice.
+- `record_follows_work_and_meals`: a pick-up, a craft, a furnace loaded, a meal under way, a piece kept for the pack:
+  each once. Fails on a `beside` left out.
+- `record_at_a_quit_with_the_window_open`: a piece in the wrong slot, a queued tidying, a meal, a full pack; for both
+  kinds of quit. Fails on an item in neither or in both, and on a tidying that runs after the quit.
+- `record_while_leaving_and_put_away`: a full pack, a meal, a body that will not go at first. Fails on a record from
+  before the leave.
+- `record_over_the_bound_gives_back`: a box of written books by click and by pick-up. Fails on a file over the bound,
+  on a stack in neither.
+- `record_write_time`: a full pack, one slot changed; it says the time and fails above 2 ms (Proposed; not measured).
+
+**Step 4. The record is read at a join: the fix.** `CompanionMaker.make` reads it before it gives a kit; the key
+becomes `hallonia:companion` and a trial key is removed. The warning "if you log out before they are back, what they
+carry is lost" goes (`OwnerLine.AI_NOT_BACK`, contract W5, AG-05), and LIM-5 is rewritten. A player notices the fix.
+
+- `join_brings_the_companion_as_it_went`: named items by slot, worn row, hurt, hungry; no second kit, no bread. Fails
+  on `main`.
+- `join_kit_is_given_once`: no record: one kit; a pack emptied by its owner: none at the next join. Fails on a kit for
+  an empty record.
+- `join_after_the_companion_died`, `join_after_it_was_put_away`: the pack whole; full after a death, hurt as it was
+  after a leave. Fails on a dead or a healed one.
+- `join_with_a_record_it_cannot_read`: nobody made, the bytes unchanged after the quit, the owner told. Fails on a
+  write over it.
+- `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
+
+**Step 5. A second login reads the record** (question 2 of section 3). The session tells a companion that its owner
+has a new login (`CompanionSession.keep`). Until this step memory goes on, as today. A player notices nothing, unless
+a save failed.
+
+- `second_login_file_has_the_word`: the file of the quit, an older one, none, a broken one. Fails on an item twice,
+  and on a healthy case that touches the pack or the paused job.
+
+**Step 6. A stop and a kill.** A start check beside `demo_start_check.py`, its own servers, ended by their handle. A
+real player joins, items are put in the pack, then (a) `stop`, (b) the process is killed after a save, (c) killed
+after a change that no save has seen. The next start: the same id joins and says what it has. Fails on a pack that is
+not of the same moment as the inventory. With it the manual cases below. #434 stays open until a person has seen them.
+
+### What still needs a person: 8 minutes (estimate)
+
+What a client draws, and one real second login. On one build, after step 6:
+
+1. Put five things in the pack and a helmet on, get it hurt, log out, join: 3 minutes.
+2. The same after a stop and a start that a session makes: 2 minutes.
+3. A second login of the same account from another launcher (with SES-16, which is waiting for it anyway): 3 minutes.
+
+## 7. The first update, and the way back
+
+- **The update itself.** The old version stores nothing that is read, so what companions carry at the stop for step
+  4's update is lost once more. The release note says: take out what you want to keep. Each owner then has no record
+  and gets one kit at the next join, as at every join until now, and never again. `/companion kit`, a test command,
+  still gives one.
+- **Back to a version before step 3.** The server keeps the container unread in the player's file (P10). Companions
+  are as before the fix: new at each join. When the new version returns, the pack is there as it was when the new one
+  was taken out; nothing in it could be touched meanwhile, so nothing is doubled.
+- **Back to a build of step 3 alone.** It would write each new companion's pack over the real record. So step 3 has
+  its own key.
+- **A record in a newer format.** `format` goes up only if an older reader would do harm; a new key alone does not
+  raise it, and a writer leaves keys it does not know as they are. A higher format is refused (section 5): no
+  companion until the newer version is back, nothing lost.
+- **An older game version.** Paper itself does not support it, and refuses the items (P12): each goes to `unread`.
+- **A backup of the world put back** brings inventory and pack of one moment: they are one file.
+- **Hallonia taken out for good:** owners empty the packs first; after that only a tool that edits player files
+  reaches them.
+- **Plugins that swap inventories** by world or server do not swap the record unless they carry the container along.
+  For the operator's page.
+
+## 8. Platform facts
+
+All read at build 273. None has been run by us; step 1 runs P1, P2, P5, P6, P10 and P11, step 6 runs P3.
+
+| Fact | Where read | Label |
+|---|---|---|
+| P1. A tick: packets, the scheduler, the levels, then players are saved. A task queued by a click runs in the next scheduler round, before a repeating task due then | `MinecraftServer` `runAllTasksAtTickStart`, `tickServer`, `tickChildren`; `CraftScheduler` | Verified |
+| P2. A quit: the player counts as gone, the screen closes (close event first; then cursor and trade slots are dropped, not given back), the quit event, the save | `ServerGamePacketListenerImpl.removePlayerFromWorld`, `PlayerList.remove`, `AbstractContainerMenu`, `MerchantMenu` | Verified |
+| P3. A stop, and a crash by an exception in the main loop: plugins are disabled, then all players saved | `MinecraftServer` `runServer`, `stopServer` | Verified |
+| P4. `players.disable-saving` stops the writing only; a login still reads the file | `PlayerDataStorage` `save`, `load` | Verified |
+| P5. The player's file holds inventory, ender chest and worn things, not the cursor or a trade slot | `Player.addAdditionalSaveData` | Verified |
+| P6. A respawn and a return from the End reuse the player object; nothing there clears the container | `PlayerList.respawn`, `ServerPlayer.reset` | Verified |
+| P7. A mannequin's death drops no equipment, and its loot table is empty | `LivingEntity.dropEquipment` (empty, not overridden), `mannequin.json` | Verified; a data pack or a plugin can add drops |
+| P8. A byte array of 16,777,216 bytes or more is refused on reading; the file is backed up, `.dat_old` is tried, else the player is new. A file is written beside the old one, forced to disk, then swapped | `ByteArrayTag`, `PlayerDataStorage`, `NbtIo` | Verified |
+| P9. The game's own mock player, and that it works on Paper in our checks | `GameTestHelper` | It exists: Verified. It works: Hypothesis, step 1 |
+| P10. The container is written by the same call and into the same file as the inventory (`BukkitValues`); keys nobody knows are kept | `Entity.saveWithoutId`, `CraftEntity`, `CraftPersistentDataContainer` | Verified |
+| P11. A second login: kick event with its cause, then the quit; the new login waits until the old one is out of the world and reads the file after that | `ServerCommonPacketListenerImpl`, `ServerLoginPacketListenerImpl`, `PrepareSpawnTask` | Verified |
+| P12. An item's bytes carry the data version: older ones are upgraded, newer ones refused with an exception | `PaperServerInternalAPIBridge.deserializeItem`, `MCUtil` | Verified |
+
+**After a killed process** the player's file is the last one written, at most 6000 ticks old by default
+(`ticks-per.autosave`). Chunks are saved at other moments, so an item that moved between the pack and the world (a
+pick-up, a furnace) can be in both or in neither, as for a player's own inventory.
+
+**Hypotheses left:** P9; the time of a write (step 3 measures it); that an item inside a box is refused as loudly as
+one in a slot when only it cannot be read. P9 changes how this is proven, not the design. A failed P1 would reopen
+question 1.
+
+## 9. Standards, and the mod
+
+| Element | Standard | Disposition |
+|---|---|---|
+| Where the pack is kept | The game's own ender chest: in the player's file | Adopt |
+| An item as bytes, and its upgrade | Paper's `ItemStack.serializeAsBytes` | Adopt |
+| Reading a record | Tolerant reader with a format number (Fowler) | Adopt |
+| Writing it | Compare and write once a tick, in place of a write in each worker | Adapt: a dirty flag would have to be set in every worker, and a forgotten one doubles items |
+| A player in the checks | The game's own test helper | Adapt: reached by reflection, outside its test server |
+
+**The mod:** Not built. When the pack is in the core (TD-29): a player attachment with a serializer and `copyOnDeath`,
+and our own upgrade of the items, since NeoForge runs no data fixers on a mod's data (S6, S8 of the first page). The
+core part of step 2 is shared.

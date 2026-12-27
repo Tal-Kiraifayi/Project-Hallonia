@@ -1,6 +1,6 @@
 # What a companion keeps when it goes away, and how it comes back
 
-- **Status:** Proposed, but for the owner's four answers in section 8, which are Confirmed. A design page with
+- **Status:** Proposed, but for the owner's answers in section 8, which are Confirmed. A design page with
   evidence; no product code. Nothing here was run. Two more pages: [slice 1a](companion-persistence-slice-1a.md)
   and [the stored record](companion-persistence-stored-record.md).
 - **Answers:** issue [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). Known today as LIM-5
@@ -11,8 +11,8 @@
   `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in
   `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, the core's in
   `core/src/main/java/dev/hallonia/spike/core/`.
-- **Outside sources** are in section 9, each Verified (the source was read on 2026-12-26) or Hypothesis. Paper's
-  were read on its `main` branch and its current pages, not pinned to 26.3.
+- **Outside sources** are in section 9, each Verified (the source was read on 2026-12-26) or Hypothesis. What slice 2
+  needs of Paper was read again at 26.3 build 273: facts P1 to P12 of the stored record's page, section 8.
 
 ## 1. Every way a companion goes away today (question 1)
 
@@ -132,10 +132,10 @@ same answer for the same need: the ender chest is in the player's file (S9).
 One file is not one step, though. It holds what is in it at the moment of a save: an item on the cursor or in the
 request screen's slots is in neither inventory then, and a stored copy written a tick after a click can be older
 than the inventory beside it. So B narrows the windows of section 4; it closes them only with the rules of the
-stored record's page: who has an item at each step, and which moves our own code makes whole.
+stored record's page, section 3: when the copy is written.
 
 B's other weak sides. The record must stay far below the size at which the server refuses a player's file (S13; the
-same page, section 3). And a player's data cannot be written while they are offline (S1); today that costs nothing,
+same page, section 5). And a player's data cannot be written while they are offline (S1); today that costs nothing,
 since a companion changes its pack only while its owner is online (it is not ticked during the second-login wait,
 `CompanionSession.java:246-251`). A companion that works while its owner is away, a later epic, would need option C's
 first form and a new decision.
@@ -143,23 +143,23 @@ first form and a new decision.
 ## 4. Ways items could be doubled or lost (question 3)
 
 The rule under all of them: **one copy has the word.** While a companion is in the session its pack in
-memory has the word, and the stored copy is written again in the same call as every move our code makes. When
+memory has the word, and the stored copy follows it before the game next saves the player. When
 it is not in the session the stored copy has the word, and a companion is made from it, never beside it.
 
 1. **The kit given again** on a join or `fresh`. Closed: the kit is given only when the owner has no record.
 2. **A pack both kept and dropped or handed over.** Closed by "kept" (section 8, question 1): nothing moves.
 3. **The owner moves an item and the player is saved before the stored copy follows.** Open by itself: a click is
    reported before the items move (`PackScreens.java:46-70`) and the pack is tidied a tick later (96-105).
-   Narrowed by the stored record's page, section 2: moves across the border are made whole by our code; an item
-   on the cursor or in the request slots can still be lost at a crash, never doubled.
+   Closed by the order of a tick: the tidying and our write come before the game's own save. An item on the
+   cursor or in the request slots can still be lost at a crash, never doubled (the stored record's page, section 3).
 4. **A restored world beside a newer file of ours.** Closed: there is no file of ours.
 5. **A click, or a tidying still to run, after the companion left.** The screens are closed first, as #424 does;
    the tidying that a close leaves for the next tick must be run at once and fenced (slice 1a, T1).
-6. **A second login.** Memory is bound again; the record's revision is compared once, so a quit whose save
-   failed puts pack and inventory back to one moment; the stored record's page, section 4.
-7. **The record cannot be read, or grows too large.** The same page, section 3: missing, empty and damaged are
+6. **A second login.** The new login's record has the word: if it differs from what was last written, a save
+   failed, and pack and inventory both go back to the file's moment; the stored record's page, section 3.
+7. **The record cannot be read, or grows too large.** The same page, section 5: missing, empty and damaged are
    told apart, and a damaged one is never written over.
-8. **The owner dies.** Paper: Hypothesis that a player's container outlives death. Mod: lost unless the
+8. **The owner dies.** Paper: the player's container outlives death (P6, Verified by reading). Mod: lost unless the
    attachment is marked to be copied on death (S6).
 9. **The companion picks up, breaks, crafts or smelts, then a crash.** Open, as for any player: the chunk and the
    player's file are saved at different moments (S4), so an item can be in both or in neither.
@@ -248,6 +248,9 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.
 
+Slice 2 (bug #434) is cut into six pull requests on [the stored record's page](companion-persistence-stored-record.md),
+section 6.
+
 **Left out of all slices:** jobs across any leave; the mod's own pack; work while the owner is offline; an
 operator's command to look into a pack; a pack moved between servers; the kept place across a restart.
 **Standards:** the player's own data is the game's pattern for the ender chest and the item bytes are Paper's
@@ -266,12 +269,14 @@ Asked on button cards, each answered as recommended:
 A Reading, ours: question 3 was put with the words that leaving loses nothing. That is true of the pack only
 once slice 2 is built, and never of the job in hand (section 6).
 
-**Still open, for slice 2 only.** How the pack window behaves (the stored record's page, section 2):
+For slice 2, asked the same day:
 
-- *Like a chest (recommended).* You pick items up and put them where you like. If the server crashes while you
-  hold a stack on the cursor, or while items lie in the request slots, those can be gone, as with any chest.
-- *One click moves a stack.* Nothing is ever held in between in the window, so the window itself loses nothing;
-  you cannot choose the slot or split a stack there. Windows 9 and 10 and a failed save stay as they are.
+5. **How the pack window behaves:** "Like a chest (Recommended)", put to the owner as "You pick items up and put them
+   where you like, as you do now. If the server crashes at the moment you're holding a stack, that stack can be gone,
+   as with any chest."
+6. **Whether #434 is fixed next:** "Yes, next in line (Recommended)".
+
+A Reading, ours: items in the request screen's slots count as held. Nothing is open for slice 2.
 
 ## 9. Outside sources
 
@@ -281,8 +286,8 @@ NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verifie
 - **S1.** Players, entities, chunks, worlds and items have a persistent data container; an offline player's is
   read-only. Paper's page `dev/pdc/`.
 - **S2.** `ItemStack.serializeAsBytes` and `serializeItemsAsBytes` store the game's data version; reading gives items
-  "migrated to this version of Minecraft if needed" (`paper-api`, `ItemStack.java`). **S2b, Hypothesis:** reading
-  bytes written by a newer game version fails; no source found.
+  "migrated to this version of Minecraft if needed" (`paper-api`, `ItemStack.java`). **S2b.** Bytes written by a
+  newer game version are refused (P12).
 - **S3.** A player's file is written to a temporary file that replaces the old one, kept as `.dat_old`; nothing is
   written with `players.disableSaving`. `PlayerDataStorage.java.patch`.
 - **S4.** Players are saved every `player-auto-save.rate` ticks (default `ticks-per.autosave`, 6000); chunks by
@@ -299,13 +304,14 @@ NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verifie
   <https://minecraft.wiki/w/Ender_Chest>, <https://minecraft.wiki/w/Item_(entity)>
 - **S10.** The quit event comes before the player's last save ("in case plugins need to modify it"),
   `PlayerList.java.patch`; at a stop the plugins are disabled before the players are saved,
-  `MinecraftServer.java.patch`.
+  `MinecraftServer.java.patch` (P2, P3).
 - **S12.** Paper writes an entity's container into that entity's own saved data, under `BukkitValues`
   (`CraftEntity.java`, `storeBukkitValues`, called from the entity's save in `Entity.java.patch`); NeoForge writes
   an entity's attachments the same way, under `neoforge:attachments` (its `Entity.java.patch`, branch `1.21.x`,
-  and `AttachmentHolder.java`). For a player that is the player's file. The recommendation rests on this row;
-  that it holds on 26.3 as on the branches read is a Hypothesis until a played case shows it.
+  and `AttachmentHolder.java`). For a player that is the player's file. The recommendation rests on this row; on
+  Paper it is read at 26.3 too (P10), and slice 2's first step runs it.
 - **S13.** Paper refuses a byte array of 16,777,216 bytes or more as it reads saved data (`ByteArrayTag.java.patch`:
-  `checkArgument(length < 1 << 24)`). Hypothesis: that the player then cannot load, and what the mod's game does.
-- **S14, Hypothesis.** An item on the cursor, or in a trade screen's slots, is not in the player's file; the game
-  puts it back or drops it when the screen closes.
+  `checkArgument(length < 1 << 24)`). The player's file is then set aside, the one before it is tried, and failing
+  that the player starts new (P8). Hypothesis: what the mod's game does.
+- **S14.** An item on the cursor, or in a trade screen's slots, is not in the player's file (P5); the game puts it
+  back when the screen closes, and drops it when that close is a log-out (P2).
