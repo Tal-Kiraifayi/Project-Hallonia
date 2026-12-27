@@ -2,7 +2,8 @@
 
 - **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is built (#431) and was measured once,
   with the verdict "within":
-  [its results](server-time-step-1-results.md).
+  [its results](server-time-step-1-results.md). Step 2 was measured once (2026-12-27), with the verdict "over" in one
+  mark: [section 5b](#5b-step-2-the-counted-run-2026-12-27).
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
   11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked to accept it, the owner said "Measure first"
   (2026-12-26).
@@ -21,7 +22,7 @@
 | Step | What | When |
 |---|---|---|
 | 1 | At rest on Paper: a screen, and a test of the method | Now: section 5 |
-| 2 | The budget check on Paper, five scenes | After step 1 says "within" or "inconclusive" |
+| 2 | The budget check on Paper, four scenes at 25 | Done: "over" in one mark, section 5b |
 | 3 | The same check on NeoForge | Once the mod's companion walks and fights (S0.4.2) |
 | 4 | The comparison, on NeoForge and on Paper | After step 3, on its [own page](brain-comparison-design.md) |
 
@@ -68,7 +69,7 @@ every tick; what must happen has a least number for each block (own numbers).
 and zombies at their start. It need not repeat what follows from our ticks, such as bodies that walk: that is our cost.
 In the fight all health is put back after every tick, on both sides and outside our clock, so that nobody dies.
 
-**"No way" has its own floor and its own script** (own numbers; not built, so a Hypothesis until step 2 runs it):
+**"No way" has its own floor and its own script** (own numbers; built in step 2 and run once: section 5b):
 
 - **Floor:** 48 by 48 blocks, level. In the middle a closed box, 13 by 11 outside, with walls 3 high. In it the owner
   has two places, 3 blocks apart along its longer side, both at least 5.5 blocks from the middle of any floor block
@@ -222,9 +223,10 @@ garbage collection so far. A slow time never makes the run fail.
 
 **Step 2** adds the other four scenes to the same run, at 25, in blocks of 1,200 ticks: section 5a below.
 
-## 5a. Step 2, built in pull request (Hypothesis: nothing of it has run)
+## 5a. Step 2, built in pull request #444
 
-**Evidence:** everything below is **Hypothesis**; compiled and unit-tested by CI only. The four scenes of section 3 that
+**Evidence:** what is built below is unit-tested by CI and ran once (section 5b, **Tested**); the rehearsal notes
+below are from before that run. The four scenes of section 3 that
 step 1 did not run (Crowd, Following, Fighting, No way), at 25 companions, on Paper, in blocks of 1,200 ticks. Marks,
 budget, verdict rules and thresholds are those of sections 2 to 4, unchanged.
 
@@ -317,6 +319,41 @@ between the sides; the verdict stays.
    they break if that wording changes; a test notices (`CellsSourceTests`).
 6. *Scene order:* each job starts one scene further on, as the counts did in step 1.
 
+
+## 5b. Step 2, the counted run (2026-12-27)
+
+**Evidence: Tested.** GitHub Actions run 52083472129 on the trial branch (trial commit `1133b7ad`, which adds only the
+workflow), measuring head `8a91e0d6` of pull request #444: 12 jobs, every scene valid in 12 of 12, no fault. The
+rehearsal before it was run 52081992488. Machine: GitHub's `ubuntu-latest`, one new machine for each job, as step 1.
+The judge's figures are copied below (interval over the twelve jobs, in ms; marks: typical 2.5, slow 5, search 25).
+
+| Scene | Typical tick | Slow tick | Search tick | Valid jobs | Mark | Within or over |
+|---|---|---|---|---|---|---|
+| Crowd | 0.1503 to 0.2007 | 0.2584 to 0.3088 | none | 12 of 12 | typical 2.5, slow 5 | Within, both |
+| Following | 0.1097 to 0.2482 | 0.4023 to 0.5122 | none | 12 of 12 | typical 2.5, slow 5 | Within, both |
+| Fighting | 0.1671 to 0.2717 | 0.5414 to 0.7035 | none | 12 of 12 | typical 2.5, slow 5 | Within, both |
+| No way | 0.1013 to 0.1664 | 0.2225 to 0.2742 | 423.3233 to 703.6896 | 12 of 12 | typical 2.5, slow 5, search 25 | Within, within, **over** (search tick) |
+
+**Verdict: over** (question 5 of section 4), in one mark: "No way", search tick, lower end 423.323 ms above the mark of
+25.0 ms. The other eight marks are within; the highest upper end among them is 0.703 ms against 5 ms.
+
+- **Normal play:** at 25 companions the typical tick is 0.1013 to 0.2717 ms over the four scenes, 0.10 to 0.27 ms, well
+  below 2.5 ms. The slow tick is at most 0.7035 ms against 5 ms.
+- **The search tick:** 423.3 to 703.7 ms against 25 ms, so over by a factor of 17 to 28 (423.3 / 25 = 16.9; 703.7 / 25 =
+  28.1). The judge shows the mean own time of the scene's ticks, 8.5951 to 14.3483 ms, and 1,989 cells looked at for
+  each search over 14,400 searches. The p99 of the whole tick is 422.9 to 703.5 ms, so the whole tick is as long.
+- **Why it is one tick:** by design the scene makes all 25 companions search in the same tick (section 3: the owner
+  changes place every 100 ticks, so all search at once). The figure is the cost of 25 searches in one tick, not of one
+  companion's search, and not how often it happens in play. Why the tick costs so much is a **Hypothesis**: no spark
+  profile was taken.
+- **What "over" means** (section 4, "Over in any scene"): a flag to look closer, not 96% sure on its own, since one of
+  many comparisons can be over by chance; here the interval's lower end is 17 times the mark, so chance is no
+  explanation. spark comes next, to show where the time goes; searching is mended (issue to be opened by the PO, row
+  HAL-DEF-24 in [known-issues.md](known-issues.md)). Record 11 is not judged by this run.
+- **Not shown by this run:** that the other scenes would stay within with a search in the same tick; how often 25
+  companions search together in play; NeoForge (step 3); slower machines.
+- **Order effects, shown beside the verdict:** the medians by order of blocks and by position differ by at most 0.1178
+  ms (Fighting, by position), far below any mark.
 
 ## 6. What no result here can tell
 
