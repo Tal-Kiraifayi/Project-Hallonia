@@ -392,6 +392,7 @@ class LoopLeaveTest {
         assertFalse(loop.drives(KEY), "drives them put away");
         loop.companionCameBack(KEY);
         assertEquals("returned", eventOf(loop.waitForEvent()).get("kind"), "brought back: told once, first");
+        at(later);
         assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "and no more");
         assertTrue(loop.drives(KEY), "drives them once back");
         assertEquals(Optional.empty(), secondAt(later.plus(GONE_AFTER)));
