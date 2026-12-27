@@ -1,7 +1,7 @@
-# The full run of #467 (issue #464: a guard post is not walked to from outside the leash). Paper job 1 runs the one start
-# below after its counted pass, 12 minutes at most. Its fault is the mend taken out: the step that ends the round no longer
-# ends the tick, so the post is chosen and walked to on the same tick, outside the leash. The check must fail, and say
-# that it went to stand guard when it was more than 16 blocks from its owner.
+# The full run of #468 (issue #237: the room sweep passes over a column it never enters in a chunk not loaded). Paper job 1
+# runs the one start below after its counted pass, 12 minutes at most. Its fault is the mend taken out: a column that is not
+# loaded refuses room again whether the sweep enters it or not. The check must fail on its first step, and say that the
+# column the sweep never enters was refused. The mod's twin has no second start in this workflow: its mend is not shown here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -9,25 +9,23 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-SLEEP_FILE = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
-LEASH_CHECK = "sleep_guard_post_not_walked_to_outside_the_leash"
+TERRAIN_FILE = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
+SIDE_CHECK = "terrain_room_beside_an_unloaded_chunk"
 
-# The step before issue 464: a step that ended the round did not end the tick.
-OLD_STEP = (SLEEP_FILE,
-            "        if (!enough && roundOver && !roundWasOver) {\n"
-            "            // The round ended on this step, maybe far out on the way to a bed: the leash is asked again, on the next\n"
-            "            // tick, before a post is chosen and walked to (issue 464).\n"
-            "            steering.stop();\n"
-            "            return true;\n"
-            "        }\n",
-            "")
+# The sweep before issue 237: a column not loaded refused room whether the sweep entered it or not.
+OLD_SKIP = (TERRAIN_FILE,
+            "                    if (isEntered) {\n"
+            "                        return false;\n"
+            "                    }\n"
+            "                    continue;\n",
+            "                    return false;\n")
 
 STARTS = {
-    "464a": {
+    "237a": {
         "run": 1,
-        "edits": [OLD_STEP],
-        "proofs": [("the mend taken out: it goes to stand guard more than 16 blocks from its owner", LEASH_CHECK, "FAIL",
-                    r"it said it goes to stand guard at (1[7-9]|[2-9][0-9]|[1-9][0-9]{2,})\.[0-9]+ blocks from its owner")],
+        "edits": [OLD_SKIP],
+        "proofs": [("the mend taken out: a column the sweep never enters refuses room for its chunk", SIDE_CHECK, "FAIL",
+                    r"never enters in a chunk not loaded: refused")],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

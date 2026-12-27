@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #467 (issue #464, a guard post is not walked to from outside the leash) at 60b54c907938b7fcb13a02e1795b360b36648640: 488 checks, 484 expected to pass and 4 known gaps; paper 5, neoforge 5, reload 4. Paper job 1 also makes the 1 start with the mend taken out (.github/trial/faults.py): its check must fail.
-  BASELINE: 60b54c907938b7fcb13a02e1795b360b36648640
+  # The full counted run of #468 (issue #237, the room sweep passes over a column it never enters in a chunk not loaded) at fccd955944ff1e7336b2d6f554350a0b02ff83ab: 488 checks, 484 expected to pass and 4 known gaps; paper 5, neoforge 5, reload 4. Paper job 1 also makes the 1 start with the mend taken out (.github/trial/faults.py): its check must fail. The mod has no second start.
+  BASELINE: fccd955944ff1e7336b2d6f554350a0b02ff83ab
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 60b54c907938b7fcb13a02e1795b360b36648640
+  RELOAD_COMMIT: fccd955944ff1e7336b2d6f554350a0b02ff83ab
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
