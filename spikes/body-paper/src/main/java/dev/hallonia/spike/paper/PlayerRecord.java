@@ -51,9 +51,10 @@ final class PlayerRecord {
     /**
      * Writes the record, leaving every key inside the container that this version does not know.
      *
+     * @return what was left out to keep the record within the bound, for the caller to give back; empty if all fits
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
-    void write(PersistentDataContainer owner, CompanionRecord record) {
+    List<CompanionRecord.LeftOut> write(PersistentDataContainer owner, CompanionRecord record) {
         PersistentDataContainer inside;
         if (!owner.has(key)) {
             inside = owner.getAdapterContext().newPersistentDataContainer();
@@ -62,8 +63,9 @@ final class PlayerRecord {
         } else {
             throw new IllegalStateException("the key holds something that is not a container");
         }
-        record.write(new Store(inside));
+        List<CompanionRecord.LeftOut> leftOut = record.write(new Store(inside));
         owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
+        return leftOut;
     }
 
     /**

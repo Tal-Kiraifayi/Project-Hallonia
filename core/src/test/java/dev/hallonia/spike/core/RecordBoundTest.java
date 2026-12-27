@@ -40,9 +40,23 @@ class RecordBoundTest {
     }
 
     @Test
-    void whatBesideAndUnreadAloneKeepOverTheBoundIsSaid() {
-        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[40]), List.of(new byte[70]),
-                List.of(new CompanionRecord.Unread(5, new byte[80])), 20, 5.0, OptionalDouble.empty());
+    void aHeavyBesideItemIsRankedWithTheSlotsAndAloneGoesWhileTheRestFits() {
+        Map<Integer, byte[]> slots = new java.util.TreeMap<>();
+        for (int slot = 0; slot < 42; slot++) {
+            slots.put(slot, new byte[10]);
+        }
+        CompanionRecord record = new CompanionRecord(slots, List.of(new byte[200]), List.of(), 20, 5.0,
+                OptionalDouble.empty());
+        RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 500);
+        assertEquals(List.of(), overflow.slots());
+        assertEquals(List.of(0), overflow.beside());
+        assertEquals(0, overflow.stillOver());
+    }
+
+    @Test
+    void unreadBytesAloneOverTheBoundAreNeverCutAndStillOverIsSaid() {
+        CompanionRecord record = new CompanionRecord(Map.of(0, new byte[40]), List.of(),
+                List.of(new CompanionRecord.Unread(5, new byte[150])), 20, 5.0, OptionalDouble.empty());
         RecordBound.Overflow overflow = RecordBound.slotsToGiveBack(record, 100);
         assertEquals(List.of(0), overflow.slots());
         assertEquals(50, overflow.stillOver());

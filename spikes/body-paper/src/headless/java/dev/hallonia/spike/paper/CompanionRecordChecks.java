@@ -217,6 +217,7 @@ final class CompanionRecordChecks {
      */
     private static final class NewerItemIsKeptAsBytes extends OnItsOwn {
         private static final int NEWER_SLOT = 5;
+        private static final int AIR_SLOT = 6;
 
         @Override
         public String id() {
@@ -236,7 +237,10 @@ final class CompanionRecordChecks {
             ItemStack sword = wornDown(Material.IRON_SWORD, 100);
             byte[] readable = ItemBytes.write(enchanted(Material.DIAMOND_AXE));
             byte[] newer = withNewerDataVersion(readable);
-            if (ItemBytes.read(readable).isEmpty() || ItemBytes.read(newer).isPresent()) {
+            byte[] air = withItemId(ItemBytes.write(new ItemStack(Material.STICK)), "minecraft:air");
+            boolean airThrows = throwsOnRead(air);
+            if (ItemBytes.read(readable).isEmpty() || ItemBytes.read(newer).isPresent()
+                    || ItemBytes.read(air).isPresent()) {
                 return Outcome.fail("not staged: the item's own bytes read " + ItemBytes.read(readable).isPresent()
                         + " and the newer ones read " + ItemBytes.read(newer).isPresent());
             }
@@ -244,7 +248,7 @@ final class CompanionRecordChecks {
             PersistentDataContainer owner = containerOfItsOwn();
             Map<Integer, ItemStack> pack = new TreeMap<>(Map.of(0, pick, 1, sword));
             Map<Integer, byte[]> slotBytes = new TreeMap<>(Map.of(0, ItemBytes.write(pick), 1, ItemBytes.write(sword),
-                    NEWER_SLOT, newer));
+                    NEWER_SLOT, newer, AIR_SLOT, air));
             // The undecodable bytes start in `slots` and in `beside`, as a record of a newer version has them.
             record.write(owner, new CompanionRecord(slotBytes, List.of(newer), List.of(), FOOD, SATURATION,
                     OptionalDouble.empty()));
@@ -254,10 +258,12 @@ final class CompanionRecordChecks {
             Reading again = record.read(owner);
             PlayerRecord.Items second = PlayerRecord.Items.of(again.record());
             boolean packWhole = differences(pack, second.slots()).isEmpty();
-            boolean bytesKept = second.unread().size() == 2 && second.unread().get(0).slot() == NEWER_SLOT
+            boolean bytesKept = second.unread().size() == 3 && second.unread().get(0).slot() == NEWER_SLOT
                     && Arrays.equals(second.unread().get(0).bytes(), newer)
-                    && second.unread().get(1).slot() == CompanionRecord.BESIDE
-                    && Arrays.equals(second.unread().get(1).bytes(), newer);
+                    && second.unread().get(1).slot() == AIR_SLOT
+                    && Arrays.equals(second.unread().get(1).bytes(), air)
+                    && second.unread().get(2).slot() == CompanionRecord.BESIDE
+                    && Arrays.equals(second.unread().get(2).bytes(), newer);
             boolean noItemBeside = second.beside().isEmpty() && !second.slots().containsKey(NEWER_SLOT);
             PlayerRecord.Items retried = PlayerRecord.Items.of(new CompanionRecord(Map.of(0, ItemBytes.write(pick)),
                     List.of(), List.of(new CompanionRecord.Unread(NEWER_SLOT, readable),
@@ -265,18 +271,18 @@ final class CompanionRecordChecks {
             boolean toSlot = retried.slots().containsKey(NEWER_SLOT) && retried.beside().size() == 1
                     && retried.unread().isEmpty();
             String detail = Checks.fmt("newer bytes %d long; after a write, a read, a decode and a second write: pack"
-                            + " whole %b, unread %d (one from slots, one from beside) kept as the same"
+                            + " whole %b, unread %d (two from slots, one from beside; bytes of air %s) kept as the same"
                             + " bytes %b, no item beside or in its slot %b; the"
                             + " same bytes read later: to a free slot %b, beside from a taken one %b",
-                    newer.length, packWhole, second.unread().size(), bytesKept, noItemBeside,
-                    retried.slots().containsKey(NEWER_SLOT), retried.beside().size() == 1);
+                    newer.length, packWhole, second.unread().size(), airThrows ? "throw" : "decode to nothing",
+                    bytesKept, noItemBeside, retried.slots().containsKey(NEWER_SLOT), retried.beside().size() == 1);
             boolean pass = again.kind() == Reading.Kind.FOUND && packWhole && bytesKept && noItemBeside && toSlot;
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
         /** The same item with its data version raised: the tag's name is found in the game's own bytes (gzip, NBT). */
         private static byte[] withNewerDataVersion(byte[] bytes) throws IOException {
-            byte[] nbt = new GZIPInputStream(new ByteArrayInputStream(bytes)).readAllBytes();
+            byte[] nbt = gunzip(bytes);
             byte[] tag = ("\u0003\u0000\u000bDataVersion").getBytes(StandardCharsets.ISO_8859_1);
             int at = indexOf(nbt, tag);
             if (at < 0) {
@@ -284,6 +290,43 @@ final class CompanionRecordChecks {
             }
             int value = ByteBuffer.wrap(nbt, at + tag.length, 4).getInt();
             ByteBuffer.wrap(nbt, at + tag.length, 4).putInt(value + 100_000);
+            return gzip(nbt);
+        }
+
+        /** The same bytes with the item's id tag (a string) replaced: the first "id" string in the compound. */
+        private static byte[] withItemId(byte[] bytes, String id) throws IOException {
+            byte[] nbt = gunzip(bytes);
+            byte[] tag = {8, 0, 2, 'i', 'd'};
+            int at = indexOf(nbt, tag);
+            if (at < 0) {
+                throw new IllegalStateException("no id tag in the item's bytes");
+            }
+            int start = at + tag.length;
+            int oldLength = ByteBuffer.wrap(nbt, start, 2).getShort();
+            byte[] text = id.getBytes(StandardCharsets.UTF_8);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.write(nbt, 0, start);
+            out.write(text.length >> 8);
+            out.write(text.length);
+            out.write(text);
+            out.write(nbt, start + 2 + oldLength, nbt.length - start - 2 - oldLength);
+            return gzip(out.toByteArray());
+        }
+
+        private static boolean throwsOnRead(byte[] bytes) {
+            try {
+                ItemStack.deserializeBytes(bytes);
+                return false;
+            } catch (RuntimeException refused) {
+                return true;
+            }
+        }
+
+        private static byte[] gunzip(byte[] bytes) throws IOException {
+            return new GZIPInputStream(new ByteArrayInputStream(bytes)).readAllBytes();
+        }
+
+        private static byte[] gzip(byte[] nbt) throws IOException {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (GZIPOutputStream zip = new GZIPOutputStream(out)) {
                 zip.write(nbt);

@@ -135,25 +135,53 @@ public final class CompanionRecord {
             List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH);
 
     /**
+     * An item the write left out to keep the record within the bound: a pack slot, or a place in {@code beside}.
+     *
+     * @param slot the pack slot, or {@link #BESIDE}
+     * @param besideIndex the place in the {@code beside} list, or -1 for a pack slot
+     * @param bytes the item's bytes, for the caller to give back
+     */
+    public record LeftOut(int slot, int besideIndex, byte[] bytes) {
+    }
+
+    /**
      * Writes the record into the store, which may already hold one and other keys. One rule, the reader's: whatever
      * {@link #read} calls unreadable is not written over. Only a store with none of our keys (a missing record) and one
      * that reads as a record, empty or not, are written.
      *
-     * @throws IllegalStateException if the store holds what cannot be read, or the record is over the bound
-     *     ({@link RecordBound#BYTES}); nothing is touched. The method returns nothing: a refusal is thrown, never a
-     *     value a caller could overlook.
+     * <p>A record over the bound is not refused (the old record would stay in the file and an item moved out since
+     * would be there twice): what fits is written, heaviest left out first ({@link RecordBound}), and what was left
+     * out is returned. {@code unread} bytes are never cut.
+     *
+     * @return what was left out, empty if all fits; the caller gives these back to their owner
+     * @throws IllegalStateException if the store holds what cannot be read; nothing is touched
      */
-    public void write(RecordStore store) {
+    public List<LeftOut> write(RecordStore store) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
             Reading found = read(store);
             if (found.kind() == Reading.Kind.UNREADABLE) {
                 throw new IllegalStateException("the stored record cannot be read (" + found.reason() + ")");
             }
         }
-        if (size() > RecordBound.BYTES) {
-            throw new IllegalStateException("the record is " + size() + " bytes, over the bound of "
-                    + RecordBound.BYTES);
+        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES);
+        List<LeftOut> left = new ArrayList<>();
+        Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
+        for (int slot : over.slots()) {
+            left.add(new LeftOut(slot, -1, keptSlots.remove(slot)));
         }
+        List<byte[]> keptBeside = new ArrayList<>();
+        for (int index = 0; index < beside.size(); index++) {
+            if (over.beside().contains(index)) {
+                left.add(new LeftOut(BESIDE, index, beside.get(index)));
+            } else {
+                keptBeside.add(beside.get(index));
+            }
+        }
+        new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health).writeAll(store);
+        return left;
+    }
+
+    private void writeAll(RecordStore store) {
         store.putInteger(FORMAT_KEY, FORMAT);
         List<RecordStore> slotRows = new ArrayList<>();
         slots.forEach((number, bytes) -> {
@@ -229,10 +257,11 @@ public final class CompanionRecord {
         for (RecordStore row : unreadRows) {
             Integer number = row.integer(SLOT);
             byte[] bytes = row.bytes(BYTES);
-            if (number == null || bytes == null || !validUnreadSlot(number)) {
-                return Reading.unreadable("an unread row is not of our shape");
+            if (bytes == null) {
+                return Reading.unreadable("an unread row has no bytes");
             }
-            unread.add(new Unread(number, bytes));
+            // A bad slot number loses nothing: the bytes are kept as those of an item beside.
+            unread.add(new Unread(number != null && validUnreadSlot(number) ? number : BESIDE, bytes));
         }
         Integer food = store.integer(FOOD);
         Double saturation = store.decimal(SATURATION);
