@@ -223,6 +223,7 @@ final class NightGuardChecks {
      * bed. A monster within 10 blocks of the bed counts the bed out: it does not set off for it, and goes on guard.
      */
     private static final class MonsterNearTheBed extends ScriptedCompanionCheck {
+        private static final int WATCHED_FOR = 2 * NightBeds.LOOK_AGAIN_AFTER + 100;
         private Block ownerBed;
         private Block emptyBed;
         private boolean everMarked;
@@ -237,12 +238,12 @@ final class NightGuardChecks {
         @Override
         public String claim() {
             return "With a monster 2 blocks from the only empty bed, the demo companion does not go to that bed and "
-                    + "stands guard at a post by its owner's bed, awake";
+                    + "stands guard at a post by its owner's bed, awake, for as long as two looks for a bed and more";
         }
 
         @Override
         public int timeoutTicks() {
-            return 400;
+            return 900;
         }
 
         @Override
@@ -265,14 +266,15 @@ final class NightGuardChecks {
                 guardAt = timesSaid(ON_GUARD) > 0 ? tick : -1;
                 return null;
             }
-            if (tick < guardAt + 20) {
+            if (tick < guardAt + WATCHED_FOR) {
                 return null;
             }
             boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
-            String detail = Checks.fmt("on guard at tick %d, and 20 ticks on at a post by its owner's bed: %b; "
+            String detail = Checks.fmt("on guard at tick %d, and %d ticks on at a post by its owner's bed: %b; "
                     + "it set off for the bed %d time(s), 0 asked; asleep at any time: %b; the bed was marked: %b; "
                     + "log: %s",
-                    guardAt, atAPost, timesSaid(SET_OFF_FOR_A_BED), everAsleep, everMarked, String.join(" / ", said));
+                    guardAt, WATCHED_FOR, atAPost, timesSaid(SET_OFF_FOR_A_BED), everAsleep, everMarked,
+                    String.join(" / ", said));
             return verdict(atAPost && timesSaid(SET_OFF_FOR_A_BED) == 0 && !everAsleep && !everMarked, detail);
         }
 

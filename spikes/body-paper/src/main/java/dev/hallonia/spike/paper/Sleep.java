@@ -462,8 +462,8 @@ final class Sleep {
 
     /**
      * The nearest good bed ({@link #isGood}) within reach of the owner's, or null; null too while a monster is near the
-     * companion. The monsters round all the beds are asked for once. The scan is 2,821
-     * columns, 5 blocks high: 14,105 positions at most, and no column that is not loaded is read.
+     * companion. The monsters round all the beds are asked for once. The scan is 2,821 columns, 5 blocks high:
+     * 14,105 positions at most, and no column that is not loaded is read.
      */
     private Block goodBedFor(Location here, Block ownerBed, BlockTerrain terrain) {
         if (isMonsterNear(here)) {

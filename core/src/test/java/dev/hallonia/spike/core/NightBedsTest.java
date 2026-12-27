@@ -45,6 +45,19 @@ class NightBedsTest {
         assertFalse(beds.isRoundOver());
     }
 
+    /** The four nearest cannot be reached: they are left out of the next round, and do not use up its four tries. */
+    @Test
+    void fourBedsWithNoWayDoNotKeepItFromAFifth() {
+        for (int x = 1; x <= NightBeds.MOST_TRIED; x++) {
+            beds.closeForTheNight(bed(x));
+        }
+        assertTrue(beds.isRoundOver());
+        beds.newRound();
+        assertFalse(beds.isRoundOver());
+        assertFalse(beds.isOpen(bed(1)));
+        assertTrue(beds.isOpen(bed(5)));
+    }
+
     @Test
     void theNextNightKnowsNothingOfThisOne() {
         beds.failed(bed(1));

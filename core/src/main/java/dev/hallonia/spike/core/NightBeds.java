@@ -11,7 +11,8 @@ import java.util.Set;
  *
  * <p>A bed that was taken, broken or had a monster near it may be tried again in the next round. One that it found no
  * way to, or that it was refused, stays closed for the night: nothing says that has changed, and trying it again would
- * send the companion to and fro between that bed and its post.
+ * send the companion to and fro between that bed and its post. It does not count among the four of a later round, so
+ * beds out of reach never keep it from one that is farther and good.
  *
  * <p>The numbers are ours, not the owner's. A look costs at most one scan of the beds' range, so 10 seconds is one scan
  * in 200 ticks for each companion on guard, never two on one tick ({@link SearchTurns}).
