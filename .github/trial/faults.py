@@ -1,7 +1,4 @@
-# Not counted: the full run of #457 (issue 456, the wait-call check of the AI app's leaving leaves no gap with no wait call open).
-# Paper job 1 runs the one start below after its counted pass: 1 start, at most 12 minutes. Its fault is today's old order:
-# the first wait call ends on its own timer, and the question is held open (quietly) for 41 ticks before the next call
-# arrives, so it falls in a gap 300 seconds after the last arrival and tells "gone" and the leaving. The check must fail.
+# The full run of #444 (server time, step 2): no start with a fault. Kept because the workflow calls it.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -12,27 +9,7 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 LEAVE_CHECK = "loop_ai_app_not_closed_or_never_attached_companion_stays"
 LEAVE_FILE = "src/headless/java/dev/hallonia/spike/paper/AiLeaveChecks.java"
 
-# Today's order: the first call is read when it ends, nothing is open for the length of a quiet listening, then the next
-# call is sent and waited for.
-OLD_ORDER = (LEAVE_FILE,
-             "            CompletableFuture<Map<String, Object>> next = callInTheBackground(\"wait_for_event\");\n"
-             "            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);\n"
-             "            expectEqual(Map.of(\"replaced\", true), first, \"the wait call open for 300 seconds (any other answer means its\"\n"
-             "                    + \" real timer ran out before the next call arrived: for a moment no wait call was open, 300\"\n"
-             "                    + \" seconds after the last arrived, and the question asked then tells \\\"gone\\\")\");\n",
-             "            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);\n"
-             "            quietly();\n"
-             "            CompletableFuture<Map<String, Object>> next = callInTheBackground(\"wait_for_event\");\n"
-             "            untilAWaitIsOpen();\n")
-
-STARTS = {
-    "456a": {
-        "run": 1,
-        "edits": [OLD_ORDER],
-        "proofs": [("a question asked in the gap with no wait call open, 300 seconds after the last arrival",
-                    LEAVE_CHECK, "FAIL", r"the lines while the app kept calling.*has gone")],
-    },
-}
+STARTS = {}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 

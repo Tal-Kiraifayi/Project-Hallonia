@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #457 (the wait-call check of issue 456) at 336f49a941217736d44ab93231cda3dd2c4eaf14: the same 485 checks as main, 481 expected to pass and 4 known gaps. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper job 1 also makes the 1 start with a fault of #457 (faults.py).
-  BASELINE: 336f49a941217736d44ab93231cda3dd2c4eaf14
+  # #444 (server time, step 2: the measuring tool and its result) at 737c230f7cec0cfb5e06ebc399f9211be8b71674: the same 485 checks as main, 481 expected to pass and 4 known gaps. No start with a fault: the tool adds no check, and its own rehearsal and counted runs are separate.
+  BASELINE: 737c230f7cec0cfb5e06ebc399f9211be8b71674
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 336f49a941217736d44ab93231cda3dd2c4eaf14
+  RELOAD_COMMIT: 737c230f7cec0cfb5e06ebc399f9211be8b71674
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
