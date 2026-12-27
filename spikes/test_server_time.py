@@ -42,7 +42,7 @@ def job_text(job, counts=(25,), clock=GOOD_CLOCK, done=True, faults=(), blocks=N
     """A whole file. `blocks` maps (count, block no) to extra keyword arguments for that block's rows; `per_block` is
     for every block. By default each block's own time is 0.5 ms and its whole tick 10 ms."""
     order = order or (ORDER_ODD if job % 2 else ORDER_EVEN)
-    lines = [f'# job\t{job}', '# commit\tabc', f'# clock test\t{clock[0]}\t{clock[1]}']
+    lines = [f'# job\t{job}', '# commit\tabc', '# clock test\t' + '\t'.join(str(c) for c in clock)]
     lines += [f'# fault\t{kind}\t{text}' for kind, text in faults]
     for count in counts:
         for number, side in enumerate(order, start=1):
@@ -266,6 +266,14 @@ class OrderTests(unittest.TestCase):
         self.assertIsNone(st.job_value(st.parse_job(text), 25))
 
 
+    def test_the_order_must_be_the_one_of_the_jobs_parity(self):
+        # Rule (section 3): odd jobs run with, without, without, with; even jobs the reverse. Each other way round is
+        # a job that did not run as planned: no value. Job 1 in the even order, and job 2 in the odd order.
+        self.assertIsNone(st.job_value(st.parse_job(job_text(1, order=ORDER_EVEN)), 25))
+        self.assertIsNone(st.job_value(st.parse_job(job_text(2, order=ORDER_ODD)), 25))
+        self.assertIsNotNone(st.job_value(st.parse_job(job_text(2, order=ORDER_EVEN)), 25))
+
+
 class JobStatusTests(unittest.TestCase):
     def test_a_missing_file_is_a_job_that_may_have_been_too_slow(self):
         # Rule: a job with no file is lost; the reason is not known -> perhaps too slow.
@@ -342,6 +350,30 @@ class VerdictTests(unittest.TestCase):
         jobs = self.jobs_with_effect(lambda n: 1.0)
         text = ''.join(line for line in job_text(6).splitlines(True) if not line.startswith('# clock test'))
         jobs[6] = st.parse_job(text)
+        self.assertEqual(st.verdict(jobs).question, 1)
+
+    def test_the_clock_is_judged_against_the_wait_really_made_when_it_is_timed(self):
+        # Rule: a busy wait only overshoots. Timed at 5.9 ms the whole tick must be longer by 5.9, within 0.5: a
+        # difference of 5.9 or 6.3 passes (5.9 would fail the plain limits), 5.3 and 6.5 do not.
+        self.assertTrue(st.clock_test_passes(1.0, 6.9, 5.4))
+        self.assertTrue(st.clock_test_passes(1.0, 6.4, 5.4))
+        self.assertFalse(st.clock_test_passes(1.0, 5.8, 5.4))
+        self.assertFalse(st.clock_test_passes(1.0, 7.0, 5.4))
+
+    def test_a_wait_that_was_not_five_milliseconds_fails_the_clock_test(self):
+        # Rule: the wait itself must be 5.0 to 5.5 ms; 4.9 and 5.6 fail even when the whole tick follows them.
+        self.assertFalse(st.clock_test_passes(1.0, 5.9, 4.9))
+        self.assertFalse(st.clock_test_passes(1.0, 6.6, 5.6))
+        self.assertTrue(st.clock_test_passes(1.0, 6.0, 5.0))
+        self.assertTrue(st.clock_test_passes(1.0, 6.5, 5.5))
+
+    def test_the_third_clock_figure_is_read_from_the_file(self):
+        text = job_text(1, clock=(1.0, 6.9, 5.4))
+        self.assertEqual(st.parse_job(text).clock, (1.0, 6.9, 5.4))
+
+    def test_a_clock_with_a_timed_wait_gives_no_verdict_when_the_tick_does_not_hold_it(self):
+        jobs = {n: parsed(n) for n in range(1, 13)}
+        jobs[2] = parsed(2, clock=(1.0, 3.0, 5.2))
         self.assertEqual(st.verdict(jobs).question, 1)
 
     def test_the_clock_test_accepts_its_limits(self):

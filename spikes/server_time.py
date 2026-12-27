@@ -31,6 +31,7 @@ SLOW_TICK_MS = 50.0
 OK, MISSING, INVALID = 'ok', 'missing', 'invalid'
 COMPLETE, PERHAPS_SLOW, NOT_SPEED = 'complete', 'perhaps too slow', 'not speed'
 WITHIN, OVER, INCONCLUSIVE, NO_VERDICT = 'within', 'over', 'inconclusive', 'no verdict'
+# The job's number decides: odd jobs run with, without, without, with; even jobs the reverse (design, section 3).
 ORDERS = (('with', 'without', 'without', 'with'), ('without', 'with', 'with', 'without'))
 
 ROW_COLUMNS = ('job', 'count', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking', 'searched',
@@ -71,8 +72,14 @@ def mean(values):
     return sum(values) / len(values)
 
 
-def clock_test_passes(without_wait_ms, with_wait_ms):
-    return CLOCK_LOW_MS - EPS <= with_wait_ms - without_wait_ms <= CLOCK_HIGH_MS + EPS
+def clock_test_passes(without_wait_ms, with_wait_ms, waited_ms=None):
+    """The whole tick must be longer by what the task waited. With the wait timed by the same clock (`waited_ms`), the
+    wait itself must be 5.0 to 5.5 ms (a busy wait only overshoots), and the
+    whole tick longer by it within 0.5 ms. Without it (an older file), the difference must be 4.5 to 5.5 ms."""
+    difference = with_wait_ms - without_wait_ms
+    if waited_ms is None:
+        return CLOCK_LOW_MS - EPS <= difference <= CLOCK_HIGH_MS + EPS
+    return 5.0 - EPS <= waited_ms <= CLOCK_HIGH_MS + EPS and abs(difference - waited_ms) <= 0.5 + EPS
 
 
 # ---- reading a file ----
@@ -89,7 +96,7 @@ def parse_job(text):
             elif parts[0] == 'done':
                 done = parts[1] == 'true'
             elif parts[0] == 'clock test':
-                clock = (float(parts[1]), float(parts[2]))
+                clock = tuple(float(p) for p in parts[1:4])
             elif parts[0] == 'fault':
                 faults.append((parts[1], parts[2] if len(parts) > 2 else ''))
             continue
@@ -158,7 +165,7 @@ def job_value(job, count, check_at_rest=True):
     if any(b.state == MISSING or (check_at_rest and b.state == INVALID) for b in blocks.values()):
         return None
     sides = tuple(blocks[n].side for n in range(1, 5))
-    if sides not in ORDERS:
+    if sides != ORDERS[0 if job.number % 2 else 1]:
         return None
     wholes = {n: [r.whole_ms for r in blocks[n].rows] for n in blocks}
     withs = [n for n in blocks if blocks[n].side == 'with']

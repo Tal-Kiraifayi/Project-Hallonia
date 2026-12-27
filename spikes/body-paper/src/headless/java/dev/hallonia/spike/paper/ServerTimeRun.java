@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
+import com.destroystokyo.paper.event.server.ServerTickStartEvent;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.HeldBodies;
@@ -35,8 +36,8 @@ import org.bukkit.event.Listener;
  * is one start of the server; {@code -PserverTime=<job>} asks for it. It measures and writes {@code server-time.tsv};
  * the judging is {@code spikes/server_time.py}'s. A slow time never fails the run. The AI loop is not started.
  *
- * <p>The run goes in this order: the world; the clock test (100 ticks in which our task waits 5 ms, 100 without);
- * the warm-up (6,000 ticks spread evenly over the eight pairs of count and side); then, for each count in the job's
+ * <p>The run goes in this order: the world; the warm-up (6,000 ticks spread evenly over the eight pairs of count and
+ * side); the clock test (200 ticks, every other one with our task waiting 5 ms); then, for each count in the job's
  * rotation, four blocks of 600 ticks, each after 100 ticks to settle. Nothing is written to a file inside the timed
  * work: what a block measured is held in memory and written while the next block settles.
  *
@@ -53,7 +54,7 @@ final class ServerTimeRun implements Listener {
     private static final int SETTLE_TICKS = 100;
     private static final int BLOCK_TICKS = 600;
     private static final int WARM_UP_TICKS = 6000;
-    private static final int CLOCK_TICKS = 100;
+    private static final int CLOCK_TICKS = 200;
     private static final long CLOCK_WAIT_NANOS = 5_000_000L;
     private static final int GIVE_UP_TICKS = 1200;
     /** The tick of a segment at which the one before it is written: all its end events have come by then. */
@@ -81,6 +82,8 @@ final class ServerTimeRun implements Listener {
     private boolean arenasReady;
     private int giveUp;
     private boolean draining;
+    /** The number of the tick the server is in, from its own start event (the counter the end event carries). */
+    private int serverTickNumber;
     private final List<String> blockFaults = new ArrayList<>();
 
     ServerTimeRun(Logger logger, World world, HeldBodies held, BedMarks beds, String commit, int job) {
@@ -95,7 +98,7 @@ final class ServerTimeRun implements Listener {
 
     // ---- the plan ----
 
-    private enum Kind { CLOCK_WITH, CLOCK_WITHOUT, WARM_UP, BLOCK }
+    private enum Kind { CLOCK, WARM_UP, BLOCK }
 
     /** One stretch of ticks with one count and one side. {@code settle} ticks come first and are not measured. */
     private record Segment(Kind kind, int count, boolean with, int block, int settle, int measured) {
@@ -115,13 +118,13 @@ final class ServerTimeRun implements Listener {
     }
 
     private void makePlan() {
-        plan.add(new Segment(Kind.CLOCK_WITH, GROUP, true, 0, 0, CLOCK_TICKS));
-        plan.add(new Segment(Kind.CLOCK_WITHOUT, GROUP, false, 0, 0, CLOCK_TICKS));
         int perPair = WARM_UP_TICKS / (COUNTS.length * 2);
         for (int count : countsInOrder()) {
             plan.add(new Segment(Kind.WARM_UP, count, true, 0, 0, perPair));
             plan.add(new Segment(Kind.WARM_UP, count, false, 0, 0, perPair));
         }
+        // After the warm-up, so the server is not still warming up; ticks that wait and ticks that do not alternate.
+        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS));
         for (int count : countsInOrder()) {
             String[] sides = sides();
             for (int block = 1; block <= sides.length; block++) {
@@ -132,6 +135,17 @@ final class ServerTimeRun implements Listener {
     }
 
     // ---- the server's tick ----
+
+    /**
+     * Fired at the start of {@code MinecraftServer#tickServer}, before the scheduler's tasks, with the number the end
+     * event of the same tick carries (Paper's MinecraftServer patch: both read {@code tickCount}). Our task reads
+     * it here and not from {@code Bukkit#getCurrentTick}, which is another counter
+     * ({@code MinecraftServer.currentTick}, raised once in the main loop before each tick): equal in practice, not by construction.
+     */
+    @EventHandler
+    public void onTickStart(ServerTickStartEvent event) {
+        serverTickNumber = event.getTickNumber();
+    }
 
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
@@ -163,6 +177,7 @@ final class ServerTimeRun implements Listener {
         }
         Segment segment = plan.get(segmentIndex);
         if (age == 0) {
+            removeMembers();
             begin(segment);
         }
         age++;
@@ -175,7 +190,7 @@ final class ServerTimeRun implements Listener {
             }
         }
         if (age <= segment.settle()) {
-            tickAll(segment.with());
+            tickAll(segment);
             if (age == segment.settle()) {
                 startMeasuring();
             }
@@ -298,10 +313,16 @@ final class ServerTimeRun implements Listener {
         }
     }
 
-    private void tickAll(boolean with) {
-        if (with) {
+    /** One tick of each while settling, on the side "with"; one that throws marks the block, as in a measured tick. */
+    private void tickAll(Segment segment) {
+        if (segment.with()) {
             for (Member member : members) {
-                member.companion.tick();
+                try {
+                    member.companion.tick();
+                } catch (RuntimeException thrown) {
+                    blockFaults.add("body " + segment.count() + " " + segment.block() + "\ttick threw while settling "
+                            + thrown);
+                }
             }
         }
     }
@@ -327,10 +348,12 @@ final class ServerTimeRun implements Listener {
     private final List<Tick> ticks = new ArrayList<>();
 
     private void measure(Segment segment) {
-        int serverTick = Bukkit.getCurrentTick();
+        int serverTick = serverTickNumber;
         long start = System.nanoTime();
-        if (segment.kind() == Kind.CLOCK_WITH) {
-            waitFiveMillis();
+        if (segment.kind() == Kind.CLOCK) {
+            if (waitsInTick(age)) {
+                waitFiveMillis();
+            }
         } else if (segment.with()) {
             for (Member member : members) {
                 try {
@@ -406,15 +429,9 @@ final class ServerTimeRun implements Listener {
         if (world.getTime() != NOON) {
             faults.add("body " + count + " " + segment.block() + "\tthe time of day moved: " + world.getTime());
         }
-        for (Member member : members) {
-            member.companion.remove();
-        }
-        members.clear();
-        if (segment.kind() == Kind.CLOCK_WITH) {
-            clockWith = measured;
-        } else if (segment.kind() == Kind.CLOCK_WITHOUT) {
-            List<Tick> with = clockWith;
-            pending = () -> judgeClock(with, measured);
+        // The companions stay until the next segment begins: taking them away is not in a measured tick.
+        if (segment.kind() == Kind.CLOCK) {
+            pending = () -> judgeClock(measured);
         } else if (segment.kind() == Kind.BLOCK) {
             String side = segment.with() ? "with" : "without";
             int block = segment.block();
@@ -428,9 +445,19 @@ final class ServerTimeRun implements Listener {
         }
     }
 
-    private List<Tick> clockWith = List.of();
+
+    /** Takes the last segment's companions away, outside every measured tick (which is at the next segment's start). */
+    private void removeMembers() {
+        for (Member member : members) {
+            member.companion.remove();
+        }
+        members.clear();
+    }
 
     private void drain() {
+        if (age == 0) {
+            removeMembers();
+        }
         age++;
         if (age < DRAIN_TICKS) {
             return;
@@ -465,16 +492,58 @@ final class ServerTimeRun implements Listener {
         return values.size() % 2 == 1 ? values.get(middle) : (values.get(middle - 1) + values.get(middle)) / 2;
     }
 
-    /** The clock test: with a wait of 5 ms in our task, the whole tick must be 4.5 to 5.5 ms longer than without. */
-    private void judgeClock(List<Tick> with, List<Tick> without) {
-        double withoutWait = median(without, false);
-        double withWait = median(with, false);
-        note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f", withoutWait, withWait));
+    /** Every other tick of the clock test waits, the odd ones, so that a drift in the server hits both kinds alike. */
+    private static boolean waitsInTick(int tickOfTheTest) {
+        return tickOfTheTest % 2 == 1;
+    }
+
+    /**
+     * The clock test: the whole tick must be longer by what the task waited. The wait is timed with the same clock
+     * (the own time of a waiting tick less that of one that does not), because a busy wait can overshoot 5 ms and the
+     * test is about whether the whole tick holds what our task takes, not about the wait. So the difference of the
+     * whole ticks is judged against the wait really made, within 0.5 ms; and the wait itself must be 5.0 to 5.5 ms.
+     * Raw ticks are written whether it passes or not, with the difference of each half of the 200 ticks.
+     */
+    private void judgeClock(List<Tick> run) {
+        List<Tick> waits = new ArrayList<>();
+        List<Tick> pauses = new ArrayList<>();
+        StringBuilder raw = new StringBuilder();
+        for (Tick tick : run) {
+            (waitsInTick(tick.tick()) ? waits : pauses).add(tick);
+            Double whole = wholeTicks.get(tick.serverTick());
+            raw.append(String.format(Locale.ROOT, "# clock tick\t%d\t%s\t%d\t%s\n", tick.tick(),
+                    waitsInTick(tick.tick()) ? "wait" : "none", tick.ownNanos(),
+                    whole == null ? "" : String.format(Locale.ROOT, "%.6f", whole)));
+        }
+        double withoutWait = median(pauses, false);
+        double withWait = median(waits, false);
+        double waited = median(waits, true) - median(pauses, true);
+        double firstHalf = halfDifference(run, 1, CLOCK_TICKS / 2);
+        double secondHalf = halfDifference(run, CLOCK_TICKS / 2 + 1, CLOCK_TICKS);
+        append(raw.toString());
+        note(String.format(Locale.ROOT, "# clock halves\t%.6f\t%.6f", firstHalf, secondHalf));
+        note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f\t%.6f", withoutWait, withWait, waited));
         double difference = withWait - withoutWait;
-        if (Double.isNaN(difference) || difference < 4.5 || difference > 5.5) {
-            note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms, not 4.5 to 5.5", difference));
+        dropUpTo(run);
+        boolean waitIsFive = waited >= 5.0 && waited <= 5.5;
+        boolean tickHoldsIt = Math.abs(difference - waited) <= 0.5;
+        if (Double.isNaN(difference) || Double.isNaN(waited) || !waitIsFive || !tickHoldsIt) {
+            note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms for a wait of %.3f ms",
+                    difference, waited));
             finish(false);
         }
+    }
+
+    /** Whole tick of the ticks that waited less that of those that did not, within ticks from to to of the test. */
+    private double halfDifference(List<Tick> run, int from, int to) {
+        List<Tick> waits = new ArrayList<>();
+        List<Tick> pauses = new ArrayList<>();
+        for (Tick tick : run) {
+            if (tick.tick() >= from && tick.tick() <= to) {
+                (waitsInTick(tick.tick()) ? waits : pauses).add(tick);
+            }
+        }
+        return median(waits, false) - median(pauses, false);
     }
 
     private void writeBlock(int count, int block, String side, List<Tick> run, List<String> faults) {
@@ -494,6 +563,15 @@ final class ServerTimeRun implements Listener {
                     .append(tick.said()).append('\t').append(tick.gcMillis()).append('\n');
         }
         append(text.toString());
+        dropUpTo(run);
+    }
+
+    /** Nothing before the end of a flushed run is read again, so what the warm-up and the clock test left goes too. */
+    private void dropUpTo(List<Tick> flushed) {
+        if (!flushed.isEmpty()) {
+            int last = flushed.get(flushed.size() - 1).serverTick();
+            wholeTicks.keySet().removeIf(tickNumber -> tickNumber <= last);
+        }
     }
 
     private void startFile() {
