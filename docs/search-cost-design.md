@@ -1,6 +1,6 @@
 # What a search for a way costs, and how to bound it
 
-- **Status:** Proposed. Nothing here is built. Issue
+- **Status:** Proposed. Slice 1 is in work (#463). Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -37,12 +37,10 @@ All go through `WayRound.search` (Verified):
 fails, the fourth is chosen and fails, a post is chosen, and four posts fail: eight steps, up to 12,000 cells.
 If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 
-**How likely is a bad tick?**
-
 - **Today an owner has one companion** (`CompanionSession`). A closed door is a wall, so an owner indoors can cost a
-  failed search every 40 ticks.
-- **Several at once:** by chance, or as owners go to bed together; how often is not known. Likelier with M-02 (several
-  companions).
+  failed search every 40 ticks if its wait is reset each time (else up to 400).
+- **Several at once:** by chance, or as owners go to bed together; how often isn't known. Likelier with M-02 (5
+  Minion sessions for a connection, up to 25 bots).
 
 ## 3. The known ways
 
@@ -66,30 +64,30 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 - **Condition,** written at `WayFinder.find`: terrain, destination and left-out steps don't change during one `find`.
   Both callers (`WayRound.java:369`, `CoreRoute.java:19`) keep it today; another `Terrain`, or a mod's block, could
   break it.
-- **Size:** seven files, two of them product. `find` gets a sibling without memory, for tests and measurement only.
-- **Expected:** 64% fewer reads. If time follows them and a look-up costs 50 ns (a scenario), one failed
-  search takes 6 to 14 ms (Hypothesis).
-- **Not promised: the mark.** 25 at once stay far over it, about 150 to 350 ms (Hypothesis).
+- `find` gets a sibling without memory, for tests and measurement only.
+- **Expected (Hypothesis):** 64% fewer reads. If time follows, 17 to 28 ms become 6.1 to 10.2 ms. The memory's 32
+  look-ups a cell, at 50 ns (a scenario), add 3.2 ms for 1,989 cells: 9 to 13 ms.
+- **Not promised: the mark.** 25 at once stay far over it: about 230 to 330 ms (Hypothesis).
 
 **Unit tests,** each with its fault:
 
 - One search asks the world for each answer once. (Nothing remembered.)
 - A block changed between two searches changes the second. (Memory kept too long.)
-- Same route and cells with and without, in every world of `WayFinderTest`. (A wrong answer kept.)
+- Same route and number of cells with and without, in every world of `WayFinderTest`. (A wrong answer kept.)
 - From one cell, opposite directions and two heights; one edge from both ends; each answered differently. (Height or
   sign left out.)
 
 **Measurement, before slice 3 is decided:**
 
-1. **Paired:** the same start, goal and cells, with and without, order alternating; a difference in route or cells is a
-   fault. After a warm-up, one search a tick; also 25 in a row, each with its own memory. Making the memory is timed
-   too, and each route is used.
+1. **Paired:** the same start, goal and cells, with and without, order alternating; another route or number of cells
+   is a fault. After a warm-up, one search a tick; also 25 in a row, each with its own memory. Making it is timed too,
+   and each route is used.
 2. **Places:** the "No way" floor; a long way that is found; uneven ground (slabs, stairs, fences, drops); a small pen.
 3. **Count and time in separate runs.** The counter sees questions, not the reads inside them.
-4. **Twelve jobs.** For each place and batch size, each job gives one ratio, with to without; the method's interval is
-   taken over the twelve. **Kept** if the upper end is below 1 for the failed search ("No way") and at most 1.05
-   everywhere. **Not kept** if a lower end is at least 1 there, or above 1.05 anywhere. **Else inconclusive,** never a
-   pass.
+4. **Twelve jobs, judged as in #463,** fixed before any data. For each place and size (one, 25) a job gives
+   the median of its paired ratios, with to without; the method's interval is taken over the jobs.
+   - **Kept:** upper end below 1 for "No way" with **one** search, and at most 1.05 at both sizes in every place.
+   - **Dropped:** lower end at least 1 for that one, or above 1.05 anywhere. **Else inconclusive.**
 5. **"No way" again,** marks and judge unchanged: the search tick before and after.
 
 ## 5. Slice 2: the night, one companion
@@ -104,10 +102,14 @@ changes. Then:
 A failed bed is noted at once, and the next step chooses. A failed post is closed and the next one claimed at once, as
 today; only its walk waits. The rule moves to a small core class. No queue.
 
-- **Enough for one companion:** at most 2,000 cells in any tick. Not for several at once.
-- **A player notices** 5 ticks more in the night's six. No bound: a wait for the beds' scan or a walk adds.
-- **The leash, a case of its own:** when the last bed fails outside it, the next tick leaves sleep and follows before a
-  post is tried (`DemoCompanion.java:833-850`). The leash isn't widened.
+- **Enough for one companion:** at most 2,000 cells in each `Sleep.tick` that ends normally.
+- **Known limit, not cured here:** a throw after a failed search (`Sleep.java:402-406`) leaves sleep for that tick
+  (`DemoCompanion.java:828-846`), and following may search again (850-871).
+- **A player notices,** for example, 5 ticks more in the night's six. No bound: a wait for the scan or a walk adds.
+- **The leash:** when the fourth bed fails outside it, normal work or following resumes on the next tick, before a post
+  is tried (`DemoCompanion.java:833-871`). If fewer beds have failed and none is left, the empty scan ends the round and
+  the first post is walked to outside the leash in that tick (`Sleep.java:198-199`, `315-317`): so before, not mended
+  here, an issue of its own.
 
 **Tests,** each with its fault:
 
@@ -117,13 +119,14 @@ today; only its walk waits. The rule moves to a small core class. No queue.
   unconditional stop.)
 - A step without a search doesn't end the tick. (Every step costs a tick.)
 - Between two posts: another companion can't take the claimed one; an order then frees it. (Claim lost, or leaked.)
-- The leash case, staged alone. (A post sought outside it.)
+- The fourth bed failing outside the leash, staged alone. (A post sought outside it.)
 - Headless: four beds and four posts shut off; searches in each tick are the proof, time is shown beside. (`Sleep` not
-  using the rule.) By the code it makes five in one tick today. All sleep checks: five full runs.
+  using the rule.) By the code up to five in one tick today. All sleep checks: five full runs.
 
 ## 6. Slice 3: turns across companions
 
-**Only if** owners get several companions, or slice 1's measurement asks: two failed searches together over 25 ms.
+**Only if** owners get several companions, or slice 1's measurement asks: twice the upper end for one failed search is
+over 25 ms.
 
 Rules, with tests in brackets:
 
@@ -142,7 +145,7 @@ Rules, with tests in brackets:
 - `TreeDrops` doesn't count waiting ticks in a drop's 80. (The last in line still gets its 80.)
 
 **Two delays:** to a first turn, 24 ticks (1.2 seconds) for 25 at once. To finish with four posts each, 100 turns, about
-5 seconds, without the scans.
+5 seconds, without the scans. No bounds: all must ask on every tick.
 
 **Its measurement needs new rules, fixed before any data:**
 
@@ -161,7 +164,7 @@ Rules, with tests in brackets:
 | Turns | Admission control; FIFO queue. Adapt: one queue, as short searches share a tick |
 | Measurement | The server-time method. Adopt; slice 3 adapts (section 6) |
 
-**Risks:** short searches get slower (measured); an answer used after a death or a new order (slice 3: tickets).
+**Risks:** short searches may get slower; an answer used after a death or new order (slice 3: tickets).
 
 ## 8. Questions for the owner
 
