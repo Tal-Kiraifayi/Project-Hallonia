@@ -173,7 +173,7 @@ round one owner. It does not show the other scenes, or what the game's brain wou
 
 | File | What it does |
 |---|---|
-| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | Runs the blocks, writes a line a tick; no time makes it fail |
+| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | Runs the blocks, a line a tick; no time makes it fail |
 | `spikes/body-paper/build.gradle.kts` | `-PserverTime`: this run alone, as `-Preload` does it |
 | `spikes/server_time.py`, `spikes/test_server_time.py` | Validity, values, intervals, verdict; tests in CI |
 | The workflow on `trial/github-server-checks` | Twelve jobs; raw files and the list of starts are kept |
