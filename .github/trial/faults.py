@@ -1,7 +1,4 @@
-# Not counted: the full run of issue 458 (one search a tick at night, Sleep.tick and NightSteps).
-# Paper job 1 runs the two starts below after its counted pass: 2 starts, at most 12 minutes each. Its fault is the old loop put
-# back: the eight steps go on after a search that failed. The check sleep_one_search_a_tick_at_night must fail and show
-# more than one search in a tick (by the code, five).
+# The full run of #463 (issue #458, the search memory): no start with a fault. Kept because the workflow calls it.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -35,20 +32,7 @@ STOP_ALWAYS = (SLEEP_FILE,
                "                () -> isEnoughForThisTick(body, steering, ownerBed));\n"
                "        steering.stop();\n")
 
-STARTS = {
-    "458b": {
-        "run": 1,
-        "edits": [STOP_ALWAYS],
-        "proofs": [("a stop after every search: the route and its jump are forgotten, the search is made again",
-                    "sleep_found_way_with_a_jump_keeps_its_route", "FAIL", r"^searches: ([2-9]|\d\d+) ")],
-    },
-    "458a": {
-        "run": 1,
-        "edits": [OLD_LOOP],
-        "proofs": [("the old loop: more than one search for a way in a tick", NIGHT_CHECK, "FAIL",
-                    r"^most searches in one tick: [2-9]")],
-    },
-}
+STARTS = {}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 

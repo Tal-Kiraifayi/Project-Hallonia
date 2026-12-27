@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Issue 458 (one search a tick at night) at 51d6e4bbd86dc4a6e99210233b750ef853957e5b: 487 checks, 483 expected to pass and 4 known gaps. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper job 1 also makes 2 starts after its counted pass (.github/trial/faults.py): the old loop put back, and an unconditional stop; each check must fail.
-  BASELINE: 51d6e4bbd86dc4a6e99210233b750ef853957e5b
+  # The full counted run of #463 (issue #458, slice 1: the search memory) at ef994f1887e587c1cc6d10f54d7c8eb66af63dbf: paper 5, neoforge 5, reload 4, no start with a fault (.github/trial/faults.py has none). Not the measurement: that is the search-cost run.
+  BASELINE: ef994f1887e587c1cc6d10f54d7c8eb66af63dbf
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 51d6e4bbd86dc4a6e99210233b750ef853957e5b
+  RELOAD_COMMIT: ef994f1887e587c1cc6d10f54d7c8eb66af63dbf
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
