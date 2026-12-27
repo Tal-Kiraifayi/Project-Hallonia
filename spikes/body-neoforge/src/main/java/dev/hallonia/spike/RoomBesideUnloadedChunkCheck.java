@@ -16,7 +16,10 @@ import net.minecraft.world.level.block.Blocks;
  * along both axes covers is the corner column (2, 0), which the sweep does not enter. With the other eight columns
  * clear, the step is given room (it is refused today, for the chunk), and the fourth chunk is still not loaded
  * afterwards. Then a step from the middle of (1, 0) to the middle of (2, 1), whose sweep does enter (2, 0): refused,
- * and the chunk still not loaded afterwards.
+ * and the chunk still not loaded afterwards. Then a step that skirts the corner by a hair: from 0.5 before the corner
+ * along x and 0.248 past it along z, to the middle of the cell past it along both, where the body's box, 0.299 each
+ * side, enters that column by 0.00035 of projected width and the sweep's own 0.001 allowance would let it pass:
+ * refused too, and the chunk still not loaded afterwards.
  *
  * <p>If the chunk that must not be loaded is loaded before the check asks, or one that the check loads is not, nothing
  * can be shown and it fails as "cannot stage".
@@ -27,6 +30,8 @@ final class RoomBesideUnloadedChunkCheck implements Check {
     /** The start cell: its x is two columns before a chunk's edge, its z one column before. */
     private static final int X0 = BASE + 14;
     private static final int Z0 = BASE + 15;
+    /** Where four chunks meet, along both axes: the fourth chunk holds x from here on and z before it. */
+    private static final int CORNER = BASE + 16;
     private static final int FEET = Arena.FLOOR_Y + 1;
 
     @Override
@@ -74,13 +79,18 @@ final class RoomBesideUnloadedChunkCheck implements Check {
         LevelTerrain terrain = new LevelTerrain(level);
         boolean never = terrain.hasRoomFrom(X0 + 0.5, Z0 + 0.5, new Cell(X0 + 2, FEET, Z0 + 2), FEET);
         boolean loadedAfterNever = isTheFourthLoaded(level);
+        boolean hair = terrain.hasRoomFrom(CORNER - 0.5, CORNER + 0.248, new Cell(CORNER, FEET, CORNER), FEET);
+        boolean loadedAfterHair = isTheFourthLoaded(level);
         boolean enters = terrain.hasRoomFrom(X0 + 1.5, Z0 + 0.5, new Cell(X0 + 2, FEET, Z0 + 1), FEET);
         boolean loadedAfterEnters = isTheFourthLoaded(level);
         String detail = String.format(Locale.ROOT, "a column the sweep never enters in a chunk not loaded: %s, the chunk"
-                        + " loaded afterwards: %s; a column the sweep enters in it: %s, the chunk loaded afterwards: %s",
+                        + " loaded afterwards: %s; a column the sweep enters in it: %s, the chunk loaded afterwards:"
+                        + " %s;"
+                        + " a column the footprint enters by a hair: %s, the chunk loaded afterwards: %s",
                 never ? "room" : "refused", loadedAfterNever ? "yes" : "no", enters ? "room" : "refused",
-                loadedAfterEnters ? "yes" : "no");
-        boolean pass = never && !loadedAfterNever && !enters && !loadedAfterEnters;
+                loadedAfterEnters ? "yes" : "no", hair ? "room" : "refused", loadedAfterHair ? "yes" : "no");
+        boolean pass = never && !loadedAfterNever && !enters && !loadedAfterEnters
+                && !hair && !loadedAfterHair;
         return pass ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 
