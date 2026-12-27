@@ -52,7 +52,8 @@ final class SessionTroubleChecks {
 
     static List<Check> all() {
         return List.of(new JoinThatThrows(), new JoinWhoseLogThrows(), new LeaveThatThrows(), new TickThatThrows(),
-                new SecondJoin(), new StopWithOneThatThrows(), new SecondLoginKeepsTheCompanion());
+                new SecondJoin(), new StopWithOneThatThrows(), new SecondLoginKeepsTheCompanion(),
+                new SecondLoginKeepsTheDoubt());
     }
 
     /** What makes one owner's companions throw; nothing until a check says so. */
@@ -101,7 +102,7 @@ final class SessionTroubleChecks {
             this.arena = arena;
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             plugin.getLogger().addHandler(capture);
-            demo = new DemoMode(plugin, makers(), loop(), CompanionSettings.DEFAULTS, clock(),
+            demo = new DemoMode(plugin, makers(), loop(), settings(), clock(),
                     CheckRecordFolders.fresh());
             begin();
         }
@@ -109,6 +110,11 @@ final class SessionTroubleChecks {
         /** The AI loop's side the demo tells; nobody, unless a check says so. */
         LoopCompanions loop() {
             return LoopCompanions.NONE;
+        }
+
+        /** The demo's settings; the defaults, unless a check gives its own. */
+        CompanionSettings settings() {
+            return CompanionSettings.DEFAULTS;
         }
 
         /** The demo's clock; the system's, unless a check gives its own. */
@@ -681,6 +687,96 @@ final class SessionTroubleChecks {
             return finish("one body kept and counted once, not ticked while it waited, its meal given up and the apple"
                     + " back in the pack, its 3 diamonds kept; the"
                     + " loop told " + told + "; gone at the limit");
+        }
+    }
+
+    /** What ends items in doubt, with a wait that is not the default, so that a typed number in the line would show. */
+    private static final class SecondLoginKeepsTheDoubt extends Trouble {
+        private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
+        private static final int WAIT = 45;
+        private static final String IN_DOUBT_LINE = "Something went wrong as Ranger moved items, so some may be missing"
+                + " or doubled. Ranger has stopped work and moves no more items; they still follow and fight. Take what"
+                + " you need from their pack. If you are an operator, /companion fresh ends this and keeps the pack,"
+                + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second"
+                + " login, once the server stops waiting for you (45 seconds).";
+        private Instant now = START;
+
+        @Override
+        public String id() {
+            return "demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait";
+        }
+
+        @Override
+        public String claim() {
+            return "With second-login-wait-seconds at 45 and items in doubt: a second login back after 44 seconds has"
+                    + " the same companion with its 3 diamonds, still in doubt, which refuses a job with the line that"
+                    + " names the 45 seconds; one away for 45 seconds has another companion, without the diamonds and"
+                    + " not in doubt, which takes a job; after an ordinary quit the next join has a new one at once";
+        }
+
+        @Override
+        CompanionSettings settings() {
+            return new CompanionSettings(CompanionSettings.DEFAULTS.keptPlaceMinutes(), WAIT);
+        }
+
+        @Override
+        InstantSource clock() {
+            return () -> now;
+        }
+
+        private StandInPlayer again(StandInPlayer player) {
+            return new StandInPlayer(arena.at(4.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME, player.id());
+        }
+
+        private static boolean hasTheDiamonds(DemoCompanion companion) {
+            return companion.pack().getInventory().contains(Material.DIAMOND, 3);
+        }
+
+        @Override
+        void begin() {
+            StandInPlayer first = playerAt(4.0);
+            DemoCompanion companion = join(first);
+            companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
+            OneMoveChecks.putInDoubt(companion.pack());
+            expect(first.heard().getLast().equals(IN_DOUBT_LINE), "the owner heard " + first.heard());
+
+            kickForASecondLogin(first);
+            quit(first);
+            now = START.plusSeconds(WAIT - 1);
+            noThrow("a tick a second short of the wait", demo::tick);
+            StandInPlayer inside = again(first);
+            noThrow("the join inside the wait", () -> join(inside));
+            expect(demo.of(first.id()) == companion && companion.pack().moves().inDoubt() && hasTheDiamonds(companion),
+                    "inside the wait: not the same companion, in doubt, with its diamonds");
+            expect(!companion.start(new LoopChecks.Chores("chores")), "inside the wait a job was taken on");
+            expect(!inside.heard().isEmpty() && inside.heard().getLast().equals(IN_DOUBT_LINE),
+                    "the second login heard " + inside.heard());
+
+            kickForASecondLogin(inside);
+            quit(inside);
+            now = now.plusSeconds(WAIT);
+            noThrow("the tick at the end of the wait", demo::tick);
+            expect(demo.of(first.id()) == null, "the companion is still there at the end of the wait");
+            StandInPlayer past = again(first);
+            DemoCompanion next = join(past);
+            expect(next != null && next != companion && !next.pack().moves().inDoubt() && !hasTheDiamonds(next),
+                    "past the wait: not a new companion, without doubt and without the diamonds");
+            expect(next != null && next.start(new LoopChecks.Chores("chores")), "past the wait a job was refused");
+
+            if (next != null) {
+                OneMoveChecks.putInDoubt(next.pack());
+            }
+            quit(past);
+            expect(demo.of(first.id()) == null, "the companion is still there after an ordinary quit");
+            DemoCompanion last = join(again(first));
+            expect(last != null && last != next && !last.pack().moves().inDoubt(),
+                    "after an ordinary quit: not a new companion without doubt");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return finish("in doubt with its diamonds after 44 seconds of a second login, another one without doubt"
+                    + " after 45, and after an ordinary quit at once");
         }
     }
 }
