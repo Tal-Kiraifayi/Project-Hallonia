@@ -197,7 +197,7 @@ final class ShadowRecord {
             long before = draftOf(companion).record().counted(0L);
             long delta;
             try {
-                delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - rowsOf(displaced)
+                delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - countedRowsOf(displaced)
                         : growthOfAdding(companion, incoming);
             } catch (RuntimeException cannot) {
                 return tell(forAJob, first + " cannot be saved, so it is not taken in.");
@@ -218,6 +218,19 @@ final class ShadowRecord {
         long rows = 0L;
         for (ItemStack stack : stacks) {
             rows += costOf(stack);
+        }
+        return rows;
+    }
+
+    /** The rows these stacks have in the record now; one whose bytes cannot be made is not in it, so it has none. */
+    private static long countedRowsOf(List<ItemStack> stacks) {
+        long rows = 0L;
+        for (ItemStack stack : stacks) {
+            try {
+                rows += costOf(stack);
+            } catch (RuntimeException notInTheRecord) {
+                // Its leaving makes no room, and is no reason to refuse what takes its place.
+            }
         }
         return rows;
     }

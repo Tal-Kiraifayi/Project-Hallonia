@@ -142,6 +142,10 @@ final class PackScreens implements Listener {
      * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
+        if (inPack && CompanionPack.isMarker(event.getCurrentItem())) {
+            // Any click on a marker wears what the cursor holds, so onPackClickLast asks the door about that alone.
+            return false;
+        }
         ItemStack incoming = null;
         ItemStack displaced = null;
         switch (event.getAction()) {
