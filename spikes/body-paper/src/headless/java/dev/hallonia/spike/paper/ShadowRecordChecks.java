@@ -1171,7 +1171,8 @@ final class ShadowRecordChecks {
                         expect(warnings == 1, warnings + " warnings, not one");
                         expect(of(inShadow(self()), Material.PAPER) == 1 && of(inShadow(self()), Material.BREAD) == 3,
                                 "an item is missing from the shadow: " + inShadow(self()));
-                        expect(inInventory(self()).isEmpty() && onTheGround().isEmpty(), "something was handed back: in the inventory "
+                        expect(inInventory(self()).isEmpty() && onTheGround().isEmpty(),
+                                "something was handed back: in the inventory "
                                 + inInventory(self()) + ", on the ground " + onTheGround());
                         expect(pack().refusalFor(new ItemStack(Material.STICK), null) != null,
                                 "a stick went in over the bound");
