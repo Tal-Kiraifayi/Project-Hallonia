@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordStore;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -51,10 +52,11 @@ final class PlayerRecord {
     /**
      * Writes the record, leaving every key inside the container that this version does not know.
      *
-     * @return what was left out to keep the record within the bound, for the caller to give back; empty if all fits
+     * @return what was left out to keep the container within the bound, for the caller to give back, and by how much
+     *     it is still over
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
-    List<CompanionRecord.LeftOut> write(PersistentDataContainer owner, CompanionRecord record) {
+    CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record) {
         PersistentDataContainer inside;
         if (!owner.has(key)) {
             inside = owner.getAdapterContext().newPersistentDataContainer();
@@ -63,9 +65,9 @@ final class PlayerRecord {
         } else {
             throw new IllegalStateException("the key holds something that is not a container");
         }
-        List<CompanionRecord.LeftOut> leftOut = record.write(new Store(inside));
+        CompanionRecord.Written written = record.write(new Store(inside));
         owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
-        return leftOut;
+        return written;
     }
 
     /**
@@ -167,6 +169,63 @@ final class PlayerRecord {
         @Override
         public void remove(String name) {
             box.remove(key(name));
+        }
+
+        /**
+         * @platform.paper stored-record-size: The game gives no cheap size of one key, so a key is sized by its type:
+         *     arrays and strings by length, numbers by width, containers by what they hold, any other type as 64.
+         *     An estimate, not the serialized size.
+         * @platform.neoforge stored-record-size: The serialized size of the attachment's tag. Not built.
+         */
+        @Override
+        public int bytesOutside(Collection<String> ownKeys) {
+            long total = 0;
+            for (NamespacedKey each : box.getKeys()) {
+                if (!(each.getNamespace().equals("hallonia") && ownKeys.contains(each.getKey()))) {
+                    total += each.toString().length() + valueSize(box, each);
+                }
+            }
+            return (int) Math.min(total, Integer.MAX_VALUE);
+        }
+
+        private static long valueSize(PersistentDataContainer box, NamespacedKey each) {
+            if (box.has(each, PersistentDataType.BYTE_ARRAY)) {
+                return box.get(each, PersistentDataType.BYTE_ARRAY).length;
+            }
+            if (box.has(each, PersistentDataType.STRING)) {
+                return box.get(each, PersistentDataType.STRING).length();
+            }
+            if (box.has(each, PersistentDataType.INTEGER_ARRAY)) {
+                return 4L * box.get(each, PersistentDataType.INTEGER_ARRAY).length;
+            }
+            if (box.has(each, PersistentDataType.LONG_ARRAY)) {
+                return 8L * box.get(each, PersistentDataType.LONG_ARRAY).length;
+            }
+            if (box.has(each, PersistentDataType.TAG_CONTAINER)) {
+                return sizeOf(box.get(each, PersistentDataType.TAG_CONTAINER));
+            }
+            if (box.has(each, PersistentDataType.TAG_CONTAINER_ARRAY)) {
+                long total = 0;
+                for (PersistentDataContainer row : box.get(each, PersistentDataType.TAG_CONTAINER_ARRAY)) {
+                    total += sizeOf(row);
+                }
+                return total;
+            }
+            if (box.has(each, PersistentDataType.INTEGER) || box.has(each, PersistentDataType.FLOAT)) {
+                return 4;
+            }
+            if (box.has(each, PersistentDataType.LONG) || box.has(each, PersistentDataType.DOUBLE)) {
+                return 8;
+            }
+            return 64;
+        }
+
+        private static long sizeOf(PersistentDataContainer box) {
+            long total = 0;
+            for (NamespacedKey each : box.getKeys()) {
+                total += each.toString().length() + valueSize(box, each);
+            }
+            return total;
         }
 
         @Override

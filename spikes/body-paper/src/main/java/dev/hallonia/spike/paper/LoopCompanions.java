@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * How the game side tells the AI loop about its companions: one made or ended (the demo on join, quit and
@@ -61,6 +62,15 @@ interface LoopCompanions {
 
     void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner, DecisionLines.Made why);
 
+    /**
+     * How a companion leaves by itself while its owner is still here: the demo's session puts it away, with all it
+     * carries. The loop asks for it when an AI that drove a companion stays away (contract N15); it answers false if
+     * there is nobody to put away. Nothing by default: the loop off, or a harness that makes its own companions, has no
+     * way to give.
+     */
+    default void leavesBy(Predicate<UUID> putAway) {
+    }
+
     void ended(UUID ownerId, DecisionLines.Ended why);
 
     /**
@@ -95,6 +105,17 @@ interface LoopCompanions {
     default void isBack(UUID ownerId) {
     }
 
+    /**
+     * They left by themselves and are put away: known still, and not a companion a call may act on until
+     * {@link #cameBack}. Not ended. By default nothing is done.
+     */
+    default void isPutAway(UUID ownerId) {
+    }
+
+    /** Their owner brought them back after {@link #isPutAway}: a companion a call may act on again. */
+    default void cameBack(UUID ownerId) {
+    }
+
     /** What the triage table answered for a new order to the companion (E-06 row 1). */
     void triaged(DemoCompanion companion, Triage.Decision answer);
 
@@ -109,5 +130,13 @@ interface LoopCompanions {
     default void ownerOrdered(UUID ownerId, Optional<TypedOrder> takenOn) {
         takenOn.filter(order -> TypedWords.raiseTheVersion(order.word()))
                 .ifPresent(order -> typedOrderApplied(ownerId, order));
+    }
+
+    /**
+     * The typed {@code come} that brought back a companion who had left by itself, after {@link #cameBack}: written to
+     * the decision log, and not told by {@link #ownerOrdered}, as the return has raised the version already (contract,
+     * section 6: one order, one version). By default nothing is done.
+     */
+    default void broughtBackBy(UUID ownerId, TypedOrder come) {
     }
 }

@@ -52,7 +52,7 @@ final class AiGoneChecks {
     }
 
     /** A check of this story: the loop's own, a stand-in owner who joined, and their typed {@code hold}. */
-    private abstract static class GoneCheck extends AiOrderChecks.AiPlayCheck {
+    abstract static class GoneCheck extends AiOrderChecks.AiPlayCheck {
         AiOrderChecks.TypedScene owner;
 
         @Override

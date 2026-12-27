@@ -120,6 +120,22 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     public void pause() {
     }
 
+    /** Nothing: the session's companion has no screens. */
+    @Override
+    public void startsToLeave() {
+    }
+
+    /** The body only: the session's companion does nothing else that would have to end first ({@link #pause}). */
+    @Override
+    public boolean putAway() {
+        return presence.putAway();
+    }
+
+    /** Nothing: the next tick makes its body. */
+    @Override
+    public void comesBack() {
+    }
+
     @Override
     public void remove() {
         presence.remove(body -> {

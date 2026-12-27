@@ -52,7 +52,7 @@ final class PackHandOver {
      * Throws if the item did not come into the world, as when another plugin refuses it: it would else count as saved.
      * It is taken out first, so that the next place it is dropped at cannot double it.
      */
-    private static void drop(Location at, ItemStack item) {
+    static void drop(Location at, ItemStack item) {
         Item dropped = at.getWorld().dropItem(at, item.clone());
         if (!dropped.isValid()) {
             dropped.remove();

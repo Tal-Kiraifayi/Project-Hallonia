@@ -11,6 +11,10 @@ import java.util.List;
  */
 public final class RecordBound {
     public static final int BYTES = 1_048_576;
+    /** What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). */
+    public static final int FIXED = 512;
+    /** What each row of a list holds besides its bytes: key names, the slot number and the framing (an estimate). */
+    public static final int PER_ROW = 96;
 
     private RecordBound() {
     }
@@ -33,14 +37,23 @@ public final class RecordBound {
      * go while the rest fits. Unread bytes are never cut.
      */
     public static Overflow slotsToGiveBack(CompanionRecord record, int bound) {
+        return slotsToGiveBack(record, bound, 0, 0);
+    }
+
+    /**
+     * As above, counting what else goes into the container: {@code fixed} bytes (our keys and the unknown keys kept)
+     * and {@code perRow} bytes of framing for each row, a row given back taking its framing with it.
+     */
+    public static Overflow slotsToGiveBack(CompanionRecord record, int bound, int fixed, int perRow) {
         List<Candidate> ranked = new ArrayList<>();
-        record.slots().forEach((slot, bytes) -> ranked.add(new Candidate(true, slot, bytes.length)));
+        record.slots().forEach((slot, bytes) -> ranked.add(new Candidate(true, slot, bytes.length + perRow)));
         for (int index = 0; index < record.beside().size(); index++) {
-            ranked.add(new Candidate(false, index, record.beside().get(index).length));
+            ranked.add(new Candidate(false, index, record.beside().get(index).length + perRow));
         }
         ranked.sort(Comparator.comparingInt(Candidate::length).reversed()
                 .thenComparing((Candidate candidate) -> !candidate.isSlot()).thenComparingInt(Candidate::place));
-        int total = record.size();
+        int rows = record.slots().size() + record.beside().size() + record.unread().size();
+        int total = record.size() + fixed + perRow * rows;
         List<Integer> slots = new ArrayList<>();
         List<Integer> beside = new ArrayList<>();
         for (Candidate candidate : ranked) {

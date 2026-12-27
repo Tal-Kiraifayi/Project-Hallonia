@@ -145,6 +145,16 @@ public final class CompanionRecord {
     }
 
     /**
+     * What a write did.
+     *
+     * @param leftOut what was left out to keep the record within the bound, for the caller to give back
+     * @param stillOver how many bytes the container is over the bound with those gone: unread bytes and the unknown
+     *     keys kept are never cut; 0 if it fits
+     */
+    public record Written(List<LeftOut> leftOut, int stillOver) {
+    }
+
+    /**
      * Writes the record into the store, which may already hold one and other keys. One rule, the reader's: whatever
      * {@link #read} calls unreadable is not written over. Only a store with none of our keys (a missing record) and one
      * that reads as a record, empty or not, are written.
@@ -153,17 +163,23 @@ public final class CompanionRecord {
      * would be there twice): what fits is written, heaviest left out first ({@link RecordBound}), and what was left
      * out is returned. {@code unread} bytes are never cut.
      *
-     * @return what was left out, empty if all fits; the caller gives these back to their owner
+     * <p>The bound counts all that goes into the container: item bytes, our keys and the framing of each row (an
+     * estimate, {@link RecordBound#FIXED} and {@link RecordBound#PER_ROW}), and the keys of a newer version that stay
+     * ({@link RecordStore#bytesOutside}).
+     *
+     * @return what was left out, which the caller gives back to their owner, and by how much the container is still
+     *     over the bound
      * @throws IllegalStateException if the store holds what cannot be read; nothing is touched
      */
-    public List<LeftOut> write(RecordStore store) {
+    public Written write(RecordStore store) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
             Reading found = read(store);
             if (found.kind() == Reading.Kind.UNREADABLE) {
                 throw new IllegalStateException("the stored record cannot be read (" + found.reason() + ")");
             }
         }
-        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES);
+        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES,
+                RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS), RecordBound.PER_ROW);
         List<LeftOut> left = new ArrayList<>();
         Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
         for (int slot : over.slots()) {
@@ -178,7 +194,7 @@ public final class CompanionRecord {
             }
         }
         new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health).writeAll(store);
-        return left;
+        return new Written(left, over.stillOver());
     }
 
     private void writeAll(RecordStore store) {

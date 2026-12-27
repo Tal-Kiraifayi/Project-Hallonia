@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -28,6 +29,12 @@ public interface RecordStore {
     void putList(String key, List<RecordStore> value);
 
     void remove(String key);
+
+    /**
+     * About how many bytes the store holds under keys that are not in {@code ownKeys}: key names and values, nested
+     * rows included. Keys a newer version added stay in the container and count for its size.
+     */
+    int bytesOutside(Collection<String> ownKeys);
 
     /** A new, empty store of the same kind, for a row of a list. */
     RecordStore child();

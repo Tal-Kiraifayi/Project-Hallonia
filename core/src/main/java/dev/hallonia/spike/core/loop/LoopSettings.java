@@ -12,10 +12,10 @@ import java.util.function.Consumer;
  * @param owner empty, or the name of the one player whose companion the AI drives (contract N2, option b)
  */
 public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudgeMinutes, int goneAfterSeconds,
-                           int queueLength, int logDays, String owner) {
+                           int leaveAfterSeconds, int queueLength, int logDays, String owner) {
     /** The key of the settings file the settings are under. */
     public static final String SECTION = "ai-loop";
-    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 16, 30, "");
+    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 16, 30, "");
 
     /**
      * Reads the settings from the section's keys and values as the platform loaded them. Each value that is missing gives
@@ -43,7 +43,8 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
     }
 
     public LoopSettings withPort(int newPort) {
-        return new LoopSettings(enabled, newPort, waitSeconds, nudgeMinutes, goneAfterSeconds, queueLength, logDays, owner);
+        return new LoopSettings(enabled, newPort, waitSeconds, nudgeMinutes, goneAfterSeconds, leaveAfterSeconds,
+                queueLength, logDays, owner);
     }
 
     /** True if the AI drives this player's companion: every player's with no owner named, else only the one named. */
@@ -63,5 +64,13 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
     /** Contract N3: how long an attached AI may go with no wait call open or arriving before it counts as gone. */
     public Duration goneAfter() {
         return Duration.ofSeconds(goneAfterSeconds);
+    }
+
+    /**
+     * Owner ruling of 2026-12-25, with the count from the last contact (2026-12-26): how long after the AI app was last
+     * heard from a companion it drove leaves, when the app is gone (contract section 4) and has not come back.
+     */
+    public Duration leaveAfter() {
+        return Duration.ofSeconds(leaveAfterSeconds);
     }
 }

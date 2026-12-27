@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -27,7 +28,8 @@ final class MealThatThrowsChecks {
     }
 
     static List<Check> all() {
-        return List.of(new EndThatThrows(), new StartThatKeepsThrowing(), new PieceGivenBack());
+        return List.of(new EndThatThrows(), new StartThatKeepsThrowing(), new PieceGivenBack(),
+                new KeptPieceAndPackThatThrows());
     }
 
     private static boolean isStaged(RuntimeException thrown) {
@@ -281,6 +283,89 @@ final class MealThatThrowsChecks {
                     + lastOf(said));
         }
     }
+
+    /** What it keeps beside its pack ({@link Meal#keepUntilThereIsRoom}), and a pack that throws half way. */
+    private static final class KeptPieceAndPackThatThrows implements Check {
+        private static final int LOGS = 3;
+        private static final int ASKS = 3;
+        private final List<String> said = new ArrayList<>();
+        private boolean packThrows;
+        private Mannequin body;
+        private CompanionPack pack;
+        private Meal meal;
+
+        @Override
+        public String id() {
+            return "meal_kept_piece_is_in_one_place_though_the_pack_throws_half_way";
+        }
+
+        @Override
+        public String claim() {
+            return "Three logs kept beside a pack that puts two in and then throws: on each of three ticks the"
+                    + " error goes out, the pack holds no log, the three are kept, and a meal is begun all the same;"
+                    + " once the pack works, the three are in it, once, and nothing is kept";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            body = arena.mannequin(0, 0);
+            pack = new CompanionPack("Ranger", this::throwingHalfWay);
+            pack.getInventory().setItem(0, new ItemStack(Material.BREAD, 1));
+            Hunger hunger = new Hunger();
+            hunger.set(FOOD_AT_START, 0.0F);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
+            meal.keepUntilThereIsRoom(new ItemStack(Material.OAK_LOG, LOGS));
+        }
+
+        private Inventory throwingHalfWay(Inventory real) {
+            return (Inventory) Proxy.newProxyInstance(Inventory.class.getClassLoader(),
+                    new Class<?>[] {Inventory.class}, (proxy, method, args) -> {
+                        if (packThrows && method.getName().equals("addItem")) {
+                            ItemStack item = ((ItemStack[]) args[0])[0];
+                            real.addItem(item.asQuantity(item.getAmount() - 1));
+                            return staged();
+                        }
+                        try {
+                            return method.invoke(real, args);
+                        } catch (InvocationTargetException wrapped) {
+                            throw wrapped.getCause();
+                        }
+                    });
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < START_AT) {
+                return null;
+            }
+            packThrows = true;
+            int threw = 0;
+            boolean inOnePlace = true;
+            for (int ask = 0; ask < ASKS; ask++) {
+                threw += PieceGivenBack.threw(() -> meal.tick(body)) ? 1 : 0;
+                inOnePlace &= inPack(pack, Material.OAK_LOG) == 0 && kept() == LOGS;
+            }
+            boolean eating = meal.isEating();
+            packThrows = false;
+            meal.tick(body);
+            int logs = inPack(pack, Material.OAK_LOG);
+            String detail = Checks.fmt("%d of %d ticks threw; no log in the pack and all kept each time %b; eating"
+                            + " %b; with the pack working %d in the pack, %d kept; log: %s", threw, ASKS, inOnePlace,
+                    eating, logs, kept(), lastOf(said));
+            boolean pass = threw == ASKS && inOnePlace && eating && logs == LOGS && kept() == 0;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        private int kept() {
+            return meal.keptForThePack().stream().mapToInt(ItemStack::getAmount).sum();
+        }
+    }
+
     /** A piece whose meal cannot start, or cannot be read when it is cut short, goes back to the pack at once. */
     private static final class PieceGivenBack implements Check {
         private final List<String> said = new ArrayList<>();

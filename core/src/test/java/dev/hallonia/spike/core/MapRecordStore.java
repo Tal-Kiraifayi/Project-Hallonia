@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,27 @@ final class MapRecordStore implements RecordStore {
     @Override
     public void remove(String key) {
         values.remove(key);
+    }
+
+    @Override
+    public int bytesOutside(Collection<String> ownKeys) {
+        int total = 0;
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            if (!ownKeys.contains(entry.getKey())) {
+                total += entry.getKey().length() + sizeOf(entry.getValue());
+            }
+        }
+        return total;
+    }
+
+    private static int sizeOf(Object value) {
+        if (value instanceof byte[] bytes) {
+            return bytes.length;
+        }
+        if (value instanceof List<?> rows) {
+            return rows.stream().mapToInt(row -> ((MapRecordStore) row).bytesOutside(List.of())).sum();
+        }
+        return value instanceof Double ? 8 : 4;
     }
 
     @Override
