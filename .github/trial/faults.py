@@ -1,4 +1,7 @@
-# The full run of #463 (issue #458, the search memory): no start with a fault. Kept because the workflow calls it.
+# The full run of #467 (issue #464: a guard post is not walked to from outside the leash). Paper job 1 runs the one start
+# below after its counted pass, 12 minutes at most. Its fault is the mend taken out: the step that ends the round no longer
+# ends the tick, so the post is chosen and walked to on the same tick, outside the leash. The check must fail, and say
+# that it went to stand guard when it was more than 16 blocks from its owner.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -7,32 +10,26 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 SLEEP_FILE = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
-NIGHT_CHECK = "sleep_one_search_a_tick_at_night"
+LEASH_CHECK = "sleep_guard_post_not_walked_to_outside_the_leash"
 
-# The loop before issue 458: a step that searched and failed did not end the tick.
-OLD_LOOP = (SLEEP_FILE,
-            "        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
-            "                () -> isEnoughForThisTick(body, steering, ownerBed))) {\n"
+# The step before issue 464: a step that ended the round did not end the tick.
+OLD_STEP = (SLEEP_FILE,
+            "        if (!enough && roundOver && !roundWasOver) {\n"
+            "            // The round ended on this step, maybe far out on the way to a bed: the leash is asked again, on the next\n"
+            "            // tick, before a post is chosen and walked to (issue 464).\n"
             "            steering.stop();\n"
+            "            return true;\n"
             "        }\n",
-            "        for (int steps = 0; steps < MOST_STEPS_A_TICK; steps++) {\n"
-            "            if (isEnoughForThisTick(body, steering, ownerBed)) {\n"
-            "                return;\n"
-            "            }\n"
-            "        }\n"
-            "        steering.stop();\n")
+            "")
 
-# The wiring of issue 458 with a stop after every search: the route a search found is forgotten with its jump.
-STOP_ALWAYS = (SLEEP_FILE,
-               "        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
-               "                () -> isEnoughForThisTick(body, steering, ownerBed))) {\n"
-               "            steering.stop();\n"
-               "        }\n",
-               "        NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
-               "                () -> isEnoughForThisTick(body, steering, ownerBed));\n"
-               "        steering.stop();\n")
-
-STARTS = {}
+STARTS = {
+    "464a": {
+        "run": 1,
+        "edits": [OLD_STEP],
+        "proofs": [("the mend taken out: it goes to stand guard more than 16 blocks from its owner", LEASH_CHECK, "FAIL",
+                    r"it said it goes to stand guard at (1[7-9]|[2-9][0-9]|[1-9][0-9]{2,})\.[0-9]+ blocks from its owner")],
+    },
+}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
