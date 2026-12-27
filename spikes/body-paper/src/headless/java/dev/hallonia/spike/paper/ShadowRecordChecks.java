@@ -2732,6 +2732,9 @@ final class ShadowRecordChecks {
                             player.clickNow(2, 1, "QUICK_CRAFT");
                             player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
                             expect(of(inPack(), Material.OAK_LOG) == 0, "the drag put logs into the pack");
+                            expect(self().getItemOnCursor().getType() == Material.OAK_LOG
+                                    && self().getItemOnCursor().getAmount() == 4,
+                                    "the four logs are not all on the cursor after the drag");
                             self().setItemOnCursor(null);
                             player.clickNow(0, 40, "SWAP");
                             expect(Items.isNothing(self().getInventory().getItemInOffHand()),
