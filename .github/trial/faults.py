@@ -1,19 +1,7 @@
-# Not counted: three Paper starts for #437 (slice 1b) and #436 (slice 1c, /companion fresh keeps the pack), run together (2026-12-26).
-# Each fault takes one rule out; the check named with it must fail for that. One fault for each new check (the five of 1b, the eight
-# of 1c); the core's unit tests cover the rest. No fault of a start breaks another's check in that start:
-# Start a: (1) Loop.heard: a contact makes no request. (4) CompanionMaker.handOver: no pack handed over. (8) CompanionSession.fresh: a
-# throw of the old one's removal is swallowed. (9) CompanionCommand: with no companion fresh is not answered.
-# Start b: (2) Loop.heard: with several put away the first is brought back. (3) Loop.companionCameBack: the AI app is not told. (6)
-# Meal.takeOver: what the meal kept is left behind. (10) PackHandOver: a refused slot is not dropped. (12) CompanionCommand: fresh while
-# put away is answered with the line of one who left.
-# Start c: (13) DemoMode.makeFresh: the old companion's screens are not closed. (14) CompanionCommand: fresh while dead is not made
-# (answered as any word is). (15) CompanionSession.fresh: the end is told before the removal, so a body that will not go still tells the
-# loop. (5) DemoCompanion.settlesForFresh: a meal in hand is not settled before the body goes. (7) CompanionCommand: the one who is
-# leaving is answered with the wrong line.
-# Not shown by a fault: the kit of /companion kit for an operator only (unit test CompanionCommandTest, and the non-op line of
-# demo_join_commands_quit). The fresh check of "no companion" is shown by (9). A request made while the companion is still leaving,
-# and a request not used up, are proved by LoopReturnTest.
-# Patterns: (12) is loose, the check ends by its timeout, which names no phase. Other checks may change too; the report lists them.
+# Not counted: one Paper start for #436 at 4741b0c9 (2026-12-26), the faults of what is new since e7c0a5ba; those of run 35 are not repeated.
+# Each fault takes one rule out; the check named with it must fail for that. (13) DemoMode.makeFresh: the old companion's screens are
+# not closed. (14) CompanionCommand: fresh while dead is not made. (15) CompanionSession.fresh: the end is told before the removal, so a
+# body that will not go still tells the loop. The three touch three different checks.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -95,38 +83,8 @@ ENDED_BEFORE_REMOVE = (CORE + "CompanionSession.java",
                        "            tellEnded(id, SessionListener.Ended.FRESH);\n            old.member().remove();\n")
 
 STARTS = {
-    "a": {"edits": [NO_REQUEST, NO_PACK, REMOVAL_SWALLOWED, NO_ANSWER_WITHOUT_ONE],
-          "proofs": [("#437 (1) a contact makes no request: no return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (1) no request: not brought back once put away", LEAVING, "FAIL",
-                      r"the next contact did not bring it back"),
-                     ("#437 (1) no request: the contact's request returns nothing", CONTACT_FIRST, "FAIL",
-                      r"the contact's request did not return it"),
-                     ("#436 (4) no pack handed over", KEEPS, "FAIL",
-                      r"^wrong: .*the carried slots after the first fresh: "),
-                     ("#436 (8) a removal that throws is swallowed", WILL_NOT_GO, "FAIL",
-                      r"^wrong: .*the throw did not reach the caller"),
-                     ("#436 (9) fresh with nobody is not answered", NO_COMPANION, "FAIL",
-                      r"^wrong: .*the lines: \[\], not \[")]},
-    "b": {"edits": [FIRST_OF_SEVERAL, NOT_TOLD, MEAL_LEFT_BEHIND, REFUSED_NOT_DROPPED, PUT_AWAY_REFUSED],
-          "proofs": [("#437 (2) the first of two put away is brought back", TWO, "FAIL",
-                      r"a contact brought one of them back"),
-                     ("#437 (3) the AI app is not told after a return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (3) the AI app is not told after come and a contact", COME_FIRST, "FAIL",
-                      r"the AI app was not told"),
-                     ("#436 (6) what the meal kept is left behind", MEAL_KEPT, "FAIL",
-                      r"^wrong: .*stews kept by the new companion: 0, not 1"),
-                     ("#436 (10) a refused slot is not dropped", REFUSES, "FAIL",
-                      r"^wrong: .*stacks on the ground: 0, not 1"),
-                     ("#436 (12) fresh while put away is answered as one who left (loose: the check times out)", PUT_AWAY,
-                      "FAIL", r"^timed out; ")]},
-    "c": {"edits": [MEAL_NOT_SETTLED, LEAVING_WRONG_LINE, SCREENS_NOT_CLOSED, DEAD_NOT_MADE, ENDED_BEFORE_REMOVE],
-          "proofs": [("#436 (5) a meal in hand is not settled before the body goes", MEAL_OWNER, "FAIL",
-                      r"^wrong: .*stews with the owner: 0, not 1"),
-                     ("#436 (7) the one who is leaving is answered with the wrong line", LEAVING_NOW, "FAIL",
-                      r"^wrong: .*the lines: "),
-                     ("#436 (13) the old screens are not closed", CLOSES, "FAIL",
+    "a": {"edits": [SCREENS_NOT_CLOSED, DEAD_NOT_MADE, ENDED_BEFORE_REMOVE],
+          "proofs": [("#436 (13) the old screens are not closed", CLOSES, "FAIL",
                       r"^wrong: .*screens closed for its owner: 0, not 2"),
                      ("#436 (14) fresh while dead makes nobody", DEAD, "FAIL", r"^wrong: .*fresh kept the dead companion"),
                      ("#436 (15) the loop is told the end before a removal that throws", WILL_NOT_GO, "FAIL",
