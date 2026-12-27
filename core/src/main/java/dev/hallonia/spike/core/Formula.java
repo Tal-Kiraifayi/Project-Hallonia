@@ -31,12 +31,20 @@ public record Formula(String makes, int yield, int width, int height, List<Set<S
 
     /** A few words for a kind of ingredient: its id, or what its ids have in common ("planks of any kind"). */
     public static String describe(Set<String> kind) {
+        return describe(kind, false);
+    }
+
+    /** As {@link #describe(Set)}, with the ids in the words a player reads ({@link ItemNames}) when {@code inWords}. */
+    static String describe(Set<String> kind, boolean inWords) {
         List<String> ids = kind.stream().sorted().toList();
         if (ids.size() == 1) {
-            return ids.getFirst();
+            return inWords ? ItemNames.name(ids.getFirst()) : ids.getFirst();
         }
         String shared = sharedEnding(ids);
-        return shared.isEmpty() ? ids.getFirst() + " or one of " + (ids.size() - 1) + " others" : shared + " of any kind";
+        if (!shared.isEmpty()) {
+            return (inWords ? shared.replace('_', ' ') : shared) + " of any kind";
+        }
+        return (inWords ? ItemNames.name(ids.getFirst()) : ids.getFirst()) + " or one of " + (ids.size() - 1) + " others";
     }
 
     /** The longest run of whole words that every id ends with: "planks" for oak_planks and spruce_planks. */

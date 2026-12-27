@@ -46,7 +46,7 @@ final class TriageLines {
 
     /** "Ranger has put gathering wood aside with 3 of 8 logs. They go back to it afterwards." */
     String setAsideForAnErrand(Errand aside) {
-        return name + " has put " + aside.doing() + " aside" + withProgress(aside)
+        return name + " has put " + aside.doingForOwner() + " aside" + withProgress(aside)
                 + ". They go back to it afterwards.";
     }
 
@@ -55,13 +55,13 @@ final class TriageLines {
         String state = aside.partDone()
                 .map(unit -> ": " + unit.what() + " " + unit.state())
                 .orElse(withProgress(aside));
-        return name + " has put " + aside.doing() + " aside" + state + ". " + RESUME_OR_DROP;
+        return name + " has put " + aside.doingForOwner() + " aside" + state + ". " + RESUME_OR_DROP;
     }
 
     /** "Ranger has put gathering wood aside: you are more than 16 blocks away, and the oak at 3 101 8 is part cut. ..." */
     String setAsideOwnerFar(Errand aside) {
         String unit = aside.partDone().map(done -> ", and " + done.what() + " " + done.state()).orElse("");
-        return name + " has put " + aside.doing() + " aside: you are more than " + (int) WorkArea.LEASH
+        return name + " has put " + aside.doingForOwner() + " aside: you are more than " + (int) WorkArea.LEASH
                 + " blocks away" + unit + ". " + RESUME_OR_DROP;
     }
 
@@ -69,7 +69,7 @@ final class TriageLines {
     String stoppedForGood(Errand stopped) {
         String unfinished = stopped.partDone().map(unit -> ": nothing will finish " + unit.described()).orElse("");
         return name + " already has " + Backlog.MOST_WAITING + " jobs waiting, so they have stopped "
-                + stopped.doing() + " for good" + unfinished + ".";
+                + stopped.doingForOwner() + " for good" + unfinished + ".";
     }
 
     /**
@@ -100,7 +100,7 @@ final class TriageLines {
     }
 
     String backTo(Errand job) {
-        return name + " is back to " + job.doing() + ".";
+        return name + " is back to " + job.doingForOwner() + ".";
     }
 
     /** "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at 3 101 8. They go back ..." */
@@ -110,13 +110,13 @@ final class TriageLines {
         String way = Compass.way(place.getX() - owner.getX(), place.getZ() - owner.getZ());
         String at = job.errand().partDone().map(Errand.PartDone::what).orElse(place.getBlockX() + " " + place.getBlockY()
                 + " " + place.getBlockZ());
-        return name + " has " + job.errand().doing() + " waiting " + blocks + " blocks to the " + way
+        return name + " has " + job.errand().doingForOwner() + " waiting " + blocks + " blocks to the " + way
                 + " of you, at " + at + ". They go back to it when you are within " + (int) WorkArea.SEARCH_RANGE
                 + " blocks of it.";
     }
 
     String busyWith(Errand inHand) {
-        return name + " is busy " + inHand.doing() + ". They go back to their waiting jobs when that is done.";
+        return name + " is busy " + inHand.doingForOwner() + ". They go back to their waiting jobs when that is done.";
     }
 
     /** The heading of the list, then one sentence for each waiting job, oldest first. */
@@ -146,7 +146,7 @@ final class TriageLines {
 
     /** "Gathering wood, with 3 of 8 logs, and the oak at 3 101 8 is part cut." */
     private static String waitingJob(Errand job) {
-        String doing = job.doing();
+        String doing = job.doingForOwner();
         String sentence = doing.substring(0, 1).toUpperCase(Locale.ROOT) + doing.substring(1);
         if (!job.progress().isEmpty()) {
             sentence += ", with " + job.progress();

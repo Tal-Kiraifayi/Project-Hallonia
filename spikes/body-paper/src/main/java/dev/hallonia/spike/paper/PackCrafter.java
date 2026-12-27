@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Formula;
+import dev.hallonia.spike.core.ItemNames;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,7 +30,7 @@ final class PackCrafter {
     private static final int GRID_WIDTH = 3;
 
     /** Why nothing was crafted: the crafting errand's ending, and the reason in the words the owner is told. */
-    record Refusal(CraftErrand.Ending ending, String reason) {
+    record Refusal(CraftErrand.Ending ending, String reason, String reasonInWords) {
     }
 
     private PackCrafter() {
@@ -54,7 +55,7 @@ final class PackCrafter {
 
     /** The planner's refusal: no crafting recipe makes it, or the pack lacks an ingredient ({@code CraftPlanner}). */
     private static Refusal planRefused(CraftPlan plan) {
-        return new Refusal(CraftErrand.Ending.CANNOT_PLAN, plan.refusal());
+        return new Refusal(CraftErrand.Ending.CANNOT_PLAN, plan.refusal(), plan.refusalInWords());
     }
 
     private static Optional<Refusal> carryOut(CraftPlan plan, PackStore store, World world) {
@@ -76,19 +77,22 @@ final class PackCrafter {
         ItemCraftResult crafted = Bukkit.craftItemResult(grid, world);
         if (crafted.getResult().isEmpty()) {
             return Optional.of(new Refusal(CraftErrand.Ending.GAME_MAKES_NOTHING,
-                    "the game does not make " + formula.makes() + " from that"));
+                    "the game does not make " + formula.makes() + " from that",
+                    "the game does not make " + ItemNames.name(formula.makes()) + " from that"));
         }
         for (ItemStack ingredient : grid) {
             if (ingredient != null && store.take(ingredient.getType(), 1) == 0) {
                 return Optional.of(new Refusal(CraftErrand.Ending.INGREDIENT_GONE,
-                        "their pack no longer holds " + Items.id(ingredient.getType())));
+                        "their pack no longer holds " + Items.id(ingredient.getType()),
+                        "their pack no longer holds " + ItemNames.name(Items.id(ingredient.getType()))));
             }
         }
         for (ItemStack gained : gainedFrom(crafted)) {
             int noRoomFor = store.add(gained);
             if (noRoomFor > 0) {
                 return Optional.of(new Refusal(CraftErrand.Ending.NO_ROOM,
-                        "their pack has no room for " + noRoomFor + " " + Items.id(gained.getType())));
+                        "their pack has no room for " + noRoomFor + " " + Items.id(gained.getType()),
+                        "their pack has no room for " + ItemNames.count(noRoomFor, Items.id(gained.getType()))));
             }
         }
         return Optional.empty();

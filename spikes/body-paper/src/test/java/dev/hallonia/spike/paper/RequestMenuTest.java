@@ -13,14 +13,14 @@ class RequestMenuTest {
     @Test
     void aLineFromThePackNamesWhosePack() {
         RequestList.Offer planks = new RequestList.Offer("oak_planks", 4, false, false, stock("oak_log", 1), new Stock());
-        assertEquals(List.of("Uses from Ranger's pack: 1 oak_log", "Choose this line to ask for it"),
+        assertEquals(List.of("Uses from Ranger's pack: 1 \u00d7 Oak Log", "Choose this line to ask for it"),
                 RequestMenu.tooltip("Ranger", planks));
     }
 
     @Test
     void aSmeltLineNamesWhoHoldsWhatIsSmelted() {
         RequestList.Offer charcoal = new RequestList.Offer("charcoal", 2, true, false, stock("oak_log", 2), new Stock());
-        assertEquals(List.of("Smelts all Ranger holds: 2 oak_log", "Choose this line to ask for it", "In a furnace within 8 blocks"),
+        assertEquals(List.of("Smelts all Ranger holds: 2 \u00d7 Oak Log", "Choose this line to ask for it", "In a furnace within 8 blocks"),
                 RequestMenu.tooltip("Ranger", charcoal));
     }
 
@@ -28,7 +28,7 @@ class RequestMenuTest {
     void aLineWithTheOwnersItemsNamesWhosePackAddsTheRest() {
         RequestList.Offer eye = new RequestList.Offer("fermented_spider_eye", 1, false, false, stock("sugar", 1),
                 stock("spider_eye", 1));
-        assertEquals(List.of("Needs from you: 1 spider_eye", "Adds from Ranger's pack: 1 sugar",
+        assertEquals(List.of("Needs from you: 1 \u00d7 Spider Eye", "Adds from Ranger's pack: 1 \u00d7 Sugar",
                 "Choose this line, then click the result to hand them over"), RequestMenu.tooltip("Ranger", eye));
     }
 
@@ -39,9 +39,9 @@ class RequestMenuTest {
         RequestList.Offer charcoal = new RequestList.Offer("charcoal", 2, true, false, stock("oak_log", 2), new Stock());
         RequestList.Offer eye = new RequestList.Offer("fermented_spider_eye", 1, false, false, stock("sugar", 1),
                 stock("spider_eye", 1));
-        assertEquals("Uses from Wren's pack: 1 oak_log", RequestMenu.tooltip("Wren", planks).getFirst());
-        assertEquals("Smelts all Wren holds: 2 oak_log", RequestMenu.tooltip("Wren", charcoal).getFirst());
-        assertEquals("Adds from Wren's pack: 1 sugar", RequestMenu.tooltip("Wren", eye).get(1));
+        assertEquals("Uses from Wren's pack: 1 \u00d7 Oak Log", RequestMenu.tooltip("Wren", planks).getFirst());
+        assertEquals("Smelts all Wren holds: 2 \u00d7 Oak Log", RequestMenu.tooltip("Wren", charcoal).getFirst());
+        assertEquals("Adds from Wren's pack: 1 \u00d7 Sugar", RequestMenu.tooltip("Wren", eye).get(1));
     }
 
     /**
@@ -58,9 +58,9 @@ class RequestMenuTest {
 
         String uses = RequestMenu.tooltip("Ranger", offer).getFirst();
 
-        assertTrue(uses.contains("oak_planks"), uses);
-        assertTrue(uses.contains("stick"), uses);
-        assertTrue(uses.contains("coal"), uses);
+        assertTrue(uses.contains("3 \u00d7 Oak Planks"), uses);
+        assertTrue(uses.contains("2 \u00d7 Stick"), uses);
+        assertTrue(uses.contains("1 \u00d7 Coal"), uses);
     }
 
     private static Stock stock(String id, int count) {

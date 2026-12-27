@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
+import dev.hallonia.spike.core.ItemNames;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
@@ -137,12 +138,12 @@ final class RequestMenu {
             return new HandOver.Refused(name + " needs nothing from you for that. Choose its line to ask for it.");
         }
         if (!holds(tradeSlots, offer.fromOwner())) {
-            return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
+            return new HandOver.Refused("Put " + ItemNames.stock(offer.fromOwner()) + " in the two slots first.");
         }
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
-            return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
+            return new HandOver.Refused(name + " has no room in their pack for " + ItemNames.stock(offer.fromOwner())
                     + ". Nothing was taken.");
         }
         Errand errand = errandFor(offer);
@@ -223,16 +224,16 @@ final class RequestMenu {
     static List<String> tooltip(String name, RequestList.Offer offer) {
         List<String> lines = new ArrayList<>();
         if (offer.needsOwnersItems()) {
-            lines.add("Needs from you: " + offer.fromOwner());
+            lines.add("Needs from you: " + ItemNames.stock(offer.fromOwner()));
             if (!offer.fromPack().isEmpty()) {
-                lines.add("Adds from " + name + "'s pack: " + offer.fromPack());
+                lines.add("Adds from " + name + "'s pack: " + ItemNames.stock(offer.fromPack()));
             }
             lines.add("Choose this line, then click the result to hand them over");
         } else {
             if (offer.smelted()) {
-                lines.add("Smelts all " + name + " holds: " + offer.fromPack());
+                lines.add("Smelts all " + name + " holds: " + ItemNames.stock(offer.fromPack()));
             } else {
-                lines.add("Uses from " + name + "'s pack: " + offer.fromPack());
+                lines.add("Uses from " + name + "'s pack: " + ItemNames.stock(offer.fromPack()));
             }
             lines.add("Choose this line to ask for it");
         }

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
+import dev.hallonia.spike.core.ItemNames;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.GiveBack;
@@ -126,6 +127,11 @@ final class SmeltErrand implements Errand {
     }
 
     @Override
+    public String doingForOwner() {
+        return "smelting " + (count == ALL ? ItemNames.name(wanted) : ItemNames.count(count, wanted));
+    }
+
+    @Override
     public boolean tick(Worker worker) {
         if (!decided) {
             decided = true;
@@ -160,7 +166,8 @@ final class SmeltErrand implements Errand {
         int held = inputsIn(PackStore.of(worker.pack()).stock()).total();
         if (held == 0) {
             return refuse(worker, Ending.NOTHING_TO_SMELT,
-                    "they hold nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
+                    "they hold nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")",
+                    "they hold nothing that smelts into it (" + ItemNames.kind(smelting.accepts()) + ")");
         }
         Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.FURNACE);
         if (nearest == null) {
@@ -312,7 +319,8 @@ final class SmeltErrand implements Errand {
 
     private boolean finish(Worker worker) {
         ending = Report.done(worker, StopReasons.of(Ending.SMELTED),
-                "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary());
+                "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary(false),
+                "smelted " + ItemNames.count(smelted, wanted) + ", fuel used: " + fuelSummary(true));
         return false;
     }
 
@@ -339,15 +347,15 @@ final class SmeltErrand implements Errand {
         return inputsIn(stock).ids().stream().findFirst().map(Items::material).orElse(null);
     }
 
-    /** The fuel in the order it went in, with repeats counted: "1 oak_planks, then 6 charcoal". */
-    private String fuelSummary() {
+    /** The fuel in the order it went in, with repeats counted: "1 oak_planks, then 6 charcoal", or in words. */
+    private String fuelSummary(boolean inWords) {
         List<String> runs = new ArrayList<>();
         for (int from = 0; from < fuelUsed.size(); ) {
             int to = from;
             while (to < fuelUsed.size() && fuelUsed.get(to).equals(fuelUsed.get(from))) {
                 to++;
             }
-            runs.add((to - from) + " " + fuelUsed.get(from));
+            runs.add(inWords ? ItemNames.count(to - from, fuelUsed.get(from)) : (to - from) + " " + fuelUsed.get(from));
             from = to;
         }
         return runs.isEmpty() ? "none of their own" : String.join(", then ", runs);
@@ -355,7 +363,12 @@ final class SmeltErrand implements Errand {
 
     /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
     private boolean refuse(Worker worker, Ending why, String reason) {
-        ending = Report.refuse(worker, "smelt " + wanted, StopReasons.of(why), reason);
+        return refuse(worker, why, reason, reason);
+    }
+
+    private boolean refuse(Worker worker, Ending why, String reason, String reasonInWords) {
+        ending = Report.refuse(worker, "smelt " + wanted, "smelt " + ItemNames.name(wanted), StopReasons.of(why), reason,
+                reasonInWords);
         return false;
     }
 }
