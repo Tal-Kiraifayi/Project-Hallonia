@@ -1,4 +1,4 @@
-# Not counted: one Paper start for #439 at e8cacf50 (2026-12-26), one fault, for real_player_cursor_and_trade_slots_are_in_no_file.
+# Not counted: one Paper start for #440 at e89ffedc (2026-12-27), two faults, one for each of the record's two server checks.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -6,16 +6,23 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CHECKS = "src/headless/java/dev/hallonia/spike/paper/RealPlayerChecks.java"
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
 STARTS = {
     "a": {
         "edits": [
-            (CHECKS, "            } else {\n                player.hangUp();",
-             "            } else {\n                player.hangUpAfterItsTick();"),
+            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
+            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
+            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
+            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
+             "return new Items(slots, beside, List.of());"),
         ],
+        "only": True,
         "proofs": [
-            ("seen after the player's tick each time", "real_player_cursor_and_trade_slots_are_in_no_file", "FAIL",
-             r"WITH_ROOM: \[closed DISCONNECT, quit\] .* on the ground \{\w+=\d+, \w+=\d+, \w+=\d+\} \(\{\}\)"),
+            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
+             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
+            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
+             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
+             r" kept as the same bytes false"),
         ],
     },
 }
