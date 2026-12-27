@@ -168,21 +168,20 @@ tasks.named("runChecks") {
 }
 
 // The checks run puts a player with no client on the server's list, so the game's login path writes usercache.json and
-// NeoForge's login handler usernamecache.json in run/. Each is kept aside before the run and put back after it, in a
-// finalizer, so also when the run fails or hits its time limit; a file that was absent is deleted again. A kept copy
-// found at the start is from a killed run (no finalizer ran): it is put back first, before the next checks run and
-// before a play start, so it never overwrites what a play start wrote later. Bytes are copied, never read. What a play
-// start writes is never kept or put back: those are real players' names, and the server's own. Not needed for the
-// start from the built jar: its run-from-jar/ is made fresh and removed whole.
-val nameFiles = listOf("usercache.json", "usernamecache.json")
+// NeoForge's login handler usernamecache.json in run/. name_files.py keeps each aside before the run, inside run/
+// itself (run/.hallonia-name-files-kept/), and puts it back after the run in a finalizer, so also when the run fails or hits
+// its time limit; a file that was absent is deleted again. A copy found at the start comes from a killed run: the files
+// then present are first kept in its replaced/ folder, with one line saying so, and it is put back before the next
+// checks run and before a play start. It lives in the folder it was taken from, so it can never be put into another
+// one, and with no folder there is nothing to do. Bytes are copied, never read. What a play start writes is never
+// kept or put back. Not needed for the start from the built jar: its run-from-jar/ is made fresh and removed whole.
 val runFolder = layout.projectDirectory.dir("run").asFile
-val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
 
 // Hallonia's own rule (TD-24, TD-25): a run writes only in a check server's folder, one marked as such and holding no
 // played world's copy. The rule is Paper's, in one place: ../body-paper/check_server.py, which decides by names alone.
-// Guarded: the three runs that write in run/ (server, serverModOff, checks), and the task that keeps the name
-// files there (the one that puts them back only restores what a guarded run kept), before the run's own preparation can write. Not guarded: serverWithBuiltJar, which writes only
-// in run-from-jar/, a folder copy-run.sh makes new and marks, and removes after; a client run (a developer's own game
+// Guarded, each waiting for it with dependsOn: the three runs that write in run/ (server, serverModOff, checks), their
+// preparation, and every keep and restore of the name files. Not guarded: serverWithBuiltJar, which writes only in
+// run-from-jar/, a folder copy-run.sh makes new and marks, and removes after; a client run (a developer's own game
 // folder) is not named here and is not asked: this spike has none.
 // The interpreter the run's Python scripts are started with: python, or -Ppython=<interpreter> where there is none by
 // that name, as in ../body-paper/build.gradle.kts.
@@ -197,55 +196,20 @@ listOf("server", "serverModOff", "checks").forEach { run ->
     tasks.named("run$name") { dependsOn(requireCheckServer) }
 }
 
-fun deleteOrFail(file: File) {
-    if (file.exists() && !file.delete()) throw GradleException("Could not delete $file.")
-}
-
-// Puts each kept file back, or deletes the file where it was kept as absent; nothing kept for a file leaves it alone.
-fun putNameFilesBack() {
-    nameFiles.forEach { name ->
-        val kept = nameFilesKept.resolve(name)
-        val absent = nameFilesKept.resolve("$name.absent")
-        if (kept.exists()) {
-            runFolder.mkdirs()
-            kept.copyTo(runFolder.resolve(name), overwrite = true)
-        } else if (absent.exists()) {
-            deleteOrFail(runFolder.resolve(name))
-        }
-        deleteOrFail(kept)
-        deleteOrFail(absent)
-        deleteOrFail(nameFilesKept.resolve("$name.part"))
-    }
-    nameFilesKept.delete()
-}
-
-val keepNameFiles = tasks.register("keepNameFiles") {
-    description = "Keeps usercache.json and usernamecache.json of run/ aside, or notes each as absent."
+fun nameFilesTask(name: String, what: String, action: String) = tasks.register<Exec>(name) {
+    description = what
     dependsOn(requireCheckServer)
-    doLast {
-        putNameFilesBack()
-        nameFilesKept.mkdirs()
-        nameFiles.forEach { name ->
-            val file = runFolder.resolve(name)
-            if (file.exists()) {
-                // Under its own name only once it is whole, so a run killed here leaves no half copy to put back.
-                val part = file.copyTo(nameFilesKept.resolve("$name.part"), overwrite = true)
-                if (!part.renameTo(nameFilesKept.resolve(name))) throw GradleException("Could not keep $name aside.")
-            } else nameFilesKept.resolve("$name.absent").writeBytes(ByteArray(0))
-        }
-    }
+    commandLine(python, file("name_files.py"), action, runFolder)
 }
-
-val restoreNameFiles = tasks.register("restoreNameFiles") {
-    // Not guarded: it writes only where an earlier, guarded run kept a copy aside, so after a killed run it must also
-    // work in a folder whose mark was taken away.
-    description = "Puts back the two name files the checks run's server wrote over, and removes the kept copies."
-    doLast { putNameFilesBack() }
-}
+val keepNameFiles = nameFilesTask("keepNameFiles", "Keeps usercache.json and usernamecache.json of run/ aside.", "keep")
+val restoreNameFiles = nameFilesTask("restoreNameFiles", "Puts back the name files a killed checks run left changed.",
+    "restore")
+val restoreNameFilesAfterRun = nameFilesTask("restoreNameFilesAfterRun",
+    "Puts back the two name files the checks run's server wrote over, and removes the kept copy.", "restore-after-run")
 
 tasks.named("runChecks") {
     dependsOn(keepNameFiles)
-    finalizedBy(restoreNameFiles)
+    finalizedBy(restoreNameFilesAfterRun)
 }
 listOf("runServer", "runServerModOff").forEach { playStart ->
     tasks.named(playStart) { dependsOn(restoreNameFiles) }

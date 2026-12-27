@@ -51,17 +51,18 @@ class BuildFileTest(unittest.TestCase):
         self.assertIn('tasks.named("prepare${name}Run") { dependsOn(requireCheckServer) }', text)
         self.assertIn('tasks.named("run$name") { dependsOn(requireCheckServer) }', text)
 
-    def test_the_tasks_that_write_the_name_files_in_run_wait_for_the_guard(self):
+    def test_every_keep_and_restore_of_the_name_files_waits_for_the_guard_and_runs_name_files_py(self):
         text = build_text()
-        body = re.search(r'val keepNameFiles = tasks\.register\("keepNameFiles"\) \{(.*?)\n    doLast', text, re.S)
-        self.assertIsNotNone(body)
-        self.assertIn("dependsOn(requireCheckServer)", body.group(1))
+        helper = re.search(r'fun nameFilesTask\(.*?\n\}', text, re.S)
+        self.assertIsNotNone(helper)
+        self.assertIn("dependsOn(requireCheckServer)", helper.group(0))
+        self.assertIn('file("name_files.py"), action, runFolder', helper.group(0))
+        for task in ("keepNameFiles", "restoreNameFiles", "restoreNameFilesAfterRun"):
+            self.assertRegex(text, r'val %s = nameFilesTask\("%s"' % (task, task))
+        self.assertNotIn("name-files-kept", text, "the copy is inside run/, not in build/")
 
-    def test_putting_the_name_files_back_is_not_guarded(self):
-        body = re.search(r'val restoreNameFiles = tasks\.register\("restoreNameFiles"\) \{(.*?)\n    doLast',
-                         build_text(), re.S)
-        self.assertIsNotNone(body)
-        self.assertNotIn("requireCheckServer", body.group(1))
+    def test_the_finalizer_is_the_guarded_restore_after_a_run(self):
+        self.assertIn("finalizedBy(restoreNameFilesAfterRun)", build_text())
 
     def test_a_dependency_line_commented_out_does_not_count(self):
         self.assertEqual(strip_comments('a // dependsOn(requireCheckServer)\nb /* dependsOn(x)\n y */ c'), "a \nb  c")
