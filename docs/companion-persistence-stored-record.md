@@ -5,7 +5,7 @@
   design](companion-persistence-design.md). No product code.
 - **Read at:** our code on main at `0c7b289f` (slice 1a merged), slice 1c (#436), step 1 (#439) and step 2 (#440),
   none of the three merged; Paper 26.3 build 273, source commit `f9a98983`, its patches and the classes in its jar.
-  Facts P1 to P13 are in section 8, each with what is read and what was run.
+  Facts P1 to P14 are in section 8, each with what is read and what was run.
 - **Paper only.** The mod: section 9.
 
 ## 1. What a player gets
@@ -60,30 +60,69 @@ There the pack is already as the click left it, and no save can come between. So
   64.
 - *Room for one:* one slot changed; the record has 63, the inventory 1. A number key, a drag and a double-click the
   same.
-- *Picked up on the cursor:* the record keeps the item, and the cursor is in no file (P5): once. Each way from the
-  cursor into a file or the world is one of the three events: an inventory slot, a drop, the closing of the window.
+- *Picked up from the pack on the cursor:* no slot of the owner's changed, so nothing is written, and until our tick
+  the record is the image from before, which still holds the item. The cursor itself is in no file (P5). A save in
+  that tick has it once, in the pack; one after our tick has it nowhere. Each way from the cursor into a file or the
+  world is one of the three events: an inventory slot, a drop, the closing of the window.
 - *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
   shift-click that puts something on) write at their end too.
 
-Our handlers of these events are at `LOWEST`. **One case is left, and accepted (Proposed):** within one priority
-Bukkit goes by the order of registering, so another plugin's `LOWEST` handler of the slot event, registered before
-ours, runs first. If it saves the player there, and the server process dies before the next save of that player that
-works, what that one click moved, at most a stack, is in the file twice if it left the pack, and not at all if it came
-in. Our write follows in the same packet, so any later save puts it right. No event comes earlier after the move, and
-a write before the move would lose items instead.
+Our handlers of these events are at `LOWEST`. **The guarantee holds but for saves made inside another plugin's handler
+of the same event; that is accepted (Proposed).** Within one priority Bukkit goes by the order of registering, so
+another plugin's `LOWEST` handler of the slot event, registered before ours, runs first. If it saves the player there,
+and the server process dies before the next save of that player that works, what that one click moved, at most a
+stack, is in the file twice if it left the pack, and not at all if it came in. Our write follows in the same packet,
+so any later save puts it right. No event comes earlier after the move, and a write before the move would lose items
+instead.
 
 **The base: what a write is compared with.** It is the record, as bytes, that this login's container holds now.
 
 - It moves on only once the container has taken the write. A piece the writer left out (section 5) is remembered
   beside it with its slot; as long as that piece is unchanged the comparison passes over it, so it causes no write
-  each tick. A write that throws leaves base and container as they were, is tried again next tick and is logged once.
+  each tick. A write that throws leaves both as they were (next heading).
 - It is bytes, not stacks: amount and wear change in place. `ChangedSlots` (step 2) keeps copies only to save
   encoding; it moves on before the write and is not the base.
 - A new login has no base until its container is read; what is read is its base, also when the pack is put back from
   it. Writes go to the seat's present login, never to a player object kept from before.
 - **Apart from it, the quit's image:** the record as the quit handler wrote it. Only the second login's comparison
   uses it, and only once; a quit whose write threw leaves none.
+
+### A write that fails
+
+The game's save then succeeds with an old record beside a new inventory. So nothing may pass between the pack and the
+owner unless the record goes with it.
+
+**What can throw** (P14). Making an item's bytes: an item the codec refuses, a compression error. Building the record:
+a record already there that cannot be read. The last step, one `set` of a container built aside, throws only on a
+null, an unknown type or a value of the wrong class, all before its one change, a `HashMap.put`; with ready content
+none of these is left. Beyond that, only a server out of memory or a fault of our own.
+
+**The order:** make, move, set.
+
+1. *Before a click is let through,* every stack in the pack and what comes in has its bytes made; those made before
+   are kept. If that fails, or the last write failed and none has been good since, the click is refused.
+2. *The game moves.* Only the same items in other amounts result, or a bundle filled or emptied; the amount is one
+   number in the same data.
+3. *The new record is built aside, then set.* Our own moves (tidying, a gift to the owner, the hand-over, the off-hand
+   key, a marker) know their result beforehand: record built, item moved, record set. If the building throws, nothing
+   is moved. A slot whose bytes can't be made makes the write fail; it isn't left out, as `ChangedSlots` alone would.
+
+**If a write throws all the same,** it is logged once and tried again each tick. Until one is good:
+
+- *In the slot event* the click is taken back: pack, inventory and cursor as our click handler saw them before the
+  move (kept until the next click or our tick). The old record is then right again.
+- *At the closing of the window* a stack on the cursor that the record still holds goes back into the pack; any other
+  goes to the inventory, as the game does it.
+- *At the quit and the stop* what the pack holds beyond the record goes to the owner, into the inventory, else to the
+  ground.
+- *Clicks and hand-overs* are refused. The owner sees the stack jump back and one line (Proposed): "Ranger's pack
+  can't be saved right now, so nothing was moved."
+
+So both ways an item is once in the file, whether the next write is good or none is until the quit. Outside the
+guarantee: what goes between the pack and the world meanwhile (a throw, the companion's work), as at any crash; and a
+server that dies while writes fail, for what was put into the pack in the tick they began to. The second takes two
+unrelated faults at once.
 
 ### A second login: the player's file has the word
 
@@ -111,8 +150,9 @@ join brings the companion beside its owner like any other, no longer put away, w
 
 ## 4. The cursor, the request slots and the way out
 
-- An item on the cursor or in the request screen's slots is in no file (P5): if the process dies before a later save,
-  it is gone, as the owner chose.
+- An item on the cursor or in the request screen's slots is, as such, in no file (P5): if the process dies before a
+  later save, it is gone, as the owner chose. Only a save in the very tick it was picked up from the pack still finds
+  it, in the pack's image from before (section 3).
 - **A log-out or a lost connection.** Mostly the player's own tick sees it first and closes the screen: cursor and
   request slots go back into the inventory, what finds no room falls to the ground. Only if the connection closes
   after that tick and before the server's look at its connections does all of it fall to the ground (P2). Both ways
@@ -153,8 +193,9 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 ## 6. Proof
 
 **The sentence to prove.** In what any save writes, inventory and record together, an item is never twice; and it is
-there once, unless it was on the cursor or in the request slots in that tick. The one exception is the case accepted
-in section 3. An item that a click did not move is always there.
+there once, unless it was on the cursor or in the request slots in that tick (then once in the pack's earlier image,
+or not at all). Two exceptions, both in section 3: saves made inside another plugin's handler of the same event, and
+what is named there as outside the guarantee while writes fail. An item that a click did not move is always there.
 
 ### The steps, one pull request each
 
@@ -183,9 +224,13 @@ thing: a stack too heavy for the record is not taken.
   the move, before the tidying: 64 and 0; 63 and 1. The same with the game's own save at the end of the tick. Fails on
   a slot left out on a guess.
 - `record_after_each_click`: number key, off-hand key, pick up and put down, a drag over both, a double-click, a throw
-  from the slot and from the cursor, a marker, a shift-click that puts on, the window closed with a stack in hand;
-  each with a save in the same packet round and with the game's own. Fails on an item twice, on one missing that was
-  never held.
+  from the slot and from the cursor, the same with the drop cancelled by another handler, a marker, a shift-click that
+  puts on, the window closed with a stack in hand; each with a save in the same packet round and with the game's own.
+  Fails on an item twice, on one missing that was never held.
+- `record_write_that_throws`: made to throw, in the making of bytes and in the building: a shift-click out, a
+  shift-click in, a stack picked up and the window closed, a stack put in and a quit, a tidying with a gift. Each
+  twice: the next write good, and none good until after the quit; then a good save and the file read again: X once,
+  counted on both sides. Fails on two, on none, on a click let through while writes fail.
 - `record_follows_work_and_meals`: a pick-up, a craft, a furnace loaded, a meal under way, a piece kept for the pack:
   each once. Fails on a `beside` left out.
 - `record_at_a_quit`: a piece in the wrong slot, a queued tidying, a meal, a full pack, a stack in hand; both kinds of
@@ -224,6 +269,8 @@ page), and LIM-5 is rewritten. A player notices the fix.
 - `second_login_after_a_failed_save_counts_one`: X in the inventory, saved; X into the pack; a second login on the
   older file, which the check puts back as a failed save leaves it; then a good save, a quit, a join: X once. The same
   with X taken out of the pack, with no record, and with a broken one. Fails on two, on none.
+- `join_after_a_write_that_threw`: X out of the pack and X into it, the write made to throw, a good save, a quit, a
+  join: X once. Fails on two, on none.
 - `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
@@ -280,7 +327,8 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P10. The container is written by the same call and into the same file as the inventory (`BukkitValues`); keys nobody knows are kept | `Entity.saveWithoutId`, `CraftEntity`, `CraftPersistentDataContainer` | Tested, run 37: one file. Unknown keys: no |
 | P11. A second login: kick event with its cause, then the quit and the save; the new login waits until the old one is out of the world and reads the file after that | `ServerCommonPacketListenerImpl`, `ServerLoginPacketListenerImpl`, `PrepareSpawnTask` | Tested, run 37, but for the waiting: person case 3 |
 | P12. An item's bytes carry the data version: older ones are upgraded, newer ones refused with an exception | `PaperServerInternalAPIBridge.deserializeItem`, `MCUtil` | No |
-| P13. A click or a drag in a window a plugin opened: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `CraftHumanEntity.openCustomInventory`, `CraftContainer` (its lower slots are the player's own inventory); `LivingEntity.drop` | Step 3 |
+| P13. A click or a drag in a window a plugin opened: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor; cancelled, the item goes to the inventory, and what finds no room there the game itself loses | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `CraftHumanEntity.openCustomInventory`, `CraftContainer` (its lower slots are the player's own inventory); `LivingEntity.drop` | Step 3 |
+| P14. `set` on a container checks, converts, then does one `HashMap.put`; a nested container read from it is a copy. An item's bytes: the game's item codec (`getOrThrow`; amounts 1 to 99), then compressed NBT | `CraftPersistentDataContainer.set`, `CraftPersistentDataTypeRegistry`, `CraftItemStack.serializeAsBytes`, `MCUtil.serializeTagToBytes` | Step 3 |
 
 **After a killed process** the player's file is the one of the last save that worked: with Paper's default, one is
 tried every 6000 ticks (`ticks-per.autosave`), but with saving off or failing there is no limit to its age. Pack and
@@ -288,8 +336,8 @@ inventory are of that one moment. Chunks are saved at other moments, so an item 
 world (a pick-up, a furnace, a drop) can be in both or in neither, as for a player's own inventory.
 
 **Hypotheses left:** the time of a write (step 3 measures it); that an item inside a box is refused as loudly as one
-in a slot when only it cannot be read. P13 is what the protocol for clicks rests on: if step 3's first checks fail,
-section 3 is open again before anything goes live.
+in a slot when only it cannot be read. P13, cancelled drops included, is step 3's go or no-go: the protocol for clicks
+rests on it, and if its checks fail, section 3 is open again before anything goes live.
 
 ## 9. Standards, and the mod
 

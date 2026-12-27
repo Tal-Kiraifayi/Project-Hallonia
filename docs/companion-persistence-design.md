@@ -12,7 +12,7 @@
   `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, the core's in
   `core/src/main/java/dev/hallonia/spike/core/`.
 - **Outside sources** are in section 9, each Verified (the source was read on 2026-12-26) or Hypothesis. What slice 2
-  needs of Paper was read again at 26.3 build 273: facts P1 to P13 of the stored record's page, section 8.
+  needs of Paper was read again at 26.3 build 273: facts P1 to P14 of the stored record's page, section 8.
 
 ## 1. Every way a companion goes away today (question 1)
 
