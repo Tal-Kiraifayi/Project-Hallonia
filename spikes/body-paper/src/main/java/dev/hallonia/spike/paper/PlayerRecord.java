@@ -186,6 +186,11 @@ final class PlayerRecord {
          */
         @Override
         public long bytesOutside(Collection<String> ownKeys) {
+            boolean anyOutside = box.getKeys().stream()
+                    .anyMatch(each -> !(each.getNamespace().equals("hallonia") && ownKeys.contains(each.getKey())));
+            if (!anyOutside) {
+                return 0L;
+            }
             try {
                 PersistentDataContainer ours = box.getAdapterContext().newPersistentDataContainer();
                 for (String name : ownKeys) {

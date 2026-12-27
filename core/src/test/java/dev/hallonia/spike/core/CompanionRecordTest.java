@@ -204,7 +204,7 @@ class CompanionRecordTest {
         MapRecordStore store = new MapRecordStore();
         store.failToMeasure();
         CompanionRecord.Written written = sample(List.of()).write(store);
-        assertEquals(new CompanionRecord.Written(List.of(), 0), written);
+        assertEquals(new CompanionRecord.Written(List.of(), 0, false), written);
         assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
     }
 
@@ -300,7 +300,8 @@ class CompanionRecordTest {
 
     @Test
     void aRecordThatFitsLeavesNothingOut() {
-        assertEquals(new CompanionRecord.Written(List.of(), 0), sample(List.of()).write(new MapRecordStore()));
+        assertEquals(new CompanionRecord.Written(List.of(), 0, true),
+                sample(List.of()).write(new MapRecordStore()));
     }
 
     @Test

@@ -159,9 +159,11 @@ public final class CompanionRecord {
      *
      * @param leftOut what was left out to keep the record within the bound, for the caller to give back
      * @param stillOver how many bytes the whole container is over the bound once those are gone: unread bytes and the
-     *     keys of a newer version kept are never cut and count here; 0 if it fits, or if they could not be measured
+     *     keys of a newer version kept are never cut and count here
+     * @param measured false if what a newer version keeps could not be measured: {@code stillOver} then leaves it out,
+     *     and a caller must not read 0 as "fits"
      */
-    public record Written(List<LeftOut> leftOut, long stillOver) {
+    public record Written(List<LeftOut> leftOut, long stillOver, boolean measured) {
     }
 
     /**
@@ -231,15 +233,16 @@ public final class CompanionRecord {
         }
         CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
         kept.writeAll(store);
-        long outside;
+        long outside = 0;
+        boolean measured = true;
         try {
             outside = store.bytesOutside(KNOWN_KEYS);
         } catch (RuntimeException unmeasured) {
-            outside = 0;
+            measured = false;
         }
         long rows = (long) keptSlots.size() + keptBeside.size() + unread.size();
         long total = (long) kept.size() + RecordBound.FIXED + RecordBound.PER_ROW * rows + outside;
-        return new Written(left, Math.max(0L, total - RecordBound.BYTES));
+        return new Written(left, Math.max(0L, total - RecordBound.BYTES), measured);
     }
 
     private void writeAll(RecordStore store) {
