@@ -136,7 +136,7 @@ final class Pickup {
         PackStore store = PackStore.of(worker.pack());
         Runnable packBack = store.snapshot();
         int[] left = {lying.getAmount()};
-        GiveBack.run(() -> left[0] = store.add(lying.clone()), packBack);
+        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), packBack);
         int picked = lying.getAmount() - left[0];
         if (picked == 0) {
             return;
@@ -145,7 +145,7 @@ final class Pickup {
             worker.body().playPickupItemAnimation(item, picked);
         } finally {
             // Then the old place; if that throws, what the pack took goes back, so that the item is not in both.
-            GiveBack.run(() -> {
+            GiveBack.runChecked(() -> {
                 if (left[0] == 0) {
                     item.remove();
                 } else {

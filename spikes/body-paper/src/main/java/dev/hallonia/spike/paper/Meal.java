@@ -137,7 +137,7 @@ final class Meal {
      * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
     void interrupt(Mannequin body) {
-        interrupt(body, left -> drop(left, body));
+        interrupt(body, left -> dropOrKeep(left, body));
     }
 
     /**
@@ -215,7 +215,7 @@ final class Meal {
      * not eaten, so that it cannot finish it after the piece has gone back.
      */
     private void end(Mannequin body, boolean eaten, TickParts steps) {
-        end(body, eaten, steps, left -> drop(left, body));
+        end(body, eaten, steps, left -> dropOrKeep(left, body));
     }
 
     private void end(Mannequin body, boolean eaten, TickParts steps, Consumer<ItemStack> noRoom) {
@@ -311,8 +311,18 @@ final class Meal {
         dropping.finish();
     }
 
-    private static void drop(ItemStack item, Mannequin body) {
-        body.getWorld().dropItem(body.getLocation(), item);
+    /**
+     * At the companion's feet; if the world does not take it (another plugin refuses the drop, which throws nothing in
+     * the game: {@link PackHandOver#drop} finds it out), it is kept beside the pack ({@link #keepUntilThereIsRoom}),
+     * so that a meal cut short by a hit or a call away does not lose its food.
+     */
+    private void dropOrKeep(ItemStack item, Mannequin body) {
+        try {
+            PackHandOver.drop(body.getLocation(), item);
+        } catch (RuntimeException refused) {
+            keepUntilThereIsRoom(item);
+            say.accept("could not drop " + item + " at their feet; they keep it until the pack has room: " + refused);
+        }
     }
 
     private static ItemStack remainderOf(ItemStack item) {

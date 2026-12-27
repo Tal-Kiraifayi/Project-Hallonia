@@ -329,6 +329,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return pack;
     }
 
+    /** True while a meal is in its hand: that food is outside the pack. */
+    boolean isEating() {
+        return meal.isEating();
+    }
+
     /** The kit command: what the worn and held slots had goes elsewhere first ({@link CompanionPack#giveIronKit}). */
     List<CompanionPack.Moved> giveKit() {
         return pack.giveIronKit(owner, this::say);

@@ -70,6 +70,9 @@ final class CompanionCommand implements TabExecutor {
             + " are test commands for operators. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
+    /** What an operator is told when kit is asked for while the companion eats (Proposed), with their name. */
+    static final String KIT_WHILE_EATING = "%s is eating; try again when they have finished.";
+
     /** What a player who is not an operator is told for kit (Proposed), with the companion's name. */
     static final String OPERATOR_ONLY_KIT =
             "Only an operator can give %s the kit again: it is a test command."
@@ -282,15 +285,23 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
-                    List<CompanionPack.Moved> moved = companion.giveKit();
-                    // Stopped: nothing after the stop is changed, so no rations. The body is dressed from the pack as it
-                    // is, so that it shows what the pack says it wears.
-                    if (moved.stream().noneMatch(each -> each.where() == CompanionPack.Where.STOPPED)) {
-                        companion.pack().giveRations();
+                    if (companion.isEating()) {
+                        // Before anything is touched: the meal in its hand is outside the pack, and what the kit moves
+                        // could take its place or dress the hand empty. The errand's tool is a copy and a furnace
+                        // load is not in the six slots, so a meal is the one thing the kit would interrupt.
+                        player.sendMessage(Component.text(KIT_WHILE_EATING.formatted(companion.name())));
+                        return Optional.empty();
                     }
-                    companion.dress();
+                    List<CompanionPack.Moved> moved = companion.giveKit();
+                    boolean stopped = moved.stream().anyMatch(each -> each.where() == CompanionPack.Where.STOPPED);
+                    // The owner is told first: nothing after it can keep the answer from them.
                     if (!moved.isEmpty()) {
                         player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                    }
+                    // Stopped: nothing after the stop is changed, so no rations and no dressing.
+                    if (!stopped) {
+                        companion.pack().giveRations();
+                        companion.dress();
                     }
                 } else {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));

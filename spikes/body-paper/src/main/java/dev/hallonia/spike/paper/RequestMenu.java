@@ -154,7 +154,7 @@ final class RequestMenu {
         Runnable slotsBack = snapshotOf(tradeSlots);
         // All parts or none: a throw puts the pack and the trade slots back as they were, so that no part is in both
         // places and none is in neither.
-        GiveBack.run(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> {
+        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> {
             packBack.run();
             slotsBack.run();
         });

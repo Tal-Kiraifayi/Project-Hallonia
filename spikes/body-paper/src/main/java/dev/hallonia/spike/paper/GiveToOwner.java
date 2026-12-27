@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.PutAwayLines.Place;
 import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
@@ -46,7 +47,7 @@ final class GiveToOwner {
             noRoom = owner.takeIn(item.clone());
             inInventory = item.getAmount() - noRoom.stream().mapToInt(ItemStack::getAmount).sum();
         } catch (RuntimeException inventoryThrew) {
-            if (inventoryThrew.getSuppressed().length > 0) {
+            if (inventoryThrew instanceof GiveBack.UndoFailed) {
                 // The undo threw as well (see GiveBack): nothing is known, so give it nowhere else.
                 new TickParts().run(() -> say.accept("the owner's inventory threw and could not be put back; "
                         + item + " was given nowhere else, and they keep it: " + inventoryThrew));

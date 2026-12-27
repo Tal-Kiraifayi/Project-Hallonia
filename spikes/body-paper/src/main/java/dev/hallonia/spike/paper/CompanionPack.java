@@ -212,7 +212,7 @@ final class CompanionPack implements InventoryHolder {
             Worn home = freeArmourSlotFor(item);
             if (home != null) {
                 ItemStack there = inventory.getItem(home.index);
-                GiveBack.run(() -> {
+                GiveBack.runChecked(() -> {
                     inventory.setItem(home.index, item);
                     inventory.setItem(worn.index, null);
                 }, () -> {
@@ -223,7 +223,7 @@ final class CompanionPack implements InventoryHolder {
             }
             PackStore store = PackStore.of(this);
             int[] left = {item.getAmount()};
-            GiveBack.run(() -> {
+            GiveBack.runChecked(() -> {
                 left[0] = store.add(item.clone());
                 inventory.setItem(worn.index, null);
             }, store.snapshot());
@@ -241,7 +241,7 @@ final class CompanionPack implements InventoryHolder {
         INVENTORY("in your inventory"),
         GROUND("on the ground beside you"),
         /** Nobody took it: it is still in its slot, and that slot got no kit piece. */
-        KEPT("still in its slot, as nothing took it"),
+        KEPT("stays where it was, in its slot, as nothing took it"),
         /** A write threw and so did its undo: not known where it is; the command stopped here. */
         STOPPED("not known to be anywhere safe: the kit stopped here");
 
@@ -321,14 +321,13 @@ final class CompanionPack implements InventoryHolder {
         PackStore store = PackStore.of(this);
         int[] noRoom = {old.getAmount()};
         try {
-            GiveBack.run(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
+            GiveBack.runChecked(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
+        } catch (GiveBack.UndoFailed unknown) {
+            // The undo threw as well: what the pack holds is not known, so offer it nowhere else and stop.
+            new TickParts().run(() -> say.accept("the pack threw while taking " + old + " and could not be put"
+                    + " back; the kit stopped at " + worn.label + ": " + unknown));
+            return List.of(new Moved(old, Where.STOPPED, worn.label));
         } catch (RuntimeException packThrew) {
-            if (packThrew.getSuppressed().length > 0) {
-                // The undo threw as well: what the pack holds is not known, so offer it nowhere else and stop.
-                new TickParts().run(() -> say.accept("the pack threw while taking " + old + " and could not be put"
-                        + " back; the kit stopped at " + worn.label + ": " + packThrew));
-                return List.of(new Moved(old, Where.STOPPED, worn.label));
-            }
             noRoom[0] = old.getAmount();
         }
         List<Moved> moved = new ArrayList<>();

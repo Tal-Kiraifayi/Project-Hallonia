@@ -134,7 +134,8 @@ final class PutAwayChecks {
                 new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, true), new FreshThatCannotBeStaged(),
                 new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
-                new FreshWhileDead());
+                new FreshWhileDead(), new KitWhileEating(),
+                new MealCutShortWithTheDropRefused());
     }
 
     static ItemStack named() {
@@ -3140,6 +3141,157 @@ final class PutAwayChecks {
         @Override
         int held() {
             return arena.beds.posts().count();
+        }
+    }
+
+    /**
+     * /companion kit while the companion eats its only stew (a named one, the last of 36 slots), the pack full of stone
+     * and all six worn or held slots filled, with another plugin refusing every dropped stew: the command says no
+     * before it touches anything, the six slots, the stone and the meal in hand are as they were, the named stew exists
+     * exactly once, and the owner hears the refusal. Once the meal is over the same command works. The command is typed
+     * as a player types it (Scene#type), so its refusal and its order of steps are the ones asked about.
+     */
+    private static final class KitWhileEating extends Scene {
+        private static final int STEW_SLOT = 35;
+        private static final String REFUSAL = "Ranger is eating; try again when they have finished.";
+        private static final String NAMED = "Keepsake stew";
+        private final List<Material> worn = List.of(Material.LEATHER_HELMET, Material.DIAMOND_CHESTPLATE,
+                Material.CHAINMAIL_LEGGINGS, Material.GOLDEN_BOOTS, Material.DIAMOND_SWORD, Material.SHIELD);
+        private RefusesStews refusal;
+        private int stage;
+        private int heard;
+        private Map<Integer, ItemStack> wornBefore;
+
+        @Override
+        public String id() {
+            return "kit_while_the_companion_eats_is_refused_before_anything_moves_and_works_after";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion kit while the companion eats its only stew, a named one, with 35 slots of stone, all six"
+                    + " worn or held slots filled and every dropped stew refused: the owner is told it is eating, the"
+                    + " six slots, the stone and the meal are as they were and the stew exists once; after the meal"
+                    + " the same command puts the kit on and every item is counted once";
+        }
+
+        @Override
+        void setUp() {
+            refusal = new RefusesStews(arena.at(0, 0, 0.0F));
+            Checks.listen(refusal);
+            ending.onEnd(() -> HandlerList.unregisterAll(refusal));
+        }
+
+        @Override
+        Outcome play(int tick) {
+            switch (stage) {
+                case 0 -> {
+                    for (int slot = 0; slot < STEW_SLOT; slot++) {
+                        pack().setItem(slot, new ItemStack(Material.COBBLESTONE, 64));
+                    }
+                    ItemStack stew = new ItemStack(Material.MUSHROOM_STEW);
+                    stew.editMeta(meta -> meta.customName(Component.text(NAMED)));
+                    pack().setItem(STEW_SLOT, stew);
+                    for (int index = 0; index < worn.size(); index++) {
+                        pack().setItem(36 + index, new ItemStack(worn.get(index)));
+                    }
+                    companion.hunger().set(MealWithAFullPack.FOOD, 0.0F);
+                    player.asPlayer().setOp(true);
+                    stage = 1;
+                }
+                case 1 -> {
+                    if (companion.body().hasActiveItem()) {
+                        expectEqual(0, inPack(Material.MUSHROOM_STEW), "stews in the pack while it eats");
+                        expect(companion.isEating(), "the companion does not say it is eating");
+                        wornBefore = wornRow();
+                        countAnew();
+                        heard = heard();
+                        type("kit");
+                        expectEqual(List.of(REFUSAL), heardSince(heard), "the lines after kit in the meal");
+                        expectEqual(wornBefore, wornRow(), "the six slots after kit in the meal");
+                        expectEqual(STEW_SLOT * 64, inPack(Material.COBBLESTONE), "stone after kit in the meal");
+                        expect(companion.body().hasActiveItem(), "the meal was interrupted");
+                        List<ItemStack> onTheGround = newItems().stream().map(Item::getItemStack).toList();
+                        List<ItemStack> withTheOwner =
+                                Arrays.asList(player.asPlayer().getInventory().getStorageContents());
+                        expectEqual(0, count(onTheGround, Material.MUSHROOM_STEW)
+                                + count(withTheOwner, Material.MUSHROOM_STEW), "stews on the ground or with the owner");
+                        expectNoItemLostOrDoubled("after kit in the meal");
+                        stage = 2;
+                    }
+                }
+                default -> {
+                    if (companion.isEating()) {
+                        return null;
+                    }
+                    countAnew();
+                    heard = heard();
+                    type("kit");
+                    List<String> told = heardSince(heard);
+                    expect(told.size() == 1
+                            && told.getFirst().startsWith("Ranger has the kit on. What was in those slots:"),
+                            "the line after the meal: " + told);
+                    expectEqual(Material.IRON_HELMET, pack().getItem(36).getType(), "the helmet after the meal");
+                    expectEqual(Material.IRON_SWORD, pack().getItem(40).getType(), "the sword after the meal");
+                    expectNoItemLostOrDoubled("after kit once the meal is over");
+                    seen.add("refused in the meal, worked after it at tick " + tick);
+                    return finish();
+                }
+            }
+            return null;
+        }
+
+        private Map<Integer, ItemStack> wornRow() {
+            Map<Integer, ItemStack> row = new java.util.TreeMap<>();
+            for (int slot = 36; slot <= 41; slot++) {
+                row.put(slot, pack().getItem(slot).clone());
+            }
+            return row;
+        }
+    }
+
+    /**
+     * A meal cut short (the companion is dressed from the pack, as when it is hit or called away) with the pack full
+     * and another plugin refusing every dropped stew: the stew is not lost, the companion keeps it beside its pack,
+     * nothing lies on the ground, and the pack is as it was (issue 450, Meal).
+     */
+    private static final class MealCutShortWithTheDropRefused extends MealWithAFullPack {
+        private RefusesStews refusal;
+        private boolean cut;
+
+        @Override
+        public String id() {
+            return "meal_cut_short_with_the_drop_refused_keeps_the_food";
+        }
+
+        @Override
+        public String claim() {
+            return "A meal cut short with the pack full and every dropped stew refused by another plugin: the stew is"
+                    + " kept beside the pack, none lies on the ground, the pack's stone is as it was and the stew"
+                    + " exists once";
+        }
+
+        @Override
+        void setUp() {
+            refusal = new RefusesStews(arena.at(0, 0, 0.0F));
+            Checks.listen(refusal);
+            ending.onEnd(() -> HandlerList.unregisterAll(refusal));
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (cut || !isEatingWithAFullPack()) {
+                return null;
+            }
+            cut = true;
+            companion.dress();
+            expectEqual(1, count(companion.keptForThePack(), Material.MUSHROOM_STEW), "stews kept beside the pack");
+            expectEqual(0, onTheGround(Material.MUSHROOM_STEW), "stews on the ground");
+            expectEqual(0, inPack(Material.MUSHROOM_STEW), "stews in the pack");
+            expectEqual(CompanionPack.STORAGE_SLOTS * 64, inPack(Material.COBBLESTONE), "stone in the pack");
+            expectEqual(1, refusal.refused, "drops refused");
+            seen.add("cut short at tick " + tick);
+            return finish();
         }
     }
 }
