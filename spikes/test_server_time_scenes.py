@@ -552,6 +552,30 @@ class SoundValueTests(unittest.TestCase):
         self.assertEqual(state('fighting', 1, notes={'no_members': True}).state, st.INVALID)
 
 
+class InputChecksTests(unittest.TestCase):
+    def test_a_row_without_its_observing_or_damage_time_is_refused_not_read_as_zero(self):
+        text = job_text(1)
+        short = '\n'.join('\t'.join(line.split('\t')[:18]) if line and not line.startswith('#') else line
+                          for line in text.split('\n'))
+        job = sc.parse_job(short)
+        self.assertEqual(sc.judge_blocks(job, 'crowd')[1].state, st.MISSING)
+        no_damage = '\n'.join('\t'.join(line.split('\t')[:19]) if line and not line.startswith('#') else line
+                              for line in text.split('\n'))
+        self.assertEqual(sc.judge_blocks(sc.parse_job(no_damage), 'crowd')[1].state, st.MISSING)
+
+    def test_clock_readings_that_are_negative_or_not_numbers_give_no_verdict_at_question_1(self):
+        for clock in ((-1.0, 4.0, 5.0), (10.0, float('nan'), 5.0), (10.0, 15.0, -5.0), (10.0, float('inf'), 5.0)):
+            jobs = {n: parsed(n) for n in range(1, 13)}
+            jobs[3] = parsed(3, clock=clock)
+            result = sc.verdict(jobs)
+            self.assertEqual((result.code, result.question), (st.NO_VERDICT, 1), clock)
+
+    def test_the_clock_test_of_step_1_refuses_a_negative_reading_too(self):
+        self.assertFalse(st.clock_test_passes(-1.0, 4.0, 5.0))
+        self.assertFalse(st.clock_test_passes(-1.0, 4.0))
+        self.assertTrue(st.clock_test_passes(10.0, 15.0, 5.0))
+
+
 class DoubledLineTests(unittest.TestCase):
     def doubled(self, scene, line):
         text = job_text(1) + line

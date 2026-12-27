@@ -149,7 +149,14 @@ abstract class ServerTimeScene {
         return false;
     }
 
-    void onDamage(EntityDamageByEntityEvent event) {
+    /** The blow counts are by the server's tick number, so the scene is told where its measured range begins and ends. */
+    void measuredFrom(int serverTick) {
+    }
+
+    void measuredTo(int serverTick) {
+    }
+
+    void onDamage(EntityDamageByEntityEvent event, int serverTick) {
     }
 
     /** Faults found in setting the scene up; the run adds them to the block's. */
@@ -407,6 +414,7 @@ abstract class ServerTimeScene {
     static final class Fighting extends Rest {
         static final int SIDE = 6;
         private final List<Zombie> zombies = new ArrayList<>();
+        private final BlowTally tally = new BlowTally(GROUP);
 
         @Override
         String name() {
@@ -446,13 +454,23 @@ abstract class ServerTimeScene {
         }
 
         @Override
-        void measuring(int age) {
-            super.measuring(age);
+        void measuredFrom(int serverTick) {
+            tally.measuredFrom(serverTick);
+        }
+
+        @Override
+        void measuredTo(int serverTick) {
+            tally.measuredTo(serverTick);
+        }
+
+        @Override
+        List<String> notes(int block) {
             for (int i = 0; i < GROUP; i++) {
-                landed[i] = 0;
-                taken[i] = 0;
-                attempts[i] = 0;
+                landed[i] = tally.landed(i);
+                taken[i] = tally.taken(i);
+                attempts[i] = tally.attempts(i);
             }
+            return super.notes(block);
         }
 
         @Override
@@ -507,7 +525,7 @@ abstract class ServerTimeScene {
         }
 
         @Override
-        void onDamage(EntityDamageByEntityEvent event) {
+        void onDamage(EntityDamageByEntityEvent event, int serverTick) {
             Entity hit = event.getEntity();
             Entity by = event.getDamager();
             for (int i = 0; i < companions.size(); i++) {
@@ -516,14 +534,9 @@ abstract class ServerTimeScene {
                     continue;
                 }
                 if (by.getUniqueId().equals(body.getUniqueId()) && hit instanceof Zombie) {
-                    if (!event.isCancelled()) {
-                        landed[i]++;
-                    }
+                    tally.landed(i, serverTick, event.isCancelled());
                 } else if (hit.getUniqueId().equals(body.getUniqueId()) && by instanceof Zombie) {
-                    attempts[i]++;
-                    if (!event.isCancelled()) {
-                        taken[i]++;
-                    }
+                    tally.aimed(i, serverTick, event.isCancelled());
                 }
             }
         }

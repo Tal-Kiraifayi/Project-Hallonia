@@ -290,6 +290,12 @@ Times and distances must be finite and not below zero, and each of the 25 compan
 speed only if a listed set-up fault is its *only* cause. A line of the notes (owner, route, pre) written twice makes its
 block invalid. A blow struck inside a companion's own tick is timed in `damage_ns` and taken out of `own_ns`.
 
+**Blows are counted by the server's own tick number**, from the tick of measured tick 1 to that of the last, both
+included, and the count is closed when the block is written, after the last tick's blows have come (they come in the
+entity phase, after our task). Counted by the moment of our task the range would shift by one tick at both ends. Looked
+at the same way, the searches, cells, bodies' age, the owner's route and the walks are all read inside our own task and
+have no such edge.
+
 **Blows counted** are timed too, and booked to the server tick in which the event came (the column `damage_ns`), not to
 the next one; the judge shows them beside, not inside, the observing.
 

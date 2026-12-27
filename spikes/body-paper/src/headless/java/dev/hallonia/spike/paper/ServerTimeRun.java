@@ -248,7 +248,7 @@ final class ServerTimeRun implements Listener {
             // The events come in the entity phase of the server's tick, after our task: the time is booked to the tick
             // it happened in (the number the start event gave), written as a column of its own, "damage_ns".
             long from = System.nanoTime();
-            scene.onDamage(event);
+            scene.onDamage(event, serverTickNumber);
             long spent = System.nanoTime() - from;
             damageNanosTotal += spent;
             damageTimes.merge(serverTickNumber, spent, Long::sum);
@@ -503,6 +503,13 @@ final class ServerTimeRun implements Listener {
         int serverTick = serverTickNumber;
         long observing = 0;
         if (scene != null) {
+            // Blows are counted by the server's tick number: the range is that of the first and last measured tick.
+            if (age == segment.settle() + 1) {
+                scene.measuredFrom(serverTick);
+            }
+            if (age == segment.settle() + segment.measured()) {
+                scene.measuredTo(serverTick);
+            }
             long from = System.nanoTime();
             scene.before(age);
             observing += System.nanoTime() - from;
@@ -608,8 +615,9 @@ final class ServerTimeRun implements Listener {
             String side = segment.with() ? "with" : "without";
             int block = segment.block();
             String label = scenes ? segment.scene().name() : String.valueOf(count);
-            List<String> notes = scenes ? segment.scene().notes(block) : List.of();
-            pending = () -> writeBlock(label, block, side, measured, faults, notes);
+            ServerTimeScene ended = scenes ? segment.scene() : null;
+            // The notes are taken when the block is written, not now: the last measured tick's blows come after our task.
+            pending = () -> writeBlock(label, block, side, measured, faults, ended == null ? List.of() : ended.notes(block));
         }
         segmentIndex++;
         age = 0;

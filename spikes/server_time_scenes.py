@@ -131,8 +131,10 @@ def parse_job(text):
         rows.append(Row(int(cells[0]), cells[1], int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
                         float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:14]),
                         *(int(c) for c in cells[14:18]),
-                        int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else 0.0,
-                        int(cells[19]) / 1e6 if len(cells) > 19 and cells[19] != '' else 0.0))
+                        # A field that is not there stays None: it is refused, not read as zero (which would make the
+                        # cost look smaller).
+                        int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else None,
+                        int(cells[19]) / 1e6 if len(cells) > 19 and cells[19] != '' else None))
     return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order, routes,
                frozenset(doubled))
 
@@ -192,6 +194,8 @@ def completeness_problem(job):
         return f'no clean commit in the file ("{job.commit}")'
     if job.clock is None or len(job.clock) != 3:
         return 'no clock test with its timed wait'
+    if not all(_sound(c) for c in job.clock):
+        return f'the clock test has a reading that is not finite or is below zero: {job.clock}'
     if job.scenes != scene_order(job.number):
         return f'the scenes are {list(job.scenes)}, the job\'s order is {list(scene_order(job.number))}'
     for row in job.rows:
