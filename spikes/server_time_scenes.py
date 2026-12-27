@@ -52,9 +52,9 @@ LEAST_QUIET_AGE = 40
 CELLS_LOW, CELLS_HIGH = 1800, 2000
 
 ROW_COLUMNS = ('job', 'scene', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking',
-               'searched', 'searching', 'said', 'gc_ms', 'cows', 'zombies', 'stuck', 'cells')
+               'searched', 'searching', 'said', 'gc_ms', 'cows', 'zombies', 'stuck', 'cells', 'observing_ns')
 Row = namedtuple('Row', 'job scene block side tick own_ms whole_ms aged opponent walking searched searching said '
-                 'gc_ms cows zombies stuck cells')
+                 'gc_ms cows zombies stuck cells observing_ms')
 Member = namedtuple('Member', 'walked catch_ups landed taken')
 Job = namedtuple('Job', 'number done clock faults rows members owners pres commit rehearsal scenes order',
                  defaults=((), '', False, (), ()))
@@ -114,7 +114,8 @@ def parse_job(text):
             continue
         rows.append(Row(int(cells[0]), cells[1], int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
                         float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:14]),
-                        *(int(c) for c in cells[14:18])))
+                        *(int(c) for c in cells[14:18]),
+                        int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else 0.0))
     return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order)
 
 
@@ -425,6 +426,43 @@ def split_lines(scene, a):
     return lines
 
 
+def observing(jobs, scene, side):
+    """Time the run spent observing and scripting the scene in each tick (ms), over all jobs: median and 99th."""
+    values = [r.observing_ms for j in jobs.values() if j is not None for r in j.rows
+              if r.scene == scene and r.side == side]
+    return (st.median(values), st.percentile_99(values)) if values else None
+
+
+def observing_lines(jobs):
+    """What the scene's own script and counting cost inside the whole tick: charged to the typical tick, not taken
+    off (it errs on the strict side). Shown for each scene and side."""
+    lines = ['observing (the scene\'s script and counting, inside the whole tick, charged to it, not taken off):']
+    for scene in SCENES:
+        for side in ('with', 'without'):
+            found = observing(jobs, scene, side)
+            lines.append(f'  {TITLES[scene]}, {side}: '
+                         + ('none' if found is None else f'median {found[0]:.4f} ms, 99th percentile {found[1]:.4f} ms'))
+    return lines
+
+
+def near_miss_lines(jobs, analyses):
+    """A mark that is over by less than the observing's difference between the sides: said in a line of its own; the
+    verdict stays."""
+    lines = []
+    for scene, mark, result in all_marks(analyses):
+        if result.code != st.OVER:
+            continue
+        low = getattr(analyses[scene], mark + '_interval')[0]
+        mine, theirs = observing(jobs, scene, 'with'), observing(jobs, scene, 'without')
+        if mine is None or theirs is None:
+            continue
+        difference = mine[0] - theirs[0]
+        if low - MARKS[mark] < difference:
+            lines.append(f'  {TITLES[scene]}, {mark} tick: over by {low - MARKS[mark]:.4f} ms, less than the '
+                         f'observing\'s difference between the sides ({difference:.4f} ms); the verdict stays')
+    return lines
+
+
 def cells_line(jobs):
     searches = sum(r.searching for j in jobs.values() if j is not None for r in j.rows
                    if r.scene == 'noway' and r.side == 'with')
@@ -467,7 +505,11 @@ def report(jobs, result):
     lines.append('')
     for scene in SCENES:
         lines += split_lines(scene, analyses[scene])
-    lines += ['', cells_line(jobs), '', 'blocks that are not valid, and why:']
+    lines += ['', cells_line(jobs), ''] + observing_lines(jobs)
+    near = near_miss_lines(jobs, analyses)
+    if near:
+        lines += ['', 'over by less than what the observing may have added:'] + near
+    lines += ['', 'blocks that are not valid, and why:']
     invalid = [f'  job {n}, {scene}, block {b}: {blk.state}: {blk.reason}'
                for n, j in sorted(jobs.items()) if j is not None and j.done
                for scene in SCENES for b, blk in judge_blocks(j, scene).items() if blk.state != st.OK]

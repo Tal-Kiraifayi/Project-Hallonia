@@ -256,6 +256,12 @@ Every scene also needs all 25 bodies to grow one tick older in every tick. The c
 (read from the steering's own reason text) and shown against the calculated 1,800 to
 2,000; outside it is flagged, not judged.
 
+**Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches)
+runs inside the whole tick and is charged to the typical tick, more on the side "with" than on "without". Nothing is
+taken off (it errs on the strict side). It is timed on its own (`observing_ns`), the judge prints its median and 99th
+percentile for each scene and side, and says in a line of its own when a mark is over by less than the difference
+between the sides; the verdict stays.
+
 **Decided by the PO (Winterqueen), 2026-12-27, before any number exists:**
 1. *At rest at 25* is not added to step 2; step 1 judged it.
 2. *Overall verdict:* over if any mark of any scene is over, even if another has no verdict; else no verdict if any mark

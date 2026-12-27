@@ -44,7 +44,8 @@ def block_lines(job, scene, block, side, own_ms=const(0.5), whole_ms=const(10.0)
             job, scene, block, side, tick, int(round(own_ms(tick) * 1e6)), '' if whole is None else whole,
             column('aged', 25), column('opponent', 0), column('walking', 0), column('searched', 0),
             column('searching', searching), column('said', 0), 0, column('cows', 25 if scene == 'crowd' else 0),
-            column('zombies', 25 if scene == 'fighting' else 0), column('stuck', stuck), column('cells', 0))))
+            column('zombies', 25 if scene == 'fighting' else 0), column('stuck', stuck), column('cells', 0),
+            int(round(column('observing', const(0.0)) * 1e6)))))
     return lines
 
 
@@ -388,6 +389,18 @@ class VerdictTests(unittest.TestCase):
             jobs[n] = parsed(n, blocks=blocks)
         self.assertEqual(sc.verdict(jobs).code, st.OVER)
 
+    def test_no_verdict_outranks_inconclusive(self):
+        jobs = {}
+        for n in range(1, 13):
+            wide = 13.0 if n % 2 else 10.5   # Following: typical 3.0 in half of the jobs, 0.5 in the rest: inconclusive
+            blocks = {('following', k): {'rows': {'whole_ms': const(wide if (k in (1, 4)) == st.abba(n) else 10.0)}}
+                      for k in range(1, 5)}
+            if n <= 4:
+                blocks[('crowd', 1)] = {'rows': {'cows': const(0)}}
+            jobs[n] = parsed(n, blocks=blocks)
+        result = sc.verdict(jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
+
     def test_a_lost_job_gives_no_verdict(self):
         jobs = self.jobs()
         jobs[5] = None
@@ -436,6 +449,38 @@ class CellsTests(unittest.TestCase):
         job = self.job_with_cells(900)
         self.assertIn('OUTSIDE', sc.cells_line({1: job}))
         self.assertEqual(sc.judge_blocks(job, 'noway')[1].state, st.OK)
+
+
+class ObservingTests(unittest.TestCase):
+    def jobs(self, with_ms, without_ms, slow_ms):
+        jobs = {}
+        for n in range(1, 13):
+            blocks = {}
+            for k in range(1, 5):
+                is_with = (k in (1, 4)) == st.abba(n)
+                blocks[('following', k)] = {'rows': {'own_ms': const(slow_ms),
+                                                     'observing': const(with_ms if is_with else without_ms)}}
+            jobs[n] = parsed(n, blocks=blocks)
+        return jobs
+
+    def test_the_median_and_99th_percentile_are_shown_for_each_scene_and_side(self):
+        jobs = self.jobs(0.4, 0.1, 0.5)
+        self.assertEqual(sc.observing(jobs, 'following', 'with'), (0.4, 0.4))
+        self.assertEqual(sc.observing(jobs, 'following', 'without'), (0.1, 0.1))
+        text = sc.report(jobs, sc.verdict(jobs))
+        self.assertIn('Following, with: median 0.4000 ms, 99th percentile 0.4000 ms', text)
+        self.assertIn('Following, without: median 0.1000 ms', text)
+
+    def test_a_mark_over_by_less_than_the_difference_is_said_in_a_line_and_the_verdict_stays(self):
+        # Slow tick 5.2 ms against 5: over by 0.2; the sides differ by 0.4 - 0.1 = 0.3.
+        jobs = self.jobs(0.4, 0.1, 5.2)
+        text = sc.report(jobs, sc.verdict(jobs))
+        self.assertEqual(sc.verdict(jobs).code, st.OVER)
+        self.assertIn('Following, slow tick: over by 0.2000 ms, less than the observing', text)
+
+    def test_a_mark_over_by_more_than_the_difference_has_no_such_line(self):
+        jobs = self.jobs(0.4, 0.1, 5.5)
+        self.assertNotIn('less than the observing', sc.report(jobs, sc.verdict(jobs)))
 
 
 class CellsSourceTests(unittest.TestCase):

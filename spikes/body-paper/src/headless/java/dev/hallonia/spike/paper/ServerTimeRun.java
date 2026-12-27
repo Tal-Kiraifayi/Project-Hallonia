@@ -484,15 +484,18 @@ final class ServerTimeRun implements Listener {
 
     /** One row of a block, held in memory. */
     private record Tick(int serverTick, int tick, long ownNanos, int aged, int opponent, int walking, int searched,
-                        int searching, int said, long gcMillis, int[] extras) {
+                        int searching, int said, long gcMillis, int[] extras, long observingNanos) {
     }
 
     private final List<Tick> ticks = new ArrayList<>();
 
     private void measure(Segment segment) {
         int serverTick = serverTickNumber;
+        long observing = 0;
         if (scene != null) {
+            long from = System.nanoTime();
             scene.before(age);
+            observing += System.nanoTime() - from;
         }
         long start = System.nanoTime();
         if (segment.kind() == Kind.CLOCK) {
@@ -509,13 +512,20 @@ final class ServerTimeRun implements Listener {
             }
         }
         long own = System.nanoTime() - start;
+        // What the scene does besides the companions' ticks (the owner's moves, healing, counting blows, reading the
+        // searches) runs inside the whole tick and is charged to it, on the side "with" more than on "without": it is
+        // timed on its own, shown by the judge, and not taken off.
+        int[] extras = new int[0];
         if (scene != null) {
+            long from = System.nanoTime();
             scene.after(age);
+            extras = scene.extras();
+            observing += System.nanoTime() - from;
         }
         if (segment.kind() == Kind.WARM_UP) {
             return;
         }
-        ticks.add(sample(serverTick, age - segment.settle(), own));
+        ticks.add(sample(serverTick, age - segment.settle(), own, extras, observing));
     }
 
     private static void waitFiveMillis() {
@@ -526,7 +536,7 @@ final class ServerTimeRun implements Listener {
     }
 
     /** The same notes on both sides: bodies that grew one tick older (the ones the block began with), and the rest. */
-    private Tick sample(int serverTick, int tick, long ownNanos) {
+    private Tick sample(int serverTick, int tick, long ownNanos, int[] extras, long observingNanos) {
         int aged = 0;
         int opponent = 0;
         int walking = 0;
@@ -564,8 +574,8 @@ final class ServerTimeRun implements Listener {
         for (GarbageCollectorMXBean collector : collectors) {
             gc += Math.max(0, collector.getCollectionTime());
         }
-        int[] extras = scene == null ? new int[0] : scene.extras();
-        return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc, extras);
+        return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc, extras,
+                observingNanos);
     }
 
     // ---- the end of a segment ----
@@ -721,6 +731,9 @@ final class ServerTimeRun implements Listener {
             for (int extra : tick.extras()) {
                 text.append('\t').append(extra);
             }
+            if (scenes) {
+                text.append('\t').append(tick.observingNanos());
+            }
             text.append('\n');
         }
         for (String note : notes) {
@@ -754,7 +767,7 @@ final class ServerTimeRun implements Listener {
             head.append("# block order\t").append(String.join(",", rehearsal ? new String[] {"with", "without"} : sides()))
                     .append('\n');
             head.append("job\tscene\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\t")
-                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\n");
+                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\tobserving_ns\n");
         } else {
             head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
             for (int count : COUNTS) {
