@@ -202,8 +202,9 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
   pair is still the one put away and the owner is online, and it is used up by the first return. So a contact
   from before a leave, or a request left from an earlier leave, never brings back a later one.
 - The loop decides the leave and takes the companion off its list of candidates in one step, under its lock, with
-  no game call inside. A wait call that arrives before that step moves the count on and attaches; one that
-  arrives after it finds no candidate, counts as contact and asks for the return. There is no third case.
+  no game call inside. A wait call that arrives before that step moves the count on and attaches. One that
+  arrives after it finds no candidate and counts as contact; it asks for the return only if the companion is
+  already put away (the rule above), and while it is still leaving it asks for nothing: the next call does.
 
 The cases:
 

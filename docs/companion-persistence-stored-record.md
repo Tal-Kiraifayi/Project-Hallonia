@@ -128,7 +128,17 @@ Played cases, because the checks' stand-in player has no player file (`StandInPl
 join; a stop and a start; a stopped server process and a start; the owner's death with keepInventory on and off;
 a trip to the End and back; a second login. Each: the pack, the kit count, health and food before and after.
 
-## 6. The mod
+## 6. Open, to be settled before slice 2 is built
+
+- **A stack that was in the pack, picked up and put down in the pack again:** between the put-down and the
+  tidying's write the record is without it, though it never left the pack. Section 2 calls that a loss "as with
+  a chest"; the proof in section 5 says the pair may hold an item not at all only on the cursor or in the
+  request slots. One of the two must give: a write right after the game's move, or the proof's wording.
+- **A server that saves no players, and a second login:** section 4 says nothing is compared and memory goes
+  on, but the new login then starts from whatever file there is, and the inventory it loads may be older than
+  the pack in memory. What has the word there is not settled.
+
+## 7. The mod
 
 Not built. When the pack is in the core (TD-29): a player attachment with a serializer and `copyOnDeath` (S6),
 with our own format number, since NeoForge runs no data fixers on a mod's data (S8).
