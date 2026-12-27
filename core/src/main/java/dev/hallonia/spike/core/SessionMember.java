@@ -63,4 +63,22 @@ public interface SessionMember {
 
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
+
+    /**
+     * After {@link #remove} threw: its body only, out of the world once more, with the proof of a putting away: true
+     * only if the world no longer has it. False or a throw means it may still be there. What else ended with
+     * {@link #remove} is not ended twice. By default the whole {@link #remove}, which is taken as proof.
+     */
+    default boolean removeBodyAgain() {
+        remove();
+        return true;
+    }
+
+    /**
+     * The one gate for its bodies (issue 447): before any body is made for it, by any road, {@code earlierBodiesOut}
+     * is asked; false means a body of this owner's earlier companion still stands, and nothing is made. By default no
+     * gate: a member that makes no bodies of its own.
+     */
+    default void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+    }
 }

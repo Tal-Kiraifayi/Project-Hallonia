@@ -90,6 +90,7 @@ final class Checks {
         checks.addAll(KitChecks.all());
         checks.addAll(ReturnWithARefusedHealthCheck.all());
         checks.addAll(ComeWithAFaultyBodyCheck.all());
+        checks.addAll(BodyLeftAtALogOutCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());

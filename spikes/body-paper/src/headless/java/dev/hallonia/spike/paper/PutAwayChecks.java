@@ -135,7 +135,7 @@ final class PutAwayChecks {
                 new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, true), new FreshThatCannotBeStaged(),
                 new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
-                new FreshWhileDead(), new KitWhileEating());
+                new FreshWhileDead(), new FreshAfterAReturnThatThrewWhilePutAway(), new KitWhileEating());
     }
 
     static ItemStack named() {
@@ -155,11 +155,13 @@ final class PutAwayChecks {
     // ---- the scene ----
 
     /** What the check's own body does when it is taken out of the world. */
-    private enum TakingOut {
+    enum TakingOut {
         /** As in play. */
         GOES,
         /** It throws and the body stays. */
         STAYS,
+        /** It does not throw and the body stays: nothing says that it did not go. */
+        STAYS_QUIETLY,
         /** The body goes, and then it throws. */
         GOES_AND_THROWS
     }
@@ -187,6 +189,8 @@ final class PutAwayChecks {
         Set<Integer> bodiesThatThrowAsTheyAreMade = Set.of();
         /** Which body, counted from 1, throws once as its health is set; 0 for none. */
         int bodyThatRefusesItsHealth;
+        /** Which body, counted from 1, throws as it is taken out and stays; 0 for none. */
+        int bodyThatStays;
         /** How often a body has refused its health. */
         int healthsRefused;
         /** Which body, counted from 1, throws once as it is dressed for the first time; 0 for none. */
@@ -314,6 +318,7 @@ final class PutAwayChecks {
                 return new MannequinBody(mannequin, arena.held) {
                     private boolean throwsWhenAsked = bodiesThatThrowAsTheyAreMade.contains(bodies.size());
                     private boolean refusesHealth = bodies.size() == bodyThatRefusesItsHealth;
+                    private final boolean staysWhenTakenOut = bodies.size() == bodyThatStays;
                     private final boolean refusesDressing = bodies.size() == bodyThatRefusesItsDressing;
                     private int asked;
 
@@ -345,7 +350,10 @@ final class PutAwayChecks {
                     @Override
                     public void takeOutOfTheWorld() {
                         takingsOut++;
-                        if (takingOut == TakingOut.STAYS) {
+                        if (takingOut == TakingOut.STAYS_QUIETLY) {
+                            return;
+                        }
+                        if (takingOut == TakingOut.STAYS || staysWhenTakenOut && bodyThatStays > 0) {
                             throw new IllegalStateException(id());
                         }
                         super.takeOutOfTheWorld();
@@ -1110,6 +1118,85 @@ final class PutAwayChecks {
             expectEqual(List.of(FRESH_LINE), heardSince(heard), "the lines since fresh");
             expectNoItemLostOrDoubled("after the old countdown would have ended");
             seen.add("fresh at tick " + FRESH_AT + " while dead, looked at tick " + tick);
+            return finish();
+        }
+    }
+
+    /**
+     * The whole sequence of issue 447's review: dead, the return's first body cannot be bound and does not go out (a
+     * body left over), put away, a contact queued, {@code /companion fresh} before it is answered, then the late
+     * contact and the return's old retry: one body, the pack once, nobody of the old companion comes back.
+     */
+    private static final class FreshAfterAReturnThatThrewWhilePutAway extends FreshScene {
+        private static final int AFTER_FRESH = 140;
+        /** The return counts 101 own ticks from the kill ({@link WhileDead}); then the second body is made. */
+        private static final int STAGING_TICKS = 150;
+        private Map<Integer, ItemStack> before;
+        private int leftAt = -1;
+        private int freshAt = -1;
+
+        @Override
+        public String id() {
+            return "fresh_after_a_return_that_threw_while_put_away_brings_one_body_and_the_pack_once";
+        }
+
+        @Override
+        public String claim() {
+            return "Dead, its return's first body cannot be bound and does not go out, it is put away, and"
+                    + " /companion fresh comes before the AI app's contact is answered: the contact that comes late"
+                    + " brings nobody, the old return makes no more bodies, one body stands, alive, and the carried"
+                    + " slots are the pack as it was, once; every item counted";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                stageThePack();
+                before = slotsOf(companion);
+                bodiesThatThrowAsTheyAreMade = Set.of(2);
+                // Only the return's new body stays; the dead one goes out as in play, or the return makes none.
+                bodyThatStays = 2;
+                companion.body().setHealth(0.0);
+                return null;
+            }
+            if (leftAt < 0) {
+                if (bodies.size() < 2) {
+                    if (tick > START_AT + STAGING_TICKS) {
+                        expect(false, "cannot stage: the return made no second body within " + STAGING_TICKS
+                                + " ticks; bodies made " + bodies.size());
+                        return finish();
+                    }
+                    return null;
+                }
+                expect(bodies.get(1).isValid(), "cannot stage: the body that could not be bound went out");
+                bodyThatStays = 0;
+                takingOut = PutAwayChecks.TakingOut.GOES;
+                leftAt = tick;
+                leave();
+                expect(demo.isPutAway(player.id()), "not put away");
+                return null;
+            }
+            if (freshAt < 0) {
+                freshAt = tick;
+                countAnew();
+                heard = heard();
+                typeFresh();
+                expect(companion != old, "fresh kept the old companion");
+                expect(!demo.bringBack(player.id()), "the late contact brought somebody back");
+                return null;
+            }
+            if (tick < freshAt + AFTER_FRESH) {
+                return null;
+            }
+            expect(standsThere() && companion.presence() == Presence.HERE, "no body stands beside the owner");
+            expectEqual(3, bodies.size(), "bodies made in all: the first, the one not bound, the fresh one's");
+            expectEqual(1L, livingBodies(), "bodies of theirs alive");
+            expect(demo.of(player.id()) == companion && companion != old, "the owner's companion is not the fresh one");
+            expectEqual(before, slotsOf(companion), "the carried slots");
+            expectNoSecondKit("after the old return would have tried again");
+            expectEqual(List.of(FRESH_LINE), heardSince(heard), "the lines since fresh");
+            expectNoItemLostOrDoubled("after the old return would have tried again");
+            seen.add("fresh at tick " + freshAt + " after a put away with a body left over: one body, the pack once");
             return finish();
         }
     }
