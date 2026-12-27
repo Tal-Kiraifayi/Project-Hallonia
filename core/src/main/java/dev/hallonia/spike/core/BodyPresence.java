@@ -240,18 +240,27 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
     }
 
-    /** One more try at dressing a body that could not be dressed at a return. The log has said so already. */
+    /**
+     * One more try at dressing a body that could not be dressed as it was made. The log has said so for that throw; a
+     * try that throws for another cause is logged once, and so is giving up after {@link #DRESSING_TRIES} tries.
+     */
     private void dressAgain() {
         if (!changes.mayDressAgain(body)) {
             return;
         }
         dressingTriesLeft--;
-        boolean isOver = new TickParts().ask(() -> {
+        try {
             changes.dress(body);
-            return true;
-        }, dressingTriesLeft == 0);
-        if (isOver) {
             undressed = null;
+        } catch (RuntimeException threw) {
+            if (stepsThatThrew.isNew(threw)) {
+                new TickParts().run(() -> say.accept("dressing it again threw: " + threw));
+            }
+            if (dressingTriesLeft == 0) {
+                undressed = null;
+                new TickParts().run(() -> say.accept("giving up dressing the new body after " + DRESSING_TRIES
+                        + " tries"));
+            }
         }
     }
 
@@ -607,9 +616,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * body goes through this one making (issue 442): the first body and a fresh companion's, the return after a death,
      * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
      * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
-     * and a fresh one are tried again by the session's own containment, and a come typed by its owner is asked again
-     * by the owner. A tick whose try threw has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body
-     * a former making could not take out goes
+     * that throws ends the join, and the session takes the companion out; a fresh one stays seated, and its own next
+     * tick tries; a come typed by its owner is asked again by the owner. A tick whose try threw has no
+     * {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not take out goes
      * first; the health, the dressing and the log are each contained, a throw in one logged (each cause once, a few
      * at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade}) must not
      * fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health kept from

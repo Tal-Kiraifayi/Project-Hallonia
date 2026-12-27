@@ -247,9 +247,9 @@ final class SessionTroubleChecks {
     }
 
     /**
-     * A join that cannot be completed (the owner's question throws as it arrives; the binding with a roll-back that
-     * works has the core's unit tests, the scene has no seam for it) takes the companion out and says the approved
-     * line.
+     * A join that cannot be completed (the welcome line throws once the body stands; the binding with a roll-back that
+     * works has the core's unit tests, the scene has no seam for it) takes the companion out, body and all, and says
+     * the approved line.
      */
     private static final class JoinThatThrows extends Trouble {
         @Override
@@ -259,8 +259,8 @@ final class SessionTroubleChecks {
 
         @Override
         public String claim() {
-            return "A join whose companion throws as it arrives, asking its owner: logged once, no companion"
-                    + " and no body"
+            return "A join whose welcome line throws once the body stands: logged once, no companion"
+                    + " and no body (the one made is taken out again)"
                     + " left for that player, who is told the approved line and nothing else; the other player's"
                     + " companion is untouched; joining again gives a companion";
         }
@@ -271,11 +271,9 @@ final class SessionTroubleChecks {
             DemoCompanion othersCompanion = join(other);
             Mannequin othersBody = othersCompanion.body();
             StandInPlayer player = playerAt(4.0);
-            Fault fault = faultOf(player.id());
-            fault.onEveryAsk = true;
+            player.throwOnTheNextMessage(id());
             noThrow("the join", () -> join(player));
-            expect(fault.thrown >= 1, "the throw was not staged");
-            fault.onEveryAsk = false;
+            expect(player.messagesThrown() == 1, "the throw was not staged");
             expect(demo.of(player.id()) == null, "a companion is left");
             expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena, not the other player's 1");
             expect(player.heard().equals(List.of(COULD_NOT_JOIN)), "the player heard " + player.heard());

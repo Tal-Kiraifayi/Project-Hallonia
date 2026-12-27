@@ -49,6 +49,8 @@ class BodyPresenceTest {
     private boolean madeRefusingGreatest;
     /** While true each body made throws when it is taken out of the world, and stays. */
     private boolean madeRefusingTakeOut;
+    /** While true the companion throws another kind of exception when it is to dress a new body. */
+    private boolean dressingThrowsOtherwise;
     /** While true the companion throws when it is to dress a new body. */
     private boolean dressingThrows;
     /** How often a dressing was asked, also when it threw. */
@@ -91,6 +93,9 @@ class BodyPresenceTest {
         @Override
         public void dress(FakeBody body) {
             dressingsAsked++;
+            if (dressingThrowsOtherwise) {
+                throw new IllegalArgumentException("staged: another trouble as it is dressed");
+            }
             if (dressingThrows) {
                 throw new IllegalStateException("staged: the new body can not be dressed");
             }
@@ -753,6 +758,34 @@ class BodyPresenceTest {
         presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
         assertTrue(presence.spawnBodyAsAsked());
         assertTrue(done.contains("body 3 health set to 20.0"), "the next return starts at full health: " + done);
+    }
+
+    /** A retry that throws for a new cause is logged once, and so is giving up; the same cause is not logged again. */
+    @Test
+    void aDressingThatKeepsThrowingIsLoggedForANewCauseAndForGivingUpOnce() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        run(presence, 5);
+        dressingThrows = false;
+        dressingThrowsOtherwise = true;
+        run(presence, 150);
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it again threw")).count(), "" + done);
+        assertEquals(1, done.stream().filter(line -> line.contains("giving up dressing")).count(), "" + done);
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count(), "" + done);
+    }
+
+    /** A first join whose binding throws: no body stands, the new one is out of the world, and the throw goes on. */
+    @Test
+    void aFirstJoinWhoseBindingThrowsLeavesNoBodyAndThrows() {
+        BodyPresence<FakeBody> presence = presence();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, () -> presence.arrive(Arrival::aimBesideOwner));
+        assertEquals(Presence.NOT_ARRIVED, presence.presence());
+        assertEquals(Optional.empty(), presence.body());
+        assertEquals(1, made.size());
+        assertFalse(made.getFirst().isInTheWorld(), "rolled back");
+        assertTrue(done.stream().noneMatch(line -> line.startsWith("log: ")), "no body spawned in the log: " + done);
     }
 
     /** The tick that makes a body whose dressing threw has had its one try; the next eligible tick has the next. */
