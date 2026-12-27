@@ -1057,12 +1057,12 @@ class RecordKeeperTest {
         };
         assertThrows(OutOfMemoryError.class, () -> keeper.mend(withAHeavyOne(CHANGED)));
         assertEquals(State.FROZEN, keeper.state());
+        int lost = container.mark.orElseThrow();
         whenSaid = () -> { };
         int next = keeper.mend(now(CHANGED)).orElseThrow();
-        for (int lost = 0; lost < next; lost++) {
-            keeper.markFound(lost);
-            assertEquals(State.FROZEN, keeper.state(), "an answer for the try " + lost);
-        }
+        assertNotEquals(lost, next, "the lost number is used up");
+        keeper.markFound(lost);
+        assertEquals(State.FROZEN, keeper.state(), "an answer for the lost try");
         keeper.markFound(next);
         assertEquals(State.OPEN, keeper.state());
     }
