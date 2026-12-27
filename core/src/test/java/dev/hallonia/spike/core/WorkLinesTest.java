@@ -37,6 +37,12 @@ class WorkLinesTest {
                 + " out and back in.", WorkLines.playersNotSaved());
     }
 
+    /** The words proposed with the task of the slice that hands over what is in no record. */
+    @Test
+    void aPieceThatCannotBeSavedIsNamedWithWhatToDo() {
+        assertEquals("I can't save this: bone. Please take it out before you log out.", WorkLines.cannotSave("bone"));
+    }
+
     @Test
     void theLinesCallTheCompanionTheyAndStayShort() {
         assertFalse(WorkLines.willSmeltAll("Ranger", "charcoal").contains(" it "));

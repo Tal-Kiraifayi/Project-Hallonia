@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.LeftOutAtTheQuit;
 import dev.hallonia.spike.core.MarkLook;
 import dev.hallonia.spike.core.MemberMaker;
+import dev.hallonia.spike.core.OmissionNotice;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordAtJoin;
@@ -48,7 +49,7 @@ import org.bukkit.inventory.ItemStack;
  *     Not built.
  */
 final class LiveRecord implements OwnerRecord {
-    /** At most this many lines for one login. */
+    /** At most this many lines for one login, but for those of the last write's hand-over. */
     static final int LOG_LINES = 10;
 
     /**
@@ -86,6 +87,7 @@ final class LiveRecord implements OwnerRecord {
     private final PlayerRecord stored = new PlayerRecord(PlayerRecord.KEY);
     private final PackDraft pack = new PackDraft();
     private final PackDoor door;
+    private final Consumer<String> sink;
     private final BoundedLog log;
     private final RecordKeeper.Container container;
     private final Function<byte[], Optional<ItemStack>> decode;
@@ -95,6 +97,7 @@ final class LiveRecord implements OwnerRecord {
     private final byte[] randomOfItsMarks = drawn();
     private final FreezeTries<ItemStack> tries;
     private final StandstillNotice notice = new StandstillNotice();
+    private final OmissionNotice omissions = new OmissionNotice();
 
     /**
      * @param imageBefore what the quit of the login before this one left; empty if there is none
@@ -104,6 +107,7 @@ final class LiveRecord implements OwnerRecord {
                Consumer<String> sink) {
         this.login = login;
         this.imageBefore = imageBefore;
+        this.sink = sink;
         this.log = new BoundedLog(sink, LOG_LINES);
         this.door = new PackDoor(pack, seams.bound(), this::kept);
         this.container = seams.through().apply(containerOf(login));
@@ -226,6 +230,7 @@ final class LiveRecord implements OwnerRecord {
         }
         tries.takeTheAnswer();
         WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+        tellsOfWhatIsInNoRecord(outcome, companion);
         tries.beginIfDue(() -> settledPackOf(companion));
         tellsThatItStandsStill(companion);
         return outcome;
@@ -240,6 +245,18 @@ final class LiveRecord implements OwnerRecord {
             notice.toTell(standstill()).ifPresent(companion::tellOwner);
         } catch (RuntimeException untold) {
             log.once("untold standstill", "the owner could not be told that their companion stands still: " + untold);
+        }
+    }
+
+    /** Not while its owner can take nothing out of the pack: they are told of it once they can. */
+    private void tellsOfWhatIsInNoRecord(WriteOutcome written, DemoCompanion companion) {
+        if (written != WriteOutcome.HELD || companion.pack().movesNothing()) {
+            return;
+        }
+        try {
+            omissions.toTell(keeper.leftOut().stream().map(Toolbelt::name).toList()).forEach(companion::tellOwner);
+        } catch (RuntimeException untold) {
+            log.once("untold omission", "the owner could not be told of what no record can hold: " + untold);
         }
     }
 
@@ -270,38 +287,33 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /**
-     * The quit's write; after one that threw, an Error too, what is surely in no record goes to the owner before this
-     * returns. After a good one a piece with no row in the record stays in the pack: that hand-over is slice 7's.
+     * The quit's write, or the stop's; what is surely in no record then goes to the owner before this returns, once,
+     * also after a write that threw an Error ({@link LeftOutAtTheQuit}). It leaves the pack, so a second login that
+     * goes on with that pack has it no more. What nobody took is named in the log and not tried again here.
      *
      * <p>A limit: if the pack cannot be drawn up for this write, there is nothing to compare with the container.
      * Nothing is written, read back or handed over then, the record stays as the write before left it, and the log says
      * so.
      *
-     * @platform.paper quit-hand-over: In the PlayerQuitEvent handler the player's PersistentDataContainer is read back
-     *     once, and a piece goes into the player's inventory (Inventory#addItem) or to their feet, before the game
-     *     saves the player. Hypothesis: second_login_after_a_quit_that_threw_hands_over_once has not run on a server
-     *     yet.
+     * @platform.paper quit-hand-over: In the PlayerQuitEvent handler or at the plugin's stop, before the game saves
+     *     the player: a piece goes into the player's inventory (Inventory#addItem) or to their feet. After a write
+     *     that threw, the player's PersistentDataContainer is read back once before that. Hypothesis: the left_out_
+     *     checks and second_login_after_a_quit_that_threw_hands_over_once have not run on a server yet.
      * @platform.neoforge quit-hand-over: Not built.
      */
     @Override
     public WriteOutcome writeLast(Player player, DemoCompanion companion) {
         RecordKeeper.Pack<ItemStack> last = LeftOutAtTheQuit.drawnUp(() -> settledPackOf(companion),
                 why -> log.once("no last pack", why));
-        boolean writes = keeper.state() == RecordKeeper.State.OPEN || keeper.state() == RecordKeeper.State.FROZEN;
-        try {
-            return outcomeOf(keeper.quit(last));
-        } finally {
-            if (writes && keeper.imageOfTheQuit().isEmpty()) {
-                handOverWhatIsInNoRecord(last, companion);
-            }
-        }
+        return outcomeOf(LeftOutAtTheQuit.quit(keeper, last, () -> handOverWhatIsInNoRecord(last, companion)));
     }
 
+    /** Its lines go past the bounded log: they are the only word of a piece nobody took, and at most two. */
     private void handOverWhatIsInNoRecord(RecordKeeper.Pack<ItemStack> last, DemoCompanion companion) {
         try {
             LeftOutAtTheQuit.handOver(
-                    LeftOutAtTheQuit.of(keeper, last, container::read, decode, ItemStack::equals), companion::givesUp,
-                    (what, pieces) -> log.once(what, "after a quit whose last write threw, " + what + ": " + pieces
+                    LeftOutAtTheQuit.after(keeper, last, container::read, decode, ItemStack::equals),
+                    companion::givesUp, (what, pieces) -> sink.accept("at the last write, " + what + ": " + pieces
                             .stream().map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList()));
         } catch (RuntimeException threw) {
             log.once("hand-over", "handing over what is in no record threw: " + threw);

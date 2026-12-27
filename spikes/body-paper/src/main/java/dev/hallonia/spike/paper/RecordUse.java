@@ -8,9 +8,6 @@ package dev.hallonia.spike.paper;
 enum RecordUse {
     /** Written in the background and never read for play ({@link ShadowRecords}): the plugin's own demo today. */
     SHADOW,
-    /**
-     * Read at a join, and the pack's word from one login to the next ({@link LiveRecords}): the checks' demos only.
-     * Not built yet: the one click a frozen pack still allows, and what a stop hands over.
-     */
+    /** Read at a join, and the pack's word from one login to the next ({@link LiveRecords}): the checks' demos only. */
     LIVE
 }

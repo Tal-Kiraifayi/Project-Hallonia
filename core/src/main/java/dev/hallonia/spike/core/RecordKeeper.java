@@ -340,7 +340,7 @@ public final class RecordKeeper<I> {
 
     /**
      * A piece is about to leave the pack: whether it may with nothing written first, and if so one of its kind is used
-     * up. Open or frozen only: section 3 lets such a piece out of a frozen pack too, whole.
+     * up. Open or frozen only. A frozen pack takes no click at all, so none asks this of one.
      *
      * @return false if a record the container may hold now may have the piece
      */

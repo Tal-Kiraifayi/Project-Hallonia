@@ -725,7 +725,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * A piece that is in no record goes to its owner, as their quit's last write threw (the record's page, section 3):
+     * A piece that is in no record goes to its owner at the last write of their login (the record's page, section 3):
      * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
      * piece of which it is not known whether the owner has it: that one is given and kept nowhere else. It is the one
      * way to the owner that a standstill doesn't close: the record is closed by then.

@@ -11,12 +11,14 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Which pieces go to the owner after a quit whose last write threw (the stored-record page of bug #434, section 3): the
- * container may hold the record of before or the new one, and a piece that has no row in a record may be in neither.
- * It is asked of the container itself, read back once, beside the closed keeper.
+ * The last write of a login, at its quit or its stop, and what goes to the owner then because it is in no record (the
+ * stored-record page of bug #434, section 3). After a write that is held the keeper's own count says which pieces
+ * those are. After one that threw the container may hold the record of before or the new one, and a piece that has no
+ * row in a record may be in neither, so the container itself is asked, read back once, beside the closed keeper. It is
+ * the one list or the other, never both ({@link #after}).
  *
- * <p>Only a piece the new record leaves out is asked about; all others have a row, in one form or another. It goes if
- * the container surely does not hold it:
+ * <p>The rules after a write that threw. Only a piece the new record leaves out is asked about; all others have a row,
+ * in one form or another. It goes if the container surely does not hold it:
  * <ul>
  *   <li>a row that is the piece itself holds it, and each row counts once: of two equal pieces with one row, one
  *       goes;</li>
@@ -41,6 +43,42 @@ public final class LeftOutAtTheQuit {
     }
 
     private LeftOutAtTheQuit() {
+    }
+
+    /**
+     * The quit's or the stop's write, and then the hand-over, also if that write threw an Error. Only the call that
+     * closed the keeper hands anything over: not a later one, not one for a login that never opened, and not one the
+     * keeper refused.
+     *
+     * @param handsOver run at most once, with the keeper closed
+     */
+    public static <I> RecordKeeper.Result quit(RecordKeeper<I> keeper, RecordKeeper.Pack<I> last,
+                                               Runnable handsOver) {
+        boolean wasAtWork = keeper.state() == RecordKeeper.State.OPEN || keeper.state() == RecordKeeper.State.FROZEN;
+        try {
+            return keeper.quit(last);
+        } finally {
+            if (wasAtWork && keeper.state() == RecordKeeper.State.CLOSED) {
+                handsOver.run();
+            }
+        }
+    }
+
+    /**
+     * What is to be handed over after that quit. If it left an image, the container surely holds that record, also when
+     * there was nothing to write: all the keeper counted goes, what lies beside the pack and what is too big for the
+     * record too. If not, the container is asked, by the rules of this class.
+     *
+     * @param keeper this login's, after its quit
+     * @param last the settled pack that quit was given
+     * @param container reads this login's container; called once at most, and only after a last write that threw
+     * @param decode as {@link Restored#of} asks it
+     * @param same as the keeper was given it
+     */
+    public static <I> Answer<I> after(RecordKeeper<I> keeper, RecordKeeper.Pack<I> last, Supplier<Reading> container,
+                                      Function<byte[], Optional<I>> decode, BiPredicate<I, I> same) {
+        return keeper.imageOfTheQuit().isPresent() ? new Answer<>(List.copyOf(keeper.leftOut()), List.of(), "")
+                : of(keeper, last, container, decode, same);
     }
 
     /**
@@ -105,14 +143,11 @@ public final class LeftOutAtTheQuit {
     }
 
     /**
-     * @param keeper this login's, after its quit
-     * @param last the settled pack that quit was given
-     * @param container reads this login's container; called once, or not at all if nothing was left out
-     * @param decode as {@link Restored#of} asks it
-     * @param same as the keeper was given it
+     * After a last write that threw: the parameters are those of {@link #after}. The container is not read if nothing
+     * was left out.
      */
-    public static <I> Answer<I> of(RecordKeeper<I> keeper, RecordKeeper.Pack<I> last, Supplier<Reading> container,
-                                   Function<byte[], Optional<I>> decode, BiPredicate<I, I> same) {
+    private static <I> Answer<I> of(RecordKeeper<I> keeper, RecordKeeper.Pack<I> last, Supplier<Reading> container,
+                                    Function<byte[], Optional<I>> decode, BiPredicate<I, I> same) {
         List<I> leftOut = last.leftOutOfTheRecord();
         if (leftOut.isEmpty()) {
             return new Answer<>(List.of(), List.of(), "");

@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,8 +20,10 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * Expectations: the stored-record page, section 3, and the conditions of the ruling on a set that takes the record and
- * then throws. "X" is a piece with no bytes; a container that has a row "X" is staged, for the count.
+ * Expectations: the stored-record page, section 3, the conditions of the ruling on a set that takes the record and
+ * then throws, and the ruling on the hand-over: at the last write, once, by the call that closed the keeper, and after
+ * a good or an unchanged one the keeper's own list. "X" is a piece with no bytes; a container that has a row "X" is
+ * staged, for the count.
  */
 class LeftOutAtTheQuitTest {
     private static final String X = "X";
@@ -29,6 +32,8 @@ class LeftOutAtTheQuitTest {
     private boolean takes;
     private boolean throwing;
     private int readBack;
+    /** Run once, inside the next set and before it takes the record; null: none. */
+    private Runnable inTheNextSet;
     private Function<byte[], Optional<String>> decode = raw -> Optional.of(new String(raw, StandardCharsets.UTF_8));
 
     private final RecordKeeper.Container container = new RecordKeeper.Container() {
@@ -39,9 +44,15 @@ class LeftOutAtTheQuitTest {
 
         @Override
         public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
-            return new RecordKeeper.Built(new CompanionRecord.Written(List.of(), 0L, true), () -> {
+            List<CompanionRecord.LeftOut> tooBig = record.tooBig();
+            return new RecordKeeper.Built(new CompanionRecord.Written(tooBig, 0L, true), () -> {
+                Runnable first = inTheNextSet;
+                inTheNextSet = null;
+                if (first != null) {
+                    first.run();
+                }
                 if (!throwing || takes) {
-                    held = record;
+                    held = record.without(tooBig);
                 }
                 if (throwing) {
                     throw new IllegalStateException("set");
@@ -55,6 +66,13 @@ class LeftOutAtTheQuitTest {
         for (String item : slots) {
             rows.put(rows.size(), item.getBytes(StandardCharsets.UTF_8));
         }
+        return new CompanionRecord(rows, List.of(), List.of(), 20, 5.0, OptionalDouble.empty());
+    }
+
+    /** The same with one more, whose bytes no array of a record holds. */
+    private static CompanionRecord withAHeavyOne(CompanionRecord others) {
+        Map<Integer, byte[]> rows = new TreeMap<>(others.slots());
+        rows.put(5, new byte[RecordBound.ARRAY_LIMIT]);
         return new CompanionRecord(rows, List.of(), List.of(), 20, 5.0, OptionalDouble.empty());
     }
 
@@ -81,7 +99,7 @@ class LeftOutAtTheQuitTest {
 
     private LeftOutAtTheQuit.Answer<String> asked(RecordKeeper<String> keeper, RecordKeeper.Pack<String> last,
                                                   Supplier<Reading> reading) {
-        return LeftOutAtTheQuit.of(keeper, last, () -> {
+        return LeftOutAtTheQuit.after(keeper, last, () -> {
             readBack++;
             return reading.get();
         }, raw -> decode.apply(raw), String::equals);
@@ -92,6 +110,122 @@ class LeftOutAtTheQuitTest {
                 () -> assertEquals(goes, answer.goes(), "goes to the owner"),
                 () -> assertEquals(keptBack, answer.keptBack(), "kept back"),
                 () -> assertEquals(keptBack.isEmpty(), answer.why().isEmpty(), "why: " + answer.why()));
+    }
+
+    /** The quit as the platform makes it: what each hand-over of this call was told to give. */
+    private List<LeftOutAtTheQuit.Answer<String>> handedOverAt(RecordKeeper<String> keeper,
+                                                               RecordKeeper.Pack<String> last) {
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = new ArrayList<>();
+        LeftOutAtTheQuit.quit(keeper, last, () -> handedOver.add(asked(keeper, last, () -> Reading.of(held))));
+        return handedOver;
+    }
+
+    /** Fails if a hand-over comes only after a write that threw. */
+    @Test
+    void afterAGoodLastWriteWhatTheRecordLeavesOutGoes() {
+        List<LeftOutAtTheQuit.Answer<String>> handedOver =
+                handedOverAt(login(record("sword")), pack(record("bread"), X, X));
+        assertEquals(1, handedOver.size());
+        expect(List.of(X, X), List.of(), handedOver.getFirst());
+        assertEquals(record("bread"), held, "written, and without them");
+        assertEquals(0, readBack, "the keeper's own list, not the container's");
+    }
+
+    /** The record has long been what the pack is but for this piece. */
+    @Test
+    void anUnchangedQuitHandsOverWhatAWriteOfBeforeLeftOut() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        RecordKeeper.Pack<String> last = pack(record("sword"), X);
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = new ArrayList<>();
+        assertEquals(RecordKeeper.Result.UNCHANGED, LeftOutAtTheQuit.quit(keeper, last,
+                () -> handedOver.add(asked(keeper, last, () -> Reading.of(held)))));
+        assertEquals(1, handedOver.size());
+        expect(List.of(X), List.of(), handedOver.getFirst());
+    }
+
+    /** The image of the quit is what the next login compares: what is handed over is not in it. */
+    @Test
+    void theImageOfTheQuitHasNoneOfWhatGoes() {
+        RecordKeeper<String> keeper = login(record("sword"));
+        handedOverAt(keeper, pack(record("bread"), X));
+        assertEquals(Optional.of(record("bread")), keeper.imageOfTheQuit());
+    }
+
+    @Test
+    void whatIsTooBigForTheRecordGoesAfterAGoodWriteToo() {
+        List<LeftOutAtTheQuit.Answer<String>> handedOver =
+                handedOverAt(login(record("bread")), pack(withAHeavyOne(record("sword")), X));
+        assertEquals(1, handedOver.size());
+        expect(List.of(X, "heavy"), List.of(), handedOver.getFirst());
+        assertEquals(record("sword"), held);
+    }
+
+    /** Fails if the keeper's list is given beside the container's: X would go twice. */
+    @Test
+    void afterAWriteThatThrewItIsTheOtherListAlone() {
+        takes = true;
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        throwing = true;
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = handedOverAt(keeper, pack(record("bread"), X));
+        assertEquals(List.of(X), keeper.leftOut(), "it is on both lists");
+        assertEquals(1, handedOver.size());
+        expect(List.of(X), List.of(), handedOver.getFirst());
+        assertEquals(1, readBack);
+    }
+
+    @Test
+    void aFrozenKeepersLastWriteThatWorksHandsOverTheKeepersList() {
+        RecordKeeper<String> keeper = login(record("sword"));
+        throwing = true;
+        keeper.compareAndWrite(pack(record("bread"), X));
+        assertEquals(RecordKeeper.State.FROZEN, keeper.state(), "the case's start");
+        throwing = false;
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = handedOverAt(keeper, pack(record("bread"), X));
+        assertEquals(1, handedOver.size());
+        expect(List.of(X), List.of(), handedOver.getFirst());
+        assertEquals(0, readBack);
+    }
+
+    /** Fails if the hand-over asks only whether the keeper is closed. */
+    @Test
+    void onlyTheCallThatClosedTheKeeperHandsOver() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        RecordKeeper.Pack<String> last = pack(record("sword"), X);
+        assertEquals(1, handedOverAt(keeper, last).size());
+        assertEquals(0, handedOverAt(keeper, last).size(), "the quit told twice");
+        RecordKeeper<String> neverOpened =
+                new RecordKeeper<>(container, new BoundedLog(line -> { }, 10), String::equals);
+        assertEquals(0, handedOverAt(neverOpened, last).size(), "a login that never opened");
+    }
+
+    /** Fails if the hand-over asks only whether the keeper was at work: the quit that is refused closes nothing. */
+    @Test
+    void aQuitTheKeeperRefusesHandsNothingOver() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        RecordKeeper.Pack<String> last = pack(record("sword"), X);
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = new ArrayList<>();
+        inTheNextSet = () -> assertThrows(IllegalStateException.class, () -> LeftOutAtTheQuit.quit(keeper, last,
+                () -> handedOver.add(asked(keeper, last, () -> Reading.of(held)))));
+        keeper.compareAndWrite(pack(record("bread"), X));
+        assertNull(inTheNextSet, "the case's start: the set ran");
+        assertEquals(List.of(), handedOver);
+        assertEquals(RecordKeeper.State.OPEN, keeper.state());
+        assertEquals(1, handedOverAt(keeper, last).size(), "the real one does");
+    }
+
+    @Test
+    void anErrorOfTheLastWriteGoesOnAfterTheHandOver() {
+        RecordKeeper<String> keeper = login(record("sword"), X);
+        RecordKeeper.Pack<String> last = pack(record("bread"), X);
+        Error error = new AssertionError("set");
+        inTheNextSet = () -> {
+            throw error;
+        };
+        List<LeftOutAtTheQuit.Answer<String>> handedOver = new ArrayList<>();
+        assertSame(error, assertThrows(AssertionError.class, () -> LeftOutAtTheQuit.quit(keeper, last,
+                () -> handedOver.add(asked(keeper, last, () -> Reading.of(held))))));
+        assertEquals(1, handedOver.size());
+        expect(List.of(X), List.of(), handedOver.getFirst());
     }
 
     @Test
@@ -143,13 +277,9 @@ class LeftOutAtTheQuitTest {
 
     @Test
     void aPieceTooBigForOneArrayIsAskedAboutToo() {
-        Map<Integer, byte[]> rows = new TreeMap<>(record("sword").slots());
-        rows.put(5, new byte[RecordBound.ARRAY_LIMIT]);
-        CompanionRecord withAHeavyOne = new CompanionRecord(rows, List.of(), List.of(), 20, 5.0,
-                OptionalDouble.empty());
         RecordKeeper<String> keeper = login(record("bread"));
         throwing = true;
-        RecordKeeper.Pack<String> last = pack(withAHeavyOne);
+        RecordKeeper.Pack<String> last = pack(withAHeavyOne(record("sword")));
         keeper.quit(last);
         expect(List.of("heavy"), List.of(), asked(keeper, last, () -> Reading.of(record("sword"))));
     }
