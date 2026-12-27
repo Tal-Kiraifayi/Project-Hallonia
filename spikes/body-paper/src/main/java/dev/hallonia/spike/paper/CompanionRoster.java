@@ -36,7 +36,8 @@ interface CompanionRoster {
 
     /**
      * Writes the owner's companion's record now, outside the tick: after a tidying, after a click that moved something
-     * in the pack's window, as the window closes. Contained: it throws nothing, and says what came of it.
+     * in the pack's window, as the window closes. It says what came of it. An exception is contained, and answered
+     * with {@link WriteOutcome#FAILED}; an Error goes on to the caller.
      */
     WriteOutcome recordNow(UUID ownerId);
 

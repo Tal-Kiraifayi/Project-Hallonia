@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
@@ -40,7 +41,8 @@ import org.bukkit.plugin.Plugin;
  * record follows. Limit: a lift at MONITOR after ours stays open.
  *
  * @platform.paper standstill-recancel-at-monitor: InventoryClickEvent#setCancelled and InventoryDragEvent#setCancelled
- *     at EventPriority.MONITOR, only over a live record. Hypothesis: the checks of a standstill have not run yet.
+ *     at EventPriority.MONITOR, only over a live record. Hypothesis: the checks of a standstill ran once, and no
+ *     fault of this place has been shown yet.
  * @platform.neoforge standstill-recancel-at-monitor: Not built.
  */
 final class PackScreens implements Listener {
@@ -164,7 +166,7 @@ final class PackScreens implements Listener {
             UUID owner = ownerOf(event.getWhoClicked(), pack);
             if (owner != null) {
                 // Section 10.4: from here every write counts the cursor beside the pack, until the move's end.
-                cancelUnlessHeld(event, owner, companions.moveUnderWay(owner));
+                cancelUnlessHeld(event, owner, () -> companions.moveUnderWay(owner));
             }
         }
     }
@@ -191,14 +193,26 @@ final class PackScreens implements Listener {
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
         boolean movesIn = inPack && cursorMovesIn(event) && !event.isCancelled();
-        cancelUnlessHeld(event, owner, movesIn ? companions.moveUnderWay(owner) : companions.recordNow(owner));
+        cancelUnlessHeld(event, owner,
+                () -> movesIn ? companions.moveUnderWay(owner) : companions.recordNow(owner));
     }
 
-    /** Before the game moves anything: a move whose write isn't held isn't made, and what was noted of it is over. */
-    private void cancelUnlessHeld(Cancellable move, UUID owner, WriteOutcome before) {
-        if (!move.isCancelled() && !companions.letsMoveOn(before)) {
-            move.setCancelled(true);
-            companions.moveEnded(owner);
+    /**
+     * Before the game moves anything: a move whose write isn't held isn't made, and what was noted of it is over. A
+     * write that throws (an Error: {@link CompanionRoster#recordNow} lets it pass) is no held one, and goes on from
+     * here with the event cancelled: the server logs what a handler throws and goes on with the event as it is.
+     *
+     * @param write the write before the move, made here
+     */
+    private void cancelUnlessHeld(Cancellable move, UUID owner, Supplier<WriteOutcome> write) {
+        WriteOutcome before = WriteOutcome.FAILED;
+        try {
+            before = write.get();
+        } finally {
+            if (!move.isCancelled() && !companions.letsMoveOn(before)) {
+                move.setCancelled(true);
+                companions.moveEnded(owner);
+            }
         }
     }
 
@@ -268,7 +282,7 @@ final class PackScreens implements Listener {
             tellWhy(event.getWhoClicked(), why);
             return;
         }
-        cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
+        cancelUnlessHeld(event, owner, () -> companions.dragUnderWay(owner, imageOf(pack, into)));
     }
 
     /**
@@ -292,7 +306,7 @@ final class PackScreens implements Listener {
         if (event.isCancelled()) {
             companions.moveEnded(owner);
         } else {
-            cancelUnlessHeld(event, owner, companions.dragUnderWay(owner, imageOf(pack, into)));
+            cancelUnlessHeld(event, owner, () -> companions.dragUnderWay(owner, imageOf(pack, into)));
         }
     }
 

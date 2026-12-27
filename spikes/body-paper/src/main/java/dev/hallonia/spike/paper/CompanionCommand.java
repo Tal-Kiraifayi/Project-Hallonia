@@ -357,7 +357,10 @@ final class CompanionCommand implements TabExecutor {
         }
         DemoCompanion fresh = companions.makeFresh(player);
         if (fresh == companion) {
-            player.sendMessage(Component.text(freshStopped(companion.name())));
+            // The write as its screens were closed may have been the one that threw: then that is the reason.
+            if (!companion.saysItStandsStill()) {
+                player.sendMessage(Component.text(freshStopped(companion.name())));
+            }
             return;
         }
         // The pack is staged, so none of it is lost; leftovers of the meal that did not come over are not known safe.

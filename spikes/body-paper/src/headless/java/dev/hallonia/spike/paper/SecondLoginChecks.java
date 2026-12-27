@@ -229,6 +229,25 @@ final class SecondLoginChecks {
             return asked.pack().refusalForHandOver(List.of(new ItemStack(COAL)));
         }
 
+        // ---- the floor ----
+
+        /**
+         * This block in the corner of the floor farthest from where the companion stands now, so that it isn't there
+         * within a few ticks; the other corners are emptied. It goes at the check's end.
+         */
+        final Block inTheFarCorner(Material kind) {
+            Location stands = companion.body().getLocation();
+            Block middle = floor.middle().getBlock();
+            List<Block> corners = List.of(middle.getRelative(3, 0, 3), middle.getRelative(3, 0, -4),
+                    middle.getRelative(-4, 0, 3), middle.getRelative(-4, 0, -4));
+            corners.forEach(corner -> corner.setType(Material.AIR));
+            Block farthest = Collections.max(corners,
+                    Comparator.comparingDouble(corner -> corner.getLocation().distanceSquared(stands)));
+            ending.onEnd(() -> farthest.setType(Material.AIR));
+            farthest.setType(kind);
+            return farthest;
+        }
+
         // ---- the body ----
 
         /** The next time the companion looks for its body, this throws, once. */
@@ -279,20 +298,9 @@ final class SecondLoginChecks {
             return with;
         }
 
-        /**
-         * The one table, in the corner farthest from where the companion stands now, and the job: it cannot be there
-         * within a few ticks.
-         */
+        /** The one table, and the job. */
         final void startsToCraft() {
-            Location stands = companion.body().getLocation();
-            Block middle = floor.middle().getBlock();
-            List<Block> corners = List.of(middle.getRelative(3, 0, 3), middle.getRelative(3, 0, -4),
-                    middle.getRelative(-4, 0, 3), middle.getRelative(-4, 0, -4));
-            corners.forEach(corner -> corner.setType(Material.AIR));
-            Block table = Collections.max(corners,
-                    Comparator.comparingDouble(corner -> corner.getLocation().distanceSquared(stands)));
-            ending.onEnd(() -> table.setType(Material.AIR));
-            table.setType(Material.CRAFTING_TABLE);
+            inTheFarCorner(Material.CRAFTING_TABLE);
             expect(companion.start(new CraftErrand("wooden_pickaxe", 1, RecipeBook.ofServer())),
                     "staging: the job was not taken on");
         }

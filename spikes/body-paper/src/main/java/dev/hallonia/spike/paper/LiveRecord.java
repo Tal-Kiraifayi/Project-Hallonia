@@ -39,7 +39,8 @@ import org.bukkit.inventory.ItemStack;
  * <p>A write that throws freezes it: at each tick {@link FreezeTries} is asked to go on with the tries to lift that,
  * and until then the companion stands still ({@link #standstill}) and nothing goes into the pack or out of it. The mark
  * in the file proves the record that is in it, not that the inventory beside it is of the same moment, so nothing may
- * go either way before the freeze is lifted. Its owner is told once for each freeze.
+ * go either way before the freeze is lifted. Its owner is told once for each uninterrupted
+ * standstill: a record lifted and frozen again within one tick is one.
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
@@ -228,17 +229,22 @@ final class LiveRecord implements OwnerRecord {
             // The seat holds another login: this one's record writes nothing, lifts nothing and tries nothing.
             return WriteOutcome.SKIPPED;
         }
-        tries.takeTheAnswer();
-        WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
-        tellsOfWhatIsInNoRecord(outcome, companion);
-        tries.beginIfDue(() -> settledPackOf(companion));
-        tellsThatItStandsStill(companion);
-        return outcome;
+        try {
+            tries.takeTheAnswer();
+            WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+            tellsOfWhatIsInNoRecord(outcome, companion);
+            tries.beginIfDue(() -> settledPackOf(companion));
+            return outcome;
+        } finally {
+            // Also when an Error leaves here: that write began the standstill, and its owner hears so at once.
+            tellsThatItStandsStill(companion);
+        }
     }
 
     /**
      * Here, since this runs at each tick whatever the companion does: one that is dead or put away tells it too. A
-     * freeze is lifted at the next tick at the earliest, so none ends untold.
+     * freeze is lifted at the next tick at the earliest, so none ends untold. One that is lifted and begins again
+     * within one tick is one uninterrupted standstill, told once.
      */
     private void tellsThatItStandsStill(DemoCompanion companion) {
         try {

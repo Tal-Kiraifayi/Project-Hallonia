@@ -400,7 +400,7 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /**
      * Writes this owner's companion's record now, to the login that sits in the seat if it is the one on the server.
-     * Contained: nothing it does or throws reaches play.
+     * Contained: no exception of it reaches play; an Error goes on to the caller.
      */
     @Override
     public WriteOutcome recordNow(UUID ownerId) {
@@ -603,8 +603,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
         Bukkit.getPluginManager().registerEvents(this, plugin);
         windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
-        Path settings = Bukkit.getWorldContainer().toPath().resolve("config").resolve("paper-global.yml");
-        if (SavingSetting.disabledIn(settings)) {
+        if (SavingSetting.isDisabledNow()) {
             plugin.getLogger().warning("SPIKE|record|saving is disabled (players.disable-saving): what a"
                     + " companion carries is written into each player, but the game does not save it");
         }

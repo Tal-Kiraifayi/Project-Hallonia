@@ -90,26 +90,41 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
         return name;
     }
 
+    /**
+     * Not while the old one stands still. It was asked so before its screens were closed too, and the write at the
+     * close may be what began it: it then goes on asking, and is replaced once it no longer stands still.
+     */
     @Override
     public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
+        if (old.standstill().isPresent()) {
+            old.goesOnAskingToBeReplaced();
+            return Optional.empty();
+        }
         return CompanionReplacement.make(old,
                 DemoCompanion.replacing(held, beds, name, new SeatedOwner(seat), events, old));
     }
 
-    /** Made while the old one's body still stands; its meal and screens end first, then the new one is made. */
+    /**
+     * Made while the old one's body still stands; what that is doing ends. Not if the old one stands still: it stays as
+     * it is then, jobs and all, as {@link #stage} says no.
+     */
     @Override
     public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
         DemoCompanion next = DemoCompanion.keepingThePack(held, beds, name, new SeatedOwner(seat), events, making);
-        old.settlesForFresh();
+        if (old.standstill().isEmpty()) {
+            old.settlesForFresh();
+        }
         return next;
     }
 
     /**
      * Before the old one is touched: the new one's pack is staged with copies, and the old pack has the word. After
      * the swap the new pack has it and the old pack is retired, by the hand-over this gives back and by nothing else.
+     * No if the old one stands still by now, as after a close whose write threw.
      */
     @Override
     public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
-        return next.stagesThePackOf(old, write, look) ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();
+        return old.standstill().isEmpty() && next.stagesThePackOf(old, write, look)
+                ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();
     }
 }
