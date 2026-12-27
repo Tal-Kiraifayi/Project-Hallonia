@@ -34,6 +34,7 @@ public final class McpProtocol {
     private final Consumer<String> log;
     private final Consumer<Object> clientConnected;
     private final Runnable heardFrom;
+    private final Runnable heardAStop;
 
     /** With no one told when an app connects: for the tests of the protocol alone. */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
@@ -59,7 +60,19 @@ public final class McpProtocol {
      */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
                        Consumer<String> log, Consumer<Object> clientConnected, Runnable heardFrom) {
+        this(tools, toolEntries, serverVersion, json, log, clientConnected, heardFrom, heardFrom);
+    }
+
+    /**
+     * As above; {@code heardAStop} is told instead of {@code heardFrom} for a message that is a call of the {@code stop}
+     * tool: it is contact for the count of leaving, but it asks for no return ({@link Loop#heardAStop}). Decided here,
+     * once, before anything runs.
+     */
+    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
+                       Consumer<String> log, Consumer<Object> clientConnected, Runnable heardFrom,
+                       Runnable heardAStop) {
         this.heardFrom = heardFrom;
+        this.heardAStop = heardAStop;
         tools.forEach(tool -> this.tools.put(tool.name(), tool));
         this.toolEntries = List.copyOf(toolEntries);
         this.serverVersion = serverVersion;
@@ -70,7 +83,7 @@ public final class McpProtocol {
 
     /** The reply to one message, parsed from the request's body. */
     public RpcReply handle(Object message) {
-        heardFrom.run();
+        (isAStopCall(message) ? heardAStop : heardFrom).run();
         if (!(message instanceof Map<?, ?> request)) {
             // MCP Streamable HTTP, 2025-11-25: a POST body is one JSON-RPC message; a batch is not accepted.
             return RpcReply.refused(error(null, INVALID_REQUEST, "Invalid Request"));
@@ -98,6 +111,12 @@ public final class McpProtocol {
             log.accept(LoopLines.callFailed(whatWasCalled(method, request.get("params")), failed.toString()));
             return RpcReply.answer(error(id, INTERNAL_ERROR, "Internal error"));
         }
+    }
+
+    /** True for a {@code tools/call} of the {@code stop} tool, however the rest of the message reads. */
+    private static boolean isAStopCall(Object message) {
+        return message instanceof Map<?, ?> request && "tools/call".equals(request.get("method"))
+                && request.get("params") instanceof Map<?, ?> params && Tool.STOP.equals(params.get("name"));
     }
 
     /** Text, or a whole number of any size the reader gave. */
