@@ -1683,7 +1683,10 @@ final class ShadowRecordChecks {
                 }
                 long row = RecordBound.rowCost(ItemBytes.write(new ItemStack(Material.IRON_HELMET)).length);
                 long before = demo.shadowCounted(login.id());
-                demo.shadowBoundTo(login.id(), before + row - lessThanItTakes);
+                long bound = before + row - lessThanItTakes;
+                demo.shadowBoundTo(login.id(), bound);
+                boolean markerThere = CompanionPack.isMarker(packInventory().getItem(HELMET_SLOT));
+                long writesBefore = demo.shadowCost(login.id()).writes();
                 Map<Material, Integer> total = everything();
                 if (onTheCursor) {
                     player.clickNow(HELMET_SLOT, 0, "PICKUP");
@@ -1705,7 +1708,14 @@ final class ShadowRecordChecks {
                 int inTheShadow = of(inShadow(fromItsFile()), Material.IRON_HELMET);
                 expect(inTheShadow == (goesOn ? 1 : 0), name + ": the file's shadow holds the helmet " + inTheShadow
                         + " times at the packet's end");
-                saw.add(name + ": on " + worn + ", left behind " + stays);
+                // What decides a failure: the marker, the writes of the packet itself, and the counts of the rule.
+                String facts = "marker before " + markerThere + ", writes in the packet "
+                        + (demo.shadowCost(login.id()).writes() - writesBefore) + ", counted " + before + " + row "
+                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id());
+                if (worn && goesOn && inTheShadow == 0) {
+                    wrong.add(name + ": worn but not written at the packet's end (" + facts + ")");
+                }
+                saw.add(name + ": on " + worn + ", left behind " + stays + " (" + facts + ")");
             });
         }
 
