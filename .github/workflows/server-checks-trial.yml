@@ -13,11 +13,11 @@ permissions:
   contents: read
 
 env:
-  # #433, #437, #436 and #440 together at 89ed1018bd61069c2be50d092926051d007d6e1f: 483 checks, 479 expected to pass and 4 known gaps. Five passes of Paper and
-  # five of NeoForge, on a machine of its own each. Paper jobs 1 to 5 also make the starts with faults of all four (faults.py).
-  BASELINE: 89ed1018bd61069c2be50d092926051d007d6e1f
+  # #443 at 0ff38c8d8d39d2ad592a5f892b8847200c597cf9, on main: 484 checks, 480 expected to pass and 4 known gaps. Five passes of Paper and
+  # five of NeoForge, on a machine of its own each. Paper jobs 1 to 3 also make the starts with faults: #433's four and #443's two (faults.py).
+  BASELINE: 0ff38c8d8d39d2ad592a5f892b8847200c597cf9
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 89ed1018bd61069c2be50d092926051d007d6e1f
+  RELOAD_COMMIT: 0ff38c8d8d39d2ad592a5f892b8847200c597cf9
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

@@ -1,7 +1,7 @@
 # Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
 # `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
-# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49. Run 3: #437's wait call (run 46) and
-# #440's first start. Run 4 and 5: #440's other two starts.
+# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
+# two starts (a body made on the road of come or contact). #437's and #440's starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -14,6 +14,7 @@ CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
 BODY = CORE + "BodyPresence.java"
 RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
 AWAY = "put_away_while_a_return_that_threw_is_tried_again"
+COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
 
 HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
                "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
@@ -33,9 +34,9 @@ REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheL
                  "        });\n")
 LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
 RAISED_EACH_TIME = (CORE + "Resurrection.java",
-                    "            if (causes.size() == MOST_CAUSES || !causes.add(causeOf(threw))) {\n"
-                    "                return Optional.empty();\n"
-                    "            }\n", "")
+                    "            causes.tell(threw, \"the return threw again, for another cause: \", say);\n"
+                    "            return Optional.empty();\n",
+                    "            throw threw;\n")
 NOT_DRESSED_AGAIN = (BODY, "        if (undressed == body) {\n", "        if (false) {\n")
 LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
                             "        changes.lettingGo(body);\n")
@@ -105,14 +106,26 @@ STARTS = {
              r" at your respawn point\.\], not \[Ranger was killed\."),
         ],
     },
-    "436a": {
+    "442a": {
         "run": 3,
+        "edits": [ROLL_BACK_LEFT_OUT],
+        "proofs": [("no roll-back on the road of come: the body it could not be bound to stays", COME,
+                    "FAIL", r"the body it could not be bound to is still there")],
+    },
+    "442b": {
+        "run": 3,
+        "edits": [HEALTH_NOT_CONTAINED],
+        "proofs": [("the health's throw is not contained on the road of come: the body stands unbound, another is made",
+                    COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
+    },
+    "436a": {
+        "run": 0,
         "edits": [WAIT_ASKS_FOR_A_RETURN],
         "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
                     "is brought back by an earlier contact", LEAVING, "FAIL", r".")],
     },
     "440a": {
-        "run": 3,
+        "run": 0,
         "edits": [
             # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
             (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
@@ -136,7 +149,7 @@ STARTS = {
         ],
     },
     "440b": {
-        "run": 4,
+        "run": 0,
         "edits": [
             # What a newer version keeps is measured as nothing: the excess is not said.
             (MAIN + "PlayerRecord.java",
@@ -149,7 +162,7 @@ STARTS = {
         ],
     },
     "440c": {
-        "run": 5,
+        "run": 0,
         "edits": [
             # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
             (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
@@ -158,7 +171,7 @@ STARTS = {
         "only": True,
         "proofs": [
             ("the kept content pushes the items out", KEPT, "FAIL",
-             r"two 600000-byte arrays: 2 left out, \d+ still over, pack not whole, key kept"),
+             r"two 600000-byte arrays: 2 left out, \d+ still over, measured, pack not whole, key kept"),
         ],
     },
 }
