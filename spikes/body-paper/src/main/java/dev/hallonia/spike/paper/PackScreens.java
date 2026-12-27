@@ -97,6 +97,11 @@ final class PackScreens implements Listener {
             event.setCancelled(true);
             return;
         }
+        if (event.getClick() == ClickType.NUMBER_KEY && !PackRecordEvents.isAHotbarButton(event.getHotbarButton())) {
+            // -1 (Paper documents it even for a number key) or 9: no hotbar slot, so no slot is read, worn or moved.
+            event.setCancelled(true);
+            return;
+        }
         boolean inPack = event.getClickedInventory() == event.getInventory();
         ItemStack clicked = event.getCurrentItem();
         if (inPack && CompanionPack.isMarker(clicked)) {

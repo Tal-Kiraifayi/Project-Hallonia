@@ -2865,6 +2865,27 @@ final class ShadowRecordChecks {
                     + " with the owner's line";
         }
 
+        /** PackScreens handles a click over a marker with a wearable piece on the cursor: -1 and 9 must not wear it. */
+        private void overAMarker() {
+            bare(36);
+            expect(CompanionPack.isMarker(packInventory().getItem(36)), "cannot stage: no marker at slot 36");
+            self().setItemOnCursor(new ItemStack(Material.IRON_HELMET));
+            Sides before = sidesInPlay();
+            for (int button : new int[] {-1, 9}) {
+                InventoryClickEvent click = new InventoryClickEvent(self().getOpenInventory(),
+                        org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 36, ClickType.NUMBER_KEY,
+                        org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP, button);
+                Bukkit.getPluginManager().callEvent(click);
+                String when = "over the marker, button " + button;
+                expect(click.isCancelled(), when + ": the click was left to the game");
+                expect(CompanionPack.isMarker(packInventory().getItem(36)), when + ": the marker was replaced");
+                expect(Material.IRON_HELMET == self().getItemOnCursor().getType(), when + ": the cursor changed");
+                expectSides(when + ", in play", sidesInPlay(), before);
+                expectSides(when + ", the file", savedSides(), before);
+            }
+            self().setItemOnCursor(null);
+        }
+
         private void outside(int button) {
             Sides before = sidesInPlay();
             InventoryClickEvent click = new InventoryClickEvent(self().getOpenInventory(),
@@ -2892,6 +2913,7 @@ final class ShadowRecordChecks {
                     doIt(() -> {
                         outside(-1);
                         outside(9);
+                        overAMarker();
                         player.clickNow(0, 8, "SWAP");
                         expect(logs.equals(packInventory().getItem(0))
                                 && bread.equals(self().getInventory().getItem(8)), "button 8 was not exchanged");

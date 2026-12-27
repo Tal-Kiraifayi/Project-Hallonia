@@ -242,7 +242,7 @@ final class PackRecordEvents implements Listener {
                             + " key of owner " + player.getUniqueId() + " ended " + outcome
                             + (outcome == SlotExchange.Outcome.UNKNOWN
                                     ? ": a stack may be twice or gone, recorded as it stands; stop the companion"
-                                    + " before live use (as pull request 452 does for items in doubt)" : ""));
+                                    + " before this slice is merged (as pull request 452 does for items in doubt)" : ""));
         }
     }
 
