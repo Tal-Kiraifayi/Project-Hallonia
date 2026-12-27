@@ -567,7 +567,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             try {
                 takeOut(id, SessionListener.Ended.LEFT);
             } catch (RuntimeException | Error second) {
-                trouble.addSuppressed(second);
+                if (second != trouble) {
+                    trouble.addSuppressed(second);
+                }
             }
             throw trouble;
         }

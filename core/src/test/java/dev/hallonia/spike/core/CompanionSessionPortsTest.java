@@ -197,6 +197,21 @@ class CompanionSessionPortsTest {
                 () -> assertEquals(0, made[0].ticks, "ticks of the one that was made"));
     }
 
+    /** The very same Error thrown again as the body goes out is still the one the caller sees. */
+    @Test
+    void aJoinWhoseErrorIsThrownAgainAsTheBodyGoesOutPassesThatOneOn() {
+        Error error = new AssertionError("both");
+        MemberMaker<Login, Member> same = MemberMaker.keepingNothing(owner -> {
+            Member member = make(owner);
+            member.errorAsItArrives = error;
+            member.errorAsItIsRemoved = error;
+            return member;
+        });
+        CompanionSession<Login, Member> twice = sessionMadeBy(same, LIMIT);
+        assertSame(error, assertThrows(AssertionError.class, () -> twice.joined(ID, login("Ann"))));
+        assertFalse(twice.hasCompanion(ID), "a companion");
+    }
+
     /** A log that throws as it is told of the trouble keeps nobody in the session, and no body in the world. */
     @Test
     void aJoinThatThrewWithALogThatThrowsTooKeepsNobody() {
@@ -454,6 +469,7 @@ class CompanionSessionPortsTest {
         private final Owner owner;
         private final boolean throwsAsItArrives;
         private Error errorAsItArrives;
+        private Error errorAsItIsRemoved;
         private boolean throwsOnTick;
         private int ticks;
         private boolean throwsAsItIsRemoved;
@@ -527,6 +543,9 @@ class CompanionSessionPortsTest {
         @Override
         public void remove() {
             throwIf(throwsAsItIsRemoved);
+            if (errorAsItIsRemoved != null) {
+                throw errorAsItIsRemoved;
+            }
             lines.add("removed");
         }
 
