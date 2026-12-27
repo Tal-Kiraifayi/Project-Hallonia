@@ -106,8 +106,9 @@ The game's save then succeeds with an old record beside a new inventory. **The o
 - The companion stands: no job, fight, meal or pick-up. A meal under way ends, its piece kept beside the pack
   (`keepUntilThereIsRoom`), where the record has it. It says once (Proposed): "I can't save my pack right now, so I'm
   standing still until I can."
-- The window and the request screen take no click, no tidying runs, `GiveToOwner` gives nothing (what it is handed
-  stays with the companion), and `/companion fresh`, `kit` and every order are refused.
+- The window and the request screen take no click (one exception: a piece whose bytes can't be made, below), no
+  tidying runs, `GiveToOwner` gives nothing (what it is handed stays with the companion), and `/companion fresh`,
+  `kit` and every order are refused.
 - *It dies:* the pack stays in memory and nothing drops, as always. It returns by its usual count, still frozen.
 - *It leaves by itself, or a new body or companion takes over after trouble:* pack and freeze go along whole; the
   tries go on while it is put away.
@@ -130,13 +131,15 @@ No door takes one in (section 5), so it can only become one inside the pack. No 
 record is written without it. **The rule: its owner may always take it out, nobody puts it in, and it is not lost in
 silence.**
 
-- The click that takes it out is let through: it is in no record, so it can't be there twice. Every other click goes
-  on as usual.
+- The click that takes it out and puts nothing in is let through, in a frozen pack too: it is in no record, so it
+  can't be there twice. The other clicks go on as usual, or are refused while the pack is frozen.
 - The owner is told once, by its name (Proposed): "I can't save this: (name). Please take it out before you log out."
-- *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then hands the piece to
-  the owner before the game's save: into the inventory, else to the ground at their feet (`GiveToOwner`); the log
-  names it. Only if the last write threw and the record still holds an earlier form of it, it is not handed over: the
-  record has the word.
+- *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes the piece
+  out of the pack in memory and hands it to the owner before the game's save, after a frozen pack's last try too: into
+  the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids that drop, it is gone, or
+  stays in memory at a second login. The log names it each time.
+- *One limit, while the pack is frozen:* if the record still holds an earlier form of it, it is neither let out nor
+  handed over, or it would be there twice. That is the moment the owner's ruling covers.
 - **What no place can promise:** the game saves the inventory and the ground with the same item codec. What that
   refuses, the game leaves out, or keeps in part, with a line in its log (P14). So handed over, it fares as any such
   item of a player's own; only taking it out and using it up in time is sure. The owner's ruling above is about a
@@ -215,7 +218,7 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 there once, unless it was on the cursor or in the request slots in that tick (then once in the pack's earlier image,
 or not at all). Three exceptions, all in section 3: saves made inside another plugin's handler of the same event, the
 moves of the tick in which a write threw, and a piece whose bytes can't be made, which the game can't save whole
-either. An item that a click did not move is always there.
+either. Any other item that a click did not move is always there.
 
 ### The steps, one pull request each
 
@@ -293,10 +296,11 @@ the fix.
 - `write_that_throws_freezes`: while it throws: clicks, a throw from the slot, the hand-over, a job, a meal under way,
   a pick-up, a tidying, `fresh`, a death and return, a leave and `come`: pack, inventory and ground stay as they are;
   one line said, one logged. A good write lifts it. Fails on any item that moves.
-- `piece_without_bytes_goes_to_its_owner`: a piece in the pack made so by the check: told once by name, no freeze;
-  another stack goes in and out; it comes out by a click and is refused back in. Left in until the quit, with room and
-  with a full inventory: once in the inventory or on the ground as the quit handler ends, not in the record. Fails on
-  a click refused, on a piece in neither.
+- `piece_without_bytes_goes_to_its_owner`: the check makes one in the pack (an amount of 100, say): told once by name,
+  no freeze; another stack goes in and out; it comes out by a click, in a frozen pack too, and is refused back in.
+  Left in until the quit, both kinds, with room and with a full inventory: all of it once in the inventory or on the
+  ground as the quit handler ends, not in the record and not in the pack in memory. Fails on a click refused, on a
+  piece in neither or in two.
 - `join_after_a_write_that_threw`: a shift-click out and one in, a pick-up. Thrown once: a good write, a quit, a join:
   all once. Thrown until the quit: the record from before that tick beside the inventory of after it: the stack moved
   out twice, the one moved in missing, all else once. The same at a second login. Fails on any other count.
