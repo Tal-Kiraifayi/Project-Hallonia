@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #459 (the NeoForge run guard) at 0e29728734613b747ea504a47ab51f4716efa396: five passes of NeoForge, each after a start in an unmarked run folder that must be refused. No Paper job: the change touches no Paper file.
-  BASELINE: 0e29728734613b747ea504a47ab51f4716efa396
+  # #459 (the NeoForge run guard) at 170927e88c50c517d17724389a5a48a938a45661: five passes of NeoForge, each after a start in an unmarked run folder that must be refused. No Paper job: the change touches no Paper file.
+  BASELINE: 170927e88c50c517d17724389a5a48a938a45661
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 0e29728734613b747ea504a47ab51f4716efa396
+  RELOAD_COMMIT: 170927e88c50c517d17724389a5a48a938a45661
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -243,7 +243,7 @@ jobs:
           done
           exit 1
 
-      # Runs 74 and 100, #213: the guard of #459 asked of a folder with no marker. runChecks must stop at requireCheckServer with
+      # Runs 74, 100 and 101, #213: the guard of #459 asked of a folder with no marker. runChecks must stop at requireCheckServer with
       # check_server.py's own words, and nothing may be written into run/ (listed before and after). Not counted.
       - name: NeoForge, a runChecks start in a run folder with no marker is refused (not counted)
         id: refusal
