@@ -1,8 +1,6 @@
-# Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
-# `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
-# Run 53's starts are kept with run 0 (not run here). Run 54b: Paper only, the two join starts in run 1.
-# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
-# two starts (a body made on the road of come or contact), run 4: the two join starts. #437's and #440's starts are kept with run 0: not run here.
+# Not counted: the rehearsal of #446 (the record's shadow, step 3 of #434). Paper job 1 runs the starts below after its
+# counted pass: 3 starts, 12 edits for the 13 checks (the two quit checks share one), 12 minutes each at most.
+# What may fail together is kept apart: a start holds only edits that cannot make one check fail for two causes.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -11,186 +9,97 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-BODY = CORE + "BodyPresence.java"
-RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
-AWAY = "put_away_while_a_return_that_threw_is_tried_again"
-JOIN_LOG = "demo_join_whose_log_throws_is_logged_and_the_companion_stays"
-JOIN = "demo_join_that_throws_is_contained"
-COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
-
-HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
-               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
-BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
-                    "        try {\n"
-                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
-                    "        } catch (RuntimeException refused) {\n"
-                    "            body = made;\n"
-                    "            return;\n"
-                    "        }\n")
-HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
-                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
-ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
-REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheLeftOver);\n",
-                 "        undo.run(() -> {\n"
-                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
-                 "        });\n")
-LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
-RAISED_EACH_TIME = (CORE + "Resurrection.java",
-                    "            causes.tell(threw, \"the return threw again, for another cause: \", say);\n"
-                    "            return Optional.empty();\n",
-                    "            throw threw;\n")
-NOT_DRESSED_AGAIN = (BODY, "        if (toDressAgain == body && undressed == body) {\n", "        if (false) {\n")
-LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
-                            "        changes.lettingGo(body);\n")
-
-
-# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
-ALIVE = r"bodies of theirs alive {}: 1, not 0"
-STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
-                    + ALIVE.format("on its own tick 1 after the come"))
-
-LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
-LOOP = CORE + "loop/Loop.java"
-WAIT_ASKS_FOR_A_RETURN = (LOOP,
-                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
-                          "            lastContactNanos = contactNanos.getAsLong();\n",
-                          "            heard();\n")
-
-
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
-KEPT = "record_kept_values_are_measured_and_never_push_items_out"
+CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+MODE = MAIN + "DemoMode.java"
+WRITE_LINE = "            shadowOf(ownerId).write(player, companion);\n"
+
+# Nothing is tidied at a quit: the tidying the click queued runs after it and moves what the shadow has as it was.
+NO_TIDY_AT_QUIT = (MAIN + "DemoCompanion.java", "    void settlesForTheRecord() {\n        TickParts parts = new TickParts();\n",
+                   "    void settlesForTheRecord() {\n        if (true) {\n            return;\n        }\n"
+                   "        TickParts parts = new TickParts();\n")
+# Nothing is written while the player is anywhere but in the End.
+NOT_OUT_OF_THE_END = (MODE, WRITE_LINE,
+                      "            if (player.getWorld().getEnvironment() != org.bukkit.World.Environment.THE_END) {\n"
+                      "                return;\n            }\n" + WRITE_LINE)
+# Nothing is written while the owner's inventory has no free slot.
+NOT_WITH_A_FULL_INVENTORY = (MODE, WRITE_LINE,
+                             "            if (player.getInventory().firstEmpty() == -1) {\n                return;\n            }\n"
+                             + WRITE_LINE)
+# Nothing is written while the owner has 63 cobblestones.
+NOT_WITH_63_COBBLESTONE = (MODE, WRITE_LINE,
+                           "            if (player.getInventory().contains(org.bukkit.Material.COBBLESTONE, 63)) {\n"
+                           "                return;\n            }\n" + WRITE_LINE)
+# The base moves before the write: a write that threw is never tried again.
+BASE_BEFORE_THE_WRITE = (CORE + "RecordShadow.java", "        long began = clock.getAsLong();\n",
+                         "        base = now;\n        long began = clock.getAsLong();\n")
+# The piece in the hand is not written beside the pack.
+NO_PIECE_IN_HAND = (MAIN + "ShadowRecord.java", "        ItemStack inHand = companion.mealInHand();\n",
+                    "        ItemStack inHand = null;\n")
+# The pack's last write at a quit is left out.
+NO_WRITE_AT_QUIT = (MODE, "        recordNow(ownerId);\n        ShadowRecord shadow = shadows.remove(ownerId);\n",
+                    "        ShadowRecord shadow = shadows.remove(ownerId);\n")
+# The write after a start to leave is left out.
+NO_WRITE_AT_LEAVING = (MODE, "        // Beginning to leave tidies the pack and gives the owner an item, outside the tick.\n        recordNow(ownerId);\n",
+                       "        // Beginning to leave tidies the pack and gives the owner an item, outside the tick.\n")
+# The slot changes of the owner's inventory write nothing.
+NO_WRITE_AT_SLOT_CHANGE = (MAIN + "PackRecordEvents.java",
+                           "    public void onSlotChange(PlayerInventorySlotChangeEvent event) {\n"
+                           "        writeIfItsPackIsOpen(event.getPlayer());\n",
+                           "    public void onSlotChange(PlayerInventorySlotChangeEvent event) {\n")
+# The door lets in whatever would make the record larger.
+DOOR_ALWAYS_OPEN = (CORE + "RecordBound.java", "        return measured && after <= bound;\n", "        return true;\n")
+# A stack of over 5000 bytes is left out of the record, as the cut once left it out.
+CUT_OVER_5000 = (CORE + "CompanionRecord.java", "            if (!RecordBound.storable(entry.getValue())) {\n",
+                 "            if (!RecordBound.storable(entry.getValue()) || entry.getValue().length > 5000) {\n")
+# The pack is taken for changed at every look.
+ALWAYS_CHANGED = (CORE + "RecordShadow.java", "        if (base != null && base.equals(now.without(leftOut))) {\n",
+                  "        if (false) {\n")
+
+WAITING = "timed out: step {} of {}; wrong so far \\[\\]"
 STARTS = {
-    "433a": {
-        "run": 0,
-        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
-        "only": True,
-        "proofs": [
-            ("the binding is left out when the health throws", RETURN, "FAIL",
-             r"^wrong: it is steered by the dead body's steering after death 1 / "),
-            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
-        ],
-    },
-    "433b": {
-        "run": 0,
-        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
-        "only": True,
-        "proofs": [
-            ("the health's throw is not contained", RETURN, "FAIL",
-             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
-             r", Ranger has run into a problem and may not respond\.\], not \["),
-            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
-        ],
-    },
-    "433c": {
-        "run": 0,
-        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
-        "only": True,
-        "proofs": [
-            ("the owner is told of the trouble at each try", AWAY, "FAIL",
-             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
-             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
-             r" times its owner was told of the trouble: 2, not 1"),
-            ("a body that could not be dressed stays bare", RETURN, "FAIL",
-             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
-        ],
-    },
-    "433d": {
-        "run": 0,
-        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
-        "only": True,
-        "proofs": [
-            # The " / " ends what was wrong: nothing alive once put away, nor on its first own tick after the come.
-            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
-             r"^wrong: bodies of theirs alive after the first try: 1, not 0 / ; 2 bodies made, 0 alive;"
-             r" the loop told \[made, isPutAway, cameBack\];"),
-            ("a letting go that throws skips the killed line", RETURN, "FAIL",
-             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
-             r" at your respawn point\.\], not \[Ranger was killed\."),
-        ],
-    },
-    "442a": {
-        "run": 0,
-        "edits": [ROLL_BACK_LEFT_OUT],
-        "proofs": [("no roll-back on the road of come: the body it could not be bound to stays", COME,
-                    "FAIL", r"the body it could not be bound to is still there")],
-    },
-    "442b": {
-        "run": 0,
-        "edits": [HEALTH_NOT_CONTAINED],
-        "proofs": [("the health's throw is not contained on the road of come: the body stands unbound, another is made",
-                    COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
-    },
-    "442c": {
+    "446a": {
         "run": 1,
-        "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
-                   "        say.accept(\"body spawned\");\n")],
-        "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
-                    r"the companion is not the player's")],
+        "edits": [NO_TIDY_AT_QUIT, NOT_OUT_OF_THE_END, NOT_WITH_A_FULL_INVENTORY, BASE_BEFORE_THE_WRITE,
+                  CUT_OVER_5000],
+        "proofs": [
+            ("no tidying at the quit: the shadow is not the pack in memory", "record_click_then_quit_in_the_same_tick",
+             "FAIL", r"the shadow is not the pack in memory: \{"),
+            ("nothing written outside the End", "record_outlives_a_change_of_world", "FAIL", WAITING.format(5, 9)),
+            ("nothing written with a full inventory: no room", "record_shift_click_with_no_room", "FAIL",
+             WAITING.format(1, 11)),
+            ("nothing written with a full inventory: room for one", "record_shift_click_with_room_for_one", "FAIL",
+             WAITING.format(1, 11)),
+            ("the base moves before the write that threw", "record_write_that_throws_is_only_logged", "FAIL",
+             WAITING.format(7, 9)),
+            ("a stack of over 5000 bytes is cut out of the record", "record_over_the_bound_is_whole", "FAIL",
+             WAITING.format(3, 8)),
+        ],
     },
-    "442d": {
+    "446b": {
         "run": 1,
-        "edits": [(CORE + "CompanionSession.java",
-                   "            companion.member().remove();\n            return true;\n",
-                   "            return true;\n")],
-        "proofs": [("a join that cannot be completed leaves the body it made standing", JOIN, "FAIL",
-                    r"2 bodies in the arena, not the other player's 1")],
-    },
-    "436a": {
-        "run": 0,
-        "edits": [WAIT_ASKS_FOR_A_RETURN],
-        "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
-                    "is brought back by an earlier contact", LEAVING, "FAIL", r".")],
-    },
-    "440a": {
-        "run": 0,
-        "edits": [
-            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
-            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
-            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
-            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
-             "return new Items(slots, beside, List.of());"),
-            # A container that is there is taken for a new one when it holds none of our keys.
-            (MAIN + "PlayerRecord.java", "CompanionRecord.Written written = there ? record.replace(store) : record.write(store);",
-             "CompanionRecord.Written written = record.write(store);"),
-        ],
-        "only": True,
+        "edits": [NOT_WITH_63_COBBLESTONE, NO_WRITE_AT_SLOT_CHANGE, NO_WRITE_AT_QUIT, NO_WRITE_AT_LEAVING,
+                  DOOR_ALWAYS_OPEN, ALWAYS_CHANGED],
         "proofs": [
-            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
-             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
-            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
-             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
-             r" kept as the same bytes false"),
-            ("a container that is there and unreadable is written over", "record_container_that_is_there_and_unreadable_is_refused",
-             "FAIL", r"empty container there: refused false, left empty false; one with only a key of a newer version there:"
-             r" refused false, left as it was false"),
+            ("nothing written with 63 cobblestones: room for one", "record_shift_click_with_room_for_one", "FAIL",
+             WAITING.format(1, 11)),
+            ("the owner's slot changes write nothing", "record_after_each_click", "FAIL",
+             r"number key swap with both slots full, saved in the round: "),
+            ("no write at the quit", "record_at_a_quit", "FAIL",
+             r"the shadow is not the pack in memory after the quit"),
+            ("no write at the quit, seen by the connections", "record_at_a_quit_seen_by_the_connections", "FAIL",
+             r"the shadow is not the pack in memory after the quit"),
+            ("no write as it starts to leave", "record_while_leaving_and_put_away", "FAIL", r"IRON_SWORD twice"),
+            ("a door that takes all", "record_too_heavy_is_not_taken", "FAIL", r"the heavy item went into the pack"),
+            ("the pack is taken for changed at every look", "record_write_time", "FAIL",
+             r"^\d+ writes in 20 ticks with nothing changed"),
         ],
     },
-    "440b": {
-        "run": 0,
-        "edits": [
-            # What a newer version keeps is measured as nothing: the excess is not said.
-            (MAIN + "PlayerRecord.java",
-             "return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);", "return 0L;"),
-        ],
-        "only": True,
-        "proofs": [
-            ("the excess of the kept content is not said", KEPT, "FAIL",
-             r"two 600000-byte arrays: 0 left out, 0 still over, pack whole, key kept"),
-        ],
-    },
-    "440c": {
-        "run": 0,
-        "edits": [
-            # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
-            (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
-             "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS),"),
-        ],
-        "only": True,
-        "proofs": [
-            ("the kept content pushes the items out", KEPT, "FAIL",
-             r"two 600000-byte arrays: 2 left out, \d+ still over, measured, pack not whole, key kept"),
-        ],
+    "446c": {
+        "run": 1,
+        "edits": [NO_PIECE_IN_HAND],
+        "proofs": [("the piece in the hand is not written beside the pack", "record_follows_work_and_meals", "FAIL",
+                    WAITING.format(11, 12))],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
