@@ -370,15 +370,15 @@ final class KitChecks {
             ItemStack inSlot = worn.getItem(40);
             int slotSnowballs = inSlot.getType() == Material.SNOWBALL ? inSlot.getAmount() : -1;
             int withOwner = new ItemCount().with(ownerCarries).amounts().getOrDefault("snowball", 0);
-            String home = " " + CompanionPack.Where.GROUND.words();
+            String home = " on the ground beside you";
             String line = CompanionCommand.kitMovedLine(COMPANION, moved);
-            // The fixed parts are the product's own (the constant and the places' words); the numbers and the slot are
-            // asserted on their own below.
+            // Written out, not read from the product: this is the wording as proposed to the owner.
             String start = refused ? COMPANION + " has the kit on, but not the piece for Main hand"
-                    + CompanionCommand.KIT_PIECE_NOT_PUT_IN : COMPANION + " has the kit on.";
-            String inInventory = room + " snowball " + CompanionPack.Where.INVENTORY.words();
+                    + ": nothing could take all of what was there, so what was not taken stays and the kit piece was"
+                    + " not put in." : COMPANION + " has the kit on.";
+            String inInventory = room + " snowball in your inventory";
             String snowballs = refused
-                    ? inInventory + ", " + (8 - room) + " snowball " + CompanionPack.Where.KEPT.words()
+                    ? inInventory + ", " + (8 - room) + " snowball stays where it was, in its slot, as nothing took it"
                     : inInventory + ", " + (8 - room) + " snowball" + home;
             String expectedLine = start + " What was in those slots: 1 iron_helmet" + home + ", 1 diamond_chestplate"
                     + home + ", 1 chainmail_leggings" + home + ", 1 golden_boots" + home + ", " + snowballs
@@ -397,10 +397,11 @@ final class KitChecks {
 
     /**
      * A write into the pack that throws, and an undo that throws too: nothing is known, so the command stops at that
-     * slot, gives the piece to nobody else, leaves it in its slot, does not touch the next slot, logs it, and says it
-     * stopped. The owner's line is the companion's ({@code ItemsInDoubtStopTheWork}). The pack is a stand-in that takes
-     * part of the 8 snowballs (the first write), then throws on every write after it, the undo among them; the slots
-     * before the hand got their kit pieces. It calls the pack's own giveIronKit, not the command's dispatch.
+     * slot, gives the piece to nobody else, leaves it in its slot, does not touch the next slot, logs it, and
+     * names nothing as moved. The owner's line is the companion's ({@code ItemsInDoubtStopTheWork}). The pack is a
+     * stand-in that takes part of the 8 snowballs (the first write), then throws on every write after it, the undo
+     * among them; the slots before the hand got their kit pieces. It calls the pack's own giveIronKit, not the command's
+     * dispatch.
      */
     private static final class KitStopsWhenTheUndoThrowsToo implements Check {
         private static final String STAGED = "staged for the kit's stop";
@@ -417,8 +418,8 @@ final class KitChecks {
             return "The kit given to a pack that takes part of 8 snowballs and then throws on every write, the undo"
                     + " too: the command stops at the hand, the snowballs stay in the hand slot, nothing is dropped or"
                     + " given to the owner, the off hand is not touched, the four pieces before the hand are on, items"
-                    + " are in doubt, the log has one line on that and one that the kit stopped, and the answer marks"
-                    + " the stop, for which the command adds no line to the owner's";
+                    + " are in doubt, the log has one line on that and one that the kit stopped, and the answer names"
+                    + " nothing as moved";
         }
 
         @Override
@@ -472,8 +473,7 @@ final class KitChecks {
             ItemStack off = inventory.getItem(41);
             boolean kept = hand.getType() == Material.SNOWBALL && hand.getAmount() == 8;
             boolean untouched = off.getType() == Material.STICK && off.getAmount() == 1;
-            boolean stopped = moved.size() == 1 && moved.getFirst().where() == CompanionPack.Where.STOPPED
-                    && pack.moves().inDoubt();
+            boolean stopped = moved.isEmpty() && pack.moves().inDoubt();
             boolean logged = said.size() == 2 && said.getFirst().startsWith("items are in doubt")
                     && said.getLast().contains("the kit stopped at Main hand");
             boolean pass = before && kept && untouched && dropped.isEmpty() && stopped && logged;
@@ -486,7 +486,7 @@ final class KitChecks {
     /**
      * The same at the owner's side: the pack is full, the owner's inventory takes part of the 8 snowballs and throws,
      * and its undo throws the very same object. Items are in doubt, so the snowballs are not dropped, they stay in the
-     * hand slot, and the answer marks the stop.
+     * hand slot, and the answer names nothing as moved.
      */
     private static final class KitStopsWhenTheOwnersUndoThrowsToo implements Check {
         private static final IllegalStateException SAME = new IllegalStateException("staged for the owner's stop");
@@ -500,7 +500,8 @@ final class KitChecks {
         public String claim() {
             return "The kit given with the pack full and an owner whose inventory takes part of 8 snowballs, throws,"
                     + " and throws the same object as it is put back: the command stops, the snowballs stay in the"
-                    + " hand slot, nothing is dropped, the off hand is not touched and the answer marks the stop";
+                    + " hand slot, nothing is dropped, the off hand is not touched and the answer names nothing"
+                    + " as moved";
         }
 
         @Override
@@ -556,7 +557,7 @@ final class KitChecks {
             ItemStack off = inventory.getItem(41);
             boolean kept = hand.getType() == Material.SNOWBALL && hand.getAmount() == 8;
             boolean untouched = off.getType() == Material.STICK;
-            boolean stopped = moved.size() == 1 && moved.getFirst().where() == CompanionPack.Where.STOPPED;
+            boolean stopped = moved.isEmpty() && pack.moves().inDoubt();
             boolean logged = said.size() == 1 && said.getFirst().contains("the kit stopped at Main hand");
             // The 3 that landed before the throw stay where they are: the owner has 13 and 3, and nothing is claimed.
             int ownerHas = java.util.Arrays.stream(real.getContents())

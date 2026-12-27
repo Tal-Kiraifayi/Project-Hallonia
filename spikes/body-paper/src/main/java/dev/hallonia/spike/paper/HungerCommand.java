@@ -4,7 +4,6 @@ import dev.hallonia.spike.core.FoodWords;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
-import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
@@ -93,7 +92,7 @@ final class HungerCommand implements Subcommand {
             throw new IllegalArgumentException("That is not a food item, or not a count of 1 or more.");
         }
         if (companion.pack().moves().inDoubt()) {
-            return WorkLines.itemsInDoubt(companion.name());
+            return companion.itemsInDoubtLine();
         }
         int given = count - companion.pack().takeIn(new ItemStack(material, count)).stream()
                 .mapToInt(ItemStack::getAmount).sum();

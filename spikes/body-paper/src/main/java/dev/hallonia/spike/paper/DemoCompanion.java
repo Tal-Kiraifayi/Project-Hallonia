@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
@@ -27,6 +28,7 @@ import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Locale;
@@ -82,10 +84,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
-    private final CompanionPack pack;
+    /** Its own, but for a replacement of one with items in doubt, which has that one's ({@link #takeOver}). */
+    private CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
-    private final Meal meal;
+    private Meal meal;
     private final Sleep sleep;
     /** How their body looks: the skin, the pose, the swing and the dressing. */
     private final Appearance appearance;
@@ -118,6 +121,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private boolean mealNotTaken;
     /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
     private RequestScreens requestScreens;
+    private Duration secondLoginWait = CompanionSettings.DEFAULTS.secondLoginWait();
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
     private boolean owesTheBackLine;
     /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
@@ -192,7 +196,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.sleep = new Sleep(beds, this::say);
-        this.appearance = new Appearance(this.owner, sleep, pack, this::say);
+        this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
                 making.apply(new MannequinMaker(held, name, appearance)), this::say,
                 new BodyChangesHere(), made -> {
@@ -244,13 +248,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Everything of the old companion's that goes to this one, each part on its own: a throw in one is logged and the
-     * rest still go over, the pack first. Its errand and backlog do not.
+     * rest still go over, the pack first. Its errand and backlog do not. With items in doubt no slot is moved: this one
+     * then has the old one's pack itself, and with it the doubt, which may have come only as the old one's meal ended.
      */
     private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
-        pack.moves().takeOver(old.pack.moves());
         TickParts parts = new TickParts();
-        parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
-                () -> body().getLocation(), this::say, write));
+        if (old.pack.moves().inDoubt()) {
+            pack = old.pack;
+            meal = new Meal(pack, hunger, this::say, name, owner::tell);
+            handedOver = new SlotHandOver.Result(0, 0);
+        } else {
+            parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
+                    () -> body().getLocation(), this::say, write));
+        }
         parts.run(() -> {
             hunger.takeOver(old.hunger);
             hungerUpkeep.adopted(old.hungerUpkeep);
@@ -264,9 +274,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
     }
 
-    /** The request screens its owner asks it through, which are closed for it as it leaves by itself. */
-    void askedThrough(RequestScreens requests) {
+    /**
+     * The request screens its owner asks it through, which are closed for it as it leaves by itself, and how long it
+     * waits for an owner put out by a second login, which it tells them when items are in doubt.
+     */
+    void askedThrough(RequestScreens requests, Duration wait) {
         requestScreens = requests;
+        secondLoginWait = wait;
     }
 
     /**
@@ -354,9 +368,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** True, and its owner is told so, if items are in doubt ({@link ItemMoves}): asked before what would move any. */
     boolean refusesToMoveItems() {
         if (pack.moves().inDoubt()) {
-            owner.tell(WorkLines.itemsInDoubt(name));
+            owner.tell(itemsInDoubtLine());
         }
         return pack.moves().inDoubt();
+    }
+
+    String itemsInDoubtLine() {
+        return WorkLines.itemsInDoubt(name, pack.takesNothing(), secondLoginWait);
     }
 
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
@@ -480,12 +498,24 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * Schedules the errand against the job in hand ({@link Workload#schedule}) and nothing more: unlike {@link #take},
      * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table
-     * did not weigh it. With items in doubt every errand is refused, its owner told why; the loop contract has no
-     * outcome of its own for that, so it is {@code refused_backlog_full}: no more work is taken on, and nothing moves.
+     * did not weigh it. With items in doubt every errand is refused, its owner told why. The loop contract has no
+     * outcome that is true of that: {@code refused_backlog_full} stands here until the owner has decided (issue 450).
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
         return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL))
                 : work.schedule(newErrand);
+    }
+
+    /**
+     * The owner's word to go back to what waits. With items in doubt what waits is dropped here, before the next tick
+     * would drop it, so that nothing is taken up, and its owner is told why.
+     */
+    WorkOutcome resume() {
+        if (!refusesToMoveItems()) {
+            return work.resume();
+        }
+        work.forgetAll();
+        return WorkOutcome.of(Outcome.NOTHING_WAITING);
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */

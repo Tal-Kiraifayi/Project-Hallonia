@@ -84,15 +84,4 @@ class ItemMovesTest {
         assertThrows(GiveBack.UndoFailed.class, this::moveThatCannotBeUndone);
         assertTrue(moves.inDoubt());
     }
-
-    @Test
-    void theOneThatTakesItsPlaceTakesTheDoubtAndANewOneHasNone() {
-        assertThrows(GiveBack.UndoFailed.class, this::moveThatCannotBeUndone);
-        ItemMoves next = new ItemMoves();
-        assertFalse(next.inDoubt());
-        next.takeOver(moves);
-        assertTrue(next.inDoubt());
-        next.takeOver(new ItemMoves());
-        assertTrue(next.inDoubt());
-    }
 }

@@ -37,9 +37,12 @@ final class GiveToOwner {
      * game ({@link PackHandOver#drop} finds it out), is given back and logged. A log that throws changes nothing: what
      * this returns is all there is of the piece, so nothing may keep it from being returned.
      *
-     * @param moves the companion's own, whose item this is
+     * @param moves the companion's own, whose item this is; with items in doubt nothing is tried, and it is given back
      */
     static Given give(Owner owner, ItemStack item, ItemMoves moves, Consumer<String> say) {
+        if (moves.inDoubt()) {
+            return new Given(Place.KEPT, List.of(item), 0);
+        }
         List<ItemStack> noRoom = new ArrayList<>();
         try {
             moves.run(item + " into the owner's inventory", () -> noRoom.addAll(owner.takeIn(item.clone())));

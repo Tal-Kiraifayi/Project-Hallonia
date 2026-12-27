@@ -3186,7 +3186,7 @@ final class DemoChecks {
                 busyWhileSetAside = companion.workload().hasErrand();
                 waitingWhileSetAside = companion.workload().waitingJobs();
                 workedWhileSetAside = second.worked;
-                companion.workload().resume();
+                companion.resume();
             }
             if (tick < VERDICT_AT) {
                 return null;

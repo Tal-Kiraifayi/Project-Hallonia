@@ -30,7 +30,8 @@ final class TickPartsChecks {
     static List<Check> all() {
         return List.of(new ErrandThatThrows(), new EarlyPartThatThrows(),
                 new ErrandThatKeepsThrowing(), new PartThatKeepsThrowingGetsANewBody(),
-                new PartThatThrowsAfterItsNewBody(), new ReplacementThatCannotTakeAnItem());
+                new PartThatThrowsAfterItsNewBody(), new ReplacementThatCannotTakeAnItem(),
+                new ReplacementOfOneWithItemsInDoubt());
     }
 
     /** An errand that is never finished: it counts how often it was asked to work, and throws each time if told to. */
@@ -632,10 +633,15 @@ final class TickPartsChecks {
             expect(!next.workload().hasErrand() && next.workload().waitingJobs() == 0,
                     "it has an errand or a backlog");
             expect(wearsWhatThePackSays(body, next.pack()), "the body does not wear what its pack says");
-            expect(carriedIn(old.pack()).isEmpty(), "the old pack still holds " + carriedIn(old.pack()));
+            expectOfTheOldPack(next);
             expect(packBefore.get(AXE_SLOT) != null && packBefore.size() >= 7, "the staged pack was not recorded: "
                     + packBefore);
             expect(next.steering() != null && old.steering() != next.steering(), "the steering is the old one's");
+        }
+
+        /** The old companion has nothing left, unless a check says the pack itself went over. */
+        void expectOfTheOldPack(DemoCompanion next) {
+            expect(carriedIn(old.pack()).isEmpty(), "the old pack still holds " + carriedIn(old.pack()));
         }
 
         /** Whether the new pack holds every recorded slot as it was, whole items, and nothing else. */
@@ -819,6 +825,74 @@ final class TickPartsChecks {
                     "the player heard " + player.heard());
             return finish("the diamonds the new pack's slot " + REFUSED_SLOT + " refused lay beside the owner once;"
                     + " the other " + expected.size() + " stacks are in the new pack; the owner was told");
+        }
+    }
+
+    /** Issue 450: with items in doubt no slot is moved, so the pack itself goes over, and the doubt with it. */
+    private static final class ReplacementOfOneWithItemsInDoubt extends ReplacedCheck {
+        private int written;
+
+        @Override
+        public String id() {
+            return "demo_replacement_of_one_with_items_in_doubt_has_the_same_pack_and_the_doubt";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion with items in doubt and a golden apple in its hand as they got so, replaced after 200"
+                    + " throws, every slot of the new pack refusing: no slot is written, the new companion has the old"
+                    + " one's pack itself, every slot as it was, and the apple kept beside it once; nothing lies on the"
+                    + " ground; it is still in doubt and refuses a job with the owner's line; the owner is not told"
+                    + " that anything was dropped or lost";
+        }
+
+        @Override
+        void stagePack() {
+            stageTheMixUpPack();
+            // Hurt to under half its health it wants the golden apple; the doubt comes while that is in its hand.
+            old.pack().getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE));
+            oldBody.setHealth(8.0);
+            for (int tries = 0; tries < 5 && !old.isEating(); tries++) {
+                noThrow("a tick before the doubt", demo::tick);
+            }
+            expect(old.isEating(), "cannot stage: it does not eat the apple");
+            old.pack().tidy();
+            OneMoveChecks.putInDoubt(old.pack());
+            // Whole again, and seen so by a tick: the fault of these checks is health below what was last seen.
+            oldBody.setHealth(20.0);
+            noThrow("a tick after the doubt", demo::tick);
+            packWrite = (pack, slot, item) -> {
+                written++;
+                throw new IllegalStateException("staged: every slot of the new pack refuses");
+            };
+        }
+
+        @Override
+        boolean hasAnErrand() {
+            return false;
+        }
+
+        @Override
+        void expectOfTheOldPack(DemoCompanion next) {
+            expect(next.pack() == old.pack(), "the new companion has another pack");
+            expect(old.keptForThePack().isEmpty(), "the old one still keeps " + old.keptForThePack());
+        }
+
+        @Override
+        Outcome afterTheReplacement() {
+            DemoCompanion next = demo.of(player.id());
+            expect(written == 0, written + " slots were written");
+            expectTheNewPackIs(packBefore());
+            expect(next.keptForThePack().equals(List.of(new ItemStack(Material.GOLDEN_APPLE))),
+                    "kept beside the pack: " + next.keptForThePack());
+            expect(itemsOnTheGround().isEmpty(), itemsOnTheGround().size() + " items lie in the arena");
+            expect(next.pack().moves().inDoubt(), "the doubt did not go over");
+            expect(heardOnce(OneMoveChecks.IN_DOUBT_LINE) == 0, "the player heard " + player.heard());
+            expect(!next.start(new StagedErrand(null)) && !next.workload().hasErrand(), "it took a job on");
+            expect(heardOnce(OneMoveChecks.IN_DOUBT_LINE) == 1 && heardOnce(REPLACEMENT_LINE) == 1,
+                    "the player heard " + player.heard());
+            return finish("the same pack with its " + packBefore().size() + " stacks, the apple beside it, no slot"
+                    + " written, nothing on the ground, a job refused");
         }
     }
 }

@@ -6,7 +6,8 @@ import java.util.function.Consumer;
  * The one place the moves of a companion's items go through, and the one rule for a move that threw and could not be
  * undone either ({@link GiveBack.UndoFailed}): items are then in doubt, and nothing is moved any more. Nothing is tried
  * again, set aside or guessed: what the places hold is what is there. So at most one move can have gone wrong, by at
- * most its own amount. A move that threw and was undone changes nothing here. The doubt ends with the companion.
+ * most its own amount. A move that threw and was undone changes nothing here. The doubt is the pack's, and goes where
+ * the pack itself goes.
  */
 public final class ItemMoves {
     private Consumer<String> whenInDoubt = line -> { };
@@ -19,11 +20,6 @@ public final class ItemMoves {
 
     public boolean inDoubt() {
         return inDoubt;
-    }
-
-    /** The doubt of the companion whose place this one's takes. */
-    public void takeOver(ItemMoves old) {
-        inDoubt |= old.inDoubt;
     }
 
     /** One move with its undo ({@link GiveBack#run}). {@code what} is what is to move, in the log's words. */

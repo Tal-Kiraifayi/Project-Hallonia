@@ -3,8 +3,9 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Stock;
-import dev.hallonia.spike.core.WorkLines;
+import dev.hallonia.spike.core.loop.OrderWord;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -50,7 +51,27 @@ final class OneMoveChecks {
     private static final int WORK_AT = 5;
     private static final String NAME = "Keepsake";
 
+    /** The owner's line with items in doubt (Proposed), with the 120 seconds a second login has by default. */
+    static final String IN_DOUBT_LINE = "Something went wrong as Ranger moved items, so some may be missing or doubled."
+            + " Ranger has stopped work and moves no more items; they still follow and fight. Take what you need from"
+            + " their pack. This ends when an operator types /companion fresh, which keeps the pack, or when you leave,"
+            + " which loses it; if a second login puts you out, only once you are away for 120 seconds.";
+    /** The same from one who is leaving by themselves (Proposed): they do not follow, and nobody reaches their pack. */
+    private static final String IN_DOUBT_AS_THEY_LEAVE_LINE = "Something went wrong as Ranger moved items, so some may"
+            + " be missing or doubled. Ranger is leaving with what is in their pack, and moves no items when they are"
+            + " back either. This ends when an operator types /companion fresh, which keeps the pack, or when you"
+            + " leave, which loses it; if a second login puts you out, only once you are away for 120 seconds.";
+
     private OneMoveChecks() {
+    }
+
+    /** One move of this pack's that throws and whose undo throws too, and moves nothing: its items are in doubt. */
+    static void putInDoubt(CompanionPack pack) {
+        thrownBy(() -> pack.moves().run("staged", () -> {
+            throw SAME;
+        }, () -> {
+            throw SAME;
+        }));
     }
 
     static List<Check> all() {
@@ -64,7 +85,9 @@ final class OneMoveChecks {
                 new ClickWhoseCursorThrows(), new ItemsInDoubtStopTheWork(), new CraftThatThrows(),
                 new HandOutWhoseSlotCannotBePutBack(), new ShiftClickWhoseSlotThrows(), new PlantingTakesANamedOne(),
                 new PlantingWhoseBlockThrows(), new MealWhosePackThrowsAtTheStart(),
-                new PickupWhoseGroundRefuses(), new DropThatThrowsOnceItLies());
+                new PickupWhoseGroundRefuses(), new DropThatThrowsOnceItLies(), new HungerGiveInDoubt(),
+                new MarkerClickInDoubt(), new MealInHandAsTheDoubtComes(), new ResumeBeforeTheNextTick(),
+                new GiveToOwnerInDoubt(), new DoubtAsItLeaves());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -938,7 +961,7 @@ final class OneMoveChecks {
         public String claim() {
             return "3 logs kept beside a pack that takes them, throws, and throws as it is put back: the undo's failure"
                     + " goes out, the log names them once, and on the next tick, with a pack that works, they do not go"
-                    + " in a second time";
+                    + " in a second time; 2 more logs kept after that stay beside the pack, which has room for them";
         }
 
         @Override
@@ -953,13 +976,16 @@ final class OneMoveChecks {
             armed[0] = true;
             boolean failed = undoFailed(() -> meal.tick(body));
             armed[0] = false;
+            int keptOfThe3 = amountIn(meal.keptForThePack(), Material.OAK_LOG);
+            meal.keepUntilThereIsRoom(new ItemStack(Material.OAK_LOG, 2));
             RuntimeException again = thrownBy(() -> meal.tick(body));
             int inPack = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
             int kept = amountIn(meal.keptForThePack(), Material.OAK_LOG);
             boolean told = lines.size() == 1 && lines.getFirst().contains("OAK_LOG x 3");
-            return verdict(failed && again == null && inPack == 3 && kept == 0 && told, Checks.fmt("the undo's failure"
-                    + " went out, with the one object: %b; after a second tick in the pack %d (wanted 3), kept for it"
-                    + " %d (wanted 0), thrown %s; the log %s", failed, inPack, kept, again, lines));
+            boolean pass = failed && again == null && inPack == 3 && keptOfThe3 == 0 && kept == 2 && told;
+            return verdict(pass, Checks.fmt("the undo's failure went out, with the one object: %b; of the 3 still kept"
+                    + " %d (wanted 0); after 2 more were kept and a second tick in the pack %d (wanted 3), kept for it"
+                    + " %d (wanted 2), thrown %s; the log %s", failed, keptOfThe3, inPack, kept, again, lines));
         }
     }
 
@@ -1055,7 +1081,7 @@ final class OneMoveChecks {
             if (tick < LOOK_AT) {
                 return null;
             }
-            String line = WorkLines.itemsInDoubt("Ranger");
+            String line = IN_DOUBT_LINE;
             boolean jobOver = hadJob && !companion.workload().hasErrand();
             boolean refused = !companion.start(new LoopChecks.Chores("more chores"))
                     && !companion.roomForAnErrand(new LoopChecks.Chores("a hand-over"))
@@ -1172,16 +1198,24 @@ final class OneMoveChecks {
         public String claim() {
             return "An iron helmet shift-clicked in the player's own slots, which throw as it is taken out: the error"
                     + " goes out, the click is cancelled, so that the game does not move it too, and the helmet is in"
-                    + " the player's slot only; clicked again it is worn, once; with items in doubt a shift-click is"
-                    + " left to the game and nothing else is moved";
+                    + " the player's slot only; clicked again it is worn, once; with items in doubt the"
+                    + " plugin puts nothing on for a shift-click and does not cancel it (what the game does with the"
+                    + " click then is not asked here)";
         }
 
         /** The pack above and the player's slots below, whose next change throws before it takes effect if armed. */
         private static InventoryView view(StandInPlayer player, Inventory above, Inventory below, boolean[] armed) {
+            return view(player, above, below, armed, null);
+        }
+
+        /** As above, with this item on the cursor. */
+        static InventoryView view(StandInPlayer player, Inventory above, Inventory below, boolean[] armed,
+                                  ItemStack cursor) {
             int size = above.getSize();
             return (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
                     new Class<?>[] {InventoryView.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "getPlayer" -> player.asPlayer();
+                        case "getCursor" -> cursor;
                         case "getTopInventory" -> above;
                         case "getBottomInventory" -> below;
                         case "getInventory" -> (int) args[0] < size ? above : below;
@@ -1234,11 +1268,7 @@ final class OneMoveChecks {
             above.setItem(HELMET_SLOT, null);
             pack.markEmptySlots();
             below.setItem(0, new ItemStack(Material.IRON_HELMET));
-            thrownBy(() -> pack.moves().run("staged", () -> {
-                throw SAME;
-            }, () -> {
-                throw SAME;
-            }));
+            putInDoubt(pack);
             InventoryClickEvent third = shiftClick.get();
             RuntimeException inDoubt = thrownBy(() -> screens.onPackClick(third));
             String afterDoubt = helmets(above, below);
@@ -1246,14 +1276,230 @@ final class OneMoveChecks {
                     && second.isCancelled() && afterWorking.equals("worn 1, below 0") && inDoubt == null
                     && !third.isCancelled() && afterDoubt.equals("worn 0, below 1");
             return verdict(pass, Checks.fmt("a slot that throws: the error went out %b, cancelled %b, helmets %s; one"
-                    + " that works: thrown %s, cancelled %b, helmets %s; with items in doubt: thrown %s, cancelled %b,"
-                    + " helmets %s", threw, first.isCancelled(), afterThrow, again, second.isCancelled(), afterWorking,
-                    inDoubt, third.isCancelled(), afterDoubt));
+                    + " that works: thrown %s, cancelled %b, helmets %s; with items in doubt the plugin's"
+                    + " part: thrown %s, cancelled %b, helmets %s", threw, first.isCancelled(),
+                    afterThrow, again, second.isCancelled(), afterWorking, inDoubt, third.isCancelled(), afterDoubt));
         }
 
         private static String helmets(Inventory above, Inventory below) {
             return Checks.fmt("worn %d, below %d", amountAt(above, HELMET_SLOT, Material.IRON_HELMET),
                     amountOf(below, CompanionPack.STORAGE_SLOTS, Material.IRON_HELMET));
+        }
+    }
+
+    private static final class HungerGiveInDoubt extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "hunger_give_with_items_in_doubt_gives_nothing_and_says_so";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion hunger give bread 2: the bread is in the pack and the line says so; with items in doubt"
+                    + " the same command adds none, and the answer is the owner's line on that";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            HungerCommand command = new HungerCommand();
+            List<String> words = List.of("give", "bread", "2");
+            int before = bread();
+            command.answer(companion, words);
+            int given = bread() - before;
+            putInDoubt(companion.pack());
+            String answer = command.answer(companion, words);
+            int givenInDoubt = bread() - before - given;
+            return verdict(given == 2 && givenInDoubt == 0 && IN_DOUBT_LINE.equals(answer), Checks.fmt("bread given %d"
+                    + " (wanted 2), with items in doubt %d (wanted 0); the answer then: %s", given, givenInDoubt,
+                    answer));
+        }
+
+        private int bread() {
+            return amountOf(companion.pack().getInventory(), CompanionPack.STORAGE_SLOTS, Material.BREAD);
+        }
+    }
+
+    private static final class MarkerClickInDoubt extends OnceCheck {
+        private static final int HELMET_SLOT = 36;
+
+        @Override
+        public String id() {
+            return "pack_screen_marker_click_with_items_in_doubt_wears_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "An iron helmet on the cursor clicked onto the empty helmet slot's marker with items in doubt: the"
+                    + " click is cancelled, the slot still holds its marker, and no slot of the pack has a helmet";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            Inventory above = pack.getInventory();
+            putInDoubt(pack);
+            InventoryView view = ShiftClickWhoseSlotThrows.view(
+                    new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X)), above,
+                    Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS), new boolean[1],
+                    new ItemStack(Material.IRON_HELMET));
+            PackScreens screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class),
+                    ShiftClickWhoseSlotThrows.nobody(), null);
+            InventoryClickEvent click = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, HELMET_SLOT,
+                    ClickType.LEFT, InventoryAction.SWAP_WITH_CURSOR);
+            RuntimeException thrown = thrownBy(() -> screens.onPackClick(click));
+            boolean marker = CompanionPack.isMarker(above.getItem(HELMET_SLOT));
+            int helmets = amountOf(above, CompanionPack.STORAGE_SLOTS, Material.IRON_HELMET);
+            return verdict(thrown == null && click.isCancelled() && marker && helmets == 0, Checks.fmt("thrown %s,"
+                    + " cancelled %b, the helmet slot holds its marker %b, helmets in the carried slots %d", thrown,
+                    click.isCancelled(), marker, helmets));
+        }
+    }
+
+    /** A meal takes the game 32 ticks: long enough after the doubt, one that went on would have been eaten. */
+    private static final class MealInHandAsTheDoubtComes extends ScriptedCompanionCheck {
+        private static final int HUNGRY = 6;
+        private static final int LOOK_AFTER = 40;
+        private int doubtAt = -1;
+
+        @Override
+        public String id() {
+            return "meal_in_hand_as_items_get_in_doubt_is_kept_beside_the_pack_and_not_eaten";
+        }
+
+        @Override
+        public String claim() {
+            return "A hungry companion with 8 bread, one of them in its hand, as items get in doubt: 40 ticks later it"
+                    + " is not eating, 7 are in the pack and the one is kept beside it, none lies on the ground, and"
+                    + " its food level has not gone up";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == WORK_AT) {
+                companion.pack().getInventory().remove(Material.BREAD);
+                companion.pack().getInventory().addItem(new ItemStack(Material.BREAD, 8));
+                companion.hunger().set(HUNGRY, 0.0F);
+            }
+            if (doubtAt < 0) {
+                if (tick > WORK_AT && companion.isEating()) {
+                    putInDoubt(companion.pack());
+                    doubtAt = tick;
+                }
+                return null;
+            }
+            if (tick < doubtAt + LOOK_AFTER) {
+                return null;
+            }
+            int inPack = amountOf(companion.pack().getInventory(), CompanionPack.STORAGE_SLOTS, Material.BREAD);
+            int kept = amountIn(companion.keptForThePack(), Material.BREAD);
+            int lying = onTheGround(body(), Material.BREAD);
+            int food = companion.hunger().foodLevel();
+            boolean pass = !companion.isEating() && !body().hasActiveItem() && inPack == 7 && kept == 1 && lying == 0
+                    && food <= HUNGRY;
+            return verdict(pass, Checks.fmt("eating %b, an item in use %b; bread in the pack %d (wanted 7), kept beside"
+                    + " it %d (wanted 1), on the ground %d (wanted 0); food %d (wanted at most 6)",
+                    companion.isEating(), body().hasActiveItem(), inPack, kept, lying, food));
+        }
+    }
+
+    private static final class ResumeBeforeTheNextTick extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "resume_with_items_in_doubt_before_the_next_tick_takes_nothing_up";
+        }
+
+        @Override
+        public String claim() {
+            return "A job set aside by a hold, items in doubt, and resume before the companion's next tick: the outcome"
+                    + " is nothing_waiting, which is then true: no job in hand and none waiting; the owner hears the"
+                    + " line on the doubt again and nothing else";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            companion.start(new LoopChecks.Chores("chores"));
+            companion.order(Stance.Order.HOLD);
+            boolean staged = !companion.workload().hasErrand() && companion.workload().waitingJobs() == 1;
+            putInDoubt(companion.pack());
+            int before = owner.told().size();
+            String outcome = CompanionOrders.apply(companion, OrderWord.RESUME, Map.of(),
+                    CompanionOrders.WhenRefused.TYPED).outcome().name();
+            List<String> told = List.copyOf(owner.told().subList(before, owner.told().size()));
+            boolean none = !companion.workload().hasErrand() && companion.workload().waitingJobs() == 0;
+            return verdict(staged && outcome.equals("NOTHING_WAITING") && none && told.equals(List.of(IN_DOUBT_LINE)),
+                    Checks.fmt("one job set aside %b; the outcome %s; no job in hand or waiting %b; the owner heard %s",
+                            staged, outcome, none, told));
+        }
+    }
+
+    private static final class GiveToOwnerInDoubt extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "giving_to_the_owner_with_items_in_doubt_drops_nothing_and_gives_it_back";
+        }
+
+        @Override
+        public String claim() {
+            return "3 logs to give to an owner with room for them, items in doubt: none goes into the owner's"
+                    + " inventory, none lies on the ground, nothing is thrown, and the 3 come back to the caller to"
+                    + " keep";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            putInDoubt(companion.pack());
+            Inventory carried = Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS);
+            owner.carries(carried);
+            GiveToOwner.Given given = GiveToOwner.give(owner, new ItemStack(Material.OAK_LOG, 3),
+                    companion.pack().moves(), said::add);
+            int withOwner = amountOf(carried, CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
+            int lying = amountIn(arena.world.getNearbyEntitiesByType(Item.class, owner.location(), 6.0).stream()
+                    .map(Item::getItemStack).toList(), Material.OAK_LOG);
+            int back = amountIn(given.refused(), Material.OAK_LOG);
+            return verdict(withOwner == 0 && lying == 0 && back == 3 && given.inInventory() == 0
+                    && given.place() == PutAwayLines.Place.KEPT, Checks.fmt("with the owner %d, on the ground %d, given"
+                    + " back %d (wanted 3), said to be in the inventory %d, the place %s", withOwner, lying, back,
+                    given.inInventory(), given.place()));
+        }
+    }
+
+    /** The tidying as it leaves is the pack's own and cannot be made to throw here: the move that fails is staged. */
+    private static final class DoubtAsItLeaves extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "items_in_doubt_as_it_leaves_by_itself_are_told_without_the_pack_to_take_from";
+        }
+
+        @Override
+        public String claim() {
+            return "A move that can be neither done nor undone once the companion has begun to leave by itself: the"
+                    + " owner hears that they are leaving, not that they follow and fight or that the pack can be taken"
+                    + " from; back again, still in doubt, a job is refused with the line that says so";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            int before = owner.told().size();
+            companion.startsToLeave();
+            putInDoubt(companion.pack());
+            List<String> leaving = List.copyOf(owner.told().subList(before, owner.told().size()));
+            companion.comesBack();
+            boolean refused = !companion.start(new LoopChecks.Chores("chores"));
+            String back = owner.told().getLast();
+            boolean pass = leaving.equals(List.of(IN_DOUBT_AS_THEY_LEAVE_LINE)) && refused
+                    && IN_DOUBT_LINE.equals(back);
+            return verdict(pass, Checks.fmt("as it leaves the owner heard %s; back, a job refused %b with: %s", leaving,
+                    refused, back));
         }
     }
 

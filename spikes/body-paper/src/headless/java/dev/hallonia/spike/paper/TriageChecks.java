@@ -202,7 +202,7 @@ final class TriageChecks {
                 handBeforeResume = inHand();
                 waitingBeforeResume = companion.workload().waitingJobs();
                 busyBeforeResume = companion.workload().hasErrand();
-                companion.workload().resume();
+                companion.resume();
             }
         }
 
@@ -475,7 +475,7 @@ final class TriageChecks {
                 standingAtDrop = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
                 companion.workload().drop();
                 waitingAfterDrop = companion.workload().waitingJobs();
-                companion.workload().resume();
+                companion.resume();
                 companion.workload().tellBacklog();
             }
             if (tick < followAt + VERDICT_AFTER) {
@@ -694,7 +694,7 @@ final class TriageChecks {
             }
             if (tick == leftAt + RESUME_AFTER) {
                 takenUpBeforeResume = timesSaid("errand taken up again");
-                companion.workload().resume();
+                companion.resume();
             }
         }
 

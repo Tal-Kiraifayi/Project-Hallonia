@@ -8,13 +8,11 @@ import static dev.hallonia.spike.paper.SleepScene.isMarked;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionSettings;
-import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
-import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -127,8 +125,9 @@ final class PutAwayChecks {
                 new MisplacedPieceWithAFullPack(), new MidCraft(), new MidSmelt(),
                 new JobThatWillNotBePutDown(), new ClosesItsScreens(),
                 new OldTidyingAfterCome(), new LeavingBodyOpensNoScreen(),
-                new RequestScreenLeftOpen(), new OldRequestCallback(true),
-                new OldRequestCallback(false), new WhileDead(), new WhileAReturnThatThrewIsTriedAgain(),
+                new RequestScreenLeftOpen(), new OldRequestCallback(Between.LEAVES_AND_COMES),
+                new OldRequestCallback(Between.NOTHING), new OldRequestCallback(Between.ITEMS_IN_DOUBT),
+                new WhileDead(), new WhileAReturnThatThrewIsTriedAgain(),
                 new OldOrderAfterCome(), new NoGroundIsTriedAgain(), new EndsAtTheOwnersQuit(),
                 new AsleepInABed(), new OnGuard(), new FreshKeepsThePack(), new FreshWhilePutAway(),
                 new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER, false),
@@ -638,16 +637,7 @@ final class PutAwayChecks {
                 stageThePack();
                 before = slotsOf(companion);
                 heard = heard();
-                IllegalStateException staged = new IllegalStateException("staged for items in doubt");
-                try {
-                    companion.pack().moves().run("a staged move", () -> {
-                        throw staged;
-                    }, () -> {
-                        throw staged;
-                    });
-                } catch (GiveBack.UndoFailed expected) {
-                    seen.add("items in doubt: " + companion.pack().moves().inDoubt());
-                }
+                OneMoveChecks.putInDoubt(companion.pack());
                 player.asPlayer().setOp(true);
                 type("trade");
                 type("kit");
@@ -659,7 +649,7 @@ final class PutAwayChecks {
             if (!standsThere()) {
                 return null;
             }
-            String line = WorkLines.itemsInDoubt(DemoMode.COMPANION_NAME);
+            String line = OneMoveChecks.IN_DOUBT_LINE;
             expectEqual(List.of(line, line, line, FRESH_LINE), heardSince(heard), "the lines");
             expectEqual(before, slotsOf(companion), "the carried slots after fresh");
             expect(companion != old && companion.start(new LoopChecks.Chores("chores")), "the fresh one takes no job");
@@ -2706,35 +2696,55 @@ final class PutAwayChecks {
         }
     }
 
+    /** What comes between a smelt picked on the request screen and what it put off to the next tick. */
+    private enum Between {
+        NOTHING("put_away_request_callback_runs_with_no_leaving",
+                "The same smelt with no leaving in between: on the next tick the request screen is closed once and the"
+                        + " furnace's opened", 0, 1),
+        LEAVES_AND_COMES("put_away_old_request_callback_does_nothing_after_come",
+                "A smelt picked on the request screen, and before its next tick the companion put away, called back"
+                        + " with a new body and asked for a new request screen: the leaving closes the first screen,"
+                        + " and after that none is closed, no furnace opened and nothing smelted", 1, 0),
+        ITEMS_IN_DOUBT("request_callback_does_nothing_once_items_are_in_doubt",
+                "A smelt picked on the request screen, and before its next tick a move that could be neither done nor"
+                        + " undone: no screen is closed, no furnace opened, and the smelt is over", 0, 0);
+
+        private final String id;
+        private final String claim;
+        private final int closedAtOnce;
+        private final int byTheCallback;
+
+        Between(String id, String claim, int closedAtOnce, int byTheCallback) {
+            this.id = id;
+            this.claim = claim;
+            this.closedAtOnce = closedAtOnce;
+            this.byTheCallback = byTheCallback;
+        }
+    }
+
     /**
      * Codex's case on the page. A smelt picked on the request screen closes that screen and opens the furnace's on the
-     * next tick. Put away, called back and asked again in between, that callback belongs to a job that was dropped;
-     * with nothing in between it does both, which is the control.
+     * next tick. Put away, called back and asked again in between, that callback belongs to a job that was dropped, and
+     * so it does with items in doubt; with nothing in between it does both, which is the control.
      */
     private static final class OldRequestCallback extends Scene {
         private static final int VERDICT_AT = START_AT + 4;
-        private final boolean leavesBetween;
+        private final Between between;
         private int closed;
         private int opened;
 
-        OldRequestCallback(boolean leavesBetween) {
-            this.leavesBetween = leavesBetween;
+        OldRequestCallback(Between between) {
+            this.between = between;
         }
 
         @Override
         public String id() {
-            return leavesBetween ? "put_away_old_request_callback_does_nothing_after_come"
-                    : "put_away_request_callback_runs_with_no_leaving";
+            return between.id;
         }
 
         @Override
         public String claim() {
-            return leavesBetween
-                    ? "A smelt picked on the request screen, and before its next tick the companion put away, called"
-                    + " back with a new body and asked for a new request screen: the leaving closes the first screen,"
-                    + " and after that none is closed, no furnace opened and nothing smelted"
-                    : "The same smelt with no leaving in between: on the next tick the request screen is closed once"
-                    + " and the furnace's opened";
+            return between.claim;
         }
 
         @Override
@@ -2754,21 +2764,23 @@ final class PutAwayChecks {
                 int closedBefore = player.screensClosed();
                 demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), line));
                 expect(companion.workload().hasErrand(), "cannot stage: the smelt was not taken on");
-                if (leavesBetween) {
-                    leaveComeAndAskAgain();
+                switch (between) {
+                    case NOTHING -> { }
+                    case LEAVES_AND_COMES -> leaveComeAndAskAgain();
+                    case ITEMS_IN_DOUBT -> OneMoveChecks.putInDoubt(companion.pack());
                 }
                 // Leaving closes the request screen itself; the old callback comes on the next tick, and must not.
-                expectEqual(leavesBetween ? 1 : 0, player.screensClosed() - closedBefore,
-                        "request screens closed as it left");
+                expectEqual(between.closedAtOnce, player.screensClosed() - closedBefore,
+                        "request screens closed before the next tick");
                 closed = player.screensClosed();
                 opened = player.opened().size();
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            expectEqual(leavesBetween ? 0 : 1, player.screensClosed() - closed, "screens closed by the callback");
-            expectEqual(leavesBetween ? 0 : 1, player.opened().size() - opened, "furnace screens opened");
-            expect(!leavesBetween || !companion.workload().hasErrand(), "the smelt goes on after the return");
+            expectEqual(between.byTheCallback, player.screensClosed() - closed, "screens closed by the callback");
+            expectEqual(between.byTheCallback, player.opened().size() - opened, "furnace screens opened");
+            expect(between == Between.NOTHING || !companion.workload().hasErrand(), "the smelt goes on");
             seen.add("screens closed " + (player.screensClosed() - closed) + ", furnaces opened "
                     + (player.opened().size() - opened));
             return finish();
@@ -3207,7 +3219,8 @@ final class PutAwayChecks {
      */
     private static final class KitWhileEating extends Scene {
         private static final int STEW_SLOT = 35;
-        private static final String REFUSAL = CompanionCommand.KIT_WHILE_EATING.formatted("Ranger");
+        private static final String REFUSAL =
+                "Ranger is eating; try again when they have finished.";
         private static final String NAMED = "Keepsake stew";
         private final List<Material> worn = List.of(Material.LEATHER_HELMET, Material.DIAMOND_CHESTPLATE,
                 Material.CHAINMAIL_LEGGINGS, Material.GOLDEN_BOOTS, Material.DIAMOND_SWORD, Material.SHIELD);

@@ -273,9 +273,7 @@ final class CompanionPack implements InventoryHolder {
         INVENTORY("in your inventory"),
         GROUND("on the ground beside you"),
         /** Nobody took it: it is still in its slot, and that slot got no kit piece. */
-        KEPT("stays where it was, in its slot, as nothing took it"),
-        /** Items are in doubt ({@link ItemMoves}): the command stopped here, and the owner has been told. */
-        STOPPED("not known to be anywhere safe: the kit stopped here");
+        KEPT("stays where it was, in its slot, as nothing took it");
 
         private final String words;
 
@@ -304,8 +302,8 @@ final class CompanionPack implements InventoryHolder {
      * rather than lost, which is the side to err on; the slots before it are done, those after are untouched, and the
      * throw goes on to the caller. A server's own throw there, or one of {@code remove()} after a refused drop, is not
      * guarded. A write that throws and whose undo throws too leaves items in doubt ({@link ItemMoves}): the command
-     * stops at that slot, gives the piece nowhere else, leaves it in its slot, logs what it had moved and answers that
-     * it stopped (STOPPED); the slots after it are untouched.
+     * stops at that slot, gives the piece nowhere else, leaves it in its slot, and logs what it had moved; the slots
+     * after it are untouched, and the caller asks {@link ItemMoves#inDoubt}.
      *
      * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
      */
@@ -317,9 +315,9 @@ final class CompanionPack implements InventoryHolder {
                 if (!Items.isNothing(old) && !isMarker(old)) {
                     List<Moved> homes = findHome(worn, old.clone(), owner, say);
                     moved.addAll(homes);
-                    if (homes.stream().anyMatch(each -> each.where() == Where.STOPPED)) {
+                    if (moves.inDoubt()) {
                         new TickParts().run(() -> say.accept("the kit stopped at " + worn.label
-                                + "; what was there and before it: " + moved));
+                                + "; moved before that: " + moved));
                         break;
                     }
                     if (homes.stream().anyMatch(each -> each.where() == Where.KEPT)) {
@@ -357,7 +355,7 @@ final class CompanionPack implements InventoryHolder {
         try {
             moves.run(old + " into the pack for the kit", () -> noRoom[0] = store.add(old.clone()), store.snapshot());
         } catch (GiveBack.UndoFailed inDoubt) {
-            return List.of(new Moved(old, Where.STOPPED, worn.label));
+            return List.of();
         } catch (RuntimeException packThrew) {
             noRoom[0] = old.getAmount();
         }
@@ -375,7 +373,6 @@ final class CompanionPack implements InventoryHolder {
             given = GiveToOwner.give(owner, left, moves, say);
         } catch (GiveBack.UndoFailed inDoubt) {
             inventory.setItem(worn.index, left);
-            moved.add(new Moved(left, Where.STOPPED, worn.label));
             return moved;
         }
         int refused = given.refused().stream().mapToInt(ItemStack::getAmount).sum();
