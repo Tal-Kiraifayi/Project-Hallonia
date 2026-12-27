@@ -71,12 +71,14 @@ class LoopClockTest {
     @Test
     void aHandOffTheMainThreadNeverAnswersEndsWhenTheClockPassesItsLimit() throws Exception {
         game.mainThreadBusy = true;
-        HandOff handOff = new HandOff(game, HandOff.LIMIT, clock);
+        // Longer than the real watchdog, so a limit counted on the system's time would not end within it.
+        Duration limit = Duration.ofSeconds(60);
+        HandOff handOff = new HandOff(game, limit, clock);
         Future<Optional<Integer>> call = calls.submit(() -> handOff.run(() -> 1));
         clock.awaitSlices(3);
         assertTrue(!call.isDone(), "the hand-off ended with the time frozen");
         assertTheClockWasUsed();
-        clock.advance(HandOff.LIMIT);
+        clock.advance(limit);
         assertEquals(Optional.empty(), call.get(REAL_SECONDS, TimeUnit.SECONDS));
     }
 

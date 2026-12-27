@@ -196,7 +196,8 @@ final class AiLeaveChecks {
         @Override
         public String claim() {
             return "After \"gone\" at 120, a get_status call at 150 is contact: the companion is still there at 200 and"
-                    + " at 349 (199 after it), and has left at 350, once";
+                    + " at 349 (199 after the call was made), and has left once 200 seconds have passed since its"
+                    + " answer, once";
         }
 
         @Override
@@ -210,6 +211,7 @@ final class AiLeaveChecks {
             call("get_status", Map.of());
             // The contact is the call's arrival: at 150, or later if a busy server had it made again. The leaving is
             // looked for 200 seconds after its answer, so after the last arrival by the length of one hand-off at most.
+            // The exact second is LoopLeaveTest's, in the core; here it is these bounds.
             long answered = clock.nanos();
             clock.advance(50);
             quietly();
@@ -298,7 +300,8 @@ final class AiLeaveChecks {
                 }
                 // Both clocks: the open call ends on its timer, and then none is open.
                 clock.advance(100);
-                next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+                expectEqual(Map.of("nothing_yet", true, "companion", "here"),
+                        next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS), "a later wait call, ended by its timer");
                 // The gap with no wait call open: the question is asked in it, 100 seconds after the last arrived.
                 quietly();
             }
