@@ -3153,7 +3153,7 @@ final class PutAwayChecks {
      */
     private static final class KitWhileEating extends Scene {
         private static final int STEW_SLOT = 35;
-        private static final String REFUSAL = "Ranger is eating; try again when they have finished.";
+        private static final String REFUSAL = CompanionCommand.KIT_WHILE_EATING.formatted("Ranger");
         private static final String NAMED = "Keepsake stew";
         private final List<Material> worn = List.of(Material.LEATHER_HELMET, Material.DIAMOND_CHESTPLATE,
                 Material.CHAINMAIL_LEGGINGS, Material.GOLDEN_BOOTS, Material.DIAMOND_SWORD, Material.SHIELD);

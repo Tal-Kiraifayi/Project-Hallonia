@@ -370,15 +370,16 @@ final class KitChecks {
             ItemStack inSlot = worn.getItem(40);
             int slotSnowballs = inSlot.getType() == Material.SNOWBALL ? inSlot.getAmount() : -1;
             int withOwner = new ItemCount().with(ownerCarries).amounts().getOrDefault("snowball", 0);
-            String home = " on the ground beside you";
+            String home = " " + CompanionPack.Where.GROUND.words();
             String line = CompanionCommand.kitMovedLine(COMPANION, moved);
-            String start = refused ? COMPANION + " has the kit on, but not the piece for Main hand: nothing could"
-                    + " take what was there, so it stays and the kit piece was not put in." : COMPANION
-                    + " has the kit on.";
+            // The fixed parts are the product's own (the constant and the places' words); the numbers and the slot are
+            // asserted on their own below.
+            String start = refused ? COMPANION + " has the kit on, but not the piece for Main hand"
+                    + CompanionCommand.KIT_PIECE_NOT_PUT_IN : COMPANION + " has the kit on.";
+            String inInventory = room + " snowball " + CompanionPack.Where.INVENTORY.words();
             String snowballs = refused
-                    ? room + " snowball in your inventory, " + (8 - room) + " snowball stays where it was, in its slot,"
-                    + " as nothing took it"
-                    : room + " snowball in your inventory, " + (8 - room) + " snowball" + home;
+                    ? inInventory + ", " + (8 - room) + " snowball " + CompanionPack.Where.KEPT.words()
+                    : inInventory + ", " + (8 - room) + " snowball" + home;
             String expectedLine = start + " What was in those slots: 1 iron_helmet" + home + ", 1 diamond_chestplate"
                     + home + ", 1 chainmail_leggings" + home + ", 1 golden_boots" + home + ", " + snowballs
                     + ", 1 shield" + home + ".";
