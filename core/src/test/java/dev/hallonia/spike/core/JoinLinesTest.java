@@ -97,6 +97,11 @@ class JoinLinesTest {
                 JoinLines.cannotReadWhatTheyCarry("Ranger"));
     }
 
+    @Test
+    void theLineOfAPackAsAtTheLastSaveReadsInFull() {
+        assertEquals("Ranger's pack is as it was at your last save.", JoinLines.asAtTheLastSave("Ranger"));
+    }
+
     /** Each answer of the rule reads as its own words. */
     @Test
     void theJoiningLineReadsForEachAim() {

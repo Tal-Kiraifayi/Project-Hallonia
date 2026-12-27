@@ -3,6 +3,7 @@ package dev.hallonia.spike.core;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,7 +30,8 @@ import java.util.UUID;
  *
  * <p>A join that finds the owner's companion still in the session keeps them (the owner's decision, 2026-12-17:
  * "Re-bind the existing one"): the same companion, body and all, answers the new login from then on. That is a join no
- * leave came before; after a leave there is no companion to find.
+ * leave came before; after a leave there is no companion to find. The maker is asked first
+ * ({@link MemberMaker#goesOn}): a throw there ends the companion, as a join that threw.
  *
  * <p>A second way out, a leave caused by a second login of the same account ({@link #leftForSecondLogin}), keeps the
  * companion where it stands for up to the limit the session is given, by the clock it is given: the companion is
@@ -133,12 +135,12 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * told of them and the owner the welcome line. In that order, so that a throw during the arrival leaves the
      * companion where the containment takes it out; the owner whose join threw is then told so, in the maker's own
      * words if it made nobody on purpose ({@link StaysAway}). For an owner whose companion is still here, none of
-     * that: see {@link #keep}.
+     * that: see {@link #goesOn}.
      */
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
         if (stillHere != null) {
-            keep(id, stillHere, owner);
+            goesOn(id, stillHere, owner);
         } else {
             contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> tell(owner, whyNobodyCame(trouble)));
         }
@@ -149,12 +151,36 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /**
+     * The maker is asked first, contained as a join is ({@link MemberMaker#goesOn}): a throw there takes the companion
+     * out, no place is kept, and the new login is told as after a join that threw. Otherwise the companion is kept
+     * ({@link #keep}); from then on nothing here takes it out, whatever throws.
+     */
+    private void goesOn(UUID id, Seated<O, M> companion, O newLogin) {
+        List<MemberMaker.GoneOn> came = new ArrayList<>(1);
+        Optional<RuntimeException> trouble =
+                contain(id, "joining", () -> came.add(maker.goesOn(newLogin, companion.member())));
+        if (trouble.isPresent()) {
+            tell(newLogin, whyNobodyCame(trouble.get()));
+            return;
+        }
+        keep(id, companion, newLogin);
+        came.getFirst().ownerLine().ifPresent(line -> tell(newLogin, line));
+        try {
+            came.getFirst().afterwards().run();
+        } catch (RuntimeException threw) {
+            report("the last step of a second login threw; the companion goes on", threw);
+        }
+    }
+
+    /**
      * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
      * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
      * as they were. Nothing here takes the companion out. One that waited for a second login's owner waits no longer.
      * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
+        // First, so that no throw of a listener or a log leaves the old login in the seat.
+        companion.seat().take(newLogin);
         boolean waited = waiting.remove(id) != null;
         if (waited && toldOf.contains(id) && !away.containsKey(id)) {
             tellListener(() -> listener.isBack(id));
@@ -170,7 +196,6 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                 tellListener(() -> listener.isPutAway(id, renumbered.number()));
             }
         }
-        companion.seat().take(newLogin);
         say(JoinLines.STILL_HERE);
         tell(newLogin, words.welcome().apply(words.name()));
     }

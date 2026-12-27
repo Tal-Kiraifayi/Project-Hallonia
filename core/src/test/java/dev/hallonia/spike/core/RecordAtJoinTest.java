@@ -2,9 +2,11 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.RecordKeeper.State;
 import java.nio.charset.StandardCharsets;
@@ -236,32 +238,115 @@ class RecordAtJoinTest {
                         + "java.lang.IllegalStateException: delete"), said));
     }
 
-    /** Today's behaviour, until slice 5: the memory goes on, and this login's container is written from it. */
+    // A second login: section 10.2, the second table. The companion in memory is what its pack came to.
+
+    /** The companion in memory; what it is made into, and the keeper's state as it is asked. */
+    private final class InMemory implements RecordAtJoin.InMemory<String> {
+        private String has = "memory";
+        private boolean throwing;
+        private State asked;
+
+        @Override
+        public void becomes(Restored<String> items, CompanionRecord record) {
+            is("as it went " + items.slots() + " food " + record.food());
+        }
+
+        @Override
+        public void startsAnew() {
+            is("kit");
+        }
+
+        private void is(String now) {
+            asked = keeper.state();
+            has = now;
+            if (throwing) {
+                throw new IllegalStateException("half done");
+            }
+        }
+
+        @Override
+        public RecordKeeper.Pack<String> packNow() {
+            return pack(KIT);
+        }
+    }
+
+    private final InMemory inMemory = new InMemory();
+
     @Test
-    void atASecondLoginTheMemoryGoesOnAndNothingIsMade() {
-        login().goesOn(() -> pack(KIT));
-        assertAll(() -> assertEquals(KIT, held, "no record: the memory is the first one"),
-                () -> assertNull(maker.asked, "the maker was asked"));
+    void aSecondLoginOnTheContainerTheQuitLeftGoesOnWithTheMemoryAndWritesNothing() {
         held = STAGED;
-        login().goesOn(() -> pack(KIT));
-        assertSame(STAGED, held, "a record found is written over only by the next write");
-        keeper.compareAndWrite(pack(KIT));
-        assertEquals(KIT, held);
+        assertTrue(login().goesOn("Wren", Optional.of(STAGED.copy()), inMemory));
+        assertAll(
+                () -> assertEquals("memory", inMemory.has),
+                () -> assertEquals(State.OPEN, keeper.state()),
+                () -> assertEquals(0, sets, "records set"),
+                () -> assertEquals(1, deleted, "shadows deleted"));
+    }
+
+    /** The ruling: what this server could read now, and could not before, is not in the memory and stays unread. */
+    @Test
+    void aSecondLoginOnTheSameContainerKeepsTheRecordsOwnUnreadPieces() {
+        CompanionRecord.Unread ruby = new CompanionRecord.Unread(4, bytes("ruby"));
+        held = STAGED.withUnread(List.of(ruby));
+        assertTrue(login().goesOn("Wren", Optional.of(held.copy()), inMemory));
+        assertEquals(List.of(ruby), keeper.stillUnread());
     }
 
     @Test
-    void atASecondLoginARecordThatCannotBeReadOrAThrowIsLoggedAndNothingIsWritten() {
+    void aSecondLoginOnAnotherContainerOrWithNoImageIsMadeAsTheRecordSays() {
+        for (Optional<CompanionRecord> image : List.of(Optional.of(KIT), Optional.<CompanionRecord>empty())) {
+            held = STAGED;
+            inMemory.has = "memory";
+            assertFalse(login().goesOn("Wren", image, inMemory));
+            assertAll(
+                    () -> assertEquals("as it went {3=ruby, 7=bread} food 7", inMemory.has),
+                    () -> assertEquals(State.NEW, inMemory.asked, "the keeper as the pack is made"),
+                    () -> assertEquals(State.OPEN, keeper.state()),
+                    () -> assertEquals(0, sets, "records set"));
+        }
+    }
+
+    @Test
+    void aSecondLoginOnAContainerWithNoRecordGetsOneKitAndTheFirstRecord() {
+        assertFalse(login().goesOn("Wren", Optional.of(STAGED), inMemory));
+        assertAll(
+                () -> assertEquals("kit", inMemory.has),
+                () -> assertEquals(KIT, held),
+                () -> assertEquals(1, sets, "records set"),
+                () -> assertEquals(State.OPEN, keeper.state()));
+    }
+
+    @Test
+    void aSecondLoginOnARecordThatCannotBeReadLeavesTheMemoryUnusedAndTheRecordAsItIs() {
         held = STAGED;
         unreadable = true;
-        login().goesOn(() -> pack(KIT));
+        StaysAway away = assertThrows(StaysAway.class,
+                () -> login().goesOn("Wren", Optional.of(STAGED), inMemory));
         assertAll(
+                () -> assertEquals(JoinLines.cannotReadWhatTheyCarry("Wren"), away.ownerLine()),
+                () -> assertNull(inMemory.asked, "the companion was asked"),
                 () -> assertEquals(State.CLOSED, keeper.state()),
-                () -> assertEquals(1, said.size(), said.toString()),
+                () -> assertEquals(0, sets, "records set"),
                 () -> assertEquals(0, deleted, "shadows deleted"));
-        unreadable = false;
-        readThrows = true;
-        login().goesOn(() -> pack(KIT));
-        keeper.quit(pack(KIT));
-        assertAll(() -> assertEquals(2, said.size(), said.toString()), () -> assertSame(STAGED, held));
+    }
+
+    @Test
+    void aSecondLoginThatThrowsBeforeTheOpeningWritesNothingAndTheNextOneReadsAgain() {
+        held = STAGED;
+        inMemory.throwing = true;
+        RecordAtJoin<String, String> join = login();
+        assertThrows(IllegalStateException.class, () -> join.goesOn("Wren", Optional.empty(), inMemory));
+        assertEquals(State.NEW, keeper.state(), "half done, and not opened");
+        join.nobodyCame();
+        keeper.quit(pack(NOTHING));
+        assertAll(() -> assertEquals(State.CLOSED, keeper.state()), () -> assertSame(STAGED, held));
+        assertEquals("as it went {3=ruby, 7=bread} food 7", login().make("Wren", maker), "the third login");
+    }
+
+    @Test
+    void aSecondLoginWhoseFirstRecordThrewClosesTheKeeper() {
+        setThrowsAfter = true;
+        assertThrows(IllegalStateException.class, () -> login().goesOn("Wren", Optional.empty(), inMemory));
+        assertAll(() -> assertEquals(State.CLOSED, keeper.state()), () -> assertEquals(KIT, held));
     }
 }

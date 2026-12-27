@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.DragImage;
+import dev.hallonia.spike.core.JoinLines;
+import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordAtJoin;
@@ -28,7 +30,8 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
- *     as the shadow. Only the checks' demos have it. Hypothesis: the join_ checks have not run on a server yet.
+ *     as the shadow. Only the checks' demos have it. Hypothesis: the join_ and second_login_ checks have not run on a
+ *     server yet.
  * @platform.neoforge live-record: A player attachment with a serializer and copyOnDeath, read as the player logs in.
  *     Not built.
  */
@@ -52,6 +55,7 @@ final class LiveRecord implements OwnerRecord {
     }
 
     private final Player login;
+    private final Optional<CompanionRecord> imageBefore;
     private final PlayerRecord stored = new PlayerRecord(PlayerRecord.KEY);
     private final PackDraft pack = new PackDraft();
     private final PackDoor door;
@@ -59,8 +63,10 @@ final class LiveRecord implements OwnerRecord {
     private final RecordKeeper<ItemStack> keeper;
     private final RecordAtJoin<ItemStack, DemoCompanion> join;
 
-    LiveRecord(Player login, Seams seams, Consumer<String> sink) {
+    /** @param imageBefore what the quit of the login before this one left; empty if there is none */
+    LiveRecord(Player login, Optional<CompanionRecord> imageBefore, Seams seams, Consumer<String> sink) {
         this.login = login;
+        this.imageBefore = imageBefore;
         this.log = new BoundedLog(sink, LOG_LINES);
         this.door = new PackDoor(pack, seams.bound(), this::kept);
         this.keeper = new RecordKeeper<>(seams.through().apply(containerOf(login)), log, ItemStack::equals);
@@ -108,9 +114,31 @@ final class LiveRecord implements OwnerRecord {
         });
     }
 
-    /** The companion in memory goes on in this login: {@link RecordAtJoin#goesOn}. */
-    void goesOnWith(DemoCompanion inMemory) {
-        join.goesOn(() -> settledPackOf(inMemory));
+    /** The companion in memory at a second login, as this login's container has it: {@link RecordAtJoin#goesOn}. */
+    MemberMaker.GoneOn goesOnWith(DemoCompanion inMemory, CompanionMaker maker) {
+        boolean asItWas = join.goesOn(maker.name(), imageBefore, new RecordAtJoin.InMemory<>() {
+            @Override
+            public void becomes(Restored<ItemStack> items, CompanionRecord record) {
+                maker.becomes(inMemory, items, record);
+            }
+
+            @Override
+            public void startsAnew() {
+                maker.startsAnew(inMemory);
+            }
+
+            @Override
+            public RecordKeeper.Pack<ItemStack> packNow() {
+                return settledPackOf(inMemory);
+            }
+        });
+        return asItWas ? MemberMaker.GoneOn.asItWas()
+                : new MemberMaker.GoneOn(Optional.of(JoinLines.asAtTheLastSave(maker.name())), inMemory::dress);
+    }
+
+    /** What this login's quit leaves for the next one: {@link RecordKeeper#imageOfTheQuit}. */
+    Optional<CompanionRecord> imageOfTheQuit() {
+        return keeper.imageOfTheQuit();
     }
 
     void nobodyCame() {

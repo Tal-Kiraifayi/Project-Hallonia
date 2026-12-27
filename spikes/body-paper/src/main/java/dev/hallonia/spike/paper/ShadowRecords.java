@@ -38,9 +38,15 @@ final class ShadowRecords implements OwnerRecords {
     }
 
     @Override
-    public boolean begins(Player login, Optional<DemoCompanion> inMemory) {
+    public boolean begins(Player login) {
         shadows.computeIfAbsent(login.getUniqueId(), id -> new ShadowRecord(this::say, through, bound));
         return true;
+    }
+
+    /** The shadow follows whichever login the seat holds, and a quit is taken as it comes. */
+    @Override
+    public boolean isOver(Player login) {
+        return false;
     }
 
     @Override
@@ -65,6 +71,11 @@ final class ShadowRecords implements OwnerRecords {
             // A log that throws must not keep the quit from its clean-up.
             log.once("cost-line", "the cost of the record's shadow could not be logged: " + threw);
         }
+    }
+
+    @Override
+    public void companionEnded(UUID ownerId) {
+        // A shadow is never compared, so it leaves nothing to forget.
     }
 
     @Override

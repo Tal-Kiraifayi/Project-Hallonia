@@ -271,6 +271,12 @@ public final class CompanionRecord {
         return new CompanionRecord(slots, beside, carried, food, saturation, health);
     }
 
+    /** This record in arrays of its own, those of the unread bytes too: no change of this one's reaches it. */
+    public CompanionRecord copy() {
+        return new CompanionRecord(slots, beside,
+                unread.stream().map(each -> new Unread(each.slot(), each.bytes())).toList(), food, saturation, health);
+    }
+
     /** What a write of this record leaves out, because its bytes cannot be an array of the record. */
     public List<LeftOut> tooBig() {
         List<LeftOut> found = new ArrayList<>();

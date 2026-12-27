@@ -72,6 +72,19 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
         return next;
     }
 
+    /**
+     * A second login on another record than the one the first login's quit left: the companion in memory has what the
+     * record says from now on, in the same body and with its jobs. A throw leaves it half done, and of no use.
+     */
+    void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
+        inMemory.becomes(items, record, write, look);
+    }
+
+    /** As {@link #becomes}, for a second login with no record at all: it has a new companion's kit and rations. */
+    void startsAnew(DemoCompanion inMemory) {
+        inMemory.startsAnew(write, look);
+    }
+
     /** The name every companion made here is given. */
     String name() {
         return name;

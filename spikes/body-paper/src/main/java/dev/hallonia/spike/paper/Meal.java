@@ -112,6 +112,16 @@ final class Meal {
         keptForThePack.add(left);
     }
 
+    /**
+     * What it has beside the pack from now on. What it had is dropped, a piece in its hand too, and given to nobody:
+     * the stored record has the word, and holds them as they were (a second login, the record's page, section 10.2).
+     */
+    void hasOnly(List<ItemStack> beside) {
+        food = null;
+        keptForThePack.clear();
+        keptForThePack.addAll(beside);
+    }
+
     List<ItemStack> keptForThePack() {
         return List.copyOf(keptForThePack);
     }

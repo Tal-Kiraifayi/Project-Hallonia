@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
@@ -689,9 +690,49 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                     PackHandOver.PackLook look) {
         PackHandOver.restore(items.slots(), pack, write, look);
         items.beside().forEach(meal::keepUntilThereIsRoom);
-        hunger.restore(record.food(), record.saturation());
-        hungerUpkeep.restored();
+        isFedAs(record.food(), record.saturation());
         record.health().ifPresent(presence::firstBodyStartsAt);
+    }
+
+    /**
+     * At a second login whose record has the word (the record's page, section 10.2, the second table): it has what the
+     * record says and nothing of what it had. All of it is staged in a pack aside first, then put in the place of the
+     * old in this same pack, so its jobs go on and look there. Its body and that one's health stay; the body is dressed
+     * later ({@link #dress}). Nothing is told, given or dropped into the world, and a throw means that this companion
+     * has to end.
+     *
+     * @platform.paper second-login-swap: The slots of the companion's own inventory are set one by one
+     *     (Inventory#setItem), each looked at after; its body stands meanwhile in what it wore. Hypothesis: the
+     *     second_login_ checks have not run on a server yet.
+     * @platform.neoforge second-login-swap: Not built.
+     */
+    void becomes(Restored<ItemStack> items, CompanionRecord record, PackHandOver.PackWrite write,
+                 PackHandOver.PackLook look) {
+        CompanionPack staged = new CompanionPack(name);
+        PackHandOver.restore(items.slots(), staged, write, look);
+        hasOnly(staged, items.beside(), write, look);
+        isFedAs(record.food(), record.saturation());
+    }
+
+    /** As {@link #becomes}, for a login with no record: a new companion's kit and rations, and fed. */
+    void startsAnew(PackHandOver.PackWrite write, PackHandOver.PackLook look) {
+        CompanionPack staged = new CompanionPack(name);
+        staged.giveIronKit(owner, this::say);
+        staged.giveRations();
+        hasOnly(staged, List.of(), write, look);
+        isFedAs(HungerRules.MAX_FOOD, HungerRules.START_SATURATION);
+    }
+
+    private void hasOnly(CompanionPack staged, List<ItemStack> beside, PackHandOver.PackWrite write,
+                         PackHandOver.PackLook look) {
+        pack.supersedeQueued();
+        PackHandOver.replace(staged, pack, write, look);
+        meal.hasOnly(beside);
+    }
+
+    private void isFedAs(int food, double saturation) {
+        hunger.restore(food, saturation);
+        hungerUpkeep.restored();
     }
 
     /**

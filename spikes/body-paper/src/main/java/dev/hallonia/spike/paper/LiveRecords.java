@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.util.HashMap;
@@ -18,6 +19,8 @@ import org.bukkit.plugin.Plugin;
 final class LiveRecords implements OwnerRecords {
     private final Plugin plugin;
     private final Map<UUID, LiveRecord> records = new HashMap<>();
+    /** What each owner's last quit left, while their companion waits for a second login: used up by the next join. */
+    private final Map<UUID, CompanionRecord> images = new HashMap<>();
     private final BoundedLog log = new BoundedLog(this::say, LiveRecord.LOG_LINES);
     private LiveRecord.Seams seams = LiveRecord.Seams.NONE;
 
@@ -39,6 +42,11 @@ final class LiveRecords implements OwnerRecords {
             }
 
             @Override
+            public GoneOn goesOn(PlayerOwner newLogin, DemoCompanion inMemory) {
+                return records.get(newLogin.player().getUniqueId()).goesOnWith(inMemory, maker);
+            }
+
+            @Override
             public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
                                                                       DemoCompanion old) {
                 return maker.makeInPlaceOf(seat, old);
@@ -57,15 +65,21 @@ final class LiveRecords implements OwnerRecords {
     }
 
     @Override
-    public boolean begins(Player login, Optional<DemoCompanion> inMemory) {
-        LiveRecord before = records.get(login.getUniqueId());
+    public boolean begins(Player login) {
+        UUID ownerId = login.getUniqueId();
+        LiveRecord before = records.get(ownerId);
         if (before != null && before.isOf(login)) {
             return false;
         }
-        LiveRecord record = new LiveRecord(login, seams, this::say);
-        records.put(login.getUniqueId(), record);
-        inMemory.ifPresent(record::goesOnWith);
+        // One of a login that never quit is let go of unwritten, and leaves no image: the file has the word.
+        records.put(ownerId, new LiveRecord(login, Optional.ofNullable(images.remove(ownerId)), seams, this::say));
         return true;
+    }
+
+    @Override
+    public boolean isOver(Player login) {
+        LiveRecord now = records.get(login.getUniqueId());
+        return now != null && !now.isOf(login);
     }
 
     @Override
@@ -80,7 +94,15 @@ final class LiveRecords implements OwnerRecords {
 
     @Override
     public void ends(UUID ownerId) {
-        records.remove(ownerId);
+        LiveRecord over = records.remove(ownerId);
+        if (over != null) {
+            over.imageOfTheQuit().ifPresent(image -> images.put(ownerId, image));
+        }
+    }
+
+    @Override
+    public void companionEnded(UUID ownerId) {
+        images.remove(ownerId);
     }
 
     @Override

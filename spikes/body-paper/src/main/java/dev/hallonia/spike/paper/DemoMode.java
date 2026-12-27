@@ -231,6 +231,11 @@ final class DemoMode implements Listener, CompanionRoster {
             }
 
             @Override
+            public GoneOn goesOn(PlayerOwner newLogin, DemoCompanion inMemory) {
+                return maker.goesOn(newLogin, inMemory);
+            }
+
+            @Override
             public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
                                                                       DemoCompanion old) {
                 old.closeScreens(requests);
@@ -320,6 +325,7 @@ final class DemoMode implements Listener, CompanionRoster {
             @Override
             public void ended(UUID ownerId, Ended how) {
                 seats.remove(ownerId);
+                records.companionEnded(ownerId);
                 inner.ended(ownerId, how);
             }
 
@@ -463,12 +469,22 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     private void settleAndRecord(UUID ownerId, boolean closeScreens) {
         if (playersPresent.containsKey(ownerId)) {
-            session.companionOf(ownerId).ifPresent(companion -> {
-                settle(companion, closeScreens);
-                moveEnded(ownerId);
-                written(ownerId, OwnerRecord::writeLast);
-            });
-            records.ends(ownerId);
+            try {
+                session.companionOf(ownerId).ifPresent(companion -> writeForTheLastTime(ownerId, companion,
+                        closeScreens));
+            } finally {
+                records.ends(ownerId);
+            }
+        }
+    }
+
+    /** Settled, then written, also if the settling throws an Error: what it gave the owner must leave the record. */
+    private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {
+        try {
+            settle(companion, closeScreens);
+            moveEnded(ownerId);
+        } finally {
+            written(ownerId, OwnerRecord::writeLast);
         }
     }
 
@@ -673,7 +689,7 @@ final class DemoMode implements Listener, CompanionRoster {
         // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
         operators.joined(player.getUniqueId(), player.isOp());
         UUID ownerId = player.getUniqueId();
-        if (records.begins(player, session.companionOf(ownerId))) {
+        if (records.begins(player)) {
             try {
                 session.joined(ownerId, new PlayerOwner(player));
             } finally {
@@ -757,7 +773,9 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * The operator rights are taken back and the player forgotten first, for both kinds of leave.
+     * The operator rights are taken back and the player forgotten first, for both kinds of leave. A quit of a login
+     * whose owner's newer one has begun already changes nothing where the records are live: what is there is the newer
+     * one's ({@link OwnerRecords#isOver}).
      *
      * @platform.paper quit-event-writes: PlayerQuitEvent comes before the game saves the player, with the window
      *     already closed, so the record's last write is made here (page, fact P2). Hypothesis until a server has run
@@ -766,15 +784,21 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        if (records.isOver(event.getPlayer())) {
+            return;
+        }
         UUID ownerId = event.getPlayer().getUniqueId();
         operators.left(ownerId);
-        // The window is closed already and the game saves after this event: the last write comes before the leave.
-        settleAndRecord(ownerId, false);
-        playersPresent.remove(ownerId);
-        if (kicked.takeAtQuit(ownerId)) {
-            session.leftForSecondLogin(ownerId);
-        } else {
-            session.left(ownerId);
+        try {
+            // The window is closed already and the game saves after this event: the last write comes before the leave.
+            settleAndRecord(ownerId, false);
+        } finally {
+            playersPresent.remove(ownerId);
+            if (kicked.takeAtQuit(ownerId)) {
+                session.leftForSecondLogin(ownerId);
+            } else {
+                session.left(ownerId);
+            }
         }
     }
 }

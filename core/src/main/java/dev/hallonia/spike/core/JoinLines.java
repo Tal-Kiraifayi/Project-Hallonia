@@ -86,6 +86,14 @@ public final class JoinLines {
         return "I can't read what " + name + " carries, so they stay away. Nothing of it is lost.";
     }
 
+    /**
+     * What an owner is told whose second login found another record than the one their first login left, as after a
+     * save that failed: "Ranger's pack is as it was at your last save." The wording is Proposed.
+     */
+    public static String asAtTheLastSave(String name) {
+        return name + "'s pack is as it was at your last save.";
+    }
+
     /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */
     public static String joining(JoinRule.Aim aim) {
         return "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' ');

@@ -2,7 +2,6 @@ package dev.hallonia.spike.core;
 
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * What one login's stored record comes to as its owner joins, all or nothing (the stored-record page of bug #434,
@@ -29,8 +28,24 @@ public final class RecordAtJoin<I, M> {
         RecordKeeper.Pack<I> packOf(M made);
     }
 
+    /**
+     * The companion a second login finds in memory. What it is made into takes the place of all it has: every slot,
+     * what lies beside the pack, a piece in its hand, its food. Its body, its health, the job in hand and the waiting
+     * ones stay. Nothing of the old may be given to the owner or dropped, also if a step throws half way: it never had
+     * the word. Nothing is told or shown here.
+     */
+    public interface InMemory<I> {
+        /** It has what the record says. Throws if any slot is not surely as the record has it. */
+        void becomes(Restored<I> items, CompanionRecord record);
+
+        /** It has a new companion's kit and nothing else. Throws if any slot is not surely so. */
+        void startsAnew();
+
+        /** What it has now, as the first record is to hold it. */
+        RecordKeeper.Pack<I> packNow();
+    }
+
     private static final String SHADOW = "shadow";
-    private static final String IN_MEMORY = "in memory";
 
     private final RecordKeeper<I> keeper;
     private final Function<byte[], Optional<I>> decode;
@@ -61,8 +76,7 @@ public final class RecordAtJoin<I, M> {
         M made = switch (reading.kind()) {
             case MISSING -> withTheFirstRecord(maker);
             case EMPTY, FOUND -> asItWent(reading.record(), maker);
-            case UNREADABLE -> throw new StaysAway(JoinLines.cannotReadWhatTheyCarry(name),
-                    "the companion's record cannot be read, and is left as it is: " + reading.reason());
+            case UNREADABLE -> throw cannotBeRead(name, reading);
         };
         forgetTheShadow();
         return made;
@@ -83,26 +97,53 @@ public final class RecordAtJoin<I, M> {
     }
 
     /**
-     * A second login while the companion is in memory: the memory goes on, whatever this login's container holds, and
-     * is recorded there. The comparison with what the first login's quit left is not built yet (section 3, slice 5).
-     * Contained: a record that cannot be read, or a throw, is logged, and nothing is written in this login.
+     * A second login while the companion is in memory (section 10.2, the second table, steps 1 to 5). If the container
+     * holds what the first login's quit left, the pack in memory goes on. Otherwise the container has the word, and the
+     * companion is made as it says, or gets the first record and one kit if there is none. A throw goes on to the
+     * caller, who then ends the companion with nothing handed out; {@link #nobodyCame} is to be called.
      *
-     * @param inMemory the pack as it is, asked for only if this login has no record
+     * @param name the companion's, for the line its owner is told if the record cannot be read
+     * @param image what the container held as the first login's quit was done; empty if its last write threw, or if it
+     *     never came
+     * @return true if the companion in memory goes on as it was
+     * @throws StaysAway if the record cannot be read: nothing is written over it in this login
      */
-    public void goesOn(Supplier<RecordKeeper.Pack<I>> inMemory) {
-        try {
-            Reading reading = keeper.read();
-            switch (reading.kind()) {
-                case MISSING -> keeper.openWithFirst(inMemory.get());
-                case EMPTY, FOUND -> keeper.openOnThePackInMemory();
-                case UNREADABLE -> log.once(IN_MEMORY, "the companion's record cannot be read, so what they carry is"
-                        + " not written in this login: " + reading.reason());
+    public boolean goesOn(String name, Optional<CompanionRecord> image, InMemory<I> inMemory) {
+        Reading reading = keeper.read();
+        boolean asItWas = switch (reading.kind()) {
+            case MISSING -> {
+                inMemory.startsAnew();
+                keeper.openWithFirst(inMemory.packNow());
+                yield false;
             }
-            forgetTheShadow();
-        } catch (RuntimeException threw) {
-            log.once(IN_MEMORY, "going on with the companion in memory threw, so what they carry is not written in this"
-                    + " login: " + threw);
+            case EMPTY, FOUND -> asTheQuitLeftIt(reading.record(), image) || becomes(reading.record(), inMemory);
+            case UNREADABLE -> throw cannotBeRead(name, reading);
+        };
+        forgetTheShadow();
+        return asItWas;
+    }
+
+    /** Opens on the pack in memory, with the record's own unread pieces, if the container is as the quit left it. */
+    private boolean asTheQuitLeftIt(CompanionRecord record, Optional<CompanionRecord> image) {
+        boolean same = image.filter(record::equals).isPresent();
+        if (same) {
+            keeper.openOnThePackInMemory();
         }
+        return same;
+    }
+
+    /** Always false: the companion is not as it was. */
+    private boolean becomes(CompanionRecord record, InMemory<I> inMemory) {
+        Restored<I> items = Restored.of(record, decode);
+        inMemory.becomes(items, record);
+        // The point of no return, as at a first join: only now may anything be written.
+        keeper.open(items);
+        return false;
+    }
+
+    private static StaysAway cannotBeRead(String name, Reading reading) {
+        return new StaysAway(JoinLines.cannotReadWhatTheyCarry(name),
+                "the companion's record cannot be read, and is left as it is: " + reading.reason());
     }
 
     /** The join made nobody, at whichever step: the keeper closes, and nothing is written in this login. */

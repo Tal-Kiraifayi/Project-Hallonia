@@ -3,6 +3,7 @@ package dev.hallonia.spike.core;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.function.BiPredicate;
@@ -39,8 +40,8 @@ import java.util.function.Supplier;
  * last record is set when it returns. This is no lock: all calls come from the server's thread.
  *
  * <p>The base is the record, as bytes, that this login's container holds: a write is due when the pack differs from
- * it, and it moves on only once the container has taken the write. At the quit it is what the next login's container
- * is compared with, unless the last write failed.
+ * it, and it moves on only once the container has taken the write. A copy of it is the image the quit leaves for the
+ * next login ({@link #imageOfTheQuit}), unless the last write failed.
  *
  * <p>It also keeps which pieces may leave the pack with nothing written first ({@link #goesOut}): only one that is in
  * no record the container may hold now (section 3). It counts them itself at every write and comparison, so no caller
@@ -116,6 +117,11 @@ public final class RecordKeeper<I> {
             withoutBytes = List.copyOf(withoutBytes);
         }
 
+        /** The pieces of this pack that a record of it has no row for. */
+        List<I> leftOutOfTheRecord() {
+            return allButStored(asRecord.tooBig());
+        }
+
         private List<I> allButStored(List<CompanionRecord.LeftOut> tooBig) {
             List<I> pieces = new ArrayList<>(withoutBytes);
             tooBig.forEach(each -> pieces.add(pieceAt.apply(each)));
@@ -142,6 +148,8 @@ public final class RecordKeeper<I> {
     /** What this login's container gave; null until it was read. */
     private Reading reading;
     private CompanionRecord base;
+    /** Null until a quit whose last write is good, or had nothing to write. */
+    private CompanionRecord image;
     private List<CompanionRecord.Unread> stillUnread = List.of();
     /** The number of this keeper's last try, a failed one too; it never starts again, so no mark fits two tries. */
     private int tryNumber;
@@ -356,13 +364,28 @@ public final class RecordKeeper<I> {
             State was = state;
             // Before the write, so that no throw can keep the keeper open.
             close();
-            return switch (was) {
+            Result last = switch (was) {
                 case OPEN -> contained(() -> writeIfItDiffers(pack));
                 // Nobody looks for a mark after a quit, so this last write is no numbered try.
                 case FROZEN -> contained(() -> writeWhole(pack, OptionalInt.empty()));
                 case NEW, CLOSED -> Result.NOTHING;
             };
+            if (last == Result.UNCHANGED || last == Result.WRITTEN) {
+                image = base.copy();
+            }
+            return last;
         });
+    }
+
+    /**
+     * What the container held as the quit was done, for a second login to compare its own container with: the base, with
+     * the unread bytes and without what was left out, also if the quit had nothing to write. A copy: nothing changes it
+     * any more.
+     *
+     * @return empty before the quit, after one whose last write threw, and for a keeper that never opened
+     */
+    public Optional<CompanionRecord> imageOfTheQuit() {
+        return Optional.ofNullable(image);
     }
 
     /**

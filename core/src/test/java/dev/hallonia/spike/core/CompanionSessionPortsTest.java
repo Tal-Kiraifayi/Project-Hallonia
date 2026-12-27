@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -420,6 +421,122 @@ class CompanionSessionPortsTest {
         makerThrows = false;
         assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
                 linesOf(() -> session.joined(ID, login("Ann again"))));
+    }
+
+    // What the maker says of a second login (the stored-record page, section 10.2, the second table).
+
+    /** A maker that answers a second login so; the seat still has the old login then. */
+    private CompanionSession<Login, Member> askingAtASecondLogin(Supplier<MemberMaker.GoneOn> answer) {
+        return sessionMadeBy(new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public GoneOn goesOn(Login newLogin, Member inMemory) {
+                Login inTheSeat = (Login) ((OwnerSeat<?>) inMemory.owner).login();
+                lines.add(newLogin.name + " asks, " + inTheSeat.name + " is in the seat");
+                return answer.get();
+            }
+        }, LIMIT);
+    }
+
+    @Test
+    void aSecondLoginAsksTheMakerFirstThenKeepsThemThenTellsItsLineThenDoesTheLastStep() {
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(() -> new MemberMaker.GoneOn(
+                Optional.of("As it was."), () -> lines.add("last, for " + listener.owner.login().name)));
+        asking.joined(ID, login("Ann"));
+        asking.leftForSecondLogin(ID);
+        assertEquals(List.of("Ann again asks, Ann is in the seat", "isBack 1",
+                        "T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren.",
+                        "Ann again hears: As it was.", "last, for Ann again"),
+                linesOf(() -> asking.joined(ID, login("Ann again"))));
+        assertSame(members.getFirst(), asking.companionOf(ID).orElse(null), "the companion");
+    }
+
+    @Test
+    void aSecondLoginWhoseMakerThrowsEndsTheCompanionAndTellsTheNewLogin() {
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(() -> {
+            throw new StaysAway("They stay away.", "unreadable");
+        });
+        asking.joined(ID, login("Ann"));
+        asking.leftForSecondLogin(ID);
+        List<String> join = linesOf(() -> asking.joined(ID, login("Ann again")));
+        asking.tick();
+        assertAll(
+                () -> assertEquals(List.of("ended 1 LEFT", "removed", "Ann again hears: They stay away."),
+                        join.subList(join.size() - 3, join.size()), join.toString()),
+                () -> assertFalse(asking.hasCompanion(ID), "a companion"),
+                () -> assertEquals(Optional.empty(), asking.keptPlaceOf(ID), "a place kept"),
+                () -> assertEquals(0, members.getFirst().ticks, "ticks"));
+    }
+
+    @Test
+    void aSecondLoginWhoseMakerThrowsAnErrorPassesItOnAndNobodyStays() {
+        Error error = new AssertionError("compared");
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(() -> {
+            throw error;
+        });
+        asking.joined(ID, login("Ann"));
+        assertSame(error, assertThrows(AssertionError.class, () -> asking.joined(ID, login("Ann again"))));
+        assertFalse(asking.hasCompanion(ID), "a companion");
+    }
+
+    /** After the point of no return nothing takes the companion out, an Error neither. */
+    @Test
+    void aSecondLoginWhoseLastStepThrowsKeepsTheCompanion() {
+        Error error = new AssertionError("dressing");
+        List<Runnable> steps = new ArrayList<>();
+        steps.add(() -> {
+            throw new IllegalStateException("dressing");
+        });
+        steps.add(() -> {
+            throw error;
+        });
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(
+                () -> new MemberMaker.GoneOn(Optional.empty(), steps.removeFirst()));
+        asking.joined(ID, login("Ann"));
+        asking.joined(ID, login("Ann again"));
+        assertTrue(lines.stream().anyMatch(line -> line.contains("the last step of a second login threw")),
+                lines.toString());
+        assertSame(error, assertThrows(AssertionError.class, () -> asking.joined(ID, login("Ann, third"))));
+        assertAll(
+                () -> assertSame(members.getFirst(), asking.companionOf(ID).orElse(null), "the companion"),
+                () -> assertEquals("Ann, third", listener.owner.login().name, "the login in the seat"));
+    }
+
+    /** Fails if the seat is taken after the listener was told: the old login then stays in it. */
+    @Test
+    void aSecondLoginWhoseListenerAndLogThrowStillHasTheSeat() {
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        listener.throwing = true;
+        logThrows = true;
+        assertThrows(IllegalStateException.class, () -> session.joined(ID, login("Ann again")));
+        assertAll(
+                () -> assertTrue(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals("Ann again", listener.owner.login().name, "the login in the seat"));
+    }
+
+    @Test
+    void aMakerThatOnlyMakesOrKeepsNothingLeavesTheCompanionAsItIsAtASecondLogin() {
+        MemberMaker<Login, Member> asked = new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public GoneOn goesOn(Login newLogin, Member inMemory) {
+                return new GoneOn(Optional.of("asked"), () -> { });
+            }
+        };
+        assertAll(
+                () -> assertEquals(Optional.empty(), ((MemberMaker<Login, Member>) this::make)
+                        .goesOn(login("Ann"), null).ownerLine(), "by default"),
+                () -> assertEquals(Optional.of("asked"), MemberMaker.keepingNothing(asked)
+                        .goesOn(login("Ann"), null).ownerLine(), "one that is wrapped is asked"));
     }
 
     /** The settings given count: a kept place is used within their minute, not after it. */

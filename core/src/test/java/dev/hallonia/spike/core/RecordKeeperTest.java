@@ -23,6 +23,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Expectations: the stored-record page. The states and what moves them are the table of section 10.6; what is read and
@@ -579,6 +580,66 @@ class RecordKeeperTest {
         second.openOnThePackInMemory();
         assertEquals(Result.UNCHANGED, second.quit(now(inMemory)));
         assertEquals(both, container.held());
+    }
+
+    // The image the quit leaves for a second login (3 and 10.2).
+
+    /** With the unread bytes and without what was left out; also when the quit had nothing to write. */
+    @ParameterizedTest(name = "the quit has something to write: {0}")
+    @ValueSource(booleans = {true, false})
+    void theQuitLeavesAnImageOfWhatTheContainerHoldsWrittenAnewOrNot(boolean changed) {
+        CompanionRecord.Unread ruby = new CompanionRecord.Unread(3, bytes("ruby"));
+        container.holds(KIT.withUnread(List.of(ruby)));
+        RecordKeeper<String> keeper = login();
+        keeper.read();
+        keeper.openOnThePackInMemory();
+        assertEquals(Optional.empty(), keeper.imageOfTheQuit(), "before the quit");
+        CompanionRecord last = changed ? CHANGED : KIT;
+        assertEquals(changed ? Result.WRITTEN : Result.UNCHANGED, keeper.quit(now(withOneTooBig(last, 5), X)));
+        assertEquals(Optional.of(last.withUnread(List.of(ruby))), keeper.imageOfTheQuit());
+        assertEquals(Optional.of(container.held()), keeper.imageOfTheQuit());
+        keeper.quit(now(pack(Map.of())));
+        assertEquals(Optional.of(container.held()), keeper.imageOfTheQuit(), "a second quit changes nothing");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Throwing.class, names = "NEVER", mode = EnumSource.Mode.EXCLUDE)
+    void aQuitWhoseLastWriteThrewLeavesNoImage(Throwing how) {
+        for (State from : List.of(State.OPEN, State.FROZEN)) {
+            container.there = false;
+            RecordKeeper<String> keeper = keeperIn(from);
+            container.writes = how;
+            if (how == Throwing.AN_ERROR) {
+                assertThrows(OutOfMemoryError.class, () -> keeper.quit(now(CHANGED)));
+            } else {
+                assertEquals(Result.FAILED, keeper.quit(now(CHANGED)));
+            }
+            container.writes = Throwing.NEVER;
+            assertEquals(Optional.empty(), keeper.imageOfTheQuit(), "from " + from);
+        }
+    }
+
+    @Test
+    void aFrozenKeeperWhoseLastTryIsGoodLeavesAnImageAndOneThatNeverOpenedNone() {
+        RecordKeeper<String> frozen = keeperIn(State.FROZEN);
+        frozen.quit(now(CHANGED));
+        assertEquals(Optional.of(CHANGED), frozen.imageOfTheQuit());
+        RecordKeeper<String> never = login();
+        never.quit(now(KIT));
+        assertEquals(Optional.empty(), never.imageOfTheQuit());
+    }
+
+    /** Fails if the image shares an array with the record the keeper holds. */
+    @Test
+    void theImageCannotBeChangedThroughTheRecordItWasMadeOf() {
+        CompanionRecord found = pack(Map.of(0, "sword"), "bread")
+                .withUnread(List.of(new CompanionRecord.Unread(3, bytes("ruby"))));
+        CompanionRecord copy = found.copy();
+        found.slots().get(0)[0]++;
+        found.beside().getFirst()[0]++;
+        found.unread().getFirst().bytes()[0]++;
+        assertEquals(pack(Map.of(0, "sword"), "bread")
+                .withUnread(List.of(new CompanionRecord.Unread(3, bytes("ruby")))), copy);
     }
 
     // The base and the write while the companion is there (3, 5 and 10.3).

@@ -12,8 +12,31 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     record Replacement<M>(M member, String ownerLine) {
     }
 
+    /**
+     * What a second login came to for the companion that is still here.
+     *
+     * @param ownerLine what the new login is told after the welcome
+     * @param afterwards what is done last, once the companion answers the new login; a throw is logged, and the
+     *     companion goes on
+     */
+    record GoneOn(Optional<String> ownerLine, Runnable afterwards) {
+        /** Nothing of the companion has changed. */
+        public static GoneOn asItWas() {
+            return new GoneOn(Optional.empty(), () -> { });
+        }
+    }
+
     /** @param owner the owner the companion answers for as long as it is in the session, whichever login that is */
     M make(OwnerSeat<O> owner);
+
+    /**
+     * A new login of the owner's joins while their companion is still here, and does not sit in its seat yet: the maker
+     * may look whether what the companion has in memory still holds, and change it. By default nothing is asked and the
+     * companion goes on as it is. A throw ends the companion, with nothing handed out ({@link CompanionSession#joined}).
+     */
+    default GoneOn goesOn(O newLogin, M inMemory) {
+        return GoneOn.asItWas();
+    }
 
     /**
      * A new companion that takes the place of {@code old}: it has its body, where and as the old one's was, and the
@@ -72,6 +95,11 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
             @Override
             public M make(OwnerSeat<O> owner) {
                 return make.make(owner);
+            }
+
+            @Override
+            public GoneOn goesOn(O newLogin, M inMemory) {
+                return make.goesOn(newLogin, inMemory);
             }
 
             @Override
