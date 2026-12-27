@@ -760,10 +760,11 @@ class BodyPresenceTest {
     void aBodyDressedBadlyInTheTickThatMadeItIsTriedAgainOnlyInTheNext() {
         BodyPresence<FakeBody> presence = putAwayAndHurt();
         dressingThrows = true;
+        int before = dressingsAsked;
         assertTrue(presence.tick());
-        assertEquals(1, dressingsAsked, "one try in the making tick");
+        assertEquals(1, dressingsAsked - before, "one try in the making tick");
         assertTrue(presence.tick());
-        assertEquals(2, dressingsAsked, "the next try in the next tick");
+        assertEquals(2, dressingsAsked - before, "the next try in the next tick");
     }
 
     /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
