@@ -1,6 +1,6 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed, ready to build; the owner's two answers in section 1 are Confirmed. Fixes bug
+- **Status:** Proposed, ready to build; the owner's two answers in section 1 are Confirmed. For bug
   [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (LIM-5). A page of [the persistence
   design](companion-persistence-design.md). No product code; nothing was run.
 - **Read at:** our code at `5b9a205e` (pull request #424, slice 1a as built) and `a0a193ed` (slice 1c, not merged);
@@ -19,7 +19,8 @@ stop or a crash. The kit is given once. The owner, 2026-12-26, on cards:
 
 ## 2. The record
 
-One container, `hallonia:companion`, in the player's own persistent data container.
+One container, `hallonia:companion`, in the player's own persistent data container. The key is written out in the
+code, not taken from the plugin's name, which is a spike's today.
 
 | Key | Holds | Note |
 |---|---|---|
@@ -58,12 +59,15 @@ makes by itself finds the inventory and the record of one moment.
 | The owner's quit, both kinds | Our quit handler, before the player's last save (P2): tidy now, raise the pack's number so that a queued tidying does nothing, end the meal (`Meal.interrupt`; what finds no room goes to `keptForThePack`), write. Only then `session.left` or `leftForSecondLogin`: their pause and removal find no meal to drop |
 | The plugin's stop | The same for every companion, with the screens closed first, before `session.stopping()`. Plugins stop before players are saved (P3), and no quit reaches us then |
 | A leave by itself | Write at the end of `startsToLeave` and of each `putAway` try: both can give the owner an item, and the AI loop's own task can run after our tick |
-| A tidying | Write at its end: it can give the owner an item, and one queued during our tick runs after it |
+| A tidying, and any later call of ours outside the tick that gives the owner an item | Write at its end; a tidying queued during our tick runs after it |
 
 **A save in the middle of a tick** (a typed `/save-all`, another plugin's `Player.saveData`) can fall between a click
-and its tidying. For that the click, drag and close handlers of the pack screen write the pack as it is **without the
-slot that was clicked**, before the game moves anything. Whatever the click then does, the item is never in both. If
-that save is the last one before the process dies, what the click moved can be missing.
+and its tidying. For that the click handler of the pack screen writes at its end, before the game moves anything, the
+pack as it is **without the pack slot that was clicked**. A drag, and a click in the owner's own inventory, bring items
+into the pack or gather them on the cursor, which is in no file, so there the pack is written whole. Our own moves in
+that handler (a click on a marker, a shift-click that puts something on) only bring in. So whatever the click then
+does, the item is never in both. If that save is the last one before the process dies, what the click moved can be
+missing.
 
 **This replaces the "whole moves by our own code"** of this page's first version. The game goes on moving the items;
 no click rule is written a second time.
@@ -84,7 +88,13 @@ no click rule is written a second time.
    - *none:* as for a first companion: kit and rations in place of the old pack. The inventory beside it is as old;
    - *it cannot be read:* the companion ends as at a log-out, nothing is written (section 5).
 
-   A save that failed is the same case.
+   A save that failed is the same case. **A Reading, ours:** the ruling of 2026-12-17 ("A leave caused by a second
+   login keeps the companion and what it carries") holds in full when the quit's save worked. When it did not, the
+   companion and its body stay, and what it carries goes back with the owner's inventory; keeping it would double
+   items.
+
+**Put away.** `/companion come` reads nothing: memory has the word. After a log-out while it was put away, the next
+join brings the companion beside its owner like any other, no longer put away, with what it had.
 
 ## 4. The cursor, the request slots and the way out
 
@@ -131,8 +141,9 @@ game's test server is a **Hypothesis**: step 1 settles it. If it fails: a client
 
 ### The steps, one pull request each
 
-Steps 1 and 2 can start now and in parallel. Step 3 needs 1a, 1 and 2 merged; step 4 needs 1b, 1c and 3; steps 5 and 6
-need step 4.
+Every check of steps 3 to 5 needs the real player, but `record_write_time`; those of step 2 need only a server. Steps
+1 and 2 can start now and in parallel. Step 3 needs 1a, 1 and 2 merged; step 4 needs 1b, 1c and 3; steps 5 and 6 need
+step 4.
 
 **Step 1. A real player for the checks.** Check sources only (`RealPlayer`, `RealPlayerChecks`), the README, the
 totals. A player notices nothing. Clicks are sent from another thread, so that the server handles them where it
@@ -146,8 +157,9 @@ handles a client's.
   has run before the file is next written. Fails on P1; then question 1 of section 3 is open again.
 - `real_player_cursor_and_trade_slots_are_in_no_file`, and at the quit both lie on the ground once. Fails on P5, P2.
 - `real_player_container_outlives_death_and_the_end`, with keepInventory on and off. Fails on P6.
-- `real_player_second_login_reads_the_file_of_the_first_quit`: kick cause, quit, file, join, in that order. Fails on
-  P11.
+- `real_player_second_login_kicks_quits_and_saves_first`: kick cause, quit, save, then the second player reads that
+  file. Fails on that half of P11. That the new login waits is not shown: the mock player skips the login; person case
+  3 shows it.
 
 **Step 2. The record's form.** Core: `CompanionRecord` (the table of section 2 over plain bytes), what changed, the
 bound, `unread`; Paper: `ItemBytes`, `PlayerRecord` (reads and writes the container). Nobody calls it. A player
@@ -167,8 +179,8 @@ comes back.
 - `record_after_each_click`: shift-click, number key and off-hand key both ways, pick up and put down in the pack and
   in the inventory, a drag over both, a double-click, the request hand-over; at the next save by the game, the
   sentence above holds. Fails on a write that misses one.
-- `record_saved_in_the_middle_of_a_click`: the same moves with `saveData` between the move and the tidying. Fails on
-  an item twice.
+- `record_saved_in_the_middle_of_a_click`: the same moves, and our own two (a marker, a shift-click that puts on),
+  with `saveData` between the move and the tidying. Fails on an item twice.
 - `record_follows_work_and_meals`: a pick-up, a craft, a furnace loaded, a meal under way, a piece kept for the pack:
   each once. Fails on a `beside` left out.
 - `record_at_a_quit_with_the_window_open`: a piece in the wrong slot, a queued tidying, a meal, a full pack; for both
@@ -177,16 +189,17 @@ comes back.
   before the leave.
 - `record_over_the_bound_gives_back`: a box of written books by click and by pick-up. Fails on a file over the bound,
   on a stack in neither.
-- `record_write_time`: a full pack, one slot changed; it says the time and fails above 2 ms (Proposed; not measured).
+- `record_write_time`: a full pack, one slot changed. It only reports the time; a limit is set from what it shows.
 
 **Step 4. The record is read at a join: the fix.** `CompanionMaker.make` reads it before it gives a kit; the key
-becomes `hallonia:companion` and a trial key is removed. The warning "if you log out before they are back, what they
-carry is lost" goes (`OwnerLine.AI_NOT_BACK`, contract W5, AG-05), and LIM-5 is rewritten. A player notices the fix.
+becomes `hallonia:companion`. With no real record a trial one is taken in its place, with no kit, and then removed;
+beside a real one it is only removed. The warning "if you log out before they are back, what they carry is lost" goes
+(`OwnerLine.AI_NOT_BACK`, contract W5, AG-05, slice 1a's page), and LIM-5 is rewritten. A player notices the fix.
 
 - `join_brings_the_companion_as_it_went`: named items by slot, worn row, hurt, hungry; no second kit, no bread. Fails
   on `main`.
-- `join_kit_is_given_once`: no record: one kit; a pack emptied by its owner: none at the next join. Fails on a kit for
-  an empty record.
+- `join_kit_is_given_once`: no record: one kit; only a trial record: its pack, no kit; a pack emptied by its owner:
+  none at the next join. Fails on a kit for an empty record.
 - `join_after_the_companion_died`, `join_after_it_was_put_away`: the pack whole; full after a death, hurt as it was
   after a leave. Fails on a dead or a healed one.
 - `join_with_a_record_it_cannot_read`: nobody made, the bytes unchanged after the quit, the owner told. Fails on a
@@ -207,7 +220,8 @@ not of the same moment as the inventory. With it the manual cases below. #434 st
 
 ### What still needs a person: 8 minutes (estimate)
 
-What a client draws, and one real second login. On one build, after step 6:
+What a client draws, and one real second login. On one build, after step 6; the first two are new cases of [the
+companion body plan](manualTest_companionBody.md), beside SES-16:
 
 1. Put five things in the pack and a helmet on, get it hurt, log out, join: 3 minutes.
 2. The same after a stop and a start that a session makes: 2 minutes.
@@ -215,15 +229,15 @@ What a client draws, and one real second login. On one build, after step 6:
 
 ## 7. The first update, and the way back
 
-- **The update itself.** The old version stores nothing that is read, so what companions carry at the stop for step
-  4's update is lost once more. The release note says: take out what you want to keep. Each owner then has no record
-  and gets one kit at the next join, as at every join until now, and never again. `/companion kit`, a test command,
-  still gives one.
+- **The update itself.** A version from before step 3 stores nothing, so what companions carry at the stop for that
+  update is lost one last time; nothing in the new version can prevent it. The release note says: take out what you
+  want to keep. Each owner then has no record and gets one kit at the next join, as at every join until now, and never
+  again. Going from step 3 to step 4 loses nothing. `/companion kit`, a test command, still gives one.
 - **Back to a version before step 3.** The server keeps the container unread in the player's file (P10). Companions
   are as before the fix: new at each join. When the new version returns, the pack is there as it was when the new one
   was taken out; nothing in it could be touched meanwhile, so nothing is doubled.
 - **Back to a build of step 3 alone.** It would write each new companion's pack over the real record. So step 3 has
-  its own key.
+  its own key, and beside a real record the trial one never counts.
 - **A record in a newer format.** `format` goes up only if an older reader would do harm; a new key alone does not
   raise it, and a writer leaves keys it does not know as they are. A higher format is refused (section 5): no
   companion until the newer version is back, nothing lost.
