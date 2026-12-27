@@ -1,6 +1,5 @@
-# Not counted: one Paper start for #439 at fc9e0af8 (2026-12-27), a fault for each of the seven real_player_ checks. The one for the
-# clean-up is two edits: whatever begins with the id is deleted, and a set-up whose id is taken is not refused. The ids are new
-# in every run, so neither changes anything for the other checks.
+# Not counted: one Paper start for #440 at ba3bc1ea (2026-12-27), the record's form: four faults, one for each of its four server checks.
+# The faults are in different classes and each is read by one check only, so they do not disturb one another.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -8,42 +7,33 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CHECKS = "src/headless/java/dev/hallonia/spike/paper/RealPlayerChecks.java"
-PLAYER = "src/headless/java/dev/hallonia/spike/paper/RealPlayer.java"
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
 STARTS = {
     "a": {
         "edits": [
-            (CHECKS, "self().saveData();\n            Player second = fromItsFile();",
-             "self().getPersistentDataContainer().remove(KEY);\n            self().saveData();\n"
-             "            Player second = fromItsFile();"),
-            (CHECKS, "event.getPlayer().isConnected());\n                store(event.getPlayer(), AT_THE_QUIT);",
-             "event.getPlayer().isConnected());\n                Bukkit.getScheduler().runTask(plugin(), () -> "
-             "store(event.getPlayer(), AT_THE_QUIT));"),
-            (CHECKS, "runTask(plugin(), this::tidy);", "runTaskLater(plugin(), this::tidy, 2L);"),
-            (CHECKS, "            } else {\n                player.hangUp();",
-             "            } else {\n                player.hangUpAfterItsTick();"),
-            (CHECKS, "reasons.add(event.getRespawnReason().name());",
-             "event.getPlayer().getPersistentDataContainer().remove(KEY);\n"
-             "                reasons.add(event.getRespawnReason().name());"),
-            (CHECKS, "RealPlayer.beginSecondLogin(login);", "player.hangUp();"),
-            (PLAYER, "ownFilesOf(login).forEach(RealPlayer::delete);", "namedAfter(login).forEach(RealPlayer::delete);"),
-            (CHECKS, "                RealPlayer.refuseIfTaken(login);\n", ""),
+            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
+            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
+            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
+            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
+             "return new Items(slots, beside, List.of());"),
+            # A container that is there is taken for a new one when it holds none of our keys.
+            (MAIN + "PlayerRecord.java", "CompanionRecord.Written written = there ? record.replace(store) : record.write(store);",
+             "CompanionRecord.Written written = record.write(store);"),
+            # A string is sized by its characters, not by its UTF-8 bytes.
+            (MAIN + "PlayerRecord.java", "return text.getBytes(StandardCharsets.UTF_8).length;", "return text.length();"),
         ],
+        "only": True,
         "proofs": [
-            ("container not in the file", "real_player_file_holds_container_and_inventory", "FAIL",
-             r'read "nothing"'),
-            ("quit handler a tick late", "real_player_quit_handler_writes_into_the_last_save", "FAIL",
-             r'the file holds "before"'),
-            ("task two ticks late", "real_player_click_is_tidied_before_the_game_saves", "FAIL",
-             r'held "untidy"'),
-            ("seen after the player's tick each time", "real_player_cursor_and_trade_slots_are_in_no_file", "FAIL",
-             r"WITH_ROOM: \[closed DISCONNECT, quit\] .* on the ground \{\w+=\d+, \w+=\d+, \w+=\d+\} \(\{\}\)"),
-            ("container cleared at a respawn", "real_player_container_outlives_death_and_the_end", "FAIL",
-             r'DEATH_THAT_DROPS: .* bread \(0\) and "nothing"'),
-            ("no second login", "real_player_second_login_kicks_quits_and_saves_first", "FAIL",
-             r"events \[quit DISCONNECTED\]"),
-            ("whatever begins with the id deleted, a taken id not refused", "real_player_clean_up_deletes_only_its_own_files",
-             "FAIL", r'the others after \[data/<id>-folder\] .*: "went through" \(refused\), that file is gone'),
+            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
+             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
+            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
+             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
+             r" kept as the same bytes false"),
+            ("a container that is there and unreadable is written over", "record_container_that_is_there_and_unreadable_is_refused",
+             "FAIL", r"empty container there: refused false, left empty false; one with only a key of a newer version there:"
+             r" refused false, left as it was false"),
+            ("a two-byte string is sized by its characters", "record_kept_list_is_charged_to_the_bound", "FAIL",
+             r"600000 two-byte characters: 0 left out, 0 still over"),
         ],
     },
 }

@@ -13,10 +13,11 @@ permissions:
   contents: read
 
 env:
-  # #439 at fc9e0af8: a real player in the checks: 460 checks. Five passes of Paper, on a machine of its own each. NeoForge
-  # and the data reload check are left out: nothing of theirs changed.
-  BASELINE: fc9e0af8192dcff81ac3c2a08cd9576a5812f9ad
-  RELOAD_COMMIT: fc9e0af8192dcff81ac3c2a08cd9576a5812f9ad
+  # #440 at ba3bc1ea: the record's form (#434, step 2), the review's mends: 457 checks, 453 expected to pass and 4 known gaps.
+  # Five passes of Paper and five of NeoForge, on a machine of its own each.
+  BASELINE: ba3bc1ead30eede1203e87b173f70e186fa4575c
+  # The data reload check runs alone, four times, on the same commit.
+  RELOAD_COMMIT: ba3bc1ead30eede1203e87b173f70e186fa4575c
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -30,8 +31,40 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper]
-        run: [1, 2, 3, 4, 5]
+        platform: [paper, neoforge, reload]
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        exclude:
+          - { platform: paper, run: 6 }
+          - { platform: paper, run: 7 }
+          - { platform: paper, run: 8 }
+          - { platform: paper, run: 9 }
+          - { platform: paper, run: 10 }
+          - { platform: paper, run: 11 }
+          - { platform: paper, run: 12 }
+          - { platform: paper, run: 13 }
+          - { platform: paper, run: 14 }
+          - { platform: paper, run: 15 }
+          - { platform: neoforge, run: 6 }
+          - { platform: neoforge, run: 7 }
+          - { platform: neoforge, run: 8 }
+          - { platform: neoforge, run: 9 }
+          - { platform: neoforge, run: 10 }
+          - { platform: neoforge, run: 11 }
+          - { platform: neoforge, run: 12 }
+          - { platform: neoforge, run: 13 }
+          - { platform: neoforge, run: 14 }
+          - { platform: neoforge, run: 15 }
+          - { platform: reload, run: 5 }
+          - { platform: reload, run: 6 }
+          - { platform: reload, run: 7 }
+          - { platform: reload, run: 8 }
+          - { platform: reload, run: 9 }
+          - { platform: reload, run: 10 }
+          - { platform: reload, run: 11 }
+          - { platform: reload, run: 12 }
+          - { platform: reload, run: 13 }
+          - { platform: reload, run: 14 }
+          - { platform: reload, run: 15 }
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,15 +288,16 @@ jobs:
             spikes/body-neoforge/run/spike-results.tsv
 
       # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. One more start of the same server folder with a fault put in on purpose, to see the check that
-      # is new since run 9 fail for its own reason (.github/trial/faults.py says which fault, and what proves it).
+      # can turn the job red. Four more starts of the same server folder with faults put in on purpose, to see each check that
+      # is new with #433 fail for its own reason (.github/trial/faults.py says which faults, and what proves them).
       - name: Paper, a start with a fault made on purpose (not counted)
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
         if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run == 1 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
-        timeout-minutes: 26
+        # Four starts, 12 minutes each at most.
+        timeout-minutes: 50
         working-directory: spikes/body-paper
         run: |
           set -euo pipefail
