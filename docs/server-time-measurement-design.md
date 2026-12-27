@@ -247,10 +247,10 @@ workflows pass `-PcheckRunLimitMinutes=40`. A job the limit ends is "perhaps too
 
 | Scene | Layout (own numbers) | Judged, on both sides | Judged, side "with" only |
 |---|---|---|---|
-| Crowd | 20 cows, AI off, on a circle of 4.5 blocks round the owner | Every tick: all 25 have all 20 cows within 10 blocks, no target; at rest | |
-| Following | Wall 9 by 3; owner loops 16 by 6 at a player's pace, 60 ticks at each corner | Owner walked 20 blocks or more | Each companion walked 20 or more and caught up (beyond 4, then within 3) at least once |
-| Fighting | 25 zombies 6 blocks to the +X side, each sent at its own companion; health put back each tick | Every tick: 25 zombies stand | Each lands 5 or more and takes 5 or more blows (damage events) |
-| No way | 48 by 48 floor, box 13 by 11, places 3 apart at -1.5 and +1.5, group 5 by 5 at 8 to 12 | Owner moved 12 times 3 blocks | Before tick 1: 25 with no way, last search 40 ticks old or more; every tick 25 with no way or none nearer; 25 search in the 24 ticks, none in the other 1,176 |
+| Crowd | 20 idle cows without AI on a circle of 4.5 blocks round the owner: the cost of entities near, not of a farm | Every tick: all 25 have all 20 cows within 10 blocks, no target; at rest | |
+| Following | Wall 9 by 3; a *scripted* owner loops 16 by 6 at a player's pace, 60 ticks at each corner | Owner walked 20 blocks or more, and its actual route (a hash of its moves) is the same in all blocks of the job | Each companion walked 20 or more and caught up (beyond 4, then within 3) at least once |
+| Fighting | 25 zombies 6 blocks to the +X side, each sent at its own companion with full knock-back resistance; health put back each tick; walled in. A sustained contact stress, not an ordinary fight | Every tick: 25 zombies stand | Each lands 5 or more and takes 5 or more blows (damage events) |
+| No way | Synchronized searching on a built floor, not how often it happens in play: 48 by 48 floor, box 13 by 11, places 3 apart at -1.5 and +1.5, group 5 by 5 at 8 to 12 | Owner moved 12 times 3 blocks | Before tick 1: 25 with no way, last search 40 ticks old or more; every tick 25 with no way or none nearer; 25 search in the 24 ticks, none in the other 1,176 |
 
 Every scene also needs all 25 bodies to grow one tick older in every tick. The cells a search looks at are written
 (read from the steering's own reason text) and shown against the calculated 1,800 to
@@ -273,10 +273,21 @@ companions landed 99 or 100 blows each; they took 0 blows (17 of them), 1 (5), 2
 are needed. On the side "without", where nobody strikes back, they took 49 to 60 each. The file does not say where
 companion 1 stood. *Hypothesis:* a companion's strike every 12 ticks knocks its zombie out of reach of its own 20-tick
 swing, and a shielded blow may be cancelled and so not seen. *Mend, in the scene:* the zombies have knock-back
-resistance 1 (an attribute of the zombies, a fixture of the scene), and a blow taken counts also if cancelled; a blow
-landed still only if not. What the companions do is unchanged; their ticks stay engaged with a zombie in reach for more of
+resistance 1 (an attribute of the zombies, a fixture of the scene). A blow taken is a blow aimed at the companion that
+was not cancelled (a blow the shield stops is not cancelled, and counts); one cancelled for any reason is an *attempt*,
+written beside the blows taken and never judged. A blow landed is counted the same way. What the companions do is unchanged; their ticks stay engaged with a zombie in reach for more of
 the block, which is what a real fight costs and not more. *Margin, Hypothesis until it runs:* at the rate of the side
 "without" (about 55 in 1,200 ticks) every companion takes ten or more, twice the need; landed was 100 against 5.
+
+**When a block is left out (written before any number).** A block that is invalid, or a job that did not finish, is
+left out of a scene's values only if its cause is *shown* to have nothing to do with speed. The only such causes are
+faults of the set-up found before the block's first tick: "putAt did not succeed" and "not in its intended cell". Any
+other cause (bodies that lost ticks, a tick that threw, a rule of the scene not met, a time of day that moved, a job
+that stopped) is not shown unrelated: that scene has **no verdict**, even if nine jobs are valid, as section 4 asks.
+Times and distances must be finite and not below zero, and each of the 25 companions has exactly one line.
+
+**Blows counted** are timed too, and booked to the server tick in which the event came (the column `damage_ns`), not to
+the next one; the judge shows them beside, not inside, the observing.
 
 **Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches, and the tick's own sampling)
 runs inside the whole tick and is charged to the typical tick, more on the side "with" than on "without". Nothing is
@@ -288,7 +299,8 @@ between the sides; the verdict stays.
 1. *At rest at 25* is not added to step 2; step 1 judged it.
 2. *Overall verdict:* over if any mark of any scene is over, even if another has no verdict; else no verdict if any mark
    has none; else inconclusive if any is; else within. Every scene's own line is always printed.
-3. *A blocked blow* counts as a blow taken (a damage event not cancelled, the shield included).
+3. *A blocked blow* counts as a blow taken: a damage event not cancelled, the shield included. A cancelled one is an
+   attempt, shown and not judged.
 4. *A "without" block* is validated by: bodies aged, the scene's mobs standing, the owner's script run. Blows, walks
    and searches follow from our ticks and are asked of "with" only.
 5. *Cells looked at:* no getter in core now. They are flagged, not judged, and come from the steering's reason text, so

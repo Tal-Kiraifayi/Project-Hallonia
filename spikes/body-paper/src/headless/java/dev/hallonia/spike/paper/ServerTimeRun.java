@@ -84,8 +84,8 @@ final class ServerTimeRun implements Listener {
     private final boolean rehearsal;
     private final Path results;
     private ServerTimeScene scene;
-    /** Time spent counting blows since the last measured tick; added to that tick's observing. */
-    private long damageNanos;
+    /** Time spent counting blows, by the server's tick number, until the block is written. */
+    private final Map<Integer, Long> damageTimes = new HashMap<>();
     private boolean wide;
     private final List<Arena> arenas = new ArrayList<>();
     /** Whole tick, in ms, by the server's own tick number, from the end event. */
@@ -243,11 +243,11 @@ final class ServerTimeRun implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (scene != null) {
-            // Counting the blows is part of the observing, charged to the next tick's measure (the events come in the
-            // entity phase, after our task).
+            // The events come in the entity phase of the server's tick, after our task: the time is booked to the tick
+            // it happened in (the number the start event gave), written as a column of its own, "damage_ns".
             long from = System.nanoTime();
             scene.onDamage(event);
-            damageNanos += System.nanoTime() - from;
+            damageTimes.merge(serverTickNumber, System.nanoTime() - from, Long::sum);
         }
     }
 
@@ -497,8 +497,7 @@ final class ServerTimeRun implements Listener {
 
     private void measure(Segment segment) {
         int serverTick = serverTickNumber;
-        long observing = damageNanos;
-        damageNanos = 0;
+        long observing = 0;
         if (scene != null) {
             long from = System.nanoTime();
             scene.before(age);
@@ -740,7 +739,8 @@ final class ServerTimeRun implements Listener {
                 text.append('\t').append(extra);
             }
             if (scenes) {
-                text.append('\t').append(tick.observingNanos());
+                Long damage = damageTimes.remove(tick.serverTick());
+                text.append('\t').append(tick.observingNanos()).append('\t').append(damage == null ? 0L : damage);
             }
             text.append('\n');
         }
@@ -756,6 +756,7 @@ final class ServerTimeRun implements Listener {
         if (!flushed.isEmpty()) {
             int last = flushed.get(flushed.size() - 1).serverTick();
             wholeTicks.keySet().removeIf(tickNumber -> tickNumber <= last);
+            damageTimes.keySet().removeIf(tickNumber -> tickNumber <= last);
         }
     }
 
@@ -775,7 +776,7 @@ final class ServerTimeRun implements Listener {
             head.append("# block order\t").append(String.join(",", rehearsal ? new String[] {"with", "without"} : sides()))
                     .append('\n');
             head.append("job\tscene\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\t")
-                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\tobserving_ns\n");
+                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\tobserving_ns\tdamage_ns\n");
         } else {
             head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
             for (int count : COUNTS) {

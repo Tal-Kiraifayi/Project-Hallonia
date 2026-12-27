@@ -45,7 +45,7 @@ def block_lines(job, scene, block, side, own_ms=const(0.5), whole_ms=const(10.0)
             column('aged', 25), column('opponent', 0), column('walking', 0), column('searched', 0),
             column('searching', searching), column('said', 0), 0, column('cows', 25 if scene == 'crowd' else 0),
             column('zombies', 25 if scene == 'fighting' else 0), column('stuck', stuck), column('cells', 0),
-            int(round(column('observing', const(0.0)) * 1e6)))))
+            int(round(column('observing', const(0.0)) * 1e6)), int(round(column('damage', const(0.0)) * 1e6)))))
     return lines
 
 
@@ -55,11 +55,15 @@ def notes(scene, block, side, **over):
     walked, catch_ups, landed, taken = (over.get(k) for k in ('walked', 'catch_ups', 'landed', 'taken'))
     if scene in ('following', 'fighting') and side == 'with' and not over.get('no_members'):
         for n in range(1, 26):
-            lines.append('# member\t%s\t%d\t%d\t%s\t%s\t%s\t%s' % (
+            lines.append('# member\t%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s' % (
                 scene, block, n, 30.0 if walked is None else walked(n), 2 if catch_ups is None else catch_ups(n),
-                10 if landed is None else landed(n), 10 if taken is None else taken(n)))
+                10 if landed is None else landed(n), 10 if taken is None else taken(n), 12))
+        if over.get('extra_member'):
+            lines.append(f'# member\t{scene}\t{block}\t1\t30.0\t2\t10\t10\t12')
     if scene == 'following' and 'owner' not in over or scene == 'following' and over['owner'] is not None:
         lines.append(f'# owner\tfollowing\t{block}\t{over.get("owner", 100.0)}')
+    if scene in ('following', 'noway') and over.get('route', 12345) is not None:
+        lines.append(f'# route\t{scene}\t{block}\t{over.get("route", 12345)}')
     if scene == 'noway':
         if over.get('owner', 0) is not None:
             lines.append(f'# owner\tnoway\t{block}\t{over.get("owner", 36.0)}')
@@ -373,11 +377,34 @@ class VerdictTests(unittest.TestCase):
         result = sc.verdict(jobs)
         self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
 
-    def test_a_scene_invalid_in_three_jobs_leaves_nine_values_and_a_verdict(self):
+    def test_a_set_up_fault_in_three_jobs_is_unrelated_to_speed_and_leaves_nine_values_and_a_verdict(self):
         jobs = self.jobs()
         for n in (1, 2, 3):
-            jobs[n] = parsed(n, blocks={('crowd', 1): {'rows': {'cows': const(0)}}})
+            jobs[n] = parsed(n, faults=[('scene crowd 1', 'putAt did not succeed'),
+                                        ('scene crowd 2', 'not in its intended cell: 4,5 for cell 3')])
         self.assertEqual(sc.verdict(jobs).code, st.WITHIN)
+
+    def test_three_slow_jobs_that_lost_body_ticks_leave_nine_fast_ones_and_no_verdict(self):
+        # Complete timings, 24 of 25 bodies aged: not shown unrelated to speed, so no verdict although nine are valid.
+        jobs = self.jobs()
+        for n in (1, 2, 3):
+            jobs[n] = parsed(n, blocks={('crowd', 1): {'rows': {'aged': const(24), 'whole_ms': const(40.0)}}})
+        result = sc.verdict(jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
+        self.assertIn('not shown unrelated to speed', result.text)
+
+    def test_a_tick_that_threw_in_three_jobs_leaves_no_verdict(self):
+        jobs = self.jobs()
+        for n in (1, 2, 3):
+            jobs[n] = parsed(n, faults=[('scene fighting 2', 'tick threw java.lang.IllegalStateException')])
+        result = sc.verdict(jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
+
+    def test_a_scene_rule_not_met_in_three_jobs_leaves_no_verdict_too(self):
+        jobs = self.jobs()
+        for n in (1, 2, 3):
+            jobs[n] = parsed(n, blocks={('following', 1): {'notes': {'catch_ups': const(0)}}})
+        self.assertEqual(sc.verdict(jobs).code, st.NO_VERDICT)
 
     def test_over_in_one_scene_wins_over_no_verdict_in_another(self):
         # Following has a slow tick of 6 ms in all twelve jobs (over the mark of 5); Crowd is invalid in four jobs.
@@ -483,6 +510,57 @@ class ObservingTests(unittest.TestCase):
         self.assertNotIn('less than the observing', sc.report(jobs, sc.verdict(jobs)))
 
 
+class SoundValueTests(unittest.TestCase):
+    def test_a_time_that_is_not_a_number_or_infinite_or_negative_makes_the_block_missing(self):
+        for bad in (float('nan'), float('inf'), -1.0):
+            self.assertEqual(state('crowd', 1, rows={'whole': const(bad)}).state, st.MISSING, bad)
+        self.assertEqual(state('crowd', 1, rows={'own_ms': const(-0.5)}).state, st.MISSING)
+        self.assertEqual(state('crowd', 1, rows={'observing': const(-0.5)}).state, st.MISSING)
+        self.assertEqual(state('crowd', 1, rows={'damage': const(-0.5)}).state, st.MISSING)
+
+    def test_a_walked_distance_that_is_not_a_number_makes_following_invalid(self):
+        self.assertEqual(state('following', 1, notes={'walked': const(float('nan'))}).state, st.INVALID)
+        self.assertEqual(state('following', 1, notes={'walked': const(float('inf')) if False else const(-5.0)}).state,
+                         st.INVALID)
+
+    def test_an_owner_distance_that_is_not_a_number_makes_the_block_invalid(self):
+        self.assertEqual(state('following', 1, notes={'owner': float('nan')}).state, st.INVALID)
+        self.assertEqual(state('noway', 1, notes={'owner': float('nan')}).state, st.INVALID)
+        self.assertEqual(state('noway', 1, notes={'owner': float('inf')}).state, st.INVALID)
+
+    def test_a_companion_named_twice_or_not_at_all_makes_the_block_invalid(self):
+        self.assertEqual(state('fighting', 1, notes={'extra_member': True}).state, st.INVALID)
+        self.assertEqual(state('following', 1, notes={'extra_member': True}).state, st.INVALID)
+        self.assertEqual(state('fighting', 1, notes={'no_members': True}).state, st.INVALID)
+
+
+class RouteTests(unittest.TestCase):
+    def test_an_owner_route_that_differs_between_blocks_makes_that_block_invalid(self):
+        job = parsed(1, blocks={('following', 3): {'notes': {'route': 999}}})
+        blocks = sc.judge_blocks(job, 'following')
+        self.assertEqual(blocks[3].state, st.INVALID)
+        self.assertIn('route differs', blocks[3].reason)
+        self.assertEqual(blocks[1].state, st.OK)
+
+    def test_a_route_not_written_down_makes_following_and_no_way_invalid(self):
+        self.assertEqual(state('following', 2, notes={'route': None}).state, st.INVALID)
+        self.assertEqual(state('noway', 2, notes={'route': None}).state, st.INVALID)
+
+
+class BlowsAndDamageTests(unittest.TestCase):
+    def test_blows_taken_are_judged_and_attempts_are_only_read(self):
+        # Attempts (12 in the notes) are not what is judged: 4 blows taken fail whatever the attempts were.
+        self.assertEqual(state('fighting', 1, notes={'taken': const(4)}).state, st.INVALID)
+        job = parsed(1)
+        self.assertEqual(dict(job.members[('fighting', 1)])[3].attempts, 12)
+
+    def test_the_time_of_counting_blows_is_read_and_shown_on_its_own(self):
+        jobs = {1: parsed(1, blocks={('fighting', n): {'rows': {'damage': const(0.25)}} for n in range(1, 5)})}
+        self.assertEqual(sc.observing(jobs, 'fighting', 'with', damage=True), (0.25, 0.25))
+        self.assertEqual(sc.observing(jobs, 'fighting', 'with'), (0.0, 0.0))
+        self.assertIn('counting blows (booked to the tick it happened in', sc.report(jobs, sc.verdict(jobs)))
+
+
 class CellsSourceTests(unittest.TestCase):
     def test_the_steering_text_the_cells_are_read_from_is_still_there(self):
         # The Java reads the cells from the reason text ("looking at N cells"); if the core's wording changes, the
@@ -538,7 +616,8 @@ class ParseTests(unittest.TestCase):
 
     def test_the_notes_are_kept_apart_from_the_rows(self):
         job = parsed(1)
-        self.assertEqual(job.members[('following', 1)][25], sc.Member(30.0, 2, 10, 10))
+        self.assertEqual(dict(job.members[('following', 1)])[25], sc.Member(30.0, 2, 10, 10, 12))
+        self.assertEqual(job.routes[('noway', 1)], 12345)
         self.assertEqual(job.owners[('noway', 1)], 36.0)
         self.assertEqual(job.pres[('noway', 1)], (25, 40))
         self.assertEqual(job.scenes, sc.scene_order(1))

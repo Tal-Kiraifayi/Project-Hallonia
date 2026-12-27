@@ -48,16 +48,21 @@ SEARCH_TICKS = frozenset((1, 41, 101, 141, 201, 241, 301, 341, 401, 441, 501, 54
                           941, 1001, 1041, 1101, 1141))
 OWNER_MOVED_NO_WAY = 36.0
 LEAST_QUIET_AGE = 40
+# Causes of an invalid block that are shown to have nothing to do with speed, written before any number (design, 5a): a
+# fault of the set-up, found before the first tick of the block. Anything else (a body that lost ticks, a tick that threw,
+# a rule that was not met) is not shown unrelated: the scene then has no verdict, however many jobs are valid.
+UNRELATED_TO_SPEED = ('putAt did not succeed', 'not in its intended cell')
 # Calculated in the design: a search there looks at 1,800 to 2,000 cells (2,000 is the limit). Shown, never judged.
 CELLS_LOW, CELLS_HIGH = 1800, 2000
 
 ROW_COLUMNS = ('job', 'scene', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking',
-               'searched', 'searching', 'said', 'gc_ms', 'cows', 'zombies', 'stuck', 'cells', 'observing_ns')
+               'searched', 'searching', 'said', 'gc_ms', 'cows', 'zombies', 'stuck', 'cells', 'observing_ns',
+               'damage_ns')
 Row = namedtuple('Row', 'job scene block side tick own_ms whole_ms aged opponent walking searched searching said '
-                 'gc_ms cows zombies stuck cells observing_ms')
-Member = namedtuple('Member', 'walked catch_ups landed taken')
-Job = namedtuple('Job', 'number done clock faults rows members owners pres commit rehearsal scenes order',
-                 defaults=((), '', False, (), ()))
+                 'gc_ms cows zombies stuck cells observing_ms damage_ms')
+Member = namedtuple('Member', 'walked catch_ups landed taken attempts', defaults=(0,))
+Job = namedtuple('Job', 'number done clock faults rows members owners pres commit rehearsal scenes order routes',
+                 defaults=((), '', False, (), (), {}))
 Block = namedtuple('Block', 'state reason side rows')
 SceneValue = namedtuple('SceneValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion '
                         'without_us halves')
@@ -78,7 +83,7 @@ def position_of(scene, job):
 
 def parse_job(text):
     number, done, clock, faults, rows = None, False, None, [], []
-    members, owners, pres, commit, rehearsal, scenes, order = {}, {}, {}, '', False, (), ()
+    members, owners, pres, commit, rehearsal, scenes, order, routes = {}, {}, {}, '', False, (), (), {}
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -102,10 +107,14 @@ def parse_job(text):
             elif key == 'fault':
                 faults.append((parts[1], parts[2] if len(parts) > 2 else ''))
             elif key == 'member':
-                members.setdefault((parts[1], int(parts[2])), {})[int(parts[3])] = Member(
-                    float(parts[4]), int(parts[5]), int(parts[6]), int(parts[7]))
+                # A list, not a map: a companion named twice is seen, not overwritten.
+                members.setdefault((parts[1], int(parts[2])), []).append((int(parts[3]), Member(
+                    float(parts[4]), int(parts[5]), int(parts[6]), int(parts[7]),
+                    int(parts[8]) if len(parts) > 8 else 0)))
             elif key == 'owner':
                 owners[(parts[1], int(parts[2]))] = float(parts[3])
+            elif key == 'route':
+                routes[(parts[1], int(parts[2]))] = int(parts[3])
             elif key == 'pre':
                 pres[(parts[1], int(parts[2]))] = (int(parts[3]), int(parts[4]))
             continue
@@ -115,8 +124,9 @@ def parse_job(text):
         rows.append(Row(int(cells[0]), cells[1], int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
                         float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:14]),
                         *(int(c) for c in cells[14:18]),
-                        int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else 0.0))
-    return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order)
+                        int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else 0.0,
+                        int(cells[19]) / 1e6 if len(cells) > 19 and cells[19] != '' else 0.0))
+    return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order, routes)
 
 
 def classify_job(job):
@@ -147,6 +157,11 @@ def block_numbers(job):
     return range(1, len(sides_of(job)) + 1)
 
 
+def _sound(value):
+    """A time or a distance: a finite number, not below zero."""
+    return st._finite(value) and value >= 0
+
+
 def _block_problem(job, scene, number, rows):
     side = sides_of(job)[number - 1]
     for row in rows:
@@ -154,8 +169,8 @@ def _block_problem(job, scene, number, rows):
             return f'a row of job {row.job}, scene {row.scene}, block {row.block} among its own'
         if row.side != side:
             return f'tick {row.tick} is "{row.side}", the schedule has "{side}"'
-        if not st._finite(row.own_ms) or not st._finite(row.whole_ms):
-            return f'tick {row.tick} has no finite time'
+        if not all(_sound(v) for v in (row.own_ms, row.whole_ms, row.observing_ms, row.damage_ms)):
+            return f'tick {row.tick} has a time that is not finite and not below zero'
     if sorted(r.tick for r in rows) != list(range(1, BLOCK_TICKS + 1)):
         return 'ticks missing, doubled or out of range'
     return None
@@ -207,23 +222,38 @@ def _rule_crowd(job, number, side, rows):
 
 
 def _members(job, scene, number):
-    got = job.members.get((scene, number), {})
-    if sorted(got) != list(range(1, COMPANIONS + 1)):
+    listed = job.members.get((scene, number), [])
+    if sorted(n for n, _ in listed) != list(range(1, COMPANIONS + 1)):
         return None
-    return got
+    return dict(listed)
+
+
+def _route(job, scene, number):
+    """The owner's actual route is the same in every block of the job (both sides get the same script): a hash of its
+    moves, written by the run. A missing or different one makes the block invalid."""
+    mine = job.routes.get((scene, number))
+    first = job.routes.get((scene, 1))
+    if mine is None or first is None:
+        return 'the owner\'s route is not written down'
+    if mine != first:
+        return f'the owner\'s route differs from that of block 1 ({mine} against {first})'
+    return ''
 
 
 def _rule_following(job, number, side, rows):
     moved = job.owners.get(('following', number))
-    if moved is None or moved < LEAST_WALKED:
+    if not (moved is not None and _sound(moved) and moved >= LEAST_WALKED):
         return f'the owner walked {moved} blocks, {LEAST_WALKED:g} are needed'
+    problem = _route(job, 'following', number)
+    if problem:
+        return problem
     if side != 'with':
         return ''
     got = _members(job, 'following', number)
     if got is None:
         return 'the notes do not name all 25 companions'
     for n, member in sorted(got.items()):
-        if member.walked < LEAST_WALKED - EPS:
+        if not (_sound(member.walked) and member.walked >= LEAST_WALKED - EPS):
             return f'companion {n} walked {member.walked:.3f} blocks, {LEAST_WALKED:g} are needed'
         if member.catch_ups < LEAST_CATCH_UPS:
             return f'companion {n} never caught up'
@@ -249,8 +279,11 @@ def _rule_fighting(job, number, side, rows):
 
 def _rule_noway(job, number, side, rows):
     moved = job.owners.get(('noway', number))
-    if moved is None or abs(moved - OWNER_MOVED_NO_WAY) > 1e-3:
+    if not (moved is not None and _sound(moved) and abs(moved - OWNER_MOVED_NO_WAY) <= 1e-3):
         return f'the owner moved {moved} blocks, {OWNER_MOVED_NO_WAY:g} are expected'
+    problem = _route(job, 'noway', number)
+    if problem:
+        return problem
     if side != 'with':
         return ''
     pre = job.pres.get(('noway', number))
@@ -323,6 +356,10 @@ def scene_value(job, scene):
                       without_us, tuple(deltas))
 
 
+def is_unrelated(reason):
+    return any(reason.startswith(prefix) for prefix in UNRELATED_TO_SPEED)
+
+
 class Analysis:
     """What the jobs say of one scene."""
     def __init__(self, scene, jobs):
@@ -335,6 +372,10 @@ class Analysis:
             setattr(self, name + '_series', series)
             setattr(self, name + '_interval', st.interval(series))
         self.valid = len(got)
+        # Blocks that are invalid for a cause not shown to be unrelated to speed: the scene has no verdict (design, 5a).
+        self.unexplained = [(n, b, blk.reason) for n, j in sorted(jobs.items()) if j is not None and j.done
+                            for b, blk in judge_blocks(j, scene).items()
+                            if blk.state == st.INVALID and not is_unrelated(blk.reason)]
         self.without_us = st.median(self.without_us_series) if self.without_us_series else None
 
 
@@ -343,6 +384,10 @@ class Analysis:
 def mark_verdict(analysis, mark):
     """Questions 2 to 5 of section 4, for one mark of one scene (questions 1 and the lost jobs come before, for all)."""
     name = TITLES[analysis.scene]
+    if analysis.unexplained:
+        n, block, reason = analysis.unexplained[0]
+        return Verdict(st.NO_VERDICT, 2, f'{name}: {len(analysis.unexplained)} block(s) invalid for a cause not shown '
+                       f'unrelated to speed (job {n}, block {block}: {reason})')
     if analysis.valid < 9:
         return Verdict(st.NO_VERDICT, 2, f'{name}: valid in {analysis.valid} jobs, nine are needed')
     drift = analysis.drift_interval
@@ -426,10 +471,12 @@ def split_lines(scene, a):
     return lines
 
 
-def observing(jobs, scene, side):
-    """Time the run spent observing and scripting the scene in each tick (ms), over all jobs: median and 99th."""
-    values = [r.observing_ms for j in jobs.values() if j is not None for r in j.rows
-              if r.scene == scene and r.side == side]
+def observing(jobs, scene, side, damage=False, total=False):
+    """Time the run spent observing and scripting the scene in each tick (ms), over all jobs: median and 99th. With
+    `damage` the time of counting blows, booked to the tick it happened in and shown on its own; with `total` both."""
+    def pick(r):
+        return (r.observing_ms + r.damage_ms) if total else (r.damage_ms if damage else r.observing_ms)
+    values = [pick(r) for j in jobs.values() if j is not None for r in j.rows if r.scene == scene and r.side == side]
     return (st.median(values), st.percentile_99(values)) if values else None
 
 
@@ -440,6 +487,12 @@ def observing_lines(jobs):
     for scene in SCENES:
         for side in ('with', 'without'):
             found = observing(jobs, scene, side)
+            lines.append(f'  {TITLES[scene]}, {side}: '
+                         + ('none' if found is None else f'median {found[0]:.4f} ms, 99th percentile {found[1]:.4f} ms'))
+    lines.append('counting blows (booked to the tick it happened in, shown on its own, not in the figures above):')
+    for scene in SCENES:
+        for side in ('with', 'without'):
+            found = observing(jobs, scene, side, damage=True)
             lines.append(f'  {TITLES[scene]}, {side}: '
                          + ('none' if found is None else f'median {found[0]:.4f} ms, 99th percentile {found[1]:.4f} ms'))
     return lines
@@ -453,13 +506,14 @@ def near_miss_lines(jobs, analyses):
         if result.code != st.OVER:
             continue
         low = getattr(analyses[scene], mark + '_interval')[0]
-        mine, theirs = observing(jobs, scene, 'with'), observing(jobs, scene, 'without')
+        mine = observing(jobs, scene, 'with', total=True)
+        theirs = observing(jobs, scene, 'without', total=True)
         if mine is None or theirs is None:
             continue
         difference = mine[0] - theirs[0]
         if low - MARKS[mark] < difference:
             lines.append(f'  {TITLES[scene]}, {mark} tick: over by {low - MARKS[mark]:.4f} ms, less than the '
-                         f'observing\'s difference between the sides ({difference:.4f} ms); the verdict stays')
+                         f'observing\'s difference between the sides, blows included ({difference:.4f} ms); the verdict stays')
     return lines
 
 
@@ -511,6 +565,7 @@ def report(jobs, result):
         lines += ['', 'over by less than what the observing may have added:'] + near
     lines += ['', 'blocks that are not valid, and why:']
     invalid = [f'  job {n}, {scene}, block {b}: {blk.state}: {blk.reason}'
+               + (' [unrelated to speed]' if blk.state == st.INVALID and is_unrelated(blk.reason) else '')
                for n, j in sorted(jobs.items()) if j is not None and j.done
                for scene in SCENES for b, blk in judge_blocks(j, scene).items() if blk.state != st.OK]
     lines += invalid or ['  none']

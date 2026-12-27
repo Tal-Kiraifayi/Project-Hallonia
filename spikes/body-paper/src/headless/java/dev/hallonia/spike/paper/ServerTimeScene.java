@@ -29,7 +29,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * @platform.paper scene-mobs: Cows are made still with LivingEntity#setAI(false); a zombie is sent after its companion
  *     with Mob#setTarget. Hypothesis: nothing of this has run.
  * @platform.neoforge scene-mobs: Mob#setNoAi(true) and Mob#setTarget. Not built.
- * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR; a blow taken counts also if cancelled (a shield); the damager is taken to be the
+ * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR; a blow taken is one not cancelled (a blow the shield
+ *     stops is not cancelled and counts), a cancelled one is an attempt only; the damager is taken to be the
  *     direct entity of the damage source, the body or the zombie. Hypothesis: nothing of this has run.
  * @platform.neoforge blow-count: LivingDamageEvent.Post, whose source names the attacker. Not built.
  */
@@ -54,6 +55,10 @@ abstract class ServerTimeScene {
     protected final int[] catchUps = new int[GROUP];
     protected final int[] landed = new int[GROUP];
     protected final int[] taken = new int[GROUP];
+    /** Every blow aimed at a companion, cancelled or not: shown beside the blows taken, never judged. */
+    protected final int[] attempts = new int[GROUP];
+    /** A hash of the owner's moves, tick by tick: the same on both sides, or the owner's route was not the same. */
+    protected long route;
     private double ownerDx;
     private double ownerDz;
     protected double ownerWalked;
@@ -131,6 +136,7 @@ abstract class ServerTimeScene {
     /** The measured ticks begin: counters start from here. */
     void measuring(int age) {
         ownerWalked = 0;
+        route = 0;
     }
 
     /** Companions with all cows near, zombies alive, companions with no way, cells looked at, for this tick. */
@@ -198,8 +204,8 @@ abstract class ServerTimeScene {
         }
         if (perCompanion()) {
             for (int i = 0; i < GROUP; i++) {
-                lines.add(String.format(Locale.ROOT, "# member\t%s\t%d\t%d\t%.3f\t%d\t%d\t%d", name(), block, i + 1,
-                        walked[i], catchUps[i], landed[i], taken[i]));
+                lines.add(String.format(Locale.ROOT, "# member\t%s\t%d\t%d\t%.3f\t%d\t%d\t%d\t%d", name(), block,
+                        i + 1, walked[i], catchUps[i], landed[i], taken[i], attempts[i]));
             }
         }
         return lines;
@@ -207,6 +213,7 @@ abstract class ServerTimeScene {
 
     protected final void moveOwner(double dx, double dz) {
         ownerWalked += Math.hypot(dx - ownerDx, dz - ownerDz);
+        route = route * 31 + Double.hashCode(dx) * 17L + Double.hashCode(dz);
         ownerDx = dx;
         ownerDz = dz;
         owner.moveTo(arena.at(dx, dz, FACING));
@@ -385,6 +392,7 @@ abstract class ServerTimeScene {
         List<String> notes(int block) {
             List<String> lines = super.notes(block);
             lines.add(String.format(Locale.ROOT, "# owner\t%s\t%d\t%.3f", name(), block, ownerWalked));
+            lines.add(String.format(Locale.ROOT, "# route\t%s\t%d\t%d", name(), block, route));
             return lines;
         }
     }
@@ -443,6 +451,7 @@ abstract class ServerTimeScene {
             for (int i = 0; i < GROUP; i++) {
                 landed[i] = 0;
                 taken[i] = 0;
+                attempts[i] = 0;
             }
         }
 
@@ -511,7 +520,10 @@ abstract class ServerTimeScene {
                         landed[i]++;
                     }
                 } else if (hit.getUniqueId().equals(body.getUniqueId()) && by instanceof Zombie) {
-                    taken[i]++;
+                    attempts[i]++;
+                    if (!event.isCancelled()) {
+                        taken[i]++;
+                    }
                 }
             }
         }
@@ -662,6 +674,7 @@ abstract class ServerTimeScene {
         List<String> notes(int block) {
             List<String> lines = super.notes(block);
             lines.add(String.format(Locale.ROOT, "# owner\t%s\t%d\t%.3f", name(), block, ownerWalked));
+            lines.add(String.format(Locale.ROOT, "# route\t%s\t%d\t%d", name(), block, route));
             lines.add("# pre\t" + name() + "\t" + block + "\t" + pre);
             return lines;
         }
