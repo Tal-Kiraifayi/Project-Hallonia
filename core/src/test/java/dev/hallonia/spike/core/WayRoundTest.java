@@ -1629,8 +1629,8 @@ class WayRoundTest {
 
     /**
      * T6. Walking back, at the end of its 40 ticks, short of its cell, with a full queue ahead: refused, it asks again
-     * on the very next tick and each tick after, so it keeps its place before one that asks later, and searches when its
-     * turn comes. Catches a copy that restarts its count (it does not ask for 41 ticks and its place lapses).
+     * on the very next tick and each tick after, so it keeps its place before one that asks later, and searches when
+     * its turn comes. Catches a copy that restarts its count (it does not ask for 41 ticks and its place lapses).
      */
     @Test
     void refusedWhileWalkingBackItAsksAgainOnTheNextTickAndKeepsItsPlace() {
