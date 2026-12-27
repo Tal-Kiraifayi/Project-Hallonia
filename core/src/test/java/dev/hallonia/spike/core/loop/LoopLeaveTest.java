@@ -58,7 +58,7 @@ class LoopLeaveTest {
     }
 
     /**
-     * Until a wait call is open at {@code to}, at most 5 seconds of clock time; a call that has already ended (a fault
+     * Until a wait call is open at {@code to}, at most 5 seconds of real time; a call that has already ended (a fault
      * in it) is passed on at once, so that a fault cannot hang the suite.
      */
     private static void untilOpen(Loop to, Future<?> call) throws Exception {

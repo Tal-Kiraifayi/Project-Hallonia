@@ -38,7 +38,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * the post's collision box (read from the block; the tick and place are in the detail), and it came across (at least
  * 1.95 along x and 0.95 along z from the start), never rising above the step limit (0.6 and a tolerance, 0.65).
  * Everything else fails, the detail saying which it was: the sweep says no room, the body jumped, it never stood on
- * the post, or it did not come across (where it stood, how far its age went on, whether it touched the post). There is
+ * the post, or it did not come across (where it stood, how far its age went on, whether it came within 0.02 of
+ * the post along x and z). There is
  * no pass for a stopped body: if one is ever stopped here, the check fails and the sweep's answer has to be decided
  * anew. A wall not 1.5 high, a body missing, off the start or off the floor's height (read, not only the on-ground
  * flag) fail as "cannot stage". The judgement is {@link WallWalk#failures}.
@@ -152,7 +153,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
         return mannequin.onGround() ? null : "the body is not on the floor";
     }
 
-    /** One look at the body: its rise, whether it stands on the post, whether it touched it. */
+    /** One look at the body: its rise, whether it stands on the post, whether it came within 0.02 of it in x and z. */
     private void sample(Arena arena, int tick) {
         double x = mannequin.getX();
         double z = mannequin.getZ();
@@ -177,7 +178,8 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
         List<String> failed = WallWalk.failures(sweepGivesRoom, stoodAt != null, across, highest);
         String detail = fmt("the sweep: %s; the body: %s after %d ticks, at (%.2f, %.2f) from the start cell's"
                         + " middle, the end cell's middle at (%d.00, %d.00); the feet rose at most %.3f (the stub's"
-                        + " top %.1f, the step %.1f); stood on the post: %s; touched the post: %s; its age went on by"
+                        + " top %.1f, the step %.1f); stood on the post: %s; came within 0.02 of"
+                        + " the post along x and z: %s; its age went on by"
                         + " %d of %d driven ticks",
                 sweepGivesRoom ? "room" : "no room", across ? "came across" : "stopped", ticks,
                 mannequin.getX() - arena.x(0), mannequin.getZ() - arena.z(0), END_DX, END_DZ, highest, STUB_ABOVE_FEET,
