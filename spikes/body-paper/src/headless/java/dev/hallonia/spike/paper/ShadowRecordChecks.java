@@ -1887,7 +1887,7 @@ final class ShadowRecordChecks {
                                 "staging: the hand-over did not move the coal and the stick into the pack, it holds "
                                         + inPack());
                         Map<Material, Integer> inFile = savedNow();
-                        wrong.addAll(conservation(total, inFile, Map.of()));
+                        wrong.addAll(conservation(total, inFile, onTheGround()));
                     }),
                     () -> verdict("coal and stick once each in the file"));
         }
@@ -1931,7 +1931,7 @@ final class ShadowRecordChecks {
                         expect(of(inInventory(self()), Material.WOODEN_SWORD) == 1,
                                 "staging: the sword did not go to the owner, who holds " + inInventory(self()));
                         Map<Material, Integer> inFile = savedNow();
-                        wrong.addAll(conservation(everything(), inFile, Map.of()));
+                        wrong.addAll(conservation(everything(), inFile, onTheGround()));
                         self().setOp(false);
                     }),
                     () -> verdict("each piece once in the file"));
@@ -1972,7 +1972,7 @@ final class ShadowRecordChecks {
                         give();
                         expect(of(inPack(), Material.BREAD) == 3, "staging: the pack holds " + inPack());
                         Map<Material, Integer> inFile = savedNow();
-                        wrong.addAll(conservation(everything(), inFile, Map.of()));
+                        wrong.addAll(conservation(everything(), inFile, onTheGround()));
                     }),
                     () -> verdict("the bread once in the file"));
         }
@@ -2022,11 +2022,11 @@ final class ShadowRecordChecks {
                         demo.command().onCommand(self(), null, "companion", new String[] {"fresh"});
                         expect(old.number() != numberBefore, "the old pack's number was not raised");
                         companion = demo.of(login.id());
-                        wrong.addAll(conservation(everything(), savedNow(), Map.of()));
+                        wrong.addAll(conservation(everything(), savedNow(), onTheGround()));
                     }),
                     ticks(2),
                     () -> {
-                        wrong.addAll(conservation(everything(), savedNow(), Map.of()));
+                        wrong.addAll(conservation(everything(), savedNow(), onTheGround()));
                         expect(shadowIsPack(), "the shadow is not the new pack");
                         return verdict("the bread once, in the new pack or with the owner");
                     });
@@ -2086,7 +2086,7 @@ final class ShadowRecordChecks {
                 expect(inThePack == (goesIn ? 1 : 0), name + ": the paper is in the pack " + inThePack + " times");
                 expect(withTheOwner == (goesIn ? 0 : 1), name + ": the owner holds the paper " + withTheOwner
                         + " times");
-                wrong.addAll(conservation(everything(), savedNow(), Map.of()).stream()
+                wrong.addAll(conservation(everything(), savedNow(), onTheGround()).stream()
                         .map(problem -> name + ": " + problem).toList());
                 saw.add(name + ": in the pack " + inThePack);
             });
