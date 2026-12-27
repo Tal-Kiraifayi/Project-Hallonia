@@ -80,7 +80,7 @@ public final class Resurrection {
      *
      * @param monsterNear asked only in a try, once the countdown has ended
      * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there,
-     *     to be tried again in the next try
+     *     to be tried again in the next try; if it throws, the return is over (see above) and the exception goes on
      */
     public Optional<DeathLines> tick(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
         if (countdown > 1) {
@@ -95,12 +95,25 @@ public final class Resurrection {
         if (monsterNear.getAsBoolean()) {
             return heldBy(Hold.MONSTERS);
         }
-        if (!comeBack.getAsBoolean()) {
+        boolean back;
+        try {
+            back = comeBack.getAsBoolean();
+        } catch (RuntimeException threw) {
+            // Making or dressing the body threw: the return is over, whether or not a living body now stands, so no
+            // later death can take it for one still under way. A body still dead begins a new return on its next tick.
+            end();
+            throw threw;
+        }
+        if (!back) {
             return heldBy(Hold.NO_GROUND);
         }
+        end();
+        return Optional.of(DeathLines.resurrectedStatus);
+    }
+
+    private void end() {
         countdown = 0;
         hold = null;
-        return Optional.of(DeathLines.resurrectedStatus);
     }
 
     private Optional<DeathLines> heldBy(Hold now) {

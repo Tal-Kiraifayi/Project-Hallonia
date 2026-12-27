@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Resurrection.Hold;
@@ -106,6 +107,19 @@ class ResurrectionTest {
         resurrection.tick(NO_MONSTER, GROUND);
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+    }
+
+    /** Making the body threw, or dressing it after it was made: either way the return is over (issue 432). */
+    @Test
+    void aReturnThatThrewIsOverAndTheNextDeathCountsFromTheFullTime() {
+        countDown();
+        assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw new IllegalStateException("dressing the new body");
+        }));
+        assertFalse(resurrection.hasBegun());
+        countDown();
+        assertEquals(1, resurrection.ticksLeft());
+        assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
     }
 
     @Test
