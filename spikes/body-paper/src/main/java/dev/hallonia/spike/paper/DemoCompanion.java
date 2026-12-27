@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.WayTurns;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
@@ -91,6 +92,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final HungerUpkeep hungerUpkeep;
     private Meal meal;
     private final Sleep sleep;
+    /** The turns at the search for a way, the server's one for all companions. */
+    private final WayTurns wayTurns;
     /** How their body looks: the skin, the pose, the swing and the dressing. */
     private final Appearance appearance;
     private final Fight fight;
@@ -197,6 +200,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.sleep = new Sleep(beds, this::say);
+        this.wayTurns = beds.wayTurns();
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
                 making.apply(new MannequinMaker(held, name, appearance)), this::say,
@@ -1058,6 +1062,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return true;
     }
 
+    /** The turns at the search for a way that this companion's steerings use, for the checks. */
+    WayTurns wayTurns() {
+        return wayTurns;
+    }
+
     private void say(String event) {
         events.accept(event);
     }
@@ -1072,7 +1081,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         @Override
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
-            FollowSteering newSteering = new FollowSteering(body, hunger::canSprint);
+            FollowSteering newSteering = new FollowSteering(body, hunger::canSprint, wayTurns);
             Worker newWorker = new Worker(name, body, newSteering, pack, hunger, owner, DemoCompanion.this::say,
                     fullPack);
             hungerUpkeep.forgetMovement();
