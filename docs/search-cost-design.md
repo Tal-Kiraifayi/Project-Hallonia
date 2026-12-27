@@ -1,164 +1,168 @@
 # What a search for a way costs, and how to bound it
 
-- **Status:** Proposed. Nothing here is built.
-- **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms. The mark is 25 ms, a
-  server tick 50 ms (**Tested**, [#444](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/444), run 52083472129,
-  twelve machines; HAL-DEF-24 there). Every other mark is met.
+- **Status:** Proposed. Nothing here is built. Issue
+  [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
+- **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
+  server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24). The mark is 25 ms, a server tick
+  50 ms.
 - **Labels:** **Verified** is read in the source or page named, **Tested** seen in a run, **Hypothesis** neither. Code
-  read on `main`, `8f93e39c`. "Own number": chosen here.
+  read on `main`, `8f93e39c`. Limits without a source are own numbers.
 
 ## 1. One search
 
-- **One failed search costs 17 to 28 ms,** 1,989 cells at 9 to 14 µs (Tested, the interval above divided by 25). Alone in
-  its tick it may be dearer: the 25 ran in a row, on warm caches (Hypothesis).
-- **A search that finds a way is cheap:** in "Following" a tick with one took 0.41 ms, without 0.17 (Tested, medians).
-- The failed one looks at everything within reach, up to `MOST_EXPANDED`, 2,000 cells.
+- **A failed search is the dear one.** It looks at everything within reach, up to 2,000 cells (`MOST_EXPANDED`); 1,989
+  in the scene (Tested). In "Following" a tick with a search that finds a way took 0.41 ms, without 0.17 (Tested,
+  medians).
+- **It costs about 17 to 28 ms (Hypothesis):** the interval above divided by 25. None was timed alone.
+- **The same is asked again and again:** each of eight directions asks for the floor it leaves, each neighbour too.
 
-### Where a cell's time goes
+**What a cell reads,** counted from the code for flat open ground (Verified; edges and walls differ):
 
-Counted with a small model of `Steps` and `BlockTerrain` on the scene's floor (not committed). **Hypothesis until
-counted in the game.**
+- **Today 464 block states:** 16 questions for a floor at 16 reads, 8 for room at 8, 4 sides at 12 and 4 corners at 24.
+- **With the memory 168:** one floor (16), one room (8), and the edges as before (144).
 
-| For each cell | Today | Answers remembered during one search |
-|---|---|---|
-| Questions to `Terrain` | 33 | 33, about 11 new |
-| Block states read, each with a chunk look-up | 469 | 171 |
-
-- **The same thing is asked again and again.** `Steps.next` asks for the floor of the cell it leaves in each of eight
-  directions, and each neighbour asks again. A whole search reads 940,000 states of 7,000 blocks.
-- **Paper's `Block` keeps nothing:** each `getType`, `getBlockData` and `getCollisionShape` reads the state anew
-  (Verified: `CraftBlock`,
-  [Paper's `main` at `3e9f9805`](https://github.com/PaperMC/Paper/tree/3e9f9805c77372666feb7ad6dca14d9b50855581);
-  the measured 26.3 build was not read).
-- **What settles it,** one job of the headless source set: count the port's calls, as `CountingGround` does. Then time
-  one search over `BlockTerrain` and over a terrain that answers from a map; the difference is the blocks' share. Time
-  one alone too. spark comes second.
+Each call on Paper's `Block` is taken as one read (Verified in `CraftBlock`, [Paper's `main` at
+`3e9f9805`](https://github.com/PaperMC/Paper/tree/3e9f9805c77372666feb7ad6dca14d9b50855581), not the build measured).
+Chunk look-ups and what a shape reads itself are left out. That time follows reads is a Hypothesis.
 
 ## 2. Who searches, and how often
 
-All go through `WayRound.search`, at most 2,000 cells each (Verified):
+All go through `WayRound.search` (Verified):
 
-| Caller | When | Searches in one tick |
-|---|---|---|
-| Following | The straight step is closed, or no headway; on a route, once the owner moved over 2 blocks; with no way, after 40 ticks, doubling to 400 | 1 |
-| A drop behind something solid (`TreeDrops`) | The same, for 80 ticks at most | 1 |
-| Bed, then guard posts (`Sleep`) | Up to 8 steps a tick; a failed search doesn't end the tick | **Up to 5:** a bed, 4 posts; 10,000 cells |
+- **Following,** one a tick: the straight step is closed, or no headway; on a route, the owner moved over 2 blocks; with
+  no way, after 40 ticks, doubling to 400.
+- **A drop behind something solid** (`TreeDrops`), one: the same, for 80 ticks at most.
+- **Beds, then guard posts** (`Sleep`), **up to six:** a tick has up to 8 steps, and a failed search doesn't end it.
+- **None:** fighting, other gathering, harvest, crafting: they walk straight (`closeIn`). The mod: a check only.
 
-Fighting, other gathering, harvest and crafting walk straight (`closeIn`). On the mod only a check searches (`CoreRoute`).
+**The night's six (Verified in the code, never run):** two beds have failed, and it walks to the third. In one tick that
+fails, the fourth is chosen and fails, a post is chosen, and four posts fail: eight steps, up to 12,000 cells. If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 
-**One companion alone** costs 17 to 28 ms in an ordinary failed search. Its worst tick is the night one, about 85 to
-140 ms, if the first step to each place is closed (Hypothesis: read in the code, never run).
+**How likely is a bad tick?**
 
-### How likely is the bad tick?
-
-- **Today an owner has one companion** (`CompanionSession`), and a closed door counts as a wall. An owner who moves about
-  indoors costs a failed search every 40 ticks: ordinary play, and under 50 ms alone.
-- **By chance:** with 25 such owners, 13% of ticks would hold two searches or more; all 25, practically never
-  (Hypothesis, calculated).
-- **By cause:** owners who go to bed together. Bed scans take turns; posts don't.
-- **Later:** up to 25 on one connection (M-02), some sharing an owner. One closed door then stops them within a few
-  ticks: several together become usual, all in one tick stays rare (Hypothesis).
+- **Today an owner has one companion** (`CompanionSession`). A closed door counts as a wall, so an owner who moves about
+  indoors can cost a failed search every 40 ticks.
+- **Several at once:** by chance, or because owners go to bed together; how often is not known. All 25 is staged.
+  Likelier with several companions for an owner (M-02).
 
 ## 3. The known ways
 
 | Way, standard name | Source | For us |
 |---|---|---|
-| Remember answers during one search: memoisation, behind a caching Proxy (GoF) | [1], 17.10, is close. The game's `WalkNodeEvaluator` does it (Verified, 26.3) | **Slice 1** |
-| Only so many searches a tick: admission control, with a first-in, first-out queue | [1], 17.11.1: queues, one for short searches and one for long | **Slice 1** |
-| Notice early that the goal is shut in: a flood from the goal, or zones | [1], "continent and island": prefers zones | Slice 2 |
-| A budget of cells a tick: time slicing | Unity: 100 nodes a frame by default [2] | Slice 3, if needed |
-| Fewer cells for each search | The game: 256 for a usual mob, follow range times 16 (Verified: `PathNavigation`, `Mob`) | No: longer ways are lost, and 25 at 500 cells still take over 100 ms |
-| Off the main thread, from a snapshot | `ChunkSnapshot` is thread-safe but has no collision shapes [3]; reading the world from async tasks is unsafe [4] | No: G-08 says main thread (no decision record on threads), and the copying would run there |
+| Remember answers: memoisation, a caching Proxy (GoF) | [1], 17.10, is close; the game's `WalkNodeEvaluator` does it | **Slice 1** |
+| Limit searches in a tick: admission control, FIFO queue | [1], 17.11.1: a queue for short ones, one for long | Slices 2 (no queue), 3 |
+| See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | Later: 99 cells in the scene, not 1,989 |
+| A budget of cells a tick: time slicing | Unity: 100 nodes a frame by default [2] | Later: bounds a single search, but answers can be stale |
+| Fewer cells | The game: 256 for a usual mob (`PathNavigation`) | No: longer ways are lost |
+| Another thread, from a snapshot | `ChunkSnapshot` has no collision shapes [3]; reading the world from async tasks is unsafe [4] | No: main thread (G-08; no decision record) |
 
-**What the game's mobs do** (Verified, 26.3): a pet searches for its owner about every 10 ticks (`FollowOwnerGoal`); an
-attacker 4 to 10 ticks after its last search, 15 later after a failure (`MeleeAttackGoal`). Each limit is for one mob; I
-found none for the server.
+The game's pet searches about every 10 ticks (`FollowOwnerGoal`), an attacker after 4 to 10, later after a failure
+(`MeleeAttackGoal`). No limit for the whole server was found. (Verified, 26.3.)
 
-## 4. Recommendation
+## 4. Slice 1: the memory
 
-### Slice 1: remember, and take turns
+**`RememberedTerrain`, in core:** a `Terrain` that keeps the answers of `standingHeight`, `hasRoom` and `hasRoomAcross`.
+`WayFinder.find` makes one, uses it and drops it. Nothing passes from one search to the next, not even in the same tick.
 
-**1a. `RememberedTerrain`, in core.** `WayFinder` wraps the terrain for that one search and keeps the answers of
-`standingHeight`, `hasRoom` and `hasRoomAcross`. Routes stay the same: no block changes while a search runs on the main
-thread.
+- **Keys:** the cell; for an edge also the signed direction and the exact feet height. From both ends is not taken as
+  the same: the port doesn't promise it.
+- **Condition:** terrain, destination and left-out steps don't change during one `find`. Both callers
+  (`WayRound.java:369`, `CoreRoute.java:19`) keep it today. The main thread alone doesn't prove it: another `Terrain`,
+  or a mod's block, could break it. Written at `WayFinder.find`.
+- **Size:** seven files: two of the product (`RememberedTerrain`, `WayFinder`), two of tests, three for the measurement
+  (its class, `SpikePlugin`, `build.gradle.kts`). `find` gets a sibling without memory, for tests and measurement only.
+  The mod gains too, unmeasured.
+- **Expected:** 64% fewer reads. If time follows them and a look-up costs 50 ns (a scenario, no ceiling), one failed
+  search takes 6 to 14 ms (Hypothesis).
+- **Not promised: the mark.** 25 at once stay far over it, about 150 to 350 ms (Hypothesis). Nor is a single search
+  promised to fit a tick.
 
-**1b. `WayTurns`, in core, one for the server.** `WayRound` asks before each search.
+**Unit tests,** each with its fault:
 
-- A search may start while those begun on this tick have looked at fewer than **250 cells** (own number). Short ones
-  still share a tick; the most is 249 + 2,000.
-- **Oldest first.** The bed scan's `SearchTurns` serves whoever asks first; here that would starve companions late in
-  the list.
-- One that doesn't ask again by the next tick loses its place, so death, leaving or a new order needs no clean-up.
-- **"Not yet" is not "no way":** the wait doesn't double and the owner is told nothing. On a route it walks on;
-  otherwise it stands and asks again. In `Sleep` that ends the tick.
+- One search asks the world for each answer once. (Nothing remembered.)
+- A block changed between two searches changes the second. (Memory kept too long.)
+- Same route and cells with and without, in every world of `WayFinderTest`. (A wrong answer kept.)
+- One edge, at two heights and from both ends, over a terrain that answers each differently. (Height or sign left out.)
 
-**Worst tick at 25 (Hypothesis): 6 to 16 ms with both.** 1a alone: 150 to 350. 1b alone: 17 to 32, not surely under 25.
-This assumes that time follows reads, plus up to 50 ns a look-up. On the slowest machines 1a must save a quarter.
+**Measurement, before slice 3 is decided:**
 
-### Later, only if the measurement or play asks
+1. **Paired:** the same start, goal and cells, with and without, order alternating; a difference in route or cells is a
+   fault. After a warm-up, one search a tick; also 25 in a row.
+2. **Places:** the "No way" floor; a long way that is found; uneven ground (slabs, stairs, fences, drops); a small
+   pen.
+3. **Count and time in separate runs.** The counter, between memory and world, sees questions, not the reads inside
+   them.
+4. **Twelve jobs;** for each place both times and their ratio, by the method's interval. Kept if the failed search gets
+   faster and no place more than 5% slower.
+5. **"No way" again, unchanged:** all 25 still search in the named ticks, so marks and judge stay. The search tick is
+   reported before and after.
 
-- **Slice 2, goal side first.** Flood from the goal, at most 250 cells. If it runs out without meeting the start, there
-  is no way: 99 cells in "No way", not 1,989. Drops go one way, so it must allow every step that might lead in.
-- **Slice 3, a search over several ticks.** The only one that bounds a single search; it brings the first three risks of
-  section 6.
+## 5. Slice 2: the night, one companion
 
-**What a player notices:** a start a few ticks later. When all 25 fail together, the last says so after 24 ticks, 1.2
-seconds.
+**The cure, in `Sleep.tick`:** a step that made a search is the last of its tick. The steering stops, as today when the
+eight steps run out, and the next bed or post is chosen on the next tick. `FollowSteering#searches` already counts. The
+loop's rule moves to a small core class, to be unit-tested. No server-wide queue.
 
-**The mod** gets both classes with its walker, and gives its own server tick number. `LevelTerrain` asks the same
-questions; its cost is not measured.
+- **Enough for one companion:** at most 2,000 cells in any tick. Not for several whose owners go to bed together.
+- **A player notices** at most 5 ticks, a quarter of a second.
 
-## 5. Proof
+**Tests,** each with its fault:
 
-| Check | Fault it must catch |
+- Unit, with the real `WayRound`: a wall cuts two beds and four posts off from a large floor. One search a tick, six
+  ticks, each place tried once. (The loop goes on; a place skipped.)
+- Unit: a step without a search doesn't end the tick. (Every step costs a tick.)
+- Headless, one companion: four beds and four posts shut off. The searches in each tick are the proof, time is shown
+  beside. (`Sleep` not using the rule.) By the code this scene makes five in one tick today; six needs a third bed it
+  first walks towards. All sleep checks: five full runs.
+
+## 6. Slice 3: turns across companions
+
+**Only if** owners get several companions, or slice 1's measurement asks: two failed searches together over 25 ms.
+
+Rules, with tests in brackets:
+
+- A search may start while those finished on this tick looked at fewer than 250 cells; each is charged before the next
+  is let in. So at most 2,249. (Short searches compete.)
+- **Ask before anything is remembered.** `WayRound.java:291-331` notes the blocked step and raises `stuckRoutes`, then
+  searches. A stuck step is charged once, when the turn comes. (Refused more often than the stuck limit: no "no way".)
+- **Waiting is a mode of its own:** not `NO_WAY`, not `BEHIND`, and `walking` stays true, so `Sleep` and `NoWayNotice`
+  read "on its way". (A waiting bed stays open; the owner is told nothing.)
+- It walks on while its route has cells left; route used up, or stuck: it stands. (A leg towards a far owner ends.)
+- **One ticket for each companion,** oldest first, spent on service, dropped when walk, body or order changes; the next
+  goal joins the tail. (Body replaced; order changed.)
+- Tickets and cells go by the server's tick, never a world's time. (Daylight stopped.)
+- **First in line absent:** it may still call later in this tick, so the others are refused. A ticket not renewed on the
+  tick before lapses; those gone together lapse together, so one tick is lost. (Callers in reverse order; first in line
+  gone.)
+- `TreeDrops` doesn't count waiting ticks in a drop's 80. (The last in line still gets its 80.)
+
+**Two delays:** to a first turn, 24 ticks (1.2 seconds) for one batch of 25. To finish a job, far more: 25 with four
+posts each need 100 turns, about 5 seconds, without the scans.
+
+**Its measurement needs new rules, fixed before any data:**
+
+- All 1,200 ticks stay in the typical tick's paired median. Beside it: the mean and the whole tick's 99th percentile.
+- The slow tick without search ticks is a separate figure, with the number left out.
+- For each companion and round: due, let in, finished, result, cells. Due comes from the owner's move and its own wait,
+  not from when it was served. 25 different answers a round, no extras; a missed deadline is a failure. Settling gets
+  longer, as turns delay it.
+- Each round's sum and longest tick are shown, never as meeting the old mark: 25 ms was the owner's for "all at once".
+
+## 7. Standards alignment and risks
+
+| Element | Standard term, disposition |
 |---|---|
-| Unit: one search asks the terrain for each answer once | Nothing remembered |
-| Unit: a block changed between two searches changes the second | Memory kept too long |
-| Unit: same routes and cell counts with and without memory, in every world of `WayFinderTest` | A wrong key |
-| Unit: 25 ask on one tick; at most 2,249 cells; served in order | No turns; first asker wins |
-| Unit: the first in line stops asking; the next is served | A blocked queue |
-| Unit: refused, it keeps its wait and route, and reports no "no way" | Refusal taken for failure |
-| Headless: 25 shut out; cells in each tick; all answered within 30 ticks | Turns not wired up |
-| Headless: a bed and four posts closed; at most 2,249 cells in a tick | `Sleep` going round the turns |
+| `RememberedTerrain` | Memoisation; Proxy (GoF). Adopt |
+| One search a tick in `Sleep` | Rate limit. Adopt |
+| Turns | Admission control; FIFO queue. Adapt: one queue, as short searches share a tick |
+| Measurement | The server-time method. Adopt; slice 3 adapts (section 6) |
 
-The order depends only on who asked when, so runs repeat. The checks share one server, so turns can delay each other's
-companions: five full runs.
+**Risks:** short searches get slower (measured); an answer used after a death or a new order (slice 3 only: tickets).
 
-**The measurement: "No way" again, twelve jobs.** As built it can't judge this: a block is invalid unless all 25 search
-in 24 named ticks. For the PO to fix before any number:
+## 8. Questions for the owner
 
-1. **Search tick:** every tick with a search. A round lasts from the owners' move, or the retry after it, until all are
-   answered; a job's value is the median of the rounds' longest ticks. The owner confirmed 25 ms for "all N at once":
-   whether it carries over is the PO's call, or a card.
-2. **Slow and typical tick:** without the search ticks. Turns spread 50 searches over 50 of every 100 ticks, so the
-   typical tick's median would fall by luck on either side.
-3. **Valid:** all 25 search once a round, within 30 ticks of being due.
-4. **Shown, no mark:** the longest tick, the ticks with a search, the 99th percentile and the mean over all ticks. Turns
-   spread the work and only 1a lessens it: the mean falls from 9 to 14 ms to about 3 to 8 (Hypothesis). Too much of that
-   calls for slice 2.
-
-## 6. Risks
-
-| Risk | Answer |
-|---|---|
-| The world changes during a search over several ticks | Not in slice 1. Slice 3: check the steps again before walking |
-| A result used after the companion died, left or changed its order | Not in slice 1: asked and answered in one tick. Slice 3: `forget` and `put` drop the search |
-| A result for where the owner was | Slice 3: search again if they moved over 2 blocks |
-| More demand than turns | 25 need at most 25 turns in 40 ticks. Beyond 40 the queue grows: slice 2 |
-
-## 7. Standards alignment
-
-| Element | Standard term | Disposition | Reason |
-|---|---|---|---|
-| `RememberedTerrain` | Memoisation; Proxy (GoF) | Adopt | One search long |
-| `WayTurns` | Admission control; FIFO queue | Adapt | One queue, not [1]'s two: short searches share a tick; places lapse |
-| World access | Main thread only | Adopt | No snapshot |
-| Measurement | [The server-time method](server-time-measurement-design.md) | Adapt | Searches no longer share a tick |
-
-## 8. Question for the owner
-
-**When many companions look for a way at the same moment, may the last one stand still for about a second before it
-sets off or says it can't find one?** Recommended: yes. Otherwise the whole server stops for about half a second.
+None for slices 1 and 2. With slice 3: may the last of many wait about a second for its way, and a crowd at night about
+five? And which mark holds once searches are spread?
 
 ## Sources, read on 2026-12-27
 
@@ -167,4 +171,4 @@ sets off or says it can't find one?** Recommended: yes. Otherwise the whole serv
 3. Paper: https://jd.papermc.io/paper/26.3/org/bukkit/ChunkSnapshot.html
 4. Paper: https://docs.papermc.io/paper/dev/scheduler/
 
-The game's 26.3 source was read locally. "Admission control", "memoisation" and "time slicing" are general knowledge.
+The game's source was read locally; other standard names are general knowledge.
