@@ -57,6 +57,24 @@ class LoopLeaveTest {
         calls.shutdownNow();
     }
 
+    /**
+     * Until a wait call is open at {@code to}, at most 5 seconds of clock time; a call that has already ended (a fault
+     * in it) is passed on at once, so that a fault cannot hang the suite.
+     */
+    private static void untilOpen(Loop to, Future<?> call) throws Exception {
+        long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!to.hasOpenWait()) {
+            if (call.isDone()) {
+                call.get();
+                throw new AssertionError("the wait call ended before one was seen open");
+            }
+            if (System.nanoTime() > giveUp) {
+                throw new AssertionError("no wait call was open within 5 seconds");
+            }
+            Thread.sleep(5);
+        }
+    }
+
     private void companionHere() {
         game.candidates.add(KEY);
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
@@ -155,9 +173,7 @@ class LoopLeaveTest {
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
         Future<?> open = calls.submit(longWait::waitForEvent);
-        while (!longWait.hasOpenWait()) {
-            Thread.sleep(5);
-        }
+        untilOpen(longWait, open);
         at(T0.plus(Duration.ofHours(10)));
         longWait.askWhetherGone(game.now);
         assertEquals(Optional.empty(), longWait.askWhetherToLeave());
@@ -165,6 +181,54 @@ class LoopLeaveTest {
         assertEquals(List.of(), game.leftPlay);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("that ends the call")));
         open.get(5, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Contract, section 4: "gone" is no wait call open and none arrived for the gone time, counted from the arrival of
+     * the last. A second wait call that takes the first one's place keeps one open: nothing is told at 300 seconds.
+     */
+    @Test
+    void aSecondWaitCallThatTakesOverLeavesNoMomentWithNoneOpen() throws Exception {
+        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
+        game.candidates.add(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
+        at(T0);
+        Future<Map<String, Object>> first = calls.submit(longWait::waitForEvent);
+        untilOpen(longWait, first);
+        at(T0.plusSeconds(300));
+        Future<Map<String, Object>> second = calls.submit(longWait::waitForEvent);
+        assertEquals(Answers.replaced(), first.get(5, TimeUnit.SECONDS), "the first gives way to the newer call");
+        assertTrue(longWait.hasOpenWait(), "the second is open");
+        longWait.askWhetherGone(game.now);
+        assertEquals(Optional.empty(), longWait.askWhetherToLeave());
+        assertEquals(List.of(), game.told, "nothing told at 300 seconds");
+        assertEquals(List.of(), game.leftPlay);
+        assertTrue(longWait.isAttached());
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("that ends the call")));
+        second.get(5, TimeUnit.SECONDS);
+    }
+
+    /**
+     * The other side of the same rule: when the first call ends and no other is open, the last arrival was 300
+     * seconds ago, so "gone" is told and the companion leaves in the same question, as the contract counts.
+     */
+    @Test
+    void aWaitCallThatEndsWithNoOtherOpenLeavesTheCountToRunFromItsArrival() throws Exception {
+        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
+        game.candidates.add(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
+        at(T0);
+        Future<Map<String, Object>> first = calls.submit(longWait::waitForEvent);
+        untilOpen(longWait, first);
+        at(T0.plusSeconds(300));
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("that ends the call")));
+        first.get(5, TimeUnit.SECONDS);
+        assertFalse(longWait.hasOpenWait(), "no other wait call is open");
+        longWait.askWhetherGone(game.now);
+        assertEquals(Optional.of(KEY), longWait.askWhetherToLeave());
+        assertEquals(List.of(GONE_LINE), game.told, "gone, 300 seconds after the last arrival");
+        assertEquals(List.of(GONE_LINE, LEAVES), game.toldAndAsked);
+        assertFalse(longWait.isAttached());
     }
 
     /** Both must hold: the time since the last contact alone does not make a companion leave while attached. */
