@@ -810,6 +810,8 @@ classDiagram
     Approach ..> FollowSteering
     WalkToSpot ..> ApproachState
     WalkToSpot --> Stride
+    WalkToSpot --> WalkAllowance
+    Approach --> WalkAllowance
     Stride <|.. ThroughLeaves
     ThroughLeaves --> TreeHands
     ThroughLeaves ..> FollowSteering
@@ -828,7 +830,7 @@ classDiagram
     WalkToSpot ..> Worker
 ```
 
-Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false. Sleeping cannot be asked for by command.
+Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. Both count their time with the core's [WalkAllowance](../core/src/main/java/dev/hallonia/spike/core/WalkAllowance.java), which leaves out the ticks in which the server did not tick the body. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false. Sleeping cannot be asked for by command.
 
 Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [BedMarks](../core/src/main/java/dev/hallonia/spike/core/BedMarks.java), [BedMark](../core/src/main/java/dev/hallonia/spike/core/BedMark.java), [MarkedBeds](../core/src/main/java/dev/hallonia/spike/core/MarkedBeds.java), [WorldBeds](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorldBeds.java), [BedMarkUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BedMarkUpkeep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
 
@@ -922,7 +924,7 @@ classDiagram
     class CompanionPack {
         +getInventory() Inventory
         +dress(Mannequin) void
-        +giveIronKit() void
+        +giveIronKit(Owner, Consumer) List~Moved~
         +showHunger(int, float, boolean) void
     }
     class InventoryHolder {
@@ -1510,7 +1512,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `WayTerrainChecks` | what `BlockTerrain` answers about thin and low shapes, asked directly: two checks | [WayTerrainChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/WayTerrainChecks.java) |
 | `FollowFarChecks` | following far off on foot: a long walk on open ground and round a wall, cannot keep up, a body unloaded as its owner went; four checks | [FollowFarChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/FollowFarChecks.java) |
 
-The table is a selection. `Checks.all` registers 51 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
+The table is a selection. `Checks.all` registers 53 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
 
 Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
 

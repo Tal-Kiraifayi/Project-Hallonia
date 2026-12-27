@@ -72,7 +72,7 @@ final class PackStore {
      */
     static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
-        GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
+        GiveBack.runChecked(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
                 new PackStore(inventory, slots).snapshot());
         return noRoom;
     }

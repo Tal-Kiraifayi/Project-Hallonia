@@ -94,7 +94,7 @@ final class Arena {
     }
 
     /** How far a chunk is loaded; asking loads nothing. */
-    private Chunk.LoadLevel loadLevel(int chunkX, int chunkZ) {
+    Chunk.LoadLevel loadLevel(int chunkX, int chunkZ) {
         return world.isChunkLoaded(chunkX, chunkZ)
                 ? world.getChunkAt(chunkX, chunkZ).getLoadLevel()
                 : Chunk.LoadLevel.UNLOADED;
