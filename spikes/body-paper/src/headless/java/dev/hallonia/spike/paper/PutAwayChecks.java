@@ -159,6 +159,8 @@ final class PutAwayChecks {
         GOES,
         /** It throws and the body stays. */
         STAYS,
+        /** It does not throw and the body stays: nothing says that it did not go. */
+        STAYS_QUIETLY,
         /** The body goes, and then it throws. */
         GOES_AND_THROWS
     }
@@ -344,6 +346,9 @@ final class PutAwayChecks {
                     @Override
                     public void takeOutOfTheWorld() {
                         takingsOut++;
+                        if (takingOut == TakingOut.STAYS_QUIETLY) {
+                            return;
+                        }
                         if (takingOut == TakingOut.STAYS) {
                             throw new IllegalStateException(id());
                         }

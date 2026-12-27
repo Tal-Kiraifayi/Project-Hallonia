@@ -9,7 +9,10 @@ import org.bukkit.event.player.PlayerJoinEvent;
  * so: the owner quits, the removal throws, and the session has no companion for them any more. What must hold is the
  * page's rule that there is never more than one body for an owner: while the old one stands, a login makes no other
  * (that removal fails again, so the removal has failed twice); once it can go, the next login takes it out first and
- * then has its one body. None of this has run on a server: Hypothesis.
+ * then has its one body. The retries are the session's own, every 20 ticks while the owner is away: one that does
+ * not throw but leaves the body standing is not taken for out, a login that waits is joined by the retry that gets
+ * the body out, and a second body that fails is first tried on the next tick (the count is not left over from the
+ * first). None of this has run on a server: Hypothesis.
  */
 final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
     static List<Check> all() {
@@ -21,31 +24,83 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
         return "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login";
     }
 
+    private static final int QUIET_FOR = 25;
+    private static final int JOINED_WITHIN = 30;
+    private static final int FIRST_RETRY_WITHIN = 3;
+    private int phase;
+    private int since;
+    private int made;
+    private int takingsBefore;
+
     @Override
     public String claim() {
         return "Its owner quits and the removal of its body fails: no companion, one body standing; a login while that"
-                + " fails again makes no other body; once it can go, the next login takes it out and has exactly one"
-                + " body, the companion's";
+                + " fails again makes no other body, nor does the retry of a removal that does not throw and leaves the"
+                + " body standing; once it can go, the retry takes it out and joins the waiting login with exactly one"
+                + " body, the companion's; a second such body is tried again on the next tick";
     }
 
     @Override
     Outcome play(int tick) {
-        int made = bodies.size();
-        takingOut = PutAwayChecks.TakingOut.STAYS;
-        quit();
-        expect(demo.of(player.id()) == null, "a companion is left after the quit");
-        expectEqual(1L, livingBodies(), "bodies of theirs alive after a quit whose removal fails");
-        demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-        expect(demo.of(player.id()) == null, "a companion was made while the first body still stands");
-        expectEqual(made, bodies.size(), "bodies made by a login while the first stands");
-        expectEqual(1L, livingBodies(), "bodies of theirs alive after a login while the first stands");
-        takingOut = PutAwayChecks.TakingOut.GOES;
-        demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-        DemoCompanion now = demo.of(player.id());
-        expect(now != null && now.body() != null && now.body().isValid(), "the last login gave no companion and body");
-        expectEqual(made + 1, bodies.size(), "bodies made in all");
-        expectEqual(1L, livingBodies(), "bodies of theirs alive after the login");
-        seen.add("the body that would not go was taken out before the login's own body was made");
-        return finish();
+        switch (phase) {
+            case 0 -> {
+                made = bodies.size();
+                takingOut = PutAwayChecks.TakingOut.STAYS;
+                quit();
+                expect(demo.of(player.id()) == null, "a companion is left after the quit");
+                expectEqual(1L, livingBodies(), "bodies of theirs alive after a quit whose removal fails");
+                demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+                expect(demo.of(player.id()) == null, "a companion was made while the first body still stands");
+                expectEqual(made, bodies.size(), "bodies made by a login while the first stands");
+                expectEqual(1L, livingBodies(), "bodies of theirs alive after a login while the first stands");
+                takingOut = PutAwayChecks.TakingOut.STAYS_QUIETLY;
+                since = tick;
+                phase = 1;
+            }
+            case 1 -> {
+                if (tick >= since + QUIET_FOR) {
+                    expect(demo.of(player.id()) == null, "the login was joined, but the body was not out");
+                    expectEqual(made, bodies.size(), "bodies made while the body stood after a retry without a throw");
+                    expectEqual(1L, livingBodies(), "bodies of theirs alive while the body stood after a retry");
+                    takingOut = PutAwayChecks.TakingOut.GOES;
+                    since = tick;
+                    phase = 2;
+                }
+            }
+            case 2 -> {
+                DemoCompanion now = demo.of(player.id());
+                if (now == null || now.body() == null || !now.body().isValid()) {
+                    if (tick > since + JOINED_WITHIN) {
+                        expect(false, "the waiting login was not joined within " + JOINED_WITHIN + " ticks");
+                        return finish();
+                    }
+                    return null;
+                }
+                expectEqual(made + 1, bodies.size(), "bodies made in all");
+                expectEqual(1L, livingBodies(), "bodies of theirs alive after the waiting login was joined");
+                takingOut = PutAwayChecks.TakingOut.STAYS;
+                quit();
+                takingsBefore = takingsOut;
+                expectEqual(1L, livingBodies(), "bodies of theirs alive after a second quit whose removal fails");
+                since = tick;
+                phase = 3;
+            }
+            default -> {
+                if (tick >= since + FIRST_RETRY_WITHIN) {
+                    expect(takingsOut > takingsBefore,
+                            "no retry within " + FIRST_RETRY_WITHIN + " ticks of the second quit");
+                    takingOut = PutAwayChecks.TakingOut.GOES;
+                    demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+                    DemoCompanion last = demo.of(player.id());
+                    expect(last != null && last.body() != null && last.body().isValid(), "the last login gave no body");
+                    expectEqual(made + 2, bodies.size(), "bodies made in all after the last login");
+                    expectEqual(1L, livingBodies(), "bodies of theirs alive after the last login");
+                    seen.add("a quiet failure was not taken for out; the retry joined the login; the next was tried"
+                            + " on the next tick");
+                    return finish();
+                }
+            }
+        }
+        return wrong.isEmpty() ? null : finish();
     }
 }
