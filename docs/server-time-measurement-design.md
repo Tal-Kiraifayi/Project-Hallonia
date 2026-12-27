@@ -1,42 +1,40 @@
 # Server time of a companion's reflexes: how to measure it
 
-- **Status:** Proposed. Nothing is built and nothing is measured.
+- **Status:** Proposed. The owner's three answers at the end are Confirmed. Nothing is built, nothing is measured.
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
   11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked on 2026-12-26 whether to accept that record, the owner
-  answered "Measure first": the issue stays open until server time is measured on Paper and NeoForge.
-- **Read at:** `main`, `c7b571f5`. **Verified** is read in the source or page named, **Tested** is seen in a run,
+  answered "Measure first".
+- **Second page:** [the comparison with the game's brain](brain-comparison-design.md), step 4 below.
+- **Read at:** `main`, `eb292d4e`. **Verified** is read in the source or page named, **Tested** is seen in a run,
   **Hypothesis** is neither. "The game's source" is Minecraft 26.3 as NeoForge patches it. Of Paper only the public API
   was read. "Own number" is a value this document chose.
 
-## 1. Recommendation
+## 1. The plan
 
-**Measure what our own companions cost, against a budget. Do not pay for a contest with the game's brain now.**
+**Measure what our own companions cost, against a budget. Then compare with the game's brain, on both platforms.**
 
-- **What the budget check gives:** whether our companions pass three marks for server time in five test scenes. If they
-  do, server time is no reason to go looking for another way.
-- **What it does not give:** whether the game's brain would be cheaper, or how many companions a real server can carry.
-- **Why the contest is not worth its price now:** to be fair, both sides must notice, choose and do the same, equally
-  often. The mod's companion does not walk or fight yet, so on NeoForge both would have to be built first. On Paper the
-  brain is reached only through server internals, which record 11 rules out.
-- **What stays unmet:** issue #24 wants "the cost of each route" on both platforms. Question 1 asks to give that up.
-- **When the owner decides record 11:** after step 3, or step 4 if they ask for it. Steps 1 and 2 alone settle nothing.
+- **Steps 1 to 3 give** whether our companions pass three marks for server time in five test scenes.
+- **Step 4 gives** which way is cheaper, for the part of a tick in which the two ways differ.
+- **None gives** how many companions a real server can carry.
+- **The owner decides record 11 after step 4,** so after companions on NeoForge can walk and fight.
 
 | Step | What | When |
 |---|---|---|
-| 1 | At rest on Paper: a screen, and a test of the method | First slice, section 5 |
+| 1 | At rest on Paper: a screen, and a test of the method | Now: section 5 |
 | 2 | The budget check on Paper, five scenes | After step 1 says "within" or "inconclusive" |
 | 3 | The same check on NeoForge | Once the mod's companion walks and fights (S0.4.2) |
-| 4 | The contest, section 6 | Only if the owner asks for it; steps 2 and 3 may give a reason |
+| 4 | The comparison, on NeoForge and on Paper | After step 3, on its [own page](brain-comparison-design.md) |
+
+What each step costs in work and in GitHub's time is on that page, section 7.
 
 ## 2. The budget
 
 **What the documents give.** A tick has 50 ms for everything, the game and other plugins too ([conventions
 research](research/mc-java-mod-conventions.md), 5.3). One connection drives up to 25 companions (requirement M-02,
-Confirmed); how many connections an owner may have is left undefined (O-09). No document says how many companions to
-test with or what share of a tick they may take. So the owner is asked for **N**, the number of active companions in all
-on the test server (question 2), and for the three shares (question 3). The shares below are a **proposal**.
+Confirmed); how many connections an owner may have is left undefined (O-09). The owner set **N**, the number of active
+companions in all on the test server, to **25**, and the three shares below (Confirmed, 2026-12-26).
 
-| Mark, for all N together | What it is, for each job | Proposed | Of a tick |
+| Mark, for all N together | What it is, for each job | At most | Of a tick |
 |---|---|---|---|
 | **Typical tick** | What a typical tick gets longer by: median of the whole tick, with less without | 2.5 ms | 5% |
 | **Slow tick** | Time in our own ticks: 99th percentile, without the ticks in which all search | 5 ms | 10% |
@@ -44,9 +42,7 @@ on the test server (question 2), and for the three shares (question 3). The shar
 
 - **They are marks for the median job, not caps.** A server at 49 ms that gets 2 ms more passes, and still no longer
   reaches 20 ticks a second. So the report also says how much of the 50 ms was used without us.
-- **The search mark is the same in every option of question 3:** it is for a moment that passes, not for every tick.
-- **The marks are for all N, not for each one.** With 50 companions there is half as much for each; that does not mean
-  the cost grows in a straight line. Step 1 shows how it grows at rest, and only there.
+- **The marks are for all 25, not for each one.** Step 1 shows how the cost grows with their number, at rest only.
 - They are fixed before the first run and serve issue #24 only (story S0.7.2 takes Epic 0's from its baseline).
 
 ## 3. The runs
@@ -82,9 +78,9 @@ blocks since its last search and that is 40 ticks old or more; if it finds nothi
 old at each move, and that all N search, and find nothing, at ticks 1, 41, 101, 141 and so on to 1,141: 24 times.
 
 **The crowd is the same in every scene:** groups of at most 25, each with one stand-in owner, in an arena of its own, 96
-blocks from the next. A block starts with one companion to a floor block, within 3 blocks of their owner. So 50 are two
-groups and 100 are four. Cows, walls and zombies are for each group. That 25 can rest so is a Hypothesis; step 1 shows
-it. The report gives owners, group size and distances. A denser crowd is not tested.
+blocks from the next. A block starts with one companion to a floor block, within 3 blocks of their owner. Cows, walls
+and zombies are for each group. That 25 can rest so is a Hypothesis; step 1 shows it. The report gives owners, group
+size and distances. A denser crowd is not tested.
 
 **Written down for each tick:** which bodies really ticked, targets, distance to the owner, blows, searches
 (`WayRound#searches`) and cells looked at, time in our ticks, time of the whole server tick, garbage collection.
@@ -97,7 +93,8 @@ it. The report gives owners, group size and distances. A denser crowd is not tes
   any block is measured: a task that waits 5 ms must make the tick 5 ms longer.
 - **On NeoForge,** the server writes down its tick time *before* `ServerTickEvent.Post` (Verified:
   `MinecraftServer#tickServer`), and the mod's companions tick *in* that event. Its own figure would leave us out, so
-  there the clock runs from `Pre` to the last listener of `Post`.
+  there the clock runs from `Pre` to the last listener of `Post`. If walking moves them into the entity's own tick, as
+  `SpikeMod` notes, that is read again before step 3.
 - **To explain a bad result, never for a verdict:** spark, Paper's own choice [2]. It samples every 4 ms [3], which
   gives shares and no percentile. It gets `--save-to-file`, or it uploads its report [3].
 - **Not used:** JFR, whose sampler can miss samples without saying so [4]; JMH, for code that needs no server [5].
@@ -146,7 +143,7 @@ its sign.
   must hold together, so many scenes do not make this easier to reach by luck.
 - **Over in any scene:** a flag to look closer, not 96% sure: one of many comparisons can be over by chance. spark shows
   where the time goes, and the decision waits for that. Walking, fighting or searching is mended: the game's own need a
-  `Mob` (record 11), so another route would need our code too. Looking round and deciding speaks for section 6.
+  `Mob` (record 11), so another route would need our code too. Looking round and deciding is what step 4 compares.
 - **Inconclusive:** said so, with the interval. Whether another run is worth it is the owner's call.
 
 ### Which machines
@@ -159,75 +156,72 @@ its sign.
 - **The owner's PC is a second opinion, without a verdict:** one start on each of three days, all three shown. Only when
   the owner says that no game is being played, and not on 2026-12-31.
 
-## 5. The first slice: at rest, on Paper
+## 5. Step 1, to be built now: companions at rest, on Paper
 
-It shows what companions at rest cost, how that grows with their number, and whether the method works: clocks, drift, 25
-round one owner. It does not show the other scenes, or what the game's brain would cost.
-
-- **Judged on the typical tick only,** at the owner's N, or 25 without one, by the table in section 4. No verdict: the
-  method is mended and step 1 run anew. Over: the reason is found first. Only after "within" or "inconclusive" does step
-  2 follow. None of these says anything about record 11.
-- **Built on what exists:** `SpikeRun`, `Arena`, `StandInOwner`, `makeCompanion`. A slow time never makes the run fail.
-- **Blocks:** 1, 25, 50 and 100 companions, 600 ticks each here, four blocks for each number. About 18 minutes for a job
-  with the build (Hypothesis), twelve side by side.
-- **Step 2** takes the owner's N only, in five scenes: about 30 minutes for a job (Hypothesis); a run's time limit is 10
-  today.
+It shows what companions at rest cost, how that grows with their number, and whether the method works. This section,
+with sections 2 to 4, is the whole order for the building session. **Not in it:** the other scenes, NeoForge, the brain,
+and any change in `core` or `src/main`.
 
 | File | What it does |
 |---|---|
-| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | Runs the blocks and writes one line for each tick |
-| `spikes/body-paper/build.gradle.kts` | `-PserverTime`: this run alone, as `-Preload` does it |
+| `ServerTimeRun.java` in `spikes/body-paper/src/headless` | The run; `SpikePlugin#startChecks` starts it if asked |
+| `spikes/body-paper/build.gradle.kts` | `-PserverTime=<job, 1 to 12>` asks for it; see below |
 | `spikes/server_time.py`, `spikes/test_server_time.py` | Validity, values, intervals, verdict; tests in CI |
-| The workflow on `trial/github-server-checks` | Twelve jobs; raw files and the list of starts are kept |
+| The workflow on `trial/github-server-checks` | Twelve jobs, then one that runs the script on their files |
 
-## 6. The contest, if it is ever wanted
+`-PserverTime` works as `-Preload` does: a world of its own (`server-time`), no demo start, not in the run record, not
+together with `-Plong` or `-Preload`. The time limit is 30 minutes. The AI loop is not started. The PO starts the
+workflow, nobody else.
 
-On NeoForge, once our own walking and fighting run there; which is cheaper on Paper then stays unknown. On Paper as well
-only if the owner makes an exception to record 11's "no server internals", for test code alone. Both sides are matched,
-or the block is invalid: they notice the same creatures within the same 10 blocks, choose the same attacker on the same
-tick, and use the same code of ours to walk and strike. Both do so every tick, then both every 20; today ours looks
-every tick and the game's sensors every 20.
+**The run, in this order** (all numbers here are own numbers):
 
-- **The value for each job, scene and number** is our whole server tick less the brain's, paired as in section 4. At
-  least 0.5 ms (1% of a tick, own number) for N companions is a saving that matters. Lost jobs count as in section 4.
-- **Lower end of the interval at 0.5 ms or more:** supports a saving that matters, and justifies a prototype, not a new
-  record 11, which has other reasons too. **Upper end below 0.5 ms:** rules it out, for that scene and platform.
-  **Anything else:** inconclusive.
-- **Not a shortcut:** the check `vanilla_brain_on_mannequin` beside our tick at rest. It decides nothing and reaches
-  nothing, so it gives neither the least nor the most that the brain route would cost or save.
+1. **World:** as `SpikeRun` sets it, and noon, with `ADVANCE_TIME` and `SPAWN_MOBS` off. Four of `Arena`, kept loaded to
+   the end. It goes on when all four say `isTicking`.
+2. **Clock test:** 100 ticks in which our task waits 5 ms (it reads the clock until then), and 100 without. The medians
+   of the whole tick must differ by 4.5 to 5.5 ms. If not, it writes that and stops.
+3. **Warm-up:** the 6,000 ticks, spread evenly over the counts and both sides.
+4. **Counts:** 1, 25, 50 and 100 companions, in one, one, two and four arenas. Each job starts one count further on.
+5. **Blocks:** four for each count, of 600 ticks here, each after 100 ticks to settle. Odd jobs: with, without, without,
+   with. Even jobs the reverse. "With" is ticked while it settles, "without" never.
+6. **In a block:** one `StandInOwner` in the middle of each arena. Each companion is made by
+   `ScriptedCompanionCheck#makeCompanion`, which gives it its body at once, and put in place by `steering().putAt`: on
+   the 25 cells at most 2.83 blocks from the owner's, that one included. They start to follow only beyond 4 blocks.
+   After the block, `remove()` for each.
 
-## 7. What no result here can tell
+**What it writes:** the commit, processor, Java, heap, the cost of two clock reads and the order of the blocks. Then a
+line for each measured tick: job, count, block, side, tick; the time in our ticks (one pair of clock reads round the
+loop over all, on both sides); the whole tick from `ServerTickEndEvent`, matched by the tick's number; how many bodies
+grew one tick older (`getTicksLived`); how many have an opponent, walk or have searched; how many lines they said; and
+garbage collection so far. A slow time never makes the run fail.
+
+- **A block is valid** if all 600 ticks are there, all bodies grew older in each, and no companion had an opponent,
+  walked, searched or said a line, such as one about a meal.
+- **Judged on the typical tick only,** at 25, by the table in section 4. No verdict: the method is mended and step 1 run
+  anew. Over: the reason is found first. Only after "within" or "inconclusive" does step 2 follow. None of these says
+  anything about record 11.
+- **Done when** the script's tests pass in CI, twelve jobs have run, and the report gives: the verdict; for each count
+  the typical and the slow tick with their intervals, and the cost for each companion; the drift with and without its
+  sign; what the server used without us; every start. A job takes about 18 minutes (Hypothesis).
+- **Tests of the script,** on made-up ticks: each row of the table in section 4, a lost job of each kind, the ranks for
+  9 to 12 values, the 99th percentile's rank, and a missing tick.
+
+**Step 2** adds the other four scenes to the same run, at 25, with blocks of 1,200 ticks.
+
+## 6. What no result here can tell
 
 - What a played server feels like: real players, a real world, other plugins, what clients must be sent.
 - The worst case, memory, the AI loop's cost, slower machines, a later version of the game, NeoForge before step 3.
 
-## Questions for the owner
+## The owner's answers (Confirmed, 2026-12-26)
 
-**1. What should be known before you decide whether companions keep reflexes we wrote, rather than use the game's own
-way of steering its creatures? In every case you decide after companions on NeoForge can walk and fight. The first test
-alone settles nothing.**
-- **Whether ours take little enough of the server's time, in five situations, on Paper and NeoForge (recommended).** You
-  give up knowing which way is cheaper; issue 24 stops asking.
-- The same, plus a comparison with the game's way on NeoForge. Later. You give up the comparison on Paper: which is
-  cheaper there stays unknown.
-- The same, plus a comparison on both. Latest. You give up a rule, for this test only: it may use hidden parts of Paper
-  that any update can change.
+| Asked on a card | The answer chosen, as put |
+|---|---|
+| 1. What should be known before you decide whether companions keep reflexes we wrote? | "Compare on both" |
+| 2. How many active companions in all should be on our test server? | "25 (Recommended)" |
+| 3. What share of a step of the server may all test companions take? | "5%, slow 10%, search 50% (Recommended)" |
 
-**2. How many active companions in all should be on our test server? This sets the size of the test crowd. It does not
-tell how many a real server can carry.**
-- **25 (recommended).** As many as one link to an AI app may have. For example five squads of five.
-- 50. For example ten squads of five. Twice as many share the same part of the server's time.
-- 100. For example twenty squads of five. Four times as many share the same part of the server's time.
-
-**3. The server works in steps, 20 a second. What share of one may all test companions take? Typical: what a usual step
-grows by. Slow: the time our own calls fit into on 99 in 100 steps, apart from group searches. Searching: a typical step
-when all search together. We judge the middle run, not a cap. These last two miss later work caused by those calls.**
-- **Typical 5%, slow 10%, searching 50% (recommended).** Pass marks for our tests, not limits: a server that is almost
-  full can still fall behind.
-- Typical 10%, slow 20%, searching 50%. Easier to pass, so heavier companions are accepted. A busy server has less room
-  left.
-- Typical 2%, slow 5%, searching 50%. Harder to pass. If companions miss a mark, we look for the cause first, and your
-  decision comes later.
+Under the first answer the card said: "Takes the longest. For this test only, it may use hidden parts of Paper that any
+update can change." This page had recommended to measure our own cost only.
 
 ## Standards alignment
 
