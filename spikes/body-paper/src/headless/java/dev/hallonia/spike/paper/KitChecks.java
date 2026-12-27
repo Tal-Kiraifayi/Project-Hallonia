@@ -57,7 +57,8 @@ final class KitChecks {
 
     static List<Check> all() {
         return List.of(new KitKeepsWhatIsWorn(Home.PACK), new KitKeepsWhatIsWorn(Home.OWNER),
-                new KitKeepsWhatIsWorn(Home.GROUND), new KitWhenTheDropIsRefused());
+                new KitKeepsWhatIsWorn(Home.GROUND), new KitWhenTheDropIsRefused(true),
+                new KitWhenTheDropIsRefused(false));
     }
 
     private static final class KitKeepsWhatIsWorn extends ScriptedCompanionCheck {
@@ -228,15 +229,27 @@ final class KitChecks {
      */
     private static final class KitWhenTheDropIsRefused extends ScriptedCompanionCheck {
         private static final int ROOM_FOR = 3;
+        private final boolean refused;
         private RefusesSnowballs refusal;
+
+        KitWhenTheDropIsRefused(boolean refused) {
+            this.refused = refused;
+        }
 
         @Override
         public String id() {
-            return "kit_with_a_part_taken_and_the_drop_refused_keeps_the_rest_in_the_slot";
+            return refused ? "kit_with_a_part_taken_and_the_drop_refused_keeps_the_rest_in_the_slot"
+                    : "kit_with_a_part_taken_gives_the_rest_to_the_ground_and_says_so";
         }
 
         @Override
         public String claim() {
+            if (!refused) {
+                return "/companion kit with 8 snowballs in the main hand, the pack full and room for 3 in the owner's"
+                        + " inventory: 3 are with the owner and 5 lie beside them, the kit is worn, every item is"
+                        + " counted (none lost, none doubled), and the owner is told 3 are in their inventory and 5 on"
+                        + " the ground, not all 8 on the ground";
+            }
             return "/companion kit with 8 snowballs in the main hand, the pack full and room for 3 in the owner's"
                     + " inventory, another plugin refusing the drop: 3 are with the owner and 5 stay in the hand slot,"
                     + " the kit's sword is not put in, every item is counted (none lost, none doubled), and the owner"
@@ -251,13 +264,17 @@ final class KitChecks {
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
-            refusal = new RefusesSnowballs(arena.at(0, 0, 0.0F));
-            Checks.listen(refusal);
+            if (refused) {
+                refusal = new RefusesSnowballs(arena.at(0, 0, 0.0F));
+                Checks.listen(refusal);
+            }
         }
 
         @Override
         public void onThrow(Arena arena) {
-            HandlerList.unregisterAll(refusal);
+            if (refusal != null) {
+                HandlerList.unregisterAll(refusal);
+            }
         }
 
         @Override
@@ -291,24 +308,32 @@ final class KitChecks {
                     .lyingRound(List.of(beside, body().getLocation()), Set.of()).amounts();
             Map<String, Integer> lyingBeside = KitKeepsWhatIsWorn.ground(beside);
             arena.world.getNearbyEntitiesByType(Item.class, beside, 20.0).forEach(arena::track);
-            HandlerList.unregisterAll(refusal);
+            onThrow(arena);
             Map<String, Integer> expected = new TreeMap<>(before);
             for (String piece : List.of("iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots", "shield")) {
                 expected.merge(piece, 1, Integer::sum);
+            }
+            if (!refused) {
+                expected.merge("iron_sword", 1, Integer::sum);
             }
             ItemStack inSlot = worn.getItem(40);
             int slotSnowballs = inSlot.getType() == Material.SNOWBALL ? inSlot.getAmount() : -1;
             int withOwner = new ItemCount().with(ownerCarries).amounts().getOrDefault("snowball", 0);
             String home = " on the ground beside you";
             String line = CompanionCommand.kitMovedLine(COMPANION, moved);
-            String expectedLine = COMPANION + " has the kit on, but not the piece for Main hand: nothing could take"
-                    + " what was there, so it stays and the kit piece was not put in. What was in those slots:"
-                    + " 1 iron_helmet" + ", 1 diamond_chestplate" + home
-                    + ", 1 chainmail_leggings" + home + ", 1 golden_boots" + home
-                    + ", 3 snowball in your inventory, 5 snowball still in its slot, as nothing took it,"
-                    + " 1 shield" + home + ".";
-            boolean pass = expected.equals(after) && slotSnowballs == 5 && withOwner == ROOM_FOR + 13
-                    && lyingBeside.getOrDefault("snowball", 0) == 0 && lyingBeside.getOrDefault("shield", 0) == 1
+            String start = refused ? COMPANION + " has the kit on, but not the piece for Main hand: nothing could"
+                    + " take what was there, so it stays and the kit piece was not put in." : COMPANION
+                    + " has the kit on.";
+            String snowballs = refused
+                    ? "3 snowball in your inventory, 5 snowball still in its slot, as nothing took it"
+                    : "3 snowball in your inventory, 5 snowball" + home;
+            String expectedLine = start + " What was in those slots: 1 iron_helmet" + home + ", 1 diamond_chestplate"
+                    + home + ", 1 chainmail_leggings" + home + ", 1 golden_boots" + home + ", " + snowballs
+                    + ", 1 shield" + home + ".";
+            int besideSnowballs = lyingBeside.getOrDefault("snowball", 0);
+            boolean slotRight = refused ? slotSnowballs == 5 : inSlot.getType() == Material.IRON_SWORD;
+            boolean pass = expected.equals(after) && slotRight && withOwner == ROOM_FOR + 13
+                    && besideSnowballs == (refused ? 0 : 5) && lyingBeside.getOrDefault("shield", 0) == 1
                     && expectedLine.equals(line) && worn.getItem(41).getType() == Material.SHIELD
                     && beside.distance(body().getLocation()) > 2.0;
             return verdict(pass, Checks.fmt("every item before %s; after %s; expected %s; snowballs in the hand"

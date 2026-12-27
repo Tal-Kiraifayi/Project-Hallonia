@@ -308,10 +308,13 @@ final class CompanionPack implements InventoryHolder {
         ItemStack left = old.asQuantity(noRoom[0]);
         GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
         int refused = given.refused().stream().mapToInt(ItemStack::getAmount).sum();
-        int placed = left.getAmount() - refused;
-        if (placed > 0) {
-            // A refused drop is the whole remainder, so what was placed beside it went into the owner's inventory.
-            moved.add(new Moved(left.asQuantity(placed), refused > 0 ? Where.INVENTORY : whereOf(given), worn.label));
+        int inInventory = given.inInventory();
+        int onGround = left.getAmount() - refused - inInventory;
+        if (inInventory > 0) {
+            moved.add(new Moved(left.asQuantity(inInventory), Where.INVENTORY, worn.label));
+        }
+        if (onGround > 0) {
+            moved.add(new Moved(left.asQuantity(onGround), Where.GROUND, worn.label));
         }
         if (refused > 0) {
             ItemStack stays = left.asQuantity(refused);
@@ -319,14 +322,6 @@ final class CompanionPack implements InventoryHolder {
             moved.add(new Moved(stays, Where.KEPT, worn.label));
         }
         return moved;
-    }
-
-    private static Where whereOf(GiveToOwner.Given given) {
-        return switch (given.place()) {
-            case INVENTORY -> Where.INVENTORY;
-            case GROUND -> Where.GROUND;
-            case KEPT -> Where.KEPT;
-        };
     }
 
     /** Bread to eat when hurt, unless the pack already has some. */

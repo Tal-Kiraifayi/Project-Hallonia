@@ -22,8 +22,10 @@ final class GiveToOwner {
      *
      * @param place where it is; the worst place, if it is in several
      * @param refused what nobody took, for the caller to keep
+     * @param inInventory how many of the item went into the owner's inventory; the rest that was not refused is on
+     *     the ground
      */
-    record Given(Place place, List<ItemStack> refused) {
+    record Given(Place place, List<ItemStack> refused, int inInventory) {
     }
 
     /**
@@ -34,10 +36,13 @@ final class GiveToOwner {
      */
     static Given give(Owner owner, ItemStack item, Consumer<String> say) {
         Collection<ItemStack> noRoom;
+        int inInventory;
         try {
             noRoom = owner.takeIn(item.clone());
+            inInventory = item.getAmount() - noRoom.stream().mapToInt(ItemStack::getAmount).sum();
         } catch (RuntimeException inventoryThrew) {
             noRoom = List.of(item);
+            inInventory = 0;
         }
         List<ItemStack> refused = new ArrayList<>();
         for (ItemStack left : noRoom) {
@@ -50,6 +55,6 @@ final class GiveToOwner {
             }
         }
         Place place = !refused.isEmpty() ? Place.KEPT : noRoom.isEmpty() ? Place.INVENTORY : Place.GROUND;
-        return new Given(place, refused);
+        return new Given(place, refused, inInventory);
     }
 }
