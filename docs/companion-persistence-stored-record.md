@@ -69,14 +69,29 @@ There the pack is already as the click left it, and no save can come between. So
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
   shift-click that puts something on) write at their end too.
 
-Our handlers of these events are at `LOWEST`. **The guarantee holds but for saves made inside another plugin's handler
-of the same event; that is accepted (Proposed).** Within one priority Bukkit goes by the order of registering, so
-another plugin's `LOWEST` handler of the slot event, registered before ours, runs first. If it saves the player there,
-and the server process dies before the next save of that player that works, the file holds the new inventory beside
-the record last written: what that click brought from the pack into the inventory, straight or from the cursor after a
-pick-up in the same tick, is there twice, and what it moved into the pack is gone. A number-key swap with both slots
-full does both at once: pack A, hotbar B, then A twice and B nowhere. Our write follows in the same packet, so any
-later save puts it right. No event comes earlier after the move, and a write before the move would lose items instead.
+**Another plugin that saves in the middle of a click (Proposed).** For a player: if another plugin saves you in the
+very moment you click in the pack window, and the server crashes before the next good save, what that click moved can
+be there twice or be gone: at most one stack twice and one gone. Our handlers of these events are at `LOWEST`, but
+within one priority Bukkit goes by the order of registering, so another plugin's `LOWEST` handler can run first, and
+its save holds the new inventory beside the record last written. A number-key swap with both slots full does both at
+once: pack A, hotbar B, then A twice and B nowhere. No event comes earlier after the move, and a write before the move
+would lose items instead. **We close most of it with a save of our own:**
+
+**Has the player been saved since the last good write?** After each good write, and as a login reads the record, we
+note the time of change and the file key of the player's file, and look again just before the next write. The same: no
+save came in between, so the file is of a moment before anything that this write brings. Different: a save came in
+between and may hold a move that the record lacked, so right after the good write we save the player ourselves
+(`Player.saveData`), in the same packet or tick; at a quit and a stop the game's own save follows anyway. A save once
+owed stays owed, whatever is written later, until one made after a good write is in the file, ours or another. It
+costs two looks at a file for each write, and one save more at the first change after each autosave. The window is
+then the moment between the two saves; if ours fails, it lasts until the next good one.
+
+- *Did our save work?* The game says so only in its log (P8), so we look at the file: written if it has another time
+  or key than just before, or is there and was not. If not, it is tried again by capped exponential backoff, after 1,
+  2, 4 and so on up to 60 seconds, since each failed save can leave a temporary file behind (P8).
+- *No file:* a player who was never saved has neither the file nor its `.dat_old`. None then and none now is "the
+  same": after a crash the player starts new, inventory and pack alike. The file missing beside a `.dat_old`, or one
+  that can't be looked at, counts as different, and never as written.
 
 **The base: what a write is compared with.** It is the record, as bytes, that this login's container holds now.
 
@@ -107,12 +122,12 @@ undone and nothing given back.
 
 - *Mended:* the write, always of the whole pack, is tried again each tick until one is good. The log says the cause
   once.
-- *Lifted, only when that is in the file:* a save in between may have put the old record beside the new inventory
-  there, and a killed process or a failed save would bring that back. So right after the good write we save the player
-  ourselves (`Player.saveData`). The game reports a failed save only in its log, so we look whether the player's file
-  was replaced: its time of change just before and just after (P8). If not, the pack stays frozen, and the save is
-  tried again once a second. With `players.disable-saving` no save writes, so no such file comes about, and the good
-  write lifts the freeze.
+- *Lifted, once no file can bring the unmended state back.* If the player was not saved since the last good write
+  (above), the good write lifts it at once, with no save of ours: the file is of a moment before the move, inventory
+  and pack alike, so to replay it doubles nothing. The look goes back to the last good write, not to the throw: a save
+  inside another handler comes after the move and before the throw. If the player was saved since, our own save must
+  have worked first; until then the pack stays frozen. With `players.disable-saving` the file never changes, so the
+  good write lifts it.
 - The companion stands: no job, fight, meal or pick-up. A meal under way ends, its piece kept beside the pack
   (`keepUntilThereIsRoom`), where the record has it. It says once (Proposed): "I can't save my pack right now, so I'm
   standing still until I can."
@@ -137,9 +152,7 @@ picked up in that tick counts as such a move. Nothing later adds to it, since no
 until saving works, and what was being moved at that moment can be there twice or be gone if the owner logs out or the
 server stops before then. A Reading, ours: a second login is a log-out, and a killed process a stop.
 
-*What only changed in that tick* (a tool's wear, a craft) goes back to the record's form: less worn, the ingredients
-in place of the product. Nothing is missing, but the change is undone. The ruling speaks of what was moved, not of
-this: Proposed.
+*What only changed in that tick* (a tool's wear, a craft) goes back to its earlier form; nothing is lost (Proposed).
 
 ### A piece whose bytes can't be made
 
@@ -212,12 +225,11 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 - **What the record can't hold is not taken in.** From outside, items come by four doors: the pack window (cursor,
   shift-click, number key, off-hand key, drag), the request screen's hand-over, a pick-up, and the furnace of a
   smelting job, which the owner can fill too (`SmeltErrand.collect` and `runOutOfFuel`). At each the item is turned
-  into bytes first, and the question is asked of the whole record as it would be afterwards: the pack as it is now,
-  `beside`, `unread`, our keys and rows, and what a newer version added. The door says no if the bytes can't be made,
-  if the whole would pass 1,048,576 bytes (`RecordBound.BYTES`, Proposed), or if a newer version's part can't be
-  measured, which is no proof of room. The click is then cancelled, the hand-over refused, the drop left lying, the
-  piece left in the furnace, and the owner is told. For a job it is the "no room" it knows already. The item stays
-  where it was, so a log-out finds it there. Only boxes full of written books and the like come near.
+  into bytes first, and the question is asked of the companion's own items as they would be afterwards: the pack as it
+  is now and `beside`, with our keys and rows. The door says no if the bytes can't be made, or if these would pass
+  1,048,576 bytes (`RecordBound.BYTES`, Proposed). The click is then cancelled, the hand-over refused, the drop left
+  lying, the piece left in the furnace, and the owner is told. For a job it is the "no room" it knows already. The
+  item stays where it was, so a log-out finds it there. Only boxes full of written books and the like come near.
 - **Over the bound, out is always free,** and so is a swap that makes the items smaller. Each question is asked anew,
   so room made by what left counts at once. A click that splits a heavy stack over more slots is a way in: each part
   holds all its data.
@@ -229,12 +241,10 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 - **Over is a report, not a fault.** `stillOver` is what the whole, kept content included, has above the bound, or 0.
   Over, with nothing left out and a good write, is a complete save: the base moves on, one warning is given, no
   freeze, nothing handed back, nothing tried again.
-- **Content we only keep** (`unread`, a newer version's keys) stays as it is and pushes no item out. If it alone fills
-  the bound, nothing more goes in until it is gone; the owner is told why (Proposed).
-- **What remains: one item whose own bytes reach 16 MiB.** It would cost the whole file, so `write` checks each array
-  and leaves that item out; it is then treated as a piece without bytes (section 3), and so lost if the server dies
-  before it is taken out or handed over (Proposed). A door lets in 1 MiB at most, so it would have to grow sixteenfold
-  inside; no way to that is known.
+- **Content we only keep** (`unread`, a newer version's keys) stays as it is, pushes no item out and shuts no door: a
+  player can't take it out. It counts in the report alone, and what can't be measured is said there.
+- **A limit of the format:** one item whose own bytes reach 16 MiB can't be stored (P8); `write` leaves it out, and it
+  is treated as a piece without bytes (section 3).
 - **A Reading, ours:** that a stack too heavy for the record is not taken in follows from "nothing vanishes"; the
   owner was not asked about it.
 - **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
@@ -267,12 +277,12 @@ nobody calls it.
 **Step 3. A shadow of the record is written; nobody ever reads it but the checks.** Needs 1 and 2. All writes of
 section 3 under the key `hallonia:companion_trial`, the base, the doors of section 5, and three changes to step 2's
 code: the bound as a parameter of `CompanionRecord.write` and `PlayerRecord.write`, the check of each array in place
-of the cut for the sum, and a question for the doors, how many bytes the container would hold with this item too and
-whether all of it was measured, counted as `write` counts (today only inside `write`, over `PlayerRecord`'s private
-`Store`). No later version takes a shadow for a record: at this step a second login still goes on from memory, so
-after a failed save the shadow can hold what the inventory holds too. **No freeze at this step:** nobody plays from a
-shadow, so a write that throws is logged once and tried again next tick, and the companion goes on. A player notices
-one thing: a stack that is too heavy for the record, or whose bytes can't be made, is not taken.
+of the cut for the sum, and a question for the doors, how many bytes the companion's own items would take with this
+one too, counted as `write` counts (today only inside `write`, over `PlayerRecord`'s private `Store`). No later
+version takes a shadow for a record: at this step a second login still goes on from memory, so after a failed save the
+shadow can hold what the inventory holds too. **No freeze at this step:** nobody plays from a shadow, so a write that
+throws is logged once and tried again next tick, and the companion goes on. A player notices one thing: a stack that
+is too heavy for the record, or whose bytes can't be made, is not taken.
 
 - First, what step 1 did not show of P1 and P6: `record_click_then_quit_in_the_same_tick`, a click, then a quit, and a
   kick, before the queued tidying has run: each item once, and the tidying does nothing after.
@@ -297,9 +307,9 @@ one thing: a stack that is too heavy for the record, or whose bytes can't be mad
   hand-over and the furnace: it stays where it was, the owner is told once. Fails on a door left open.
 - `record_over_the_bound_is_whole`, with a bound made small for the check: over it by a text grown in place, by a
   craft, by a newer version's key put into the container, and with that key not to be measured. Each time every item
-  is in the record, one warning, one write, nothing handed back; nothing goes in, no stack is split, half a stack goes
-  out, a swap for something smaller goes; what left makes room at once. Fails on an item left out, on a second write
-  with nothing changed.
+  is in the record, one warning, one write, nothing handed back. Over by the key alone, everything goes in as usual.
+  Over by the items: nothing goes in, no stack is split, half a stack goes out, a swap for something smaller goes;
+  what left makes room at once. Fails on an item left out, on a second write with nothing changed.
 - Unit tests of the base: a write that throws, then a good one; wear changed in place; a new login. Fails on a base
   that moved on without a write. And of an item of 16 MiB: left out, told once, no write until the pack changes, the
   rest whole. And of a record that is read in over the bound, by its items or by `unread`: written back whole.
@@ -344,10 +354,15 @@ the fix.
   moved out twice, the one moved in missing, both at once for a number-key swap, all else once; a tool worn and a
   craft made in that tick are back in their earlier form. The same at a second login. Fails on any other count.
 - `join_after_a_write_that_threw_on_the_old_file`: X out, the write throws, the player is saved, the next write is
-  good. While our save is made to fail: still frozen. Once it works: lifted, and the file read back holds X once; then
-  a failed save and a second login on that file, and a join on it as after a kill: X once. The file of before put back
-  while still frozen: X twice, and nothing else. With saving turned off: lifted by the good write. Fails on a freeze
-  lifted over the old file.
+  good. While our save is made to fail: still frozen, and tried after 1, 2 and 4 seconds, not each second. Once it
+  works: lifted, and the file read back holds X once; then a failed save and a second login on that file, and a join
+  on it as after a kill: X once. The file of before put back while still frozen: X twice, and nothing else. Not saved
+  since the last good write, never saved at all, or saving turned off: lifted by the good write, with no save of ours.
+  Fails on a freeze lifted over the old file.
+- `join_after_another_plugin_saved_in_the_click`: a `LOWEST` handler registered before ours saves the player: a
+  shift-click out, one in, a number-key swap; the file as it is right after the click, joined: each once. The same
+  with a write that throws after it: frozen until our save. Fails on two, on none, on a save of ours after a click
+  with no save in between.
 - `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
@@ -395,11 +410,11 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P1. A tick: packets, the scheduler, the levels, then players are saved. A task queued by a click runs in the next scheduler round, before a repeating task due then | `MinecraftServer` `runAllTasksAtTickStart`, `tickServer`, `tickChildren`; `CraftScheduler` | Tested, run 37, for the autosave only: the queued task ran before it. A click followed by a quit or a kick before the task runs: step 3 |
 | P2. A log-out or a lost connection. The player's own tick sees it first and closes the screen (reason `CANT_USE`): cursor and trade slots back into the inventory, the rest to the ground. If the connection closes between that tick and `tickConnection`, `PlayerList.remove` closes it (`DISCONNECT`) and all of it falls. Then the quit event, then the save | `ServerPlayer.tick`, `ServerGamePacketListenerImpl.removePlayerFromWorld`, `PlayerList.remove`, `AbstractContainerMenu`, `MerchantMenu` | Tested, run 37: the first way, with room; a write in the quit handler is in the file. The others: step 1's check, not yet run |
 | P3. A stop, and a crash by an exception in the main loop: plugins are disabled, then all players saved | `MinecraftServer` `runServer`, `stopServer` | Step 5 |
-| P4. `players.disable-saving` stops the writing only; a login still reads the file. The setting can be read (`Server.Spigot.getSpigotConfig`) | `PlayerDataStorage` `save`, `load`; `SpigotConfig` | No |
+| P4. `players.disable-saving` stops the writing only; a login still reads the file | `PlayerDataStorage` `save`, `load` | No |
 | P5. The player's file holds inventory, ender chest and worn things, not the cursor or a trade slot | `Player.addAdditionalSaveData` | Step 1's check, not yet run as it is now |
 | P6. A respawn and a return from the End reuse the player object; nothing there clears the container | `PlayerList.respawn`, `ServerPlayer.reset` | Tested, run 37: two deaths, and the return from the End to a place in the End. With a change of world: step 3 |
 | P7. A mannequin's death drops no equipment, and its loot table is empty. A data pack or a plugin can add drops | `LivingEntity.dropEquipment` (empty, not overridden), `mannequin.json` | No |
-| P8. A byte array of 16,777,216 bytes or more is refused on reading; the file is backed up, `.dat_old` is tried, else the player is new. The file as a whole is read without a limit on its size (`NbtAccounter.unlimitedHeap`). A file is written beside the old one, forced to disk, then swapped. A save that fails is only logged: nothing is returned or thrown, and the old file stays. `Server.getLevelDirectory`, then `players/data` | `ByteArrayTag`, `PlayerDataStorage`, `NbtIo`, `Util.safeReplaceFile`, `CraftPlayer.saveData`, `LevelResource` | Step 4 |
+| P8. A byte array of 16,777,216 bytes or more is refused on reading; the file is backed up, `.dat_old` is tried, else the player is new. The file as a whole is read without a limit on its size (`NbtAccounter.unlimitedHeap`). A file is written beside the old one, forced to disk, then swapped. A save that fails is only logged: nothing is returned or thrown, the old file stays, and so does the temporary one. `Server.getLevelDirectory`, then `players/data` | `ByteArrayTag`, `PlayerDataStorage`, `NbtIo`, `Util.safeReplaceFile`, `CraftPlayer.saveData`, `LevelResource` | Step 4 |
 | P9. The game's own mock player works on Paper outside the game's test server | `GameTestHelper` | Tested, run 37 |
 | P10. The container is written by the same call and into the same file as the inventory (`BukkitValues`); keys nobody knows are kept | `Entity.saveWithoutId`, `CraftEntity`, `CraftPersistentDataContainer` | Tested, run 37: one file. Unknown keys: no |
 | P11. A second login: kick event with its cause, then the quit and the save; the new login waits until the old one is out of the world and reads the file after that | `ServerCommonPacketListenerImpl`, `ServerLoginPacketListenerImpl`, `PrepareSpawnTask` | Tested, run 37, but for the waiting: person case 3 |
@@ -425,6 +440,7 @@ rests on it, and if its checks fail, section 3 is open again before anything goe
 | Reading a record | Tolerant reader with a format number (Fowler) | Adopt |
 | Going live | A shadow run first, then one switch (dark launch) | Adapt: the shadow's data is never taken over |
 | Writing it | Compare and write once a tick, in place of a write in each worker | Adapt: a dirty flag would have to be set in every worker, and a forgotten one doubles items |
+| A save that failed | Capped exponential backoff | Adopt |
 | A player in the checks | The game's own test helper | Adapt: reached by reflection, outside its test server |
 
 **The mod:** Not built. When the pack is in the core (TD-29): a player attachment with a serializer and `copyOnDeath`,
