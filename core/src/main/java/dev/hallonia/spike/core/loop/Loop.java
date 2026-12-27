@@ -186,6 +186,44 @@ public final class Loop {
     }
 
     /**
+     * A companion left by themselves and is put away: known as before, their version and what they were delivered kept,
+     * and no candidate until {@link #companionCameBack}. The loop marked them when it had them leave
+     * ({@link #askWhetherToLeave}); this holds however they came to be put away.
+     */
+    public void companionPutAway(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion != null) {
+                companion.setAway(true);
+                changed.signalAll();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * A companion put away is brought back. In this order, in one step: the version is raised, so that an order decided
+     * before they left is refused as stale, then they are a candidate again and an open wait call looks again. Nothing
+     * is queued for one who is away, but what a check or test put there is dropped as by a typed order.
+     */
+    public void companionCameBack(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion == null || !companion.isAway()) {
+                return;
+            }
+            logDrops(game.now(), key, raiseVersion(key, false), DecisionLines.Dropped.TYPED_ORDER);
+            companion.setAway(false);
+            changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * A companion ended: their queued events are dropped and returned, and an open wait call answers {@code
      * session_ended}. The log has its {@code companion_ended} line, then a line for each event dropped (contract,
      * section 6).
@@ -515,10 +553,14 @@ public final class Loop {
      * {@code ai-loop.gone-after-seconds}), and {@code ai-loop.leave-after-seconds} (200) have passed since the app was
      * last heard from ({@link #heardFrom}), by the monotonic clock, at that limit and not before. Only silence leads
      * here: an AI that called {@code stop} keeps the last order (N10), as on main. Any contact since moves that time on; a wait
-     * call attaches the AI again and ends the count. The owner is told one line ({@link OwnerLine#AI_NOT_BACK}), then
-     * the game takes the companion out as it does when their owner leaves ({@link LoopGame#leave}). Once they have
-     * left, nothing more happens, and a later contact does nothing by itself. A companion no AI ever drove, or one
-     * the loop no longer knows as the same, never leaves by this.
+     * call attaches the AI again and ends the count. A companion no AI ever drove, or one the loop no longer knows as
+     * the same, never leaves by this. While the companion is no candidate, as when their owner's second login has not
+     * joined yet, the leave is put off: all of this is asked anew once they are one again.
+     *
+     * <p>In one step under the lock the conditions are read, the count ends and the companion is marked as away, so a
+     * wait call that arrives after it finds no candidate; it counts as contact and asks for nothing. Then the game puts
+     * them away and tells their owner ({@link LoopGame#leave}), with the lock let go. They stay known to the loop, and
+     * come back only by {@link #companionCameBack}. If the game has nobody to put away, they have ended.
      *
      * @return the key of the companion who left, if one did
      */
@@ -533,16 +575,19 @@ public final class Loop {
                 toLeave = null;
                 return Optional.empty();
             }
-            if (contactNanos.getAsLong() - lastContactNanos < leaveAfter.toNanos()) {
+            if (contactNanos.getAsLong() - lastContactNanos < leaveAfter.toNanos()
+                    || !candidates().contains(toLeave)) {
                 return Optional.empty();
             }
             leaving = toLeave;
             toLeave = null;
+            leaving.setAway(true);
         } finally {
             lock.unlock();
         }
-        game.tellOwner(leaving.key(), OwnerLine.AI_NOT_BACK);
-        game.leave(leaving.key());
+        if (!game.leave(leaving.key())) {
+            companionEnded(leaving.key(), DecisionLines.Ended.LEFT);
+        }
         return Optional.of(leaving.key());
     }
 
@@ -928,8 +973,10 @@ public final class Loop {
         };
     }
 
+    /** With the lock held: the game's candidates the loop knows, but for one who has left by themselves. */
     private List<TrackedCompanion> candidates() {
-        return game.candidates().stream().map(companions::get).filter(Objects::nonNull).toList();
+        return game.candidates().stream().map(companions::get).filter(Objects::nonNull)
+                .filter(companion -> !companion.isAway()).toList();
     }
 
     private boolean exists(String id) {

@@ -13,7 +13,9 @@ import java.util.concurrent.Future;
  * later stories add to it: S0.2.2 adds applying an order and telling the owner a line that is not an order's own; S0.2.3
  * reads E-06 row 13's interval by {@link #now}; S0.2.5 adds where the decision log's lines go ({@link #log}). The game,
  * for its part, tells the core when a companion is made or ends ({@link Loop#companionMade}, {@link
- * Loop#companionEnded}) or is a candidate again ({@link Loop#companionIsBack}), when its owner asks ({@link Loop#request}), when an order the owner typed raised the version
+ * Loop#companionEnded}), is a candidate again ({@link Loop#companionIsBack}), is put away or comes back
+ * ({@link Loop#companionPutAway}, {@link Loop#companionCameBack}), when its owner asks ({@link Loop#request}), when an
+ * order the owner typed raised the version
  * ({@link Loop#typedOrderRaisedVersion}), what the table escalated ({@link Loop#raiseIfDriven}, once
  * {@link Escalation#whoIsAsked} has said the AI is asked), what the events table and the triage table answered
  * ({@link Loop#tableAnswered}, {@link Loop#triaged}) and, once a second, asks whether row 13's interval has run out
@@ -56,11 +58,14 @@ public interface LoopGame {
     void askOwner(String companionKey, Escalation.Asked.TheOwner asked);
 
     /**
-     * Takes this companion out of play as the game does when its owner leaves: the one way out (decision 38 and the
-     * session's ordinary leave), with all it does for what the companion carries, its job in hand, its bed and its kept
-     * place. The loop tells it back as {@link Loop#companionEnded}. Main server thread only.
+     * This companion leaves by itself: the game puts them away with their pack, health and hunger, and tells their
+     * owner ({@link OwnerLine#AI_NOT_BACK}). They have not ended: the game says when they are put away
+     * ({@link Loop#companionPutAway}) and when they come back ({@link Loop#companionCameBack}). Main server thread
+     * only.
+     *
+     * @return false if the game has nobody to put away under this key
      */
-    void leave(String companionKey);
+    boolean leave(String companionKey);
 
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);

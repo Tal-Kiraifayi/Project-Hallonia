@@ -68,7 +68,7 @@ class ToolListResourceTest {
         }
 
         @Override
-        public void leave(String companionKey) {
+        public boolean leave(String companionKey) {
             throw new IllegalStateException("not asked in this test");
         }
 

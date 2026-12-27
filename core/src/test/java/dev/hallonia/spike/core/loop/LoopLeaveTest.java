@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +29,6 @@ import org.junit.jupiter.api.Test;
 class LoopLeaveTest {
     private static final String KEY = "owner-a";
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
-    private static final String LEAVE_LINE = "Ranger is leaving: their AI has not come back.";
     private static final String LEAVES = "leaves:" + KEY;
     private static final Duration GONE_AFTER = Duration.ofSeconds(120);
     private static final Duration LEAVE_AFTER = Duration.ofSeconds(200);
@@ -92,17 +92,17 @@ class LoopLeaveTest {
         assertEquals(List.of(KEY), game.leftPlay);
     }
 
-    /** One line when it leaves, saying why, told before the game takes the companion out. */
+    /** The loop tells no line as they leave: the game does, once they are put away. It is asked once. */
     @Test
-    void theOwnerGetsOneLineAfterTheGoneLineAndBeforeTheCompanionGoes() {
+    void theGameIsAskedOnceToPutThemAwayAndTheLoopTellsNoLineOfItsOwn() {
         companionHere();
         waitCallAt(T0);
         secondAt(T0.plus(GONE_AFTER));
         secondAt(T0.plus(LEAVE_AFTER));
         secondAt(T0.plus(LEAVE_AFTER).plusSeconds(1));
         secondAt(T0.plus(Duration.ofHours(1)));
-        assertEquals(List.of(GONE_LINE, LEAVE_LINE), game.told);
-        assertEquals(List.of(GONE_LINE, LEAVE_LINE, LEAVES), game.toldAndAsked);
+        assertEquals(List.of(GONE_LINE), game.told);
+        assertEquals(List.of(GONE_LINE, LEAVES), game.toldAndAsked);
     }
 
     /** The count is from the app's last contact, not from the "gone" line. */
@@ -144,7 +144,7 @@ class LoopLeaveTest {
         assertFalse(loop.isAttached());
         assertEquals(Optional.empty(), secondAt(back.plus(LEAVE_AFTER).minusMillis(1)));
         assertEquals(Optional.of(KEY), secondAt(back.plus(LEAVE_AFTER)));
-        assertEquals(List.of(GONE_LINE, GONE_LINE, LEAVE_LINE), game.told);
+        assertEquals(List.of(GONE_LINE, GONE_LINE), game.told);
     }
 
     /** The AI that is quiet but connected: a wait call that is open is contact, however long, and nothing leaves. */
@@ -184,7 +184,7 @@ class LoopLeaveTest {
         at(gone);
         slowToGo.askWhetherGone(gone);
         assertEquals(Optional.of(KEY), slowToGo.askWhetherToLeave(), "gone, and over 200 since the contact");
-        assertEquals(List.of(GONE_LINE, LEAVE_LINE, LEAVES), game.toldAndAsked);
+        assertEquals(List.of(GONE_LINE, LEAVES), game.toldAndAsked);
     }
 
     /**
@@ -209,7 +209,7 @@ class LoopLeaveTest {
         waitCallAt(waited);
         assertEquals(Optional.empty(), secondAt(waited.plus(GONE_AFTER)));
         assertEquals(Optional.of(KEY), secondAt(waited.plus(LEAVE_AFTER)));
-        assertEquals(List.of(GONE_LINE, GONE_LINE, LEAVE_LINE), game.told);
+        assertEquals(List.of(GONE_LINE, GONE_LINE), game.told);
     }
 
     /** The leave time below the gone time: "gone" comes later, and only then does the companion leave. */
@@ -227,7 +227,7 @@ class LoopLeaveTest {
         at(T0.plusSeconds(120));
         quick.askWhetherGone(game.now);
         assertEquals(Optional.of(KEY), quick.askWhetherToLeave());
-        assertEquals(List.of(GONE_LINE, LEAVE_LINE, LEAVES), game.toldAndAsked);
+        assertEquals(List.of(GONE_LINE, LEAVES), game.toldAndAsked);
     }
 
     /** Two companions of one owner, both gone with the AI: it drove neither as the one candidate, so none leaves. */
@@ -287,6 +287,122 @@ class LoopLeaveTest {
         assertEquals(List.of(), game.leftPlay);
     }
 
+    /** Marked in the step that decides it: a wait call that comes in while the game puts them away gets nobody. */
+    @Test
+    void aWaitCallWhileTheyLeaveFindsNoCompanionAndCountsAsContact() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        List<Object> answered = new ArrayList<>();
+        game.whileTheyLeave = () -> {
+            answered.add(loop.waitForEvent());
+            answered.add(loop.isAttached());
+            answered.add(loop.drives(KEY));
+        };
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
+        assertEquals(List.of(Answers.nothingYet(Answers.NONE), true, false), answered);
+        assertEquals(List.of(KEY), game.leftPlay, "it asked for nothing");
+        assertEquals(Optional.empty(), secondAt(T0.plus(Duration.ofHours(1))), "gone again, driving nobody");
+    }
+
+    /** Put away they are known and no candidate; brought back they are one again, and the version is one higher. */
+    @Test
+    void theyAreNoCandidateWhilePutAwayAndOneAgainOnceBack() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        secondAt(T0.plus(LEAVE_AFTER));
+        loop.companionPutAway(KEY);
+        Instant later = T0.plusSeconds(300);
+        at(later);
+        assertEquals(Answers.nothingYet(Answers.NONE), loop.waitForEvent(), "put away");
+        assertFalse(loop.drives(KEY), "drives them put away");
+        loop.companionCameBack(KEY);
+        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "brought back");
+        assertTrue(loop.drives(KEY), "drives them once back");
+        assertEquals(Optional.empty(), secondAt(later.plus(GONE_AFTER)));
+        assertEquals(Optional.of(KEY), secondAt(later.plus(LEAVE_AFTER)), "and they may leave again");
+    }
+
+    /** An order decided before they left is refused as stale once they are back. */
+    @Test
+    void anOrderFromBeforeTheyLeftIsStaleOnceTheyAreBack() {
+        companionHere();
+        loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold")));
+        at(T0);
+        @SuppressWarnings("unchecked")
+        String eventId = (String) ((Map<String, Object>) loop.waitForEvent().get("event")).get("event_id");
+        secondAt(T0.plus(GONE_AFTER));
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
+        loop.companionPutAway(KEY);
+        loop.companionCameBack(KEY);
+        Map<String, Object> answer = loop.giveOrder(Map.of("event_id", eventId, "word", "hold"));
+        assertEquals("refused_stale", answer.get("outcome"), answer.toString());
+        assertEquals(1L, answer.get("version"), answer.toString());
+        assertEquals(List.of(), game.applied);
+    }
+
+    /** The version first: whatever runs inside the return finds them no candidate until the version is raised. */
+    @Test
+    void theVersionIsRaisedBeforeTheyAreACandidateAgain() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        secondAt(T0.plus(LEAVE_AFTER));
+        loop.waitForEvent();
+        loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped by the return")));
+        List<String> seen = new ArrayList<>();
+        game.asALineIsLogged = () -> seen.add("queued " + loop.queued(KEY).size() + ", drives " + loop.drives(KEY));
+        loop.companionCameBack(KEY);
+        assertEquals(List.of("queued 0, drives false"), seen, "as the drop the raised version made is logged");
+        assertTrue(loop.drives(KEY));
+    }
+
+    /** One who is not away is not brought back: their version stays, and an order for them stays good. */
+    @Test
+    void bringingBackOneWhoIsHereOrAwayNoMoreChangesNothing() {
+        companionHere();
+        loop.companionCameBack(KEY);
+        loop.companionPutAway(KEY);
+        loop.companionCameBack(KEY);
+        loop.companionCameBack(KEY);
+        loop.companionCameBack("nobody");
+        loop.companionPutAway("nobody");
+        TypedOrder typed = new TypedOrder("hold", Map.of(), Outcome.DONE);
+        loop.typedOrderRaisedVersion(KEY, typed);
+        assertEquals(2L, game.logged.getLast().fields().get("version"), "one for the return, one for the order");
+    }
+
+    /** Their owner's second login has not joined yet: the leave is put off, and asked anew once it has. */
+    @Test
+    void aLeaveDueWhileTheOwnerIsGoneForASecondLoginIsPutOff() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        game.candidates.remove(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plus(LEAVE_AFTER)));
+        assertEquals(Optional.empty(), secondAt(T0.plus(LEAVE_AFTER).plusSeconds(30)));
+        assertEquals(List.of(), game.leftPlay);
+        Instant ping = T0.plus(LEAVE_AFTER).plusSeconds(40);
+        heardAt(ping);
+        game.candidates.add(KEY);
+        assertEquals(Optional.empty(), secondAt(ping.plusSeconds(1)), "read anew: heard from a second ago");
+        assertEquals(Optional.of(KEY), secondAt(ping.plus(LEAVE_AFTER)));
+    }
+
+    /** The game has nobody to put away: the companion has ended, and the log says so. */
+    @Test
+    void ifTheGameHasNobodyToPutAwayTheyHaveEnded() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        game.hasSomebodyToPutAway = false;
+        secondAt(T0.plus(LEAVE_AFTER));
+        assertEquals(LogLine.Kind.COMPANION_ENDED, game.logged.getLast().kind());
+        loop.companionCameBack(KEY);
+        assertEquals(Optional.empty(), loop.raise(KEY, new EventDetail.Timer()), "known no more");
+    }
+
     /** Once left, a contact does nothing by itself: no second leaving, and the AI may attach again. */
     @Test
     void afterTheyHaveLeftNothingHappensByItself() {
@@ -294,7 +410,7 @@ class LoopLeaveTest {
         waitCallAt(T0);
         secondAt(T0.plus(GONE_AFTER));
         assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
-        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        loop.companionPutAway(KEY);
         heardAt(T0.plusSeconds(300));
         assertEquals(Optional.empty(), secondAt(T0.plus(Duration.ofHours(1))));
         waitCallAt(T0.plusSeconds(400));

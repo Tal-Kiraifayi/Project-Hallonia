@@ -94,10 +94,17 @@ final class FakeGame implements LoopGame {
     /** The companions the loop asked the game to take out, in the order asked. */
     final List<String> leftPlay = new CopyOnWriteArrayList<>();
 
+    /** False: the game has nobody to put away, as when they left in that moment. */
+    volatile boolean hasSomebodyToPutAway = true;
+    /** What happens while the game puts a companion away, after it was asked; the loop has let its lock go by then. */
+    volatile Runnable whileTheyLeave = () -> { };
+
     @Override
-    public void leave(String companionKey) {
+    public boolean leave(String companionKey) {
         leftPlay.add(companionKey);
         toldAndAsked.add("leaves:" + companionKey);
+        whileTheyLeave.run();
+        return hasSomebodyToPutAway;
     }
 
     /** What row 14 asked of an owner with no AI to ask, in the order asked. */
@@ -193,9 +200,13 @@ final class FakeGame implements LoopGame {
     /** Every line of the decision log handed on, in the order handed on (S0.2.5). */
     final List<LogLine> logged = new CopyOnWriteArrayList<>();
 
+    /** What the game does as a line of the log is handed on, with the loop's lock held, for as long as it is set. */
+    volatile Runnable asALineIsLogged = () -> { };
+
     @Override
     public void log(LogLine line) {
         logged.add(line);
+        asALineIsLogged.run();
     }
 
     static Snapshot snapshotNumbered(int number) {

@@ -379,6 +379,176 @@ class BodyPresenceTest {
     }
 
     /** Ticks the presence this many times: what was done on each tick, in order, one list to a tick. */
+    /** Put away by the first try, with only the body taken out: nothing of an unload is said or done. */
+    private void putAwayTakingOutOnly(BodyPresence<FakeBody> presence, String... doneByIt) {
+        done.clear();
+        assertTrue(presence.putAway());
+        assertEquals(List.of(doneByIt), done);
+        assertEquals(Optional.empty(), presence.body());
+        assertEquals(Presence.NOT_ARRIVED, presence.presence());
+        assertEquals(List.of(), owner.told());
+    }
+
+    /** The next tick makes one body, beside the owner at 0 1 2, at this health. */
+    private void comesBackBesideTheOwner(BodyPresence<FakeBody> presence, String health) {
+        done.clear();
+        assertTrue(presence.tick());
+        String next = "body " + made.size();
+        assertEquals(List.of(next + " made at 0 1 2", next + " health set to " + health, "told: " + next + " made",
+                "log: body spawned"), done);
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+    }
+
+    @Test
+    void putAwayTakesTheBodyOutAndTheNextOneIsBesideTheOwnerAtItsHealth() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().moveTo(new Standing(new Position(WORLD, 4.5, 1.0, 4.5), NORTH));
+        made.getFirst().hurtTo(7.0);
+        putAwayTakingOutOnly(presence, "body 1 taken out");
+        comesBackBesideTheOwner(presence, "7.0");
+    }
+
+    /** Its area went and no tick has seen it: as a body in the world, with none of the unload's own notices. */
+    @Test
+    void putAwayTakesOutABodyGoneWithItsAreaThatNoTickHasSeen() {
+        BodyPresence<FakeBody> presence = arrived();
+        ground.notLoaded(WORLD, 0, -1);
+        made.getFirst().moveTo(FAR_OFF);
+        made.getFirst().hurtTo(7.0);
+        made.getFirst().goneWithItsChunk();
+        putAwayTakingOutOnly(presence, "body 1 taken out");
+        comesBackBesideTheOwner(presence, "7.0");
+    }
+
+    /** It already reads as gone, so its reading as gone after a throw proves nothing: it is tried again. */
+    @Test
+    void putAwayTriesABodyGoneWithItsAreaAgainIfTakingItOutThrows() {
+        BodyPresence<FakeBody> presence = arrived();
+        FakeBody body = made.getFirst();
+        body.hurtTo(7.0);
+        body.goneWithItsChunk();
+        body.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, presence::putAway);
+        assertEquals(Optional.of(body), presence.body(), "still held");
+        body.refusesTakeOut = false;
+        putAwayTakingOutOnly(presence, "body 1 taken out");
+        comesBackBesideTheOwner(presence, "7.0");
+    }
+
+    /** The place kept from an unload is forgotten, the health kept then is not; nothing is left to take out. */
+    @Test
+    void putAwayAfterAnUnloadAlreadySeenKeepsTheHealthOfThenAndForgetsThePlace() {
+        BodyPresence<FakeBody> presence = arrived();
+        ground.notLoaded(WORLD, 0, -1);
+        made.getFirst().moveTo(FAR_OFF);
+        made.getFirst().hurtTo(7.0);
+        made.getFirst().goneWithItsChunk();
+        presence.tick();
+        putAwayTakingOutOnly(presence);
+        comesBackBesideTheOwner(presence, "7.0");
+    }
+
+    /** The time away ends with it: the ticks gone before do not count toward a line after it is back. */
+    @Test
+    void putAwayEndsTheTimeAwayWithNothingSaid() {
+        BodyPresence<FakeBody> presence = arrived();
+        ground.notLoaded(WORLD, 0, -1);
+        made.getFirst().moveTo(FAR_OFF);
+        made.getFirst().goneWithItsChunk();
+        run(presence, 150);
+        assertTrue(presence.putAway());
+        presence.tick();
+        made.getLast().moveTo(FAR_OFF);
+        made.getLast().goneWithItsChunk();
+        run(presence, 200);
+        assertEquals(List.of(), owner.told(), "200 ticks gone, counted anew");
+        run(presence, 1);
+        assertEquals(List.of("Wren is too far away"), owner.told());
+    }
+
+    @Test
+    void putAwayEndsARunOfSuspectLosses() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        assertTrue(presence.putAway());
+        comesBackBesideTheOwner(presence, "20.0");
+    }
+
+    /** It never had a body: the place its join aimed at is not used any more. */
+    @Test
+    void putAwayBeforeItsFirstBodyAimsBesideTheOwner() {
+        BodyPresence<FakeBody> presence = presence();
+        ground.notLoaded(WORLD, 0, -1);
+        presence.arrive(arrival -> arrival.aimWhereItStood(FAR_OFF));
+        assertEquals(Optional.empty(), presence.body());
+        putAwayTakingOutOnly(presence);
+        comesBackBesideTheOwner(presence, "20.0");
+    }
+
+    /** The body stays: nothing is forgotten, and the health of the last try is the one kept. */
+    @Test
+    void putAwayOfABodyThatWillNotGoForgetsNothingAndReadsTheHealthAgain() {
+        BodyPresence<FakeBody> presence = arrived();
+        FakeBody body = made.getFirst();
+        body.hurtTo(12.0);
+        body.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, presence::putAway);
+        body.refusesTakeOut = false;
+        body.ignoresTakeOut = true;
+        assertFalse(presence.putAway(), "nothing thrown, and still in the world");
+        assertEquals(Optional.of(body), presence.body());
+        assertEquals(Presence.HERE, presence.presence());
+        body.ignoresTakeOut = false;
+        body.hurtTo(5.0);
+        putAwayTakingOutOnly(presence, "body 1 taken out");
+        comesBackBesideTheOwner(presence, "5.0");
+    }
+
+    /** Thrown after the world let it go: it is out, with one line in the log, and is not tried again. */
+    @Test
+    void putAwayCountsABodyTheWorldLetGoAsOutAlsoWhenThatThrew() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(7.0);
+        made.getFirst().throwsOnceTakenOut = true;
+        putAwayTakingOutOnly(presence, "body 1 taken out",
+                "log: taking its body out threw after the world let it go; it counts as out: "
+                        + "java.lang.IllegalStateException: staged: thrown once taken out");
+        comesBackBesideTheOwner(presence, "7.0");
+    }
+
+    @Test
+    void putAwayWhileDeadLeavesTheDeadBodyAndTheReturnAsTheyAre() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        assertTrue(presence.putAway());
+        assertEquals(List.of(), done);
+        assertEquals(Optional.of(made.getFirst()), presence.body());
+        assertEquals(0, deathReturn.ticks);
+        presence.tick();
+        assertEquals(1, deathReturn.ticks, "its count goes on once it is ticked again");
+    }
+
+    /** Killed between two tries: the death has the word. */
+    @Test
+    void aBodyThatDiesBeforeTheNextTryIsPutAwayAsDead() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, presence::putAway);
+        made.getFirst().killed();
+        assertTrue(presence.putAway());
+        assertEquals(Presence.DEAD, presence.presence());
+        assertEquals(List.of(), done);
+    }
+
+    @Test
+    void putAwayWhileItsReturnIsUnderwayDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        deathReturn.underway = true;
+        assertTrue(presence.putAway());
+        assertEquals(List.of(), done);
+        assertEquals(Optional.of(made.getFirst()), presence.body());
+    }
+
     private List<List<String>> run(BodyPresence<FakeBody> presence, int ticks) {
         List<List<String>> each = new ArrayList<>();
         for (int tick = 0; tick < ticks; tick++) {

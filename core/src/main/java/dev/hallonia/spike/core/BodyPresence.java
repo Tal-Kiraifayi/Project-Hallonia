@@ -226,6 +226,56 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * One try at taking the companion's body out of the world for a companion that is put away
+     * ({@link CompanionSession#putAway}), who comes back beside their owner at the health they went with. True once no
+     * living body of theirs is in the world; false, or a throw, and nothing forgotten: try again, with the health read
+     * again then.
+     *
+     * <p>A body, in the world or gone with its area before any tick has seen it go, is really taken out, also when it
+     * already reads as gone: on Paper a body in a chunk kept below full would be valid again when that chunk is full
+     * ({@link #wasUnloaded}). It counts as out once the world no longer has it. So does a body whose taking out threw,
+     * if it stood in the world before and does not after; one that did not stand there before proves nothing by not
+     * standing there after, so it is tried again. None of what is said and done for a body gone with its area is, and
+     * no suspect loss is counted. With no body, the health kept from an unload stays kept. In all of these the next
+     * body is aimed beside the owner, a time away and a run of suspect losses end with nothing said.
+     *
+     * <p>Dead, or their return underway: nothing is done, and the answer is true. The dead body stays referenced and
+     * the count of the return stands still until the companion is ticked again.
+     */
+    public boolean putAway() {
+        if (presence() == Presence.DEAD || deathReturn.isUnderway()) {
+            return true;
+        }
+        if (body != null) {
+            double health = body.health();
+            if (!takenOut(body)) {
+                return false;
+            }
+            keptHealth.keep(health);
+            body = null;
+        }
+        stoodWhenUnloaded = null;
+        arrival.aimBesideOwner();
+        timeAway.tick(false);
+        remakes.startOver();
+        return true;
+    }
+
+    /** Takes a body out; true if the world let it go, also when it threw after that, which is logged. */
+    private boolean takenOut(B going) {
+        boolean stood = going.isInTheWorld();
+        try {
+            going.takeOutOfTheWorld();
+        } catch (RuntimeException trouble) {
+            if (!stood || going.isInTheWorld()) {
+                throw trouble;
+            }
+            say.accept("taking its body out threw after the world let it go; it counts as out: " + trouble);
+        }
+        return !going.isInTheWorld();
+    }
+
+    /**
      * A new body where the body stands, facing as it faces, at the health it has, for a companion whose tick keeps
      * failing ({@link BodyTrouble}). True if one was made. False, and nothing done, with no body, a body gone from the
      * world (its own tick finds it gone, {@link #tick}), a dead body, or a return after death underway: a dead

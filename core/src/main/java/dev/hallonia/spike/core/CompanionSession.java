@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,6 +40,11 @@ import java.util.UUID;
  * at a tick, the companion has an ordinary leave. A limit of zero turns this off: that way out is then an ordinary
  * leave. The stop takes a waiting companion out as any other.
  *
+ * <p>A third way out ends nothing: a companion that leaves by itself ({@link #putAway}) stays in the session with all
+ * it carries, first leaving, until its body is confirmed out of the world, then put away. In both it is not ticked, and
+ * its owner can bring it back once it is put away ({@link #comeBack}). A log-out, a companion made fresh and the stop
+ * end one that is leaving or put away as any other.
+ *
  * <p>No {@link RuntimeException} a companion throws reaches the game, but for one thrown as a companion is made fresh,
  * which goes to the caller ({@link #fresh}). The tick runs each companion through the core's {@link TickGuard}, over a
  * copy of the owners' ids: a companion whose tick throws is kept, body and all, and ticked again; the
@@ -61,6 +67,24 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /**
+     * A companion that leaves by itself, or has: the number of that putting away, no other of this session has it; what
+     * its owner is told; and whether its body is confirmed out of the world.
+     */
+    private record Away(long number, PutAwayLines lines, boolean confirmed) {
+        Away once() {
+            return new Away(number, lines, true);
+        }
+    }
+
+    /** Logged as a companion begins to leave by itself. */
+    public static final String LEAVES_LINE = "leaving by itself: put away once its body is out of the world";
+    /** Logged once if the first try did not get its body out of the world; what threw follows. */
+    public static final String NOT_AWAY_YET_LINE = "putting it away did not work; it is tried again each tick";
+    /** Logged once it is put away. */
+    public static final String PUT_AWAY_LINE = "put away with what it carries";
+    /** Logged as it is brought back. */
+    public static final String COMES_BACK_LINE = "brought back: it appears beside its owner";
+    /**
      * Logged when a replacement was due and did not work; what threw follows, if something did. The companion stays as
      * it was, and is not replaced later in the same trouble: a clean minute or a death must end that first.
      */
@@ -82,6 +106,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private final InstantSource clock;
     /** The owners whose companion waits for a second login's owner to come back, with when each wait began. */
     private final Map<UUID, Instant> waiting = new HashMap<>();
+    /** The owners whose companion is leaving by itself, or put away. */
+    private final Map<UUID, Away> away = new HashMap<>();
+    /** How many puttings away this session has begun; the last one's number. */
+    private long puttingsAway;
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
 
     public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
@@ -119,9 +147,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
      * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
      * as they were. Nothing here takes the companion out. One that waited for a second login's owner waits no longer.
+     * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
-        if (waiting.remove(id) != null && toldOf.contains(id)) {
+        if (waiting.remove(id) != null && toldOf.contains(id) && !away.containsKey(id)) {
             tellListener(() -> listener.isBack(id));
         }
         companion.seat().take(newLogin);
@@ -164,6 +193,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             companions.remove(id);
         }
         waiting.remove(id);
+        away.remove(id);
         guard.forget(id);
         Seated<O, M> companion = seat(id, owner);
         companion.member().arriveBesideOwner();
@@ -196,6 +226,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * ({@link #left}), after one log line. A limit of zero is the rule off: this is an ordinary leave. Nothing for an
      * owner with no companion, such as one whose join threw, as with an ordinary leave. For one already waiting,
      * which no adapter should ask, a programming error is logged and nothing changes: a wait keeps its first time.
+     *
+     * <p>One put away has no body to pause, and one leaving or put away is told to nobody as waiting; it is not tried
+     * again to put it away while its owner is gone.
      */
     public void leftForSecondLogin(UUID id) {
         if (secondLoginWait.isZero() || !companions.containsKey(id)) {
@@ -207,8 +240,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             waiting.put(id, clock.instant());
             guard.forget(id);
             say("left for a second login: the companion waits");
-            pause(companions.get(id).member());
-            if (toldOf.contains(id)) {
+            if (!isPutAway(id)) {
+                pause(companions.get(id).member());
+            }
+            if (toldOf.contains(id) && !away.containsKey(id)) {
                 tellListener(() -> listener.waits(id));
             }
         }
@@ -221,6 +256,109 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         } catch (RuntimeException trouble) {
             report("pausing it as the wait begins threw; the companion waits all the same", trouble);
         }
+    }
+
+    /**
+     * An owner's companion leaves by itself, its owner still here: it stays in the session, not ticked, and is put away
+     * once its body is confirmed out of the world ({@link SessionMember#putAway}). The first try is made now; if it does
+     * not work, one trouble is logged, its owner is told once that it is still trying, and it is tried again each tick
+     * ({@link #tick}). Once put away: the guard forgets it, the listener is told and its owner hears so, each on its
+     * own, so that one that throws is logged and changes nothing.
+     *
+     * <p>For one that waits for a second login, or is leaving or put away already, which no adapter should ask, a
+     * programming error is logged and nothing changes: an owner who is not here is not left.
+     *
+     * @return false if this owner has no companion, and nothing was done
+     */
+    public boolean putAway(UUID id, PutAwayLines lines) {
+        Seated<O, M> companion = companions.get(id);
+        if (companion == null) {
+            return false;
+        }
+        if (waiting.containsKey(id) || away.containsKey(id)) {
+            report("putting it away refused: it waits for its owner, or is leaving already; nothing changes",
+                    new IllegalStateException("a programming error"));
+            return true;
+        }
+        puttingsAway++;
+        away.put(id, new Away(puttingsAway, lines, false));
+        say(LEAVES_LINE);
+        try {
+            companion.member().startsToLeave();
+        } catch (RuntimeException trouble) {
+            report("telling it that it leaves threw; it leaves all the same", trouble);
+        }
+        tryToPutAway(id, companion).ifPresent(trouble -> {
+            report(NOT_AWAY_YET_LINE, trouble);
+            tell(companion.seat(), lines.notYet());
+        });
+        return true;
+    }
+
+    /** One try at putting away a companion that is leaving: empty if it is put away now, else what went wrong. */
+    private Optional<RuntimeException> tryToPutAway(UUID id, Seated<O, M> companion) {
+        boolean out;
+        try {
+            out = companion.member().putAway();
+        } catch (RuntimeException trouble) {
+            return Optional.of(trouble);
+        }
+        if (!out) {
+            return Optional.of(new IllegalStateException("its body is still in the world"));
+        }
+        Away now = away.computeIfPresent(id, (same, leaving) -> leaving.once());
+        if (now == null) {
+            // It ended meanwhile, by something its own try set off: there is nobody to put away.
+            return Optional.empty();
+        }
+        guard.forget(id);
+        say(PUT_AWAY_LINE);
+        if (toldOf.contains(id)) {
+            tellListener(() -> listener.isPutAway(id));
+        }
+        tell(companion.seat(), now.lines().away());
+        return Optional.empty();
+    }
+
+    /**
+     * Brings an owner's companion back, if it is put away by the putting away of this number ({@link #putAwayNumber}):
+     * it is ticked again, and its own tick makes a body when one may be made. The listener is told. Each putting away
+     * has a number of its own, so a return asked for at an earlier one, or asked for twice, does nothing. Nothing
+     * either for one still leaving, or whose owner is gone for a second login.
+     *
+     * @return true if it was brought back
+     */
+    public boolean comeBack(UUID id, long number) {
+        OptionalLong putAwayBy = putAwayNumber(id);
+        if (putAwayBy.isEmpty() || putAwayBy.getAsLong() != number || waiting.containsKey(id)) {
+            return false;
+        }
+        away.remove(id);
+        try {
+            companions.get(id).member().comesBack();
+        } catch (RuntimeException trouble) {
+            report("telling it that it comes back threw; it comes back all the same", trouble);
+        }
+        say(COMES_BACK_LINE);
+        if (toldOf.contains(id)) {
+            tellListener(() -> listener.cameBack(id));
+        }
+        return true;
+    }
+
+    /** The number of the putting away this owner's companion is put away by; empty if it is not, or still leaving. */
+    public OptionalLong putAwayNumber(UUID id) {
+        Away now = away.get(id);
+        return now != null && now.confirmed() ? OptionalLong.of(now.number()) : OptionalLong.empty();
+    }
+
+    public boolean isPutAway(UUID id) {
+        return putAwayNumber(id).isPresent();
+    }
+
+    /** True while this owner's companion leaves by itself and its body is not yet confirmed out of the world. */
+    public boolean isLeaving(UUID id) {
+        return away.containsKey(id) && !isPutAway(id);
     }
 
     private void leave(UUID id) {
@@ -237,7 +375,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /**
      * One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. A
      * companion whose tick throws stays ({@link #troubleInItsTick}). One waiting for a second login's owner is not
-     * ticked: it is left to wait, or, at or over the limit by the session's clock, has its ordinary leave.
+     * ticked: it is left to wait, or, at or over the limit by the session's clock, has its ordinary leave. One leaving
+     * by itself is not ticked either: its putting away is tried again. One put away is left alone.
      */
     public void tick() {
         Instant now = clock.instant();
@@ -249,7 +388,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                     say("their owner did not come back in time");
                     left(id);
                 }
-            } else if (companion != null) {
+            } else if (isLeaving(id)) {
+                tryToPutAway(id, companion);
+            } else if (companion != null && !away.containsKey(id)) {
                 guard.tick(id, companion.member()::tick);
                 replaceIfAsked(id, companion);
             }
@@ -262,8 +403,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * longer the owner's companion in the session, as when it left during its own tick.
      */
     private void replaceIfAsked(UUID id, Seated<O, M> old) {
-        if (companions.get(id) != old) {
-            // It left the session during its own tick, or was taken out: it must not come back.
+        if (companions.get(id) != old || away.containsKey(id)) {
+            // It left during its own tick, or was taken out or put away: it must not come back by this.
             return;
         }
         boolean asks;
@@ -389,6 +530,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private boolean takeOut(UUID id, SessionListener.Ended how) {
         Seated<O, M> companion = companions.remove(id);
         waiting.remove(id);
+        away.remove(id);
         guard.forget(id);
         tellEnded(id, how);
         if (companion == null) {

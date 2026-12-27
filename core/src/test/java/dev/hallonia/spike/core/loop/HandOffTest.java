@@ -213,7 +213,7 @@ class HandOffTest {
         }
 
         @Override
-        public void leave(String companionKey) {
+        public boolean leave(String companionKey) {
             throw new UnsupportedOperationException();
         }
 
