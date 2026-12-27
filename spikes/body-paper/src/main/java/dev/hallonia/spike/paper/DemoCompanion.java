@@ -537,10 +537,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         owesTheBackLine = false;
         closeScreens(requestScreens);
         TickParts parts = new TickParts();
-        for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
-                    .forEach(meal::keepUntilThereIsRoom));
-        }
+        parts.run(() -> pack.tidy(homeless -> parts.run(() -> GiveToOwner.give(owner, homeless, this::say).refused()
+                .forEach(meal::keepUntilThereIsRoom))));
         parts.finish();
     }
 

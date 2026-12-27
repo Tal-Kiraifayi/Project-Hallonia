@@ -198,10 +198,20 @@ final class CompanionPack implements InventoryHolder {
      * pack, and empty worn slots get their marker back. Returns what did not fit anywhere.
      */
     List<ItemStack> tidy() {
-        if (handedOver) {
-            return List.of();
-        }
         List<ItemStack> homeless = new ArrayList<>();
+        tidy(homeless::add);
+        return homeless;
+    }
+
+    /**
+     * As {@link #tidy()}, but what found no room in the pack is handed to {@code handOut} at once, before the next
+     * piece is touched. Until then it stays in the slot it lay in, and it is taken out of it only after
+     * {@code handOut} returned: a throw by it, or by the next piece, loses nothing.
+     */
+    void tidy(Consumer<ItemStack> handOut) {
+        if (handedOver) {
+            return;
+        }
         for (Worn worn : Worn.values()) {
             ItemStack item = inventory.getItem(worn.index);
             if (item == null || isMarker(item) || worn.accepts(item)) {
@@ -225,14 +235,15 @@ final class CompanionPack implements InventoryHolder {
             int[] left = {item.getAmount()};
             GiveBack.runChecked(() -> {
                 left[0] = store.add(item.clone());
-                inventory.setItem(worn.index, null);
+                // What the pack did not take stays in its slot until it has been handed on.
+                inventory.setItem(worn.index, left[0] > 0 ? item.asQuantity(left[0]) : null);
             }, store.snapshot());
             if (left[0] > 0) {
-                homeless.add(item.asQuantity(left[0]));
+                handOut.accept(item.asQuantity(left[0]));
+                inventory.setItem(worn.index, null);
             }
         }
         markEmptySlots();
-        return homeless;
     }
 
     /** Where what a companion wore or held went when the kit came: the worst place, if it went to several. */
