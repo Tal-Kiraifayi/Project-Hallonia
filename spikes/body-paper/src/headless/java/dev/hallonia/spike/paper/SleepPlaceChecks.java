@@ -565,8 +565,10 @@ final class SleepPlaceChecks {
         private double whenItSetOffForAPost = -1.0;
         private boolean everMarked;
         private int guardFrom = -1;
-        private boolean stoodStill = true;
-        private Location guardAt;
+        /** The cell it stood in on the tick it first said "on guard": a body that has just stopped still slides on. */
+        private Cell guardCell;
+        private int ticksInThatCell;
+        private int leftItAt = -1;
 
         @Override
         public String id() {
@@ -576,8 +578,9 @@ final class SleepPlaceChecks {
         @Override
         public String claim() {
             return "When the only empty bed is walled in more than 16 blocks from its owner, the demo companion goes "
-                    + "out to it once, finds no way, comes back inside the leash, and only then sets off for a post "
-                    + "and stands guard there, awake, without leaving the sleep again";
+                    + "out to it once, finds no way, and says it goes to stand guard only once it is back inside the "
+                    + "leash (the first notice is what is sampled, not every tick on the way back); it then stands "
+                    + "at a post by the bed, awake, and says \"on guard\" once";
         }
 
         @Override
@@ -606,24 +609,32 @@ final class SleepPlaceChecks {
             }
             if (guardFrom < 0 && timesSaid(ON_GUARD) > 0) {
                 guardFrom = tick;
-                guardAt = body().getLocation();
+                guardCell = feetCell(body().getLocation());
             }
             if (guardFrom < 0) {
                 return null;
             }
-            stoodStill &= isSamePlace(body().getLocation(), guardAt);
-            if (tick < guardFrom + WATCHED_ON_GUARD) {
+            if (leftItAt < 0 && feetCell(body().getLocation()).equals(guardCell)) {
+                ticksInThatCell++;
+            } else if (leftItAt < 0) {
+                leftItAt = tick;
+            }
+            if (tick < guardFrom + WATCHED_ON_GUARD && leftItAt < 0) {
                 return null;
             }
+            boolean stoodStill = leftItAt < 0;
             boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
             boolean wentOut = farthest > WorkArea.LEASH;
             boolean setOffInside = whenItSetOffForAPost >= 0.0 && whenItSetOffForAPost <= WorkArea.LEASH;
             String detail = Checks.fmt("it went out to %.2f blocks from its owner, the leash %.0f; it set off for the "
                     + "bed %d time(s), 1 asked; it said it goes to stand guard at %.2f blocks from its owner; on "
-                    + "guard from tick %d at a post by the owner's bed: %b; it stood there for %d ticks: %b; "
+                    + "guard from tick %d at a post by the owner's bed: %b; it stayed in its cell of that tick for %d "
+                    + "of the %d ticks watched, from the first (position is not compared: it slides on a little "
+                    + "after it stops), and left it at tick %d (-1: never): %b; "
                     + "it said \"on guard\" %d time(s), 1 asked; the bed was marked: %b; log: %s", farthest,
                     WorkArea.LEASH, timesSaid(SET_OFF_FOR_A_BED), whenItSetOffForAPost, guardFrom, atAPost,
-                    WATCHED_ON_GUARD, stoodStill, timesSaid(ON_GUARD), everMarked, log());
+                    ticksInThatCell, WATCHED_ON_GUARD, leftItAt, stoodStill, timesSaid(ON_GUARD), everMarked,
+                    log());
             return verdict(wentOut && setOffInside && timesSaid(SET_OFF_FOR_A_BED) == 1 && atAPost && stoodStill
                     && timesSaid(ON_GUARD) == 1 && !everMarked, detail);
         }
