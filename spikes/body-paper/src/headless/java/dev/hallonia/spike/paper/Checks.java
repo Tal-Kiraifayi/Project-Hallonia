@@ -88,6 +88,7 @@ final class Checks {
         checks.addAll(ComeWithAFaultyBodyCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(ShadowRecordChecks.all());
+        checks.addAll(JoinChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
     }

@@ -72,7 +72,7 @@ final class ShadowRecordChecks {
                 new NumberKeyOutsideTheHotbarMovesNothing(42));
     }
 
-    private static Map<Material, Integer> tally(Collection<ItemStack> items) {
+    static Map<Material, Integer> tally(Collection<ItemStack> items) {
         Map<Material, Integer> found = new TreeMap<>();
         for (ItemStack item : items) {
             if (!Items.isNothing(item)) {
@@ -123,7 +123,7 @@ final class ShadowRecordChecks {
      * steps, one run for each tick: a step that returns {@link #WAIT} is asked again at the next tick, null goes on to
      * the next step, and an outcome ends the check.
      */
-    private abstract static class ShadowCheck extends RealPlayerChecks.RealPlayerCheck {
+    abstract static class ShadowCheck extends RealPlayerChecks.RealPlayerCheck {
         static final Outcome WAIT = new Outcome(false, "waiting");
 
         interface Step {
@@ -135,6 +135,8 @@ final class ShadowRecordChecks {
         final List<String> lines = new ArrayList<>();
         final List<String> wrong = new ArrayList<>();
         DemoMode demo;
+        /** What the plugin's stop does to the demo at work, once. */
+        Runnable stopTheDemo;
         DemoCompanion companion;
         private List<Step> steps;
         private int at;
@@ -165,22 +167,40 @@ final class ShadowRecordChecks {
             OwnLoginListener.register(listener, owner);
         }
 
+        /** The demo of this check: the plugin's own, whose records are shadows. */
+        DemoMode demoOf(SpikePlugin plugin) {
+            DemoMode made = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
+            made.shadowSeams(through(), bound(), lines::add);
+            return made;
+        }
+
         @Override
         final void beforeJoin() {
+            putAtWork();
+        }
+
+        /**
+         * A new demo, which hears this check's login and is ticked from now on, as the plugin's start does it, until
+         * {@link #stopTheDemo}, or the check's end.
+         */
+        final void putAtWork() {
             SpikePlugin plugin = RealPlayerChecks.plugin();
-            demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
-            demo.shadowSeams(through(), bound(), lines::add);
+            DemoMode made = demoOf(plugin);
+            demo = made;
             // The window's listeners are the plugin's own, from the same call its start registers them by.
-            List<Listener> listeners = new ArrayList<>(List.of(demo, demo.requests()));
-            listeners.addAll(demo.windowListeners());
+            List<Listener> listeners = new ArrayList<>(List.of(made, made.requests()));
+            listeners.addAll(made.windowListeners());
             // Each of these hears the events of this check's own login only: the checks run side by side.
             listeners.forEach(this::hear);
-            BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, demo::tick, 1L, 1L);
-            ending.onEnd(() -> {
-                ticking.cancel();
-                listeners.forEach(listener -> HandlerList.unregisterAll(listener));
-                demo.removeAll();
-            });
+            BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, made::tick, 1L, 1L);
+            stopTheDemo = () -> {
+                if (!ticking.isCancelled()) {
+                    ticking.cancel();
+                    listeners.forEach(listener -> HandlerList.unregisterAll(listener));
+                    made.removeAll();
+                }
+            };
+            ending.onEnd(stopTheDemo);
         }
 
         @Override

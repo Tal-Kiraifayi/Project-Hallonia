@@ -101,6 +101,20 @@ final class RealPlayer {
         return bukkit(handle);
     }
 
+    /**
+     * The lines of chat the server has sent to this login, oldest first, as they lie in the connection's own memory.
+     * Hypothesis: read by the join_ checks for the first time.
+     */
+    List<String> told() {
+        List<String> lines = new ArrayList<>();
+        for (Object packet : (Iterable<?>) Inside.call(channel, "outboundMessages")) {
+            if (packet.getClass().getSimpleName().equals("ClientboundSystemChatPacket")) {
+                lines.add(String.valueOf(Inside.call(Inside.call(packet, "content"), "getString")));
+            }
+        }
+        return lines;
+    }
+
     /** A left click on a slot of the screen that is open, from a client's thread; the server handles it later. */
     void click(int slot) {
         click(slot, 0, "PICKUP");

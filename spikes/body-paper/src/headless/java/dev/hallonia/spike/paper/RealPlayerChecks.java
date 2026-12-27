@@ -83,6 +83,7 @@ final class RealPlayerChecks {
      * A stone floor over the void of the End, its chunk held until {@link #clear}. The floors stand in rows between the
      * main island and the outer ones, which begin about 1000 blocks from the middle and grow chorus plants: a floor
      * built through one of those lets fruit fall into the scene (seen in one run, with the floors in one long line).
+     * The rows of the first side stand at a positive x, those of the second as far off at a negative one.
      */
     static final class EndFloor {
         private static final int FROM_THE_MIDDLE = 600;
@@ -91,6 +92,8 @@ final class RealPlayerChecks {
         private static final int IN_A_ROW = 16;
         /** The last floor's far corner is about 890 blocks from the middle. */
         private static final int ROWS = 3;
+        private static final int ON_A_SIDE = ROWS * IN_A_ROW;
+        private static final int SIDES = 2;
         private static final int HEIGHT = 70;
         private static final int HALF = 4;
         /** From the floor's middle: past its edge, and far short of the next floor. */
@@ -102,15 +105,16 @@ final class RealPlayerChecks {
         private boolean held;
 
         EndFloor(int number) {
-            if (number < 0 || number >= ROWS * IN_A_ROW) {
+            if (number < 0 || number >= SIDES * ON_A_SIDE) {
                 throw new IllegalArgumentException("floor " + number + " would leave the void between the islands");
             }
             World end = Bukkit.getWorlds().stream()
                     .filter(world -> world.getEnvironment() == World.Environment.THE_END).findFirst()
                     .orElseThrow(() -> new IllegalStateException("cannot stage: the server has no End"));
-            int row = number / IN_A_ROW;
+            int side = number < ON_A_SIDE ? 1 : -1;
+            int row = number % ON_A_SIDE / IN_A_ROW;
             int inRow = number % IN_A_ROW - IN_A_ROW / 2;
-            middle = new Location(end, FROM_THE_MIDDLE + row * APART + 0.5, HEIGHT, inRow * APART + 8.5);
+            middle = new Location(end, side * (FROM_THE_MIDDLE + row * APART) + 0.5, HEIGHT, inRow * APART + 8.5);
             loading = end.getChunkAtAsync(chunkX(), chunkZ());
         }
 
