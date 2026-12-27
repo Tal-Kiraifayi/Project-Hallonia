@@ -13,7 +13,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 ## How to run
 
 1. Create `run/server.properties` with these lines: `level-type=minecraft\:flat`, `server-port=25599`, `server-ip=127.0.0.1`, `online-mode=true`, `pause-when-empty-seconds=0`. The `run/` folder is not in git, because the server writes a generated secret into that file.
-2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`.
+2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`, and mark `run/` as a check server: create an empty file named `.hallonia-check-server` in it. Without the mark `runChecks`, `runServer` and `runServerModOff` are refused (see "Only a check server's run folder" below). Never mark a folder people play on.
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
@@ -38,9 +38,20 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 - **Copied:** the EULA file as it is (the script accepts nothing on anyone's behalf), `config` and `defaultconfigs`, and the settings file, written filtered: the generated management secret left out, the given port and the level `world`. The copy binds to that port instead of 25599.
 - **Not copied:** the world, `mods` (the spike's mod is loaded from the build), logs, results and the lists of players.
 - **Refused, naming the key and never its value:** a source with a remote console, query or management server switched on (`true` in any case), or with a remote-console password, keystore or keystore password set, or with no EULA or settings file. Keys are read as the game reads them, with `=`, `:` or a space between key and value. A refused or failed copy leaves nothing behind; the copy is moved into place only when it is complete.
-- **Marked** as a check server with an empty `.hallonia-check-server`, as Paper's script marks its copies ([check_server.py](../body-paper/check_server.py)), so the conversion's proof may write in it. The start from the built jar's own folder, made by the same script, is marked too. A step towards known issue TD-25, which it does not close: nothing refuses an unmarked folder before a Gradle run writes in `run/` (`runChecks`, `runServer`, `runServerModOff`, `runServerWithBuiltJar`). Missing: a task like Paper's `requireCheckServer` in `build.gradle.kts` that runs `../body-paper/check_server.py` on the run folder, with every run task depending on it; the Java side needs nothing. Until then, run these tasks only in a folder `copy-run.sh` made.
+- **Marked** as a check server with an empty `.hallonia-check-server`, as Paper's script marks its copies ([check_server.py](../body-paper/check_server.py)), so the conversion's proof may write in it. The start from the built jar's own folder, made by the same script, is marked too. The Gradle runs ask for that mark too: see "Only a check server's run folder" below (known issue TD-25).
 - **Still needed in each checkout:** step 3, the assets file.
 - **Tested** with Paper's script by [test_copy_scripts.py](../body-paper/test_copy_scripts.py), which CI runs.
+
+## Only a check server's run folder
+
+Hallonia's own rule (known issues TD-24 and TD-25), the Paper spike's, in one place: [check_server.py](../body-paper/check_server.py), which decides by names alone and opens no file. Before anything of a run writes in `run/`, the task `requireCheckServer` asks it. It refuses, with one line that names the folder, when:
+
+- `run/` is not a folder, or has no empty `.hallonia-check-server` in it. To mark a folder you know is a check server's: create that empty file in it (`copy-run.sh` marks the folders it makes). Never mark a server people play on or test with.
+- `run/` holds `town/`, the copy of a played world, even when it is marked.
+
+Guarded, each waiting for `requireCheckServer` (also under `--continue`): `runChecks` (so `headlessChecks`), `runServer`, `runServerModOff`, their `prepare...Run` tasks, and `keepNameFiles` and `restoreNameFiles`, which write the name files in `run/`. Not guarded: `runServerWithBuiltJar` (so `startFromBuiltJar`), which writes only in `run-from-jar/`, a folder `copy-run.sh` makes new, marks and removes after; and a client run, a developer's own game folder, which the spike does not have and which this rule does not ask about. A client run added later is not guarded unless it is listed in `build.gradle.kts`.
+
+Tested: `python3 test_run_guard.py` (CI) reads the build file and runs the rule on real folders; it failed on the build file from before the guard. Hypothesis: a Gradle run refuses an unmarked `run/` before it writes, as Paper's does; no Gradle ran on this change, so CI's NeoForge checks, which need the marker, are the first run.
 
 ## Converting a copy of a world Paper opened
 

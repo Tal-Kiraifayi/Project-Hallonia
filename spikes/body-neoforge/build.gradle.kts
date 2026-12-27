@@ -4,6 +4,7 @@
 //   gradlew headlessChecks       every check in a development server, judged (the run "checks", mode checks)
 //   gradlew startFromBuiltJar -PjarStartPort=<port>
 //                                every check in a server that loads the mod from the built jar alone, judged
+//   (each run in run/ first asks requireCheckServer: run/ must hold an empty .hallonia-check-server)
 //   gradlew runServer            the play start (the run "server", mode demo): runs no check and stays up
 //   gradlew runServerModOff -PmodOffWorld=<name>
 //                                the same start with no mode, in the world named: the mod does nothing
@@ -177,6 +178,22 @@ val nameFiles = listOf("usercache.json", "usernamecache.json")
 val runFolder = layout.projectDirectory.dir("run").asFile
 val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
 
+// Hallonia's own rule (TD-24, TD-25): a run writes only in a check server's folder, one marked as such and holding no
+// played world's copy. The rule is Paper's, in one place: ../body-paper/check_server.py, which decides by names alone.
+// Guarded: the three runs that write in run/ (server, serverModOff, checks), and the two tasks that keep and put back
+// the name files there, before the run's own preparation can write. Not guarded: serverWithBuiltJar, which writes only
+// in run-from-jar/, a folder copy-run.sh makes new and marks, and removes after; a client run (a developer's own game
+// folder) is not named here and is not asked: this spike has none.
+val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
+    description = "Fails, saying why, unless run/ is a check server's folder."
+    commandLine("python", file("../body-paper/check_server.py"), runFolder)
+}
+listOf("server", "serverModOff", "checks").forEach { run ->
+    val name = run.replaceFirstChar { it.uppercase() }
+    tasks.named("prepare${name}Run") { dependsOn(requireCheckServer) }
+    tasks.named("run$name") { dependsOn(requireCheckServer) }
+}
+
 fun deleteOrFail(file: File) {
     if (file.exists() && !file.delete()) throw GradleException("Could not delete $file.")
 }
@@ -201,6 +218,7 @@ fun putNameFilesBack() {
 
 val keepNameFiles = tasks.register("keepNameFiles") {
     description = "Keeps usercache.json and usernamecache.json of run/ aside, or notes each as absent."
+    dependsOn(requireCheckServer)
     doLast {
         putNameFilesBack()
         nameFilesKept.mkdirs()
@@ -217,6 +235,7 @@ val keepNameFiles = tasks.register("keepNameFiles") {
 
 val restoreNameFiles = tasks.register("restoreNameFiles") {
     description = "Puts back the two name files the checks run's server wrote over, and removes the kept copies."
+    dependsOn(requireCheckServer)
     doLast { putNameFilesBack() }
 }
 
