@@ -1869,7 +1869,9 @@ final class OneMoveChecks {
             List<String> recorded = new ArrayList<>();
             PackScreens screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class),
                     ShiftClickWhoseSlotThrows.nobody(
-                            () -> recorded.add(ShiftClickWhoseSlotThrows.helmets(above, below))), null);
+                            // The counts are the same before the attempt and after the undo; the switch differs.
+                            () -> recorded.add((armed[0] ? "before the move: " : "after it: ")
+                                    + ShiftClickWhoseSlotThrows.helmets(above, below))), null);
             Supplier<InventoryClickEvent> shiftClick = () -> new InventoryClickEvent(view,
                     InventoryType.SlotType.CONTAINER, above.getSize(), ClickType.SHIFT_LEFT,
                     InventoryAction.MOVE_TO_OTHER_INVENTORY);
@@ -1881,11 +1883,11 @@ final class OneMoveChecks {
             InventoryClickEvent taken = shiftClick.get();
             boolean threw = threw(() -> screens.onPackClickLast(taken));
             boolean pass = stopped && threw && taken.isCancelled() && !pack.moves().inDoubt()
-                    && recorded.equals(List.of("worn 0, below 1"));
+                    && recorded.equals(List.of("after it: worn 0, below 1"));
             return verdict(pass, Checks.fmt("the door refused before any write: %b (thrown %s, the owner heard %s);"
                     + " once it takes the helmet: the error went out %b, cancelled %b, in doubt %b, recorded %s (wanted"
-                    + " once, worn 0, below 1)", stopped, atTheDoor, player.heard(), threw, taken.isCancelled(),
-                    pack.moves().inDoubt(), recorded));
+                    + " once, after it: worn 0, below 1)", stopped, atTheDoor, player.heard(), threw,
+                    taken.isCancelled(), pack.moves().inDoubt(), recorded));
         }
     }
 
