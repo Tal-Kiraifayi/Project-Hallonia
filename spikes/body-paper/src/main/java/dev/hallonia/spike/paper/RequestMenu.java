@@ -1,7 +1,6 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
-import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
@@ -152,8 +151,8 @@ final class RequestMenu {
         }
         // All parts or none: a throw puts the pack and the trade slots back as they were, each slot on its own, so that
         // no part is in both places and none is in neither.
-        GiveBack.run(() -> parts.forEach(part -> move(part, tradeSlots, store)), store.snapshot()
-                .and(ItemPlaces.slots("the trade screen", tradeSlots, RequestList.HAND_OVER_SLOTS)));
+        store.move(offer.fromOwner() + " handed over", () -> parts.forEach(part -> move(part, tradeSlots, store)),
+                ItemPlaces.slots("the trade screen", tradeSlots, RequestList.HAND_OVER_SLOTS));
         return new HandOver.Accepted(errand);
     }
 

@@ -7,9 +7,11 @@ import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
@@ -19,7 +21,9 @@ import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -181,6 +185,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.trouble = trouble;
         this.pack = new CompanionPack(name);
         this.owner = new RecordingOwner(owner);
+        pack.moves().whenInDoubt(this::itemsAreInDoubt);
         this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
@@ -242,6 +247,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * rest still go over, the pack first. Its errand and backlog do not.
      */
     private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
+        pack.moves().takeOver(old.pack.moves());
         TickParts parts = new TickParts();
         parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
                 () -> body().getLocation(), this::say, write));
@@ -339,6 +345,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return pack.giveIronKit(owner, this::say);
     }
 
+    /** A move could be neither done nor undone: logged, and its owner told also if the log throws. */
+    private void itemsAreInDoubt(String whatIsWhere) {
+        new TickParts().run(() -> say(whatIsWhere));
+        refusesToMoveItems();
+    }
+
+    /** True, and its owner is told so, if items are in doubt ({@link ItemMoves}): asked before what would move any. */
+    boolean refusesToMoveItems() {
+        if (pack.moves().inDoubt()) {
+            owner.tell(WorkLines.itemsInDoubt(name));
+        }
+        return pack.moves().inDoubt();
+    }
+
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
     FollowSteering steering() {
         return steering;
@@ -397,12 +417,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * on the main thread, so nothing can end a job or open a second screen between the two.
      */
     boolean roomForAnErrand(Errand errand) {
-        return work.roomBeforeMovingFor(errand.orderWord());
+        return !refusesToMoveItems() && work.roomBeforeMovingFor(errand.orderWord());
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
     private Optional<TypedOrder> takeQuietly(Errand newErrand) {
-        Optional<WorkOutcome> weighed = work.schedule(newErrand);
+        Optional<WorkOutcome> weighed = schedule(newErrand);
         if (weighed.isEmpty()) {
             escalateUnweighed(newErrand.orderWord(), this::escalated);
         }
@@ -459,11 +479,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Schedules the errand against the job in hand ({@link Workload#schedule}) and nothing more: unlike {@link #take},
-     * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table did
-     * not weigh it.
+     * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table
+     * did not weigh it. With items in doubt every errand is refused, its owner told why; the loop contract has no
+     * outcome of its own for that, so it is {@code refused_backlog_full}: no more work is taken on, and nothing moves.
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
-        return work.schedule(newErrand);
+        return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL))
+                : work.schedule(newErrand);
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */
@@ -552,8 +574,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         try {
             List<Integer> noRoom = pack.tidy();
             if (viewer != null) {
-                noRoom.forEach(slot -> pack.handOut(slot,
-                        piece -> keepWhatNobodyTook(GiveToOwner.give(viewer, piece, this::say))));
+                noRoom.forEach(slot -> pack.handOut(slot, piece -> giveOrKeep(viewer, piece)));
             }
         } finally {
             dress();
@@ -657,24 +678,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {
-        GiveToOwner.Given given = GiveToOwner.give(owner, left, this::say);
-        keepWhatNobodyTook(given);
-        owner.tell(PutAwayLines.mealWent(name, given.place()));
+        owner.tell(PutAwayLines.mealWent(name, giveOrKeep(owner, left)));
     }
 
-    /** Beside its pack, until there is room; what may be with the owner as well is not offered to the pack again. */
-    private void keepWhatNobodyTook(GiveToOwner.Given given) {
-        given.refused().forEach(given.unknown() ? meal::setAsideInDoubt : meal::keepUntilThereIsRoom);
+    /** Where it went; what nobody took is kept beside its pack, until there is room. */
+    private PutAwayLines.Place giveOrKeep(Owner to, ItemStack piece) {
+        GiveToOwner.Given given = GiveToOwner.give(to, piece, pack.moves(), this::say);
+        given.refused().forEach(meal::keepUntilThereIsRoom);
+        return given.place();
     }
 
     /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
     List<ItemStack> keptForThePack() {
         return meal.keptForThePack();
-    }
-
-    /** What it holds and nobody can say is not elsewhere as well: see {@link Meal#setAsideInDoubt}. */
-    List<ItemStack> inDoubt() {
-        return meal.inDoubt();
     }
 
     /**
@@ -766,7 +782,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         boolean threw = parts.countedPartThrew();
         parts.run(() -> bodyReset.count(threw));
-        parts.finish();
+        try {
+            parts.finish();
+        } catch (GiveBack.UndoFailed toldAlready) {
+            // Logged, and its owner told (itemsAreInDoubt); what else threw in this tick throws again if it lasts.
+        }
     }
 
     private void tickParts(TickParts parts) {
@@ -787,6 +807,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (body.isDead()) {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
+        }
+        if (pack.moves().inDoubt()) {
+            // The meal and the work in hand are over, and no more is taken on: both do nothing on the ticks after.
+            parts.run(() -> meal.interrupt(body));
+            parts.run(work::forgetAll);
         }
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));

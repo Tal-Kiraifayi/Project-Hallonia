@@ -8,11 +8,13 @@ import static dev.hallonia.spike.paper.SleepScene.isMarked;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -135,7 +137,7 @@ final class PutAwayChecks {
                 new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, true), new FreshThatCannotBeStaged(),
                 new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
-                new FreshWhileDead(), new KitWhileEating(),
+                new FreshWhileDead(), new FreshEndsTheDoubt(), new KitWhileEating(),
                 new MealCutShortWithTheDropRefused());
     }
 
@@ -610,6 +612,57 @@ final class PutAwayChecks {
             expectEqual(List.of(FRESH_LINE, FRESH_LINE), heardSince(heard), "the lines");
             expectEqual(3, bodies.size(), "bodies made in all");
             seen.add("two fresh, carried slots " + before.keySet() + " as they were");
+            return finish();
+        }
+    }
+
+    /** Issue 450: a move that could be neither done nor undone stops every other until the companion is made fresh. */
+    private static final class FreshEndsTheDoubt extends FreshScene {
+        private Map<Integer, ItemStack> before;
+
+        @Override
+        public String id() {
+            return "fresh_ends_items_in_doubt_and_keeps_the_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion with items in doubt, whose owner asks for the request screen and the kit and is told"
+                    + " both times that they move no items, no screen opening and no slot changing; then /companion"
+                    + " fresh: the slots are as they were and the fresh one takes a job";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (before == null) {
+                stageThePack();
+                before = slotsOf(companion);
+                heard = heard();
+                IllegalStateException staged = new IllegalStateException("staged for items in doubt");
+                try {
+                    companion.pack().moves().run("a staged move", () -> {
+                        throw staged;
+                    }, () -> {
+                        throw staged;
+                    });
+                } catch (GiveBack.UndoFailed expected) {
+                    seen.add("items in doubt: " + companion.pack().moves().inDoubt());
+                }
+                player.asPlayer().setOp(true);
+                type("trade");
+                type("kit");
+                expectEqual(0, player.tradeScreensOpened(), "request screens opened");
+                expectEqual(before, slotsOf(companion), "the carried slots after the kit was asked for");
+                typeFresh();
+                return null;
+            }
+            if (!standsThere()) {
+                return null;
+            }
+            String line = WorkLines.itemsInDoubt(DemoMode.COMPANION_NAME);
+            expectEqual(List.of(line, line, line, FRESH_LINE), heardSince(heard), "the lines");
+            expectEqual(before, slotsOf(companion), "the carried slots after fresh");
+            expect(companion != old && companion.start(new LoopChecks.Chores("chores")), "the fresh one takes no job");
             return finish();
         }
     }

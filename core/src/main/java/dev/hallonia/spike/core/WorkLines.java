@@ -24,4 +24,15 @@ public final class WorkLines {
     public static String willSmeltAll(String name, String item) {
         return name + " will smelt all the " + item + " they can.";
     }
+
+    /**
+     * Told once when a move of the companion's items could be neither done nor undone ({@link ItemMoves}), and again
+     * when the owner asks for something that moves items. It says nothing of where they are. The wording is Proposed.
+     */
+    public static String itemsInDoubt(String name) {
+        return "Something went wrong as " + name + " moved items, so some may be missing or doubled. " + name
+                + " has stopped work and moves no more items until you join again or an operator types /companion"
+                + " fresh; they still follow and fight. Take what you need from their pack before you leave: it is lost"
+                + " then.";
+    }
 }

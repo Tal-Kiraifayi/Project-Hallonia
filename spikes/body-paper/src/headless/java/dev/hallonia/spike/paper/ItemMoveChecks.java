@@ -6,6 +6,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
@@ -17,8 +18,8 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.util.Vector;
 
 /**
- * An error halfway through a pick-up or a furnace move leaves each item in one place (#269). Staged with a stand-in
- * body and a stand-in furnace slot that throw; the code reads so, and no play has shown it.
+ * An error halfway through a pick-up or a furnace move leaves each item in one place (#269, #450). Staged with a
+ * stand-in body and a stand-in furnace slot that throw; the code reads so, and no play has shown it.
  */
 final class ItemMoveChecks {
     private static final int WORK_AT = 5;
@@ -28,7 +29,7 @@ final class ItemMoveChecks {
     }
 
     static List<Check> all() {
-        return List.of(new PickupWhoseAnimationThrows(), new FurnaceSlotThatThrows());
+        return List.of(new PickupWhoseAnimationThrows(), new FurnaceSlotThatThrows(), new FurnaceFuelThatThrows());
     }
 
     private static Worker workerOf(DemoCompanion companion, Mannequin body, StandInOwner owner) {
@@ -204,41 +205,105 @@ final class ItemMoveChecks {
             item.setItemMeta(meta);
             return item;
         }
+    }
 
-        /** Every carried slot of the pack as a copy, so that a name or an amount that moved shows. */
-        private static List<ItemStack> slotsOf(DemoCompanion companion) {
-            List<ItemStack> all = new ArrayList<>();
-            for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
-                ItemStack item = companion.pack().getInventory().getItem(slot);
-                all.add(Items.isNothing(item) ? null : item.clone());
-            }
-            return all;
+    /** Every carried slot of the pack as a copy, so that a name or an amount that moved shows. */
+    private static List<ItemStack> slotsOf(DemoCompanion companion) {
+        List<ItemStack> all = new ArrayList<>();
+        for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+            ItemStack item = companion.pack().getInventory().getItem(slot);
+            all.add(Items.isNothing(item) ? null : item.clone());
+        }
+        return all;
+    }
+
+    /** What setting a stand-in furnace's slot does. */
+    private enum SlotWrite { WORKS, REFUSED, DONE_THEN_THROWS }
+
+    /** "smelting" for getSmelting and setSmelting. */
+    private static String slotOf(String method) {
+        return method.substring("get".length()).toLowerCase(Locale.ROOT);
+    }
+
+    /** A furnace's slots held in a map; setting one does what it is told to. */
+    private static FurnaceInventory slots(Map<String, ItemStack> held, SlotWrite write) {
+        return (FurnaceInventory) Proxy.newProxyInstance(FurnaceInventory.class.getClassLoader(),
+                new Class<?>[] {FurnaceInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getSmelting", "getResult", "getFuel" -> held.get(slotOf(method.getName()));
+                    case "setSmelting", "setResult", "setFuel" -> {
+                        if (write == SlotWrite.REFUSED) {
+                            throw new IllegalStateException(STAGED);
+                        }
+                        held.put(slotOf(method.getName()), (ItemStack) args[0]);
+                        if (write == SlotWrite.DONE_THEN_THROWS) {
+                            throw new IllegalStateException(STAGED);
+                        }
+                        yield null;
+                    }
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "a stand-in furnace";
+                    default -> null;
+                });
+    }
+
+    /** The three furnace moves beside loading and collecting: the fuel in, a log back out to burn, and all back out. */
+    private static final class FurnaceFuelThatThrows extends ScriptedCompanionCheck {
+        private static final int LOGS = 5;
+
+        @Override
+        public String id() {
+            return "smelt_fuel_and_take_back_that_throw_leave_each_item_in_one_place";
         }
 
-        /** What setting a stand-in furnace's slot does. */
-        private enum SlotWrite { WORKS, REFUSED, DONE_THEN_THROWS }
+        @Override
+        public String claim() {
+            return "A furnace slot that throws just after its write, as 1 of 2 charcoal goes in for fuel, as 1 of 5"
+                    + " logs in the furnace comes back to be burnt, and as the 5 come back with nothing left to burn:"
+                    + " each time the error goes out and the pack and the furnace are as they were";
+        }
 
-        /** A furnace's slots held in a map; setting the smelting or the result slot does what it is told to. */
-        private static FurnaceInventory slots(Map<String, ItemStack> held, SlotWrite write) {
-            return (FurnaceInventory) Proxy.newProxyInstance(FurnaceInventory.class.getClassLoader(),
-                    new Class<?>[] {FurnaceInventory.class}, (proxy, method, args) -> switch (method.getName()) {
-                        case "getSmelting" -> held.get("smelting");
-                        case "getResult" -> held.get("result");
-                        case "setSmelting", "setResult" -> {
-                            if (write == SlotWrite.REFUSED) {
-                                throw new IllegalStateException(STAGED);
-                            }
-                            held.put(method.getName().equals("setResult") ? "result" : "smelting", (ItemStack) args[0]);
-                            if (write == SlotWrite.DONE_THEN_THROWS) {
-                                throw new IllegalStateException(STAGED);
-                            }
-                            yield null;
-                        }
-                        case "equals" -> proxy == args[0];
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "toString" -> "a stand-in furnace";
-                        default -> null;
-                    });
+        @Override
+        public int timeoutTicks() {
+            return WORK_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            arena.block(0, 1, 2, Material.FURNACE);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < WORK_AT) {
+                return null;
+            }
+            Worker worker = workerOf(companion, body(), owner);
+            PackStore store = PackStore.of(companion.pack());
+            store.add(Material.OAK_LOG, LOGS);
+            store.add(Material.CHARCOAL, 2);
+            SmeltErrand errand = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                    FuelRule.asTheOwnerGaveIt());
+            boolean decided = errand.decide(worker);
+            Map<String, ItemStack> held = new HashMap<>();
+            FurnaceInventory throwing = slots(held, SlotWrite.DONE_THEN_THROWS);
+            List<ItemStack> before = slotsOf(companion);
+            boolean fuelThrew = threw(() -> errand.feed(worker, throwing, store));
+            boolean fuelUndone = slotsOf(companion).equals(before) && Items.isNothing(held.get("fuel"));
+            store.take(Material.OAK_LOG, LOGS);
+            store.take(Material.CHARCOAL, 2);
+            ItemStack all = new ItemStack(Material.OAK_LOG, LOGS);
+            held.put("smelting", all.clone());
+            List<ItemStack> without = slotsOf(companion);
+            boolean backThrew = threw(() -> errand.feed(worker, throwing, store));
+            boolean backUndone = slotsOf(companion).equals(without) && all.equals(held.get("smelting"));
+            boolean outThrew = threw(() -> errand.runOutOfFuel(worker, throwing, store));
+            boolean outUndone = slotsOf(companion).equals(without) && all.equals(held.get("smelting"));
+            return verdict(decided && fuelThrew && fuelUndone && backThrew && backUndone && outThrew && outUndone,
+                    Checks.fmt("decided %b; fuel: error out %b, all as it was %b; one log back: error out %b, all as it"
+                            + " was %b; all logs back: error out %b, all as it was %b", decided, fuelThrew, fuelUndone,
+                            backThrew, backUndone, outThrew, outUndone));
         }
     }
 }

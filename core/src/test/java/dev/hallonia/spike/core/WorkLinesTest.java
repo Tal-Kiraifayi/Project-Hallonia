@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** Expectations: the owner's decision of 2026-12-26 ("Yes, like gather") and the wording of the lines beside these. */
+/**
+ * Expectations: the owner's decision of 2026-12-26 ("Yes, like gather"), the wording of the lines beside these, and for
+ * items in doubt the wording proposed with issue 450, not yet approved by the owner.
+ */
 class WorkLinesTest {
     @Test
     void aCraftNamesTheCompanionTheCountAndTheItemAsItsGameId() {
@@ -22,6 +25,14 @@ class WorkLinesTest {
     @Test
     void aSmeltWithNoCountSmeltsAllItCan() {
         assertEquals("Ranger will smelt all the iron_ingot they can.", WorkLines.willSmeltAll("Ranger", "iron_ingot"));
+    }
+
+    @Test
+    void theLineForItemsInDoubtSaysWhatStopsWhatGoesOnAndWhatEndsIt() {
+        assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren has stopped"
+                + " work and moves no more items until you join again or an operator types /companion fresh; they still"
+                + " follow and fight. Take what you need from their pack before you leave: it is lost then.",
+                WorkLines.itemsInDoubt("Wren"));
     }
 
     @Test

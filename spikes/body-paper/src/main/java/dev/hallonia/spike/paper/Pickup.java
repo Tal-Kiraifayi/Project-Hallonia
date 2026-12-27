@@ -1,11 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,8 +62,6 @@ final class Pickup {
     private static final double LYING_ABOVE = 2.0;
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
-    /** Items on the ground whose move threw and could not be undone: not taken again. */
-    private final Set<UUID> inDoubt = new HashSet<>();
 
     /** Call every tick the companion is free to pick things up. */
     void tick(Worker worker) {
@@ -132,30 +130,20 @@ final class Pickup {
         return room >= amount;
     }
 
-    /** One that a move left in doubt stays there, for a player to take: nobody knows what of it is in the pack. */
     private void take(Worker worker, Item item) {
-        if (inDoubt.contains(item.getUniqueId()) || !isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
+        if (!isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
             return;
         }
+        // A copy: the entity's own stack is changed by setItemStack only.
         ItemStack lying = item.getItemStack().clone();
-        try {
-            take(worker, item, lying);
-        } catch (GiveBack.UndoFailed unknown) {
-            inDoubt.add(item.getUniqueId());
-            new TickParts().run(() -> worker.say().accept("it is not known how much of " + lying + " on the ground is in"
-                    + " the pack as well; what lies there is left: " + unknown));
-            throw unknown;
-        }
-    }
-
-    /** {@code lying} is a copy of what lies there: the entity's own stack is changed by {@code setItemStack} only. */
-    private void take(Worker worker, Item item, ItemStack lying) {
         // The home first, in the carried slots only: never a worn or held stack.
         PackStore store = PackStore.of(worker.pack());
         PutBack undo = store.snapshot().and(new PutBack(List.of(ItemPlaces.place("the item on the ground",
                 () -> item.isDead() ? null : item.getItemStack(), item::setItemStack))));
+        ItemMoves moves = worker.pack().moves();
+        String what = lying + " off the ground";
         int[] left = {lying.getAmount()};
-        GiveBack.run(() -> left[0] = store.add(lying), undo);
+        moves.run(what, () -> left[0] = store.add(lying), undo);
         int picked = lying.getAmount() - left[0];
         if (picked == 0) {
             return;
@@ -163,7 +151,7 @@ final class Pickup {
         TickParts late = new TickParts();
         late.run(() -> worker.body().playPickupItemAnimation(item, picked));
         // Then the old place. An item that is gone cannot be put back, so a throw is read back before any undo.
-        GiveBack.run(() -> GiveBack.write(() -> leaveOnGround(item, lying, left[0]),
+        moves.run(what, () -> GiveBack.write(() -> leaveOnGround(item, lying, left[0]),
                 () -> amountOnGround(item) == left[0], late), undo);
         taken.merge(lying.getType(), picked, Integer::sum);
         late.finish();

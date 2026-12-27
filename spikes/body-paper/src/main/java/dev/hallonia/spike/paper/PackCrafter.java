@@ -2,7 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Formula;
-import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -49,7 +49,8 @@ final class PackCrafter {
             return refusal;
         }
         List<Refusal> refused = new ArrayList<>();
-        GiveBack.run(() -> carryOut(plan, store, world).ifPresent(refused::add), store.snapshot());
+        store.move("what a craft takes and makes", () -> carryOut(plan, store, world).ifPresent(refused::add),
+                new PutBack(List.of()));
         return refused.stream().findFirst();
     }
 

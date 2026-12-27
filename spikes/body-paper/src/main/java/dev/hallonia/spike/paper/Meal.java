@@ -63,8 +63,6 @@ final class Meal {
     private ItemStack food;
     /** What was left of a meal and nobody took as its companion left by itself; see {@link #keepUntilThereIsRoom}. */
     private final List<ItemStack> keptForThePack = new ArrayList<>();
-    /** See {@link #setAsideInDoubt}. */
-    private final List<ItemStack> inDoubt = new ArrayList<>();
 
     Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
@@ -74,8 +72,11 @@ final class Meal {
         this.tellOwner = tellOwner;
     }
 
-    /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
+    /** Call every tick the companion is free to eat. Not tried while the meal rests, or with items in doubt. */
     void tick(Mannequin body) {
+        if (pack.moves().inDoubt()) {
+            return;
+        }
         TickParts parts = new TickParts();
         parts.run(this::putInThePackWhatWasKept);
         parts.run(() -> eat(body));
@@ -119,23 +120,8 @@ final class Meal {
         return List.copyOf(keptForThePack);
     }
 
-    /**
-     * For a piece an inventory threw at and could not undo: part of it may be in there, so it is offered to nothing
-     * again by itself, and the log has it with its amount. It is held as long as the pack is: through a death and a
-     * leave, by the companion that takes this one's place, and lost with the pack at a log-out or a stop.
-     */
-    void setAsideInDoubt(ItemStack piece) {
-        inDoubt.add(piece);
-    }
-
-    List<ItemStack> inDoubt() {
-        return List.copyOf(inDoubt);
-    }
-
     /** What the companion whose place this one's takes still kept. */
     void takeOver(Meal old) {
-        inDoubt.addAll(old.inDoubt);
-        old.inDoubt.clear();
         keptForThePack.addAll(old.keptForThePack);
         old.keptForThePack.clear();
     }
@@ -145,28 +131,13 @@ final class Meal {
         for (int left = keptForThePack.size(); left > 0; left--) {
             ItemStack piece = keptForThePack.removeFirst();
             try {
-                keptForThePack.addAll(intoThePack(piece));
-            } catch (GiveBack.UndoFailed unknown) {
-                throw unknown;
+                keptForThePack.addAll(pack.takeIn(piece));
+            } catch (GiveBack.UndoFailed inDoubt) {
+                throw inDoubt;
             } catch (RuntimeException nothingWentIn) {
                 keptForThePack.addFirst(piece);
                 throw nothingWentIn;
             }
-        }
-    }
-
-    /**
-     * What found no room in the pack. If it throws, nothing went in, but for a {@link GiveBack.UndoFailed}: then the
-     * piece is set aside, and the caller offers it nowhere else.
-     */
-    private Collection<ItemStack> intoThePack(ItemStack piece) {
-        try {
-            return pack.takeIn(piece);
-        } catch (GiveBack.UndoFailed unknown) {
-            setAsideInDoubt(piece);
-            new TickParts().run(() -> say.accept("the pack threw while taking " + piece + " and could not be put back;"
-                    + " it was given nowhere else: " + unknown));
-            throw unknown;
         }
     }
 
@@ -221,7 +192,8 @@ final class Meal {
     /** False if the pack did not have it; if it throws, the pack has it still. */
     private boolean takenFromThePack(ItemStack piece) {
         boolean[] taken = {false};
-        GiveBack.run(() -> taken[0] = pack.getInventory().removeItem(piece.clone()).isEmpty(), pack.asItIs());
+        pack.moves().run(piece + " out of the pack, to be eaten",
+                () -> taken[0] = pack.getInventory().removeItem(piece.clone()).isEmpty(), pack.asItIs());
         return taken[0];
     }
 
@@ -334,18 +306,22 @@ final class Meal {
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
      * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
-     * still reported.
+     * still reported. With items in doubt it is kept beside the pack instead: nothing is moved then.
      */
     private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
+        if (pack.moves().inDoubt()) {
+            keepUntilThereIsRoom(item);
+            return;
+        }
         Collection<ItemStack> leftOver;
         try {
-            leftOver = intoThePack(item);
-        } catch (GiveBack.UndoFailed unknown) {
-            throw unknown;
+            leftOver = pack.takeIn(item);
+        } catch (GiveBack.UndoFailed inDoubt) {
+            throw inDoubt;
         } catch (RuntimeException packThrew) {
             try {
                 noRoom.accept(item);

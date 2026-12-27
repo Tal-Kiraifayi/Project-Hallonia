@@ -4,23 +4,35 @@ import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.WorkLines;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.HandlerList;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
 /**
@@ -29,8 +41,9 @@ import org.bukkit.util.Vector;
  * amounts, and names where they matter, compared on both sides, and an inventory, a ground item or a cursor that throws
  * at a write it is told to: before the write takes effect, or after it. The expected values are the issue's ("a home
  * first, then the old place; storage slots only for what is carried"), not read from the code. A check catches whatever
- * the work throws and judges it, so that a broken rule reads as this check's own FAIL. Not yet run on a server in this
- * form: Hypothesis.
+ * the work throws and judges it, so that a broken rule reads as this check's own FAIL. Where the undo throws as well,
+ * items are in doubt and nothing is moved after it (the coordinator's decision for issue 450, Proposed until the owner
+ * has approved it). Not yet run on a server in this form: Hypothesis.
  */
 final class OneMoveChecks {
     private static final String STAGED = "staged for the one-move checks";
@@ -48,7 +61,10 @@ final class OneMoveChecks {
                 new PackScreenTidyWithNobodyToGiveTo(), new TidyWhoseSlotWriteLandsAndThrows(),
                 new HandOutWhoseSlotWriteLandsAndThrows(), new ToolBreaksBeforeTheTidying(),
                 new PickupWhoseGroundWriteLandsAndThrows(), new KeptPieceWhoseUndoThrowsToo(),
-                new ClickWhoseCursorThrows(), new PackScreenTidyWhoseOwnersUndoThrowsToo(), new CraftThatThrows());
+                new ClickWhoseCursorThrows(), new ItemsInDoubtStopTheWork(), new CraftThatThrows(),
+                new HandOutWhoseSlotCannotBePutBack(), new ShiftClickWhoseSlotThrows(), new PlantingTakesANamedOne(),
+                new PlantingWhoseBlockThrows(), new MealWhosePackThrowsAtTheStart(),
+                new PickupWhoseGroundRefuses(), new DropThatThrowsOnceItLies());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -258,15 +274,16 @@ final class OneMoveChecks {
 
         @Override
         public String claim() {
-            return "A named plank handed over on the request screen to a pack that throws as the plank is written: the"
-                    + " error goes out, the trade slot still holds the named plank, and the pack is as it was";
+            return "A named plank handed over on the request screen to a pack that throws just after the plank was"
+                    + " written: the error goes out, the trade slot still holds the named plank, and the pack is as it"
+                    + " was, without it";
         }
 
         @Override
         Outcome run(Arena arena) {
             boolean[] armed = {false};
-            int[] writes = {0};
-            CompanionPack pack = throwingPack(armed, writes, 1);
+            // The named plank does not stack with the plain one, so it goes to the second slot.
+            CompanionPack pack = packThatThrowsAfterWriting(1, armed);
             // A stick needs two planks: one from the pack, as CraftChecks has it, and the named one from the owner.
             pack.getInventory().setItem(0, new ItemStack(Material.OAK_PLANKS));
             Stock ownerCarries = new Stock();
@@ -554,9 +571,10 @@ final class OneMoveChecks {
         @Override
         public String claim() {
             return "A coal and a stick handed over for torches to a pack whose second write, and every write after"
-                    + " it, throws the very same exception object: the coal was written and the undo has it to put"
-                    + " back, so what goes out is the undo's failure, with that object behind both, not the plain"
-                    + " error; and the trade slots, which work, are put back all the same";
+                    + " it, throws the very same exception object: the coal was written and cannot be taken out again,"
+                    + " so what goes out is the undo's failure, with that object behind both; counted over the pack and"
+                    + " the trade slots there is at most the 1 coal of this move too many and 1 stick; and handed over"
+                    + " again, to a pack that works, nothing more is moved";
         }
 
         @Override
@@ -574,10 +592,21 @@ final class OneMoveChecks {
             armed[0] = true;
             boolean failed = undoFailed(() -> menu.handOver(Material.TORCH, tradeSlots, pack));
             armed[0] = false;
-            boolean slotsBack = amountAt(tradeSlots, 0, Material.COAL) == 1
-                    && amountAt(tradeSlots, 1, Material.STICK) == 1;
-            return verdict(failed && slotsBack, Checks.fmt("the undo's failure went out, with the one object: %b"
-                    + " (writes %d); trade slots as they were: %b", failed, writes[0], slotsBack));
+            String after = inBoth(pack, tradeSlots);
+            thrownBy(() -> menu.handOver(Material.TORCH, tradeSlots, pack));
+            String again = inBoth(pack, tradeSlots);
+            return verdict(failed && after.equals("coal 1 and 1, stick 0 and 1") && again.equals(after)
+                    && pack.moves().inDoubt(), Checks.fmt("the undo's failure went out, with the one object: %b (writes"
+                    + " %d); in the pack and in the trade slots: %s (wanted coal 1 and 1, stick 0 and 1); handed over"
+                    + " again: %s; items in doubt: %b", failed, writes[0], after, again, pack.moves().inDoubt()));
+        }
+
+        private static String inBoth(CompanionPack pack, Inventory tradeSlots) {
+            Inventory slots = pack.getInventory();
+            return Checks.fmt("coal %d and %d, stick %d and %d",
+                    amountOf(slots, CompanionPack.STORAGE_SLOTS, Material.COAL), amountOf(tradeSlots, 9, Material.COAL),
+                    amountOf(slots, CompanionPack.STORAGE_SLOTS, Material.STICK),
+                    amountOf(tradeSlots, 9, Material.STICK));
         }
     }
 
@@ -591,7 +620,8 @@ final class OneMoveChecks {
         public String claim() {
             return "5 logs on the ground and a pack with room for 3 in each of two stacks whose second write and undo"
                     + " throw the very same object: the undo's failure goes out, the 5 logs are still on the ground, the"
-                    + " log says what is not known, and the next tick, with a pack that works, does not take them again";
+                    + " log says once what was to move and what the slot holds, and another job's pick-up, with a pack"
+                    + " that works, does not take them again";
         }
 
         @Override
@@ -621,23 +651,24 @@ final class OneMoveChecks {
                 dropped.setPickupDelay(0);
             }));
             List<String> lines = new ArrayList<>();
+            pack.moves().whenInDoubt(lines::add);
             Worker worker = workerOf(real, pack, owner, lines);
-            Pickup pickup = new Pickup();
             armed[0] = true;
-            boolean failed = undoFailed(() -> pickup.tick(worker));
+            boolean failed = undoFailed(() -> new Pickup().tick(worker));
             armed[0] = false;
             int inPack = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
-            RuntimeException again = thrownBy(() -> pickup.tick(worker));
+            thrownBy(() -> new Pickup().tick(worker));
             int inPackAgain = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
-            boolean told = lines.size() == 1 && lines.getFirst().contains("OAK_LOG x 5");
+            boolean told = lines.size() == 1 && lines.getFirst().contains("OAK_LOG x 5")
+                    && lines.getFirst().contains("slot 0 of the pack could not be put back");
             int onGround = real.getWorld().getNearbyEntitiesByType(Item.class, real.getLocation(), 4.0).stream()
                     .filter(item -> item.isValid() && item.getItemStack().getType() == Material.OAK_LOG)
                     .mapToInt(item -> item.getItemStack().getAmount()).sum();
-            boolean leftAlone = again == null && inPackAgain == inPack;
+            boolean leftAlone = inPack == 125 && inPackAgain == inPack;
             return verdict(failed && onGround == 5 && leftAlone && told, Checks.fmt("the undo's failure went out, with"
                     + " the one object: %b (writes %d); logs on the ground %d (wanted 5); not taken again: %b (%d in the"
-                    + " pack, then %d); the log %s", failed, writes[0], onGround, leftAlone, inPack, inPackAgain,
-                    lines));
+                    + " pack, then %d, wanted 125 twice); the log %s", failed, writes[0], onGround, leftAlone,
+                    inPack, inPackAgain, lines));
         }
     }
 
@@ -651,7 +682,7 @@ final class OneMoveChecks {
         public String claim() {
             return "8 snowballs in the chestplate slot, room for 3 in each of two carried stacks, and a pack whose"
                     + " second write and undo throw the very same object: the undo's failure goes out and the 8 are"
-                    + " still in their slot";
+                    + " still in their slot; tidied again, with a pack that works, nothing is moved";
         }
 
         @Override
@@ -666,10 +697,13 @@ final class OneMoveChecks {
             armed[0] = true;
             boolean failed = undoFailed(pack::tidy);
             armed[0] = false;
-            int inSlot = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS + 6, Material.SNOWBALL)
-                    - amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.SNOWBALL);
-            return verdict(failed && inSlot == 8, Checks.fmt("the undo's failure went out, with the one object: %b"
-                    + " (writes %d); snowballs in the worn slots %d (wanted 8)", failed, writes[0], inSlot));
+            int inSlot = amountAt(pack.getInventory(), 37, Material.SNOWBALL);
+            List<ItemStack> after = slotsOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS + 6);
+            RuntimeException again = thrownBy(pack::tidy);
+            boolean same = slotsOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS + 6).equals(after);
+            return verdict(failed && inSlot == 8 && again == null && same, Checks.fmt("the undo's failure went out,"
+                    + " with the one object: %b (writes %d); snowballs in the chestplate slot %d (wanted 8); tidied"
+                    + " again every slot as it was: %b, thrown %s", failed, writes[0], inSlot, same, again));
         }
     }
 
@@ -897,14 +931,14 @@ final class OneMoveChecks {
     private static final class KeptPieceWhoseUndoThrowsToo extends OnceCheck {
         @Override
         public String id() {
-            return "meal_kept_piece_whose_undo_throws_too_is_set_aside_and_not_offered_again";
+            return "meal_kept_piece_whose_undo_throws_too_is_not_offered_again";
         }
 
         @Override
         public String claim() {
-            return "3 logs kept beside a pack that takes them, throws, and throws as it is put back: it is not known"
-                    + " where they are, so they are set aside and the log says so with the amount; on the next tick,"
-                    + " with a pack that works, they do not go in a second time";
+            return "3 logs kept beside a pack that takes them, throws, and throws as it is put back: the undo's failure"
+                    + " goes out, the log names them once, and on the next tick, with a pack that works, they do not go"
+                    + " in a second time";
         }
 
         @Override
@@ -912,6 +946,7 @@ final class OneMoveChecks {
             boolean[] armed = {false};
             CompanionPack pack = new CompanionPack("Ranger", real -> thatCannotBePutBack(real, armed));
             List<String> lines = new ArrayList<>();
+            pack.moves().whenInDoubt(lines::add);
             Meal meal = new Meal(pack, new Hunger(), lines::add, "Ranger", lines::add);
             Mannequin body = arena.mannequin(0, 0);
             meal.keepUntilThereIsRoom(new ItemStack(Material.OAK_LOG, 3));
@@ -921,12 +956,10 @@ final class OneMoveChecks {
             RuntimeException again = thrownBy(() -> meal.tick(body));
             int inPack = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
             int kept = amountIn(meal.keptForThePack(), Material.OAK_LOG);
-            int aside = amountIn(meal.inDoubt(), Material.OAK_LOG);
             boolean told = lines.size() == 1 && lines.getFirst().contains("OAK_LOG x 3");
-            return verdict(failed && again == null && inPack == 3 && kept == 0 && aside == 3 && told, Checks.fmt("the"
-                    + " undo's failure went out, with the one object: %b; after a second tick in the pack %d (wanted 3),"
-                    + " kept for it %d (wanted 0), set aside %d (wanted 3), thrown %s; the log %s", failed, inPack, kept,
-                    aside, again, lines));
+            return verdict(failed && again == null && inPack == 3 && kept == 0 && told, Checks.fmt("the undo's failure"
+                    + " went out, with the one object: %b; after a second tick in the pack %d (wanted 3), kept for it"
+                    + " %d (wanted 0), thrown %s; the log %s", failed, inPack, kept, again, lines));
         }
     }
 
@@ -968,38 +1001,78 @@ final class OneMoveChecks {
         }
     }
 
-    private static final class PackScreenTidyWhoseOwnersUndoThrowsToo extends OnceWithACompanion {
+    /** The whole of the state, on a companion that ticks: what ends, what is refused, what goes on and who hears. */
+    private static final class ItemsInDoubtStopTheWork extends ScriptedCompanionCheck {
+        private static final int LOOK_AT = WORK_AT + 3;
+        private Inventory carried;
+        private boolean hadJob;
+        private RuntimeException thrown;
+        private List<String> toldAtOnce;
+
         @Override
         public String id() {
-            return "pack_screen_tidy_whose_owners_undo_throws_too_sets_the_piece_aside";
+            return "items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once";
         }
 
         @Override
         public String claim() {
-            return "8 snowballs in the helmet slot, a full pack, and an owner whose inventory takes 3, throws, and"
-                    + " throws as it is put back: it is not known where they are, so none is dropped or put in the pack"
-                    + " later, the 8 are set aside, the slot is empty and the log names them";
+            return "A companion with a job in hand, 8 snowballs in the helmet slot, a full pack, and an owner whose"
+                    + " inventory takes 3, throws, and throws as it is put back: the owner hears one line, which claims"
+                    + " no place, the log has one, the 8 are dropped and kept nowhere, and on the next ticks the job is"
+                    + " over; a new job and a hand-over are refused, each with that line again, and a hold is obeyed";
         }
 
         @Override
-        Outcome run(Arena arena) {
+        public int timeoutTicks() {
+            return LOOK_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        private void giveInDoubt() {
+            companion.start(new LoopChecks.Chores("chores"));
+            hadJob = companion.workload().hasErrand();
             Inventory pack = companion.pack().getInventory();
             fillStorage(pack);
             pack.setItem(36, new ItemStack(Material.SNOWBALL, 8));
-            Inventory carried = withRoomForSnowballs(3);
+            carried = withRoomForSnowballs(3);
             boolean[] armed = {true};
             owner.carries(thatCannotBePutBack(carried, armed));
-            RuntimeException thrown = thrownBy(() -> companion.tidyPackFor(owner, companion.pack().number()));
+            int before = owner.told().size();
+            thrown = thrownBy(() -> companion.tidyPackFor(owner, companion.pack().number()));
             armed[0] = false;
-            int aside = amountIn(companion.inDoubt(), Material.SNOWBALL);
-            int kept = amountIn(companion.keptForThePack(), Material.SNOWBALL);
-            int lying = onTheGround(body(), Material.SNOWBALL);
-            int inSlot = amountAt(pack, 36, Material.SNOWBALL);
-            boolean told = said.stream().anyMatch(line -> line.startsWith("the owner's inventory threw")
-                    && line.contains("SNOWBALL x 8"));
-            return verdict(thrown == null && aside == 8 && kept == 0 && lying == 0 && inSlot == 0 && told,
-                    Checks.fmt("set aside %d (wanted 8), kept for the pack %d, on the ground %d, in the slot %d (wanted"
-                            + " 0 each); the log names them %b; thrown %s", aside, kept, lying, inSlot, told, thrown));
+            toldAtOnce = List.copyOf(owner.told().subList(before, owner.told().size()));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == WORK_AT) {
+                giveInDoubt();
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            String line = WorkLines.itemsInDoubt("Ranger");
+            boolean jobOver = hadJob && !companion.workload().hasErrand();
+            boolean refused = !companion.start(new LoopChecks.Chores("more chores"))
+                    && !companion.roomForAnErrand(new LoopChecks.Chores("a hand-over"))
+                    && !companion.workload().hasErrand();
+            boolean holds = companion.order(Stance.Order.HOLD).filter(WorkOutcome::carriedOut).isPresent();
+            long told = owner.told().stream().filter(line::equals).count();
+            int logged = timesSaid("items are in doubt");
+            int withOwner = amountOf(carried, CompanionPack.STORAGE_SLOTS, Material.SNOWBALL) - 13;
+            int elsewhere = amountAt(companion.pack().getInventory(), 36, Material.SNOWBALL)
+                    + amountIn(companion.keptForThePack(), Material.SNOWBALL) + onTheGround(body(), Material.SNOWBALL);
+            boolean pass = thrown instanceof GiveBack.UndoFailed && toldAtOnce.equals(List.of(line)) && told == 3
+                    && logged == 1 && jobOver && refused && holds && withOwner == 3 && elsewhere == 0;
+            return verdict(pass, Checks.fmt("thrown %s; the owner heard at once %s, that line in all %d times (wanted"
+                    + " 3); logged %d times (wanted 1); the job in hand is over %b; a job and a hand-over refused %b;"
+                    + " hold obeyed %b; snowballs with the owner %d (wanted 3), in the slot, kept or on the ground %d"
+                    + " (wanted 0); log: %s", thrown, toldAtOnce, told, logged, jobOver, refused, holds, withOwner,
+                    elsewhere, log()));
         }
     }
 
@@ -1037,6 +1110,366 @@ final class OneMoveChecks {
                     Checks.fmt("the error went out: %b; planks %d (wanted 2), sticks %d (wanted 0); with a pack that"
                             + " works planks %d (wanted 0), sticks %d (wanted 4), refused %s", threw, planks, sticks,
                             planksAfter, sticksAfter, refusal));
+        }
+    }
+
+    private static final class HandOutWhoseSlotCannotBePutBack extends OnceCheck {
+        @Override
+        public String id() {
+            return "hand_out_whose_slot_cannot_be_put_back_gives_nothing_and_stops_there";
+        }
+
+        @Override
+        public String claim() {
+            return "8 snowballs to be handed out of the helmet slot, which is emptied, throws, and throws as it is put"
+                    + " back: the undo's failure goes out, nobody is given any, the log says once that the slot held 8;"
+                    + " asked again, with a slot that works, nothing is handed out";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            boolean[] armed = {false};
+            int[] writes = {0};
+            CompanionPack pack = new CompanionPack("Ranger", real -> standIn(Inventory.class, real, Map.of("setItem",
+                    args -> {
+                        boolean refuses = armed[0] && (int) args[0] == 36;
+                        if (!refuses || ++writes[0] == 1) {
+                            real.setItem((int) args[0], (ItemStack) args[1]);
+                        }
+                        if (refuses) {
+                            throw SAME;
+                        }
+                        return null;
+                    })));
+            pack.getInventory().setItem(36, new ItemStack(Material.SNOWBALL, 8));
+            List<String> lines = new ArrayList<>();
+            pack.moves().whenInDoubt(lines::add);
+            List<ItemStack> given = new ArrayList<>();
+            armed[0] = true;
+            boolean failed = undoFailed(() -> pack.handOut(36, given::add));
+            armed[0] = false;
+            pack.getInventory().setItem(36, new ItemStack(Material.SNOWBALL, 2));
+            thrownBy(() -> pack.handOut(36, given::add));
+            int inSlot = amountAt(pack.getInventory(), 36, Material.SNOWBALL);
+            boolean told = lines.size() == 1 && lines.getFirst().contains("it held")
+                    && lines.getFirst().contains("SNOWBALL x 8");
+            return verdict(failed && given.isEmpty() && inSlot == 2 && told, Checks.fmt("the undo's failure went out,"
+                    + " with the one object: %b; given out %s (wanted none); 2 put in the slot since are still there:"
+                    + " %d; the log %s", failed, given, inSlot, lines));
+        }
+    }
+
+    /** Through the listener's own event, as a client's shift-click reaches it: cancelled, the game moves nothing. */
+    private static final class ShiftClickWhoseSlotThrows extends OnceCheck {
+        private static final int HELMET_SLOT = 36;
+
+        @Override
+        public String id() {
+            return "pack_screen_shift_click_whose_slot_throws_is_not_left_to_the_game_as_well";
+        }
+
+        @Override
+        public String claim() {
+            return "An iron helmet shift-clicked in the player's own slots, which throw as it is taken out: the error"
+                    + " goes out, the click is cancelled, so that the game does not move it too, and the helmet is in"
+                    + " the player's slot only; clicked again it is worn, once; with items in doubt a shift-click is"
+                    + " left to the game and nothing else is moved";
+        }
+
+        /** The pack above and the player's slots below, whose next change throws before it takes effect if armed. */
+        private static InventoryView view(StandInPlayer player, Inventory above, Inventory below, boolean[] armed) {
+            int size = above.getSize();
+            return (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
+                    new Class<?>[] {InventoryView.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getPlayer" -> player.asPlayer();
+                        case "getTopInventory" -> above;
+                        case "getBottomInventory" -> below;
+                        case "getInventory" -> (int) args[0] < size ? above : below;
+                        case "convertSlot" -> (int) args[0] < size ? args[0] : (int) args[0] - size;
+                        case "getItem" -> (int) args[0] < size ? above.getItem((int) args[0])
+                                : below.getItem((int) args[0] - size);
+                        case "setItem" -> {
+                            if (armed[0]) {
+                                armed[0] = false;
+                                throw new IllegalStateException(STAGED);
+                            }
+                            below.setItem((int) args[0] - size, (ItemStack) args[1]);
+                            yield null;
+                        }
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "toString" -> "a stand-in pack screen with the player's slots";
+                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                    });
+        }
+
+        /** Nobody has the pack any more by the time of the tidying, a tick later: it does nothing here. */
+        private static CompanionRoster nobody() {
+            return (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
+                    new Class<?>[] {CompanionRoster.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "all" -> List.of();
+                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    });
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            Inventory above = pack.getInventory();
+            Inventory below = Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS);
+            below.setItem(0, new ItemStack(Material.IRON_HELMET));
+            boolean[] armed = {true};
+            InventoryView view = view(new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X)), above, below, armed);
+            PackScreens screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), nobody(), null);
+            Supplier<InventoryClickEvent> shiftClick = () -> new InventoryClickEvent(view,
+                    InventoryType.SlotType.CONTAINER, above.getSize(), ClickType.SHIFT_LEFT,
+                    InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            InventoryClickEvent first = shiftClick.get();
+            boolean threw = threw(() -> screens.onPackClick(first));
+            String afterThrow = helmets(above, below);
+            InventoryClickEvent second = shiftClick.get();
+            RuntimeException again = thrownBy(() -> screens.onPackClick(second));
+            String afterWorking = helmets(above, below);
+            above.setItem(HELMET_SLOT, null);
+            pack.markEmptySlots();
+            below.setItem(0, new ItemStack(Material.IRON_HELMET));
+            thrownBy(() -> pack.moves().run("staged", () -> {
+                throw SAME;
+            }, () -> {
+                throw SAME;
+            }));
+            InventoryClickEvent third = shiftClick.get();
+            RuntimeException inDoubt = thrownBy(() -> screens.onPackClick(third));
+            String afterDoubt = helmets(above, below);
+            boolean pass = threw && first.isCancelled() && afterThrow.equals("worn 0, below 1") && again == null
+                    && second.isCancelled() && afterWorking.equals("worn 1, below 0") && inDoubt == null
+                    && !third.isCancelled() && afterDoubt.equals("worn 0, below 1");
+            return verdict(pass, Checks.fmt("a slot that throws: the error went out %b, cancelled %b, helmets %s; one"
+                    + " that works: thrown %s, cancelled %b, helmets %s; with items in doubt: thrown %s, cancelled %b,"
+                    + " helmets %s", threw, first.isCancelled(), afterThrow, again, second.isCancelled(), afterWorking,
+                    inDoubt, third.isCancelled(), afterDoubt));
+        }
+
+        private static String helmets(Inventory above, Inventory below) {
+            return Checks.fmt("worn %d, below %d", amountAt(above, HELMET_SLOT, Material.IRON_HELMET),
+                    amountOf(below, CompanionPack.STORAGE_SLOTS, Material.IRON_HELMET));
+        }
+    }
+
+    private static ItemStack named(Material type, int amount) {
+        ItemStack item = new ItemStack(type, amount);
+        item.editMeta(meta -> meta.customName(Component.text(NAME)));
+        return item;
+    }
+
+    private static final class PlantingTakesANamedOne extends OnceWithACompanion {
+        private static final int ROOF_DY = 5;
+        private static final int LIGHT_FOR_WHEAT = 9;
+        private static final int LIT_BY = 40;
+
+        @Override
+        public int timeoutTicks() {
+            return LIT_BY + 10;
+        }
+
+        /** Wheat needs light to be planted, so there is a gap in the roof, and damp farmland does not turn to dirt. */
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            arena.block(2, 0, 2, Material.DIRT);
+            arena.blockWithoutUpdates(2, 0, -2, Material.FARMLAND.createBlockData("[moisture=7]"));
+            arena.block(2, ROOF_DY, -2, Material.AIR);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            boolean dark = spot(arena, 2, -2).getLightFromSky() < LIGHT_FOR_WHEAT;
+            return dark && tick < LIT_BY ? null : super.observe(arena, tick, fresh);
+        }
+
+        @Override
+        public String id() {
+            return "planting_takes_a_named_sapling_or_seed_out_of_the_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "8 named oak saplings and 8 named wheat seeds, no plain ones: a sapling planted on dirt and wheat on"
+                    + " farmland take one each, and 7 of each, named as they were, are left";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            pack.getInventory().setItem(0, named(Material.OAK_SAPLING, 8));
+            pack.getInventory().setItem(1, named(Material.WHEAT_SEEDS, 8));
+            Worker worker = workerOf(body(), pack, owner, new ArrayList<>());
+            Block foot = spot(arena, 2, 2);
+            Block plot = spot(arena, 2, -2);
+            Planting.Result sapling = Planting.plant(worker, foot, Material.OAK_SAPLING,
+                    Material.OAK_SAPLING.createBlockData());
+            Planting.Result wheat = Planting.plant(worker, plot, Material.WHEAT_SEEDS,
+                    Material.WHEAT.createBlockData());
+            boolean left = named(Material.OAK_SAPLING, 7).equals(pack.getInventory().getItem(0))
+                    && named(Material.WHEAT_SEEDS, 7).equals(pack.getInventory().getItem(1));
+            return verdict(sapling == Planting.Result.PLANTED && wheat == Planting.Result.PLANTED && left
+                    && foot.getType() == Material.OAK_SAPLING && plot.getType() == Material.WHEAT,
+                    Checks.fmt("sapling %s, the block %s; wheat %s, the block %s; 7 named of each left: %b (%s, %s)",
+                            sapling, foot.getType(), wheat, plot.getType(), left, pack.getInventory().getItem(0),
+                            pack.getInventory().getItem(1)));
+        }
+    }
+
+    /** The block an entity stands in, at these offsets. */
+    private static Block spot(Arena arena, int dx, int dz) {
+        return arena.at(dx, dz, 0.0F).getBlock();
+    }
+
+    private static final class PlantingWhoseBlockThrows extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "planting_whose_block_throws_leaves_the_sapling_in_the_pack_only";
+        }
+
+        @Override
+        public String claim() {
+            return "8 saplings and a spot that throws just after the sapling stands there: the error goes out, the 8"
+                    + " are in the pack and the spot is air again; planted again, 7 are left and the sapling stands";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            arena.block(2, 0, 2, Material.DIRT);
+            Block real = spot(arena, 2, 2);
+            boolean[] armed = {true};
+            Block throwing = standIn(Block.class, real, Map.of("setBlockData", args -> {
+                real.setBlockData((BlockData) args[0]);
+                if (armed[0]) {
+                    armed[0] = false;
+                    throw new IllegalStateException(STAGED);
+                }
+                return null;
+            }));
+            CompanionPack pack = new CompanionPack("Ranger");
+            pack.getInventory().setItem(0, new ItemStack(Material.OAK_SAPLING, 8));
+            Worker worker = workerOf(body(), pack, owner, new ArrayList<>());
+            Runnable plant = () -> Planting.plant(worker, throwing, Material.OAK_SAPLING,
+                    Material.OAK_SAPLING.createBlockData());
+            boolean threw = threw(plant);
+            int kept = amountAt(pack.getInventory(), 0, Material.OAK_SAPLING);
+            Material spot = real.getType();
+            RuntimeException again = thrownBy(plant);
+            int left = amountAt(pack.getInventory(), 0, Material.OAK_SAPLING);
+            return verdict(threw && kept == 8 && spot.isAir() && again == null && left == 7
+                    && real.getType() == Material.OAK_SAPLING, Checks.fmt("the error went out: %b; saplings in the pack"
+                    + " %d (wanted 8), the spot %s (wanted air); planted again: %d (wanted 7), the spot %s, thrown %s",
+                    threw, kept, spot, left, real.getType(), again));
+        }
+    }
+
+    private static final class MealWhosePackThrowsAtTheStart extends OnceCheck {
+        @Override
+        public String id() {
+            return "meal_whose_pack_throws_as_the_food_is_taken_keeps_every_piece";
+        }
+
+        @Override
+        public String claim() {
+            return "A hungry companion, 3 bread, and a pack that throws just after one was taken out for the meal: the"
+                    + " error goes out, the 3 are in the pack and none in hand; on the next try one is eaten and 2 are"
+                    + " in the pack";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            boolean[] armed = {false};
+            CompanionPack pack = new CompanionPack("Ranger", real -> standIn(Inventory.class, real, Map.of("removeItem",
+                    args -> {
+                        Object notThere = real.removeItem((ItemStack[]) args[0]);
+                        if (armed[0]) {
+                            armed[0] = false;
+                            throw new IllegalStateException(STAGED);
+                        }
+                        return notThere;
+                    })));
+            pack.getInventory().setItem(0, new ItemStack(Material.BREAD, 3));
+            Hunger hunger = new Hunger();
+            hunger.set(5, 0.0F);
+            Meal meal = new Meal(pack, hunger, line -> { }, "Ranger", line -> { });
+            Mannequin body = arena.mannequin(0, 0);
+            armed[0] = true;
+            boolean threw = threw(() -> meal.tick(body));
+            int kept = amountAt(pack.getInventory(), 0, Material.BREAD);
+            boolean inHand = meal.isEating();
+            RuntimeException again = thrownBy(() -> meal.tick(body));
+            int left = amountAt(pack.getInventory(), 0, Material.BREAD);
+            return verdict(threw && kept == 3 && !inHand && again == null && meal.isEating() && left == 2,
+                    Checks.fmt("the error went out: %b; bread in the pack %d (wanted 3), in hand %b; on the next try"
+                            + " eating %b, in the pack %d (wanted 2), thrown %s", threw, kept, inHand, meal.isEating(),
+                            left, again));
+        }
+    }
+
+    private static final class PickupWhoseGroundRefuses extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "pickup_whose_ground_write_is_refused_leaves_every_log_on_the_ground";
+        }
+
+        @Override
+        public String claim() {
+            return "5 logs on the ground, room for all, and an item that throws as it is to be removed and stays: the"
+                    + " error goes out, the 5 are on the ground and none in the pack";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            Item real = dropLogs(arena, body(), 5);
+            Item refusing = standIn(Item.class, real, Map.of("remove", args -> {
+                throw new IllegalStateException(STAGED);
+            }));
+            World world = standIn(World.class, body().getWorld(), Map.of("getNearbyEntities",
+                    args -> List.of(refusing)));
+            Mannequin beside = standIn(Mannequin.class, body(), Map.of("getWorld", args -> world,
+                    "playPickupItemAnimation", args -> null));
+            CompanionPack pack = new CompanionPack("Ranger");
+            Pickup pickup = new Pickup();
+            boolean threw = threw(() -> pickup.tick(workerOf(beside, pack, owner, new ArrayList<>())));
+            int inPack = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.OAK_LOG);
+            int onGround = real.isValid() ? real.getItemStack().getAmount() : 0;
+            int counted = pickup.taken(Material.OAK_LOG::equals);
+            return verdict(threw && inPack == 0 && onGround == 5 && counted == 0, Checks.fmt("the error went out: %b;"
+                    + " logs in the pack %d (wanted 0), on the ground %d (wanted 5), counted %d (wanted 0)", threw,
+                    inPack, onGround, counted));
+        }
+    }
+
+    private static final class DropThatThrowsOnceItLies extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "drop_that_throws_once_the_item_lies_there_counts_as_dropped";
+        }
+
+        @Override
+        public String claim() {
+            return "5 snowballs dropped into a world that throws just after they lie there: nothing is thrown on, so"
+                    + " nobody keeps them as well, and 5 lie on the ground";
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        Outcome run(Arena arena) {
+            Location beside = body().getLocation();
+            World throwing = standIn(World.class, beside.getWorld(), Map.of("dropItem", args -> {
+                arena.track(arena.world.dropItem(beside, (ItemStack) args[1], (Consumer<? super Item>) args[2]));
+                throw new IllegalStateException(STAGED);
+            }));
+            RuntimeException thrown = thrownBy(() -> PackHandOver.drop(new Location(throwing, beside.getX(),
+                    beside.getY(), beside.getZ()), new ItemStack(Material.SNOWBALL, 5)));
+            int lying = onTheGround(body(), Material.SNOWBALL);
+            return verdict(thrown == null && lying == 5, Checks.fmt("thrown on %s; snowballs on the ground %d (wanted"
+                    + " 5)", thrown, lying));
         }
     }
 }

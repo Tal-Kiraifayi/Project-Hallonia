@@ -69,6 +69,9 @@ final class RequestScreens implements Listener {
     }
 
     void open(Player player, DemoCompanion companion) {
+        if (companion.refusesToMoveItems()) {
+            return;
+        }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
         RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {

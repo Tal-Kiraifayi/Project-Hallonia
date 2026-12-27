@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.PutBack;
 import java.util.List;
 import java.util.function.Predicate;
@@ -68,10 +67,12 @@ final class PackScreens implements Listener {
             event.setCancelled(true);
             putOn(pack, held -> pack.wear(event.getSlot(), held), ItemPlaces.place("the cursor", event::getCursor,
                     event.getWhoClicked()::setItemOnCursor));
-        } else if (!inPack && event.isShiftClick() && putOn(pack, pack::wearIfFree,
-                ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem))) {
-            // As for a player: shift-clicking something wearable puts it straight on.
+        } else if (!inPack && event.isShiftClick() && !pack.moves().inDoubt() && pack.hasFreeSlotFor(clicked)) {
+            // As for a player: shift-clicking something wearable puts it straight on. Cancelled before the move: a move
+            // that throws would else leave the game to make it a second time.
             event.setCancelled(true);
+            putOn(pack, pack::wearIfFree,
+                    ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem));
         }
         tidyNextTick(pack, event.getWhoClicked());
     }
@@ -96,14 +97,15 @@ final class PackScreens implements Listener {
 
     /**
      * Puts on what lies in {@code from}, if {@code wear} takes it, and empties {@code from}: both or neither, so that a
-     * throw does not leave the piece in both. False if there was nothing to put on or it was not taken.
+     * throw does not leave the piece in both. False if there was nothing to put on, it was not taken, or items are in
+     * doubt: then the window makes no move of its own, and only the game's plain clicks go on.
      */
     static boolean putOn(CompanionPack pack, Predicate<ItemStack> wear, PutBack.Place<ItemStack> from) {
-        if (from.before() == null) {
+        if (from.before() == null || pack.moves().inDoubt()) {
             return false;
         }
         boolean[] worn = {false};
-        GiveBack.run(() -> {
+        pack.moves().run(from.before() + " from " + from.name() + " to be worn", () -> {
             worn[0] = wear.test(from.before().clone());
             if (worn[0]) {
                 from.write().accept(null);

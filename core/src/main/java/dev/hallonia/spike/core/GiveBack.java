@@ -14,8 +14,8 @@ public final class GiveBack {
 
     /**
      * What {@link #run} throws when the undo threw as well: where the things are is not known, whatever the two throws
-     * were, also if they were one and the same object. The caller claims nothing and does not offer them again by
-     * itself. The throw of the move is its cause; the undo's, which names the places, is suppressed in it.
+     * were, also if they were one and the same object. What a companion does then is in {@link ItemMoves}. The throw of
+     * the move is its cause; the undo's, which names the places, is suppressed in it.
      */
     public static final class UndoFailed extends RuntimeException {
         private final transient RuntimeException undoThrew;
