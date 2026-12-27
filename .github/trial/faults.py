@@ -1,9 +1,7 @@
-# Not counted: the full run of #445 (the kit command) with #443 and #448 taken in. Paper jobs 1 to 4 each run the starts of
-# their `run` below, after their counted pass: 7 starts and 10 faults in all, at most two starts (12 minutes each) in a job.
-# Run 1 and 2: #445's three starts (no home; the whole inventory as the home; owner step skipped with giving twice).
-# Run 3 and 4: #445's two starts of the review (no refusal while eating; a failed undo only suppressed, as `run` does it).
-# Run 2 and 3: #443's two join starts. All other starts are kept with run 0: not run here.
-# Not shown by any check: dressing after STOPPED (the checks call giveKit, not the command), so there is no start for it.
+# Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
+# `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
+# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
+# two starts (a body made on the road of come or contact), run 4: the two join starts. #437's and #440's starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -62,45 +60,6 @@ WAIT_ASKS_FOR_A_RETURN = (LOOP,
 
 
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
-KIT = MAIN + "CompanionPack.java"
-PACK_ROW = "kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack"
-OWNER_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full"
-GROUND_ROW = "kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too"
-# No home for the old item at all: it is overwritten by the kit piece.
-NO_HOME = (KIT, "                    List<Moved> homes = findHome(worn, old.clone(), owner, say);\n",
-           "                    List<Moved> homes = List.of(new Moved(old.clone(), Where.PACK, worn.label));\n")
-# The home is any of the 45 slots, the worn row among them, as addItem on the whole inventory reached them.
-WHOLE_INVENTORY = (MAIN + "PackStore.java", "return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);",
-                   "return new PackStore(pack.getInventory(), 45);")
-# What found no room in the pack is counted as put there: nothing goes to the owner or the ground.
-OWNER_STEP_SKIPPED = (KIT, "        ItemStack left = old.asQuantity(noRoom[0]);\n",
-                      "        ItemStack left = old.asQuantity(noRoom[0]);\n        if (left.getAmount() > 0) {\n"
-                      "            moved.add(new Moved(left, Where.PACK, worn.label));\n            return moved;\n        }\n")
-# What the pack took is also given to the owner: it is in two places.
-GIVEN_TWICE = (KIT, "        if (noRoom[0] == 0) {\n            return moved;\n        }\n",
-               "        if (noRoom[0] == 0) {\n            GiveToOwner.give(owner, old.clone(), say);\n"
-               "            return moved;\n        }\n")
-# What the check prints (CompanionPack and KitChecks at the head): the old pieces by place, each on its own.
-NOWHERE = (r"the old pieces in the pack \{\}, with the owner \{\}, new on the ground beside the owner \{\}, "
-           r"new at the body \{\}")
-SNOWBALLS_LOST = r"after \{(?![^}]*snowball)[^}]*\}; expected \{[^}]*snowball=16\}"
-IN_TWO_PLACES = (r"the old pieces in the pack \{[^}]*diamond_chestplate=1[^}]*\}, with the owner \{[^}]*"
-                 r"diamond_chestplate=1")
-EATING_ROW = "kit_while_the_companion_eats_is_refused_before_anything_moves_and_works_after"
-UNDO_PACK_ROW = "kit_stops_when_a_pack_write_and_its_undo_both_throw"
-UNDO_OWNER_ROW = "kit_stops_when_the_owners_inventory_and_its_undo_throw_the_same_object"
-# The kit goes on while the meal is in the companion's hand.
-NO_REFUSAL_WHILE_EATING = (MAIN + "CompanionCommand.java", "                    if (companion.isEating()) {\n",
-                           "                    if (false) {\n")
-# A failed undo is only added as suppressed, as GiveBack.run does: one exception object for both throws IAE out of it,
-# and no UndoFailed is thrown, so the pack and the owner side take the undo for done and go on after a partial write.
-UNDO_ONLY_SUPPRESSED = (CORE + "GiveBack.java", "                throw new UndoFailed(first, second);\n",
-                        "                first.addSuppressed(second);\n")
-# What the checks print (KitChecks and PutAwayChecks at the head).
-EATING_REFUSAL_LOST = (r"the lines after kit in the meal: \[.*\], not \[\S+ is eating; try again when they have"
-                       r" finished\.\]")
-NOT_THE_STOP_LINE = r"the line (?!\S+ does not have all of the kit on: the command stopped at Main hand)"
-SNOWBALLS_DROPPED = r"dropped \{[^}]*snowball=8"
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
     "433a": {
@@ -151,44 +110,6 @@ STARTS = {
              r" at your respawn point\.\], not \[Ranger was killed\."),
         ],
     },
-    "445a": {
-        "run": 1,
-        "edits": [NO_HOME],
-        "proofs": [("no home: the old items are overwritten", row, "FAIL", NOWHERE)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445b": {
-        "run": 1,
-        "edits": [WHOLE_INVENTORY],
-        "proofs": [("the home is the whole inventory: the hand's own partial stack takes the other hand's snowballs"
-                    " and the kit piece then overwrites them", row, "FAIL", SNOWBALLS_LOST)
-                   for row in (PACK_ROW, OWNER_ROW, GROUND_ROW)],
-    },
-    "445c": {
-        "run": 2,
-        "edits": [OWNER_STEP_SKIPPED, GIVEN_TWICE],
-        "proofs": [
-            ("what the pack took is given to the owner too", PACK_ROW, "FAIL", IN_TWO_PLACES),
-            ("no owner step: what the full pack could not take is lost", OWNER_ROW, "FAIL", NOWHERE),
-            ("no owner step: what the full pack could not take is lost (ground case)", GROUND_ROW, "FAIL", NOWHERE),
-        ],
-    },
-    "445d": {
-        "run": 3,
-        "edits": [NO_REFUSAL_WHILE_EATING],
-        "proofs": [("no refusal while eating: the kit goes on in the meal and the command's answer is not the refusal",
-                    EATING_ROW, "FAIL", EATING_REFUSAL_LOST)],
-    },
-    "445e": {
-        "run": 4,
-        "edits": [UNDO_ONLY_SUPPRESSED],
-        "proofs": [
-            ("a failed undo that is only suppressed: one object for both throws and the pack goes on after the"
-             " partial write", UNDO_PACK_ROW, "FAIL", NOT_THE_STOP_LINE),
-            ("the same on the owner's side: the snowballs are dropped after a partial write", UNDO_OWNER_ROW, "FAIL",
-             SNOWBALLS_DROPPED),
-        ],
-    },
     "442a": {
         "run": 0,
         "edits": [ROLL_BACK_LEFT_OUT],
@@ -202,19 +123,73 @@ STARTS = {
                     COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
     },
     "442c": {
-        "run": 2,
+        "run": 0,
         "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
                    "        say.accept(\"body spawned\");\n")],
         "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
                     r"the companion is not the player's")],
     },
     "442d": {
-        "run": 3,
+        "run": 0,
         "edits": [(CORE + "CompanionSession.java",
                    "            report(doing + \" threw; the companion is taken out\", trouble);\n"
                    "            takeOut(id, SessionListener.Ended.LEFT);\n",
                    "            report(doing + \" threw; the companion is taken out\", trouble);\n")],
         "proofs": [("a join that cannot be completed leaves its companion", JOIN, "FAIL", r"a companion is left")],
+    },
+    "447a": {
+        "run": 1,
+        "edits": [(CORE + "CompanionSession.java",
+                   "            List.copyOf(notRemoved.keySet()).forEach(this::drainRound);\n", "")],
+        "proofs": [("no retry from the tick: the waiting login is never joined", LOGOUT, "FAIL",
+                    r"the waiting login was not joined within 30 ticks")],
+    },
+    "447b": {
+        "run": 1,
+        "edits": [(CORE + "CompanionSession.java",
+                   "                gone = debt.member.removeBodyAgain();\n",
+                   "                Seated<O, M> seated = companions.get(id);\n"
+                   "                gone = seated != null && seated.member().removeBodyAgain();\n")],
+        "proofs": [("the retry takes the owner's new body, not the old one: the old one is never taken out", LOGOUT,
+                    "FAIL", r"the waiting login was not joined within 30 ticks")],
+    },
+    "447c": {
+        "run": 2,
+        "edits": [(CORE + "BodyPresence.java", "        return body == null || takenOut(body);\n",
+                   "        if (body != null) {\n            takenOut(body);\n        }\n        return true;\n")],
+        "proofs": [("a removal that does not throw counts as out: the login joins beside a body that stands", LOGOUT,
+                    "FAIL", r"the login was joined, but the body was not out")],
+    },
+    "447d": {
+        "run": 2,
+        "edits": [(CORE + "CompanionSession.java", "                joined(id, login);\n", "")],
+        "proofs": [("the waiting login is never joined by the retry that gets the body out", LOGOUT, "FAIL",
+                    r"the waiting login was not joined within 30 ticks")],
+    },
+    "447e": {
+        "run": 3,
+        "edits": [(CORE + "CompanionSession.java",
+                   "add(new Debt<>(member));\n        ticksToDrain = 0;\n", "add(new Debt<>(member));\n")],
+        "proofs": [("the drain's count is left over from the last round: a new body is first tried a round late",
+                    LOGOUT, "FAIL", r"no retry within 3 ticks of the second quit")],
+    },
+    "447f": {
+        "run": 3,
+        "edits": [(CORE + "CompanionSession.java",
+                   "        if (!drained(id, false)) {\n            // Nothing is made, nothing is handed over:",
+                   "        if (false) {\n            // Nothing is made, nothing is handed over:"),
+                  (CORE + "BodyPresence.java", "    private void makeBody(Standing place) {\n        requireEarlierBodiesOut();\n",
+                   "    private void makeBody(Standing place) {\n")],
+        "proofs": [("no gate in fresh or in the making: a body is made beside the one that stands", LOGOUT, "FAIL",
+                    r"fresh was made while the first body still stands")],
+    },
+    "447g": {
+        "run": 4,
+        "edits": [(CORE + "CompanionSession.java",
+                   "            companions.remove(id);\n        }\n        waiting.remove(id);\n        away.remove(id);\n",
+                   "            companions.remove(id);\n        }\n        waiting.remove(id);\n")],
+        "proofs": [("fresh leaves the putting away standing: the late contact brings somebody back", SEQUENCE, "FAIL",
+                    r"the late contact brought somebody back")],
     },
     "436a": {
         "run": 0,
@@ -353,15 +328,9 @@ def one_start(root, out, name, start, counted, say):
 
 
 def workflow_loads():
-    """The trial workflow must parse, with BASELINE and RELOAD_COMMIT under env and its jobs (run 60 lost its env line).
-
-    For use before a push, from .github/trial. A job moves this script out of the tested tree first, where no workflow
-    stands beside it (run 61), and has no need of it: the workflow is running already."""
-    here = Path(__file__).resolve().parent
-    if (here.name, here.parent.name) != ("trial", ".github"):
-        return "the workflow is not checked from here"
+    """The trial workflow must parse, with BASELINE and RELOAD_COMMIT under env and its jobs (run 60 lost its env line)."""
     import yaml
-    path = here.parent / "workflows" / "server-checks-trial.yml"
+    path = Path(__file__).resolve().parent.parent / "workflows" / "server-checks-trial.yml"
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     env = doc.get("env") or {}
     for name in ("BASELINE", "RELOAD_COMMIT"):
@@ -369,7 +338,6 @@ def workflow_loads():
             sys.exit(f"{path.name}: env.{name} is missing or not a full sha")
     if not doc.get("jobs"):
         sys.exit(f"{path.name}: no jobs")
-    return "the workflow loads with env.BASELINE, env.RELOAD_COMMIT and jobs"
 
 
 def main():
@@ -377,7 +345,8 @@ def main():
     for start in STARTS.values():
         edited(root, start["edits"])
     if "--check" in sys.argv:
-        print(f"every edit fits once; {workflow_loads()}")
+        workflow_loads()
+        print("every edit fits once; the workflow loads with env.BASELINE, env.RELOAD_COMMIT and jobs")
         return
     out = Path(sys.argv[2]).resolve()
     out.mkdir(parents=True, exist_ok=True)
