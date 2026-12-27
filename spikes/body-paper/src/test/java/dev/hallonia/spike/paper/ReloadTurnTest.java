@@ -60,8 +60,8 @@ class ReloadTurnTest {
     @Test
     void preflightLooksOnceAndASecondStartAfterTheFirstChecksPackIsNotRefused(@TempDir Path container)
             throws Exception {
-        // Bukkit.setServer asks more of a server than the stand-in answers (it threw NoSuchElementException); the field is what Bukkit's
-        // statics read.
+        // Bukkit.setServer asks more of a server than the stand-in answers (it threw NoSuchElementException):
+        // the field is what Bukkit's statics read.
         Field server = Bukkit.class.getDeclaredField("server");
         server.setAccessible(true);
         server.set(null, standInServer(container));
