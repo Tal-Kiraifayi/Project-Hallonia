@@ -121,12 +121,31 @@ public final class SpikePlugin extends JavaPlugin {
     }
 
     private void startChecks() {
+        String serverTimeJob = System.getProperty(ServerTimeRun.JOB_PROPERTY, "");
+        if (!serverTimeJob.isEmpty()) {
+            startServerTime(Integer.parseInt(serverTimeJob));
+            return;
+        }
         startAiLoop();
         refuseUnheldBodies();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies, bedMarks);
+        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
+    }
+
+    /**
+     * The server-time measurement, step 1 (-PserverTime=job): its own run instead of the checks, with no AI loop.
+     * Bodies are still held and marked beds still given back, as in the checks.
+     */
+    private void startServerTime(int job) {
+        refuseUnheldBodies();
+        giveBedsBack();
+        Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
+        ServerTimeRun run = new ServerTimeRun(getLogger(), Bukkit.getWorlds().getFirst(), heldBodies, bedMarks,
+                getPluginMeta().getVersion(), job);
+        Bukkit.getPluginManager().registerEvents(run, this);
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 

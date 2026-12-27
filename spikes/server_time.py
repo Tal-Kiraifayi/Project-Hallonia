@@ -1,0 +1,302 @@
+"""Server time of a companion's reflexes, step 1 (companions at rest, on Paper): validity, values, intervals and the
+verdict, from the files the twelve jobs wrote. The rules are those of the design in pull request #429, sections 2 to 5;
+nothing here is a measurement of its own.
+
+Usage: python spikes/server_time.py <file of job 1> ... <file of job 12>
+
+A job whose file is not given is a lost job. The report goes to standard output; the exit status is 0 whatever the
+verdict is, 2 for a wrong call.
+
+The file of one job (written by ServerTimeRun): lines that start with "#" are tab separated notes ("# job", "# clock
+test <whole tick median without the wait, with it>", "# fault <kind [count block]> <text>", "# done"); every other line
+is one measured tick with the columns of ROW_COLUMNS. A fault of kind "body" is one that has nothing to do with speed
+(a body that was never made, a put that failed, cells that are not the intended ones); any other kind is not known to be
+such, so it counts as perhaps too slow.
+
+Python 3.11 or later.
+"""
+import math
+import sys
+from collections import namedtuple
+
+BLOCK_TICKS = 600
+STEP_ONE_COUNT = 25
+EPS = 1e-9
+MARK_TYPICAL_MS = 2.5
+DRIFT_LIMIT_MS = 0.5
+CLOCK_LOW_MS, CLOCK_HIGH_MS = 4.5, 5.5
+JOBS = 12
+SLOW_TICK_MS = 50.0
+
+OK, MISSING, INVALID = 'ok', 'missing', 'invalid'
+COMPLETE, PERHAPS_SLOW, NOT_SPEED = 'complete', 'perhaps too slow', 'not speed'
+WITHIN, OVER, INCONCLUSIVE, NO_VERDICT = 'within', 'over', 'inconclusive', 'no verdict'
+ORDERS = (('with', 'without', 'without', 'with'), ('without', 'with', 'with', 'without'))
+
+ROW_COLUMNS = ('job', 'count', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking', 'searched',
+               'searching', 'said', 'gc_ms')
+Row = namedtuple('Row', 'job count block side tick own_ms whole_ms aged opponent walking searched searching said gc_ms')
+Job = namedtuple('Job', 'number done clock faults rows')
+Block = namedtuple('Block', 'state reason side rows')
+JobValue = namedtuple('JobValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion without_us')
+Status = namedtuple('Status', 'kind reason')
+Verdict = namedtuple('Verdict', 'code question text values_used interval')
+
+
+# ---- the numbers ----
+
+def median(values):
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def percentile_99(values):
+    """The value at rank 0.99 times the counted values, rounded up, counted from the lowest."""
+    ordered = sorted(values)
+    return ordered[math.ceil(0.99 * len(ordered)) - 1]
+
+
+def interval(values):
+    """Twelve values: third lowest to third highest. Nine to eleven: second lowest to second highest. Else none."""
+    ordered = sorted(values)
+    if len(ordered) == JOBS:
+        return ordered[2], ordered[-3]
+    if 9 <= len(ordered) < JOBS:
+        return ordered[1], ordered[-2]
+    return None
+
+
+def mean(values):
+    return sum(values) / len(values)
+
+
+def clock_test_passes(without_wait_ms, with_wait_ms):
+    return CLOCK_LOW_MS - EPS <= with_wait_ms - without_wait_ms <= CLOCK_HIGH_MS + EPS
+
+
+# ---- reading a file ----
+
+def parse_job(text):
+    number, done, clock, faults, rows = None, False, None, [], []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if line.startswith('#'):
+            parts = line[1:].lstrip().split('\t')
+            if parts[0] == 'job':
+                number = int(parts[1])
+            elif parts[0] == 'done':
+                done = parts[1] == 'true'
+            elif parts[0] == 'clock test':
+                clock = (float(parts[1]), float(parts[2]))
+            elif parts[0] == 'fault':
+                faults.append((parts[1], parts[2] if len(parts) > 2 else ''))
+            continue
+        cells = line.split('\t')
+        if cells[0] == 'job':
+            continue
+        rows.append(Row(int(cells[0]), int(cells[1]), int(cells[2]), cells[3], int(cells[4]), int(cells[5]) / 1e6,
+                        float(cells[6]) if cells[6] != '' else None, *(int(c) for c in cells[7:13]),
+                        int(cells[13]) if len(cells) > 13 and cells[13] != '' else 0))
+    return Job(number, done, clock, faults, rows)
+
+
+def classify_job(job):
+    if job is None:
+        return Status(PERHAPS_SLOW, 'no file')
+    if job.done:
+        return Status(COMPLETE, '')
+    if any(kind.split()[0] == 'body' for kind, _ in job.faults):
+        return Status(NOT_SPEED, 'a fault that has nothing to do with speed')
+    return Status(PERHAPS_SLOW, 'the file does not end with "done"')
+
+
+def faulted_blocks(job, count):
+    found = {}
+    for kind, text in job.faults:
+        words = kind.split()
+        if words[0] == 'body' and len(words) == 3 and int(words[1]) == count:
+            found[int(words[2])] = text
+    return found
+
+
+# ---- one block, one job ----
+
+def judge_blocks(job, count):
+    """The four blocks of a count, 1 to 4, each with its state."""
+    faults = faulted_blocks(job, count)
+    blocks = {}
+    for number in range(1, 5):
+        rows = sorted((r for r in job.rows if r.count == count and r.block == number), key=lambda r: r.tick)
+        side = rows[0].side if rows else None
+        if number in faults:
+            state, reason = INVALID, faults[number]
+        elif [r.tick for r in rows] != list(range(1, BLOCK_TICKS + 1)):
+            state, reason = MISSING, 'ticks missing'
+        elif any(r.whole_ms is None for r in rows):
+            state, reason = MISSING, 'a tick with no whole-tick time'
+        else:
+            state, reason = _at_rest(rows, count)
+        blocks[number] = Block(state, reason, side, rows)
+    return blocks
+
+
+def _at_rest(rows, count):
+    """Section 3, "At rest": all bodies grew older in each tick, no opponent, no walking, no search, no line said."""
+    for row in rows:
+        if row.aged != count:
+            return INVALID, f'tick {row.tick}: {row.aged} of {count} bodies grew older'
+        if row.opponent or row.walking or row.searched or row.said:
+            return INVALID, f'tick {row.tick}: not at rest'
+    return OK, ''
+
+
+def job_value(job, count, check_at_rest=True):
+    """The job's values for one count, or None if any of its four blocks has none."""
+    blocks = judge_blocks(job, count)
+    if any(b.state == MISSING or (check_at_rest and b.state == INVALID) for b in blocks.values()):
+        return None
+    sides = tuple(blocks[n].side for n in range(1, 5))
+    if sides not in ORDERS:
+        return None
+    wholes = {n: [r.whole_ms for r in blocks[n].rows] for n in blocks}
+    withs = [n for n in blocks if blocks[n].side == 'with']
+    withouts = [n for n in blocks if blocks[n].side == 'without']
+    deltas = []
+    for pair in ((1, 2), (3, 4)):
+        w = next(n for n in pair if blocks[n].side == 'with')
+        wo = next(n for n in pair if blocks[n].side == 'without')
+        deltas.append(median(wholes[w]) - median(wholes[wo]))
+    typical = mean(deltas)
+    with_rows = [r for n in withs for r in blocks[n].rows]
+    searching = [r for r in with_rows if r.searching == count]
+    slow = percentile_99([r.own_ms for r in with_rows if r.searching != count])
+    search = median([r.own_ms for r in searching]) if searching else None
+    first, second = withouts[0], withouts[1]
+    drift = median(wholes[first]) - median(wholes[second])
+    mean_own = mean([mean([r.own_ms for r in blocks[n].rows]) for n in withs])
+    p99_whole = (percentile_99([r.whole_ms for r in with_rows])
+                 - percentile_99([r.whole_ms for n in withouts for r in blocks[n].rows]))
+    without_us = median([r.whole_ms for n in withouts for r in blocks[n].rows])
+    return JobValue(typical, slow, search, drift, abs(drift), mean_own, p99_whole, typical / count, without_us)
+
+
+# ---- all jobs ----
+
+class Analysis:
+    """What the jobs say of one count."""
+    def __init__(self, count, jobs):
+        self.count = count
+        self.values = {n: job_value(j, count) for n, j in jobs.items() if j is not None and j.done}
+        self.states = {n: [b.state for b in judge_blocks(j, count).values()]
+                       for n, j in jobs.items() if j is not None and j.done}
+        got = [v for v in self.values.values() if v is not None]
+        for name in ('typical', 'slow', 'search', 'drift', 'drift_abs', 'mean_own', 'p99_whole', 'per_companion',
+                     'without_us'):
+            series = [getattr(v, name) for v in got if getattr(v, name) is not None]
+            setattr(self, name + '_series', series)
+            setattr(self, name + '_interval', interval(series))
+        self.valid = len(got)
+        self.without_us = median(self.without_us_series) if self.without_us_series else None
+
+
+def counts_in(jobs):
+    return sorted({r.count for j in jobs.values() if j is not None for r in j.rows})
+
+
+def analyse(jobs):
+    return {count: Analysis(count, jobs) for count in counts_in(jobs) or [STEP_ONE_COUNT]}
+
+
+def verdict(jobs):
+    """The questions of section 4, in their order, for the typical tick at 25 (step 1)."""
+    statuses = {n: classify_job(jobs.get(n)) for n in range(1, JOBS + 1)}
+    done = {n: j for n, j in jobs.items() if j is not None and j.done}
+    for n, job in sorted((n, j) for n, j in jobs.items() if j is not None):
+        if (job.clock is None and job.done) or (job.clock is not None and not clock_test_passes(*job.clock)):
+            return Verdict(NO_VERDICT, 1, f'job {n}: the clock did not pass its test: mend, run all anew', 0, None)
+    for n, job in sorted(done.items()):
+        for count in counts_in({n: job}):
+            if any(b.state == MISSING for b in judge_blocks(job, count).values()):
+                return Verdict(NO_VERDICT, 1, f'job {n}: a measured tick is missing at count {count}: mend, run all '
+                               'anew', 0, None)
+    slow_jobs = [n for n, s in statuses.items() if s.kind == PERHAPS_SLOW]
+    analysis = Analysis(STEP_ONE_COUNT, jobs)
+    if slow_jobs:
+        return Verdict(NO_VERDICT, 2, f'job(s) {slow_jobs} lost, and may have been too slow', analysis.valid, None)
+    if analysis.valid < 9:
+        return Verdict(NO_VERDICT, 2, f'the scene is valid in {analysis.valid} jobs, nine are needed', analysis.valid,
+                       None)
+    drift = analysis.drift_interval
+    if drift[0] < -DRIFT_LIMIT_MS - EPS or drift[1] > DRIFT_LIMIT_MS + EPS:
+        return Verdict(NO_VERDICT, 3, f'too much drift: interval {drift[0]:.3f} to {drift[1]:.3f} ms', analysis.valid,
+                       analysis.typical_interval)
+    low, high = analysis.typical_interval
+    if high <= MARK_TYPICAL_MS + EPS:
+        return Verdict(WITHIN, 4, f'upper end {high:.3f} ms is at or below the mark {MARK_TYPICAL_MS} ms',
+                       analysis.valid, (low, high))
+    if low > MARK_TYPICAL_MS + EPS:
+        return Verdict(OVER, 5, f'lower end {low:.3f} ms is above the mark {MARK_TYPICAL_MS} ms', analysis.valid,
+                       (low, high))
+    return Verdict(INCONCLUSIVE, 5, f'interval {low:.3f} to {high:.3f} ms holds the mark {MARK_TYPICAL_MS} ms',
+                   analysis.valid, (low, high))
+
+
+# ---- the report ----
+
+def _span(found):
+    return 'no interval (fewer than nine values)' if found is None else f'{found[0]:.4f} to {found[1]:.4f} ms'
+
+
+def report(jobs, result):
+    lines = [f'VERDICT: {result.code} (question {result.question}): {result.text}',
+             'Step 1, companions at rest, on Paper. Judged on the typical tick at 25 only.',
+             '']
+    for count, a in analyse(jobs).items():
+        lines += [f'count {count}: valid in {a.valid} of {JOBS} jobs',
+                  f'  typical tick:       {_span(a.typical_interval)}',
+                  f'  slow tick:          {_span(a.slow_interval)}',
+                  f'  per companion:      {_span(a.per_companion_interval)} (typical tick over the count)',
+                  f'  mean own time:      {_span(a.mean_own_interval)} (shown only, no mark)',
+                  f'  p99 whole tick:     {_span(a.p99_whole_interval)} (with less without; shown only, no mark)',
+                  f'  drift, signed:      {_span(a.drift_interval)}',
+                  f'  drift, unsigned:    {_span(a.drift_abs_interval)}',
+                  '  used without us (median whole tick, without blocks): '
+                  + ('none' if a.without_us is None else f'{a.without_us:.3f} ms')]
+    lines += ['', f'ticks over {SLOW_TICK_MS:.0f} ms of the whole tick, by side (all kept in):']
+    for side in ('with', 'without'):
+        over = sum(1 for j in jobs.values() if j is not None for r in j.rows
+                   if r.side == side and r.whole_ms is not None and r.whole_ms > SLOW_TICK_MS)
+        lines.append(f'  {side}: {over}')
+    lines += ['', 'every start:']
+    for n in range(1, JOBS + 1):
+        job = jobs.get(n)
+        status = classify_job(job)
+        if job is None:
+            lines.append(f'  job {n}: no file ({status.kind})')
+        else:
+            clock = 'none' if job.clock is None else f'{job.clock[1] - job.clock[0]:.2f} ms'
+            lines.append(f'  job {n}: {status.kind}{": " + status.reason if status.reason else ""}; clock test '
+                         f'difference {clock}; faults {len(job.faults)}')
+    return '\n'.join(lines)
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 2
+    jobs = {}
+    for path in argv:
+        with open(path, encoding='utf-8') as handle:
+            job = parse_job(handle.read())
+        if job.number is None or not 1 <= job.number <= JOBS or job.number in jobs:
+            print('a file names no job, a job outside 1 to 12, or one that came twice', file=sys.stderr)
+            return 2
+        jobs[job.number] = job
+    print(report(jobs, verdict(jobs)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
