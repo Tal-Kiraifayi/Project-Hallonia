@@ -1,7 +1,6 @@
-# Not counted: the full run of #452 (issue 450, items that move in one piece). Paper jobs 1 to 4 each run the starts of their
-# `run` below, after their counted pass: 4 starts, at most 12 minutes each. 452a: the old order of RequestMenu, Pickup and
-# the meal's drop, and the refused hand-out not kept; 452b: tidy in the old order; 452c: the home is the whole inventory
-# (addItem does not go through the staged write, so these two cannot share a start with the throw faults); 452d: the drop's refusal not asked.
+# Not counted: the full run of #451 (issue 201, the crafting and smelting lines name items by the game's own name). Paper jobs 1
+# and 2 each run the start of their `run` below, after their counted pass: 2 starts, at most 12 minutes each. 201a: the line that
+# ends a craft or a smelt told with the item ids again; 201b: the "will craft" line with the item id again.
 # All other starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
@@ -62,129 +61,38 @@ WAIT_ASKS_FOR_A_RETURN = (LOOP,
 
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
 PACKAGE = "src/main/java/dev/hallonia/spike/paper/"
-HAND_OVER = "request_hand_over_whose_pack_throws_leaves_the_items_in_the_trade_slots"
-TWO_PARTS = "request_hand_over_of_two_parts_whose_second_write_throws_puts_both_back"
-HAND_OVER_UNDO = "request_hand_over_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
-PICKUP_ROOM = "pickup_with_room_for_part_takes_that_part_and_leaves_the_held_stack_alone"
-PICKUP_THROWS = "pickup_whose_pack_throws_half_way_leaves_every_log_on_the_ground_only"
-PICKUP_UNDO = "pickup_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
-TIDY_NO_ROOM = "tidy_gives_a_misplaced_piece_a_carried_slot_or_hands_back_what_found_none"
-TIDY_THROWS = "tidy_whose_pack_throws_half_way_leaves_the_piece_where_it_lay"
-TIDY_UNDO = "tidy_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
-TIDY_HANDS_OUT = "tidy_hands_out_what_found_no_room_before_the_next_piece_throws"
-HAND_OUT = "pack_screen_hand_out_keeps_what_the_world_refuses_to_drop"
-SCREEN_TIDY = "pack_screen_tidy_keeps_what_nobody_took_and_leaves_it_in_its_slot_when_nobody_can_keep_it"
-MEAL_CUT = "meal_cut_short_with_the_drop_refused_keeps_the_food"
-# What the checks print (OneMoveChecks and PutAwayChecks at the head).
-TRADE_SLOTS_LOST = r"trade slots as they were( \(name, amount, metadata\))?: false"
-UNDO_NOT_TOLD = r"the undo's failure went out, with the one object: false"
-PACK_CHANGED = r"pack as it was: false"
-WORN_ROW_CHANGED = r"the error went out: true; every carried and worn slot as it was \(name, amount, metadata\): false"
-NOTHING_KEPT = r"kept by the companion \[\]; new on the ground \{\}"
-NOTHING_KEPT_FOR_A_PLAYER = r"kept for a player \[\];"
-NO_STEW_KEPT = r"stews kept beside the pack: 0, not 1"
+# The line that ends a craft or a smelt (Report.done) told to the owner with the ids, as before issue 201.
+DONE_WITH_IDS = (PACKAGE + "Report.java",
+                 "        worker.owner().tell(OwnerLines.component(\n"
+                 "                ItemLine.of(worker.name() + \" \").line(whatItDidLine).then(\". Look in their pack.\")));\n",
+                 "        worker.owner().tell(worker.name() + \" \" + whatItDid + \". Look in their pack.\");\n")
+# The "will craft" line (WorkLines) with the item id and its number, as before issue 201.
+WILL_CRAFT_WITH_IDS = (CORE + "WorkLines.java",
+                       "        return ItemLine.of(name + \" will craft \").count(count, item).then(\".\");\n",
+                       "        return ItemLine.of(name + \" will craft \" + count + \" \" + item + \".\");\n")
 
-# The old order of RequestMenu.handOver: the trade slot emptied before the pack is written, and no undo.
-HAND_OVER_NO_UNDO = (PACKAGE + "RequestMenu.java",
-                     "        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> {\n"
-                     "            packBack.run();\n            slotsBack.run();\n        });\n",
-                     "        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> { });\n")
-SLOT_EMPTIED_FIRST = (PACKAGE + "RequestMenu.java",
-                      "        if (store.add(part.items().clone()) > 0) {\n"
-                      "            throw new IllegalStateException(\"the pack took less of \" + part.items().getType()"
-                      " + \" than its copy did\");\n        }\n"
-                      "        ItemStack inSlot = tradeSlots.getItem(part.slot());\n"
-                      "        int stays = inSlot.getAmount() - part.items().getAmount();\n"
-                      "        tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));\n",
-                      "        ItemStack inSlot = tradeSlots.getItem(part.slot());\n"
-                      "        int stays = inSlot.getAmount() - part.items().getAmount();\n"
-                      "        tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));\n"
-                      "        if (store.add(part.items().clone()) > 0) {\n"
-                      "            throw new IllegalStateException(\"the pack took less of \" + part.items().getType()"
-                      " + \" than its copy did\");\n        }\n")
-# Pickup: no undo of the pack's partial writes.
-PICKUP_NO_UNDO = (PACKAGE + "Pickup.java", "        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), packBack);\n",
-                  "        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), () -> { });\n")
-# Pickup: the home is the whole inventory (the hand's stack among them).
-PICKUP_WHOLE_INVENTORY = (PACKAGE + "Pickup.java", "left[0] = store.add(lying.clone())",
-                          "left[0] = worker.pack().getInventory().addItem(lying.clone()).values().stream()"
-                          ".mapToInt(ItemStack::getAmount).sum()")
-# Meal: the food dropped with no question whether the world took it.
-MEAL_DROP_NOT_ASKED = (PACKAGE + "Meal.java", "            PackHandOver.drop(body.getLocation(), item);\n",
-                       "            body.getWorld().dropItem(body.getLocation(), item);\n")
-# PackScreens: what nobody took is not handed on.
-REFUSED_NOT_KEPT = (PACKAGE + "PackScreens.java", "        GiveToOwner.give(viewer, piece, log).refused().forEach(keep);\n",
-                    "        GiveToOwner.give(viewer, piece, log);\n")
-# CompanionPack.tidy: the old slot emptied before the home is written, and no undo.
-TIDY_SLOT_FIRST_NO_UNDO = (PACKAGE + "CompanionPack.java",
-                           "            GiveBack.runChecked(() -> {\n"
-                           "                left[0] = store.add(item.clone());\n"
-                           "                // What the pack did not take stays in its slot until it has been handed on.\n"
-                           "                inventory.setItem(worn.index, left[0] > 0 ? item.asQuantity(left[0]) : null);\n"
-                           "            }, store.snapshot());\n",
-                           "            inventory.setItem(worn.index, null);\n"
-                           "            left[0] = store.add(item.clone());\n")
-# CompanionPack.tidy: what found no room is handed on after the loop, not before the next piece is touched.
-TIDY_HANDS_OUT_LAST = [
-    (PACKAGE + "CompanionPack.java", "    void tidy(Consumer<ItemStack> handOut) {\n",
-     "    void tidy(Consumer<ItemStack> handOut) {\n        List<ItemStack> pending = new ArrayList<>();\n"),
-    (PACKAGE + "CompanionPack.java", "                handOut.accept(item.asQuantity(left[0]));\n",
-     "                pending.add(item.asQuantity(left[0]));\n"),
-    (PACKAGE + "CompanionPack.java", "        markEmptySlots();\n    }\n\n    /** Where what a companion wore",
-     "        pending.forEach(handOut);\n        markEmptySlots();\n    }\n\n    /** Where what a companion wore"),
-]
-# CompanionPack.tidy: the home is the whole inventory.
-TIDY_WHOLE_INVENTORY = (PACKAGE + "CompanionPack.java", "left[0] = store.add(item.clone());",
-                        "left[0] = inventory.addItem(item.clone()).values().stream().mapToInt(ItemStack::getAmount).sum();")
-# PackHandOver.drop: a drop that did not come into the world is not asked after.
-DROP_NOT_ASKED = (PACKAGE + "PackHandOver.java", "        if (!dropped.isValid()) {\n", "        if (false) {\n")
 
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
-    "452a": {
+    "201a": {
         "run": 1,
-        "edits": [HAND_OVER_NO_UNDO, SLOT_EMPTIED_FIRST, PICKUP_NO_UNDO, MEAL_DROP_NOT_ASKED, REFUSED_NOT_KEPT],
+        "edits": [DONE_WITH_IDS],
         "proofs": [
-            ("hand over: the slot emptied first, no undo", HAND_OVER, "FAIL", TRADE_SLOTS_LOST),
-            ("hand over of two parts: the first part stays in the pack, the slots are changed", TWO_PARTS, "FAIL",
-             TRADE_SLOTS_LOST),
-            ("hand over: no undo, so the undo's failure is not told", HAND_OVER_UNDO, "FAIL", UNDO_NOT_TOLD),
-            ("pickup: no undo, the first write stays", PICKUP_THROWS, "FAIL", PACK_CHANGED),
-            ("pickup: no undo, so the undo's failure is not told", PICKUP_UNDO, "FAIL", UNDO_NOT_TOLD),
-            ("the meal's food is dropped without asking whether the world took it", MEAL_CUT, "FAIL", NO_STEW_KEPT),
-            ("what the owner's world refused is not kept", HAND_OUT, "FAIL", NOTHING_KEPT),
-            ("what the owner's world refused is not kept, in the tick's tidying", SCREEN_TIDY, "FAIL",
-             NOTHING_KEPT_FOR_A_PLAYER),
+            ("a craft ends with the ids in the owner's line", "craft_own_grid", "FAIL",
+             r"owner told: \[Ranger crafted 8 oak_planks from 2 oak_log\. Look in their pack\.\]"),
+            ("a craft at a table ends with the ids in the owner's line", "craft_at_table", "FAIL",
+             r"owner told: \[Ranger crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table\. Look in their pack\.\]"),
+            ("a smelt ends with the ids in the owner's line", "smelt_charcoal", "FAIL",
+             r"Ranger smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal\. Look in their pack\."),
         ],
     },
-    "452b": {
+    "201b": {
         "run": 2,
-        "edits": [TIDY_SLOT_FIRST_NO_UNDO] + TIDY_HANDS_OUT_LAST,
+        "edits": [WILL_CRAFT_WITH_IDS],
+        "only": True,
         "proofs": [
-            ("tidy: the slot emptied first, no undo", TIDY_THROWS, "FAIL", WORN_ROW_CHANGED),
-            ("tidy: no undo, so the undo's failure is not told", TIDY_UNDO, "FAIL", UNDO_NOT_TOLD),
-            ("tidy: what found no room is handed on after the loop: the 5 snowballs are lost with the next throw",
-             TIDY_HANDS_OUT, "FAIL", r"snowballs handed out 0 \(wanted 5\)"),
-        ],
-    },
-    "452c": {
-        "run": 3,
-        "edits": [PICKUP_WHOLE_INVENTORY, TIDY_WHOLE_INVENTORY],
-        "proofs": [
-            ("pickup: the home is the whole inventory: the held stack takes the rest", PICKUP_ROOM, "FAIL",
-             r"in the main hand 12 \(wanted 10\)"),
-            ("tidy: the home is the whole inventory: the rest lands in the held stack", TIDY_NO_ROOM, "FAIL",
-             r"snowballs handed back 0 \(wanted 5\)"),
-        ],
-    },
-    "452d": {
-        "run": 4,
-        "edits": [DROP_NOT_ASKED],
-        "proofs": [
-            ("a drop the world refused is not found out: nothing is kept (hand out)", HAND_OUT, "FAIL", NOTHING_KEPT),
-            ("a drop the world refused is not found out: nothing is kept (tick's tidying)", SCREEN_TIDY, "FAIL",
-             NOTHING_KEPT_FOR_A_PLAYER),
-            ("a drop the world refused is not found out: the stew is lost", MEAL_CUT, "FAIL", NO_STEW_KEPT),
+            ("the taken-on craft line names the id again", "craft_taken_on_says_a_line", "FAIL",
+             r"owner told: \[Ranger will craft 4 stick\.,"),
         ],
     },
     "433a": {
