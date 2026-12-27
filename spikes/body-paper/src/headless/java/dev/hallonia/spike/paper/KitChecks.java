@@ -20,11 +20,13 @@ import org.bukkit.inventory.ItemStack;
  * the six the kit adds, written out here, not read from the code. Not yet run on a server: Hypothesis.
  *
  * <p>Faults that each make a check fail, to be put into the code for a run (none has been run yet): giving the kit
- * with a plain {@code setItem} and no home for the old item fails all three; bringing back the whole inventory
- * (45 slots, {@code Inventory#addItem}) as the home, so that an old item lands on the other hand's partial stack of
- * snowballs or in an emptied worn slot and is then overwritten, fails the owner and ground cases; skipping the owner step in
- * {@code CompanionPack#findHome} fails the owner and ground cases; giving to the owner as well as to the pack fails
- * the pack case by a doubled item; dropping at the companion instead of at the owner's feet fails the ground case.
+ * with a plain {@code setItem} and no home for the old item fails all three; making the pack's home the whole
+ * 45-slot inventory ({@code PackStore.of} with 45) fails all three by the line the owner is told, not by a lost item:
+ * the snowballs of one hand join the other hand's stack, so the line says 16 where it should say two lots of 8;
+ * skipping the owner step in {@code CompanionPack#findHome} fails the owner and ground cases; giving to the owner
+ * as well as to the pack fails the pack case by a doubled item; dropping at the companion instead of beside the
+ * owner fails the ground case, because the items on the ground are counted within one block of the owner and the
+ * body stands two blocks off.
  */
 final class KitChecks {
     private static final int WORK_AT = 5;
@@ -55,6 +57,8 @@ final class KitChecks {
     }
 
     private static final class KitKeepsWhatIsWorn extends ScriptedCompanionCheck {
+        /** How near the owner's feet an item must lie to count as beside them. */
+        private static final double BESIDE = 1.0;
         private static final int FILL = 64;
         private static final int SNOWBALLS = 8;
         private static final String KEEPSAKE = "Keepsake";
@@ -74,9 +78,11 @@ final class KitChecks {
             String where = switch (home) {
                 case PACK -> "the pack has free slots: all six go there";
                 case OWNER -> "the pack is full: all six go to the owner's inventory";
-                case GROUND -> "the pack and the owner's inventory are full: all six lie on the ground beside the owner";
+                case GROUND -> "the pack and the owner's inventory are full: all six lie on the ground beside"
+                        + " the owner";
             };
-            return "/companion kit with six filled slots (a named iron helmet, a diamond chestplate, chainmail leggings,"
+            return "/companion kit with six filled slots (a named iron helmet, a diamond chestplate, chainmail"
+                    + " leggings,"
                     + " golden boots, 8 snowballs in each hand): " + where + ", the kit is worn, every item"
                     + " counted before and after (the six plus the kit's six, none lost, none doubled), and the owner"
                     + " is told what was moved and where";
@@ -142,7 +148,7 @@ final class KitChecks {
                     before, after, expected, wornKit, inPack, atOwner, onGround, line));
         }
 
-        /** The six pieces in the worn row and hands, and what makes the pack and the owner full where the case needs. */
+        /** The six pieces in the worn row and hands, and what fills the pack and the owner where the case needs. */
         private void stage(Inventory worn, Inventory ownerCarries) {
             ItemStack keepsake = new ItemStack(Material.IRON_HELMET);
             keepsake.editMeta(meta -> meta.displayName(Component.text(KEEPSAKE)));
@@ -169,8 +175,13 @@ final class KitChecks {
                     .lyingRound(List.of(beside, body().getLocation()), Set.of()).amounts();
         }
 
-        private Map<String, Integer> ground(Location beside) {
-            return new TreeMap<>(new ItemCount().lyingRound(List.of(beside, body().getLocation()), Set.of()).amounts());
+        /** What lies within a block of the owner, by kind: the body stands two blocks off, so it is not counted. */
+        private static Map<String, Integer> ground(Location beside) {
+            Map<String, Integer> lying = new TreeMap<>();
+            beside.getWorld().getNearbyEntitiesByType(Item.class, beside, BESIDE).forEach(item ->
+                    lying.merge(Items.id(item.getItemStack().getType()), item.getItemStack().getAmount(),
+                            Integer::sum));
+            return lying;
         }
 
         @Override
