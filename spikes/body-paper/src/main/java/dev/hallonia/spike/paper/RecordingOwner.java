@@ -45,4 +45,12 @@ final class RecordingOwner extends PassingOwner {
         }
         super.tell(message);
     }
+
+    @Override
+    public void tell(net.kyori.adventure.text.Component line) {
+        if (recording != null) {
+            recording.add(OwnerLines.flat(line));
+        }
+        super.tell(line);
+    }
 }

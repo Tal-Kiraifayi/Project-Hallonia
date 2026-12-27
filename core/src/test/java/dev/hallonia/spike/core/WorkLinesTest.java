@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.WorkLines.InDoubt;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,19 +15,22 @@ import org.junit.jupiter.api.Test;
  */
 class WorkLinesTest {
     @Test
-    void aCraftNamesTheCompanionTheCountAndTheItemAsItsGameId() {
-        assertEquals("Ranger will craft 4 stick.", WorkLines.willCraft("Ranger", "stick", 4));
-        assertEquals("Wren will craft 1 wooden_pickaxe.", WorkLines.willCraft("Wren", "wooden_pickaxe", 1));
+    void aCraftNamesTheCompanionTheCountAndTheItem() {
+        assertEquals(List.of(new ItemLine.Text("Ranger will craft "), new ItemLine.Text("4 \u00d7 "),
+                new ItemLine.Item("stick"), new ItemLine.Text(".")), WorkLines.willCraft("Ranger", "stick", 4).parts());
+        assertEquals(new ItemLine.Item("wooden_pickaxe"), WorkLines.willCraft("Wren", "wooden_pickaxe", 1).parts().get(2));
     }
 
     @Test
     void aSmeltWithACountNamesIt() {
-        assertEquals("Ranger will smelt 2 charcoal.", WorkLines.willSmelt("Ranger", "charcoal", 2));
+        assertEquals(List.of(new ItemLine.Text("Ranger will smelt "), new ItemLine.Text("2 \u00d7 "),
+                new ItemLine.Item("charcoal"), new ItemLine.Text(".")), WorkLines.willSmelt("Ranger", "charcoal", 2).parts());
     }
 
     @Test
     void aSmeltWithNoCountSmeltsAllItCan() {
-        assertEquals("Ranger will smelt all the iron_ingot they can.", WorkLines.willSmeltAll("Ranger", "iron_ingot"));
+        assertEquals(List.of(new ItemLine.Text("Ranger will smelt all the "), new ItemLine.Item("iron_ingot"),
+                new ItemLine.Text(" they can.")), WorkLines.willSmeltAll("Ranger", "iron_ingot").parts());
     }
 
     @Test
@@ -68,8 +72,12 @@ class WorkLinesTest {
     }
 
     @Test
-    void theLinesCallTheCompanionTheyAndStayShort() {
-        assertFalse(WorkLines.willSmeltAll("Ranger", "charcoal").contains(" it "));
-        assertTrue(WorkLines.willCraft("Ranger", "stick", 4).length() < 60);
+    void theLinesCallTheCompanionTheyAndNoIdIsInTheWords() {
+        for (ItemLine line : List.of(WorkLines.willCraft("Ranger", "charcoal", 4),
+                WorkLines.willSmelt("Ranger", "charcoal", 2), WorkLines.willSmeltAll("Ranger", "charcoal"))) {
+            assertTrue(line.parts().contains(new ItemLine.Item("charcoal")), line.toString());
+            assertFalse(line.parts().stream().anyMatch(part -> part instanceof ItemLine.Text text
+                    && (text.words().contains("charcoal") || text.words().contains(" it "))), line.toString());
+        }
     }
 }

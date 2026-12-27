@@ -427,7 +427,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     Optional<TypedOrder> take(Errand newErrand) {
         // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
         // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
-        newErrand.tellWhenChecksPass(name(), this::tellOwner);
+        newErrand.tellWhenChecksPass(name(), line -> owner.tell(OwnerLines.component(line)));
         return takeQuietly(newErrand);
     }
 

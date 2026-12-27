@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
 import org.bukkit.inventory.ItemStack;
@@ -28,6 +29,15 @@ interface Owner extends dev.hallonia.spike.core.Owner {
     @Override
     default Facing facing() {
         return Locations.facing(location());
+    }
+
+    /**
+     * A chat line only the owner sees, with items in it as translatable components, so that each player reads them by
+     * the game's own names in their own language. By default the flat text ({@link OwnerLines#flat}), for an owner that
+     * only keeps what it is told.
+     */
+    default void tell(Component line) {
+        tell(OwnerLines.flat(line));
     }
 
     boolean isSleeping();
