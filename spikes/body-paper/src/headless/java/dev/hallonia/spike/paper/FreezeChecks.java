@@ -79,6 +79,8 @@ final class FreezeChecks {
 
         /** The number of each try that began, in their order, over all logins. */
         final List<Integer> tried = new ArrayList<>();
+        /** The writes that began without a try's number: the ordinary ones, and a frozen record's last. */
+        int writesOfNoTry;
         /** At which second of the check's clock each try asked for its save. */
         final List<Long> savedAt = new ArrayList<>();
         /** The looks that opened the file, those that closed it again, and the reads from it. */
@@ -107,7 +109,7 @@ final class FreezeChecks {
 
                 @Override
                 public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
-                    ofTry.ifPresent(tried::add);
+                    ofTry.ifPresentOrElse(tried::add, () -> writesOfNoTry++);
                     return thrower.build(record, ofTry);
                 }
             };
@@ -855,6 +857,7 @@ final class FreezeChecks {
      */
     private static final class FrozenAtTheQuit extends FreezeCheck {
         private static final Map<Material, Integer> ONE_BREAD = Map.of(Material.BREAD, 1);
+        private int writtenBefore;
 
         FrozenAtTheQuit() {
             super(69);
@@ -890,13 +893,14 @@ final class FreezeChecks {
                             }
                         });
                         expect(companion.mealInHand() != null, "not staged: the meal is over before the quit");
-                        // Told anew, so that the throw asked for below is the quit's own.
-                        nowThrowsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, false);
+                        writtenBefore = writesOfNoTry;
                         logOut();
                     }),
                     until(() -> !isOn()),
                     doIt(() -> {
-                        expectItThrew("the quit");
+                        expectItThrew("the freeze");
+                        expect(writesOfNoTry == writtenBefore + 1, "not staged: " + (writesOfNoTry - writtenBefore)
+                                + " writes at the quit (1)");
                         Player file = fromItsFile();
                         expect(inTheRecordOf(file).equals(ONE_BREAD) && inInventory(file).isEmpty()
                                 && onTheGround().isEmpty(), "the file's record holds " + inTheRecordOf(file)
