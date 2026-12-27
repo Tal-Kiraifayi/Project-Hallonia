@@ -51,16 +51,21 @@ final class OneMoveChecks {
     private static final int WORK_AT = 5;
     private static final String NAME = "Keepsake";
 
-    /** The owner's line with items in doubt (Proposed), with the 120 seconds a second login has by default. */
-    static final String IN_DOUBT_LINE = "Something went wrong as Ranger moved items, so some may be missing or doubled."
-            + " Ranger has stopped work and moves no more items; they still follow and fight. Take what you need from"
-            + " their pack. This ends when an operator types /companion fresh, which keeps the pack, or when you leave,"
-            + " which loses it; if a second login puts you out, only once you are away for 120 seconds.";
+    private static final String IN_DOUBT_START =
+            "Something went wrong as Ranger moved items, so some may be missing or doubled. Ranger ";
+    /** With the 120 seconds a second login has by default. */
+    private static final String IN_DOUBT_END = " If you are an operator, /companion fresh ends this and keeps the pack,"
+            + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second login,"
+            + " once the server stops waiting for you (120 seconds).";
+    /** The owner's line with items in doubt (Proposed). */
+    static final String IN_DOUBT_LINE = IN_DOUBT_START + "has stopped work and moves no more items; they still follow"
+            + " and fight. Take what you need from their pack." + IN_DOUBT_END;
+    /** The same of one who is dead (Proposed): their pack can be opened, but they do not follow or fight. */
+    private static final String IN_DOUBT_WHILE_DEAD_LINE = IN_DOUBT_START + "is dead, and moves no more items when they"
+            + " are back. Take what you need from their pack." + IN_DOUBT_END;
     /** The same from one who is leaving by themselves (Proposed): they do not follow, and nobody reaches their pack. */
-    private static final String IN_DOUBT_AS_THEY_LEAVE_LINE = "Something went wrong as Ranger moved items, so some may"
-            + " be missing or doubled. Ranger is leaving with what is in their pack, and moves no items when they are"
-            + " back either. This ends when an operator types /companion fresh, which keeps the pack, or when you"
-            + " leave, which loses it; if a second login puts you out, only once you are away for 120 seconds.";
+    private static final String IN_DOUBT_AS_THEY_LEAVE_LINE = IN_DOUBT_START + "is leaving with what is in their pack,"
+            + " and moves no items when they are back either." + IN_DOUBT_END;
 
     private OneMoveChecks() {
     }
@@ -87,7 +92,7 @@ final class OneMoveChecks {
                 new PlantingWhoseBlockThrows(), new MealWhosePackThrowsAtTheStart(),
                 new PickupWhoseGroundRefuses(), new DropThatThrowsOnceItLies(), new HungerGiveInDoubt(),
                 new MarkerClickInDoubt(), new MealInHandAsTheDoubtComes(), new ResumeBeforeTheNextTick(),
-                new GiveToOwnerInDoubt(), new DoubtAsItLeaves());
+                new GiveToOwnerInDoubt(), new DoubtAsItLeaves(), new DoubtOfADeadOne());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -1500,6 +1505,36 @@ final class OneMoveChecks {
                     && IN_DOUBT_LINE.equals(back);
             return verdict(pass, Checks.fmt("as it leaves the owner heard %s; back, a job refused %b with: %s", leaving,
                     refused, back));
+        }
+    }
+
+    private static final class DoubtOfADeadOne extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "items_in_doubt_of_a_dead_companion_are_told_without_following_and_fighting";
+        }
+
+        @Override
+        public String claim() {
+            return "Items in doubt and the companion killed: /companion hunger give is answered, and a job refused,"
+                    + " with the line that says that they are dead and move no more items when they are back, and not"
+                    + " that they follow and fight; no bread is added";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            putInDoubt(companion.pack());
+            body().setHealth(0.0);
+            Inventory pack = companion.pack().getInventory();
+            int before = amountOf(pack, CompanionPack.STORAGE_SLOTS, Material.BREAD);
+            String answer = new HungerCommand().answer(companion, List.of("give", "bread", "2"));
+            int added = amountOf(pack, CompanionPack.STORAGE_SLOTS, Material.BREAD) - before;
+            boolean refused = !companion.start(new LoopChecks.Chores("chores"));
+            String told = owner.told().getLast();
+            boolean pass = IN_DOUBT_WHILE_DEAD_LINE.equals(answer) && added == 0 && refused
+                    && IN_DOUBT_WHILE_DEAD_LINE.equals(told);
+            return verdict(pass, Checks.fmt("food by command answered: %s; bread added %d; a job refused %b with: %s",
+                    answer, added, refused, told));
         }
     }
 

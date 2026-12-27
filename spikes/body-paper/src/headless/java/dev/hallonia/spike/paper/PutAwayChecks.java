@@ -136,7 +136,8 @@ final class PutAwayChecks {
                 new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, true), new FreshThatCannotBeStaged(),
                 new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
-                new FreshWhileDead(), new FreshEndsTheDoubt(), new KitWhileEating(),
+                new FreshWhileDead(), new FreshEndsTheDoubt(), new BacklogOrDropInDoubt("backlog"),
+                new BacklogOrDropInDoubt("drop"), new KitWhileEating(),
                 new MealCutShortWithTheDropRefused());
     }
 
@@ -653,6 +654,40 @@ final class PutAwayChecks {
             expectEqual(List.of(line, line, line, FRESH_LINE), heardSince(heard), "the lines");
             expectEqual(before, slotsOf(companion), "the carried slots after fresh");
             expect(companion != old && companion.start(new LoopChecks.Chores("chores")), "the fresh one takes no job");
+            return finish();
+        }
+    }
+
+    private static final class BacklogOrDropInDoubt extends Scene {
+        private static final String NOTHING_WAITS = "Nothing waits: Ranger has no jobs set aside.";
+        private final String word;
+
+        BacklogOrDropInDoubt(String word) {
+            this.word = word;
+        }
+
+        @Override
+        public String id() {
+            return word + "_typed_as_items_get_in_doubt_tells_of_no_old_work";
+        }
+
+        @Override
+        public String claim() {
+            return "A job set aside by a hold, items in doubt, and /companion " + word + " before the next tick: the"
+                    + " owner hears that nothing waits, and no word of the old job, and none waits";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            expect(companion.start(new LoopChecks.Chores("chores")), "cannot stage: the job was not taken on");
+            companion.order(Stance.Order.HOLD);
+            expectEqual(1, companion.workload().waitingJobs(), "cannot stage: jobs set aside");
+            OneMoveChecks.putInDoubt(companion.pack());
+            int heard = heard();
+            type(word);
+            expectEqual(List.of(NOTHING_WAITS), heardSince(heard), "the lines after the word");
+            expectEqual(0, companion.workload().waitingJobs(), "jobs that wait after the word");
+            seen.add("one job set aside, none told of");
             return finish();
         }
     }

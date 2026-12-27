@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.WorkLines.InDoubt;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -31,26 +32,39 @@ class WorkLinesTest {
     @Test
     void theLineForItemsInDoubtSaysWhatStopsWhatGoesOnAndWhatEndsIt() {
         assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren has stopped"
-                + " work and moves no more items; they still follow and fight. Take what you need from their pack. This"
-                + " ends when an operator types /companion fresh, which keeps the pack, or when you leave, which loses"
-                + " it; if a second login puts you out, only once you are away for 45 seconds.",
-                WorkLines.itemsInDoubt("Wren", false, Duration.ofSeconds(45)));
+                + " work and moves no more items; they still follow and fight. Take what you need from their pack. If"
+                + " you are an operator, /companion fresh ends this and keeps the pack, once it says \"Wren is as"
+                + " new\". Your leaving ends it too and loses the pack; after a second login, once the server stops"
+                + " waiting for you (45 seconds).",
+                WorkLines.itemsInDoubt("Wren", InDoubt.HERE, Duration.ofSeconds(45)));
+    }
+
+    @Test
+    void ofADeadOneItPromisesNoFollowingAndNoFighting() {
+        assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren is dead, and"
+                + " moves no more items when they are back. Take what you need from their pack. If you are an operator,"
+                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Your leaving"
+                + " ends it too and loses the pack; after a second login, once the server stops waiting for you (120"
+                + " seconds).",
+                WorkLines.itemsInDoubt("Wren", InDoubt.DEAD, Duration.ofSeconds(120)));
     }
 
     @Test
     void asTheyLeaveItPromisesNoFollowingAndNoPackToTakeFrom() {
         assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren is leaving with"
-                + " what is in their pack, and moves no items when they are back either. This ends when an operator"
-                + " types /companion fresh, which keeps the pack, or when you leave, which loses it; if a second login"
-                + " puts you out, only once you are away for 1 second.",
-                WorkLines.itemsInDoubt("Wren", true, Duration.ofSeconds(1)));
+                + " what is in their pack, and moves no items when they are back either. If you are an operator,"
+                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Your leaving"
+                + " ends it too and loses the pack; after a second login, once the server stops waiting for you (1"
+                + " second).",
+                WorkLines.itemsInDoubt("Wren", InDoubt.LEAVING, Duration.ofSeconds(1)));
     }
 
     @Test
     void withNoWaitForASecondLoginItNamesNone() {
-        String end = " which keeps the pack, or when you leave, which loses it.";
-        assertTrue(WorkLines.itemsInDoubt("Wren", false, Duration.ZERO).endsWith(end));
-        assertTrue(WorkLines.itemsInDoubt("Wren", true, Duration.ZERO).endsWith(end));
+        for (InDoubt who : InDoubt.values()) {
+            String line = WorkLines.itemsInDoubt("Wren", who, Duration.ZERO);
+            assertTrue(line.endsWith(" Your leaving ends it too and loses the pack."), line);
+        }
     }
 
     @Test

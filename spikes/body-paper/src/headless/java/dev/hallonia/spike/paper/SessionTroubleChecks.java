@@ -696,9 +696,9 @@ final class SessionTroubleChecks {
         private static final int WAIT = 45;
         private static final String IN_DOUBT_LINE = "Something went wrong as Ranger moved items, so some may be missing"
                 + " or doubled. Ranger has stopped work and moves no more items; they still follow and fight. Take what"
-                + " you need from their pack. This ends when an operator types /companion fresh, which keeps the pack,"
-                + " or when you leave, which loses it; if a second login puts you out, only once you are away for 45"
-                + " seconds.";
+                + " you need from their pack. If you are an operator, /companion fresh ends this and keeps the pack,"
+                + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second"
+                + " login, once the server stops waiting for you (45 seconds).";
         private Instant now = START;
 
         @Override

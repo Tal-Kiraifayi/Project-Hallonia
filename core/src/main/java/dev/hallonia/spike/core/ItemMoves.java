@@ -41,8 +41,10 @@ public final class ItemMoves {
             for (Throwable nextPlace : unknown.undoThrew().getSuppressed()) {
                 line.append("; ").append(nextPlace.getMessage());
             }
-            // Whoever is told may throw: that changes nothing.
-            new TickParts().run(() -> whenInDoubt.accept(line.toString()));
+            // Whoever is told may throw: that changes nothing. Told once, so not kept: the pack may outlive them.
+            Consumer<String> told = whenInDoubt;
+            whenInDoubt = never -> { };
+            new TickParts().run(() -> told.accept(line.toString()));
             throw unknown;
         }
     }

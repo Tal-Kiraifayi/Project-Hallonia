@@ -374,7 +374,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     String itemsInDoubtLine() {
-        return WorkLines.itemsInDoubt(name, pack.takesNothing(), secondLoginWait);
+        return WorkLines.itemsInDoubt(name, pack.takesNothing() ? WorkLines.InDoubt.LEAVING
+                : isDeadOrReturning() ? WorkLines.InDoubt.DEAD : WorkLines.InDoubt.HERE, secondLoginWait);
     }
 
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
@@ -407,6 +408,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * ({@link CompanionOrders} says who is told what), but that the plot comes first.
      */
     Optional<WorkOutcome> order(Stance.Order newOrder) {
+        endWorkInDoubt();
         return work.obey(newOrder.word(), () -> stance.obeyed(newOrder));
     }
 
@@ -506,16 +508,24 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 : work.schedule(newErrand);
     }
 
-    /**
-     * The owner's word to go back to what waits. With items in doubt what waits is dropped here, before the next tick
-     * would drop it, so that nothing is taken up, and its owner is told why.
-     */
+    /** The owner's word to go back to what waits. With items in doubt nothing does, and its owner is told why. */
     WorkOutcome resume() {
-        if (!refusesToMoveItems()) {
-            return work.resume();
+        endWorkInDoubt();
+        return refusesToMoveItems() ? WorkOutcome.of(Outcome.NOTHING_WAITING) : work.resume();
+    }
+
+    /**
+     * With items in doubt the work is over: dropped on every tick, and by what comes before the next one, so that no
+     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing.
+     */
+    void endWorkInDoubt() {
+        if (pack.moves().inDoubt()) {
+            try {
+                work.forgetAll();
+            } catch (RuntimeException wouldNotStop) {
+                new TickParts().run(() -> say("with items in doubt, its work would not stop: " + wouldNotStop));
+            }
         }
-        work.forgetAll();
-        return WorkOutcome.of(Outcome.NOTHING_WAITING);
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */
@@ -839,10 +849,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return;
         }
         if (pack.moves().inDoubt()) {
-            // The meal and the work in hand are over, and no more is taken on: both do nothing on the ticks after.
+            // The meal is over, as the work is, and no more is taken on: both do nothing on the ticks after.
             parts.run(() -> meal.interrupt(body));
-            parts.run(work::forgetAll);
         }
+        endWorkInDoubt();
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.

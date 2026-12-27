@@ -275,6 +275,7 @@ final class CompanionCommand implements TabExecutor {
      */
     private Optional<TypedOrder> runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
+        companion.endWorkInDoubt();
         switch (word) {
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
