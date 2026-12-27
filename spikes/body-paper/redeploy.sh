@@ -8,14 +8,15 @@
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
 #   2. build the jar;
 #   3. ask the rule again;
-#   4. install into the folder given only if the second answer is a deploy for the same commit as the first;
-#   5. verify the installed jar (TD-10): `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256)
-#      and that its stamp is the commit of the first answer, clean. installPlugin can rebuild, so a jar can be
-#      installed that the rule never approved.
-# Before the install the jar already installed is kept aside (absent, or a copy). If the install fails, or the check
+#   4. install into the folder given only if the second answer is a deploy for the same commit as the first, by
+#      copying the jar built in step 2 (TD-10: not through Gradle's installPlugin, which can rebuild the jar after
+#      the rule was asked, so that a jar the rule never saw is installed);
+#   5. verify the installed jar: `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256) and that
+#      its stamp is the commit of the first answer, clean.
+# Before the install the jar already installed is kept aside (absent, or a copy). If the copy fails, or the check
 # refuses, that state is put back and the script stops: after any failure the plugins folder holds what it held
 # before the script started.
-# The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
+# The folder needs no check server's mark: the copy is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
 # the operator's (README, "Deploying a build for testing").
@@ -112,10 +113,10 @@ else
   HAD_PRIOR_JAR=no
 fi
 INSTALL_STATUS=0
-./gradlew installPlugin "-PserverDir=$TARGET" || INSTALL_STATUS=$?
+mkdir -p "$TARGET/plugins" && cp "$BUILT_JAR" "$INSTALLED_JAR" || INSTALL_STATUS=$?
 if [ "$INSTALL_STATUS" -ne 0 ]; then
   restore_prior_jar
-  echo "refused: installPlugin failed (status $INSTALL_STATUS); nothing is deployed" >&2
+  echo "refused: copying the built jar failed (status $INSTALL_STATUS); nothing is deployed" >&2
   exit 1
 fi
 verify_installed_jar

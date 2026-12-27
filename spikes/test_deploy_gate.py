@@ -901,18 +901,33 @@ sys.exit(status)
 STUB_GRADLEW = """#!/usr/bin/env bash
 printf '%s\\t' "$@" >> "$(dirname "$0")/gradle-was-run"
 echo >> "$(dirname "$0")/gradle-was-run"
-# installPlugin acts as install-mode says: copy, copy-fail (copies, then exits 1), fail (exits 1 first); none by default.
-if [ "$1" = installPlugin ] && [ -f "$(dirname "$0")/install-mode" ]; then
-  mode=$(cat "$(dirname "$0")/install-mode")
-  if [ "$mode" = fail ]; then exit 1; fi
-  cp "$(dirname "$0")/new.jar" "${2#-PserverDir=}/plugins/hallonia-body-spike.jar"
-  if [ "$mode" = copy-fail ]; then exit 1; fi
+# The jar task leaves the built jar, as the file new.jar says (built-jar bytes by default). installPlugin, which the
+# script must not run (TD-10), would install other bytes: a jar rebuilt after the rule was asked.
+if [ "$1" = jar ]; then
+  mkdir -p "$(dirname "$0")/build/libs"
+  if [ -f "$(dirname "$0")/new.jar" ]; then cp "$(dirname "$0")/new.jar" "$(dirname "$0")/build/libs/hallonia-body-spike.jar"
+  else printf 'built jar\\n' > "$(dirname "$0")/build/libs/hallonia-body-spike.jar"; fi
+fi
+if [ "$1" = installPlugin ]; then
+  printf 'rebuilt jar\\n' > "${2#-PserverDir=}/plugins/hallonia-body-spike.jar"
 fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
+# A cp that, for the copy of the built jar onto the installed one, fails (before copying: "fail") or copies and then
+# fails ("copy-fail"), as the file cp-mode says; every other copy is the real one.
+FAILING_INSTALL_CP = """#!/usr/bin/env bash
+case "$1:$2" in
+  */libs/hallonia-body-spike.jar:*hallonia-body-spike.jar)
+    mode=$(cat "CP_MODE")
+    if [ "$mode" = fail ]; then exit 1; fi
+    "REAL_CP" "$@"
+    exit 1 ;;
+esac
+exec "REAL_CP" "$@"
+"""
 FAILING_RESTORE_CP = """#!/usr/bin/env bash
 case "$2" in
-  *hallonia-body-spike.jar) case "$1" in *new.jar) ;; *) exit 1 ;; esac ;;
+  *hallonia-body-spike.jar) case "$1" in */libs/*) ;; *) exit 1 ;; esac ;;
 esac
 exec "REAL_CP" "$@"
 """
@@ -963,6 +978,7 @@ class RedeployScriptTest(unittest.TestCase):
         return server
 
     def run_script(self, *answers, args=None, env=None):
+        env = env if env is not None else getattr(self, "env", None)
         (self.spike.parent / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
         args = [str(self.server)] if args is None else args
         return subprocess.run([shutil.which("bash"), str(self.spike / "redeploy.sh"), *args],
@@ -1005,9 +1021,15 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual(done.stdout.count(DEPLOY_C), 2)
         self.assertEqual(self.times_asked(), 2)
         runs = self.gradle_runs()
-        self.assertEqual([run[0] for run in runs], ["jar", "installPlugin"])
-        self.assertEqual(len(runs[1]), 2, runs)
-        self.assertTrue(re.fullmatch(r"-PserverDir=.*server", runs[1][1]), runs)
+        self.assertEqual([run[0] for run in runs], ["jar"])
+        self.assertEqual((self.server / "plugins" / "hallonia-body-spike.jar").read_bytes(), b"built jar\n")
+
+    def test_the_installed_jar_is_the_built_one_never_one_gradle_installs_afterwards(self):
+        """TD-10, window 2: installPlugin would write a rebuilt jar (the stub does); the script must not ask it."""
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("installPlugin", [run[0] for run in self.gradle_runs()])
+        self.assertEqual(self.installed_jar(), b"built jar\n")
 
     def test_a_refusal_after_the_build_installs_nothing(self):
         done = self.run_script((DEPLOY_C, 0), (REFUSAL, 1))
@@ -1034,9 +1056,7 @@ class RedeployScriptTest(unittest.TestCase):
         spaced = self.make_server("test server")
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), args=[str(spaced)])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        install = self.gradle_runs()[1]
-        self.assertEqual(len(install), 2, install)
-        self.assertTrue(install[1].endswith("test server"), install)
+        self.assertEqual((spaced / "plugins" / "hallonia-body-spike.jar").read_bytes(), b"built jar\n")
 
     def test_a_missing_folder_is_refused_before_the_rule_is_asked(self):
         shutil.rmtree(self.server)
@@ -1085,8 +1105,14 @@ class RedeployScriptTest(unittest.TestCase):
 
     def setup_install(self, mode, prior, refuse_check=False):
         """The installer's mode, the jar it would install, the jar installed before (None for none), the check."""
-        (self.spike / "install-mode").write_text(mode, encoding="utf-8")
         (self.spike / "new.jar").write_bytes(b"new jar\n")
+        if mode != "copy":
+            stand_ins = self.tmp / "install-cp"
+            stand_ins.mkdir()
+            (self.tmp / "cp-mode").write_text(mode, encoding="utf-8")
+            self.write_executable(stand_ins / "cp", FAILING_INSTALL_CP.replace("REAL_CP", shutil.which("cp"))
+                                  .replace("CP_MODE", (self.tmp / "cp-mode").as_posix()))
+            self.env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""))
         if prior is not None:
             (self.server / "plugins" / self.JAR).write_bytes(prior)
         if refuse_check:
@@ -1118,7 +1144,7 @@ class RedeployScriptTest(unittest.TestCase):
         self.setup_install("copy-fail", b"prior good jar\n")
         stand_ins = self.tmp / "failing-cp"
         stand_ins.mkdir()
-        # Fails only for a copy onto the installed jar from anything but the installer's own jar: the restore.
+        # Fails only for a copy onto the installed jar from anything but the built jar: the restore.
         self.write_executable(stand_ins / "cp", FAILING_RESTORE_CP.replace("REAL_CP", shutil.which("cp")))
         # The kept copy is made inside the test's own tree, in a folder whose name has a space in it.
         scratch = self.tmp / "kept copies here"
