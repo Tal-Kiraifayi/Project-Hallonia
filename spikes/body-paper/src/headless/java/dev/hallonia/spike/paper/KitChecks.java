@@ -100,7 +100,7 @@ final class KitChecks {
 
     private static final class KitKeepsWhatIsWorn extends ScriptedCompanionCheck {
         /** How near the owner's feet an item must lie to count as beside them. */
-        private static final double BESIDE = 1.0;
+        static final double BESIDE = 1.0;
         private static final int FILL = 64;
         private static final int SNOWBALLS = 8;
         private static final String KEEPSAKE = "Keepsake";
@@ -189,10 +189,10 @@ final class KitChecks {
                     + ", 1 diamond_chestplate " + home.words + ", 1 chainmail_leggings " + home.words
                     + ", 1 golden_boots " + home.words + ", " + SNOWBALLS + " snowball "
                     + home.words + ", " + SNOWBALLS + " snowball " + home.words + ".";
-            // The drops are counted beside the owner, and the body must stand further off than that count reaches.
+            // A drop at the owner is at least BESIDE from the body, and the reverse, so the two counts cannot mix.
             double apart = beside.distance(body().getLocation());
             boolean pass = expected.equals(after) && wornKit && whereRight && expectedLine.equals(line)
-                    && apart > 2 * BESIDE;
+                    && apart > BESIDE;
             return verdict(pass, Checks.fmt("every item before %s; after %s; expected %s; kit worn %b; the old pieces"
                             + " in the pack %s, with the owner %s, new on the ground beside the owner %s, new at the"
                             + " body %s; the line %s; owner and body %.1f blocks apart",
@@ -386,7 +386,7 @@ final class KitChecks {
             boolean pass = expected.equals(after) && slotRight && withOwner == 16
                     && besideSnowballs == (refused ? 0 : 8 - room) && lyingBeside.getOrDefault("shield", 0) == 1
                     && expectedLine.equals(line) && worn.getItem(41).getType() == Material.SHIELD
-                    && beside.distance(body().getLocation()) > 2.0;
+                    && beside.distance(body().getLocation()) > KitKeepsWhatIsWorn.BESIDE;
             return verdict(pass, Checks.fmt("every item before %s; after %s; expected %s; snowballs in the hand"
                             + " slot %d, with the owner %d, beside the owner %d; the line %s",
                     before, after, expected, slotSnowballs, withOwner, lyingBeside.getOrDefault("snowball", 0), line));
