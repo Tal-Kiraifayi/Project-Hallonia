@@ -18,6 +18,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -117,9 +118,15 @@ final class RequestScreens implements Listener {
         parts.finish();
     }
 
+    /** The screen opened for this very player; null for none, and for an older login of the same owner's. */
+    private Screen screenOf(HumanEntity who) {
+        Screen screen = open.get(who.getUniqueId());
+        return screen != null && screen.player() == who ? screen : null;
+    }
+
     @EventHandler
     public void onLineChosen(TradeSelectEvent event) {
-        Screen screen = open.get(event.getWhoClicked().getUniqueId());
+        Screen screen = screenOf(event.getWhoClicked());
         if (screen == null || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
@@ -135,7 +142,7 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onResultClicked(InventoryClickEvent event) {
-        Screen screen = open.get(event.getWhoClicked().getUniqueId());
+        Screen screen = screenOf(event.getWhoClicked());
         if (screen != null && event.getInventory() instanceof MerchantInventory
                 && screen.companion.pack().takesNothing()) {
             event.setCancelled(true);
@@ -171,7 +178,7 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory() instanceof MerchantInventory) {
+        if (event.getInventory() instanceof MerchantInventory && screenOf(event.getPlayer()) != null) {
             open.remove(event.getPlayer().getUniqueId());
         }
     }

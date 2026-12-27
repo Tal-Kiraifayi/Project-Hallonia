@@ -81,7 +81,7 @@ final class LiveRecords implements OwnerRecords {
     @Override
     public boolean isOver(Player login) {
         LiveRecord now = records.get(login.getUniqueId());
-        return now != null && !now.isOf(login);
+        return now == null || !now.isOf(login);
     }
 
     @Override

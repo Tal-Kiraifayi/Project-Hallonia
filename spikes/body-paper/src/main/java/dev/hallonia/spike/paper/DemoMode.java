@@ -438,10 +438,15 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     @Override
+    public boolean isThePresentLogin(org.bukkit.entity.HumanEntity who) {
+        return playersPresent.get(who.getUniqueId()) == who;
+    }
+
+    @Override
     public boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack) {
         DemoCompanion companion = session.companionOf(who.getUniqueId()).orElse(null);
         OwnerSeat<PlayerOwner> seat = seats.get(who.getUniqueId());
-        return companion != null && companion.pack() == pack && playersPresent.get(who.getUniqueId()) == who
+        return companion != null && companion.pack() == pack && isThePresentLogin(who)
                 && seat != null && seat.login().player() == who;
     }
 
@@ -486,13 +491,19 @@ final class DemoMode implements Listener, CompanionRoster {
         }
     }
 
-    /** Settled, then written, also if the settling throws an Error: what it gave the owner must leave the record. */
+    /**
+     * Settled, the move under way ended, then written, each also if the one before it throws an Error: what the
+     * settling gave the owner must leave the record, and what a move only began must not be in it.
+     */
     private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {
         try {
             settle(companion, closeScreens);
-            moveEnded(ownerId);
         } finally {
-            written(ownerId, OwnerRecord::writeLast);
+            try {
+                moveEnded(ownerId);
+            } finally {
+                written(ownerId, OwnerRecord::writeLast);
+            }
         }
     }
 
@@ -771,19 +782,24 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /**
      * The last word on a kick, so a cancelled one is ignored: a kick for a second login is noted, and the quit that
-     * follows is that kind of leave. Nothing else is done here.
+     * follows is that kind of leave. Nothing else is done here. The note is by the owner's id, so where the records are
+     * live a kick of a login that is over is none ({@link OwnerRecords#isOver}): it would mark the present one's quit.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onKick(PlayerKickEvent event) {
-        if (event.getCause() == PlayerKickEvent.Cause.DUPLICATE_LOGIN) {
+        if (event.getCause() == PlayerKickEvent.Cause.DUPLICATE_LOGIN && !records.isOver(event.getPlayer())) {
             kicked.kickedForSecondLogin(event.getPlayer().getUniqueId());
         }
     }
 
     /**
-     * The operator rights are taken back and the player forgotten first, for both kinds of leave. A quit of a login
-     * whose owner's newer one has begun already changes nothing where the records are live: what is there is the newer
-     * one's ({@link OwnerRecords#isOver}).
+     * The operator rights are taken back and the player forgotten first, for both kinds of leave. The last write and
+     * the leave come also after an Error before them, with the records in shadow as well; their quit differs in that
+     * alone from before there were live ones.
+     *
+     * <p>Where the records are live, a quit of a login that has no record any more ends nobody's session
+     * ({@link OwnerRecords#isOver}): what is there is another login's, or waits for one. If that very player is still
+     * counted as present, as after a join whose record could not be set up, only that is cleared up.
      *
      * @platform.paper quit-event-writes: PlayerQuitEvent comes before the game saves the player, with the window
      *     already closed, so the record's last write is made here (page, fact P2). Hypothesis until a server has run
@@ -792,10 +808,16 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        if (records.isOver(event.getPlayer())) {
+        Player player = event.getPlayer();
+        UUID ownerId = player.getUniqueId();
+        if (records.isOver(player)) {
+            if (isThePresentLogin(player)) {
+                playersPresent.remove(ownerId);
+                kicked.takeAtQuit(ownerId);
+                operators.left(ownerId);
+            }
             return;
         }
-        UUID ownerId = event.getPlayer().getUniqueId();
         operators.left(ownerId);
         try {
             // The window is closed already and the game saves after this event: the last write comes before the leave.

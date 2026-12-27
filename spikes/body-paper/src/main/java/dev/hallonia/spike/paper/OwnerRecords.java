@@ -16,7 +16,10 @@ interface OwnerRecords {
      */
     boolean begins(Player login);
 
-    /** True if a newer login of the same owner has begun: a quit of this one comes too late to change anything. */
+    /**
+     * True if this very login has no record here any more, or never had one: its quit is done, a newer login of the
+     * same owner has begun, or its record could not be set up. Its late events change nothing of another login's.
+     */
     boolean isOver(Player login);
 
     /** The join of this owner's login is over, and they have no companion. */

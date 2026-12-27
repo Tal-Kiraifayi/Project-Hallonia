@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -81,13 +82,20 @@ final class PackRecordEvents implements Listener {
     /** Section 10.4: the player's next click, also one already cancelled, ends the move before it. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onClickBegins(InventoryClickEvent event) {
-        companions.moveEnded(event.getWhoClicked().getUniqueId());
+        endTheMoveOf(event.getWhoClicked());
     }
 
     /** As {@link #onClickBegins}, for a drag. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDragBegins(InventoryDragEvent event) {
-        companions.moveEnded(event.getWhoClicked().getUniqueId());
+        endTheMoveOf(event.getWhoClicked());
+    }
+
+    /** In any window, of the pack or not; but a late event of an older login ends no move of the present one's. */
+    private void endTheMoveOf(HumanEntity who) {
+        if (companions.isThePresentLogin(who)) {
+            companions.moveEnded(who.getUniqueId());
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -103,7 +111,7 @@ final class PackRecordEvents implements Listener {
     }
 
     private void writeIfItsPackIsOpen(Player player) {
-        if (moving.contains(player.getUniqueId())) {
+        if (moving.contains(player.getUniqueId()) || !companions.isThePresentLogin(player)) {
             return;
         }
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof CompanionPack) {
