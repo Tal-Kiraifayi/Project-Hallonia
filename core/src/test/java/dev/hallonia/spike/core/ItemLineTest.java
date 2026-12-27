@@ -40,7 +40,9 @@ class ItemLineTest {
     void aKindIsTheItemOrWhatItsIdsShareInWords() {
         assertEquals(List.of(new ItemLine.Item("oak_log")), ItemLine.of("").kind(Set.of("oak_log")).parts());
         assertEquals(List.of(new ItemLine.Text("planks of any kind")), ItemLine.of("").kind(Recipes.PLANKS).parts());
-        assertEquals(List.of(new ItemLine.Item("coal"), new ItemLine.Text(" or one of 1 others")),
+        assertEquals(List.of(new ItemLine.Item("coal"), new ItemLine.Text(" or one other")),
                 ItemLine.of("").kind(Set.of("sugar", "coal")).parts());
+        assertEquals(List.of(new ItemLine.Item("coal"), new ItemLine.Text(" or one of 2 others")),
+                ItemLine.of("").kind(Set.of("sugar", "coal", "stick")).parts());
     }
 }

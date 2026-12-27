@@ -76,7 +76,7 @@ final class CraftErrand implements Errand {
     }
 
     @Override
-    public void tellWhenChecksPass(String companionName, Consumer<String> tell) {
+    public void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
         announcement.expect(() -> tell.accept(WorkLines.willCraft(companionName, wanted, count)));
     }
 

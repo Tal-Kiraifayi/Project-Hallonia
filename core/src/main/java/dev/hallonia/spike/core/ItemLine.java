@@ -62,7 +62,7 @@ public final class ItemLine {
 
     /**
      * What {@link Formula#describe(Set)} says: the item itself, or what its ids have in common ("planks of any kind",
-     * words, as that is a part of an id and no item), or the first item "or one of 2 others".
+     * words, as that is a part of an id and no item), or the first item "or one other" or "or one of 2 others".
      */
     public ItemLine kind(Set<String> kind) {
         List<String> ids = kind.stream().sorted().toList();
@@ -73,7 +73,8 @@ public final class ItemLine {
         if (!shared.isEmpty()) {
             return then(shared.replace('_', ' ') + " of any kind");
         }
-        return item(ids.getFirst()).then(" or one of " + (ids.size() - 1) + " others");
+        int others = ids.size() - 1;
+        return item(ids.getFirst()).then(others == 1 ? " or one other" : " or one of " + others + " others");
     }
 
     public ItemLine line(ItemLine other) {

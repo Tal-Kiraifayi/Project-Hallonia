@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.ItemLine;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.TranslatableComponent;
@@ -20,11 +21,20 @@ final class OwnerLines {
     }
 
     static Component component(ItemLine line) {
+        return component(line, OwnerLines::keyOf);
+    }
+
+    /**
+     * As above, the translation key of an item asked of {@code keyOf} (null for an id the game has no item for, which is
+     * shown as the id). The key is the item's own, not a stack's: a line carries an id, never a stack, and the recipes the
+     * errands read (shaped, shapeless and furnace) make no item whose name differs from its material's.
+     */
+    static Component component(ItemLine line, Function<String, String> keyOf) {
         Component whole = Component.empty();
         for (ItemLine.Part part : line.parts()) {
             Component piece = switch (part) {
                 case ItemLine.Text text -> Component.text(text.words());
-                case ItemLine.Item item -> item(item.id());
+                case ItemLine.Item item -> item(item.id(), keyOf);
             };
             whole = whole.append(piece);
         }
@@ -32,9 +42,14 @@ final class OwnerLines {
     }
 
     /** The item by the game's own name; an id the game has no item for is shown as the id. */
-    private static Component item(String id) {
+    private static Component item(String id, Function<String, String> keyOf) {
+        String key = keyOf.apply(id);
+        return key == null ? Component.text(id) : Component.translatable(key);
+    }
+
+    private static String keyOf(String id) {
         Material material = Items.material(id);
-        return material == null ? Component.text(id) : Component.translatable(material.translationKey());
+        return material == null ? null : material.translationKey();
     }
 
     /** The words of a component, with each translatable one as its key in braces. */
@@ -51,7 +66,7 @@ final class OwnerLines {
 
     /** What {@link #flat} writes for one item, for a check to expect. */
     static String flatItem(String id) {
-        Material material = Items.material(id);
-        return material == null ? id : "{" + material.translationKey() + "}";
+        String key = keyOf(id);
+        return key == null ? id : "{" + key + "}";
     }
 }

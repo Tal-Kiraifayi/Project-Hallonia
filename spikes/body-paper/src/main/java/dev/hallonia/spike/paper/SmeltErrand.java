@@ -116,7 +116,7 @@ final class SmeltErrand implements Errand {
     }
 
     @Override
-    public void tellWhenChecksPass(String companionName, Consumer<String> tell) {
+    public void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
         announcement.expect(() -> tell.accept(count == ALL ? WorkLines.willSmeltAll(companionName, wanted)
                 : WorkLines.willSmelt(companionName, wanted, count)));
     }

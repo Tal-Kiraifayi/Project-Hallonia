@@ -116,7 +116,7 @@ final class CraftChecks {
                         "crafted 4 stick from 2 oak_planks",
                         "crafted 4 \u00d7 " + k("stick") + " from 2 \u00d7 " + k("oak_planks"), "2 oak_planks, 4 stick",
                         succeeded("crafted 4 stick from 2 oak_planks"))
-                        .takenOn("Ranger will craft 4 stick."),
+                        .takenOn("Ranger will craft 4 \u00d7 " + k("stick") + "."),
                 new Crafts("craft_refused_at_the_start_says_no_taken_on_line",
                         "A craft the owner orders that its first checks refuse (no planks or logs for a stick) is heard"
                                 + " as the refusal alone, with no \"will craft\" line before it",
@@ -142,7 +142,7 @@ final class CraftChecks {
                         List.of("oak_planks", "charcoal"), "smelted 2 charcoal",
                         "smelted 2 \u00d7 " + k("charcoal") + ", fuel used: 1 \u00d7 " + k("oak_planks") + ", then 1 \u00d7 " + k("charcoal"), "1 charcoal, 3 oak_planks",
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal"))
-                        .takenOn("Ranger will smelt all the charcoal they can."),
+                        .takenOn("Ranger will smelt all the " + k("charcoal") + " they can."),
                 new Smelts("smelt_refused_at_the_start_says_no_taken_on_line",
                         "A smelt the owner orders that its first checks refuse (no furnace in reach) is heard as the"
                                 + " refusal alone, with no \"will smelt\" line before it",
