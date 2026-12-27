@@ -234,7 +234,7 @@ final class SmeltErrand implements Errand {
      */
     private boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
         Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
-        if (pick.isEmpty() && takeBackOneToBurn(slots, store)) {
+        if (pick.isEmpty() && takeBackOneToBurn(worker.pack(), slots, store)) {
             pick = rule.next(PackFuel.kindsIn(store.stock()));
         }
         if (pick.isEmpty() || wouldBurnTheLastInput(pick.get(), slots, store)) {
@@ -254,15 +254,19 @@ final class SmeltErrand implements Errand {
         return true;
     }
 
-    private static boolean takeBackOneToBurn(FurnaceInventory slots, PackStore store) {
+    private static boolean takeBackOneToBurn(CompanionPack pack, FurnaceInventory slots, PackStore store) {
         ItemStack cooking = slots.getSmelting();
         if (Items.isNothing(cooking) || PackFuel.kindOf(cooking.getType()).isEmpty()) {
+            return false;
+        }
+        if (pack.refusalForAJob(cooking.asQuantity(1)) != null) {
+            // The stored record's door: this piece comes into the pack again, so it is asked like any other.
             return false;
         }
         int left = cooking.getAmount() - 1;
         boolean[] room = new boolean[1];
         GiveBack.run(() -> {
-            room[0] = store.add(cooking.getType(), 1) == 0;
+            room[0] = store.add(cooking.asQuantity(1)) == 0;
             if (room[0]) {
                 slots.setSmelting(left == 0 ? null : cooking.asQuantity(left));
             }

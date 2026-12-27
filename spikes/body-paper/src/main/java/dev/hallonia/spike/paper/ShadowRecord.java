@@ -171,31 +171,29 @@ final class ShadowRecord {
      * whole under the bound. Judged on the pack in memory and the item, never on the shadow's own state. A throw lets
      * the item in, as before, and is logged.
      */
-    String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced, boolean forAJob) {
+    String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced,
+                   CompanionPack.Door.Move move) {
+        boolean forAJob = move == CompanionPack.Door.Move.JOB;
+        String first = null;
         try {
-            long added = 0L;
-            String first = null;
             for (ItemStack part : incoming) {
-                if (Items.isNothing(part) || CompanionPack.isMarker(part)) {
-                    continue;
-                }
-                first = first == null ? Toolbelt.name(part) : first;
-                try {
-                    added += RecordBound.rowCost(ItemBytes.write(part).length);
-                } catch (RuntimeException cannot) {
-                    return tell(forAJob, Toolbelt.name(part) + " cannot be saved, so it is not taken in.");
+                if (!Items.isNothing(part) && !CompanionPack.isMarker(part)) {
+                    first = first == null ? Toolbelt.name(part) : first;
                 }
             }
             if (first == null) {
                 return null;
             }
-            long taken = 0L;
-            for (ItemStack part : displaced) {
-                taken += outOf(part);
+            long before = draftOf(companion).record().counted(0L);
+            long delta;
+            try {
+                delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - rowsOf(displaced)
+                        : growthOfAdding(companion, incoming, move);
+            } catch (RuntimeException cannot) {
+                return tell(forAJob, first + " cannot be saved, so it is not taken in.");
             }
             // Judged on the pack in memory with nothing kept outside it: the shadow's state never governs a door.
-            long before = draftOf(companion).record().counted(0L);
-            if (!RecordBound.doorTakes(before, before + added - taken, true, bound)) {
+            if (!RecordBound.doorTakes(before, before + delta, true, bound)) {
                 return tell(forAJob, first + " is too heavy to keep safely in the pack, so it is not taken in.");
             }
             return null;
@@ -203,6 +201,51 @@ final class ShadowRecord {
             say("record-shadow-door", "the record's shadow's door threw; the item is let in as before: " + threw);
             return null;
         }
+    }
+
+    /** The rows these stacks would be, one for each; a stack whose bytes cannot be made throws. */
+    private static long rowsOf(List<ItemStack> stacks) {
+        long rows = 0L;
+        for (ItemStack stack : stacks) {
+            rows += costOf(stack);
+        }
+        return rows;
+    }
+
+    private static long costOf(ItemStack stack) {
+        if (Items.isNothing(stack) || CompanionPack.isMarker(stack)) {
+            return 0L;
+        }
+        return RecordBound.rowCost(ItemBytes.write(stack).length);
+    }
+
+    /**
+     * What the record grows by if these stacks are added as the real add does it, tried on a copy: a part that merges
+     * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
+     * may reach counts (a job's add reaches all of the window's 45, a hand-over's only the 36 of storage).
+     */
+    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming, CompanionPack.Door.Move move) {
+        Inventory real = companion.pack().getInventory();
+        int slots = move == CompanionPack.Door.Move.HAND_OVER ? CompanionPack.STORAGE_SLOTS : real.getSize();
+        Inventory scratch = org.bukkit.Bukkit.createInventory(null, slots);
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack item = real.getItem(slot);
+            scratch.setItem(slot, item == null ? null : item.clone());
+        }
+        for (ItemStack part : incoming) {
+            if (!Items.isNothing(part) && !CompanionPack.isMarker(part)) {
+                scratch.addItem(part.clone());
+            }
+        }
+        long growth = 0L;
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack was = real.getItem(slot);
+            ItemStack now = scratch.getItem(slot);
+            if (!java.util.Objects.equals(was, now)) {
+                growth += costOf(now) - costOf(was);
+            }
+        }
+        return growth;
     }
 
     private static long outOf(ItemStack displaced) {
@@ -219,7 +262,12 @@ final class ShadowRecord {
     /** A click's refusal is told by its caller each time; a job's is told here, once for each line. */
     private String tell(boolean forAJob, String line) {
         if (forAJob && login != null && told.add(line)) {
-            login.sendMessage(Component.text(line));
+            try {
+                login.sendMessage(Component.text(line));
+            } catch (RuntimeException unsent) {
+                // The refusal stands whether or not the owner could be told.
+                say("record-shadow-tell", "the owner could not be told why an item was not taken in: " + unsent);
+            }
         }
         return line;
     }

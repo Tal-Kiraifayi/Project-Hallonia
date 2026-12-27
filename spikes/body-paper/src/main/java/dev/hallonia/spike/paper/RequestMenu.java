@@ -146,8 +146,7 @@ final class RequestMenu {
                     + ". Nothing was taken.");
         }
         // The sum of all parts is judged at once, after the room: a full pack is told as it always was.
-        String why = pack.refusalForAll(parts.stream().map(Part::items).toList(),
-                java.util.Collections.nCopies(parts.size(), null));
+        String why = pack.refusalForHandOver(parts.stream().map(Part::items).toList());
         if (why != null) {
             return new HandOver.Refused(why);
         }

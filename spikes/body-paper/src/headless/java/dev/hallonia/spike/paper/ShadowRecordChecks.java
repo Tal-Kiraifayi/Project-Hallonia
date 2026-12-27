@@ -25,7 +25,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -55,7 +57,8 @@ final class ShadowRecordChecks {
         return List.of(new ClickThenQuit(), new OutlivesAChangeOfWorld(), new ShiftClick(12, false),
                 new ShiftClick(13, true), new AfterEachClick(), new WriteThatThrows(), new FollowsWorkAndMeals(),
                 new AtAQuit(17, false), new AtAQuit(18, true), new WhileLeavingAndPutAway(), new TooHeavyIsNotTaken(),
-                new OverTheBoundIsWhole(), new WriteTime());
+                new OverTheBoundIsWhole(), new WriteTime(), new OffHandKeyVetoedLater(),
+                new CancelledClickWearsNothing());
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -344,8 +347,6 @@ final class ShadowRecordChecks {
      * both.
      */
     private static final class ClickThenQuit extends ShadowCheck {
-        private boolean armed;
-
         ClickThenQuit() {
             super(10);
         }
@@ -363,14 +364,6 @@ final class ShadowRecordChecks {
                     + " the quit left it, and the tidying does nothing after";
         }
 
-        @EventHandler(priority = EventPriority.LOWEST)
-        public void onClick(InventoryClickEvent event) {
-            if (armed && isMine((Player) event.getWhoClicked())) {
-                armed = false;
-                Bukkit.getScheduler().runTask(RealPlayerChecks.plugin(), () -> player.hangUpAfterItsTick());
-            }
-        }
-
         @Override
         List<Step> script() {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
@@ -383,8 +376,9 @@ final class ShadowRecordChecks {
                     }),
                     until(this::shadowIsPack),
                     doIt(() -> {
-                        armed = true;
-                        player.click(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        // The packet is handled and the quit seen in one call: the tidying it queued has not run.
+                        player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        player.hangUpAfterItsTick();
                     }),
                     until(() -> !isOn()),
                     ticks(3),
@@ -470,9 +464,6 @@ final class ShadowRecordChecks {
      */
     private static final class ShiftClick extends ShadowCheck {
         private final boolean roomForOne;
-        private boolean armed;
-        private boolean saved;
-
         ShiftClick(int number, boolean roomForOne) {
             super(number);
             this.roomForOne = roomForOne;
@@ -494,18 +485,6 @@ final class ShadowRecordChecks {
                             + " right after it and the game's own save hold 64 in the shadow and none in the inventory";
         }
 
-        /** The file as it is when this runs: ahead of the demo's own queued tidying, which the click queues later. */
-        @EventHandler(priority = EventPriority.LOWEST)
-        public void onClick(InventoryClickEvent event) {
-            if (armed && isMine((Player) event.getWhoClicked())) {
-                armed = false;
-                Bukkit.getScheduler().runTask(RealPlayerChecks.plugin(), () -> {
-                    self().saveData();
-                    saved = true;
-                });
-            }
-        }
-
         private Step prepare() {
             return doIt(() -> {
                 clearScene();
@@ -515,7 +494,6 @@ final class ShadowRecordChecks {
                 }
                 setSlot(0, new ItemStack(Material.COBBLESTONE, 64));
                 self().openInventory(packInventory());
-                saved = false;
             });
         }
 
@@ -539,11 +517,11 @@ final class ShadowRecordChecks {
                     prepare(),
                     until(this::shadowIsPack),
                     doIt(() -> {
-                        armed = true;
-                        player.click(0, 0, "QUICK_MOVE");
+                        // Handled at once: the save is of the moment the packet was done, before any tick or tidying.
+                        player.clickNow(0, 0, "QUICK_MOVE");
+                        self().saveData();
+                        saw.add(judged("a save at once"));
                     }),
-                    until(() -> saved),
-                    doIt(() -> saw.add(judged("a save at once"))),
                     doIt(() -> {
                         every[0] = RealPlayer.savePlayersEvery(1);
                         ending.onEnd(() -> RealPlayer.savePlayersEvery(every[0]));
@@ -561,7 +539,6 @@ final class ShadowRecordChecks {
 
     // ---- 5 ----
 
-    /** An action that is not a click: the server's own call, done at once, with nothing of a packet to wait for. */
     private record Immediate(Runnable call) implements Runnable {
         @Override
         public void run() {
@@ -569,20 +546,24 @@ final class ShadowRecordChecks {
         }
     }
 
-    /** What one scenario does: its setup, then its actions, one to a tick (a click or the window closed). */
-    private record Scenario(String name, Runnable setUp, List<Runnable> actions) {
+    /**
+     * What one scenario does: its setup, its actions, one to a step, and for each action what must be so when it has
+     * been handled, in tokens of {@code AfterEachClick#snapshot} (empty: only that nothing is twice or missing).
+     */
+    private record Scenario(String name, Runnable setUp, List<Runnable> actions, List<String> expected) {
     }
 
     /**
-     * Each kind of click on the pack's window, with a save in the same round of the packet (a task the LOWEST handler
-     * queues ahead of the demo's tidying) and then the game's own: in what the file holds, inventory and shadow
-     * together,
-     * no kind is twice, and none is missing but what is on the cursor or on the ground at that moment.
+     * Each kind of click on the pack's window, handled on the main thread by a call of the check's own
+     * ({@link RealPlayer#clickNow}), so that the record is read at the end of the packet, before any tick, task or
+     * tidying can repair a write that was missed. Each action then must have done exactly what it should (the
+     * slots, the cursor, the ground and the drag the server announced), and the file, inventory and shadow together,
+     * hold no item twice and none missing but what is on the cursor or on the ground. Then two ticks and the game's
+     * own save.
      */
     private static final class AfterEachClick extends ShadowCheck {
-        private boolean armed;
         private boolean cancelDrops;
-        private boolean saved;
+        private int drags;
         private Map<Material, Integer> inFile = Map.of();
         private Map<Material, Integer> mayBeOut = Map.of();
         private Map<Material, Integer> total = Map.of();
@@ -599,21 +580,13 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "After a number key (also as a swap with both slots full), the off-hand key, a pick-up and a"
-                    + " put-down,"
-                    + " a drag, a double-click, a throw from the slot and from the cursor, the same with the drop"
-                    + " cancelled by another handler, a marker, a shift-click that puts on, and the window closed with"
-                    + " a"
-                    + " stack in hand: a save in the same round of the packet and the game's own hold no item twice and"
-                    + " none missing that was not on the cursor or on the ground";
-        }
-
-        @EventHandler(priority = EventPriority.LOWEST)
-        public void onClick(InventoryClickEvent event) {
-            if (armed && isMine((Player) event.getWhoClicked())) {
-                armed = false;
-                Bukkit.getScheduler().runTask(RealPlayerChecks.plugin(), this::saveInThisRound);
-            }
+            return "After a number key swap, the off-hand key, a pick-up and a put-down, a drag, a double-click, a"
+                    + " throw"
+                    + " from the slot and from the cursor, the same with the drop cancelled by another handler, a"
+                    + " marker, a shift-click that puts on, and the window closed with a stack in hand, each handled"
+                    + " at once: the slots, cursor and ground are as the click must leave them, and a save at the"
+                    + " packet's end and the game's own hold no item twice and none missing that was not on the cursor"
+                    + " or on the ground";
         }
 
         @EventHandler(priority = EventPriority.HIGH)
@@ -623,12 +596,42 @@ final class ShadowRecordChecks {
             }
         }
 
-        private void saveInThisRound() {
-            Map<Material, Integer> cursor = onTheCursor();
-            Map<Material, Integer> ground = onTheGround();
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void onDrag(InventoryDragEvent event) {
+            if (isMine((Player) event.getWhoClicked())) {
+                drags++;
+            }
+        }
+
+        private static String describe(ItemStack item) {
+            return Items.isNothing(item) ? "-" : item.getType() + "x" + item.getAmount();
+        }
+
+        private static String describe(Map<Material, Integer> tally) {
+            return tally.isEmpty() ? "-" : tally.entrySet().stream()
+                    .map(entry -> entry.getKey() + "x" + entry.getValue())
+                    .collect(java.util.stream.Collectors.joining(","));
+        }
+
+        private String snapshot() {
+            return "p0=" + describe(packInventory().getItem(0)) + " p1=" + describe(packInventory().getItem(1))
+                    + " p2=" + describe(packInventory().getItem(2))
+                    + " h0=" + describe(self().getInventory().getItem(0))
+                    + " off=" + describe(self().getInventory().getItemInOffHand())
+                    + " cur=" + describe(self().getItemOnCursor()) + " ground=" + describe(onTheGround())
+                    + " drag=" + drags;
+        }
+
+        private void saveAtTheEnd(String expected) {
+            String now = snapshot();
             inFile = savedNow();
-            mayBeOut = plus(cursor, ground);
-            saved = true;
+            mayBeOut = plus(onTheCursor(), onTheGround());
+            for (String token : expected.split(" ")) {
+                if (!token.isEmpty() && !java.util.Arrays.asList(now.split(" ")).contains(token)) {
+                    wrong.add(name + ": " + token + " is not so; " + now);
+                }
+            }
+            judge("saved at the packet's end");
         }
 
         private void judge(String when) {
@@ -637,34 +640,26 @@ final class ShadowRecordChecks {
             }
         }
 
-        private Step setUpFor(Scenario scenario) {
-            return doIt(() -> {
+        private List<Step> stepsFor(Scenario scenario) {
+            List<Step> steps = new ArrayList<>();
+            steps.add(doIt(() -> {
                 name = scenario.name();
                 clearScene();
                 cancelDrops = false;
+                drags = 0;
                 scenario.setUp().run();
                 self().openInventory(packInventory());
-            });
-        }
-
-        private List<Step> stepsFor(Scenario scenario) {
-            List<Step> steps = new ArrayList<>();
-            steps.add(setUpFor(scenario));
+            }));
             steps.add(until(this::shadowIsPack));
             steps.add(doIt(() -> total = everything()));
-            for (Runnable action : scenario.actions()) {
+            for (int at = 0; at < scenario.actions().size(); at++) {
+                Runnable action = scenario.actions().get(at);
+                String expected = scenario.expected().get(at);
+                // The action and the read are one call: no tick, task or tidying between the packet and the file.
                 steps.add(doIt(() -> {
-                    saved = false;
-                    boolean isClick = !(action instanceof Immediate);
-                    armed = isClick;
                     action.run();
-                    if (!isClick) {
-                        // Not a click: the server's own call has done it, and the save is made at once.
-                        saveInThisRound();
-                    }
+                    saveAtTheEnd(expected);
                 }));
-                steps.add(until(() -> saved));
-                steps.add(doIt(() -> judge("saved in the round")));
                 steps.add(ticks(2));
                 steps.add(doIt(() -> {
                     inFile = savedInFile();
@@ -683,42 +678,52 @@ final class ShadowRecordChecks {
                     new Scenario("number key swap with both slots full", () -> {
                         setSlot(0, bread.clone());
                         self().getInventory().setItem(0, logs.clone());
-                    }, List.of(() -> player.click(0, 0, "SWAP"))),
+                    }, List.of(() -> player.clickNow(0, 0, "SWAP")), List.of("p0=OAK_LOGx5 h0=BREADx3 cur=-")),
                     new Scenario("off-hand key", () -> {
                         setSlot(0, bread.clone());
                         self().getInventory().setItemInOffHand(logs.clone());
-                    }, List.of(() -> player.click(0, 40, "SWAP"))),
-                    new Scenario("pick up and put down", () -> setSlot(0, bread.clone()), List.of(
-                            () -> player.click(0, 0, "PICKUP"), () -> player.click(1, 0, "PICKUP"))),
+                    }, List.of(() -> player.clickNow(0, 40, "SWAP")), List.of("p0=OAK_LOGx5 off=BREADx3")),
+                    new Scenario("pick up and put down", () -> setSlot(0, bread.clone()),
+                            List.of(() -> player.clickNow(0, 0, "PICKUP"), () -> player.clickNow(1, 0, "PICKUP")),
+                            List.of("p0=- cur=BREADx3", "p1=BREADx3 cur=-")),
                     new Scenario("a drag over two slots",
                             () -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6)),
-                            List.of(() -> player.click(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT"),
-                                    () -> player.click(1, 1, "QUICK_CRAFT"), () -> player.click(2, 1, "QUICK_CRAFT"),
-                                    () -> player.click(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT"))),
+                            List.of(() -> {
+                                // The whole sequence together: the start, a slot, a slot, the end.
+                                player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+                                player.clickNow(1, 1, "QUICK_CRAFT");
+                                player.clickNow(2, 1, "QUICK_CRAFT");
+                                player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                            }), List.of("p1=OAK_LOGx3 p2=OAK_LOGx3 cur=- drag=1")),
                     new Scenario("a double-click", () -> {
                         setSlot(0, bread.clone());
                         setSlot(1, new ItemStack(Material.BREAD, 2));
                         self().setItemOnCursor(new ItemStack(Material.BREAD, 1));
-                    }, List.of(() -> player.click(5, 0, "PICKUP_ALL"))),
+                    }, List.of(() -> player.clickNow(5, 0, "PICKUP_ALL")), List.of("p0=- p1=- cur=BREADx6")),
                     new Scenario("a throw from the slot", () -> setSlot(0, bread.clone()),
-                            List.of(() -> player.click(0, 1, "THROW"))),
+                            List.of(() -> player.clickNow(0, 1, "THROW")), List.of("p0=- ground=BREADx3")),
                     new Scenario("a throw from the cursor", () -> self().setItemOnCursor(bread.clone()),
-                            List.of(() -> player.click(OUTSIDE_THE_WINDOW, 0, "PICKUP"))),
+                            List.of(() -> player.clickNow(OUTSIDE_THE_WINDOW, 0, "PICKUP")),
+                            List.of("cur=- ground=BREADx3")),
+                    // Where the game puts a stack back whose drop was cancelled is not known: the totals only.
                     new Scenario("a throw from the slot, the drop cancelled", () -> {
                         setSlot(0, bread.clone());
                         cancelDrops = true;
-                    }, List.of(() -> player.click(0, 1, "THROW"))),
+                    }, List.of(() -> player.clickNow(0, 1, "THROW")), List.of("ground=-")),
                     new Scenario("a throw from the cursor, the drop cancelled", () -> {
                         self().setItemOnCursor(bread.clone());
                         cancelDrops = true;
-                    }, List.of(() -> player.click(OUTSIDE_THE_WINDOW, 0, "PICKUP"))),
+                    }, List.of(() -> player.clickNow(OUTSIDE_THE_WINDOW, 0, "PICKUP")), List.of("ground=-")),
                     new Scenario("a marker with a piece in hand", () -> self().setItemOnCursor(
-                            new ItemStack(Material.IRON_CHESTPLATE)), List.of(() -> player.click(37, 0, "PICKUP"))),
+                            new ItemStack(Material.IRON_CHESTPLATE)),
+                            List.of(() -> player.clickNow(37, 0, "PICKUP")), List.of("")),
                     new Scenario("a shift-click that puts on", () -> self().getInventory().setItem(0,
                             new ItemStack(Material.IRON_HELMET)),
-                            List.of(() -> player.click(HOTBAR_RAW, 0, "QUICK_MOVE"))),
-                    new Scenario("the window closed with a stack in hand", () -> setSlot(0, bread.clone()), List.of(
-                            () -> player.click(0, 0, "PICKUP"), new Immediate(() -> self().closeInventory()))));
+                            List.of(() -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE")), List.of("h0=-")),
+                    new Scenario("the window closed with a stack in hand", () -> setSlot(0, bread.clone()),
+                            List.of(() -> player.clickNow(0, 0, "PICKUP"),
+                                    new Immediate(() -> self().closeInventory())),
+                            List.of("p0=- cur=BREADx3", "cur=-")));
             List<Step> steps = new ArrayList<>();
             int[] every = new int[1];
             steps.add(doIt(() -> {
@@ -726,7 +731,7 @@ final class ShadowRecordChecks {
                 ending.onEnd(() -> RealPlayer.savePlayersEvery(every[0]));
             }));
             scenarios.forEach(scenario -> steps.addAll(stepsFor(scenario)));
-            steps.add(() -> verdict(scenarios.size() + " scenarios, each saved in the round and by the game"));
+            steps.add(() -> verdict(scenarios.size() + " scenarios, each read at the packet's end and by the game"));
             return steps;
         }
     }
@@ -1204,6 +1209,110 @@ final class ShadowRecordChecks {
                                 after.writes(), after.slowest() / 1_000, after.nanos() / 1_000,
                                 after.checks() - before[1].checks(), after.writes() - before[1].writes()));
                     });
+        }
+    }
+
+    // ---- 13 ----
+
+    /**
+     * The off-hand key over the pack, another handler (NORMAL, after ours at LOWEST) vetoes it: nothing is moved, the
+     * pack, the off hand and the record are as they were. Handled at once, the record read before any tick.
+     */
+    private static final class OffHandKeyVetoedLater extends ShadowCheck {
+        OffHandKeyVetoedLater() {
+            super(23);
+        }
+
+        @Override
+        public String id() {
+            return "record_offhand_key_vetoed_later_moves_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "The off-hand key over the pack, vetoed by a handler after ours: the pack's slot, the off hand and"
+                    + " the record are as they were";
+        }
+
+        @EventHandler(priority = EventPriority.NORMAL)
+        public void veto(InventoryClickEvent event) {
+            if (event.getClick() == ClickType.SWAP_OFFHAND && isMine((Player) event.getWhoClicked())) {
+                event.setCancelled(true);
+            }
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        setSlot(0, new ItemStack(Material.BREAD, 3));
+                        self().getInventory().setItemInOffHand(new ItemStack(Material.OAK_LOG, 5));
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        player.clickNow(0, 40, "SWAP");
+                        expect(packInventory().getItem(0) != null
+                                && packInventory().getItem(0).getType() == Material.BREAD, "the pack's slot changed");
+                        expect(self().getInventory().getItemInOffHand().getType() == Material.OAK_LOG,
+                                "the off hand changed");
+                        expect(shadowIsPack(), "the record is not the pack");
+                    }),
+                    () -> verdict("nothing moved"));
+        }
+    }
+
+    // ---- 14 ----
+
+    /**
+     * A shift-click that would put a helmet on, and a click on a marker with a piece in hand, are cancelled by an
+     * earlier handler (LOW, before ours at NORMAL): nothing is worn, the helmet stays where it is, the record is as it
+     * was.
+     */
+    private static final class CancelledClickWearsNothing extends ShadowCheck {
+        CancelledClickWearsNothing() {
+            super(24);
+        }
+
+        @Override
+        public String id() {
+            return "record_cancelled_click_wears_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A shift-click that would put a piece on, cancelled by an earlier handler: the piece stays in the"
+                    + " inventory, nothing is worn and the record is as it was";
+        }
+
+        @EventHandler(priority = EventPriority.LOW)
+        public void cancelEverything(InventoryClickEvent event) {
+            if (isMine((Player) event.getWhoClicked()) && event.getInventory().getHolder() instanceof CompanionPack) {
+                event.setCancelled(true);
+            }
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack>[] before = new Map[1];
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        before[0] = carried();
+                        player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        expect(self().getInventory().getItem(0) != null
+                                && self().getInventory().getItem(0).getType() == Material.IRON_HELMET,
+                                "the helmet left the inventory");
+                        expect(carried().equals(before[0]), "something is worn: " + carried());
+                        expect(shadowIsPack(), "the record is not the pack");
+                    }),
+                    () -> verdict("nothing worn"));
         }
     }
 }

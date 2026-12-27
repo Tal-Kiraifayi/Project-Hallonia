@@ -281,8 +281,8 @@ final class DemoMode implements Listener, CompanionRoster {
             public void made(UUID ownerId, DemoCompanion companion, OwnerSeat<PlayerOwner> seat, Made how) {
                 try {
                     seats.put(ownerId, seat);
-                    companion.pack().attach((incoming, displaced, forAJob) ->
-                            shadowOf(ownerId).refusal(companion, incoming, displaced, forAJob));
+                    companion.pack().attach((incoming, displaced, move) ->
+                            shadowOf(ownerId).refusal(companion, incoming, displaced, move));
                 } catch (RuntimeException threw) {
                     shadowLog.once("seat", "the record's shadow could not note a companion: " + threw);
                 }
@@ -387,7 +387,12 @@ final class DemoMode implements Listener, CompanionRoster {
         recordNow(ownerId);
         ShadowRecord shadow = shadows.remove(ownerId);
         if (shadow != null) {
-            plugin.getLogger().info(shadow.costLine());
+            try {
+                plugin.getLogger().info(shadow.costLine());
+            } catch (RuntimeException threw) {
+                // A log that throws must not keep the quit from its clean-up.
+                shadowLog.once("cost-line", "the cost of the record's shadow could not be logged: " + threw);
+            }
         }
     }
 

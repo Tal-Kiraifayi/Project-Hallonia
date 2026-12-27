@@ -86,13 +86,16 @@ final class CompanionPack implements InventoryHolder {
      */
     @FunctionalInterface
     interface Door {
+        /** Where an item comes in: into a named slot by a click, by a job's own add, or by a hand-over's. */
+        enum Move { CLICK, JOB, HAND_OVER }
+
         /**
          * @param incoming what would come in, all of it in one move (a drag or a hand-over has several parts)
          * @param displaced what the move takes out of the pack in the same move
-         * @param forAJob true for a companion's own work (a pick-up, a furnace): the owner is told once, not each time
+         * @param move how it comes in; a job's refusal is told once, not each time
          * @return why it may not come in, a line for the owner; null if it may
          */
-        String refusal(List<ItemStack> incoming, List<ItemStack> displaced, boolean forAJob);
+        String refusal(List<ItemStack> incoming, List<ItemStack> displaced, Move move);
     }
 
     private static final int SIZE = 45;
@@ -112,7 +115,7 @@ final class CompanionPack implements InventoryHolder {
 
     private final Inventory inventory;
     private GaugeReading gaugeShown;
-    private Door door = (incoming, displaced, forAJob) -> null;
+    private Door door = (incoming, displaced, move) -> null;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
     /** True while its companion is leaving by itself or put away: no click moves anything in it. */
@@ -151,13 +154,18 @@ final class CompanionPack implements InventoryHolder {
 
     /** As {@link #refusalFor}, for a move of several parts: the sum of all of them is judged, not each alone. */
     String refusalForAll(List<ItemStack> incoming, List<ItemStack> displaced) {
-        return door.refusal(incoming, displaced, false);
+        return door.refusal(incoming, displaced, Door.Move.CLICK);
+    }
+
+    /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */
+    String refusalForHandOver(List<ItemStack> incoming) {
+        return door.refusal(incoming, java.util.Collections.nCopies(incoming.size(), null), Door.Move.HAND_OVER);
     }
 
     /** As {@link #refusalFor}, for a companion's own work: a pick-up or a furnace. The owner is told once. */
     String refusalForAJob(ItemStack incoming) {
         return door.refusal(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
-                true);
+                Door.Move.JOB);
     }
 
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */

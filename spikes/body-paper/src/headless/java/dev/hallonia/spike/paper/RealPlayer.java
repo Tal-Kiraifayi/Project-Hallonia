@@ -115,12 +115,25 @@ final class RealPlayer {
      * Hypothesis: the kinds other than PICKUP have not been sent to a server yet.
      */
     void click(int slot, int button, String input) {
+        send(clickPacket(slot, button, input));
+    }
+
+    /**
+     * The same click, handled on the server's main thread at once, from the caller's own call: when it returns the move
+     * is done and not one tick, task or tidying has run since. For checks that read the record at the end of the
+     * packet. Hypothesis: the handler is entered from outside the packet queue for the first time.
+     */
+    void clickNow(int slot, int button, String input) {
+        Inside.call(Inside.read(handle, "connection"), "handleContainerClick", clickPacket(slot, button, input));
+    }
+
+    private Object clickPacket(int slot, int button, String input) {
         Object menu = Inside.read(handle, "containerMenu");
-        send(Inside.make("net.minecraft.network.protocol.game.ServerboundContainerClickPacket",
+        return Inside.make("net.minecraft.network.protocol.game.ServerboundContainerClickPacket",
                 Inside.read(menu, "containerId"), Inside.call(menu, "getStateId"), (short) slot, (byte) button,
                 Inside.read(Inside.type("net.minecraft.world.inventory.ContainerInput"), input),
                 Inside.make("it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap"),
-                Inside.read(Inside.type("net.minecraft.network.HashedStack"), "EMPTY")));
+                Inside.read(Inside.type("net.minecraft.network.HashedStack"), "EMPTY"));
     }
 
     /** The button on the death screen and at the end of the credits, from a client's thread. */

@@ -50,7 +50,8 @@ final class PackScreens implements Listener {
         }
     }
 
-    @EventHandler
+    /** A click already cancelled by an earlier handler is left alone: nothing is worn, moved or written for it. */
+    @EventHandler(ignoreCancelled = true)
     public void onPackClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
@@ -72,11 +73,14 @@ final class PackScreens implements Listener {
             ItemStack held = event.getCursor();
             if (held != null && !held.getType().isAir() && pack.wear(event.getSlot(), held.clone())) {
                 event.getWhoClicked().setItemOnCursor(null);
+                // Our own change of two places: the record is written at once, not left to the tick.
+                companions.recordNow(event.getWhoClicked().getUniqueId());
             }
         } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
             // As for a player: shift-clicking something wearable puts it straight on.
             event.setCancelled(true);
             event.setCurrentItem(null);
+            companions.recordNow(event.getWhoClicked().getUniqueId());
         }
         tidyNextTick(pack, event.getWhoClicked());
     }
@@ -119,12 +123,21 @@ final class PackScreens implements Listener {
         return refusal(pack, incoming, displaced, event.getWhoClicked());
     }
 
+    /** The refusal stands whether or not the line reaches them. */
+    private static void tellWhy(HumanEntity who, String why) {
+        try {
+            who.sendMessage(Component.text(why));
+        } catch (RuntimeException unsent) {
+            // Nothing to do: the item stays where it was.
+        }
+    }
+
     private static boolean refusal(CompanionPack pack, ItemStack incoming, ItemStack displaced, HumanEntity who) {
         String why = incoming == null ? null : pack.refusalFor(incoming, displaced);
         if (why == null) {
             return false;
         }
-        who.sendMessage(Component.text(why));
+        tellWhy(who, why);
         return true;
     }
 
@@ -147,8 +160,8 @@ final class PackScreens implements Listener {
             }
             String why = incoming.isEmpty() ? null : pack.refusalForAll(incoming, displaced);
             if (why != null) {
-                event.getWhoClicked().sendMessage(Component.text(why));
                 event.setCancelled(true);
+                tellWhy(event.getWhoClicked(), why);
                 return;
             }
             tidyNextTick(pack, event.getWhoClicked());
