@@ -40,6 +40,9 @@ public final class Loop {
     private final Duration handOffLimit;
     private final Duration nudgeInterval;
     private final Duration goneAfter;
+    private final Duration leaveAfter;
+    /** The monotonic clock the count of leaving runs on; {@link System#nanoTime} unless a check or test moves its own. */
+    private final LongSupplier contactNanos;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
@@ -55,6 +58,25 @@ public final class Loop {
     private Instant nudgeFrom;
     /** When the last {@code wait_for_event} call arrived; "gone" by the clock counts from it (contract, section 4). */
     private Instant lastWaitArrived;
+    /**
+     * When the AI app was last heard from, on the monotonic clock ({@link #contactNanos}, so a jump of the wall clock
+     * cannot make a companion leave early): the latest arrival of any message the endpoint read, a wait call and a
+     * {@code stop} included ({@link #heardFrom}). The leaving of {@link #askWhetherToLeave} counts from it.
+     */
+    private long lastContactNanos;
+    /**
+     * The companion the AI drove as it went gone, who leaves if it stays away ({@link #askWhetherToLeave}); null if it
+     * drove none, if the AI attached again, or once they have left. Compared by instance, so a companion made after the
+     * AI went (a fresh one) is never taken for them.
+     */
+    private TrackedCompanion toLeave;
+    /**
+     * The one candidate last seen since the AI attached: whom it drives, or drove before their owner went for a second
+     * login, when nobody is a candidate. Noted as it attaches, at each event delivered and once a second, so that an
+     * owner who goes for a second login between two of the seconds changes nothing. Null if there was none yet, or more
+     * than one.
+     */
+    private TrackedCompanion lastDriven;
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
     private final List<Going> toCarryOut = new ArrayList<>();
     /**
@@ -87,6 +109,31 @@ public final class Loop {
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, LongSupplier monotonicNanos) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, LoopSettings.DEFAULTS.leaveAfter(),
+                monotonicNanos);
+    }
+
+    /** With the leave-after time given, and the monotonic clock as {@link System#nanoTime}. */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, System::nanoTime);
+    }
+
+    /** With every time given: the leave-after time is {@code ai-loop.leave-after-seconds} (contract N15). */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, monotonicNanos,
+                System::nanoTime);
+    }
+
+    /**
+     * With the clock the count of leaving runs on given apart from the wait timer's: both have {@link System#nanoTime}'s
+     * contract. A test moves the count's clock without stopping the wait timer's.
+     */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos, LongSupplier contactNanos) {
+        this.contactNanos = contactNanos;
+        this.leaveAfter = leaveAfter;
         this.monotonicNanos = monotonicNanos;
         this.game = game;
         this.queueLength = queueLength;
@@ -98,8 +145,13 @@ public final class Loop {
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
+        return of(game, settings, System::nanoTime);
+    }
+
+    /** As above, with the clock the count of leaving runs on given ({@link System#nanoTime}'s contract). */
+    public static Loop of(LoopGame game, LoopSettings settings, LongSupplier contactNanos) {
         return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter());
+                settings.goneAfter(), settings.leaveAfter(), System::nanoTime, contactNanos);
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -134,6 +186,44 @@ public final class Loop {
     public void companionIsBack() {
         lock.lock();
         try {
+            changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * A companion left by themselves and is put away: known as before, their version and what they were delivered kept,
+     * and no candidate until {@link #companionCameBack}. The loop marked them when it had them leave
+     * ({@link #askWhetherToLeave}); this holds however they came to be put away.
+     */
+    public void companionPutAway(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion != null) {
+                companion.setAway(true);
+                changed.signalAll();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * A companion put away is brought back. In this order, in one step: the version is raised, so that an order decided
+     * before they left is refused as stale, then they are a candidate again and an open wait call looks again. Nothing
+     * is queued for one who is away, but what a check or test put there is dropped as by a typed order.
+     */
+    public void companionCameBack(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion == null || !companion.isAway()) {
+                return;
+            }
+            logDrops(game.now(), key, raiseVersion(key, false), DecisionLines.Dropped.TYPED_ORDER);
+            companion.setAway(false);
             changed.signalAll();
         } finally {
             lock.unlock();
@@ -299,6 +389,23 @@ public final class Loop {
         }
     }
 
+    /**
+     * The owner typed {@code come} for a companion who had left by themselves, and that brought them back. Its {@code
+     * order_typed} line, with the version as the return has raised it: call after {@link #companionCameBack}. It raises
+     * nothing itself, so that one {@code come} is one version (contract, section 6).
+     */
+    public void typedReturn(String key, TypedOrder order) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion != null) {
+                game.log(DecisionLines.orderTyped(game.now(), key, order, companion.version()));
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Raises the version and does to queued events what section 6 says; returns those it dropped. Writes no line. */
     private List<QueuedEvent> raiseVersion(String key, boolean byTheAi) {
         lock.lock();
@@ -326,8 +433,12 @@ public final class Loop {
             openWaits++;
             Instant arrived = game.now();
             lastWaitArrived = arrived;
+            heard();
             if (!attached) {
                 attached = true;
+                toLeave = null;
+                lastDriven = null;
+                noteWhoIsDriven(candidates());
                 nudgeFrom = arrived;
                 game.log(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
@@ -345,13 +456,16 @@ public final class Loop {
     /**
      * {@code stop} (contract, section 1): marks an attached AI gone at once (section 4), and answers {@code stopped}.
      * The companion stays and keeps their last order (N10). Called when no AI is attached, gone or never attached,
-     * it answers the same and nothing else happens. A wait call open meanwhile is left alone: it answers as its timer
-     * says, and does not attach the AI again. What going away tells the owner is told on the main server thread, at the
-     * next {@link #askWhetherGone}.
+     * it answers the same, and the count of leaving ends if one runs (N15): an AI gone by silence that stops after all
+     * leaves the companion here. Nothing else happens. A wait call open meanwhile is left alone: it answers as its
+     * timer says, and does not attach the AI again. What going away tells the owner is told on the main server thread,
+     * at the next {@link #askWhetherGone}.
      */
     public Map<String, Object> stop() {
         lock.lock();
         try {
+            heard();
+            toLeave = null;
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());
             }
@@ -374,6 +488,9 @@ public final class Loop {
         List<Going> due;
         lock.lock();
         try {
+            if (attached) {
+                noteWhoIsDriven(candidates());
+            }
             if (attached && openWaits == 0 && !now.isBefore(lastWaitArrived.plus(goneAfter))) {
                 // The time passed in decides; the lines take the clock read here, under the lock, so no line another
                 // thread wrote while this one waited for the lock has a later time (S0.2.5: t never goes back).
@@ -388,6 +505,13 @@ public final class Loop {
         return due.stream().map(Going::wentAway).toList();
     }
 
+    /** With the lock held. Nobody found changes nothing: a companion is no candidate while its owner logs in again. */
+    private void noteWhoIsDriven(List<TrackedCompanion> found) {
+        if (!found.isEmpty()) {
+            lastDriven = found.size() == 1 ? found.getFirst() : null;
+        }
+    }
+
     /**
      * The change from attached to gone, with the lock held: N7 empties every queue, each {@code no_row_matches} taken
      * aside for row 14's no-AI path and every other event dropped; what is to be told waits for the main server thread.
@@ -397,6 +521,7 @@ public final class Loop {
     private void goAway(WentAway.Why why, Instant now) {
         attached = false;
         List<TrackedCompanion> found = candidates();
+        noteWhoIsDriven(found);
         Optional<String> driven = found.size() == 1 ? Optional.of(found.getFirst().key()) : Optional.empty();
         List<QueuedEvent> dropped = new ArrayList<>();
         List<String> droppedFor = new ArrayList<>();
@@ -412,6 +537,8 @@ public final class Loop {
             }
         }
         WentAway wentAway = new WentAway(why, driven, dropped);
+        // Only silence leads to leaving; a deliberate stop keeps the last order (N10; owner's coordinator, issue 420).
+        toLeave = why == WentAway.Why.NO_CALL ? lastDriven : null;
         game.log(DecisionLines.gone(now, wentAway));
         for (int i = 0; i < wentAway.dropped().size(); i++) {
             game.log(DecisionLines.eventDropped(now, droppedFor.get(i), wentAway.dropped().get(i),
@@ -435,6 +562,73 @@ public final class Loop {
                 askOwner(kept.companion().key(), owner);
             }
         }
+    }
+
+    /**
+     * The AI app was heard from: a message reached the endpoint, any of them (an {@code initialize}, a {@code ping}, a
+     * tool call, a call that fails or one that is refused as unknown), counted at its arrival. Called by the protocol
+     * for every message it is given, on the listener's threads. It only moves the time {@link #askWhetherToLeave}
+     * counts from, never back.
+     */
+    public void heardFrom() {
+        lock.lock();
+        try {
+            heard();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** With the lock held. */
+    private void heard() {
+        lastContactNanos = contactNanos.getAsLong();
+    }
+
+    /**
+     * The owner's ruling of 2026-12-25 for the AI app closed mid-play, and in no other case: "for up to 200sec then 2"
+     * (keep the last order, then leave), counted "At the last contact" (2026-12-26). Asked once a second on the main
+     * server thread, after {@link #askWhetherGone}. The companion the AI drove as it went gone leaves when both hold:
+     * the AI is gone by the contract's own rule (section 4: {@code stop}, or no wait call open and none arrived for
+     * {@code ai-loop.gone-after-seconds}), and {@code ai-loop.leave-after-seconds} (200) have passed since the app was
+     * last heard from ({@link #heardFrom}), by the monotonic clock, at that limit and not before. Only silence leads
+     * here: an AI that called {@code stop} keeps the last order (N10), as on main. Any contact since moves that time on; a wait
+     * call attaches the AI again and ends the count. A companion no AI ever drove, or one the loop no longer knows as
+     * the same, never leaves by this. While the companion is no candidate, as when their owner's second login has not
+     * joined yet, the leave is put off, also when the AI went gone meanwhile: all of this is asked anew once they are
+     * one again.
+     *
+     * <p>In one step under the lock the conditions are read, the count ends and the companion is marked as away, so a
+     * wait call that arrives after it finds no candidate; it counts as contact and asks for nothing. Then the game puts
+     * them away and tells their owner ({@link LoopGame#leave}), with the lock let go. They stay known to the loop, and
+     * come back only by {@link #companionCameBack}. If the game has nobody to put away, they have ended.
+     *
+     * @return the key of the companion who left, if one did
+     */
+    public Optional<String> askWhetherToLeave() {
+        TrackedCompanion leaving;
+        lock.lock();
+        try {
+            if (toLeave == null || attached) {
+                return Optional.empty();
+            }
+            if (companions.get(toLeave.key()) != toLeave) {
+                toLeave = null;
+                return Optional.empty();
+            }
+            if (contactNanos.getAsLong() - lastContactNanos < leaveAfter.toNanos()
+                    || !candidates().contains(toLeave)) {
+                return Optional.empty();
+            }
+            leaving = toLeave;
+            toLeave = null;
+            leaving.setAway(true);
+        } finally {
+            lock.unlock();
+        }
+        if (!game.leave(leaving.key())) {
+            companionEnded(leaving.key(), DecisionLines.Ended.LEFT);
+        }
+        return Optional.of(leaving.key());
     }
 
     /** One change to gone, waiting for the main server thread. */
@@ -745,6 +939,7 @@ public final class Loop {
     private Map<String, Object> handedOut(TrackedCompanion companion, QueuedEvent queued, QueuedEvent asDelivered) {
         companion.queue().remove(queued);
         companion.noteDelivered(asDelivered);
+        lastDriven = companion;
         Instant now = game.now();
         nudgeFrom = now;
         game.log(DecisionLines.eventSent(now, companion.key(), asDelivered, asDelivered != queued));
@@ -819,8 +1014,10 @@ public final class Loop {
         };
     }
 
+    /** With the lock held: the game's candidates the loop knows, but for one who has left by themselves. */
     private List<TrackedCompanion> candidates() {
-        return game.candidates().stream().map(companions::get).filter(Objects::nonNull).toList();
+        return game.candidates().stream().map(companions::get).filter(Objects::nonNull)
+                .filter(companion -> !companion.isAway()).toList();
     }
 
     private boolean exists(String id) {

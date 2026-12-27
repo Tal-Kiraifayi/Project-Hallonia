@@ -507,6 +507,19 @@ class CompanionSessionReplacementTest {
         }
 
         @Override
+        public void startsToLeave() {
+        }
+
+        @Override
+        public boolean putAway() {
+            return true;
+        }
+
+        @Override
+        public void comesBack() {
+        }
+
+        @Override
         public boolean asksToBeReplaced() {
             boolean now = asks;
             asks = false;
@@ -604,6 +617,19 @@ class CompanionSessionReplacementTest {
 
         @Override
         public void pause() {
+        }
+
+        @Override
+        public void startsToLeave() {
+        }
+
+        @Override
+        public boolean putAway() {
+            return true;
+        }
+
+        @Override
+        public void comesBack() {
         }
 
         @Override

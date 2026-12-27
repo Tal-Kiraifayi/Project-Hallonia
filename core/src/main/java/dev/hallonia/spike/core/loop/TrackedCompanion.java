@@ -45,6 +45,8 @@ final class TrackedCompanion {
     private final Map<String, Delivered> delivered = new HashMap<>();
     private long version;
     private long eventsMade;
+    /** True from the moment the loop has them leave by themselves until they come back: no candidate meanwhile. */
+    private boolean away;
 
     TrackedCompanion(String key, String id, int queueLength) {
         this.key = key;
@@ -70,6 +72,14 @@ final class TrackedCompanion {
 
     void raiseVersion() {
         version++;
+    }
+
+    boolean isAway() {
+        return away;
+    }
+
+    void setAway(boolean nowAway) {
+        away = nowAway;
     }
 
     /** A wait call returned this event, as it was then: the AI may answer it with one order (contract, section 6). */

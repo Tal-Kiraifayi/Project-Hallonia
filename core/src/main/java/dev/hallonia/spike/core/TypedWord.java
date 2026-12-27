@@ -21,7 +21,8 @@ public enum TypedWord {
     CRAFT("craft", "the errand is taken on"),
     SMELT("smelt", "the errand is taken on"),
     DROP("drop", "at least one waiting job is forgotten"),
-    COME("come", "it finds ground and the companion is brought");
+    COME("come", "it finds ground and the companion is brought; or it brings back one who had left by themselves, then"
+            + " also dead or with no ground");
 
     private final String wire;
     private final String raisesTheVersionWhen;
