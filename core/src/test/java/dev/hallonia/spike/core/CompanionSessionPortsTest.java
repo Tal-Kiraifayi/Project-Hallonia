@@ -223,6 +223,189 @@ class CompanionSessionPortsTest {
         assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the old one stays");
     }
 
+    /** Issue 447: a body whose removal threw at a log-out and at a login is not forgotten; no second is made. */
+    @Test
+    void aBodyThatCouldNotBeRemovedAtALogOutIsTakenOutBeforeTheNextLoginMakesAnother() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        assertFalse(session.hasCompanion(ID));
+        List<String> join = linesOf(() -> session.joined(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(1, members.size(), "no second body is made while the first stands"),
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertTrue(join.stream().anyMatch(line -> line.contains("joining waits")), join.toString()));
+        first.throwsAsItIsRemoved = false;
+        List<String> next = linesOf(() -> session.joined(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(2, members.size(), "the second is made once the first is out"),
+                () -> assertTrue(next.contains("removed"), next.toString()));
+    }
+
+    /** Issue 447: it is tried again on the server's ticks, once a second, and at the stop; then a join is no wait. */
+    @Test
+    void aBodyThatCouldNotBeRemovedIsTriedAgainEverySecondAndAtTheStop() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        for (int tick = 0; tick < 3 * Resurrection.TRY_EVERY_TICKS; tick++) {
+            session.tick();
+        }
+        first.throwsAsItIsRemoved = false;
+        List<String> ticks = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertEquals(1, ticks.stream().filter("removed"::equals).count(), ticks.toString());
+        session.joined(ID, login("Ann"));
+        assertEquals(2, members.size());
+    }
+
+    /** Issue 447, a second login's wait runs out: the failed removal is kept, and only that body is retried. */
+    @Test
+    void aBodyThatCouldNotBeRemovedWhenASecondLoginsWaitRunsOutIsTakenOutAndNoNewBodyIsTakenForIt() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.leftForSecondLogin(ID);
+        now = START.plus(LIMIT);
+        session.tick();
+        assertFalse(session.hasCompanion(ID));
+        session.joined(ID, login("Ann"));
+        assertEquals(1, members.size(), "no second body while the first stands");
+        first.throwsAsItIsRemoved = false;
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+            session.tick();
+        }
+        session.joined(ID, login("Ann"));
+        Member second = members.get(1);
+        List<String> later = linesOf(() -> {
+            for (int tick = 0; tick < 3 * Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(2, members.size()),
+                () -> assertSame(second, session.companionOf(ID).orElse(null), "the new body is the owner's"),
+                () -> assertTrue(later.stream().noneMatch("removed"::equals), "an old retry reached it: " + later));
+    }
+
+    private static final String ON_ITS_WAY =
+            "Ann hears: Wren will join you as soon as the server has cleared away their old body.";
+
+    /** Issue 447: a login that waits is told once, and joined by the retry as soon as the old body is out. */
+    @Test
+    void aLoginThatWaitsForTheOldBodyIsToldOnceAndJoinedWhenItIsOut() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        List<String> waiting = linesOf(() -> {
+            session.joined(ID, login("Ann"));
+            session.joined(ID, login("Ann"));
+        });
+        assertEquals(1, waiting.stream().filter(ON_ITS_WAY::equals).count(), waiting.toString());
+        assertTrue(waiting.stream().noneMatch(line -> line.contains("could not join")), waiting.toString());
+        first.throwsAsItIsRemoved = false;
+        List<String> then = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(2, members.size(), "joined by the retry"),
+                () -> assertSame(members.get(1), session.companionOf(ID).orElse(null)),
+                () -> assertTrue(then.contains("Ann hears: Hello from Wren."), then.toString()),
+                () -> assertTrue(then.stream().noneMatch(ON_ITS_WAY::equals), "told again: " + then));
+    }
+
+    /**
+     * Issue 447, round 3: {@code fresh} while an earlier body stands and a login waits makes nothing, hands nothing
+     * over and tells the caller; the waiting login is joined once when the body is out, and welcomed once.
+     */
+    @Test
+    void freshWhileAnEarlierBodyStandsAndALoginWaitsMakesNothingAndTheLoginIsJoinedOnce() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        keeping.left(ID);
+        keeping.joined(ID, login("Ann"));
+        int made = members.size();
+        List<String> fresh = linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> keeping.fresh(ID, login("Ann"))));
+        assertAll(
+                () -> assertEquals(made, members.size(), "no member made by fresh"),
+                () -> assertFalse(keeping.hasCompanion(ID)),
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.startsWith("hands")), fresh.toString()));
+        first.throwsAsItIsRemoved = false;
+        List<String> then = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                keeping.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(made + 1, members.size(), "the waiting login was joined once"),
+                () -> assertSame(members.getLast(), keeping.companionOf(ID).orElse(null)),
+                () -> assertEquals(1, then.stream().filter("Ann hears: Hello from Wren."::equals).count(),
+                        then.toString()));
+    }
+
+    /** Issue 447, round 3: the gate every member is given asks the owner's debts, and is open once they are out. */
+    @Test
+    void theGateOfEveryMemberIsClosedWhileTheOwnersEarlierBodyStands() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        assertTrue(first.gate.getAsBoolean(), "no debt: open");
+        keeping.fresh(ID, login("Ann"));
+        Member second = members.getLast();
+        assertTrue(second.gate != null && second.gate.getAsBoolean(), "a fresh member is gated, open without a debt");
+        second.throwsAsItIsRemoved = true;
+        keeping.left(ID);
+        assertFalse(second.gate.getAsBoolean(), "closed while its own body stands");
+        second.throwsAsItIsRemoved = false;
+        assertTrue(second.gate.getAsBoolean(), "open once the body is out");
+    }
+
+    /** Issue 447: an owner who leaves while they wait is not joined later. */
+    @Test
+    void anOwnerWhoLeavesWhileTheyWaitIsNotJoinedWhenTheBodyIsOut() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        first.throwsAsItIsRemoved = false;
+        for (int tick = 0; tick < 2 * Resurrection.TRY_EVERY_TICKS; tick++) {
+            session.tick();
+        }
+        assertAll(
+                () -> assertEquals(1, members.size(), "no body for an owner who has gone"),
+                () -> assertFalse(session.hasCompanion(ID)));
+    }
+
+    /** Issue 447: a body that still stands is said once when the tries begin and once after a minute of them. */
+    @Test
+    void aBodyThatStaysIsLoggedWhenTheTriesBeginAndOnceAfterAMinuteNotEachTime() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsAsItIsRemoved = true;
+        List<String> logged = linesOf(() -> {
+            session.left(ID);
+            for (int tick = 0; tick < 70 * Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertEquals(1, logged.stream().filter(line -> line.contains("taking the body out threw")).count(),
+                logged.toString());
+        assertEquals(1, logged.stream().filter(line -> line.contains("still stands after a minute")).count(),
+                logged.toString());
+    }
+
     /** One whose removal throws is not handed over: the items stay with the old one, which stays in the session. */
     @Test
     void madeFreshWhenTheOldOneWillNotBeRemovedNothingIsHandedOver() {
@@ -400,6 +583,8 @@ class CompanionSessionPortsTest {
         private int triesThatThrow;
         /** While true a try answers that a body is still in the world. */
         private boolean staysInTheWorld;
+        /** The gate the session gave it for its bodies, or null. */
+        private java.util.function.BooleanSupplier gate;
 
         Member(Owner owner, boolean throwsAsItArrives) {
             this.owner = owner;
@@ -455,6 +640,11 @@ class CompanionSessionPortsTest {
         @Override
         public void comesBack() {
             lines.add("comes back");
+        }
+
+        @Override
+        public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+            gate = earlierBodiesOut;
         }
 
         @Override
@@ -656,7 +846,7 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertEquals(List.of(TOO_LATE, "ended 1 LEFT"), tick.subList(0, 2), tick.toString()),
                 () -> assertTrue(tick.getLast().startsWith(
-                        "T|Wren|taking the body out threw; nothing more is tried: "), tick.toString()),
+                        "T|Wren|taking the body out threw; it is kept and taken out again: "), tick.toString()),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"),
                 () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept"));
     }

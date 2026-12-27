@@ -680,6 +680,31 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
+     * The body only, once {@link #remove} threw: what ended then does not end twice (issue 447). True only once the
+     * world no longer has it ({@link BodyPresence#takeOutAgain}).
+     *
+     * @platform.paper left-over-body: Entity#remove discards a mannequin in a chunk below full too, and Entity#isValid
+     *     is false once it has gone; the proof is that, with no chunk loaded to look. Read (26.3), not run.
+     * @platform.neoforge left-over-body: the mod's member is the core's SessionCompanion, which asks the same of its
+     *     body's isInTheWorld after Entity#discard. Not built as a check on the mod; read, not run.
+     */
+    @Override
+    public boolean removeBodyAgain() {
+        return presence.takeOutAgain();
+    }
+
+    /**
+     * The session's gate, passed to the presence that makes every body of this companion.
+     *
+     * @platform.paper left-over-body: no server call; the gate only asks the session. Read, not run.
+     * @platform.neoforge left-over-body: the mod's member is the core's SessionCompanion, which passes it on the same.
+     */
+    @Override
+    public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+        presence.gateBodiesOn(earlierBodiesOut);
+    }
+
+    /**
      * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
      * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and
      * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
