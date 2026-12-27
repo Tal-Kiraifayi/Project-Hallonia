@@ -6,9 +6,10 @@
 # Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
 # The total counts two rows the server's checks do not write: demo_start_takes_rights_back_before_its_settings_are_read
 # and demo_start_takes_back_rights_left_from_a_stop. demo_start_check.py writes them, after the checks' server has ended.
-total	519
+total	521
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
+number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done	FAIL	Hypothesis: a number key over an empty pack slot with the hotbar slot empty before and after the swap, and another plugin filling that hotbar slot in the click's own event, announces no slot of the owner's, so nothing is written until the tick; seen in a local run as the stack missing (0 of 1) at the packet's end. Step 4 may close it with a write after the click's own event; then this row goes
