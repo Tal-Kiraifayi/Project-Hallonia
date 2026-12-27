@@ -121,4 +121,16 @@ class LoopLogWritingTest {
                     + serials.get(i - 1) + " then " + serials.get(i));
         }
     }
+
+    /** What is gathered when the AI stops is written by the time the call returns: nothing waits in the outbox. */
+    @Test
+    void theLinesOfAStopAreWrittenWhenTheCallReturns() {
+        game.candidates.add(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
+        loop.waitForEvent();
+        int before = game.logged.size();
+        loop.stop();
+        assertEquals(before + 1, game.logged.size(), "the gone line was not written when stop returned");
+        assertEquals(LogLine.Kind.GONE, game.logged.getLast().kind());
+    }
 }
