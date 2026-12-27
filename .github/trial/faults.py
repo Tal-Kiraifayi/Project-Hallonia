@@ -1,12 +1,11 @@
-# Not counted: two Paper starts for #424, slice 1a, as mended after its review (2026-12-26). The nine faults of run 31 are not
-# repeated; these take out the new rules only. Each fault takes one rule out; the check named with it must fail for that reason.
-# Start a: (1) GiveToOwner: a drop that is refused is forgotten, so the stew is lost. (2) BodyPresence: dead is also read from the
-# return's own count, so a living body after a return that threw is not taken out.
-# Start b: (3) DemoCompanion.putAway: the job is not dropped. (4) DemoCompanion.startsToLeave: no screen is closed.
-# (5) Meal: what was kept never goes into the pack. (6) DemoCompanion: what is left of a meal is given to the owner and kept as
-# well, a doubled stew: the count of every item must see it.
-# (1) is not with (5) and (6): all three are about the same stew.
-# Not here: the leave after a second login's wait, which only a unit test shows (LoopLeaveTest).
+# Not counted: two Paper starts for #424, slice 1a, after its second review (2026-12-26). The faults of runs 31 and 32 are not
+# repeated but for the kept stew, whose code changed. Each fault takes one rule out; the check named with it must fail for that.
+# Start a: (1) PackStore.addWhole: an inventory that throws half way is not put back as it was, so the item is there twice, in the
+# pack and in the owner's inventory. (2) RequestScreens: a line picked while the companion leaves is taken.
+# (3) GiveToOwner: a drop that is refused is forgotten, so the stew is lost.
+# Start b: (4) RequestScreens: a hand-over clicked while the companion leaves is taken. (5) Meal: what was kept never goes into the
+# pack.
+# (2) is not with (4), nor (3) with (5): each pair is shown by one check.
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -18,38 +17,38 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
 DROP_REFUSED = "put_away_in_a_meal_with_the_drop_refused"
-IN_A_MEAL = "put_away_in_a_meal_with_a_full_pack"
-LIVING_BODY = "put_away_living_body_after_a_return_that_threw"
-MID_CRAFT = "put_away_mid_craft_drops_the_job_and_keeps_the_items"
-MID_SMELT = "put_away_mid_smelt_leaves_the_furnace_as_it_is"
-SCREENS = "put_away_closes_its_screens"
+OWNER_THROWS = "put_away_in_a_meal_with_an_inventory_that_throws"
+PACK_THROWS = "meal_kept_piece_is_in_one_place_though_the_pack_throws_half_way"
+LEFT_OPEN = "put_away_request_screen_left_open_takes_nothing"
 
+NOT_PUT_BACK = (PAPER + "PackStore.java",
+                "        GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),\n"
+                "                new PackStore(inventory, slots).snapshot());\n",
+                "        noRoom.addAll(inventory.addItem(item.clone()).values());\n")
+TAKES_A_LINE = (PAPER + "RequestScreens.java", "        if (screen.companion.pack().takesNothing()) {",
+                "        if (false && screen.companion.pack().takesNothing()) {")
 LOSES_A_REFUSED_DROP = (PAPER + "GiveToOwner.java", "                refused.add(left);\n", "")
-TRUSTS_THE_RETURN = (CORE + "BodyPresence.java", "        return presence() == Presence.DEAD;\n",
-                     "        return presence() == Presence.DEAD || deathReturn.isUnderway();\n")
-KEEPS_THE_JOB = (PAPER + "DemoCompanion.java", "        parts.run(work::forgetAll);\n        try {\n", "        try {\n")
-CLOSES_NO_SCREEN = (PAPER + "DemoCompanion.java", "        closeScreens(requestScreens);\n", "")
-NEVER_IN_THE_PACK = (PAPER + "Meal.java", "        putInThePackWhatWasKept();\n", "")
-DOUBLES_THE_STEW = (PAPER + "DemoCompanion.java", "        given.refused().forEach(meal::keepUntilThereIsRoom);\n",
-                    "        meal.keepUntilThereIsRoom(left);\n")
+TAKES_A_HAND_OVER = (PAPER + "RequestScreens.java", "                && screen.companion.pack().takesNothing()) {",
+                     "                && false && screen.companion.pack().takesNothing()) {")
+NEVER_IN_THE_PACK = (PAPER + "Meal.java", "        parts.run(this::putInThePackWhatWasKept);\n", "")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
 # "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start b:
-# put_away_old_request_callback_does_nothing_after_come (3, 4), and the dead owner's and the eaten meal's checks (6).
+# the check of the pack that throws (5).
 STARTS = {
-    "a": {"edits": [LOSES_A_REFUSED_DROP, TRUSTS_THE_RETURN],
-          "proofs": [("#424 (1) a refused drop is lost", DROP_REFUSED, "FAIL",
-                      r"^wrong: .*stews kept by the companion: 0, not 1"),
-                     ("#424 (2) a living body left standing", LIVING_BODY, "FAIL",
-                      r"^wrong: .*bodies of theirs alive once put away: 1, not 0")]},
-    "b": {"edits": [KEEPS_THE_JOB, CLOSES_NO_SCREEN, NEVER_IN_THE_PACK, DOUBLES_THE_STEW],
-          "proofs": [("#424 (3) the crafting job kept", MID_CRAFT, "FAIL", r"^wrong: .*a job once put away"),
-                     ("#424 (3) the smelting job kept", MID_SMELT, "FAIL", r"^wrong: .*a job once put away"),
-                     ("#424 (4) no screen closed", SCREENS, "FAIL", r"^wrong: .*screens closed for its owner: 0, not 2"),
+    "a": {"edits": [NOT_PUT_BACK, TAKES_A_LINE, LOSES_A_REFUSED_DROP],
+          "proofs": [("#424 (1) doubled by a pack that throws half way", PACK_THROWS, "FAIL",
+                      r"^3 of 3 ticks threw; no log in the pack and all kept each time false;"),
+                     ("#424 (1) doubled by an owner's inventory that throws", OWNER_THROWS, "FAIL",
+                      r"^wrong: .*stews with the owner: 1, not 0"),
+                     ("#424 (2) a line taken while it leaves", LEFT_OPEN, "FAIL", r"^wrong: .*a job while it leaves"),
+                     ("#424 (3) a refused drop is lost", DROP_REFUSED, "FAIL",
+                      r"^wrong: .*stews kept by the companion: 0, not 1")]},
+    "b": {"edits": [TAKES_A_HAND_OVER, NEVER_IN_THE_PACK],
+          "proofs": [("#424 (4) a hand-over taken while it leaves", LEFT_OPEN, "FAIL",
+                      r"^wrong: .*price slots while it leaves: .*, not 1 coal, 1 stick"),
                      ("#424 (5) what was kept never in the pack", DROP_REFUSED, "FAIL",
-                      r"^wrong: .*stews in the pack once it is back: 0, not 1"),
-                     ("#424 (6) a stew doubled", IN_A_MEAL, "FAIL",
-                      r"every item there is, once put away: \{[^}]*mushroom_stew=2[^}]*\}, not \{[^}]*mushroom_stew=1\b")]},
+                      r"^wrong: .*stews in the pack once it is back: 0, not 1")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
