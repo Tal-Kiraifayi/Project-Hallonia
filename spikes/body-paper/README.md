@@ -842,7 +842,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 
 | Check | Result |
 |---|---|
-| `gather_order_while_the_body_is_not_ticked_still_fells_the_tree` | Sent for 1 log with an iron axe, a 4-log oak about 6 blocks away, in chunk z 3, which the arena's forced chunks keep at full load and below entity ticking. Staged only if the body's age stays the same for the 260 ticks after the order, 60 more than a walk's allowance; then the check's own ticket has the chunk ticked. The errand is still in hand after the 260 ticks; once its body is ticked the companion fells the oak whole and stops for the count reached, having set off once and never said that it cannot get there |
+| `gather_order_while_the_body_is_not_ticked_still_fells_the_tree` | Sent for 1 log with an iron axe, a 4-log oak about 6 blocks away, in chunk z 3, which the arena's forced chunks keep at full load and below entity ticking. Staged only if the body's age stays the same for the 260 ticks after the order, 60 more than a walk's allowance; then the check's own ticket has the chunk ticked. The errand is still in hand after the 260 ticks, set off once, the oak whole; once its body is ticked the companion fells the oak whole and stops for the count reached, having set off once and never said that it cannot get there |
 
 ### Triage and the backlog
 

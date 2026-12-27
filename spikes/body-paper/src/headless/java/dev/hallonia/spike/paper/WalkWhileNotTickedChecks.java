@@ -47,6 +47,7 @@ final class WalkWhileNotTickedChecks {
         /** As the gathering checks allow a 4-log oak: the walk, the felling, the drops and the replanting. */
         private static final int FELLED_WITHIN = 500;
         private static final double ITEM_REACH = 8.0;
+        private static final String SETS_OFF = "going to the oak tree";
         private static final String CANNOT_GET_THERE = "cannot get to the ";
         private HeldArea area;
         private Block foot;
@@ -135,11 +136,28 @@ final class WalkWhileNotTickedChecks {
                 return finish(Outcome.fail(Checks.fmt("the errand ended %d ticks after the order, the body not ticked"
                         + " once; %s", tick - orderedAt, story())));
             }
-            if (tick == orderedAt + HELD_FOR) {
-                area.hold();
-                heldAgainAt = tick;
+            if (tick < orderedAt + HELD_FOR) {
+                return null;
             }
+            if (!isOnTheWalk()) {
+                return finish(Outcome.fail(Checks.fmt("cannot stage: %d ticks after the order the errand is not on"
+                        + " its walk: in hand %b, set off %d times, %d of %d logs standing; %s", tick - orderedAt,
+                        isInHand(), timesSaid(SETS_OFF), GatherChecks.GatherCheck.logsStanding(foot, LOGS), LOGS,
+                        story())));
+            }
+            area.hold();
+            heldAgainAt = tick;
             return null;
+        }
+
+        /** The errand is the one in hand, it has set off for the oak once, and the oak is whole. */
+        private boolean isOnTheWalk() {
+            return isInHand() && timesSaid(SETS_OFF) == 1
+                    && GatherChecks.GatherCheck.logsStanding(foot, LOGS) == LOGS;
+        }
+
+        private boolean isInHand() {
+            return companion.workload().inHand().orElse(null) == errand;
         }
 
         private boolean hasFinished() {
@@ -148,7 +166,7 @@ final class WalkWhileNotTickedChecks {
 
         private Outcome judge(int tick) {
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
-            int setOff = timesSaid("going to the oak tree");
+            int setOff = timesSaid(SETS_OFF);
             int gaveUp = timesSaid(CANNOT_GET_THERE);
             boolean countReached = timesSaid("gather stopped: " + GatherWood.Stop.COUNT_REACHED.forLog()) == 1;
             boolean pass = standing == 0 && setOff == 1 && gaveUp == 0 && countReached;
