@@ -26,8 +26,9 @@ import java.util.function.Supplier;
  * limit, and lets it go while the main server thread works for it.
  *
  * <p>The decision log (contract, section 5; S0.2.5): each line is made here, with the lock held, in the step that does
- * what it records, with the time read then, and handed to the game at once ({@link LoopGame#log}). So the lines come in
- * the order things happened, and each is made once.
+ * what it records, with the time read then, and gathered ({@link LogOutbox}). It is handed to the game
+ * ({@link LoopGame#log}) when the lock is let go, in the order gathered. So the lines come in the order things
+ * happened, each is made once, and a log that is slow or fails holds no lock and changes no answer (TD-17).
  */
 public final class Loop {
     /** Who is asked with no AI, for every event but a {@code no_row_matches}. */
@@ -43,8 +44,10 @@ public final class Loop {
     private final Duration leaveAfter;
     /** The monotonic clock the count of leaving runs on; {@link System#nanoTime} unless a check or test moves its own. */
     private final LongSupplier contactNanos;
-    private final ReentrantLock lock = new ReentrantLock();
-    private final Condition changed = lock.newCondition();
+    /** The decision log's lines, gathered with {@link #lock} held and written once it is let go (TD-17). */
+    private final LogOutbox outbox;
+    private final ReentrantLock lock;
+    private final Condition changed;
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
     private long companionsMade;
     private long latestWait;
@@ -154,6 +157,9 @@ public final class Loop {
         this.leaveAfter = leaveAfter;
         this.clock = clock;
         this.game = game;
+        this.outbox = new LogOutbox(game::log);
+        this.lock = new LetGoLock(outbox::write);
+        this.changed = lock.newCondition();
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
         this.handOff = new HandOff(game, handOffLimit, clock);
@@ -194,7 +200,7 @@ public final class Loop {
             companionsMade++;
             String id = String.valueOf(companionsMade);
             companions.put(key, new TrackedCompanion(key, id, queueLength));
-            game.log(DecisionLines.companionMade(now, key, why));
+            outbox.gather(DecisionLines.companionMade(now, key, why));
             changed.signalAll();
             return id;
         } finally {
@@ -258,15 +264,11 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+        lock.lock();
         try {
-            lock.lock();
-            try {
-                logDrops(game.now(), key, dropped, DecisionLines.Dropped.TYPED_ORDER);
-            } finally {
-                lock.unlock();
-            }
-        } catch (RuntimeException logFailed) {
-            // The return has happened; a line that cannot be written changes nothing of it.
+            logDrops(game.now(), key, dropped, DecisionLines.Dropped.TYPED_ORDER);
+        } finally {
+            lock.unlock();
         }
         queueTheNotice(key);
     }
@@ -334,7 +336,7 @@ public final class Loop {
             }
             Instant now = game.now();
             List<QueuedEvent> dropped = ended.queue().clear();
-            game.log(DecisionLines.companionEnded(now, key, why));
+            outbox.gather(DecisionLines.companionEnded(now, key, why));
             logDrops(now, key, dropped, DecisionLines.Dropped.COMPANION_ENDED);
             return dropped;
         } finally {
@@ -448,7 +450,7 @@ public final class Loop {
         }
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
-            game.log(DecisionLines.eventMade(now, companion.key(), event));
+            outbox.gather(DecisionLines.eventMade(now, companion.key(), event));
         }
         logDrops(now, companion.key(), change.dropped(), DecisionLines.Dropped.QUEUE_FULL);
         if (detail.kind() == EventKind.TIMER) {
@@ -476,7 +478,7 @@ public final class Loop {
             }
             List<QueuedEvent> dropped = raiseVersion(key, false);
             Instant now = game.now();
-            game.log(DecisionLines.orderTyped(now, key, order, companion.version()));
+            outbox.gather(DecisionLines.orderTyped(now, key, order, companion.version()));
             logDrops(now, key, dropped, DecisionLines.Dropped.TYPED_ORDER);
             return dropped;
         } finally {
@@ -494,7 +496,7 @@ public final class Loop {
         try {
             TrackedCompanion companion = companions.get(key);
             if (companion != null) {
-                game.log(DecisionLines.orderTyped(game.now(), key, order, companion.version()));
+                outbox.gather(DecisionLines.orderTyped(game.now(), key, order, companion.version()));
             }
         } finally {
             lock.unlock();
@@ -536,7 +538,7 @@ public final class Loop {
                 lastDriven = null;
                 noteWhoIsDriven(candidates());
                 nudgeFrom = arrived;
-                game.log(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
+                outbox.gather(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
             changed.signalAll();
             try {
@@ -639,9 +641,9 @@ public final class Loop {
         WentAway wentAway = new WentAway(why, driven, dropped);
         // Only silence leads to leaving; a deliberate stop keeps the last order (N10; owner's coordinator, issue 420).
         toLeave = why == WentAway.Why.NO_CALL ? lastDriven : null;
-        game.log(DecisionLines.gone(now, wentAway));
+        outbox.gather(DecisionLines.gone(now, wentAway));
         for (int i = 0; i < wentAway.dropped().size(); i++) {
-            game.log(DecisionLines.eventDropped(now, droppedFor.get(i), wentAway.dropped().get(i),
+            outbox.gather(DecisionLines.eventDropped(now, droppedFor.get(i), wentAway.dropped().get(i),
                     DecisionLines.Dropped.AI_GONE));
         }
         toCarryOut.add(new Going(wentAway, kept));
@@ -959,7 +961,7 @@ public final class Loop {
             if (found.size() != 1) {
                 Outcome refused =
                         found.isEmpty() ? Outcome.REFUSED_NO_COMPANION : Outcome.REFUSED_MORE_THAN_ONE_COMPANION;
-                game.log(DecisionLines.orderReceived(game.now(), null, call, refused, List.of(), null));
+                outbox.gather(DecisionLines.orderReceived(game.now(), null, call, refused, List.of(), null));
                 return Answers.orderRefused(refused);
             }
             companion = found.getFirst();
@@ -967,7 +969,7 @@ public final class Loop {
             Optional<Outcome> refusal = refusalBeforeTheEntryPoint(companion, delivered, call.word());
             delivered.ifPresent(TrackedCompanion.Delivered::markAnswered);
             if (refusal.isPresent()) {
-                game.log(DecisionLines.orderReceived(game.now(), companion.key(), call, refusal.get(), List.of(),
+                outbox.gather(DecisionLines.orderReceived(game.now(), companion.key(), call, refusal.get(), List.of(),
                         companion.version()));
                 return Answers.order(refusal.get(), List.of(), List.of(), companion.version());
             }
@@ -988,7 +990,7 @@ public final class Loop {
                     result.outcome().raisesTheVersion() ? raiseVersion(companion.key(), true) : List.of();
             version = companion.version();
             Instant now = game.now();
-            game.log(DecisionLines.orderReceived(now, companion.key(), call, result.outcome(), result.effects(),
+            outbox.gather(DecisionLines.orderReceived(now, companion.key(), call, result.outcome(), result.effects(),
                     version));
             logDrops(now, companion.key(), dropped, DecisionLines.Dropped.AI_ORDER);
         } finally {
@@ -1022,6 +1024,7 @@ public final class Loop {
     private Map<String, Object> waitAs(long ticket) {
         long deadline = clock.nanos() + waitLimit.toNanos();
         String waitingFor = null;
+        boolean linesWritten = false;
         while (true) {
             if (ticket != latestWait) {
                 return replaced();
@@ -1045,6 +1048,14 @@ public final class Loop {
             long left = deadline - clock.nanos();
             if (left <= 0L) {
                 return timerRanOut();
+            }
+            if (!linesWritten && outbox.hasLines() && lock.getHoldCount() == 1) {
+                // Lines this call made before it waits are written now, not when the wait ends: the lock is let go, which
+                // writes them, and the state is read again before the wait begins, so no change is missed.
+                linesWritten = true;
+                lock.unlock();
+                lock.lock();
+                continue;
             }
             try {
                 changed.awaitNanos(clock.waitSlice(left));
@@ -1102,13 +1113,13 @@ public final class Loop {
         lastDriven = companion;
         Instant now = game.now();
         nudgeFrom = now;
-        game.log(DecisionLines.eventSent(now, companion.key(), asDelivered, asDelivered != queued));
+        outbox.gather(DecisionLines.eventSent(now, companion.key(), asDelivered, asDelivered != queued));
         return Answers.event(asDelivered);
     }
 
     /** An older wait call gives way to a newer one (contract, section 6), with its {@code wait_replaced} line. */
     private Map<String, Object> replaced() {
-        game.log(DecisionLines.waitReplaced(game.now(), theOneCandidate()));
+        outbox.gather(DecisionLines.waitReplaced(game.now(), theOneCandidate()));
         return Answers.replaced();
     }
 
@@ -1116,7 +1127,7 @@ public final class Loop {
      * The busy answer at a wait call's timer, with its {@code server_busy} line naming the event first in the queue.
      */
     private Map<String, Object> busyWith(TrackedCompanion companion, QueuedEvent head) {
-        game.log(DecisionLines.waitBusy(game.now(), companion.key(), head.id()));
+        outbox.gather(DecisionLines.waitBusy(game.now(), companion.key(), head.id()));
         return Answers.refused(Answers.SERVER_BUSY);
     }
 
@@ -1231,7 +1242,7 @@ public final class Loop {
         lock.lock();
         try {
             lastClient = client;
-            game.log(DecisionLines.clientConnected(game.now(), theOneCandidate(), client));
+            outbox.gather(DecisionLines.clientConnected(game.now(), theOneCandidate(), client));
         } finally {
             lock.unlock();
         }
@@ -1268,7 +1279,7 @@ public final class Loop {
         lock.lock();
         try {
             if (companions.containsKey(key)) {
-                game.log(DecisionLines.tableRow(game.now(), key, row));
+                outbox.gather(DecisionLines.tableRow(game.now(), key, row));
             }
         } finally {
             lock.unlock();
@@ -1277,14 +1288,14 @@ public final class Loop {
 
     /** With the lock held: a line for each event dropped, in the order dropped. */
     private void logDrops(Instant now, String key, List<QueuedEvent> dropped, DecisionLines.Dropped why) {
-        dropped.forEach(event -> game.log(DecisionLines.eventDropped(now, key, event, why)));
+        dropped.forEach(event -> outbox.gather(DecisionLines.eventDropped(now, key, event, why)));
     }
 
-    /** The line made and handed on with the lock held, so it takes its place among the others. */
+    /** The line made and gathered with the lock held, so it takes its place among the others. */
     private void logWithTheLock(Supplier<LogLine> line) {
         lock.lock();
         try {
-            game.log(line.get());
+            outbox.gather(line.get());
         } finally {
             lock.unlock();
         }

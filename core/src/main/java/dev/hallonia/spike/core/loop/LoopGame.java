@@ -90,10 +90,11 @@ public interface LoopGame {
 
     /**
      * Where the decision log's lines go (the Epic 0 design, "What the one interface carries": "where the log's files
-     * go"; S0.2.5). The core makes each line, with its time from {@link #now}, and hands it on here in the same step
-     * that does what it records, holding the loop's one lock, so lines come in the order things happened. The game
-     * writes each as one JSON line of the day's file, whole or not at all. Any thread may call it: the main server
-     * thread and the listener's.
+     * go"; S0.2.5). The core makes each line, with its time from {@link #now}, with the loop's one lock held, in the
+     * same step that does what it records, and hands it on here once the lock is let go, in the order made (TD-17). The
+     * game writes each as one JSON line of the day's file, whole or not at all. One thread calls it at a time; which
+     * thread that is changes: the main server thread or a listener's. It may be slow without holding anything up but
+     * that thread; one that throws loses that line only.
      */
     void log(LogLine line);
 }
