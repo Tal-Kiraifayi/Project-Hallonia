@@ -61,9 +61,10 @@ There the pack is already as the click left it, and no save can come between. So
 - *Room for one:* one slot changed; the record has 63, the inventory 1. A number key, a drag and a double-click the
   same.
 - *Picked up from the pack on the cursor:* no slot of the owner's changed, so nothing is written, and until our tick
-  the record is the image from before, which still holds the item. The cursor itself is in no file (P5). A save in
-  that tick has it once, in the pack; one after our tick has it nowhere. Each way from the cursor into a file or the
-  world is one of the three events: an inventory slot, a drop, the closing of the window.
+  the record is the one last written, which still holds the item, unless it was put into the pack in this same tick.
+  The cursor itself is in no file (P5). A save in that tick has it once, in the pack, or in that rare case nowhere;
+  one after our tick has it nowhere. Each way from the cursor into a file or the world is one of the three events: an
+  inventory slot, a drop, the closing of the window.
 - *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
   shift-click that puts something on) write at their end too.
@@ -71,10 +72,11 @@ There the pack is already as the click left it, and no save can come between. So
 Our handlers of these events are at `LOWEST`. **The guarantee holds but for saves made inside another plugin's handler
 of the same event; that is accepted (Proposed).** Within one priority Bukkit goes by the order of registering, so
 another plugin's `LOWEST` handler of the slot event, registered before ours, runs first. If it saves the player there,
-and the server process dies before the next save of that player that works, what that one click moved, at most a
-stack, is in the file twice if it left the pack, and not at all if it came in. Our write follows in the same packet,
-so any later save puts it right. No event comes earlier after the move, and a write before the move would lose items
-instead.
+and the server process dies before the next save of that player that works, the file holds the new inventory beside
+the record last written: what that click brought from the pack into the inventory, straight or from the cursor after a
+pick-up in the same tick, is there twice, and what it moved into the pack is gone. A number-key swap with both slots
+full does both at once: pack A, hotbar B, then A twice and B nowhere. Our write follows in the same packet, so any
+later save puts it right. No event comes earlier after the move, and a write before the move would lose items instead.
 
 **The base: what a write is compared with.** It is the record, as bytes, that this login's container holds now.
 
@@ -116,10 +118,10 @@ The game's save then succeeds with an old record beside a new inventory. **The o
   *A second login:* there is no quit's image, so the record has the word at once; the new login's container is the
   base, and the freeze ends.
 
-**Outside the guarantee:** what moved in the tick in which the write failed, as a rule one move or one change by its
-work, can be there twice or be missing if the player is saved and the login or the server ends before a write is good.
-A stack on the cursor that was picked up in that tick counts as such a move. Nothing later adds to it, since nothing
-goes into the pack or out of it.
+**Outside the guarantee:** what moved in the tick in which the write failed, as a rule one move (a swap moves two
+stacks: one can be there twice and the other missing) or one change by its work, can be there twice or be missing if
+the player is saved and the login or the server ends before a write is good. A stack on the cursor that was picked up
+in that tick counts as such a move. Nothing later adds to it, since nothing goes into the pack or out of it.
 
 **The owner's ruling, Confirmed, 2026-12-26,** on a button: "Yes, accept (Recommended)" to: the companion stands still
 until saving works, and what was being moved at that moment can be there twice or be gone if the owner logs out or the
@@ -173,7 +175,7 @@ join brings the companion beside its owner like any other, no longer put away, w
 
 - An item on the cursor or in the request screen's slots is, as such, in no file (P5): if the process dies before a
   later save, it is gone, as the owner chose. Only a save in the very tick it was picked up from the pack still finds
-  it, in the pack's image from before (section 3).
+  it, in the record last written (section 3).
 - **A log-out or a lost connection.** Mostly the player's own tick sees it first and closes the screen: cursor and
   request slots go back into the inventory, what finds no room falls to the ground. Only if the connection closes
   after that tick and before the server's look at its connections does all of it fall to the ground (P2). Both ways
@@ -215,8 +217,8 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 ## 6. Proof
 
 **The sentence to prove.** In what any save writes, inventory and record together, an item is never twice; and it is
-there once, unless it was on the cursor or in the request slots in that tick (then once in the pack's earlier image,
-or not at all). Three exceptions, all in section 3: saves made inside another plugin's handler of the same event, the
+there once, unless it was on the cursor or in the request slots in that tick (then once in the record last written, or
+not at all). Three exceptions, all in section 3: saves made inside another plugin's handler of the same event, the
 moves of the tick in which a write threw, and a piece whose bytes can't be made, which the game can't save whole
 either. Any other item that a click did not move is always there.
 
@@ -248,10 +250,11 @@ taken.
 - `record_shift_click_with_no_room`, `record_shift_click_with_room_for_one`: 64 in the pack; `saveData` right after
   the move, before the tidying: 64 and 0; 63 and 1. The same with the game's own save at the end of the tick. Fails on
   a slot left out on a guess.
-- `record_after_each_click`: number key, off-hand key, pick up and put down, a drag over both, a double-click, a throw
-  from the slot and from the cursor, the same with the drop cancelled by another handler, a marker, a shift-click that
-  puts on, the window closed with a stack in hand; each with a save in the same packet round and with the game's own.
-  Fails on an item twice, on one missing that was never held.
+- `record_after_each_click`: number key, also as a swap with both slots full (A and B each once), off-hand key, pick
+  up and put down, a drag over both, a double-click, a throw from the slot and from the cursor, the same with the drop
+  cancelled by another handler, a marker, a shift-click that puts on, the window closed with a stack in hand; each
+  with a save in the same packet round and with the game's own. Fails on an item twice, on one missing that was never
+  held.
 - `record_write_that_throws_is_only_logged`: clicks and a job go on, one line logged; the next good write holds the
   whole pack. Fails on a companion that stands still.
 - `record_follows_work_and_meals`: a pick-up, a craft, a furnace loaded, a meal under way, a piece kept for the pack:
@@ -301,9 +304,10 @@ the fix.
   Left in until the quit, both kinds, with room and with a full inventory: all of it once in the inventory or on the
   ground as the quit handler ends, not in the record and not in the pack in memory. Fails on a click refused, on a
   piece in neither or in two.
-- `join_after_a_write_that_threw`: a shift-click out and one in, a pick-up. Thrown once: a good write, a quit, a join:
-  all once. Thrown until the quit: the record from before that tick beside the inventory of after it: the stack moved
-  out twice, the one moved in missing, all else once. The same at a second login. Fails on any other count.
+- `join_after_a_write_that_threw`: a shift-click out and one in, a number-key swap, a pick-up. Thrown once: a good
+  write, a quit, a join: all once. Thrown until the quit: the last good record beside the new inventory: the stack
+  moved out twice, the one moved in missing, both at once for a number-key swap, all else once. The same at a second
+  login. Fails on any other count.
 - `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
