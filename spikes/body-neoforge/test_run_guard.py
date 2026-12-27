@@ -56,9 +56,10 @@ class BuildFileTest(unittest.TestCase):
         helper = re.search(r'fun nameFilesTask\(.*?\n\}', text, re.S)
         self.assertIsNotNone(helper)
         self.assertIn("dependsOn(requireCheckServer)", helper.group(0))
-        self.assertIn('file("name_files.py"), action, runFolder', helper.group(0))
+        self.assertIn('file("name_files.py"), action, runFolder, *token', helper.group(0))
         for task in ("keepNameFiles", "restoreNameFiles", "restoreNameFilesAfterRun"):
             self.assertRegex(text, r'val %s = nameFilesTask\("%s"' % (task, task))
+        self.assertEqual(text.count("runToken)"), 2, "keep and restore-after-run get the same token of this start")
         self.assertNotIn("name-files-kept", text, "the copy is inside run/, not in build/")
 
     def test_the_finalizer_is_the_guarded_restore_after_a_run(self):

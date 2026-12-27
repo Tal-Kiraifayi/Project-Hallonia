@@ -196,16 +196,20 @@ listOf("server", "serverModOff", "checks").forEach { run ->
     tasks.named("run$name") { dependsOn(requireCheckServer) }
 }
 
-fun nameFilesTask(name: String, what: String, action: String) = tasks.register<Exec>(name) {
+// One random id for each Gradle start: only the run that kept the name files may throw its own files away after it.
+val runToken = java.util.UUID.randomUUID().toString()
+fun nameFilesTask(name: String, what: String, action: String, vararg token: String) = tasks.register<Exec>(name) {
     description = what
     dependsOn(requireCheckServer)
-    commandLine(python, file("name_files.py"), action, runFolder)
+    commandLine(python, file("name_files.py"), action, runFolder, *token)
 }
-val keepNameFiles = nameFilesTask("keepNameFiles", "Keeps usercache.json and usernamecache.json of run/ aside.", "keep")
+val keepNameFiles = nameFilesTask("keepNameFiles", "Keeps usercache.json and usernamecache.json of run/ aside.", "keep",
+    runToken)
 val restoreNameFiles = nameFilesTask("restoreNameFiles", "Puts back the name files a killed checks run left changed.",
     "restore")
 val restoreNameFilesAfterRun = nameFilesTask("restoreNameFilesAfterRun",
-    "Puts back the two name files the checks run's server wrote over, and removes the kept copy.", "restore-after-run")
+    "Puts back the two name files the checks run's server wrote over, and removes the kept copy.", "restore-after-run",
+    runToken)
 
 tasks.named("runChecks") {
     dependsOn(keepNameFiles)
