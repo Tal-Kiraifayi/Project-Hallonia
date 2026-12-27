@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.DragImage;
+import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
@@ -445,6 +446,12 @@ final class DemoMode implements Listener, CompanionRoster {
         return records.isOpen(ownerId, presentLogin(ownerId));
     }
 
+    /** For the checks: whether a try to lift this owner's freeze still waits for its answer to be taken. */
+    boolean aTryIsUnderWay(UUID ownerId) {
+        return records.of(ownerId)
+                .filter(record -> record instanceof LiveRecord live && live.aTryIsUnderWay()).isPresent();
+    }
+
     @Override
     public boolean isThePresentLogin(org.bukkit.entity.HumanEntity who) {
         return playersPresent.get(who.getUniqueId()) == who;
@@ -503,15 +510,10 @@ final class DemoMode implements Listener, CompanionRoster {
      * settling gave the owner must leave the record, and what a move only began must not be in it.
      */
     private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {
-        try {
-            settle(ownerId, companion, closeScreens);
-        } finally {
-            try {
-                moveEnded(ownerId);
-            } finally {
-                written(ownerId, OwnerRecord::writeLast);
-            }
-        }
+        EachTried.all(List.of(
+                () -> settle(ownerId, companion, closeScreens),
+                () -> moveEnded(ownerId),
+                () -> written(ownerId, OwnerRecord::writeLast)));
     }
 
     /**
@@ -650,18 +652,18 @@ final class DemoMode implements Listener, CompanionRoster {
         return session.all();
     }
 
+    /** Each owner's record on its own: an Error out of one goes on once the others are written. */
     void tick() {
-        try {
-            session.tick();
-        } finally {
-            // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
-            // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again
-            // here while its companion is dead, put away or in an area that is not loaded.
-            for (UUID ownerId : List.copyOf(seats.keySet())) {
-                moveEnded(ownerId);
-                written(ownerId, OwnerRecord::writeSettled);
-            }
+        EachTried steps = new EachTried();
+        steps.run(session::tick);
+        // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
+        // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again
+        // here while its companion is dead, put away or in an area that is not loaded.
+        for (UUID ownerId : List.copyOf(seats.keySet())) {
+            steps.run(() -> moveEnded(ownerId));
+            steps.run(() -> written(ownerId, OwnerRecord::writeSettled));
         }
+        steps.passOn();
     }
 
     /**
@@ -692,7 +694,8 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
      * event comes for whoever is still online: their companions end here, and every operator right the demo gave,
-     * the player online or not.
+     * the player online or not. Each step is tried whatever the ones before it threw: no owner's last write keeps
+     * another's from being made, or a right given for a visit from being taken back.
      *
      * @platform.paper plugin-stop-writes: The server disables its plugins before it saves its players, and a disabled
      *     plugin gets no events, so the last write of the record is made here (page, fact P2). Hypothesis: the
@@ -700,18 +703,16 @@ final class DemoMode implements Listener, CompanionRoster {
      * @platform.neoforge plugin-stop-writes: Not built.
      */
     void removeAll() {
-        try {
-            // Plugins stop before players are saved, and a disabled plugin gets no events: the last write is ours.
-            for (UUID ownerId : List.copyOf(seats.keySet())) {
-                settleAndRecord(ownerId, true);
-            }
-            session.stopping();
-        } finally {
-            // Whatever the companions' end throws must not leave a right given for a visit behind.
-            operators.stopping();
-            playersPresent.clear();
-            records.demoEnds();
+        EachTried steps = new EachTried();
+        // Plugins stop before players are saved, and a disabled plugin gets no events: the last write is ours.
+        for (UUID ownerId : List.copyOf(seats.keySet())) {
+            steps.run(() -> settleAndRecord(ownerId, true));
         }
+        steps.run(session::stopping);
+        steps.run(operators::stopping);
+        steps.run(playersPresent::clear);
+        steps.run(records::demoEnds);
+        steps.passOn();
     }
 
     @EventHandler

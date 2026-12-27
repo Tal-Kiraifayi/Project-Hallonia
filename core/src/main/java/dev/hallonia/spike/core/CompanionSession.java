@@ -165,35 +165,13 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             return;
         }
         MemberMaker.GoneOn secondLogin = came.getFirst();
-        eachTried(List.of(
+        EachTried.all(List.of(
                 () -> keep(id, companion, newLogin),
                 () -> say(JoinLines.STILL_HERE),
                 () -> tell(newLogin, words.welcome().apply(words.name())),
                 () -> secondLogin.ownerLine().ifPresent(line -> say(JoinLines.PUT_BACK)),
                 () -> secondLogin.ownerLine().ifPresent(line -> tell(newLogin, line)),
                 () -> lastStepOf(secondLogin)));
-    }
-
-    /** The first throw goes on once every step was tried, an Error too, with the later ones added to it. */
-    private static void eachTried(List<Runnable> steps) {
-        Throwable first = null;
-        for (Runnable step : steps) {
-            try {
-                step.run();
-            } catch (RuntimeException | Error threw) {
-                if (first == null) {
-                    first = threw;
-                } else if (threw != first) {
-                    first.addSuppressed(threw);
-                }
-            }
-        }
-        if (first instanceof Error error) {
-            throw error;
-        }
-        if (first instanceof RuntimeException trouble) {
-            throw trouble;
-        }
     }
 
     private void lastStepOf(MemberMaker.GoneOn secondLogin) {

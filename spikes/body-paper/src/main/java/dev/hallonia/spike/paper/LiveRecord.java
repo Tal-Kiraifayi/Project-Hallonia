@@ -217,8 +217,8 @@ final class LiveRecord implements OwnerRecord {
     @Override
     public WriteOutcome writeSettled(Player player, DemoCompanion companion) {
         if (!isOf(player)) {
-            // The seat holds another login: this one's record lifts nothing and tries nothing.
-            return outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
+            // The seat holds another login: this one's record writes nothing, lifts nothing and tries nothing.
+            return WriteOutcome.SKIPPED;
         }
         tries.takeTheAnswer();
         WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
@@ -234,6 +234,11 @@ final class LiveRecord implements OwnerRecord {
     /** Whether the pack's word is the record; asked through {@link OwnerRecords#isOpen}. */
     boolean isOpen() {
         return keeper.takesIn();
+    }
+
+    /** A try has begun, and its answer is not taken yet. */
+    boolean aTryIsUnderWay() {
+        return keeper.state() == RecordKeeper.State.FROZEN && !keeper.mayBeginATry();
     }
 
     /**
