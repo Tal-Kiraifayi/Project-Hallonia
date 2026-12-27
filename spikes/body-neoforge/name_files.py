@@ -8,11 +8,13 @@ asks check_server.py's rule first (marked, no town/). Bytes are copied or moved,
     python name_files.py restore <run folder>                         recover pending work
     python name_files.py restore-after-run <run folder> <token file>  the run's own finalizer
 
+SCOPE. Run one check run at a time in a run folder: a restore or a second run started while its server is still up can lose the newer name files. Within that, a kill between two steps loses no byte.
+
 Pending work is a kept name file (<name> or <name>.absent), never only the folder. A RECOVERY never uses up the original,
 because it cannot tell a killed run from a live one: per name it archives the present file as KEPT/replaced-N/<name>
 (N: next free number, the developer's to delete), puts a COPY of the kept file in place (staging name
-<name>.restoring, then os.replace), and moves the kept file itself to replaced-N/<name>.kept (the marker as <name>.absent). A server still
-writing cannot lose the original; a kill between two steps loses no byte, a retry may make one more folder. Only the
+<name>.restoring, then os.replace), and moves the kept file itself to replaced-N/<name>.kept (the marker as <name>.absent). The original
+stays in replaced-N; a kill between two steps loses no byte, a retry may make one more folder. Only the
 finalizer of the run that kept the files (the token keep wrote, in KEPT and in the token file under build/) moves them
 back, its server having ended. Staging names of ours: <name>.keeping and <name>.restoring; nothing else is deleted.
 """

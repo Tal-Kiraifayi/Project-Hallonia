@@ -109,9 +109,9 @@ class NormalRunTest(RunFolderCase):
                 self.assertTrue({"saved", "newer", "newer2"} <= self.everywhere())
 
 
-class LiveRunOrderTest(RunFolderCase):
-    """Run A keeps X, its server writes Y; a second command recovers while A still runs; the server writes Z;
-    A's finalizer comes. X must still be readable."""
+class OutsideTheScopeTest(RunFolderCase):
+    """Not the supported use (one run at a time in a run folder): a second command while the server is still up. What
+    these tests show is only that the original X stays readable in replaced-N; the newer files may still be lost."""
 
     def order(self, second):
         self.write(USER, "X")
@@ -180,7 +180,7 @@ class RecoveryTest(RunFolderCase):
 
 
 class StopPointTest(RunFolderCase):
-    """Stop before each single change in turn, then retry: no byte is lost. Counts the stop points it tried."""
+    """One run at a time in a run folder. Stop before each single change in turn, then retry: no byte is lost. Counts the stop points it tried."""
     tried = {}
 
     def every_stop(self, label, action, finalizing=False):
