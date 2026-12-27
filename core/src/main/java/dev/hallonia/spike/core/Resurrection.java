@@ -1,7 +1,6 @@
 package dev.hallonia.spike.core;
 
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -61,10 +60,10 @@ public final class Resurrection {
     private int ticksToTryAgain;
     private final Set<Hold> told = EnumSet.noneOf(Hold.class);
     /** How many causes a death tells apart; what throws after that is not logged. */
-    static final int MOST_CAUSES = 10;
+    static final int MOST_CAUSES = ThrownCauses.MOST;
 
-    /** What the tries of this death have thrown, each cause once ({@link #causeOf}), at most {@link #MOST_CAUSES}. */
-    private final Set<String> causes = new HashSet<>();
+    /** What this death's tries threw, each cause once ({@link ThrownCauses}), {@link #MOST_CAUSES} at most */
+    private final ThrownCauses causes = new ThrownCauses();
     private final Consumer<String> say;
 
     /** @param say the log, for a try that throws for another cause than the tries of that death before it */
@@ -116,7 +115,7 @@ public final class Resurrection {
             return oneTry(monsterNear, comeBack);
         } catch (RuntimeException threw) {
             boolean isTheFirst = causes.isEmpty();
-            if (causes.size() == MOST_CAUSES || !causes.add(causeOf(threw))) {
+            if (!causes.isNew(threw)) {
                 return Optional.empty();
             }
             if (isTheFirst) {
@@ -126,12 +125,6 @@ public final class Resurrection {
             new TickParts().run(() -> say.accept("the return threw again, for another cause: " + threw));
             return Optional.empty();
         }
-    }
-
-    /** Its class and the line that threw it. Not its message, which may name the new body and so be new at each try. */
-    private static String causeOf(RuntimeException threw) {
-        StackTraceElement[] trace = threw.getStackTrace();
-        return threw.getClass().getName() + (trace.length == 0 ? "" : " at " + trace[0]);
     }
 
     private Optional<DeathLines> oneTry(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
