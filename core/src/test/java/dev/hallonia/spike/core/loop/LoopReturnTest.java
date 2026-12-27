@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,9 +26,9 @@ class LoopReturnTest {
     private static final Instant T0 = Instant.parse("2026-12-26T10:15:30.120Z");
 
     private final FakeGame game = new FakeGame();
-    private final AtomicLong monotonic = new AtomicLong();
+    private final SteppedLoopClock monotonic = new SteppedLoopClock();
     private final Loop loop = new Loop(game, 16, Duration.ofMillis(1), Duration.ofMillis(100), Duration.ofMinutes(5),
-            GONE_AFTER, LEAVE_AFTER, System::nanoTime, monotonic::get);
+            GONE_AFTER, LEAVE_AFTER, monotonic);
 
     private void at(Instant time) {
         game.now = time;

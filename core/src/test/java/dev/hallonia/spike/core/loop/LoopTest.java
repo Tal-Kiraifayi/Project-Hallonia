@@ -361,10 +361,10 @@ class LoopTest {
     void aWaitTimerThatTheClockHasPassedStartsNoHandOff() {
         AtomicLong reads = new AtomicLong();
         Duration timer = Duration.ofSeconds(30);
-        // The first reading starts the timer; every later one is past its deadline.
+        // The first two readings (the contact, then the timer's start) are 0; every later one is past the deadline.
         Loop onFakeClock = new Loop(game, 16, timer, HAND_OFF, LoopSettings.DEFAULTS.nudgeInterval(),
-                LoopSettings.DEFAULTS.goneAfter(),
-                () -> reads.getAndIncrement() == 0L ? 0L : timer.toNanos() + 1L);
+                LoopSettings.DEFAULTS.goneAfter(), LoopSettings.DEFAULTS.leaveAfter(),
+                () -> reads.getAndIncrement() < 2L ? 0L : timer.toNanos() + 1L);
         game.candidates.add(KEY);
         onFakeClock.companionMade(KEY, DecisionLines.Made.JOINED);
         onFakeClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("made stale before the wait")));

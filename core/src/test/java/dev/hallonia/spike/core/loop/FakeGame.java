@@ -48,6 +48,29 @@ final class FakeGame implements LoopGame {
     volatile boolean cancelsWork;
     /** True: handing work over interrupts the thread that hands it, as the listener stopping would. */
     volatile boolean interruptsTheCaller;
+    /** Each timeout, in nanoseconds, that a caller asked of a hand-off the main thread never answers. */
+    final List<Long> waitedFor = new CopyOnWriteArrayList<>();
+
+    /**
+     * A future the main thread never completes: a timed get records its timeout and then waits that long (or less, if
+     * it is cancelled), so a caller that bypasses the loop's clock shows in {@link #waitedFor}.
+     */
+    private static final class TimedFuture<T> extends CompletableFuture<T> {
+        private final List<Long> waitedFor;
+
+        TimedFuture(List<Long> waitedFor) {
+            this.waitedFor = waitedFor;
+        }
+
+        @Override
+        public T get(long timeout, java.util.concurrent.TimeUnit unit)
+                throws InterruptedException, java.util.concurrent.ExecutionException,
+                java.util.concurrent.TimeoutException {
+            waitedFor.add(unit.toNanos(timeout));
+            return super.get(timeout, unit);
+        }
+    }
+
     /** Each order the game was asked to apply, in the order asked. */
     final List<Applied> applied = new CopyOnWriteArrayList<>();
     /** What the game's entry point answers for each word; by default, a passing order with no effect and no line. */
@@ -182,7 +205,7 @@ final class FakeGame implements LoopGame {
             meanwhile.run();
         }
         if (mainThreadBusy || unansweredTries.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
-            return new CompletableFuture<>();
+            return new TimedFuture<>(waitedFor);
         }
         if (mainThread != null) {
             return mainThread.submit(() -> {

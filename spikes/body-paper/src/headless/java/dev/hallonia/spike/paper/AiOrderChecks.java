@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopClock;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.McpEndpoint;
@@ -321,12 +322,12 @@ final class AiOrderChecks {
          * set it. The loop ends with the check.
          */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending) {
-            return start(settings, ending, java.time.InstantSource.system(), System::nanoTime);
+            return start(settings, ending, java.time.InstantSource.system(), LoopClock.system());
         }
 
-        /** As above, with the clock the loop reads the game's time by: a check's own, which it moves. */
+        /** As above, with the clocks the loop reads the game's time by and counts on: a check's own, which it moves. */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending, java.time.InstantSource clock,
-                             java.util.function.LongSupplier monotonicNanos) {
+                             LoopClock loopClock) {
             int port = LoopChecks.freeLoopbackPort();
             YamlConfiguration file = new YamlConfiguration();
             String waitTimer = settings.contains("wait-seconds:") ? "" : "  wait-seconds: 5\n";
@@ -339,7 +340,7 @@ final class AiOrderChecks {
             Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started =
                     AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh(), clock,
-                            monotonicNanos);
+                            loopClock);
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), started.companions(),
                     recordFolder);
@@ -399,9 +400,13 @@ final class AiOrderChecks {
             return java.time.InstantSource.system();
         }
 
-        /** The monotonic clock the loop counts leaving on; a check that moves time moves this with {@link #clock}. */
-        java.util.function.LongSupplier monotonicNanos() {
-            return System::nanoTime;
+        /**
+         * The clock the loop's waits and its count of leaving run on; a check that moves time moves this with
+         * {@link #clock}. One that does not run with real time must let time pass in {@link LoopClock#waitSlice}, or
+         * no wait on it ends.
+         */
+        LoopClock loopClock() {
+            return LoopClock.system();
         }
 
         @Override
@@ -412,7 +417,7 @@ final class AiOrderChecks {
         @Override
         public void start(Arena arena) {
             ending.guardedStart(() -> {
-                own = OwnLoop.start(settings(), ending, clock(), monotonicNanos());
+                own = OwnLoop.start(settings(), ending, clock(), loopClock());
                 setUp(arena);
                 script = LoopHttp.inTheBackground(() -> {
                     try {
