@@ -77,6 +77,8 @@ public final class Loop {
      * than one.
      */
     private TrackedCompanion lastDriven;
+    /** What contacts asked for while a companion was put away, not yet carried out ({@link #askWhetherToReturn}). */
+    private final List<ReturnRequest> returnRequests = new ArrayList<>();
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
     private final List<Going> toCarryOut = new ArrayList<>();
     /**
@@ -196,13 +198,16 @@ public final class Loop {
      * A companion left by themselves and is put away: known as before, their version and what they were delivered kept,
      * and no candidate until {@link #companionCameBack}. The loop marked them when it had them leave
      * ({@link #askWhetherToLeave}); this holds however they came to be put away.
+     *
+     * @param number the session's number of this putting away: a contact of the AI app that comes while they are put
+     *     away asks for their return by it ({@link #heard})
      */
-    public void companionPutAway(String key) {
+    public void companionPutAway(String key, long number) {
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
             if (companion != null) {
-                companion.setAway(true);
+                companion.setPutAway(number);
                 changed.signalAll();
             }
         } finally {
@@ -216,15 +221,78 @@ public final class Loop {
      * is queued for one who is away, but what a check or test put there is dropped as by a typed order.
      */
     public void companionCameBack(String key) {
+        List<QueuedEvent> dropped;
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
             if (companion == null || !companion.isAway()) {
                 return;
             }
-            logDrops(game.now(), key, raiseVersion(key, false), DecisionLines.Dropped.TYPED_ORDER);
-            companion.setAway(false);
+            // The transition first, whatever a snapshot or the log may do after it: version, then a candidate again.
+            dropped = raiseVersion(key, false);
+            companion.setHere();
+            returnRequests.removeIf(request -> request.key().equals(key));
+            companion.setNoticeDue(true);
             changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+        try {
+            lock.lock();
+            try {
+                logDrops(game.now(), key, dropped, DecisionLines.Dropped.TYPED_ORDER);
+            } finally {
+                lock.unlock();
+            }
+        } catch (RuntimeException logFailed) {
+            // The return has happened; a line that cannot be written changes nothing of it.
+        }
+        queueTheNotice(key);
+    }
+
+    /**
+     * The one telling of a return ({@code returned}), made with a snapshot taken now and delivered with another taken
+     * as it is sent. If the snapshot cannot be taken, or the companion is gone, the notice stays due and is tried
+     * again at the next {@link #askWhetherToReturn}; it is also due again if an AI going away dropped it unsent (N7).
+     * Main thread.
+     */
+    private void queueTheNotice(String key) {
+        try {
+            if (!noticeIsDue(key)) {
+                return;
+            }
+            Optional<Taken> taken = taken(key);
+            lock.lock();
+            try {
+                taken.ifPresent(made -> {
+                    if (made.companion().noticeDue() && !made.companion().isAway()) {
+                        queue(made, new EventDetail.Returned(), NOBODY);
+                    }
+                });
+                changed.signalAll();
+            } finally {
+                lock.unlock();
+            }
+        } catch (RuntimeException notNow) {
+            // Tried again at the next second; the return itself has happened.
+        }
+    }
+
+    private boolean noticeIsDue(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            return companion != null && companion.noticeDue() && !companion.isAway();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean isAway(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            return companion != null && companion.isAway();
         } finally {
             lock.unlock();
         }
@@ -350,7 +418,13 @@ public final class Loop {
         Instant now = game.now();
         QueuedEvent event =
                 new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot(), withNoAi);
+        if (detail.needsFreshSnapshot()) {
+            event.markForRefresh();
+        }
         QueueChange change = companion.queue().offer(event);
+        if (detail instanceof EventDetail.Returned) {
+            companion.setNoticeDue(false);
+        }
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
             game.log(DecisionLines.eventMade(now, companion.key(), event));
@@ -433,7 +507,8 @@ public final class Loop {
             openWaits++;
             Instant arrived = game.now();
             lastWaitArrived = arrived;
-            heard();
+            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.
+            lastContactNanos = contactNanos.getAsLong();
             if (!attached) {
                 attached = true;
                 toLeave = null;
@@ -464,7 +539,7 @@ public final class Loop {
     public Map<String, Object> stop() {
         lock.lock();
         try {
-            heard();
+            lastContactNanos = contactNanos.getAsLong();
             toLeave = null;
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());
@@ -528,6 +603,10 @@ public final class Loop {
         List<Kept> kept = new ArrayList<>();
         for (TrackedCompanion companion : companions.values()) {
             for (QueuedEvent event : companion.queue().clear()) {
+                if (event.detail() instanceof EventDetail.Returned) {
+                    // The AI app is still to be told of the return: the notice is due again, kept apart from the queue.
+                    companion.setNoticeDue(true);
+                }
                 if (event.detail() instanceof EventDetail.NoRowMatches) {
                     kept.add(new Kept(companion, event.withNoAi()));
                 } else {
@@ -579,9 +658,69 @@ public final class Loop {
         }
     }
 
-    /** With the lock held. */
+    /**
+     * A message that is a call of the {@code stop} tool arrived (told by {@link McpProtocol}, which decides it once,
+     * before the tool runs): contact for the count of leaving, but a deliberate stop is not the app talking again, so it
+     * asks for no return. A request an earlier message made stays.
+     */
+    public void heardAStop() {
+        lock.lock();
+        try {
+            lastContactNanos = contactNanos.getAsLong();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * With the lock held. A contact asks for a return only if exactly one companion is put away at this moment (not
+     * leaving: that one asks for nothing, the next contact does), and the request names that owner and the number of
+     * that putting away as they are now. It names nobody else: the endpoint has no token (decision record 7), so with
+     * several put away a contact brings back none. The request is carried out by {@link #askWhetherToReturn}. Only
+     * the protocol's one notice of an arrival, {@link #heardFrom}, calls this: a tool that runs afterwards, such as a
+     * wait call, moves the time on but asks for nothing, as the state may have changed since the arrival.
+     */
     private void heard() {
         lastContactNanos = contactNanos.getAsLong();
+        List<TrackedCompanion> putAway = companions.values().stream().filter(TrackedCompanion::isPutAway).toList();
+        if (putAway.size() == 1) {
+            ReturnRequest request = new ReturnRequest(putAway.getFirst().key(), putAway.getFirst().putAwayNumber());
+            if (!returnRequests.contains(request)) {
+                returnRequests.add(request);
+            }
+        }
+    }
+
+    /** The owner and the number of the putting away a contact found, to be carried out on the main server thread. */
+    private record ReturnRequest(String key, long number) {
+    }
+
+    /**
+     * Asked once a second on the main server thread, after {@link #askWhetherToLeave}: carries out the requests the
+     * contacts made, each by {@link LoopGame#bringBack}, with the lock let go. The game brings back only if that owner
+     * and number are still the putting away that stands, and the owner is online and not waiting for a second login;
+     * otherwise the request is dropped. Each request is used up here, whatever the game answers; a contact that comes
+     * once the companion is put away again asks anew.
+     */
+    public void askWhetherToReturn() {
+        List<ReturnRequest> due;
+        lock.lock();
+        try {
+            due = List.copyOf(returnRequests);
+            returnRequests.clear();
+        } finally {
+            lock.unlock();
+        }
+        due.forEach(request -> game.bringBack(request.key(), request.number()));
+        List<String> noticesDue;
+        lock.lock();
+        try {
+            noticesDue = companions.values().stream().filter(TrackedCompanion::noticeDue).map(TrackedCompanion::key)
+                    .toList();
+        } finally {
+            lock.unlock();
+        }
+        noticesDue.forEach(this::queueTheNotice);
     }
 
     /**
@@ -621,7 +760,7 @@ public final class Loop {
             }
             leaving = toLeave;
             toLeave = null;
-            leaving.setAway(true);
+            leaving.setLeaving();
         } finally {
             lock.unlock();
         }

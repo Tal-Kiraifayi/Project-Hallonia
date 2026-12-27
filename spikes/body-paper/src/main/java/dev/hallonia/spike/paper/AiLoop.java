@@ -131,7 +131,7 @@ final class AiLoop {
         List<Tool> tools = Tool.of(loop);
         List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
         McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json, log::warning,
-                loop::clientConnected, loop::heardFrom);
+                loop::clientConnected, loop::heardFrom, loop::heardAStop);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
         AiLoop started = new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener), logFile);

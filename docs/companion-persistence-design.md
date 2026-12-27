@@ -194,8 +194,8 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
 
 **One rule for leaving and returning (it also settles the open race of #424).**
 
-- The server, not the caller, says who comes back. Any message on the AI endpoint is only a reason to look; it
-  names nobody (the endpoint has no token in Epic 0, decision record 7).
+- The server, not the caller, says who comes back. A call of the `stop` tool asks for no return (Proposed). Any message on the AI endpoint is only a reason to look; it
+  names nobody (the endpoint has no token in Epic 0, decision record 7). A message asks once, at its arrival, never again as its tool runs (Proposed).
 - The session numbers each owner's companion: the number goes up when one is made, replaced or ended, and at
   every putting away. A contact makes a request only if a companion is put away at that moment, and the request
   takes the owner's id and the number as they are then. It is carried out on the server thread, only if that
@@ -226,8 +226,8 @@ for silence, has returned, and that its job and waiting jobs were dropped; "besi
 stands there, and a dead or held one, or one with no ground, is told as what it is; the snapshot shows the pack,
 health and food as they were. The return raises the version before the companion is a candidate again (slice 1a, T2),
 so an order decided before the leave is refused as stale by the contract's own rule (section 6 there; that the rule
-covers it is a Hypothesis for the builder to read). Follow or hold stays as it was. The wording of the event is a
-Proposed change to the contract.
+covers it: Tested by a unit test, see slice 1b in the contract's section 4). Follow or hold stays as it was. The
+wording of the event is a Proposed change to the contract.
 
 ## 7. Recommendation (Proposed) and the slices
 
@@ -244,6 +244,9 @@ in memory. Slice 1 as first written was too large and unsafe in two places (heal
 
 1a is the smallest useful step: it ends the loss that holds #424 and needs no identity of an AI app. 1b adds
 the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`) used for `fresh`.
+
+Slice 1b is built on Paper as section 6 gives it, Hypothesis until its server checks have run; its rules and its
+event are in the loop contract's sections 2 and 4.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.

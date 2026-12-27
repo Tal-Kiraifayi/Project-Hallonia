@@ -375,7 +375,7 @@ class CompanionSessionPortsTest {
         }
 
         @Override
-        public void isPutAway(UUID id) {
+        public void isPutAway(UUID id, long number) {
             tell("isPutAway " + id.getLeastSignificantBits());
         }
 
@@ -842,10 +842,11 @@ class CompanionSessionPortsTest {
         long number = putAway();
         assertEquals(List.of(WAITS), linesOf(() -> session.leftForSecondLogin(ID)));
         assertFalse(session.comeBack(ID, number), "while its owner is gone");
-        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
-                linesOf(() -> session.joined(ID, login("Ann again"))));
+        assertEquals(List.of("isPutAway 1", "T|Wren|joining: their companion is still here",
+                "Ann again hears: Hello from Wren."), linesOf(() -> session.joined(ID, login("Ann again"))));
         assertTrue(session.isPutAway(ID));
-        assertTrue(session.comeBack(ID, number));
+        assertFalse(session.comeBack(ID, number), "a return asked for before or during the wait is of the old number");
+        assertTrue(session.comeBack(ID, session.putAwayNumber(ID).orElseThrow()), "a fresh ask is good");
     }
 
     /** Leaving, its owner gone for a second login: its body is paused, and no try is made until they are back. */
