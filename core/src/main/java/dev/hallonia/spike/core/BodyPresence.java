@@ -530,8 +530,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * caller, the body still dead, and is tried again. Once the new body stands, its health, its dressing and the log
      * line run each on its own, and a throw in one is logged, never raised: the return is over. A dressing that threw
      * is tried again on each of the companion's next {@link #DRESSING_TRIES} ticks, until it is done. The companion's
-     * binding to it ({@link BodyChanges#bodyMade}) must not fail: if it throws, the new body is taken out again, the companion
-     * keeps the dead body it had, and the throw goes on to the caller, so the return is tried again. If that body does
+     * binding to it ({@link BodyChanges#bodyMade}) must not fail: if it throws, the new body is taken out again, the
+     * companion keeps the dead body it had, and the throw goes on to the caller, so the return is tried again. If that body does
      * not go out either, it goes before another is made, so that there is never more than one (issue 432).
      */
     public boolean spawnBodyAsAsked() {
