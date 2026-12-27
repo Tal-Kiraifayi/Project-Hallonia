@@ -31,8 +31,8 @@ import org.bukkit.World;
  *
  * <p>In the time run each tick does one task: one search with and one without (in an order that alternates), or a
  * batch of 25 of each in a row. Each search makes its own memory and drops it; nothing is kept over a batch. The route
- * of each search is kept in an array and compared afterwards, which is what uses it: the JIT cannot drop a search whose result is read. Nothing is written to a file
- * inside the timed work.
+ * of each search is kept in an array and compared afterwards; reading it is what keeps the JIT from dropping a
+ * search. Nothing is written to a file inside the timed work.
  */
 final class SearchCostRun {
     static final String JOB_PROPERTY = "hallonia.spike.searchCost";
