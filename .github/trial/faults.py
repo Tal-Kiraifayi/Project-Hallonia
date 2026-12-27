@@ -1,4 +1,4 @@
-# Not counted: three Paper starts for #440 at a2e9bcdd (2026-12-27), the record's form: five faults for its four server checks.
+# Not counted: three Paper starts for #440 at 38d56a5b (2026-12-27), the record's form: five faults for its four server checks.
 # Start a: three faults in three classes, each read by one check only. Start b: the size of what a newer version keeps is 0.
 # Start c: that size also trims the items.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
