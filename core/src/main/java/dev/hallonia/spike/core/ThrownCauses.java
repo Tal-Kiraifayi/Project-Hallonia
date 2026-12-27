@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The causes a run of tries has thrown, each told once and no more than {@link #MOST} of them, so that a step that
@@ -23,6 +24,22 @@ final class ThrownCauses {
     /** True, and counted, if this cause is new and there is room for it; false if it was told or the room is used. */
     boolean isNew(RuntimeException threw) {
         return told.size() < MOST && told.add(causeOf(threw));
+    }
+
+    /**
+     * What a try that threw is told as: the first of a run goes on to the caller, a later one with a new cause has its
+     * line in the log, {@code line} and the throw, and one with a cause told already is dropped. A log that throws
+     * changes nothing.
+     */
+    void tell(RuntimeException threw, String line, Consumer<String> say) {
+        boolean isTheFirst = told.isEmpty();
+        if (!isNew(threw)) {
+            return;
+        }
+        if (isTheFirst) {
+            throw threw;
+        }
+        new TickParts().run(() -> say.accept(line + threw));
     }
 
     /** A new run: nothing is told of yet. */

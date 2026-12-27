@@ -230,20 +230,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return;
         }
         try {
-            if (spawnBody()) {
-                makingsThatThrew.clear();
-                stepsThatThrew.clear();
-            }
+            spawnBody();
         } catch (RuntimeException threw) {
             ticksToTryAgain = Resurrection.TRY_EVERY_TICKS - 1;
-            boolean isTheFirst = makingsThatThrew.isEmpty();
-            if (!makingsThatThrew.isNew(threw)) {
-                return;
-            }
-            if (isTheFirst) {
-                throw threw;
-            }
-            new TickParts().run(() -> say.accept("a new body threw again, for another cause: " + threw));
+            makingsThatThrew.tell(threw, "a new body threw again, for another cause: ", say);
         }
     }
 
@@ -290,7 +280,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return false;
         }
         if (body == null) {
-            stoodWhenUnloaded = null;
             makeBody(place.get());
             return true;
         }
@@ -335,6 +324,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             takeOutTheLeftOver();
             return true;
         }
+        takeOutTheLeftOver();
         if (body != null) {
             double health = body.health();
             if (!takenOut(body)) {
@@ -349,6 +339,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         timeAway.tick(false);
         remakes.startOver();
         ticksToTryAgain = 0;
+        makingsThatThrew.clear();
+        stepsThatThrew.clear();
         return true;
     }
 
@@ -593,7 +585,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (place.isEmpty()) {
             return false;
         }
-        stoodWhenUnloaded = null;
         makeBody(place.get());
         return true;
     }
@@ -602,7 +593,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (place.isEmpty()) {
             return false;
         }
-        stoodWhenUnloaded = null;
         makeBody(place.get());
         return true;
     }
@@ -648,6 +638,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             throw unbound;
         }
         body = made;
+        stoodWhenUnloaded = null;
+        ticksToTryAgain = 0;
         undressed = made;
         dressingTriesLeft = DRESSING_TRIES;
         contained("the new body stands, but dressing it", () -> {
@@ -655,6 +647,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             undressed = null;
         });
         contained("the new body stands, but logging it", () -> say.accept("body spawned"));
+        makingsThatThrew.clear();
+        stepsThatThrew.clear();
     }
 
     /** The rest of the companion is told of the new body, which is then dressed. */

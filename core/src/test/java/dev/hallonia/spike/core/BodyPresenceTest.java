@@ -738,6 +738,59 @@ class BodyPresenceTest {
         assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
     }
 
+    /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
+    @Test
+    void aThrowIsToldAgainAfterAPuttingAway() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        assertTrue(presence.putAway());
+        assertThrows(IllegalStateException.class, presence::tick);
+    }
+
+    /** The same after a body that came by {@code /companion come}: it is a success, whatever the road. */
+    @Test
+    void aThrowIsToldAgainAfterABodyCameByCome() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        tellingThrows = false;
+        assertTrue(presence.comeToOwner(place -> true));
+        made.getLast().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+    }
+
+    /** Binding and roll-back both fail: it is not put away while that body stands in the world. */
+    @Test
+    void aPuttingAwayRemovesTheBodyARollBackLeftOrIsNotDone() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        madeRefusingTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        FakeBody leftOver = made.getLast();
+        tellingThrows = false;
+        madeRefusingTakeOut = false;
+        assertThrows(IllegalStateException.class, presence::putAway);
+        leftOver.refusesTakeOut = false;
+        assertTrue(presence.putAway());
+        assertFalse(leftOver.isInTheWorld());
+    }
+
+    /** A body unloaded far off and a come that throws: the place is kept, for the words and for a log-out. */
+    @Test
+    void aComeThatThrowsKeepsTheUnloadedPlace() {
+        BodyPresence<FakeBody> presence = arrived();
+        Standing stood = new Standing(new Position(WORLD, 3.5, 1.0, 3.5), NORTH);
+        made.getFirst().moveTo(stood);
+        made.getFirst().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        assertEquals(Presence.AWAY, presence.presence());
+        assertEquals(Optional.of(stood), presence.lastPlace());
+    }
+
     @Test
     void removeWithNoBodyDoesNothing() {
         BodyPresence<FakeBody> presence = new BodyPresence<>("Wren", owner,

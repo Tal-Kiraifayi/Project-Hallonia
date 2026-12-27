@@ -114,15 +114,7 @@ public final class Resurrection {
         try {
             return oneTry(monsterNear, comeBack);
         } catch (RuntimeException threw) {
-            boolean isTheFirst = causes.isEmpty();
-            if (!causes.isNew(threw)) {
-                return Optional.empty();
-            }
-            if (isTheFirst) {
-                throw threw;
-            }
-            // A log that throws changes nothing: the return is tried again all the same.
-            new TickParts().run(() -> say.accept("the return threw again, for another cause: " + threw));
+            causes.tell(threw, "the return threw again, for another cause: ", say);
             return Optional.empty();
         }
     }
