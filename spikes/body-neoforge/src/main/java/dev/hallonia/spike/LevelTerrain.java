@@ -39,9 +39,11 @@ import net.minecraft.world.phys.AABB;
  *     loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it of every column the
  *     sweep enters, the two beside a corner step too, and passes over a column it never enters. Tested headless
  *     (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded, and a step
- *     across a corner beside one; terrain_room_beside_an_unloaded_chunk: room past a column the sweep never enters,
- *     refusal for one it does, no chunk loaded; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of
- *     one cell in a chunk ticketed for full load and not yet full, and none waits for it).
+ *     across a corner beside one; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of one cell in
+ *     a chunk ticketed for full load and not yet full, and none waits for it). The skip of a column the sweep never
+ *     enters, kept at 0.002 from the sweep so that a footprint entering it by a hair is refused:
+ *     terrain_room_beside_an_unloaded_chunk is written and not run on the mod yet (Hypothesis); Paper's twin passed
+ *     with the mend and failed without it in one local run, its third query not yet run.
  */
 final class LevelTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
@@ -53,6 +55,13 @@ final class LevelTerrain implements Terrain {
     private static final double BODY_HEIGHT = 1.8;
     /** A floor this close under the body is under it, not in it. */
     private static final double TOUCHING = 1.0E-3;
+    /**
+     * How far a column that is not loaded must lie from the sweep before it is passed over: the body's box is
+     * {@link #TOUCHING} wider each side than the footprint {@code hasRoomFrom} sweeps, across the line of a move by at
+     * most twice that, and a margin more for round-off, which goes towards refusing. A loaded shape is judged with
+     * {@link #TOUCHING} taken off instead.
+     */
+    private static final double UNLOADED_MARGIN = 2 * TOUCHING + 1.0E-9;
     /**
      * Passing through a cell, the body rises over what is lower than this without a jump: the core's step height.
      * Hallonia's reading of "room to pass": below it is floor to step on, above it is in the way.
@@ -192,13 +201,13 @@ final class LevelTerrain implements Terrain {
         for (int bx = (int) Math.floor(hull.minX); bx < hull.maxX; bx++) {
             for (int bz = (int) Math.floor(hull.minZ); bz < hull.maxZ; bz++) {
                 AABB column = new AABB(bx, hull.minY, bz, bx + 1, hull.maxY, bz + 1);
-                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ);
                 if (!isLoaded(bx, bz)) {
-                    if (isEntered) {
+                    if (isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, -UNLOADED_MARGIN)) {
                         return false;
                     }
                     continue;
                 }
+                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, TOUCHING);
                 for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
                     BlockPos pos = new BlockPos(bx, by, bz);
                     BlockState block = level.getBlockState(pos);
@@ -206,7 +215,7 @@ final class LevelTerrain implements Terrain {
                         return false;
                     }
                     for (AABB local : block.getCollisionShape(level, pos).toAabbs()) {
-                        if (isInSweep(local.move(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ)) {
+                        if (isInSweep(local.move(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ, TOUCHING)) {
                             return false;
                         }
                     }
@@ -217,11 +226,13 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * True if a box meets the sweep. On a slant the third axis runs across the line of the move, where the sweep
-     * spans no more than one footprint does. It is scaled so that its larger part is 1 and its x part is not
-     * negative: across a corner, x + z or x - z, as for a step from one cell to the next.
+     * True if a box meets the sweep by more than {@code allowance} across the line of the move (negative: even a box
+     * that lies short of it by up to that much counts as meeting it). On a slant the third axis runs across the line
+     * of the move, where the sweep spans no more than one footprint does. It is scaled so that its larger part is 1
+     * and its x part is not negative: across a corner, x + z or x - z, as for a step from one cell to the next.
      */
-    private static boolean isInSweep(AABB box, AABB hull, AABB footprint, double moveX, double moveZ) {
+    private static boolean isInSweep(AABB box, AABB hull, AABB footprint, double moveX,
+            double moveZ, double allowance) {
         if (!box.intersects(hull)) {
             return false;
         }
@@ -232,8 +243,10 @@ final class LevelTerrain implements Terrain {
         double scale = Math.max(Math.abs(moveX), Math.abs(moveZ));
         double acrossX = sign * moveZ / scale;
         double acrossZ = -sign * moveX / scale;
-        return acrossTheLine(box, acrossX, acrossZ, true) < acrossTheLine(footprint, acrossX, acrossZ, false) - TOUCHING
-                && acrossTheLine(footprint, acrossX, acrossZ, true) < acrossTheLine(box, acrossX, acrossZ, false) - TOUCHING;
+        return acrossTheLine(box, acrossX, acrossZ, true)
+                        < acrossTheLine(footprint, acrossX, acrossZ, false) - allowance
+                && acrossTheLine(footprint, acrossX, acrossZ, true)
+                        < acrossTheLine(box, acrossX, acrossZ, false) - allowance;
     }
 
     /** The least, or the most, of acrossX * x + acrossZ * z over a box: its shadow on the axis across the line of a move. */
