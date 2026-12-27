@@ -31,27 +31,27 @@ import org.bukkit.util.BoundingBox;
  * the end cell, in how many ticks, and the highest its feet rose, is read. "Room" with the body stopped, and "no room"
  * with the body across, both fail, the text naming both answers and where the body stopped.
  *
- * <p>What the walk proves is decided by {@link WallWalk#decide}, from facts gathered here. "Came across" needs one
- * sample in which, in the same tick, the body is on the ground, its feet are at the stub's top (0.5 above where they
- * rest) and its footprint overlaps the post's collision box, read from the block; its tick and place are in the
- * detail. "Stopped" needs the body's age to go on, the body to come up to the post (its box within 0.02 of the post's)
- * and to stay there, driven and not moving, for 20 ticks. Anything else is "cannot stage": the wall not 1.5 high, the
- * body missing, off the start, off the floor (the floor's height read, not only the on-ground flag), came across
- * without standing on the post, never came up to it, or not held there. Feet above the step height: it jumped, and
- * fails.
+ * <p>The check asks for one outcome, and passes only on it: the sweep says "room", the body stood on the post in one
+ * tick in which it was on the ground, its feet at the stub's top (0.5 above where they rest) and its footprint over
+ * the post's collision box (read from the block; the tick and place are in the detail), and it came across (at least
+ * 1.95 along x and 0.95 along z from the start), never rising above the step limit (0.6 and a tolerance, 0.65).
+ * Everything else fails, the detail saying which it was: the sweep says no room, the body jumped, it never stood on
+ * the post, or it did not come across (where it stood, how far its age went on, whether it touched the post). There is
+ * no pass for a stopped body: if one is ever stopped here, the check fails and the sweep's answer has to be decided
+ * anew. A wall not 1.5 high, a body missing, off the start or off the floor's height (read, not only the on-ground
+ * flag) fail as "cannot stage". The judgement is {@link WallWalk#failures}.
  */
 final class RoomOverAWallInTheRowBelowCheck implements Check {
     /** The slant: two cells along x, one along z. Minecraft degrees: 0 is +Z, -90 is +X. */
     private static final int END_DX = 2;
     private static final int END_DZ = 1;
     private static final float FACING = (float) -Math.toDegrees(Math.atan2(END_DX, END_DZ));
-    /** How close to the middle of the end cell, along each axis, counts as having come to it. */
+    /** Arrival: at least 1.95 along x and 0.95 along z from the start: within 0.05 of the end cell's middle. */
     private static final double ARRIVED_WITHIN = 0.05;
     private static final double WALL_TOP = 1.5;
     /** The top of the stub above the feet. */
     private static final double STUB_ABOVE_FEET = WALL_TOP - 1.0;
     private static final double HALF_WIDTH = 0.3;
-    private static final double NOT_MOVING = 0.003;
     private static final double TOLERANCE = 0.05;
     private static final int SETTLE_TICKS = 20;
 
@@ -64,11 +64,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
     private int ageAtStart;
     private int driven;
     private double highest;
-    private double lastX;
-    private double lastZ;
-    private boolean cameUp;
-    private int heldRun;
-    private int heldMost;
+    private boolean touched;
     private String stoodAt;
 
     static List<Check> all() {
@@ -82,8 +78,8 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
 
     @Override
     public String claim() {
-        return "The way-finding's terrain answers a slanted step across a wall standing in the row below the feet as"
-                + " the body does: room if the body steps over the stub, no room if it is stopped";
+        return "The way-finding's terrain gives room across a wall standing in the row below the feet, and a body steps"
+                + " over the stub; a body ever stopped there fails the check";
     }
 
     @Override
@@ -109,11 +105,9 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
             walking = true;
             restY = mannequin.getLocation().getY();
             ageAtStart = mannequin.getTicksLived();
-            lastX = mannequin.getLocation().getX();
-            lastZ = mannequin.getLocation().getZ();
         }
         boolean across = isAcross(arena);
-        sample(arena, tick, across);
+        sample(arena, tick);
         if (across) {
             return verdict(arena, true, tick);
         }
@@ -159,8 +153,8 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
         return mannequin.isOnGround() ? null : "the body is not on the floor";
     }
 
-    /** One look at the body: its rise, whether it stands on the post, whether it is held at it. */
-    private void sample(Arena arena, int tick, boolean across) {
+    /** One look at the body: its rise, whether it stands on the post, whether it touched it. */
+    private void sample(Arena arena, int tick) {
         double x = mannequin.getLocation().getX();
         double z = mannequin.getLocation().getZ();
         double rise = mannequin.getLocation().getY() - restY;
@@ -172,13 +166,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
         if (stoodAt == null && mannequin.isOnGround() && WallWalk.isAtTheTop(rise, STUB_ABOVE_FEET) && over > 1.0E-6) {
             stoodAt = Checks.fmt("tick %d at (%.2f, %.2f), %.3f up", tick, x - arena.x(0), z - arena.z(0), rise);
         }
-        boolean near = over >= -WallWalk.NEAR;
-        cameUp |= near;
-        boolean held = !across && driven > 0 && near && Math.abs(x - lastX) + Math.abs(z - lastZ) < NOT_MOVING;
-        heldRun = held ? heldRun + 1 : 0;
-        heldMost = Math.max(heldMost, heldRun);
-        lastX = x;
-        lastZ = z;
+        touched |= over >= -WallWalk.NEAR;
     }
 
     private boolean isAcross(Arena arena) {
@@ -187,21 +175,16 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
     }
 
     private Outcome verdict(Arena arena, boolean across, int ticks) {
+        List<String> failed = WallWalk.failures(sweepGivesRoom, stoodAt != null, across, highest);
         String detail = Checks.fmt("the sweep: %s; the body: %s after %d ticks, at (%.2f, %.2f) from the start cell's"
-                        + " middle, the end cell's middle at (%d.00, %d.00); the feet rose at most %.3f (the stub's top"
-                        + " %.1f, the step %.1f); stood on the post: %s; its age went on by %d of %d driven ticks;"
-                        + " held at the post for %d ticks at most",
+                        + " middle, the end cell's middle at (%d.00, %d.00); the feet rose at most %.3f (the stub's"
+                        + " top %.1f, the step %.1f); stood on the post: %s; touched the post: %s; its age went on by"
+                        + " %d of %d driven ticks",
                 sweepGivesRoom ? "room" : "no room", across ? "came across" : "stopped", ticks,
                 mannequin.getLocation().getX() - arena.x(0), mannequin.getLocation().getZ() - arena.z(0), END_DX,
-                END_DZ, highest, STUB_ABOVE_FEET, WallWalk.STEP_HEIGHT, stoodAt == null ? "never" : stoodAt,
-                mannequin.getTicksLived() - ageAtStart, driven, heldMost);
-        boolean aged = mannequin.getTicksLived() - ageAtStart >= driven / 2;
-        WallWalk.Decision decision = WallWalk.decide(sweepGivesRoom,
-                new WallWalk.Facts(across, stoodAt != null, highest, aged, cameUp, heldMost));
-        return switch (decision.kind()) {
-            case PASS -> Outcome.pass(detail);
-            case FAIL -> Outcome.fail((decision.why().isEmpty() ? "" : decision.why() + ": ") + detail);
-            case CANNOT_STAGE -> Outcome.fail("cannot stage: " + decision.why() + ": " + detail);
-        };
+                END_DZ, highest, STUB_ABOVE_FEET,
+                WallWalk.STEP_HEIGHT, stoodAt == null ? "never" : stoodAt, touched ? "yes" : "no",
+                mannequin.getTicksLived() - ageAtStart, driven);
+        return failed.isEmpty() ? Outcome.pass(detail) : Outcome.fail(String.join(", ", failed) + ": " + detail);
     }
 }

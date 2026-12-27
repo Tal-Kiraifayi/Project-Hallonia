@@ -1,39 +1,25 @@
 package dev.hallonia.spike.core;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * What a walk of a body over a wall's stub in the row below the feet proves, and what the check should then say
- * (issue #471). No game class: the checks gather the facts, this decides which outcome they stand for.
+ * What a walk of a body over a wall's stub in the row below the feet must show (issue #471). No game class: the checks
+ * gather the facts, this holds the geometry and the judgement they share.
  *
- * <p>The rule: the room sweep's answer must equal what the body does. "Across" counts only with one sample in which the
- * body stood on the stub (on the ground, feet at the stub's top, its footprint over the stub's box); "stopped" counts
- * only if the body's age went on, it came up to the stub and was held there while being driven. Anything else cannot
- * show the answer, and is "cannot stage", never a pass.
+ * <p>The check asks for one outcome: the room sweep says "room", the body stood on the stub in one grounded tick, came
+ * across, and never rose above the step limit. Anything else fails, naming which it was. If a body is ever stopped
+ * here, the check fails and the sweep's answer has to be decided anew.
  */
 public final class WallWalk {
     /** The game's step height: a body whose feet rose higher than this, with the tolerance, jumped. */
     public static final double STEP_HEIGHT = 0.6;
     /** The tolerance on heights, in blocks. */
     public static final double TOLERANCE = 0.05;
-    /** How near the body's box must come to the stub's box, in blocks, to have come up to it. */
+    /** How near the body's box must come to the stub's box, in blocks, to have touched it. */
     public static final double NEAR = 0.02;
-    /**
-     * Ticks in a row, driven and at the stub, without moving (under 0.003 a tick), that make a body stopped. A body
-     * that slides along the post's corner moves more than that, so it ends as "cannot stage": a failure to look at,
-     * never a pass.
-     */
-    public static final int HELD_TICKS = 20;
 
     private WallWalk() {
-    }
-
-    /** The facts of one walk. {@code heldTicks} is the longest run of driven ticks at the stub with no movement. */
-    public record Facts(boolean across, boolean stoodOnTheStub, double highestRise, boolean aged,
-            boolean cameUpToTheStub, int heldTicks) {
-    }
-
-    public enum Kind { PASS, FAIL, CANNOT_STAGE }
-
-    public record Decision(Kind kind, String why) {
     }
 
     /** The overlap of a body's footprint (square, half-width {@code half}) with a box: negative is the gap along the
@@ -50,25 +36,22 @@ public final class WallWalk {
         return Math.abs(rise - stub) <= TOLERANCE / 5;
     }
 
-    public static Decision decide(boolean sweepGivesRoom, Facts facts) {
-        if (facts.highestRise() > STEP_HEIGHT + TOLERANCE) {
-            return new Decision(Kind.FAIL, "jumped, not stepped");
+    /** What failed, in words, in a fixed order; empty if the walk shows what the check asks for. */
+    public static List<String> failures(boolean sweepGivesRoom, boolean stoodOnTheStub, boolean across,
+            double highestRise) {
+        List<String> failed = new ArrayList<>();
+        if (!sweepGivesRoom) {
+            failed.add("the sweep says no room");
         }
-        if (!facts.aged()) {
-            return new Decision(Kind.CANNOT_STAGE, "the body's age did not go on");
+        if (highestRise > STEP_HEIGHT + TOLERANCE) {
+            failed.add("the body jumped");
         }
-        if (facts.across()) {
-            if (!facts.stoodOnTheStub()) {
-                return new Decision(Kind.CANNOT_STAGE, "never stood on the post");
-            }
-            return sweepGivesRoom ? new Decision(Kind.PASS, "") : new Decision(Kind.FAIL, "the body got across");
+        if (!stoodOnTheStub) {
+            failed.add("the body never stood on the post");
         }
-        if (!facts.cameUpToTheStub()) {
-            return new Decision(Kind.CANNOT_STAGE, "the body never came up to the post");
+        if (!across) {
+            failed.add("the body did not come across");
         }
-        if (facts.heldTicks() < HELD_TICKS) {
-            return new Decision(Kind.CANNOT_STAGE, "the body was not held at the post for " + HELD_TICKS + " ticks");
-        }
-        return sweepGivesRoom ? new Decision(Kind.FAIL, "the body was stopped") : new Decision(Kind.PASS, "");
+        return failed;
     }
 }

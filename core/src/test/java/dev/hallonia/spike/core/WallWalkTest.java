@@ -3,75 +3,37 @@ package dev.hallonia.spike.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.hallonia.spike.core.WallWalk.Decision;
-import dev.hallonia.spike.core.WallWalk.Facts;
-import dev.hallonia.spike.core.WallWalk.Kind;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Which outcome a walk over a wall's stub stands for (issue #471). */
+/** What a walk over a wall's stub must show (issue #471). */
 class WallWalkTest {
-    private static final Facts STOOD = new Facts(true, true, 0.5, true, true, 0);
-    private static final Facts HELD = new Facts(false, false, 0.0, true, true, 30);
-
-    private static Decision decide(boolean room, Facts facts) {
-        return WallWalk.decide(room, facts);
+    @Test
+    void roomAndStoodAndAcrossIsNoFailure() {
+        assertTrue(WallWalk.failures(true, true, true, 0.5).isEmpty());
     }
 
     @Test
-    void acrossWithAStandingSampleAndRoomPasses() {
-        assertEquals(Kind.PASS, decide(true, STOOD).kind());
+    void noRoomFailsWhateverTheBodyDid() {
+        assertEquals(List.of("the sweep says no room"), WallWalk.failures(false, true, true, 0.5));
     }
 
     @Test
-    void acrossWithAStandingSampleAndNoRoomFails() {
-        assertEquals(Kind.FAIL, decide(false, STOOD).kind());
+    void aBodyThatDidNotComeAcrossFails() {
+        assertEquals(List.of("the body never stood on the post", "the body did not come across"),
+                WallWalk.failures(true, false, false, 0.0));
     }
 
     @Test
-    void acrossWithoutAStandingSampleCannotBeStaged() {
-        Decision decision = decide(true, new Facts(true, false, 0.5, true, true, 0));
-        assertEquals(Kind.CANNOT_STAGE, decision.kind());
-        assertTrue(decision.why().contains("never stood on the post"));
-    }
-
-    @Test
-    void aJumpFailsWhateverElseHolds() {
-        assertEquals(Kind.FAIL, decide(true, new Facts(true, true, 0.66, true, true, 0)).kind());
-        assertEquals(Kind.PASS, decide(true, new Facts(true, true, 0.64, true, true, 0)).kind());
+    void acrossWithoutStandingOnThePostFails() {
+        assertEquals(List.of("the body never stood on the post"), WallWalk.failures(true, false, true, 0.0));
     }
 
     @Test
     void theJumpLimitIsTheStepPlusTheToleranceExactly() {
         double limit = WallWalk.STEP_HEIGHT + WallWalk.TOLERANCE;
-        assertEquals(Kind.PASS, decide(true, new Facts(true, true, limit, true, true, 0)).kind());
-        assertEquals(Kind.FAIL, decide(true, new Facts(true, true, Math.nextUp(limit), true, true, 0)).kind());
-    }
-
-    @Test
-    void acrossByABodyWhoseAgeStoodStillCannotBeStaged() {
-        assertEquals(Kind.CANNOT_STAGE, decide(true, new Facts(true, true, 0.5, false, true, 0)).kind());
-    }
-
-    @Test
-    void aBodyWhoseAgeStoodStillCannotBeStaged() {
-        assertEquals(Kind.CANNOT_STAGE, decide(false, new Facts(false, false, 0.0, false, true, 30)).kind());
-    }
-
-    @Test
-    void stoppedAtThePostForLongEnoughAgreesWithNoRoom() {
-        assertEquals(Kind.PASS, decide(false, HELD).kind());
-        assertEquals(Kind.FAIL, decide(true, HELD).kind());
-    }
-
-    @Test
-    void notMovingAwayFromTheStartIsNotStopped() {
-        assertEquals(Kind.CANNOT_STAGE, decide(false, new Facts(false, false, 0.0, true, false, 100)).kind());
-    }
-
-    @Test
-    void heldTooBrieflyIsNotStopped() {
-        assertEquals(Kind.CANNOT_STAGE, decide(false, new Facts(false, false, 0.0, true, true, 19)).kind());
-        assertEquals(Kind.PASS, decide(false, new Facts(false, false, 0.0, true, true, 20)).kind());
+        assertTrue(WallWalk.failures(true, true, true, limit).isEmpty());
+        assertEquals(List.of("the body jumped"), WallWalk.failures(true, true, true, Math.nextUp(limit)));
     }
 
     @Test
