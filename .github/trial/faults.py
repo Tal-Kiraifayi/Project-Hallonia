@@ -1,7 +1,7 @@
-# Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
-# `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
-# Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
-# two starts (a body made on the road of come or contact), run 4: the two join starts. #437's and #440's starts are kept with run 0: not run here.
+# Not counted: the full run of #452 (issue 450: every item move has an undo; if the move and its undo both fail, the
+# companion stops moving items). Paper jobs 1 to 5 each run the starts of their `run` below, after their counted pass:
+# 10 starts, at most two (12 minutes each) in a job. Each start puts in faults against one rule of the change, and its
+# proofs name the check that must fail and the pattern its detail must match (read from that check's own verdict).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -11,241 +11,131 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-BODY = CORE + "BodyPresence.java"
-RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
-AWAY = "put_away_while_a_return_that_threw_is_tried_again"
-JOIN_LOG = "demo_join_whose_log_throws_is_logged_and_the_companion_stays"
-JOIN = "demo_join_that_throws_is_contained"
-LOGOUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
-SEQUENCE = "fresh_after_a_return_that_threw_while_put_away_brings_one_body_and_the_pack_once"
-COME = "come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health"
-
-HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
-               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
-BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
-                    "        try {\n"
-                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
-                    "        } catch (RuntimeException refused) {\n"
-                    "            body = made;\n"
-                    "            return;\n"
-                    "        }\n")
-HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
-                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
-ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
-REMOVAL_FAILS = (CORE + "BodyPresence.java", "        undo.run(this::takeOutTheLeftOver);\n",
-                 "        undo.run(() -> {\n"
-                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
-                 "        });\n")
-LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
-RAISED_EACH_TIME = (CORE + "Resurrection.java",
-                    "            causes.tell(threw, \"the return threw again, for another cause: \", say);\n"
-                    "            return Optional.empty();\n",
-                    "            throw threw;\n")
-NOT_DRESSED_AGAIN = (BODY, "        if (toDressAgain == body && undressed == body) {\n", "        if (false) {\n")
-LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
-                            "        changes.lettingGo(body);\n")
-
-
-# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
-ALIVE = r"bodies of theirs alive {}: 1, not 0"
-STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
-                    + ALIVE.format("on its own tick 1 after the come"))
-
-LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
-LOOP = CORE + "loop/Loop.java"
-WAIT_ASKS_FOR_A_RETURN = (LOOP,
-                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
-                          "            lastContactNanos = contactNanos.getAsLong();\n",
-                          "            heard();\n")
-
-
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
-KEPT = "record_kept_values_are_measured_and_never_push_items_out"
+
+# The checks of issue 450 that the starts must break, by id.
+UNDO_SAME_OBJECT = "pickup_whose_pack_write_and_undo_throw_one_object_says_the_undo_failed"
+PLANTING = "planting_whose_block_throws_leaves_the_sapling_in_the_pack_only"
+FURNACE = "smelt_fuel_and_take_back_that_throw_leave_each_item_in_one_place"
+HAND_OUT = "hand_out_whose_slot_write_takes_effect_and_throws_gives_nothing_out"
+TWO_PARTS = "request_hand_over_of_two_parts_whose_second_write_throws_puts_both_back"
+MARKER_IN_DOUBT = "pack_screen_marker_click_with_items_in_doubt_wears_nothing"
+GIVE_IN_DOUBT = "giving_to_the_owner_with_items_in_doubt_drops_nothing_and_gives_it_back"
+STOP_THE_WORK = "items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once"
+FRESH = "fresh_ends_items_in_doubt_and_keeps_the_pack"
+
 STARTS = {
-    "433a": {
-        "run": 0,
-        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
-        "only": True,
-        "proofs": [
-            ("the binding is left out when the health throws", RETURN, "FAIL",
-             r"^wrong: it is steered by the dead body's steering after death 1 / "),
-            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
-        ],
-    },
-    "433b": {
-        "run": 0,
-        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
-        "only": True,
-        "proofs": [
-            ("the health's throw is not contained", RETURN, "FAIL",
-             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
-             r", Ranger has run into a problem and may not respond\.\], not \["),
-            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
-        ],
-    },
-    "433c": {
-        "run": 0,
-        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
-        "only": True,
-        "proofs": [
-            ("the owner is told of the trouble at each try", AWAY, "FAIL",
-             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
-             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
-             r" times its owner was told of the trouble: 2, not 1"),
-            ("a body that could not be dressed stays bare", RETURN, "FAIL",
-             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
-        ],
-    },
-    "433d": {
-        "run": 0,
-        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
-        "only": True,
-        "proofs": [
-            # The " / " ends what was wrong: nothing alive once put away, nor on its first own tick after the come.
-            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
-             r"^wrong: bodies of theirs alive after the first try: 1, not 0 / ; 2 bodies made, 0 alive;"
-             r" the loop told \[made, isPutAway, cameBack\];"),
-            ("a letting go that throws skips the killed line", RETURN, "FAIL",
-             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
-             r" at your respawn point\.\], not \[Ranger was killed\."),
-        ],
-    },
-    "442a": {
-        "run": 0,
-        "edits": [ROLL_BACK_LEFT_OUT],
-        "proofs": [("no roll-back on the road of come: the body it could not be bound to stays", COME,
-                    "FAIL", r"the body it could not be bound to is still there")],
-    },
-    "442b": {
-        "run": 0,
-        "edits": [HEALTH_NOT_CONTAINED],
-        "proofs": [("the health's throw is not contained on the road of come: the body stands unbound, another is made",
-                    COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
-    },
-    "442c": {
-        "run": 0,
-        "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
-                   "        say.accept(\"body spawned\");\n")],
-        "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
-                    r"the companion is not the player's")],
-    },
-    "442d": {
-        "run": 0,
-        "edits": [(CORE + "CompanionSession.java",
-                   "            report(doing + \" threw; the companion is taken out\", trouble);\n"
-                   "            takeOut(id, SessionListener.Ended.LEFT);\n",
-                   "            report(doing + \" threw; the companion is taken out\", trouble);\n")],
-        "proofs": [("a join that cannot be completed leaves its companion", JOIN, "FAIL", r"a companion is left")],
-    },
-    "447a": {
+    "450a": {
         "run": 1,
-        "edits": [(CORE + "CompanionSession.java",
-                   "            List.copyOf(notRemoved.keySet()).forEach(this::drainRound);\n", "")],
-        "proofs": [("no retry from the tick: the waiting login is never joined", LOGOUT, "FAIL",
-                    r"the waiting login was not joined within 30 ticks")],
+        # The undo's failure is let go: the move's own throw goes out, and nothing is in doubt.
+        "edits": [(CORE + "GiveBack.java", "                throw new UndoFailed(first, second);\n",
+                   "                throw first;\n")],
+        "proofs": [("a move whose undo throws too is not told apart from one that was undone", UNDO_SAME_OBJECT, "FAIL",
+                    r"^the undo's failure went out, with the one object: false \(writes \d+\); logs on the ground 5 \(wanted 5\)")],
     },
-    "447b": {
+    "450b": {
         "run": 1,
-        "edits": [(CORE + "CompanionSession.java",
-                   "                gone = debt.member.removeBodyAgain();\n",
-                   "                Seated<O, M> seated = companions.get(id);\n"
-                   "                gone = seated != null && seated.member().removeBodyAgain();\n")],
-        "proofs": [("the retry takes the owner's new body, not the old one: the old one is never taken out", LOGOUT,
-                    "FAIL", r"the waiting login was not joined within 30 ticks")],
+        # Every undone move is taken for one whose undo failed: doubt comes although the undo worked.
+        "edits": [(CORE + "ItemMoves.java", "        run(what, () -> GiveBack.run(move, undo));\n",
+                   "        run(what, () -> GiveBack.run(move, () -> {\n"
+                   "            undo.run();\n"
+                   "            throw new IllegalStateException(\"staged: the undo worked\");\n"
+                   "        }));\n")],
+        "proofs": [("doubt comes with an undo that worked: the first planting ends in the undo's failure, the second is refused",
+                    PLANTING, "FAIL",
+                    r"^the error went out: false; saplings in the pack 8 \(wanted 8\), the spot AIR \(wanted air\);"
+                    r" planted again: 8 \(wanted 7\)")],
     },
-    "447c": {
+    "450c": {
         "run": 2,
-        "edits": [(CORE + "BodyPresence.java", "        return body == null || takenOut(body);\n",
-                   "        if (body != null) {\n            takenOut(body);\n        }\n        return true;\n")],
-        "proofs": [("a removal that does not throw counts as out: the login joins beside a body that stands", LOGOUT,
-                    "FAIL", r"the login was joined, but the body was not out")],
+        # Nothing of ours moves in doubt: the gate of the moves, and the two guards before it, are taken out.
+        "edits": [
+            (CORE + "ItemMoves.java",
+             "        if (inDoubt) {\n"
+             "            throw new IllegalStateException(\"items are in doubt, so this is not moved: \" + what);\n"
+             "        }\n", ""),
+            (MAIN + "PackScreens.java", "        if (from.before() == null || pack.moves().inDoubt()) {\n",
+             "        if (from.before() == null) {\n"),
+            (MAIN + "GiveToOwner.java",
+             "        if (moves.inDoubt()) {\n            return new Given(Place.KEPT, List.of(item), 0);\n        }\n", ""),
+        ],
+        "proofs": [
+            ("a helmet is worn by a click with items in doubt", MARKER_IN_DOUBT, "FAIL",
+             r"^thrown null, cancelled true, the helmet slot holds its marker false, "),
+            ("the owner is given logs with items in doubt", GIVE_IN_DOUBT, "FAIL",
+             r"^with the owner 3, on the ground 0, given back 0 \(wanted 3\), said to be in the inventory 3, "
+             r"the place INVENTORY$"),
+        ],
     },
-    "447d": {
+    "450d": {
         "run": 2,
-        "edits": [(CORE + "CompanionSession.java", "                joined(id, login);\n", "")],
-        "proofs": [("the waiting login is never joined by the retry that gets the body out", LOGOUT, "FAIL",
-                    r"the waiting login was not joined within 30 ticks")],
+        # The undo of a furnace leaves the fuel slot as the failed move left it.
+        "edits": [(MAIN + "SmeltErrand.java",
+                   "                ItemPlaces.place(\"the furnace's fuel\", slots::getFuel, slots::setFuel),\n", "")],
+        "proofs": [("the furnace's fuel slot is not put back", FURNACE, "FAIL",
+                    r"^decided true; fuel: error out true, all as it was false;")],
     },
-    "447e": {
+    "450e": {
         "run": 3,
-        "edits": [(CORE + "CompanionSession.java",
-                   "add(new Debt<>(member));\n        ticksToDrain = 0;\n", "add(new Debt<>(member));\n")],
-        "proofs": [("the drain's count is left over from the last round: a new body is first tried a round late",
-                    LOGOUT, "FAIL", r"no retry within 3 ticks of the second quit")],
+        # The undo of a planting leaves the block as the failed move left it.
+        "edits": [(MAIN + "Planting.java",
+                   "        }, worker.pack().asItIs().and(new PutBack(List.of(new PutBack.Place<BlockData>(\"the ground it grows on\",\n"
+                   "                spot.getBlockData(), spot::getBlockData, spot::setBlockData, BlockData::equals)))));\n",
+                   "        }, worker.pack().asItIs());\n")],
+        "proofs": [("the block is not put back: the sapling stands and is in the pack as well", PLANTING, "FAIL",
+                    r"^the error went out: true; saplings in the pack 8 \(wanted 8\), the spot OAK_SAPLING \(wanted air\);")],
     },
-    "447f": {
+    "450f": {
         "run": 3,
-        "edits": [(CORE + "CompanionSession.java",
-                   "        if (!drained(id, false)) {\n            // Nothing is made, nothing is handed over:",
-                   "        if (false) {\n            // Nothing is made, nothing is handed over:"),
-                  (CORE + "BodyPresence.java", "    private void makeBody(Standing place) {\n        requireEarlierBodiesOut();\n",
-                   "    private void makeBody(Standing place) {\n")],
-        "proofs": [("no gate in fresh or in the making: a body is made beside the one that stands", LOGOUT, "FAIL",
-                    r"fresh was made while the first body still stands")],
+        # The undo of a hand-out from a worn slot does nothing.
+        "edits": [(MAIN + "CompanionPack.java",
+                   "                () -> inventory.setItem(wornSlot, emptyMarker(Worn.at(wornSlot))), asItIs());\n",
+                   "                () -> inventory.setItem(wornSlot, emptyMarker(Worn.at(wornSlot))), () -> { });\n")],
+        "proofs": [("the worn slot is not put back: the 8 are in neither the slot nor given", HAND_OUT, "FAIL",
+                    r"^the error went out: true; in the slot 0 \(wanted 8\), given 0 \(wanted 0\); with a slot that works given 0 \(wanted 8\)")],
     },
-    "447g": {
+    "450g": {
         "run": 4,
-        "edits": [(CORE + "CompanionSession.java",
-                   "            companions.remove(id);\n        }\n        waiting.remove(id);\n        away.remove(id);\n",
-                   "            companions.remove(id);\n        }\n        waiting.remove(id);\n")],
-        "proofs": [("fresh leaves the putting away standing: the late contact brings somebody back", SEQUENCE, "FAIL",
-                    r"the late contact brought somebody back")],
+        # The undo of a hand-over from the trade screen leaves the trade slots as the failed move left them.
+        "edits": [(MAIN + "RequestMenu.java",
+                   "                ItemPlaces.slots(\"the trade screen\", tradeSlots, RequestList.HAND_OVER_SLOTS));\n",
+                   "                new dev.hallonia.spike.core.PutBack(java.util.List.of()));\n")],
+        "proofs": [("the trade slots are not put back: the first part is in both places", TWO_PARTS, "FAIL",
+                    r"^the error went out: true \(writes \d+\); trade slots as they were: false; pack as it was: true$")],
     },
-    "436a": {
-        "run": 0,
-        "edits": [WAIT_ASKS_FOR_A_RETURN],
-        "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
-                    "is brought back by an earlier contact", LEAVING, "FAIL", r".")],
+    "450h": {
+        "run": 4,
+        # The owner is told of the doubt twice at once.
+        "edits": [(MAIN + "DemoCompanion.java",
+                   "        new TickParts().run(() -> say(whatIsWhere));\n        refusesToMoveItems();\n",
+                   "        new TickParts().run(() -> say(whatIsWhere));\n        refusesToMoveItems();\n"
+                   "        refusesToMoveItems();\n")],
+        "proofs": [("the owner's line comes twice as the doubt comes", STOP_THE_WORK, "FAIL",
+                    r"the owner heard at once \[[^\]]*\], that line in all [4-9] times \(wanted 3\)")],
     },
-    "440a": {
-        "run": 0,
-        "edits": [
-            # The kept copy of a stack is the stack itself: a stack changed in place looks unchanged and is not written again.
-            (MAIN + "ItemBytes.java", "ItemStack::clone, ItemStack::equals", "item -> item, ItemStack::equals"),
-            # The bytes that could not be read are left out of what a decode gives back: they are lost at the next write.
-            (MAIN + "PlayerRecord.java", "return new Items(slots, beside, unread);",
-             "return new Items(slots, beside, List.of());"),
-            # A container that is there is taken for a new one when it holds none of our keys.
-            (MAIN + "PlayerRecord.java", "CompanionRecord.Written written = there ? record.replace(store) : record.write(store);",
-             "CompanionRecord.Written written = record.write(store);"),
-        ],
-        "only": True,
-        "proofs": [
-            ("a stack changed in place is not written again", "record_items_go_round", "FAIL",
-             r"differing slots: \[5: OAK_LOG became OAK_LOG x37\];"),
-            ("the unread bytes are lost", "record_newer_item_is_kept_as_bytes", "FAIL",
-             r"pack whole true, unread 0 \(two from slots, one from beside; bytes of air (?:throw|decode to nothing)\)"
-             r" kept as the same bytes false"),
-            ("a container that is there and unreadable is written over", "record_container_that_is_there_and_unreadable_is_refused",
-             "FAIL", r"empty container there: refused false, left empty false; one with only a key of a newer version there:"
-             r" refused false, left as it was false"),
-        ],
+    "450i": {
+        "run": 5,
+        # The AI app's order, like the typed one, is weighed with items in doubt: no refusal is made.
+        "edits": [(MAIN + "DemoCompanion.java",
+                   "        return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_ITEMS_IN_DOUBT))\n"
+                   "                : work.schedule(newErrand);\n",
+                   "        return work.schedule(newErrand);\n")],
+        "proofs": [("a job is taken on with items in doubt", STOP_THE_WORK, "FAIL",
+                    r"a job and a hand-over refused false;")],
     },
-    "440b": {
-        "run": 0,
-        "edits": [
-            # What a newer version keeps is measured as nothing: the excess is not said.
-            (MAIN + "PlayerRecord.java",
-             "return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);", "return 0L;"),
-        ],
-        "only": True,
-        "proofs": [
-            ("the excess of the kept content is not said", KEPT, "FAIL",
-             r"two 600000-byte arrays: 0 left out, 0 still over, pack whole, key kept"),
-        ],
-    },
-    "440c": {
-        "run": 0,
-        "edits": [
-            # What a newer version keeps counts when items are trimmed: it pushes the player's own items out.
-            (CORE + "CompanionRecord.java", "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,",
-             "RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS),"),
-        ],
-        "only": True,
-        "proofs": [
-            ("the kept content pushes the items out", KEPT, "FAIL",
-             r"two 600000-byte arrays: 2 left out, \d+ still over, measured, pack not whole, key kept"),
-        ],
+    "450j": {
+        "run": 5,
+        # Fresh takes the old pack itself, and so the doubt, as a replacement does.
+        "edits": [(MAIN + "DemoCompanion.java",
+                   "        parts.run(() -> PackHandOver.retire(old.pack, this::say));\n",
+                   "        if (old.pack.moves().inDoubt()) {\n"
+                   "            pack = old.pack;\n"
+                   "            meal = new Meal(pack, hunger, this::say, name, owner::tell);\n"
+                   "        } else {\n"
+                   "            parts.run(() -> PackHandOver.retire(old.pack, this::say));\n"
+                   "        }\n")],
+        "proofs": [("the doubt goes on in the fresh companion: it takes no job", FRESH, "FAIL",
+                    r"the fresh one takes no job")],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
