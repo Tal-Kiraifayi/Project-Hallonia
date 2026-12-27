@@ -2,7 +2,6 @@ package dev.hallonia.spike.core;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -68,7 +67,7 @@ public final class LeftOutAtTheQuit {
     public static <I> void handOver(Answer<I> answer, Function<I, List<I>> gives, BiConsumer<String, List<I>> say) {
         List<I> notTaken = new ArrayList<>();
         try {
-            handOut(answer.goes().iterator(), gives, notTaken);
+            handOut(answer.goes(), gives, notTaken);
         } finally {
             try {
                 sayIfAny("not proven to be in no record, so not handed over (" + answer.why() + ")", answer.keptBack(),
@@ -79,20 +78,25 @@ public final class LeftOutAtTheQuit {
         }
     }
 
-    private static <I> void handOut(Iterator<I> goes, Function<I, List<I>> gives, List<I> notTaken) {
-        if (!goes.hasNext()) {
-            return;
+    /** The first Error goes on once every piece was tried, with the later ones added to it. */
+    private static <I> void handOut(List<I> goes, Function<I, List<I>> gives, List<I> notTaken) {
+        Error first = null;
+        for (I piece : goes) {
+            try {
+                notTaken.addAll(gives.apply(piece));
+            } catch (RuntimeException threw) {
+                notTaken.add(piece);
+            } catch (Error threw) {
+                notTaken.add(piece);
+                if (first == null) {
+                    first = threw;
+                } else if (threw != first) {
+                    first.addSuppressed(threw);
+                }
+            }
         }
-        I piece = goes.next();
-        try {
-            notTaken.addAll(gives.apply(piece));
-        } catch (RuntimeException threw) {
-            notTaken.add(piece);
-        } catch (Error threw) {
-            notTaken.add(piece);
-            throw threw;
-        } finally {
-            handOut(goes, gives, notTaken);
+        if (first != null) {
+            throw first;
         }
     }
 

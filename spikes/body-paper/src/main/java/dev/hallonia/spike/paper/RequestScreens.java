@@ -124,13 +124,21 @@ final class RequestScreens implements Listener {
         return screen != null && screen.player() == who ? screen : null;
     }
 
+    /**
+     * Its companion has left by itself, or the screen is one an older login never closed: the companion serves the
+     * present login by then, whose record an order from here would write.
+     */
+    private boolean ordersNothing(Screen screen) {
+        return screen.companion.pack().takesNothing() || !companions.isThePresentLogin(screen.player());
+    }
+
     @EventHandler
     public void onLineChosen(TradeSelectEvent event) {
         Screen screen = screenOf(event.getWhoClicked());
         if (screen == null || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (screen.companion.pack().takesNothing()) {
+        if (ordersNothing(screen)) {
             event.setCancelled(true);
             return;
         }
@@ -143,8 +151,7 @@ final class RequestScreens implements Listener {
     @EventHandler
     public void onResultClicked(InventoryClickEvent event) {
         Screen screen = screenOf(event.getWhoClicked());
-        if (screen != null && event.getInventory() instanceof MerchantInventory
-                && screen.companion.pack().takesNothing()) {
+        if (screen != null && event.getInventory() instanceof MerchantInventory && ordersNothing(screen)) {
             event.setCancelled(true);
             return;
         }

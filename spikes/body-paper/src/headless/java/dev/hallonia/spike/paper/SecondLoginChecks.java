@@ -25,6 +25,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -38,6 +39,7 @@ import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
@@ -46,6 +48,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
 
 /**
  * Step 4 of the fix for #434, a second login while the companion waits in memory: the game's own player
@@ -1138,7 +1141,8 @@ final class SecondLoginChecks {
         public String claim() {
             return "After a second login, events of the first player: a click ends no move of the present one, whose"
                     + " own click does, outside the pack too; a closed request screen leaves the present one's, which"
-                    + " hands its coal and stick over; a right-click on the body opens nothing";
+                    + " hands its coal and stick over; a request screen it left open orders nothing; a right-click on"
+                    + " the body opens nothing";
         }
 
         @Override
@@ -1153,7 +1157,7 @@ final class SecondLoginChecks {
                         expect(first != self(), "staging: the players are not two");
                     }),
                     List.of(() -> companion == null ? verdict("nobody came") : null, until(this::hasABody),
-                            doIt(this::clicks), doIt(this::rightClicks)),
+                            doIt(this::clicks), doIt(this::rightClicks), doIt(this::requestScreenLeftOpen)),
                     handOver(() -> companion, () -> demo.requests().onClose(new InventoryCloseEvent(
                             PutAwayChecks.screenOf(first, self().getOpenInventory().getTopInventory()))), () -> {
                                 Inventory theirs = companion.pack().getInventory();
@@ -1181,6 +1185,29 @@ final class SecondLoginChecks {
                     new PlayerInteractEntityEvent(first, companion.body(), EquipmentSlot.HAND);
             windowListener(PackScreens.class).onRightClick(click);
             expect(!click.isCancelled(), "the first login's right-click was taken for the owner's");
+        }
+
+        /** An older login's screen that no event has closed, while the present one has none open. */
+        private void requestScreenLeftOpen() {
+            StandInPlayer older = new StandInPlayer(companion.body().getLocation(), StandInPlayer.NAME, login.id());
+            packIs(Map.of(0, new ItemStack(Material.OAK_LOG, 2)));
+            Inventory price = Bukkit.createInventory(null, 9);
+            price.setItem(0, new ItemStack(COAL));
+            price.setItem(1, new ItemStack(STICK));
+            older.carry(new ItemStack(COAL), new ItemStack(STICK));
+            demo.requests().open(older.asPlayer(), companion);
+            expect(older.tradeScreensOpened() == 1, "staging: the older login has no request screen");
+            TradeSelectEvent line = new TradeSelectEvent(AiOrderChecks.screenOf(older), 0);
+            demo.requests().onLineChosen(line);
+            InventoryClickEvent handOver = new InventoryClickEvent(AiOrderChecks.screenWith(older, price,
+                    new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT, 2,
+                    ClickType.LEFT, InventoryAction.PICKUP_ALL);
+            demo.requests().onResultClicked(handOver);
+            expect(line.isCancelled() && handOver.isCancelled(), "an older login's order was left to the game");
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
+                    "an older login's screen ordered a job");
+            expect(price.contains(COAL) && price.contains(STICK), "an older login's screen handed its items over");
+            packIs(Map.of());
         }
 
         private <L extends Listener> L windowListener(Class<L> kind) {
