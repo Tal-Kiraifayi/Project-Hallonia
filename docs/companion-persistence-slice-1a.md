@@ -2,9 +2,9 @@
 
 - **Status:** Proposed. A specification to build from; part of [the persistence design](companion-persistence-design.md)
   for issue [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). On top of pull request #424.
-- **Base:** pull request #424, read at `c53bb998`. It is being brought up to main (with #423, where a return
-  after death is beside an owner who is far from home); the builder names the commit it then has. Methods are
-  named here, not lines. Facts about our code are Verified by reading; nothing was run.
+- **Base:** pull request #424 at `16f4dc20`, which holds main with #423 (a return after death is beside an owner
+  who is far from home) and has 412 server checks. Every method named here was found at that commit; methods
+  are named, not lines. Facts about our code are Verified by reading; nothing was run.
 - **The owner, 2026-12-26:** the pack is "Kept for its return (Recommended)"; it returns by "AI app or command
   (Recommended)". This slice builds the command; the AI app's contact is slice 1b (the design, section 6).
 - **What it does not do:** the job in hand and the waiting jobs are dropped. A log-out, a server stop or a crash
@@ -34,7 +34,8 @@ An owner's companion in the session is *here* (ticked), *waits* for a second log
 
 - *Under the lock, one step:* the conditions are read, `toLeave` is cleared, the companion is marked as leaving,
   which takes it off the candidates. No game call here.
-- *After the lock, on the server thread, in the same call:* T1.
+- *After the lock, on the server thread, in the same call:* T1. The owner's line that #424 tells here before the
+  leave (`OwnerLine.AI_NOT_BACK`) moves into T1's last step.
 - *A wait call in between* finds no candidate, is answered as with no companion, and counts as contact. In 1a
   that changes nothing more; in 1b it asks for the return, which waits for the server thread and so follows T1.
 - If the session has nobody to put away (they left in that moment), the loop hears that it ended, as today.
