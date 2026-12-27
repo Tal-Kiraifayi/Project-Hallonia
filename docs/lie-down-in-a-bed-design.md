@@ -20,7 +20,7 @@
 
 ## 3. What the game does
 
-Read in the game's 26.3 source. A player may use a bed from up to 3 blocks across and 2 up or down of either half (`ServerPlayer.bedInRange`). A villager walks to its bed and lies down from within 2 blocks (`SleepInBed`). Both are moved onto the bed as they lie down, and the bed is marked occupied then, not before. So one short move onto the bed is the game's own way; what goes is the move from across the room.
+Read in the game's 26.3 source. A player may use a bed from up to 3 blocks across and 2 up or down of either half (`ServerPlayer.bedInRange`). A villager walks to its bed and lies down from within 2 blocks (`SleepInBed`). Both are moved onto the bed as they lie down, and the bed is marked occupied then, not before. So one short move onto the bed is the game's own way; what goes is the move from across the room. A player is refused a bed with a monster within 8 blocks sideways and 5 up or down of it (`ServerPlayer.startSleepInBed`); for the companion it is 10 sideways and 5 up or down (owner, 2026-12-26, heuristics section 9).
 
 ## 4. Design
 
@@ -37,7 +37,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 - it is on the ground;
 - the cell its feet are in is itself beside the bed by D2. The search may end in the right column one block up or down of the cell it was sent to, so where it stands is asked, not where it was sent. For a place on the floor the cell must be that place, at its height.
 
-**D4. Three places, in order.** A place to which there was no way is not tried again while the owner sleeps. Since issue 417 (owner, 2026-12-26: "A, but the companion can ONLY sleep in beds") place 1 is several beds: one that fails closes only itself, four at most are tried in a round, and on guard a new round begins every 200 ticks (`NightBeds`). A bed that was taken, broken or had a monster near is open again in the next round.
+**D4. Three places, in order.** A place to which there was no way is not tried again while the owner sleeps. Since issue 417 (owner, 2026-12-26: "A, but the companion can ONLY sleep in beds") place 1 is several beds: one that fails closes only itself, four at most are tried in a round, and on guard a new round begins every 200 ticks (`NightBeds`). A bed that was taken, broken or had a monster near, or on the way to which the companion got stuck, is open again in the next round; only one that a search found no way to, with no step left out of it, or one straight above or below, or one it was refused, stays closed for the night (`WayRound.hasNoWayAtAll`, `BedSide.isOnTheWrongFloor`).
 
 | Place | Taken when | Next place when |
 |---|---|---|

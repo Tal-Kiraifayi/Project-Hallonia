@@ -37,11 +37,19 @@ class NightRulesTest {
     }
 
     @Test
-    void aMonsterTenBlocksOffIsNearAndElevenIsNot() {
-        assertTrue(MonsterClearance.isNear(10.0, -10.0, 10.0));
-        assertFalse(MonsterClearance.isNear(10.1, 0.0, 0.0));
-        assertFalse(MonsterClearance.isNear(0.0, 0.0, -10.1));
-        assertFalse(MonsterClearance.isNear(0.0, 11.0, 0.0));
+    void aMonsterTenBlocksToTheSideKeepsItOutOfBedAndOneFartherDoesNot() {
+        assertTrue(MonsterClearance.keepsOutOfBed(10.0, 0.0, 10.0));
+        assertTrue(MonsterClearance.keepsOutOfBed(-10.0, 0.0, -10.0));
+        assertFalse(MonsterClearance.keepsOutOfBed(10.1, 0.0, 0.0));
+        assertFalse(MonsterClearance.keepsOutOfBed(0.0, 0.0, -10.1));
+    }
+
+    @Test
+    void aMonsterFiveUpOrDownKeepsItOutOfBedAndOneFartherDoesNot() {
+        assertTrue(MonsterClearance.keepsOutOfBed(0.0, 5.0, 0.0));
+        assertTrue(MonsterClearance.keepsOutOfBed(10.0, -5.0, 10.0));
+        assertFalse(MonsterClearance.keepsOutOfBed(0.0, 5.1, 0.0));
+        assertFalse(MonsterClearance.keepsOutOfBed(0.0, -5.1, 0.0));
     }
 
     @Test

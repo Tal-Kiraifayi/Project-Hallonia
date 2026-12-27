@@ -6,7 +6,9 @@ import static dev.hallonia.spike.paper.SleepScene.TO_THE_POST;
 import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.feetCell;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.leaveAsAPlayer;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
+import static dev.hallonia.spike.paper.SleepScene.markAsAPlayer;
 import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
 import static dev.hallonia.spike.paper.SleepScene.verdict;
 import static dev.hallonia.spike.paper.SleepScene.wallRound;
@@ -27,14 +29,15 @@ import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
+import org.bukkit.util.Vector;
 
 /**
  * Where a companion goes at night, by the owner's ruling of 2026-12-26 (issue 417, docs/player-heuristics.md,
  * section 9):
  * a free bed within 30 blocks of the owner's bed if the way is safe and no monster is near it; else it stands guard
  * by the owner's bed. What each demands comes from the ruling, not from a run: the bed is 28 blocks from the owner's
- * (further than the old 8, the leash of 16 and the walk's reach of 24); a monster within 10 blocks of the bed or of the
- * companion, the repository's one distance, closes it; one post is one companion's.
+ * (further than the old 8, the leash of 16 and the walk's reach of 24); a monster within 10 blocks sideways and 5 up or
+ * down of the bed or of the companion closes it; one post is one companion's.
  */
 final class NightGuardChecks {
     private NightGuardChecks() {
@@ -43,7 +46,8 @@ final class NightGuardChecks {
     static List<Check> all() {
         return List.of(new WalksToABedFarOff(), new NoPursuitPastTheLeash(), new MonsterNearTheBed(),
                 new MonsterNearTheBodyAsItArrives(), new SecondBedAfterOneOutOfReach(), new MonsterByTheGuardLeaves(),
-                new MonsterByTheGuardStays(), new OnlyInABed(), new TwoGuardsTwoPosts());
+                new MonsterByTheGuardStays(), new MonsterEightBelow(), new MonsterFourBelowThenEight(),
+                new StuckOnTheWay(), new OnlyInABed(), new TwoGuardsTwoPosts());
     }
 
     /**
@@ -466,8 +470,9 @@ final class NightGuardChecks {
         final boolean isStaged() {
             Location monster = creeper.getLocation();
             Location at = body.getLocation();
-            return creeper.isValid() && MonsterClearance.isNear(monster.getX() - at.getX(), monster.getY() - at.getY(),
-                    monster.getZ() - at.getZ()) && emptyBed.getX() - 2 - monster.getX() > MonsterClearance.BLOCKS;
+            return creeper.isValid() && MonsterClearance.keepsOutOfBed(monster.getX() - at.getX(),
+                    monster.getY() - at.getY(), monster.getZ() - at.getZ())
+                    && emptyBed.getX() - 2 - monster.getX() > MonsterClearance.BLOCKS;
         }
 
         final int setOffs() {
@@ -480,11 +485,14 @@ final class NightGuardChecks {
         }
     }
 
-    /** The creeper is taken away while it stands on guard: it looks again, and goes to bed. */
+    /**
+     * The creeper is taken away once a look for a bed on guard has been in vain: it looks again, and goes to bed. One
+     * that gave up after a look in vain would stay on guard.
+     */
     private static final class MonsterByTheGuardLeaves extends MonsterByTheGuard {
-        private static final int GONE_AFTER = 20;
+        private int goneAt = -1;
+        private int looksInVain;
         private boolean stagedOnGuard;
-        private int setOffsBefore;
 
         @Override
         public String id() {
@@ -493,13 +501,13 @@ final class NightGuardChecks {
 
         @Override
         public String claim() {
-            return "On guard because a monster is near it, the companion goes to the free bed and lies in it once the "
-                    + "monster has gone";
+            return "On guard because a monster is near it, and after a look for a bed in vain, the companion goes to "
+                    + "the free bed and lies in it once the monster has gone";
         }
 
         @Override
         public int timeoutTicks() {
-            return 800;
+            return 1000;
         }
 
         @Override
@@ -509,9 +517,10 @@ final class NightGuardChecks {
                 onGuardAt = said.contains(ON_GUARD) ? tick : -1;
                 return null;
             }
-            if (tick == onGuardAt + GONE_AFTER) {
-                stagedOnGuard = isStaged() && !sleep.isAsleep();
-                setOffsBefore = setOffs();
+            if (goneAt < 0 && (sleep.looks() > 0 || setOffs() > 0)) {
+                goneAt = tick;
+                looksInVain = sleep.looks();
+                stagedOnGuard = isStaged() && setOffs() == 0;
                 creeper.remove();
             }
             if (!sleep.isAsleep()) {
@@ -519,12 +528,11 @@ final class NightGuardChecks {
             }
             boolean inTheBed = liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
             sleep.wake(body);
-            String detail = Checks.fmt("on guard at tick %d; the monster near it and not the bed %d ticks on, then "
-                    + "taken away: %b; it had set off for a bed %d time(s) by then, 0 asked; it lay down at tick %d "
-                    + "in the bed, marked: %b; log: %s", onGuardAt, GONE_AFTER, stagedOnGuard, setOffsBefore, tick,
-                    inTheBed,
-                    log());
-            return verdict(stagedOnGuard && setOffsBefore == 0 && inTheBed, detail);
+            String detail = Checks.fmt("on guard at tick %d; at tick %d, after %d look(s) for a bed there, 1 asked, "
+                    + "it had set off for none, the monster near it and not the bed: %b, and then taken away; it lay "
+                    + "down at tick %d in the bed, marked: %b; log: %s", onGuardAt, goneAt, looksInVain,
+                    stagedOnGuard, tick, inTheBed, log());
+            return verdict(stagedOnGuard && looksInVain == 1 && inTheBed, detail);
         }
     }
 
@@ -567,11 +575,280 @@ final class NightGuardChecks {
             boolean staged = isStaged();
             boolean atAPost = standsAtAPostOf(body.getLocation(), ownerBed);
             String detail = Checks.fmt("on guard at tick %d, and %d ticks on still at a post by its owner's bed: %b, "
-                    + "awake: %b; the monster still near it and not the bed: %b; it never set off for the bed, which "
-                    + "was ever marked: %b; log: %s", onGuardAt, WATCHED_FOR, atAPost, !sleep.isAsleep(), staged,
-                    everMarked,
-                    log());
-            return verdict(staged && atAPost && !sleep.isAsleep() && !everMarked, detail);
+                    + "awake: %b; it looked for a bed %d time(s), 2 or more asked; the monster still near it and not "
+                    + "the bed: %b; it never set off for the bed, which was ever marked: %b; log: %s", onGuardAt,
+                    WATCHED_FOR, atAPost, !sleep.isAsleep(), sleep.looks(), staged, everMarked, log());
+            return verdict(staged && atAPost && !sleep.isAsleep() && sleep.looks() >= 2 && !everMarked, detail);
+        }
+    }
+
+    /**
+     * A free bed and a creeper with its thinking off and no weight, in the air under the floor, within 10 blocks
+     * sideways of the bed and of wherever the companion goes (owner, 2026-12-26, asked how far up or down a monster
+     * should still keep it out of bed: "5 up or down, like players").
+     */
+    private abstract static class MonsterUnderTheFloor extends Scene {
+        private static final double DEPTH_WITHIN = 0.1;
+        Block emptyBed;
+        Creeper creeper;
+        private Location onTheFloor;
+
+        final void begin(Arena arena, int below) {
+            Block owners = bed(arena, -4, 1, 0, true);
+            emptyBed = bed(arena, 3, 1, 0, false);
+            creeper = arena.mob(Creeper.class, 0, 3);
+            creeper.setAI(false);
+            creeper.setGravity(false);
+            onTheFloor = creeper.getLocation();
+            putBelow(below);
+            begin(arena, owners, 0, -2);
+        }
+
+        final void putBelow(int below) {
+            creeper.teleport(onTheFloor.clone().subtract(0.0, below, 0.0));
+        }
+
+        /** True if the creeper is there, this far below the bed and the companion, and within 10 sideways of both. */
+        final boolean isBelow(int below) {
+            return creeper.isValid() && isBelow(emptyBed.getLocation().add(0.5, 0.0, 0.5), below)
+                    && isBelow(body.getLocation(), below);
+        }
+
+        private boolean isBelow(Location place, int below) {
+            Location monster = creeper.getLocation();
+            return Math.abs(place.getX() - monster.getX()) <= MonsterClearance.BLOCKS
+                    && Math.abs(place.getZ() - monster.getZ()) <= MonsterClearance.BLOCKS
+                    && Math.abs(place.getY() - monster.getY() - below) < DEPTH_WITHIN;
+        }
+
+        final boolean liesInTheBed() {
+            return liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
+        }
+    }
+
+    /** The creeper is 8 blocks below, as in a cave under the bed: it goes to bed at once, and never on guard. */
+    private static final class MonsterEightBelow extends MonsterUnderTheFloor {
+        private static final int BELOW = 8;
+        private boolean stagedThroughout = true;
+
+        @Override
+        public String id() {
+            return "sleep_goes_to_bed_over_a_monster_8_blocks_below";
+        }
+
+        @Override
+        public String claim() {
+            return "With a monster 8 blocks below the free bed and the companion, the companion goes to that bed and "
+                    + "lies in it, without standing guard first";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            begin(arena, BELOW);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            stagedThroughout &= isBelow(BELOW);
+            tickSleep();
+            if (said.contains(TO_THE_POST)) {
+                return Outcome.fail("it went to stand guard at tick " + tick + ", the monster " + BELOW
+                        + " blocks below up to then: " + stagedThroughout + "; log: " + log());
+            }
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean inTheBed = liesInTheBed();
+            sleep.wake(body);
+            String detail = Checks.fmt("up to the tick it lay down the monster was %d blocks below the bed and the "
+                    + "companion, 10 or less sideways: %b; it never went to stand guard, and lay down at tick %d in "
+                    + "the bed, marked: %b; log: %s", BELOW, stagedThroughout, tick, inTheBed, log());
+            return verdict(stagedThroughout && inTheBed, detail);
+        }
+    }
+
+    /**
+     * The creeper is 4 blocks below: it stands guard, and a look for a bed there is in vain. Then the creeper is put 8
+     * blocks below: a later look finds the bed, and it lies in it.
+     */
+    private static final class MonsterFourBelowThenEight extends MonsterUnderTheFloor {
+        private static final int NEAR = 4;
+        private static final int FAR = 8;
+        private int onGuardAt = -1;
+        private int putFarAt = -1;
+        private boolean stagedNear;
+        private boolean stagedFar = true;
+
+        @Override
+        public String id() {
+            return "sleep_stands_guard_over_a_monster_4_blocks_below";
+        }
+
+        @Override
+        public String claim() {
+            return "With a monster 4 blocks below the free bed and the companion, the companion stands guard, awake; "
+                    + "with that monster 8 blocks below it goes to the bed and lies in it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1000;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            begin(arena, NEAR);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (putFarAt >= 0) {
+                stagedFar &= isBelow(FAR);
+            }
+            tickSleep();
+            if (putFarAt < 0) {
+                return whileItIsNear(tick);
+            }
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean inTheBed = liesInTheBed();
+            sleep.wake(body);
+            String detail = Checks.fmt("the monster %d blocks below, 10 or less sideways: %b; on guard at tick %d, "
+                    + "and a look for a bed there at tick %d in vain; then %d blocks below: %b; it lay down at tick "
+                    + "%d in the bed, marked: %b; log: %s", NEAR, stagedNear, onGuardAt, putFarAt, FAR, stagedFar,
+                    tick, inTheBed, log());
+            return verdict(stagedNear && stagedFar && inTheBed, detail);
+        }
+
+        private Outcome whileItIsNear(int tick) {
+            if (setOffForABed()) {
+                return Outcome.fail("it set off for the bed by tick " + tick + ", with the monster " + NEAR
+                        + " blocks below: " + isBelow(NEAR) + "; log: " + log());
+            }
+            if (onGuardAt < 0) {
+                onGuardAt = said.contains(ON_GUARD) ? tick : -1;
+            }
+            if (sleep.looks() > 0) {
+                stagedNear = isBelow(NEAR);
+                putFarAt = tick;
+                putBelow(FAR);
+            }
+            return null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("on guard at tick " + onGuardAt + "; the monster put " + FAR + " blocks below at tick "
+                    + putFarAt + "; it never lay down; log: " + log());
+        }
+    }
+
+    /**
+     * On its way to the only free bed something holds the companion where it is, on open floor, until it gives the walk
+     * up: stuck, with a way all the time. Then it is let go. At a later look it sets off for the same bed; a player
+     * has that bed for that walk. At the look after that it lies in it. It says once that it goes to stand guard,
+     * though it turned back twice.
+     */
+    private static final class StuckOnTheWay extends Scene {
+        /** Five routes given up, each after 40 ticks on one step ({@code WayRound}). */
+        private static final int HELD_FOR = 200;
+        private Block emptyBed;
+        private Location heldAt;
+        private int heldFrom = -1;
+        private int givenUpAt = -1;
+        private double moved;
+        private boolean taken;
+        private boolean closedToThePlayer;
+
+        @Override
+        public String id() {
+            return "sleep_tries_a_bed_again_after_it_got_stuck";
+        }
+
+        @Override
+        public String claim() {
+            return "Held fast on its way to the only free bed, the companion gives the walk up and stands guard; let "
+                    + "go, it tries the same bed again at its next looks and lies in it, and says once that it goes to "
+                    + "stand guard";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, -8, 1, 0, true);
+            emptyBed = bed(arena, 5, 1, 0, false);
+            begin(arena, owners, -3, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            tickSleep();
+            if (givenUpAt < 0) {
+                hold(tick);
+                return null;
+            }
+            haveAPlayerInTheBedOnTheSecondWalk();
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean inTheBed = liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
+            int setOffs = Collections.frequency(said, SET_OFF_FOR_A_BED);
+            int goings = Collections.frequency(said, TO_THE_POST);
+            int heldFor = givenUpAt - heldFrom;
+            sleep.wake(body);
+            String detail = Checks.fmt("held for %d ticks before it gave the walk up, %d or more asked, and moved %.2f "
+                    + "blocks in them, less than 0.5 asked; the bed taken on the second walk: %b; it set off %d times, "
+                    + "3 asked, and lay down at tick %d in the bed, marked: %b; it said %d time(s) that it was going "
+                    + "to stand guard, 1 asked; log: %s", heldFor, HELD_FOR, moved, closedToThePlayer, setOffs, tick,
+                    inTheBed, goings, log());
+            return verdict(heldFor >= HELD_FOR && moved < 0.5 && closedToThePlayer && setOffs == 3 && inTheBed
+                    && goings == 1, detail);
+        }
+
+        /** Takes away what its step gave it, on each tick from the one it set off on until it turns to its post. */
+        private void hold(int tick) {
+            if (said.contains(TO_THE_POST)) {
+                givenUpAt = tick;
+                return;
+            }
+            if (!setOffForABed()) {
+                return;
+            }
+            if (heldFrom < 0) {
+                heldFrom = tick;
+                heldAt = body.getLocation();
+            }
+            moved = Math.max(moved, body.getLocation().distance(heldAt));
+            body.setVelocity(new Vector());
+        }
+
+        private void haveAPlayerInTheBedOnTheSecondWalk() {
+            boolean onTheSecondWalk = Collections.frequency(said, SET_OFF_FOR_A_BED) == 2
+                    && Collections.frequency(said, ON_GUARD) == 1;
+            if (onTheSecondWalk && !taken) {
+                markAsAPlayer(emptyBed);
+                taken = true;
+            } else if (taken && !closedToThePlayer && Collections.frequency(said, ON_GUARD) == 2) {
+                leaveAsAPlayer(emptyBed);
+                closedToThePlayer = true;
+            }
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("held from tick %d, gave the walk up at tick %d; the bed taken on the "
+                    + "second walk: %b, and free again: %b; it never lay down in it; log: %s", heldFrom, givenUpAt,
+                    taken, closedToThePlayer, log()));
         }
     }
 

@@ -43,7 +43,7 @@ import org.bukkit.util.Vector;
  *   <tr><td>NOTHING, a round of beds open ({@link #chooseBed})</td><td>TO_BED: a good bed. No bed: the round is over.
  *       It waits, still, on a tick on which another companion scans</td></tr>
  *   <tr><td>TO_BED ({@link #walkToBed})</td><td>ASLEEP: it got there. NOTHING: no way, a monster near, the move
- *       refused, or the bed taken, broken or turned; that bed is left out, and after four the round is over
+ *       refused, stuck, or the bed taken, broken or turned; that bed is left out, and after four the round is over
  *       ({@link NightBeds})</td></tr>
  *   <tr><td>ASLEEP</td><td>NOTHING: its bed is gone, or it was moved</td></tr>
  *   <tr><td>NOTHING, the round over ({@link #choosePost})</td><td>TO_POST, with a post or, for want of one, where it
@@ -63,12 +63,13 @@ import org.bukkit.util.Vector;
  * <p>It is asleep, and so in the sleeping pose, only in a bed whose mark it holds: {@link #lieDown} is the one place
  * that begins it, after the mark is taken, and each tick ends it if the mark no longer stands.
  *
- * <p>"Safe": no monster ({@link Enemy}) within {@link MonsterClearance#BLOCKS} of the bed or of the companion, asked as
- * it sets off, of the place it lies down from too, and again as it lies down; and a way the way-finding finds: it keeps
- * to ground that is not harmful ({@link BlockTerrain}: lava, fire, cactus and the rest of its list), takes no drop over
+ * <p>"Safe": no monster ({@link Enemy}) near the bed or the companion, which is 10 blocks sideways and 5 up or down
+ * ({@link MonsterClearance#keepsOutOfBed}; owner, 2026-12-26: "5 up or down, like players"), asked as it sets off, of
+ * the place it lies down from too, and again as it lies down; and a way the way-finding finds: it keeps to ground that
+ * is not harmful ({@link BlockTerrain}: lava, fire, cactus and the rest of its list), takes no drop over
  * {@code Steps.SAFE_DROP}, and does not go under water. A monster that turns up on the way is fought as at any time.
  *
- * <p>Known limits: the 10 blocks count up and down too, so a monster in a cave under the bed keeps it on guard. And
+ * <p>Known limits: a bed on the way to which it gets stuck is tried again at each look, however often that happens. And
  * with four posts closed, or none to stand at, it stands guard where it is, as the last resort. That may be beside its
  * owner's bed, in the way of the owner getting up.
  *
@@ -85,8 +86,9 @@ import org.bukkit.util.Vector;
  * @platform.both sleep-night-skip: A companion, asleep or on guard, does not count towards skipping the night; the game
  *     counts players only. Read from code.
  * @platform.paper night-guard: The guard is awake and stands at its post, with no pose or bed change;
- *     World#getNearbyEntities for the monsters, which loads no chunk. Tested headless,
- *     except the looks for a bed while on guard: Hypothesis, not yet run on a server.
+ *     World#getNearbyEntities for the monsters, which loads no chunk. Tested headless
+ *     in run 52029772921 on 6108cffc, except what is new since: 5 blocks up or down for a monster, a bed tried again
+ *     after it got stuck, and the guard line said once. Those are Hypothesis, not yet run on a server.
  * @platform.neoforge night-guard: Not built.
  */
 final class Sleep {
@@ -124,8 +126,12 @@ final class Sleep {
         NOTHING, TO_BED, ASLEEP, TO_POST, ON_GUARD
     }
 
+    /**
+     * How a walk stands. No way: a search found none, or it is on the wrong floor. Stuck: it did not get there, for a
+     * reason that can pass.
+     */
     private enum Walk {
-        ON_ITS_WAY, ARRIVED, NO_WAY
+        ON_ITS_WAY, ARRIVED, STUCK, NO_WAY
     }
 
     /**
@@ -149,6 +155,8 @@ final class Sleep {
     private boolean roundOver;
     /** The posts it found no way to. */
     private final Set<Cell> closedPosts = new HashSet<>();
+    /** It has said that it goes to stand guard, and has not slept since: said once, however often it turns back. */
+    private boolean saidItStandsGuard;
 
     // What it is doing now: ended by a fight too.
     private Doing doing = Doing.NOTHING;
@@ -160,6 +168,8 @@ final class Sleep {
     private Location lyingAt;
     /** Counted from the last look for a bed, or from when it went on guard. */
     private int ticksOnGuard;
+    /** Looks for a bed made on guard since it was made; only the checks ask. */
+    private int looks;
     /** Counted from the tick it lay down on. */
     private int ticksAsleep;
     /**
@@ -198,6 +208,7 @@ final class Sleep {
             beds.forget();
             roundOver = false;
             closedPosts.clear();
+            saidItStandsGuard = false;
         }
     }
 
@@ -322,8 +333,8 @@ final class Sleep {
         if (walk == Walk.ON_ITS_WAY) {
             return true;
         }
-        if (walk == Walk.ARRIVED && !isClearOfMonsters(bed, body.getLocation())) {
-            // One came near since it set off: by the same rule it counts as no bed, for now.
+        if (walk == Walk.STUCK || (walk == Walk.ARRIVED && !isClearOfMonsters(bed, body.getLocation()))) {
+            // What is in the way may go; and with a monster come near since it set off, it counts as no bed, for now.
             beds.failed(cellOf(bed));
             tryAnother();
             return false;
@@ -369,6 +380,7 @@ final class Sleep {
             return false;
         }
         ticksOnGuard = 0;
+        looks++;
         beds.newRound();
         bed = goodBedFor(body.getLocation(), ownerBed, new BlockTerrain(body.getWorld()));
         if (bed == null) {
@@ -379,7 +391,12 @@ final class Sleep {
         return true;
     }
 
-    /** Walks to the cell beside the bed or to the post, and says if it has got there or has no way. */
+    /** How many looks for a bed it has made on guard, for the checks. */
+    int looks() {
+        return looks;
+    }
+
+    /** Walks to the cell beside the bed or to the post, and says if it has got there, is stuck or has no way. */
     private Walk walk(Mannequin body, FollowSteering steering) {
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
         boolean answered = steering.walkRoundTo(goal, STOP_AND_START, STOP_AND_START, WALK_REACH);
@@ -392,8 +409,13 @@ final class Sleep {
         if (arrived) {
             return Walk.ARRIVED;
         }
-        return BedSide.hasNoWay(answered, steering.hasNoWay(), steering.isLeftBehind(), steering.isWalking(),
-                body.isOnGround(), arrived) ? Walk.NO_WAY : Walk.ON_ITS_WAY;
+        if (!BedSide.hasNoWay(answered, steering.hasNoWay(), steering.isLeftBehind(), steering.isWalking(),
+                body.isOnGround(), arrived)) {
+            return Walk.ON_ITS_WAY;
+        }
+        return steering.hasNoWayAtAll()
+                || BedSide.isOnTheWrongFloor(answered, steering.isWalking(), body.isOnGround(), arrived)
+                ? Walk.NO_WAY : Walk.STUCK;
     }
 
     /**
@@ -426,6 +448,7 @@ final class Sleep {
         body.setGravity(false);
         doing = Doing.ASLEEP;
         ticksAsleep = 0;
+        saidItStandsGuard = false;
         stayPut(body);
         body.swingMainHand();
         say.accept("asleep in a bed");
@@ -500,14 +523,17 @@ final class Sleep {
     }
 
     private static boolean isNearOneOf(List<Location> monsters, Location at) {
-        return monsters.stream().anyMatch(monster -> MonsterClearance.isNear(monster.getX() - at.getX(),
+        return monsters.stream().anyMatch(monster -> MonsterClearance.keepsOutOfBed(monster.getX() - at.getX(),
                 monster.getY() - at.getY(), monster.getZ() - at.getZ()));
     }
 
     // ---- standing guard ----
 
     private boolean choosePost(Mannequin body, FollowSteering steering, Block ownerBed) {
-        say.accept("going to stand guard by its owner's bed");
+        if (!saidItStandsGuard) {
+            saidItStandsGuard = true;
+            say.accept("going to stand guard by its owner's bed");
+        }
         headForAPost(body, steering, ownerBed);
         return false;
     }
@@ -534,7 +560,7 @@ final class Sleep {
             if (walk == Walk.ON_ITS_WAY) {
                 return true;
             }
-            if (walk == Walk.NO_WAY) {
+            if (walk != Walk.ARRIVED) {
                 closedPosts.add(goalCell);
                 headForAPost(body, steering, ownerBed);
                 return false;

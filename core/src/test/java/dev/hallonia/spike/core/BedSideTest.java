@@ -141,6 +141,15 @@ class BedSideTest {
     }
 
     @Test
+    void onlyABodyThatStandsOnTheGroundAndHasNotArrivedIsOnTheWrongFloor() {
+        assertTrue(BedSide.isOnTheWrongFloor(true, false, true, false));
+        assertFalse(BedSide.isOnTheWrongFloor(false, false, true, false));
+        assertFalse(BedSide.isOnTheWrongFloor(true, true, true, false));
+        assertFalse(BedSide.isOnTheWrongFloor(true, false, false, false));
+        assertFalse(BedSide.isOnTheWrongFloor(true, false, true, true));
+    }
+
+    @Test
     void aBodyOnItsWayInTheAirOrArrivedHasNoWayYet() {
         assertFalse(BedSide.hasNoWay(true, false, false, true, true, false));
         assertFalse(BedSide.hasNoWay(true, false, false, false, false, false));

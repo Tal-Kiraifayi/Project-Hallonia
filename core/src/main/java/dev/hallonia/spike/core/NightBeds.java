@@ -9,13 +9,15 @@ import java.util.Set;
  * bed that failed is left out and the others are tried; after {@link #MOST_TRIED} the round is over, and it stands
  * guard. After {@link #LOOK_AGAIN_AFTER} ticks on guard a new round begins.
  *
- * <p>A bed that was taken, broken or had a monster near it may be tried again in the next round. One that it found no
- * way to, or that it was refused, stays closed for the night: nothing says that has changed, and trying it again would
- * send the companion to and fro between that bed and its post. It does not count among the four of a later round, so
- * beds out of reach never keep it from one that is farther and good.
+ * <p>A bed that was taken, broken or had a monster near it, or on the way to which the companion got stuck, may be
+ * tried again in the next round. One that a search found no way to, or that it was refused, stays closed for the night:
+ * nothing says that has changed, and trying it again would send the companion to and fro between that bed and its post.
+ * It does not count among the four of a later round, so beds with no way to them never keep it from one that is farther
+ * and good.
  *
- * <p>The numbers are ours, not the owner's. A look costs at most one scan of the beds' range, so 10 seconds is one scan
- * in 200 ticks for each companion on guard, never two on one tick ({@link SearchTurns}).
+ * <p>The numbers are ours, not the owner's. While it stands guard a companion makes one regular scan of the beds' range
+ * in 200 ticks. Once it has set off, each bed that fails can cost another scan, also on ticks in a row, up to
+ * {@link #MOST_TRIED} beds a round. The server never makes more than one on a tick ({@link SearchTurns}).
  */
 public final class NightBeds {
     /** Beds tried in one round, each by a walk or a search for a way. */
@@ -36,7 +38,7 @@ public final class NightBeds {
         failedThisRound.add(head);
     }
 
-    /** There is no way to this bed, or it was refused: not tried again tonight. */
+    /** A search found no way to this bed, or it was refused: not tried again tonight. */
     public void closeForTheNight(Cell head) {
         failedThisRound.add(head);
         closedForTheNight.add(head);

@@ -183,7 +183,7 @@ final class FollowSteering {
      *
      * @platform.paper walk-round-to-a-spot: The way is Hallonia's own search over the blocks, as for following
      *     (way-round above), called for a drop's place or the cell beside a bed. Tested headless for the drop
-     *     (gather_walks_round_to_a_drop_behind_the_trunk); the bed's walk is Hypothesis, not yet run.
+     *     (gather_walks_round_to_a_drop_behind_the_trunk) and for the bed (sleep_way_round_leaves_the_leash).
      * @platform.neoforge walk-round-to-a-spot: Neither gathering nor sleep is built on NeoForge, so nothing calls a
      *     walk round to a spot there. Not built.
      */
@@ -275,6 +275,11 @@ final class FollowSteering {
     /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
     boolean hasNoWay() {
         return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
+    }
+
+    /** True while it stands because there is no way as far as a search looks, not because it was stuck. */
+    boolean hasNoWayAtAll() {
+        return walking && wayRound.hasNoWayAtAll();
     }
 
     /** True while it cannot get nearer its leader: out of every reach, or no way nearer one beyond its search. */
