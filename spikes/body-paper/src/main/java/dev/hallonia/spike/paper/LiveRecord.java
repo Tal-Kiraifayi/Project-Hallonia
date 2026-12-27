@@ -50,7 +50,12 @@ import org.bukkit.inventory.ItemStack;
  *     Not built.
  */
 final class LiveRecord implements OwnerRecord {
-    /** At most this many lines for one login, but for those of the last write's hand-over. */
+    /**
+     * At most this many lines for one login, but for those of the last write's hand-over: those go to the log's sink
+     * and not through the bounded log ({@code handOverWhatIsInNoRecord}), since they are the only word of a piece that
+     * nobody took, at most two for a login (what was kept back, and what is not surely given), and a login that has
+     * used its ten lines must still say them.
+     */
     static final int LOG_LINES = 10;
 
     /**
@@ -279,7 +284,7 @@ final class LiveRecord implements OwnerRecord {
             return;
         }
         try {
-            omissions.toTell(keeper.leftOut().stream().map(Toolbelt::name).toList()).forEach(companion::tellOwner);
+            omissions.toTell(keeper.leftOut().stream().map(Toolbelt::name).toList(), companion::tellOwner);
         } catch (RuntimeException untold) {
             log.once("untold omission", "the owner could not be told of what no record can hold: " + untold);
         }

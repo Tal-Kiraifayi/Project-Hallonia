@@ -43,6 +43,19 @@ final class PackDraft {
     /** Section 10.4: a click that can put the cursor into the pack is under way until its end; a drag has its image. */
     private boolean clickUnderWay;
     private DragImage<ItemStack> drag;
+    /**
+     * What the last record was made from (issue 478): while nothing differs, the same record is handed on, so that an
+     * idle look copies no bytes. The sign of a change is the one that is already made at every look: each filled slot
+     * is compared with the copy kept of the item as it was encoded ({@code ItemStack#equals}, all its data), so a stack
+     * altered in place, by a wear or by another plugin's component, is not equal to its copy at the next look. Nothing
+     * is encoded for that, and no interval is needed as a net.
+     */
+    private Built lastBuilt;
+
+    /** The record made last, and what it was made from. */
+    private record Built(CompanionRecord record, List<Integer> failedSlots, List<Integer> failedBeside, int food,
+                          double saturation, OptionalDouble health) {
+    }
 
     /** See {@link OwnerRecord#beginClick}. */
     void beginClick() {
@@ -75,6 +88,7 @@ final class PackDraft {
     void forgetTheBytes() {
         changes = ItemBytes.changes();
         besideChanges = ItemBytes.changes();
+        lastBuilt = null;
     }
 
     /** The pack as it is now, for a door's measure: nothing under way is in it. */
@@ -148,8 +162,17 @@ final class PackDraft {
         int food = dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel();
         double saturation = dead ? HungerRules.START_SATURATION : companion.hunger().saturation();
         OptionalDouble health = dead ? OptionalDouble.empty() : companion.healthToStore();
-        return new Draft(new CompanionRecord(slots.slots(), new ArrayList<>(beside.slots().values()), List.of(), food,
-                saturation, health), without, pieces, place -> (place.besideIndex() < 0 ? carried.get(place.slot())
-                : besideInTheRecord.get(place.besideIndex())).clone());
+        boolean nothingDiffers = lastBuilt != null && !slots.changed() && !beside.changed()
+                && slots.failed().equals(lastBuilt.failedSlots()) && beside.failed().equals(lastBuilt.failedBeside())
+                && food == lastBuilt.food() && saturation == lastBuilt.saturation()
+                && health.equals(lastBuilt.health());
+        if (!nothingDiffers) {
+            CompanionRecord made = new CompanionRecord(slots.slots(), new ArrayList<>(beside.slots().values()),
+                    List.of(), food, saturation, health);
+            lastBuilt = new Built(made, List.copyOf(slots.failed()), List.copyOf(beside.failed()), food, saturation,
+                    health);
+        }
+        return new Draft(lastBuilt.record(), without, pieces, place -> (place.besideIndex() < 0
+                ? carried.get(place.slot()) : besideInTheRecord.get(place.besideIndex())).clone());
     }
 }

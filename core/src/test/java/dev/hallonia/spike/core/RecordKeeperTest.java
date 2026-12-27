@@ -510,6 +510,25 @@ class RecordKeeperTest {
         assertEquals(Result.NOTHING, keeper.quit(now(KIT)));
     }
 
+    /** Issue 478: the same record handed over again is looked at once; another one, equal or not, is looked at. */
+    @Test
+    void oneHundredIdleLooksMakeTheWholeRecordOnce() {
+        container.holds(KIT);
+        RecordKeeper<String> keeper = login();
+        keeper.open(restored(keeper.read().record()));
+        RecordKeeper.Pack<String> same = now(KIT);
+        for (int tick = 0; tick < 100; tick++) {
+            assertEquals(Result.UNCHANGED, keeper.compareAndWrite(same));
+        }
+        assertEquals(1, keeper.fullLooks());
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(KIT.copy())), "another record, equal: looked at");
+        assertEquals(2, keeper.fullLooks());
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(now(CHANGED)), "a change is never missed");
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(CHANGED)));
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(same), "the base moved on: looked at again");
+        assertEquals(KIT, container.held());
+    }
+
     @Test
     void aReadingThatThrowsIsNotTakenForAMissingRecord() {
         container.holds(KIT);

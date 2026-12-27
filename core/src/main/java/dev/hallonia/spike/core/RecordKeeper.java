@@ -176,6 +176,12 @@ public final class RecordKeeper<I> {
     /** The last try waits for its answer; only ever so in FROZEN. */
     private boolean tryOpen;
     private int waitSeconds;
+    /** The last record found the same as the base, with the base and the unread bytes it was found against. */
+    private CompanionRecord lookedAt;
+    private CompanionRecord lookedBase;
+    private List<CompanionRecord.Unread> lookedUnread;
+    private List<CompanionRecord.LeftOut> lookedTooBig;
+    private int fullLooks;
 
     /**
      * @param same whether two pieces are the same item, data and amount; where they lie does not count. Pure: it
@@ -462,12 +468,33 @@ public final class RecordKeeper<I> {
         return state;
     }
 
+    /**
+     * How often a look at an unchanged pack made the whole record and compared it with the base (issue 478): the
+     * record is made and copied only when the caller hands over another record than the last one that was found the
+     * same as the base. The caller does that only when something changed (an item that is not equal to its copy, the
+     * food, the saturation or the health); see {@code PackDraft}.
+     */
+    int fullLooks() {
+        return fullLooks;
+    }
+
     private Result writeIfItDiffers(Pack<I> pack) {
         // What no write can hold is passed over: it makes no write due, neither once nor on every tick.
-        CompanionRecord whole = pack.asRecord().withUnread(stillUnread);
-        List<CompanionRecord.LeftOut> tooBig = whole.tooBig();
-        if (!base.equals(whole.without(tooBig))) {
-            return writeWhole(pack, OptionalInt.empty());
+        List<CompanionRecord.LeftOut> tooBig;
+        if (pack.asRecord() == lookedAt && base == lookedBase && stillUnread == lookedUnread) {
+            // The same record against the same base and the same unread bytes: the answer cannot be another.
+            tooBig = lookedTooBig;
+        } else {
+            fullLooks++;
+            CompanionRecord whole = pack.asRecord().withUnread(stillUnread);
+            tooBig = whole.tooBig();
+            if (!base.equals(whole.without(tooBig))) {
+                return writeWhole(pack, OptionalInt.empty());
+            }
+            lookedAt = pack.asRecord();
+            lookedBase = base;
+            lookedUnread = stillUnread;
+            lookedTooBig = tooBig;
         }
         if (pack.settled()) {
             omissions.replaceWith(pack.allButStored(tooBig));

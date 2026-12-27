@@ -58,6 +58,7 @@ final class JoinChecks {
         return List.of(new BringsTheCompanionAsItWent(), new KitIsGivenOnce(), new AfterTheCompanionDied(),
                 new AfterItWasPutAway(), new AnUnreadablePackComesEmpty(), new TheOwnerIsToldOfAnUnreadablePack(),
                 new TheLogHasOneLineOfAnUnreadablePack(), new TheOldBytesAreSetAside(), new WhatIsGivenAfterIsKept(),
+                new ThatIsAlteredInPlace(),
                 new ThatThrowsAtEachStep(),
                 new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin());
     }
@@ -759,12 +760,59 @@ final class JoinChecks {
                     + cause.formatFound + ",", "format known " + CompanionRecord.FORMAT + ";", ASIDE)) {
                 expect(line.contains(part), cause + ": the line lacks '" + part + "': " + line);
             }
+            // The second cause finds the bytes of the first set aside: the line says it replaces them.
+            expect(line.contains("replacing an earlier one set aside") == (cause == Cause.NOT_OUR_SHAPE),
+                    cause + ": the line " + (cause == Cause.NOT_OUR_SHAPE ? "does not say" : "says") + " that it"
+                    + " replaces an earlier one: " + line);
         }
 
         @Override
         void afterTheSecondTicks(Cause cause) {
             expect(logLinesOfThePack().size() == 1, cause + ", the next login: the log has "
                     + logLinesOfThePack().size() + " lines of it: " + logLinesOfThePack());
+        }
+    }
+
+    /**
+     * Issue 478: the record is made only when something changed, so that a look at an idle pack copies nothing. This
+     * is what must never go wrong: a stack altered in place, with no click and no new item, is in the record by the
+     * next look.
+     */
+    private static final class ThatIsAlteredInPlace extends JoinCheck {
+        ThatIsAlteredInPlace() {
+            super(88);
+        }
+
+        @Override
+        public String id() {
+            return "join_a_stack_altered_in_place_is_in_the_record_by_the_next_look";
+        }
+
+        @Override
+        public String claim() {
+            return "A stack in the pack that is altered in place after some idle ticks, its wear and its name, with no"
+                    + " click and no new item: the record has it by the next look, and again after a second change";
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> own = aPackOfItsOwn();
+            Map<Integer, ItemStack> worn = new TreeMap<>(own);
+            Map<Integer, ItemStack> renamed = new TreeMap<>(own);
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> packIs(own)), ticks(5), doIt(() -> {
+                        expectRecord("idle", own);
+                        ItemStack pick = packInventory().getItem(4);
+                        pick.editMeta(Damageable.class, meta -> meta.setDamage(77));
+                        worn.put(4, pick.clone());
+                    }), ticks(2), doIt(() -> {
+                        expectRecord("the wear altered in place", worn);
+                        ItemStack logs = packInventory().getItem(17);
+                        logs.editMeta(meta -> meta.displayName(Component.text("renamed by another plugin")));
+                        renamed.putAll(worn);
+                        renamed.put(17, logs.clone());
+                    }), ticks(2), doIt(() -> expectRecord("the name altered in place", renamed))),
+                    List.of(this::whatCame));
         }
     }
 

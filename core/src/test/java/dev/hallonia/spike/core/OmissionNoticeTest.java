@@ -2,6 +2,9 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -15,41 +18,63 @@ class OmissionNoticeTest {
 
     private final OmissionNotice notice = new OmissionNotice();
 
+    /** The lines the owner is told for this ask, with every send succeeding. */
+    private List<String> said(List<String> leftOut) {
+        List<String> lines = new ArrayList<>();
+        notice.toTell(leftOut, lines::add);
+        return lines;
+    }
+
     @Test
     void nothingIsSaidWhileTheRecordHoldsAll() {
-        assertEquals(List.of(), notice.toTell(List.of()));
+        assertEquals(List.of(), said(List.of()));
     }
 
     /** Fails if what was told is not kept: {@code told.replaceWith(List.of())}. */
     @Test
     void aPieceIsToldOfOnceHoweverLongItStays() {
-        assertEquals(List.of(BONE), notice.toTell(List.of("bone")));
+        assertEquals(List.of(BONE), said(List.of("bone")));
         for (int tick = 0; tick < 100; tick++) {
-            assertEquals(List.of(), notice.toTell(List.of("bone")));
+            assertEquals(List.of(), said(List.of("bone")));
         }
     }
 
     @Test
     void aFurtherPieceIsToldOfOfAnotherNameOrTheSame() {
-        notice.toTell(List.of("bone"));
-        assertEquals(List.of(BREAD), notice.toTell(List.of("bread", "bone")));
-        assertEquals(List.of(BONE), notice.toTell(List.of("bone", "bread", "bone")));
-        assertEquals(List.of(), notice.toTell(List.of("bone", "bone", "bread")));
+        said(List.of("bone"));
+        assertEquals(List.of(BREAD), said(List.of("bread", "bone")));
+        assertEquals(List.of(BONE), said(List.of("bone", "bread", "bone")));
+        assertEquals(List.of(), said(List.of("bone", "bone", "bread")));
     }
 
     @Test
     void twoOfOneNameAtOnceAreOneLine() {
-        assertEquals(List.of(BONE, BREAD), notice.toTell(List.of("bone", "bone", "bread")));
-        assertEquals(List.of(), notice.toTell(List.of("bone", "bone", "bread")));
+        assertEquals(List.of(BONE, BREAD), said(List.of("bone", "bone", "bread")));
+        assertEquals(List.of(), said(List.of("bone", "bone", "bread")));
     }
 
     /** Fails if what was told is only ever added to. */
     @Test
     void aPieceThatWentAndCameBackIsToldOfAgain() {
-        notice.toTell(List.of("bone", "bone"));
-        assertEquals(List.of(), notice.toTell(List.of("bone")));
-        assertEquals(List.of(BONE), notice.toTell(List.of("bone", "bone")));
-        assertEquals(List.of(), notice.toTell(List.of()));
-        assertEquals(List.of(BONE), notice.toTell(List.of("bone")));
+        said(List.of("bone", "bone"));
+        assertEquals(List.of(), said(List.of("bone")));
+        assertEquals(List.of(BONE), said(List.of("bone", "bone")));
+        assertEquals(List.of(), said(List.of()));
+        assertEquals(List.of(BONE), said(List.of("bone")));
+    }
+
+    /** Counted after the send: fails if a line counts as told before its send has returned. */
+    @Test
+    void aLineWhoseSendThrewIsTriedAgainAndTheOthersAreSentAllTheSame() {
+        List<String> sent = new ArrayList<>();
+        assertThrows(IllegalStateException.class, () -> notice.toTell(List.of("bone", "bread"), line -> {
+            if (line.equals(BONE)) {
+                throw new IllegalStateException("not sent");
+            }
+            sent.add(line);
+        }));
+        assertEquals(List.of(BREAD), sent);
+        assertEquals(List.of(BONE), said(List.of("bone", "bread")));
+        assertEquals(List.of(), said(List.of("bone", "bread")));
     }
 }
