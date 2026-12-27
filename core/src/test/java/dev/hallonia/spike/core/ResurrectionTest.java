@@ -132,24 +132,66 @@ class ResurrectionTest {
 
     /** A try that puts the body back throws for this cause; the next one asks 20 ticks later. */
     private Optional<DeathLines> laterTryThrowing(String cause) {
+        return laterTryThrowing(new IllegalStateException(cause));
+    }
+
+    private Optional<DeathLines> laterTryThrowing(RuntimeException threw) {
         waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
         return resurrection.tick(NO_MONSTER, () -> {
-            throw new IllegalStateException(cause);
+            throw threw;
         });
+    }
+
+    /** As thrown at this line of the maker. */
+    private static RuntimeException thrownAt(int line, String message) {
+        RuntimeException threw = new IllegalStateException(message);
+        threw.setStackTrace(new StackTraceElement[] {new StackTraceElement("Maker", "make", "Maker.java", line)});
+        return threw;
+    }
+
+    /** The first try of this death throws, and that is raised. */
+    private void firstTryThrowing(RuntimeException threw) {
+        countDown();
+        assertThrows(RuntimeException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw threw;
+        }));
     }
 
     /** Only the first throw of a death is raised; another cause after it must still leave a line, and only one. */
     @Test
     void aLaterTryThatThrowsForAnotherCauseIsLoggedOnceForEachCause() {
-        countDown();
-        assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, () -> {
-            throw new IllegalStateException("one");
-        }));
-        for (String cause : List.of("one", "two", "two", "one", "three", "two")) {
-            assertEquals(Optional.empty(), laterTryThrowing(cause), cause);
+        firstTryThrowing(thrownAt(1, "one"));
+        RuntimeException another = new IllegalArgumentException("three");
+        another.setStackTrace(thrownAt(1, "").getStackTrace());
+        for (RuntimeException threw : List.of(thrownAt(1, "one"), thrownAt(2, "two"), thrownAt(2, "two"),
+                thrownAt(1, "one"), another, thrownAt(2, "two"), another)) {
+            assertEquals(Optional.empty(), laterTryThrowing(threw), threw.toString());
         }
         assertEquals(List.of("the return threw again, for another cause: java.lang.IllegalStateException: two",
-                "the return threw again, for another cause: java.lang.IllegalStateException: three"), logged);
+                "the return threw again, for another cause: java.lang.IllegalArgumentException: three"), logged);
+    }
+
+    /** A message that names the new body is new at each try; the cause is not. */
+    @Test
+    void theSameCauseWithANewMessageAtEachTryIsNotLoggedAgain() {
+        firstTryThrowing(thrownAt(1, "body 1 can not be taken on"));
+        for (int body = 2; body <= 5; body++) {
+            assertEquals(Optional.empty(), laterTryThrowing(thrownAt(1, "body " + body + " can not be taken on")));
+        }
+        assertEquals(List.of(), logged);
+    }
+
+    /** One raised and nine logged make the ten causes a death tells apart; the next death counts anew. */
+    @Test
+    void aDeathLogsNoMoreThanItsMostCauses() {
+        firstTryThrowing(thrownAt(1, "line 1"));
+        for (int line = 2; line <= 30; line++) {
+            assertEquals(Optional.empty(), laterTryThrowing(thrownAt(line, "line " + line)));
+        }
+        assertEquals(9, logged.size(), "lines: " + logged);
+        firstTryThrowing(thrownAt(30, "line 30"));
+        laterTryThrowing(thrownAt(29, "line 29"));
+        assertEquals(10, logged.size(), "a new death");
     }
 
     /** The monster has left and putting the body back throws: no monster holds it now, and come must not say so. */

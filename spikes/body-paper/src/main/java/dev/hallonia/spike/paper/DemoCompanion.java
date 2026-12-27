@@ -823,16 +823,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             worker = newWorker;
         }
 
-        /**
-         * From the pack. After the rest, so that a dressing that throws leaves a companion that can walk and work. It
-         * may be asked again some ticks on: a meal begun meanwhile is stopped first, as for a change of its pack
-         * ({@link DemoCompanion#dress()}).
-         */
+        /** From the pack. After the rest, so that a dressing that throws leaves a companion that can walk and work. */
         @Override
         public void dress(MannequinBody made) {
-            Mannequin body = made.mannequin();
-            meal.interrupt(body);
-            appearance.dress(body);
+            appearance.dress(made.mannequin());
+        }
+
+        /**
+         * Not in a meal: dressing puts the sword where the food is. The meal is not stopped for it either, or a hurt
+         * companion whose dressing keeps throwing would never get to eat what heals it.
+         */
+        @Override
+        public boolean mayDressAgain(MannequinBody undressed) {
+            return !meal.isEating();
         }
 
         @Override

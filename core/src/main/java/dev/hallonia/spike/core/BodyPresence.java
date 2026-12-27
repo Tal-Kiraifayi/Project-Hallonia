@@ -57,6 +57,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
 
         /**
+         * Asked before a body that could not be dressed at a return is dressed again: false while dressing it would
+         * end what it is doing, such as a meal. It is then asked on the next tick, and that tick is no try.
+         */
+        default boolean mayDressAgain(B body) {
+            return true;
+        }
+
+        /**
          * The body is being made again where it stands, before it is taken out: what it was doing stops, and what it
          * holds goes back, as for a body going with its area. It is called because something is failing, so a part of
          * the companion that throws here must not stop the new body from being made. The companion's health is kept
@@ -205,6 +213,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /** One more try at dressing a body that could not be dressed at a return. The log has said so already. */
     private void dressAgain() {
+        if (!changes.mayDressAgain(body)) {
+            return;
+        }
         dressingTriesLeft--;
         boolean isOver = new TickParts().ask(() -> {
             changes.dress(body);
@@ -529,10 +540,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks. A throw while making the body goes on to the
      * caller, the body still dead, and is tried again. Once the new body stands, its health, its dressing and the log
      * line run each on its own, and a throw in one is logged, never raised: the return is over. A dressing that threw
-     * is tried again on each of the companion's next {@link #DRESSING_TRIES} ticks, until it is done. The companion's
-     * binding to it ({@link BodyChanges#bodyMade}) must not fail: if it throws, the new body is taken out again, the
-     * companion keeps the dead body it had, and the throw goes on to the caller, so the return is tried again. If that
-     * body does not go out either, it goes before another is made, so that there is never more than one (issue 432).
+     * is tried again on each of the companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal
+     * ({@link BodyChanges#mayDressAgain}). The companion's binding to it ({@link BodyChanges#bodyMade}) must not fail:
+     * if it throws, the new body is taken out again, the companion keeps the dead body it had, and the throw goes on to
+     * the caller, so the return is tried again. If that body does not go out either, it goes before another is made, so
+     * that there is never more than one (issue 432).
      */
     public boolean spawnBodyAsAsked() {
         Optional<Standing> place = arrival.placeAsAsked();

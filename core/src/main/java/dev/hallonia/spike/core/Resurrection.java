@@ -60,7 +60,10 @@ public final class Resurrection {
     /** Ticks until the next try; 0 means the next tick tries. */
     private int ticksToTryAgain;
     private final Set<Hold> told = EnumSet.noneOf(Hold.class);
-    /** What the tries of this death have thrown, each cause once, by its class and message. */
+    /** How many causes a death tells apart; what throws after that is not logged. */
+    static final int MOST_CAUSES = 10;
+
+    /** What the tries of this death have thrown, each cause once ({@link #causeOf}), at most {@link #MOST_CAUSES}. */
     private final Set<String> causes = new HashSet<>();
     private final Consumer<String> say;
 
@@ -93,7 +96,7 @@ public final class Resurrection {
      *
      * <p>A try that throws is no return, and the next try comes when it would. The first throw in a death goes on to
      * the caller; a later one does not, or whoever reports it, with clean ticks between two tries, would report one a
-     * second. A later one with a cause new in that death is logged, once for each cause.
+     * second. A later one with a cause new in that death is logged, once for each cause, {@link #MOST_CAUSES} at most.
      *
      * @param monsterNear asked only in a try, once the countdown has ended
      * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there,
@@ -113,7 +116,7 @@ public final class Resurrection {
             return oneTry(monsterNear, comeBack);
         } catch (RuntimeException threw) {
             boolean isTheFirst = causes.isEmpty();
-            if (!causes.add(threw.toString())) {
+            if (causes.size() == MOST_CAUSES || !causes.add(causeOf(threw))) {
                 return Optional.empty();
             }
             if (isTheFirst) {
@@ -123,6 +126,12 @@ public final class Resurrection {
             new TickParts().run(() -> say.accept("the return threw again, for another cause: " + threw));
             return Optional.empty();
         }
+    }
+
+    /** Its class and the line that threw it. Not its message, which may name the new body and so be new at each try. */
+    private static String causeOf(RuntimeException threw) {
+        StackTraceElement[] trace = threw.getStackTrace();
+        return threw.getClass().getName() + (trace.length == 0 ? "" : " at " + trace[0]);
     }
 
     private Optional<DeathLines> oneTry(BooleanSupplier monsterNear, BooleanSupplier comeBack) {

@@ -51,6 +51,8 @@ class BodyPresenceTest {
     private boolean dressingThrows;
     /** How often a dressing was asked, also when it threw. */
     private int dressingsAsked;
+    /** While true dressing would end what the companion is doing. */
+    private boolean eating;
     /** While true the companion throws when it is to let go of what it was doing. */
     private boolean lettingGoThrows;
     /** The bodies dressed, in order. */
@@ -90,6 +92,11 @@ class BodyPresenceTest {
                 throw new IllegalStateException("staged: the new body can not be dressed");
             }
             dressed.add(body);
+        }
+
+        @Override
+        public boolean mayDressAgain(FakeBody body) {
+            return !eating;
         }
 
         @Override
@@ -478,6 +485,23 @@ class BodyPresenceTest {
         assertEquals(5, dressingsAsked - dressedBefore, "at the return, on 3 ticks that threw, on one that did not");
         assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count(), "lines: " + done);
         assertEquals(2, made.size(), "no other body");
+    }
+
+    /** A meal is neither ended by the next try nor does it use the tries up. */
+    @Test
+    void aBodyThatCouldNotBeDressedIsNotTriedAgainInAMeal() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        run(presence, 1);
+        int askedBeforeTheMeal = dressingsAsked;
+        eating = true;
+        run(presence, 150);
+        assertEquals(askedBeforeTheMeal, dressingsAsked, "dressings asked in the meal");
+        eating = false;
+        dressingThrows = false;
+        run(presence, 1);
+        assertEquals(made.getLast(), dressed.getLast(), "dressed after the meal");
     }
 
     @Test
