@@ -67,7 +67,8 @@ body the other uses.
 - Looks are recorded with their tick: who is in the box, where, and whom each is after. Both sides choose from the same
   record, look by look. They must name the same target every time. If two are equally near, either is right.
 - The record holds a target that changes, one that is lost (dead, gone, no longer after them), and none at all.
-- What the game's sensor lists and what our question lists, asked in the same tick, must be the same creatures.
+- What the game's sensor lists and what our question lists differ: the sensor lists every living thing, other companions
+  too. Asked in the same tick, both must hold the same attackers, the ones the rule chooses from.
 - If one choice differs, nothing is measured.
 
 **Second check, the live run.** The two sides run in blocks of their own, so they are not asked to agree tick by tick.
@@ -75,8 +76,9 @@ Each is held to the rule:
 
 - **At each look,** the target it names must be the one the rule gives for who was there. The run writes that down
   itself, on both sides, outside the clock.
-- **Changes are scripted,** in every block of the fight, for each companion: six times another attacker becomes the
-  nearest, and six times it loses its target for 40 ticks (own numbers). A count of blows alone would not show an old
+- **Changes are scripted,** in every block of the fight. Here each companion has two zombies, not one as on the first
+  page. Six times the script puts the farther one nearest, and six times it takes both off the companion for 40 ticks
+  (own numbers). A count of blows alone would not show an old
   choice.
 - **Lag allowed from the look to the act:** none for ours, one tick for the brain, because it changes its activity after
   its own tick, as the piglin's does (Verified: `Piglin#customServerAiStep`). From the change to the look it is 20 ticks

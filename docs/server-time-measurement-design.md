@@ -38,7 +38,7 @@ test server, to **25** (what one connection drives, M-02), and the three shares 
 
 - **They are marks for the median job, not caps.** A server at 49 ms that gets 2 ms more passes, and still no longer
   reaches 20 ticks a second. So the report also says how much of the 50 ms was used without us.
-- **They are for all 25, not for each one,** and for issue #24 only (S0.7.2 takes Epic 0's from its baseline).
+- **They are fixed before the first run,** for all 25, not for each one, and for issue #24 only (not S0.7.2).
 
 ## 3. The runs
 
@@ -71,8 +71,7 @@ In the fight all health is put back after every tick, on both sides and outside 
 
 - **Floor:** 48 by 48 blocks, level. In the middle a closed box, 13 by 11 outside, with walls 3 high. In it the owner
   has two places, 3 blocks apart along its longer side, both at least 5.5 blocks from the middle of any floor block
-  outside. So all stay beyond the 4 blocks at which following starts, and none gets within the 2.5 that a search aims
-  for.
+  outside. So all stay beyond the 4 blocks at which following starts, and outside the 2.5 a search aims for.
 - **Start:** the 25 stand 5 by 5 before a short side, at most 14 blocks from both places, inside the leash of 16. They
   walk to the box, find no way and stand. A search looks at 1,800 to 2,000 cells there (calculated); 2,000 is the limit.
 - **Settling takes 300 ticks here.** At tick 100 of them every owner goes to the second place. Each companion then
@@ -113,7 +112,7 @@ One job is one start of the server on one machine. Ticks of one server hang toge
 | Search tick | Only in "No way": median of the ticks of both "with" blocks in which all N search |
 | Drift, no mark | Median of the first "without" block less that of the second, with its sign |
 | Mean, no mark | Total time in our ticks divided by the ticks, of both "with" blocks |
-| Slow whole tick, no mark | 99th percentile of the whole tick, both "with" blocks less both "without" |
+| Slow whole tick, no mark | The same percentile and ticks, of the whole tick; less that of both "without" blocks |
 
 Typical and slow tick are judged in all five scenes, the search tick only in "No way"; elsewhere it doesn't apply. The
 99th percentile is the value at rank 0.99 times the counted ticks, rounded up, counted from the lowest; it says nothing
@@ -156,7 +155,8 @@ its sign. A median hides work done once in 20 ticks; the mean shows it.
 - **The verdict comes from GitHub's machines,** and holds for that kind: 4 cores, 16 GB, a new one for each job [5].
 - **They are uneven (Tested):** in [trial run
   24](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52013235481) writing one log line cost 13 to 80
-  microseconds over 15 machines (medians). In 20 full Paper runs the longest garbage collection took 51 to 1,090 ms.
+  microseconds over 15 machines (medians). In 20 full Paper runs (of trial runs 17, 18, 20 and 24) the longest garbage
+  collection took 51 to 1,090 ms.
 - **The owner's PC is a second opinion, without a verdict:** three starts on three days, all shown. Only when the owner
   says that no game is played, not on 2026-12-31.
 
