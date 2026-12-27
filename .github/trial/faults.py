@@ -1,7 +1,6 @@
-# The full run of #471 (the room sweep over a wall in the row below the feet). Paper job 1 runs the one start below after
-# its counted pass, 12 minutes at most. 471a: the sweep reads the row below the feet as well, so the wall's 1.5 high box
-# refuses room; the check terrain_room_over_a_wall_in_the_row_below must fail. Other checks that ask the sweep may fail
-# too (the tool allows one proof; the rest show under "other verdicts that changed"). The mod has no second start here.
+# The full run of HAL-CHK-26 (the walks-in fight check's bound along each axis). Paper jobs 1 and 2 run one start each after
+# their counted pass, 12 minutes at most. 26a: the zombie is put 3 blocks to the side, so it is noticed further off than
+# 10.70 in a straight line; the check must pass. 26b: the same, with the bound in a straight line as before; it must fail.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -9,20 +8,28 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-WALL_FILE = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
-WALL_CHECK = "terrain_room_over_a_wall_in_the_row_below"
-
-# The sweep reads the block rows from one below the feet's row.
-READS_THE_ROW_BELOW = (WALL_FILE, "for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {",
-                       "for (int by = (int) Math.floor(hull.getMinY()) - 1; by < hull.getMaxY(); by++) {")
+CHECKS_FILE = "src/headless/java/dev/hallonia/spike/paper/DemoChecks.java"
+WALKS_IN = "demo_fight_walks_to_a_mob_that_walks_in"
+FROM_THE_SIDE = (CHECKS_FILE, "zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 0);\n"
+                 "                HuntCompanionGoal.attachTo(zombie);",
+                 "zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 3);\n"
+                 "                HuntCompanionGoal.attachTo(zombie);")
+IN_A_STRAIGHT_LINE = (CHECKS_FILE, "targetedAtNotice && alongOneAxis <= NOTICED_WITHIN",
+                      "targetedAtNotice && gap <= NOTICED_WITHIN")
+FURTHER_OFF = r"with the body as its target: true, 1(0\.[7-9]|1\.)\d+ blocks off"
 
 STARTS = {
-    "471a": {
+    "26a": {
         "run": 1,
         "only": False,
-        "edits": [READS_THE_ROW_BELOW],
-        "proofs": [("the sweep reads the row below: the wall's stub refuses room, the body walks over it",
-                    WALL_CHECK, "FAIL", r"^the sweep says no room: the sweep: no room; the body: came across after \d+ ticks, at \(")],
+        "edits": [FROM_THE_SIDE],
+        "proofs": [("from the side: noticed further off than 10.70, and right", WALKS_IN, "PASS", FURTHER_OFF)],
+    },
+    "26b": {
+        "run": 2,
+        "only": False,
+        "edits": [FROM_THE_SIDE, IN_A_STRAIGHT_LINE],
+        "proofs": [("the bound as before: the same scene fails", WALKS_IN, "FAIL", FURTHER_OFF)],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
