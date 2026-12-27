@@ -144,13 +144,16 @@ furnaces and on the ground round every place either of them was: none may be los
 - `put_away_in_a_meal_with_a_full_pack`: two cases, the meal eaten and the meal interrupted, the pack full: the
   food is credited once or not at all; the bowl or the piece is in the owner's inventory, or at the owner's feet
   with a line. Fails on a T1 without its step 2, on a piece at the companion's feet, on a meal settled twice.
-- `put_away_in_a_meal_with_a_dead_owner`, `put_away_in_a_meal_with_the_drop_refused`: the same with an owner who
-  takes nothing in, and with nobody who takes it. Fails on an item let go of before something else has it.
+- `put_away_in_a_meal_with_a_dead_owner`, `put_away_in_a_meal_with_the_drop_refused`,
+  `put_away_in_a_meal_with_an_inventory_that_throws`: the same with an owner who takes nothing in, with nobody who
+  takes it, and with an inventory that takes it and throws. Fails on an item let go of before something else has
+  it, or given twice.
 - `put_away_misplaced_piece_with_a_full_pack_stays_in_the_pack`: fails on a piece tidied away into nothing.
 - `put_away_mid_craft_drops_the_job_and_keeps_the_items`, `put_away_mid_smelt_leaves_the_furnace_as_it_is`: no
   job is left once put away, and none goes on after `come`. Fails on a T1 that does not drop the work.
 - `put_away_living_body_after_a_return_that_threw`: fails on a removal that trusts the return's own count and
   leaves a living body behind.
+- `put_away_request_screen_left_open_takes_nothing`: fails on a click taken on a screen that did not close.
 - `put_away_closes_its_screens`: fails on a T1 that closes no screen, or another player's.
 - `put_away_old_tidying_does_not_run_after_come`: a tidying queued before T1, `come` in the same tick, then a new
   click: the old one moves nothing, the new one tidies. Fails on a flag in place of the number.

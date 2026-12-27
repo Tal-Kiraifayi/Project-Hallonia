@@ -53,7 +53,8 @@ interface Owner extends dev.hallonia.spike.core.Owner {
 
     /**
      * Puts an item in the owner's inventory and answers with what found no room there. By default everything: an owner
-     * with no inventory, as in a check. A dead player takes nothing: it would be lost when they respawn.
+     * with no inventory, as in a check. A dead player takes nothing: it would be lost when they respawn. If it throws,
+     * nothing went in.
      */
     default Collection<ItemStack> takeIn(ItemStack item) {
         return List.of(item);

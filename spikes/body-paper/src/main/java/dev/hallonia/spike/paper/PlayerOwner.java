@@ -20,6 +20,9 @@ import org.bukkit.inventory.ItemStack;
  *     sneaking untested with a real player.
  */
 record PlayerOwner(Player player) implements Owner {
+    /** The slots of a player's inventory that {@code addItem} fills, the hotbar first: no armour and no off hand. */
+    private static final int STORAGE_SLOTS = 36;
+
     @Override
     public Location location() {
         return player.getLocation();
@@ -75,7 +78,7 @@ record PlayerOwner(Player player) implements Owner {
      */
     @Override
     public Collection<ItemStack> takeIn(ItemStack item) {
-        return isDead() ? List.of(item) : player.getInventory().addItem(item).values();
+        return isDead() ? List.of(item) : PackStore.addWhole(player.getInventory(), STORAGE_SLOTS, item);
     }
 
     @Override

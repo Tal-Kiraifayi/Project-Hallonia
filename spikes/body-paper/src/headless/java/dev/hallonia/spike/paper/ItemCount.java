@@ -22,6 +22,8 @@ import org.bukkit.inventory.ItemStack;
  * marker is no item. The hand counts only while it holds something the pack's main hand does not: what a companion
  * wears and holds is otherwise shown from its pack.
  *
+ * <p>An item in a chunk below full is not found: a check of one counts again once that chunk is full.
+ *
  * <p>Not counted, as a stand-in player has none: what a real player holds on the pointer and what lies in the slots of
  * an open trade screen.
  */

@@ -73,7 +73,13 @@ final class Meal {
 
     /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
     void tick(Mannequin body) {
-        putInThePackWhatWasKept();
+        TickParts parts = new TickParts();
+        parts.run(this::putInThePackWhatWasKept);
+        parts.run(() -> eat(body));
+        parts.finish();
+    }
+
+    private void eat(Mannequin body) {
         if (!trouble.mayTry()) {
             return;
         }
@@ -117,13 +123,12 @@ final class Meal {
     }
 
     private void putInThePackWhatWasKept() {
-        if (keptForThePack.isEmpty()) {
-            return;
+        // One at a time, each off the list as soon as it is in: a throw at a later one must not put it in again.
+        for (int left = keptForThePack.size(); left > 0; left--) {
+            Collection<ItemStack> noRoom = pack.takeIn(keptForThePack.getFirst());
+            keptForThePack.removeFirst();
+            keptForThePack.addAll(noRoom);
         }
-        ItemStack[] kept = keptForThePack.stream().map(ItemStack::clone).toArray(ItemStack[]::new);
-        Collection<ItemStack> noRoom = pack.getInventory().addItem(kept).values();
-        keptForThePack.clear();
-        keptForThePack.addAll(noRoom);
     }
 
     /**
@@ -292,7 +297,7 @@ final class Meal {
         ItemStack item = remainder.clone();
         Collection<ItemStack> leftOver;
         try {
-            leftOver = pack.getInventory().addItem(item).values();
+            leftOver = pack.takeIn(item);
         } catch (RuntimeException packThrew) {
             try {
                 noRoom.accept(item);

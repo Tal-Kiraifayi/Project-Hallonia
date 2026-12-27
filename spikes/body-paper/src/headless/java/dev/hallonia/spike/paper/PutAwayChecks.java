@@ -28,6 +28,7 @@ import java.util.UUID;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -57,6 +58,7 @@ import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -72,7 +74,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * player types. A body that does not go is staged by the check's own body maker. Nothing a player built is touched.
  * Every check whose companion leaves counts every item before and after ({@link ItemCount}).
  *
- * <p>Tested in trial run 31 (GitHub run 52039644966) on 84c7c91f, five of five passes: the first 19 of these. The seven
+ * <p>Tested in trial run 31 (GitHub run 52039644966) on 84c7c91f, five of five passes: the first 19 of these. The ones
  * added since, and the count of every item, have not run on a server: Hypothesis.
  */
 final class PutAwayChecks {
@@ -107,9 +109,11 @@ final class PutAwayChecks {
                 new BodyGoneAsItsRemovalThrows(), new NoticeThatThrows(), new JustUnloadedWithFoodInHand(),
                 new UnloadedChunkComesBack(), new InAMealWithAFullPack(WhoTakesIt.OWNER),
                 new InAMealWithAFullPack(WhoTakesIt.GROUND_AT_A_DEAD_OWNER),
+                new InAMealWithAFullPack(WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS),
                 new InAMealWithAFullPack(WhoTakesIt.NOBODY), new AfterAMealWithFullPacks(),
                 new MisplacedPieceWithAFullPack(), new MidCraft(), new MidSmelt(), new ClosesItsScreens(),
-                new OldTidyingAfterCome(), new LeavingBodyOpensNoScreen(), new OldRequestCallback(true),
+                new OldTidyingAfterCome(), new LeavingBodyOpensNoScreen(),
+                new RequestScreenLeftOpen(), new OldRequestCallback(true),
                 new OldRequestCallback(false), new WhileDead(), new LivingAfterAReturnThatThrew(),
                 new OldOrderAfterCome(), new NoGroundIsTriedAgain(), new EndsAtTheOwnersQuit(),
                 new AsleepInABed(), new OnGuard());
@@ -916,6 +920,8 @@ final class PutAwayChecks {
         private static final int BREAD_GIVES = 5;
         private int bread;
         private boolean hungry;
+        private boolean eaten;
+        private boolean stoodAtTheHurtHealth;
 
         @Override
         public String id() {
@@ -947,7 +953,7 @@ final class PutAwayChecks {
 
         @Override
         void allowFor(Map<String, Integer> counted) {
-            if (companion.hunger().foodLevel() == FOOD + BREAD_GIVES) {
+            if (eaten || companion.hunger().foodLevel() == FOOD + BREAD_GIVES) {
                 counted.merge("bread", 1, Integer::sum);
             }
         }
@@ -957,9 +963,11 @@ final class PutAwayChecks {
             int left = inPack(Material.BREAD);
             int food = companion.hunger().foodLevel();
             boolean givenBack = left == bread && food == FOOD;
-            boolean eaten = left == bread - 1 && food == FOOD + BREAD_GIVES;
+            eaten = left == bread - 1 && food == FOOD + BREAD_GIVES;
             expect(givenBack || eaten, "bread " + left + " of " + bread + " and food " + food + " after " + FOOD);
             seen.add("bread " + left + " of " + bread + ", food " + food + " after " + FOOD);
+            // Not hungry from here on: another bread eaten once it is back would be counted as lost.
+            companion.hunger().set(HungerRules.MAX_FOOD, 5.0F);
         }
 
         @Override
@@ -967,9 +975,15 @@ final class PutAwayChecks {
             if (!standsThere()) {
                 return null;
             }
-            expectOneBodyBeside(player.asPlayer().getLocation());
-            expectEqual(HEALTH, companion.body().getHealth(), "its health");
-            return finish();
+            if (!stoodAtTheHurtHealth) {
+                stoodAtTheHurtHealth = true;
+                expectOneBodyBeside(player.asPlayer().getLocation());
+                expectEqual(HEALTH, companion.body().getHealth(), "its health");
+                area.hold();
+                return null;
+            }
+            // Only in a full chunk is an item on the ground found: a bread left where it stood counts from now on.
+            return area.isFull() ? finish() : null;
         }
     }
 
@@ -1066,6 +1080,9 @@ final class PutAwayChecks {
         OWNER("put_away_in_a_meal_with_a_full_pack", MEAL_TO_INVENTORY, "in its owner's inventory"),
         GROUND_AT_A_DEAD_OWNER("put_away_in_a_meal_with_a_dead_owner", MEAL_TO_GROUND,
                 "at the feet of its owner, who is dead and takes nothing in"),
+        GROUND_AS_THE_INVENTORY_THROWS("put_away_in_a_meal_with_an_inventory_that_throws", MEAL_TO_GROUND,
+                "at the feet of its owner, whose inventory throws just after it took the stew in, and not in the"
+                        + " inventory as well"),
         /** The owner's inventory is full, and another plugin refuses every item dropped. */
         NOBODY("put_away_in_a_meal_with_the_drop_refused", MEAL_KEPT,
                 "kept by the companion, as its owner's inventory is full and another plugin refuses the drop; back"
@@ -1079,6 +1096,10 @@ final class PutAwayChecks {
             this.id = id;
             this.line = line;
             this.where = where;
+        }
+
+        boolean isTheGround() {
+            return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS;
         }
     }
 
@@ -1139,6 +1160,8 @@ final class PutAwayChecks {
             player.moveTo(arena.at(8, 0, Arena.FACING_PLUS_X));
             if (who == WhoTakesIt.GROUND_AT_A_DEAD_OWNER) {
                 player.die();
+            } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS) {
+                player.throwOnceItHasTakenIn();
             } else if (who == WhoTakesIt.NOBODY) {
                 player.fillUp();
             }
@@ -1168,7 +1191,7 @@ final class PutAwayChecks {
             expectPutAway();
             expectEqual(who == WhoTakesIt.OWNER ? 1 : 0, carriedByTheOwner(Material.MUSHROOM_STEW),
                     "stews with the owner");
-            expectEqual(who == WhoTakesIt.GROUND_AT_A_DEAD_OWNER ? 1 : 0, onTheGround(Material.MUSHROOM_STEW),
+            expectEqual(who.isTheGround() ? 1 : 0, onTheGround(Material.MUSHROOM_STEW),
                     "stews on the ground");
             newItems().forEach(item -> expect(item.getLocation().distance(player.asPlayer().getLocation()) < 2.0,
                     "it lies at " + item.getLocation()));
@@ -1689,6 +1712,71 @@ final class PutAwayChecks {
             rightClick(companion.body(), true);
             expectEqual(packs + 1, player.opened().size(), "pack screens opened " + when);
             expectEqual(trades + 1, player.tradeScreensOpened(), "request screens opened " + when);
+        }
+    }
+
+    /**
+     * A request screen that would not close as its companion left: the game still has it open, with the owner's coal
+     * and stick in its price slots, which the check's own slots stand in for.
+     */
+    private static final class RequestScreenLeftOpen extends ScreenScene {
+        private static final int RESULT_SLOT = 2;
+        private Inventory priceSlots;
+
+        @Override
+        public String id() {
+            return "put_away_request_screen_left_open_takes_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "Its request screen does not close as it leaves: while its body still stands there, and once it is"
+                    + " put away, a line picked and a hand-over clicked are refused, the owner's coal and stick stay in"
+                    + " the price slots, and it takes on no job";
+        }
+
+        @Override
+        void setUp() {
+            super.setUp();
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        Outcome play(int tick) {
+            type("trade");
+            expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+            player.refuseToClose(true);
+            takingOut = TakingOut.STAYS;
+            leave();
+            expect(demo.isLeaving(player.id()), "cannot stage: not leaving");
+            expect(log.stream().anyMatch(line -> line.startsWith("closing its screens threw")),
+                    "cannot stage: the screen closed");
+            expectNothingTaken("while it leaves");
+            takingOut = TakingOut.GOES;
+            demo.tick();
+            expectPutAway();
+            expectNothingTaken("once it is put away");
+            player.refuseToClose(false);
+            seen.add("a line and a hand-over refused, twice");
+            return finish();
+        }
+
+        private void expectNothingTaken(String when) {
+            int heard = heard();
+            TradeSelectEvent line = new TradeSelectEvent(AiOrderChecks.screenOf(player), 0);
+            demo.requests().onLineChosen(line);
+            InventoryClickEvent handOver = new InventoryClickEvent(AiOrderChecks.screenWith(player, priceSlots,
+                    new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT,
+                    RESULT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+            demo.requests().onResultClicked(handOver);
+            expect(line.isCancelled() && handOver.isCancelled(), "a click was left to the game " + when);
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, "a job " + when);
+            expectEqual("1 coal, 1 stick", Items.stockOf(priceSlots.getContents()).toString(), "price slots " + when);
+            expectEqual(List.of(), heardSince(heard), "the lines for the clicks " + when);
         }
     }
 

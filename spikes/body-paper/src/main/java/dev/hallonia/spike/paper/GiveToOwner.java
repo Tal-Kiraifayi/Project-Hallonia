@@ -26,9 +26,9 @@ final class GiveToOwner {
     }
 
     /**
-     * An inventory that throws counts as having no room. A piece the world does not take at the owner's feet, as when
-     * another plugin refuses its drop, which throws nothing in the game ({@link PackHandOver#drop} finds it out), is
-     * logged and given back.
+     * An inventory that throws has taken nothing in ({@link Owner#takeIn}), so it counts as having no room. A piece the
+     * world does not take at the owner's feet, as when another plugin refuses its drop, which throws nothing in the
+     * game ({@link PackHandOver#drop} finds it out), is logged and given back.
      */
     static Given give(Owner owner, ItemStack item, Consumer<String> say) {
         Collection<ItemStack> noRoom;

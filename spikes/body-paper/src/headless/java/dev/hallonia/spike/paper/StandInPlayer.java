@@ -51,6 +51,8 @@ final class StandInPlayer implements InvocationHandler {
     private Location at;
     private boolean sneaking;
     private boolean dead;
+    private boolean throwsOnceItHasTakenIn;
+    private boolean refusesToClose;
     private boolean operator;
     private int tradeScreensOpened;
     private int screensClosed;
@@ -76,6 +78,15 @@ final class StandInPlayer implements InvocationHandler {
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStorageContents", "getContents" -> carried.clone();
                     case "addItem" -> taken((ItemStack[]) args[0]);
+                    case "getItem" -> args[0] instanceof Integer slot ? carried[slot]
+                            : emptyAnswer(proxy, method, args);
+                    case "setItem" -> {
+                        if (!(args[0] instanceof Integer slot)) {
+                            yield emptyAnswer(proxy, method, args);
+                        }
+                        carried[slot] = (ItemStack) args[1];
+                        yield null;
+                    }
                     default -> emptyAnswer(proxy, method, args);
                 });
     }
@@ -111,7 +122,20 @@ final class StandInPlayer implements InvocationHandler {
                 noRoom.put(item, items[item]);
             }
         }
+        if (throwsOnceItHasTakenIn) {
+            throw new IllegalStateException("staged: the inventory throws after it took the items in");
+        }
         return noRoom;
+    }
+
+    /** From now on its inventory takes items in and then throws, as another plugin's part in it may. */
+    void throwOnceItHasTakenIn() {
+        throwsOnceItHasTakenIn = true;
+    }
+
+    /** While true its open screens do not close: {@code closeInventory} throws. */
+    void refuseToClose(boolean refuses) {
+        refusesToClose = refuses;
     }
 
     Player asPlayer() {
@@ -205,6 +229,9 @@ final class StandInPlayer implements InvocationHandler {
                 tradeScreensOpened++;
                 return null;
             case "closeInventory":
+                if (refusesToClose) {
+                    throw new IllegalStateException("staged: the screen does not close");
+                }
                 screensClosed++;
                 return null;
             case "isDead":

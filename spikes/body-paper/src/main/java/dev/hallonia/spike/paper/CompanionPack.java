@@ -4,9 +4,11 @@ import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -103,7 +105,12 @@ final class CompanionPack implements InventoryHolder {
     private int number;
 
     CompanionPack(String companionName) {
-        inventory = Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack"));
+        this(companionName, made -> made);
+    }
+
+    /** For the checks only: its inventory is what {@code standIn} makes of the real one, so that one can throw. */
+    CompanionPack(String companionName, UnaryOperator<Inventory> standIn) {
+        inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack")));
         ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
         FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
         showHunger(HungerRules.MAX_FOOD, HungerRules.START_SATURATION, false);
@@ -113,6 +120,11 @@ final class CompanionPack implements InventoryHolder {
     @Override
     public Inventory getInventory() {
         return inventory;
+    }
+
+    /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
+    Collection<ItemStack> takeIn(ItemStack item) {
+        return PackStore.addWhole(inventory, SIZE, item);
     }
 
     /** The carried slots only, every row above the worn one. */
