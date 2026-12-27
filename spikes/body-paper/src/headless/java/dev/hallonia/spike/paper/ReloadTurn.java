@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Supplier;
 import org.bukkit.Bukkit;
 
 /**
@@ -23,19 +24,48 @@ final class ReloadTurn {
     private ReloadTurn() {
     }
 
-    /** Throws "inconclusive", and changes nothing, if this is not the reload world or any of the packs is there. */
+    /** The roster's one look at the folders, with its outcome, a refusal too. */
+    private static final Looked ROSTER = new Looked();
+
+    /**
+     * Looks once for the whole roster, at the first start, before any check has made a pack, and every start gets that
+     * outcome: starts may be a tick apart, and a later start must not take the pack of a check that began before it for
+     * one left by a killed run. Throws "inconclusive", and nothing changed, if this is not the reload world or any
+     * pack folder was there before.
+     */
     static void preflight() {
-        String world = Bukkit.getWorlds().get(0).getName();
-        if (!world.equals(WORLD)) {
-            throw new IllegalStateException("inconclusive: started in the world " + world + ", not in " + WORLD);
+        String refusal = ROSTER.outcome(() -> refusal(Bukkit.getWorlds().get(0).getName(),
+                Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks")));
+        if (refusal != null) {
+            throw new IllegalStateException(refusal);
         }
-        Path packs = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks");
+    }
+
+    /** The reason for a refusal, or null: the world is the reload world and none of the pack folders is there. */
+    static String refusal(String world, Path packs) {
+        if (!world.equals(WORLD)) {
+            return "inconclusive: started in the world " + world + ", not in " + WORLD;
+        }
         for (String namespace : NAMESPACES) {
             if (Files.exists(packs.resolve(namespace))) {
-                throw new IllegalStateException("inconclusive: the pack " + packs.resolve(namespace) + " is there"
-                        + " already, perhaps from a run that was killed; no check changed anything (README, \"A reload"
-                        + " check\")");
+                return "inconclusive: the pack " + packs.resolve(namespace) + " is there already, perhaps from a run"
+                        + " that was killed; no check changed anything (README, \"A reload check\")";
             }
+        }
+        return null;
+    }
+
+    /** One look, made at the first ask; every ask after it gets the same outcome. */
+    static final class Looked {
+        private boolean looked;
+        private String refusal;
+
+        String outcome(Supplier<String> look) {
+            if (!looked) {
+                refusal = look.get();
+                looked = true;
+            }
+            return refusal;
         }
     }
 
