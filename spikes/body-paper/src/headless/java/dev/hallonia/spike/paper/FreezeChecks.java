@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -55,7 +56,7 @@ final class FreezeChecks {
 
     static List<Check> all() {
         return List.of(new Freezes(), new JoinAfterIt(), new LiftedByTheMark(), new TriedAfterEachChange(),
-                new SavedBesideAnOpenLook());
+                new SavedBesideAnOpenLook(), new FrozenAtTheQuit(), new TwoOwners());
     }
 
     private static Map<Integer, ItemStack> with(Map<Integer, ItemStack> pack, int slot, ItemStack item) {
@@ -179,9 +180,11 @@ final class FreezeChecks {
             return opened.get() > closed.get();
         }
 
-        /** The look of the last save is over, and two ticks have gone by in which its answer was taken. */
+        /** The answer of the last save's try was taken on the server's thread; its look had opened the file. */
         final List<Step> theLastLookIsOver() {
-            return List.of(until(() -> closed.get() == opened.get() && closed.get() == looksToCome()), ticks(2));
+            return List.of(until(() -> !demo.aTryIsUnderWay(login.id())),
+                    doIt(() -> expect(opened.get() == looksToCome(), "not staged: " + opened
+                            + " looks have opened the file, of " + looksToCome())));
         }
 
         /** How many saves were followed by a look; one that threw was not. */
@@ -618,7 +621,10 @@ final class FreezeChecks {
                         expect(isFrozen(), "opened by the mark of the login before");
                         savingDoes(Runnable::run);
                         passes(1);
-                    }), until(() -> !isFrozen())));
+                    }), until(() -> !isFrozen()),
+                            doIt(() -> expect(savedAt.size() == savesBefore + 2
+                                    && !Arrays.equals(randomOfTheLoginBefore, markRandomOf(fromItsFile())),
+                                    "opened by no save of its own: " + (savedAt.size() - savesBefore) + " saves"))));
         }
     }
 
@@ -631,6 +637,8 @@ final class FreezeChecks {
         /** Towards the main island, past the row of floors nearer to it: void, 8 chunks or more from any floor. */
         private static final int FAR_OFF = 192;
         private int before;
+        private int readsBefore;
+        private boolean farOffIsHeld;
 
         TriedAfterEachChange() {
             super(67);
@@ -644,8 +652,8 @@ final class FreezeChecks {
         @Override
         public String claim() {
             return "A frozen record is tried again while the companion is put away, while their owner is in another"
-                    + " world, while they are dead and while their area is unloaded; after the demo's stop, and after"
-                    + " its next start, there is no try, and the stop has written the pack";
+                    + " world, while they are dead and while their area is unloaded; the demo's stop writes the pack,"
+                    + " with no mark, and ends the look under way; its next start begins no try before a join";
         }
 
         @Override
@@ -716,18 +724,31 @@ final class FreezeChecks {
                     })));
         }
 
-        /** Their body in a chunk that only this check holds, which is then let go. */
+        /**
+         * Their body in a chunk that only this check's own ticket holds, which is then let go. Not by World#loadChunk
+         * first: on Paper that keeps the chunk loaded for 600 ticks more (chunk-system.plugin-loaded-chunk-timeout in
+         * its global configuration), and adding the ticket loads the chunk by itself (CraftWorld, read on its main
+         * branch).
+         */
         private List<Step> itsAreaIsUnloaded() {
             Location far = floor.middle();
             far.setX(far.getX() - Math.signum(far.getX()) * FAR_OFF);
             int chunkX = far.getBlockX() >> 4;
             int chunkZ = far.getBlockZ() >> 4;
-            Runnable letGo = () -> far.getWorld().removePluginChunkTicket(chunkX, chunkZ, RealPlayerChecks.plugin());
+            Runnable letGo = () -> {
+                if (farOffIsHeld) {
+                    farOffIsHeld = false;
+                    far.getWorld().removePluginChunkTicket(chunkX, chunkZ, RealPlayerChecks.plugin());
+                }
+            };
             return List.of(
                     doIt(() -> {
+                        farOffIsHeld = far.getWorld().addPluginChunkTicket(chunkX, chunkZ,
+                                RealPlayerChecks.plugin());
+                        expect(farOffIsHeld, "not staged: the chunk far off was held already");
                         ending.onEnd(letGo);
-                        far.getWorld().loadChunk(chunkX, chunkZ);
-                        far.getWorld().addPluginChunkTicket(chunkX, chunkZ, RealPlayerChecks.plugin());
+                        // Over the void: one that falls would be dead before a slow unload.
+                        companion.body().setGravity(false);
                         expect(companion.body().teleport(far), "not staged: their body did not go far off");
                     }),
                     ticks(1),
@@ -738,15 +759,21 @@ final class FreezeChecks {
         private List<Step> theDemoStops(Map<Integer, ItemStack> pack) {
             return List.of(
                     doIt(() -> {
+                        holdsTheLooks();
+                        passes(A_MINUTE);
+                    }),
+                    until(this::aLookIsOpen),
+                    doIt(() -> {
                         before = tried.size();
+                        readsBefore = reads.get();
                         stopTheDemo.run();
                         expectRecord("the stop", pack);
                         expectNoMark("the stop");
-                        passes(A_MINUTE);
+                        letsTheLooksGo();
                     }),
-                    ticks(3),
+                    until(() -> !aLookIsOpen()),
                     doIt(() -> {
-                        expect(tried.size() == before, "a try after the stop");
+                        expect(reads.get() == readsBefore, "the file was read on after the stop");
                         putAtWork();
                         passes(A_MINUTE);
                     }),
@@ -818,6 +845,192 @@ final class FreezeChecks {
                     }),
                     until(() -> !isFrozen()),
                     () -> verdict(SAVES + " saves beside an open look, " + opened.get() + " look"));
+        }
+    }
+
+    /**
+     * The last good record has the one bread, in the companion's hand as they eat; since then every write throws, and
+     * the pack is full. The meal that ends at the quit finds no room, and the file keeps the old record: the bread is
+     * given to nobody.
+     */
+    private static final class FrozenAtTheQuit extends FreezeCheck {
+        private static final Map<Material, Integer> ONE_BREAD = Map.of(Material.BREAD, 1);
+
+        FrozenAtTheQuit() {
+            super(69);
+        }
+
+        @Override
+        public String id() {
+            return "quit_while_frozen_hands_nothing_over";
+        }
+
+        @Override
+        public String claim() {
+            return "A quit during a meal, the pack full and its record frozen since, each write throwing to the end: the"
+                    + " file has the bread in the record and nowhere else, and so has the companion at the next join";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        packIs(Map.of(0, new ItemStack(Material.BREAD)));
+                        companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
+                    }),
+                    until(() -> companion.isEating()),
+                    doIt(() -> {
+                        demo.recordNow(login.id());
+                        expect(inTheRecordOf(self()).equals(ONE_BREAD), "not staged: the record holds "
+                                + inTheRecordOf(self()));
+                        freezes("the stone put in", Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, () -> {
+                            for (int slot = 0; slot < JoinChecks.HELMET; slot++) {
+                                setSlot(slot, new ItemStack(Material.STONE, 64));
+                            }
+                        });
+                        expect(companion.mealInHand() != null, "not staged: the meal is over before the quit");
+                        logOut();
+                    }),
+                    until(() -> !isOn()),
+                    doIt(() -> {
+                        expectItThrew("the quit");
+                        Player file = fromItsFile();
+                        expect(inTheRecordOf(file).equals(ONE_BREAD) && inInventory(file).isEmpty()
+                                && onTheGround().isEmpty(), "the file's record holds " + inTheRecordOf(file)
+                                + ", the owner has " + inInventory(file) + ", on the ground is " + onTheGround());
+                        logIn();
+                        expect(companion != null && everything().equals(ONE_BREAD), "at the next join there is "
+                                + (companion == null ? "nobody" : everything()));
+                    }),
+                    this::whatCame);
+        }
+    }
+
+    /**
+     * Two owners in one demo. An Error out of the write of the one keeps the other's record from nothing: neither in
+     * the same tick nor at the stop. Each of the two throws once, so that in one of the scenes the one who throws is
+     * asked first, whatever the order.
+     */
+    private static final class TwoOwners extends FreezeCheck {
+        private static final String STAGED = "staged by a check: one owner's write";
+        private static final int COAL_SLOT = 20;
+        private static final int STICK_SLOT = 21;
+        private final RealPlayer.Login other = RealPlayer.Login.of("HalloniaCheck70b");
+        private RealPlayer othersPlayer;
+        private DemoCompanion othersCompanion;
+        /** Whose container is being made. */
+        private UUID joining = login.id();
+        /** Whose writes throw; null for nobody's. */
+        private UUID throwsFor;
+
+        TwoOwners() {
+            super(70);
+        }
+
+        @Override
+        public String id() {
+            return "error_of_one_owners_write_spares_the_other";
+        }
+
+        @Override
+        public String claim() {
+            return "Two owners, and the write of one throws an Error, at a tick and, frozen since, at the demo's stop:"
+                    + " the other's record has the pack in the same call, both companions are gone after the stop, and"
+                    + " the Error goes on";
+        }
+
+        @Override
+        RecordKeeper.Container container(RecordKeeper.Container usual) {
+            UUID whose = joining;
+            RecordKeeper.Container inner = super.container(usual);
+            return new RecordKeeper.Container() {
+                @Override
+                public Reading read() {
+                    return inner.read();
+                }
+
+                @Override
+                public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
+                    RecordKeeper.Built built = inner.build(record, ofTry);
+                    return new RecordKeeper.Built(built.written(), () -> {
+                        if (whose.equals(throwsFor)) {
+                            throw new AssertionError(STAGED);
+                        }
+                        built.set().run();
+                    });
+                }
+            };
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(
+                    List.of(doIt(() -> {
+                        RealPlayer.refuseIfTaken(other);
+                        ending.onEnd(() -> RealPlayer.takeAway(other));
+                    })),
+                    oneThrows(true), oneThrows(false),
+                    List.of(() -> verdict("each of two owners' writes threw at a tick and at the stop")));
+        }
+
+        private List<Step> oneThrows(boolean theFirst) {
+            String when = theFirst ? "the first owner's throws" : "the second owner's throws";
+            return List.of(
+                    doIt(this::bothJoinANewDemo),
+                    () -> companion == null || othersCompanion == null ? Outcome.fail(when + ": nobody came") : null,
+                    until(() -> hasABody() && othersCompanion.body() != null && othersCompanion.body().isValid()),
+                    doIt(() -> {
+                        throwsFor = theFirst ? login.id() : other.id();
+                        bothGet(COAL_SLOT, new ItemStack(Material.COAL, 5));
+                        expect(throwsTheStagedError(demo::tick), when + ": the Error did not go on out of the tick");
+                        expectOnlyTheSparedHas(when + " at a tick", theFirst, Material.COAL, 5);
+                        bothGet(STICK_SLOT, new ItemStack(Material.STICK, 2));
+                        expect(throwsTheStagedError(stopTheDemo), when + ": the Error did not go on out of the stop");
+                        expectOnlyTheSparedHas(when + " at the stop", theFirst, Material.STICK, 2);
+                        expect(demo.all().isEmpty(), when + ": the stop left " + demo.all().size() + " companions");
+                        throwsFor = null;
+                    }));
+        }
+
+        private void bothJoinANewDemo() {
+            stopTheDemo.run();
+            RealPlayer.takeAway(login);
+            RealPlayer.takeAway(other);
+            putAtWork();
+            hearAs(demo, other.id());
+            joining = login.id();
+            logIn();
+            joining = other.id();
+            othersPlayer = RealPlayer.join(other, floor.middle());
+            othersCompanion = demo.of(other.id());
+        }
+
+        private void bothGet(int slot, ItemStack item) {
+            setSlot(slot, item.clone());
+            othersCompanion.pack().getInventory().setItem(slot, item.clone());
+        }
+
+        private static boolean throwsTheStagedError(Runnable call) {
+            try {
+                call.run();
+                return false;
+            } catch (AssertionError threw) {
+                return STAGED.equals(threw.getMessage());
+            }
+        }
+
+        private void expectOnlyTheSparedHas(String when, boolean theFirstThrows, Material kind, int amount) {
+            int first = recorded(self(), kind);
+            int second = recorded(othersPlayer.asPlayer(), kind);
+            expect(first == (theFirstThrows ? 0 : amount) && second == (theFirstThrows ? amount : 0), when
+                    + ": of " + amount + " " + kind + " the first owner's record has " + first + ", the second's "
+                    + second);
+        }
+
+        /** None if there is no record yet: the first write of an owner may be the one that throws. */
+        private int recorded(Player owner, Material kind) {
+            return recordOf(owner) == null ? 0 : inTheRecordOf(owner).getOrDefault(kind, 0);
         }
     }
 }
