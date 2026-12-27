@@ -59,7 +59,8 @@ final class ShadowRecordChecks {
                 new ShiftClick(13, true), new AfterEachClick(), new WriteThatThrows(), new FollowsWorkAndMeals(),
                 new AtAQuit(17, false), new AtAQuit(18, true), new WhileLeavingAndPutAway(), new TooHeavyIsNotTaken(),
                 new OverTheBoundIsWhole(), new WriteTime(), new OffHandKeyVetoedLater(),
-                new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace());
+                new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace(),
+                new WornPieceAtTheExactBound());
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -1570,8 +1571,21 @@ final class ShadowRecordChecks {
 
         @Override
         Outcome judged() {
-            boolean behind = found.stream().anyMatch(PackMove::behind);
-            return behind ? Outcome.fail(traces()) : Outcome.pass(traces());
+            List<PackMove> behind = found.stream().filter(PackMove::behind).toList();
+            if (behind.isEmpty()) {
+                return Outcome.pass(traces());
+            }
+            // The judge accepts any failure of a known gap, so this check names its reason: only the put-down ticks
+            // apart (a.) and the drag inside the pack (c.) may be behind, and a. with the bread missing. Anything else
+            // is no known gap: the check throws, and the judge never accepts that (ERROR).
+            boolean known = behind.stream().allMatch(move -> move.name().startsWith("a. put-down")
+                    || move.name().startsWith("c."))
+                    && case_("a. put-down").behind() && case_("a. put-down").trace().contains("BREAD missing");
+            if (!known) {
+                throw new IllegalStateException("not the known gap (a. put-down with the bread missing, c. drag): "
+                        + traces());
+            }
+            return Outcome.fail(traces());
         }
     }
 
@@ -1615,6 +1629,104 @@ final class ShadowRecordChecks {
             expect(control.callbacks() > 0 && control.writes() > 0 && !control.behind(),
                     "f. should raise a callback and be written at once: " + control.trace());
             return verdict(traces());
+        }
+    }
+
+    // ---- 28 ----
+
+    /**
+     * A worn piece against the bound, counted by the record itself: the pack's storage is full (36 stacks), the
+     * helmet slot is bare, and the bound is set to what the pack takes of the record now plus the row of the helmet
+     * ({@link RecordBound#rowCost} of its bytes, the rule of the page's section 5): the helmet that just fits goes
+     * on, and with the bound one byte lower it is refused and stays where it was. Both by a shift-click in the owner's
+     * inventory and by a click on the marker with the helmet on the cursor. The bound is set once the window is open
+     * and the cursor is set after that, as the packet is handled: window, then cursor, then bound, then the packet.
+     */
+    private static final class WornPieceAtTheExactBound extends ShadowCheck {
+        private static final int HELMET_SLOT = 36;
+
+        WornPieceAtTheExactBound() {
+            super(28);
+        }
+
+        @Override
+        public String id() {
+            return "record_worn_piece_at_the_exact_bound_goes_on_and_one_byte_more_does_not";
+        }
+
+        @Override
+        public String claim() {
+            return "With the storage full and the helmet slot bare, a helmet that makes the record exactly as large as"
+                    + " the bound goes on by a shift-click and by a click on the marker; with the bound one byte"
+                    + " lower it is refused by both and stays where it was, and the record is the pack either way";
+        }
+
+        private Step stageWith(boolean onTheCursor) {
+            return doIt(() -> {
+                clearScene();
+                for (int slot = 0; slot < 36; slot++) {
+                    setSlot(slot, new ItemStack(Material.COBBLESTONE, 64));
+                }
+                bare(HELMET_SLOT);
+                if (!onTheCursor) {
+                    self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
+                }
+                self().openInventory(packInventory());
+            });
+        }
+
+        /** The click, after the cursor is set (if it is) and the bound is what is asked: one case, one step. */
+        private Step clickCase(String name, boolean onTheCursor, long lessThanItTakes, boolean goesOn) {
+            return doIt(() -> {
+                if (onTheCursor) {
+                    self().setItemOnCursor(new ItemStack(Material.IRON_HELMET));
+                }
+                long row = RecordBound.rowCost(ItemBytes.write(new ItemStack(Material.IRON_HELMET)).length);
+                long before = demo.shadowCounted(login.id());
+                demo.shadowBoundTo(login.id(), before + row - lessThanItTakes);
+                Map<Material, Integer> total = everything();
+                if (onTheCursor) {
+                    player.clickNow(HELMET_SLOT, 0, "PICKUP");
+                } else {
+                    player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                }
+                Map<Material, Integer> inFile = savedNow();
+                wrong.addAll(conservation(total, inFile, plus(onTheCursor(), onTheGround())).stream()
+                        .map(problem -> name + ": " + problem).toList());
+                boolean worn = packInventory().getItem(HELMET_SLOT) != null
+                        && packInventory().getItem(HELMET_SLOT).getType() == Material.IRON_HELMET;
+                ItemStack left = onTheCursor ? self().getItemOnCursor() : self().getInventory().getItem(0);
+                boolean stays = left != null && left.getType() == Material.IRON_HELMET;
+                expect(worn == goesOn, name + ": the helmet is " + (worn ? "" : "not ") + "on, and should be "
+                        + (goesOn ? "" : "not "));
+                expect(stays != goesOn, name + ": the helmet is " + (stays ? "" : "not ") + "where it was, and should"
+                        + " be " + (goesOn ? "not " : ""));
+                expect(!goesOn || Items.isNothing(left), name + ": the place it came from is not empty");
+                int inTheShadow = of(inShadow(fromItsFile()), Material.IRON_HELMET);
+                expect(inTheShadow == (goesOn ? 1 : 0), name + ": the file's shadow holds the helmet " + inTheShadow
+                        + " times at the packet's end");
+                saw.add(name + ": on " + worn + ", left behind " + stays);
+            });
+        }
+
+        private final List<String> saw = new ArrayList<>();
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    stageWith(false), until(this::shadowIsPack), clickCase("shift-click at the bound", false, 0, true),
+                    ticks(2),
+                    stageWith(false), until(this::shadowIsPack),
+                    clickCase("shift-click one byte over", false, 1, false),
+                    ticks(2),
+                    stageWith(true), until(this::shadowIsPack), clickCase("marker click at the bound", true, 0, true),
+                    ticks(2),
+                    stageWith(true), until(this::shadowIsPack), clickCase("marker click one byte over", true, 1, false),
+                    ticks(2),
+                    () -> {
+                        expect(shadowIsPack(), "the shadow is not the pack at the end");
+                        return verdict(String.join("; ", saw));
+                    });
         }
     }
 }

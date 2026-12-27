@@ -48,7 +48,7 @@ final class ShadowRecord {
 
     private final Consumer<String> sink;
     private final UnaryOperator<RecordShadow.Target> through;
-    private final long bound;
+    private volatile long bound;
     private Player login;
     private BoundedLog log;
     private RecordShadow shadow;
@@ -89,6 +89,16 @@ final class ShadowRecord {
         } catch (RuntimeException threw) {
             say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
         }
+    }
+
+    /** For the checks: what the pack in memory takes of the record, counted as the door and a write count it. */
+    long counted(DemoCompanion companion) {
+        return draftOf(companion).record().counted(0L);
+    }
+
+    /** For the checks: the bound for the sum from now on, so that a check can set it to a size it has counted. */
+    void boundTo(long newBound) {
+        bound = newBound;
     }
 
     /** What this login's shadow has cost so far; the last one's if there is none now. */

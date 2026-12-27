@@ -342,6 +342,17 @@ final class DemoMode implements Listener, CompanionRoster {
         return shadow == null ? null : shadow.cost();
     }
 
+    /** For the checks: what this owner's pack in memory takes of the record; -1 if they have no companion. */
+    long shadowCounted(UUID ownerId) {
+        DemoCompanion companion = session.companionOf(ownerId).orElse(null);
+        return companion == null ? -1L : shadowOf(ownerId).counted(companion);
+    }
+
+    /** For the checks: the bound for this owner's doors from now on. */
+    void shadowBoundTo(UUID ownerId, long bound) {
+        shadowOf(ownerId).boundTo(bound);
+    }
+
     /** For the checks: how many lines of refusal the jobs of this owner's companion told, once each. */
     int shadowToldByJobs(UUID ownerId) {
         ShadowRecord shadow = shadows.get(ownerId);
