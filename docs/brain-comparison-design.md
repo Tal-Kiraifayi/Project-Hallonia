@@ -23,12 +23,13 @@ sides use the same code of ours for it. What is compared is the rest: **noticing
 
 | | Ours | The brain |
 |---|---|---|
-| Who notices | `Fight#nearestAttacker` asks the world | The game's sensor, or a behaviour of ours (section 3) |
+| Who notices | Our fight asks the world (`Fight#nearestAttacker`) | The game's sensor, or a behaviour of ours |
 | Where it is kept | A field | The brain's memory `ATTACK_TARGET` |
-| What comes first | The order in `DemoCompanion#tickParts` | The game's activities: fight, else follow or rest |
+| What comes first | Our own order (`DemoCompanion#tickParts`) | The game's activities: fight, else follow or rest |
 | Who does it | Our fight and our following | The same, called by two behaviours written here |
 | Hunger, health, sleep, errands, meals, pose | Our code | The same code, called the same way |
 
+- **The two names in the table are Paper's only.** NeoForge has neither yet; there it is what S0.4.2 builds.
 - **How the brain gets in:** when a body is made, the comparison puts a brain into the body's protected field `brain`,
   by reflection, as the check `vanilla_brain_on_mannequin` does (Tested on NeoForge). Our loop ticks it.
 - **That behaviours run on a mannequin** is a Hypothesis: that check has none. It is shown first, before anything is
@@ -40,10 +41,10 @@ A block in which this does not hold is invalid, as on the first page.
 
 | Must be the same | How it is made so | How it is checked |
 |---|---|---|
-| What is sensed | 10 blocks to each side (see `FOLLOW_RANGE` below) | The same creatures in it |
-| What is decided | The nearest that is after the companion, its owner or their pet | The dry check below |
-| What is reached | The same code walks, turns and strikes | Blows landed differ by 5% at most (own number) |
-| How often | Two paces, each the same on both sides: every tick, and every 20 ticks | The count of looks |
+| What is sensed | 10 blocks to each side (see `FOLLOW_RANGE` below) | The replay |
+| What is decided | One rule: the nearest that is after the companion, its owner or their pet | The replay |
+| What is reached | The same code walks, turns and strikes | The live check: lag and blows |
+| How often | Two paces, the same on both sides: every tick, every 20 | The count of looks, for each companion |
 
 - **`FOLLOW_RANGE`** is how far the game's sensor looks. A mannequin has no such attribute (Verified:
   `DefaultAttributes`), so part c adds it, with 10: on NeoForge as the checks do today, on Paper with
@@ -54,22 +55,51 @@ A block in which this does not hold is invalid, as on the first page.
 - **Why the game's sensor is not used at every tick:** its pace is fixed, and a sensor of our own would need one more
   closed part of the game, the constructor of `SensorType` (Verified). We choose a behaviour of ours that looks at every
   tick. So at that pace no sensor of the game is measured.
-- **A brain starts and ends a fight up to one tick later,** because it changes its activity after its own tick, as the
-  piglin's does (Verified: `Piglin#customServerAiStep`). At the slow pace the sensor starts at a random tick of its 20
-  (Verified: `Sensor#randomlyDelayStart`), so there the start may differ by up to 20 ticks. Both are allowed, and
-  written down.
-- **Dry check, not measured:** for 1,200 ticks of the crowd and of the fight, both sides are asked in the same tick
-  about the same scene, at every tick. They must name the same attacker each time. If not, nothing is measured.
+- **When each looks, at the slow pace:** the game's sensor starts at a random tick of its 20 (Verified:
+  `Sensor#randomlyDelayStart`). Companion by companion, both sides draw that tick from the same seed, so number 7 looks
+  at the same ticks on both. The report shows how the looks fall over the 20 ticks.
+- **Between two looks** both sides keep the last target. A target that is dead, gone or in another world is dropped at
+  the next tick. One that is only no longer after them is dropped at the next look.
+
+**First check, the replay of choices.** Not timed, and nothing live is touched: neither side walks, strikes or changes a
+body the other uses.
+
+- Looks are recorded with their tick: who is in the box, where, and whom each is after. Both sides choose from the same
+  record, look by look. They must name the same target every time. If two are equally near, either is right.
+- The record holds a target that changes, one that is lost (dead, gone, no longer after them), and none at all.
+- What the game's sensor lists and what our question lists, asked in the same tick, must be the same creatures.
+- If one choice differs, nothing is measured.
+
+**Second check, the live run.** The two sides run in blocks of their own, so they are not asked to agree tick by tick.
+Each is held to the rule:
+
+- **At each look,** the target it names must be the one the rule gives for who was there. The run writes that down
+  itself, on both sides, outside the clock.
+- **Changes are scripted,** in every block of the fight, for each companion: six times another attacker becomes the
+  nearest, and six times it loses its target for 40 ticks (own numbers). A count of blows alone would not show an old
+  choice.
+- **Lag allowed from the look to the act:** none for ours, one tick for the brain, because it changes its activity after
+  its own tick, as the piglin's does (Verified: `Piglin#customServerAiStep`). From the change to the look it is 20 ticks
+  at most at the slow pace.
+- **Blows landed in the fight,** in the two blocks of a pair: for all 25 together they differ by at most 5% of the
+  larger number, and for no companion by more than 10% or 2 blows, whichever is more (own numbers). A companion with
+  fewer than 5 makes the block invalid, so none has zero. In the other scenes both sides must have zero.
 
 ## 4. What is measured, and the verdict
 
 - **Scenes:** at rest, crowd, following and fighting, with 25 companions. "No way" is left out: the search is the same
   code on both sides.
 - **Blocks:** ours, brain, brain, ours, or the reverse, for each scene and pace. Twelve jobs for each platform.
-- **The value for a job** is the time in our calls: the median of each block, ours less the brain's in each half of the
-  job, and the mean of the two. The brain's side is clocked round the same loop, with its tick inside. The whole server
-  tick is shown beside it. If its interval lies wholly beyond 0.5 ms the other way, there is no verdict. Drift is the
-  first block less the last, which are the same side; its limit is the first page's.
+- **The value of a block** is all the time in our calls, added up and divided by its 1,200 ticks, at both paces. That is
+  60 full rounds of the slow pace. **The value for a job** is ours less the brain's in each half, and the mean of the
+  two. The brain's side is clocked round the same loop, with its tick inside.
+- **Why not a median of ticks:** 25 looks in one tick, or spread over 20, are the same work. The median would be near 0
+  for the first and not for the second.
+- **Only to explain:** the median and the slow ticks of both sides. This is apart from the budget, where the typical
+  tick stays the owner's mark.
+- **Beside it, the whole server tick,** added up and divided the same way. If its interval lies wholly beyond 0.5 ms the
+  other way, there is no verdict.
+- **Drift** is the first block less the last, which are the same side, by the same sum. Its limit is the first page's.
 - **What matters:** 0.5 ms for all 25, 1% of a tick (own number, fixed before the run).
 
 | The interval of ours less the brain's | Verdict for that scene, pace and platform |
@@ -85,7 +115,8 @@ put together: if they disagree, the report says so.
 
 **What does not count as an answer:**
 
-- **Our tick at rest** (step 1) is the most another way could save *at rest*. It says nothing about the other scenes.
+- **Step 1** is no upper limit for what could be saved: it judges how the median of the whole tick changes. Only our
+  idle calls, timed directly on fixed inputs, could give a limit, and only for what is inside those calls.
 - **The game's two sensors with empty tasks** decide nothing and reach nothing. That is a stand-in, and no lower limit.
 - **The brain's side here is small too:** only the fight, following and rest are in it. If it wins, that justifies a
   prototype and no more. If it loses, this way of building it is dearer, not every one.
@@ -96,7 +127,7 @@ put together: if they disagree, the report says so.
 |---|---|---|---|
 | a | One place in a tick where "whom to fight, and what now" is handed in | The core | With S0.4.2 |
 | b | A check that behaviours of ours run on a mannequin | The NeoForge spike's checks | Any time before c |
-| c | The brain's side, the slow pace for ours, the dry check | Test code for NeoForge | After a and b |
+| c | The brain's side, the slow pace for ours, the two checks | Test code for NeoForge | After a and b |
 | d | The run on NeoForge | Beside step 3's run | After step 3 |
 | e | The run on Paper, with c's classes | A build of its own, below | After d, and the amendment |
 | f | The new value and verdict in `server_time.py`, with tests | `spikes` | With d |
@@ -126,25 +157,27 @@ are this design's. The text:
 > - **The exception:** the code of that comparison, in `spikes/brain-comparison-paper`, may use the Paper server's own
 >   classes and reflection. No other code may.
 > - **Never in the product:** not in `core`, not in `spikes/body-paper`, whose build keeps to the public API, and in no
->   jar that is given to players. The count of Paper internals used stays 0.
+>   jar that is given to players. The count of Paper internals used, which is about the product we ship, stays 0. What
+>   this test uses is listed by name in its own folder, apart from that count.
 > - **It ends** when the owner has decided this record: the folder is then removed, and git keeps it.
 > - **What this changes above:** server time can now be measured on Paper too. The decision stays Proposed until it is.
 
 ## 7. What it costs
 
 Pull requests are counted from the parts named. Minutes are sums of the blocks, with 5 for warm-up and 3 for the build
-(Hypothesis). All steps have twelve jobs for each platform.
+(Hypothesis). The comparison has 2 more for the replay, one pass in each job; each further pass adds 2. All steps have
+twelve jobs for each platform.
 
 | Step | Work | One job | All jobs |
 |---|---|---|---|
 | 1. At rest, Paper | 1 pull request, and one on the trial branch | 18 min | 3.6 hours |
 | 2. Five scenes, Paper | 1 pull request | 30 min | 6 hours |
 | 3. Five scenes, NeoForge | 1 or 2: the run there is new | 30 min | 6 hours |
-| 4. Comparison, NeoForge | 3: parts a, b, and c with d and f | 43 min | 8.6 hours |
-| 4. Comparison, Paper | 2: the amendment, and part e | 43 min and more | 8.6 hours and more |
-| Together | 9 or 10, and the trial branch | | About 33 hours |
+| 4. Comparison, NeoForge | 3: parts a, b, and c with d and f | 45 min | 9 hours |
+| 4. Comparison, Paper | 2: the amendment, and part e | 45 min and more | 9 hours and more |
+| Together | 8 or 9, and the trial branch | | About 34 hours |
 
-- **The comparison alone** is about 17 of the 33 hours, and about half of the pull requests.
+- **The comparison alone** is about 18 of the 34 hours, and 5 of the pull requests.
 - **Money: none.** GitHub's standard machines are free for public repositories [4]. Up to 20 jobs run at once on the
   free plan [5], so a step's twelve run side by side, if nothing else runs, and take about as long as one.
 - **Not known:** how long `paperweight-userdev` takes to prepare on a new machine. A run that gives no verdict costs its
