@@ -238,12 +238,20 @@ final class Sleep {
 
     /** One step from where the night stands; true if there is nothing more to do on this tick. */
     private boolean isEnoughForThisTick(Mannequin body, FollowSteering steering, Block ownerBed) {
-        return switch (doing) {
+        boolean roundWasOver = roundOver;
+        boolean enough = switch (doing) {
             case NOTHING -> roundOver ? choosePost(body, steering, ownerBed) : chooseBed(body, steering, ownerBed);
             case TO_BED -> walkToBed(body, steering);
             case TO_POST, ON_GUARD -> guard(body, steering, ownerBed);
             case ASLEEP -> true;
         };
+        if (!enough && roundOver && !roundWasOver) {
+            // The round ended on this step, maybe far out on the way to a bed: the leash is asked again, on the next
+            // tick, before a post is chosen and walked to (issue 464).
+            steering.stop();
+            return true;
+        }
+        return enough;
     }
 
     /**
