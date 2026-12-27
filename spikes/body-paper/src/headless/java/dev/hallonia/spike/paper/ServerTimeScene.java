@@ -34,6 +34,8 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
  */
 abstract class ServerTimeScene {
     static final int GROUP = 25;
+    /** The measured ticks of a block (design, section 3). */
+    static final int MEASURED = 1200;
     static final String[] NAMES = {"crowd", "following", "fighting", "noway"};
     /** The columns after the common ones: companions with all cows near, zombies alive, companions with no way, cells. */
     static final int EXTRAS = 4;
