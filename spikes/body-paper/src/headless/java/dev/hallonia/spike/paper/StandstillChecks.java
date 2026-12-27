@@ -411,7 +411,9 @@ final class StandstillChecks {
 
         /**
          * The drag's write at HIGHEST is held; then another handler puts string into the pack, and the write at
-         * MONITOR, after which no handler of ours comes, ends in an Error.
+         * MONITOR, after which no handler of ours comes, ends in an Error. A limit: until the freeze is mended the
+         * record may still have the drag's image, six logs in the pack, while the cancelled drag left them on the
+         * cursor. A save in between, once they are in the inventory, has them twice: the failed move's own window.
          */
         private List<Step> aDragWithAnErrorAtItsLastWrite() {
             String when = "a drag, an Error at its last write";
@@ -1465,6 +1467,8 @@ final class StandstillChecks {
     private static final class CraftAndFurnace extends StandstillCheck {
         /** Longer than the way to the table. */
         private static final int STANDS = 30;
+        /** A walker stopped by the freeze is braked by friction alone: 0.22 blocks in the run of 2026-12-27, 10:10. */
+        private static final int COMES_TO_REST = 10;
         private static final double STOOD_STILL = 0.1;
         private Map<Integer, ItemStack> pack = Map.of();
         private Errand job;
@@ -1549,8 +1553,9 @@ final class StandstillChecks {
                                 + ": not staged, the job is over");
                         freezesBy(when, change);
                         pack = copyOfThePack();
-                        stood = companion.body().getLocation();
                     }),
+                    ticks(COMES_TO_REST),
+                    doIt(() -> stood = companion.body().getLocation()),
                     ticks(STANDS),
                     doIt(() -> {
                         expect(pack.equals(carried()), when + ": the pack holds " + carried() + ", and should hold "

@@ -830,6 +830,9 @@ The first two checks run the staging of `record_pack_internal_move_is_in_the_rec
 `HIGHEST` or at `MONITOR`, and, with the write before, a drag whose window another handler closes. A click out of a
 frozen pack is refused twice over, by the standstill and by the write that is not held; a key's exchange only by the
 first, so the faults below show in the key.
+A limit of a drag whose last write fails after its first one held: until the freeze is mended the record may have the
+drag's image while the cancelled drag left the stack on the cursor. A save in that window has it twice (the owner's
+ruling above).
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
