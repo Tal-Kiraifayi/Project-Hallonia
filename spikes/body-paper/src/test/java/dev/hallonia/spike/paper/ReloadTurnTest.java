@@ -53,24 +53,40 @@ class ReloadTurnTest {
 
     /**
      * Through {@link ReloadTurn#preflight()} itself, which reads the server's world and world folder: a stand-in server
-     * gives them. The roster's look is static and made once, so this is the only test that calls preflight. A preflight
-     * that asked {@code refusal()} directly at each start would refuse the second start here, as the first check's pack
+     * gives them. The roster's look is static and made once, so it is reset for this test and put back
+     * after it. A preflight that asked {@code refusal()} directly at each start would refuse the second start here, as the first check's pack
      * is by then in its folder.
      */
     @Test
     void preflightLooksOnceAndASecondStartAfterTheFirstChecksPackIsNotRefused(@TempDir Path container)
             throws Exception {
         // Bukkit.setServer asks more of a server than the stand-in answers (it threw NoSuchElementException):
-        // the field is what Bukkit's statics read.
+        // the field is what Bukkit's statics read. The server and the roster's look are put back as they were.
+        // This shows "one look, kept": a preflight that never looked at all would pass it too.
         Field server = Bukkit.class.getDeclaredField("server");
         server.setAccessible(true);
-        Object before = server.get(null);
+        Object serverBefore = server.get(null);
+        Object roster = field(ReloadTurn.class, "ROSTER").get(null);
+        Field looked = field(ReloadTurn.Looked.class, "looked");
+        Field refusal = field(ReloadTurn.Looked.class, "refusal");
+        Object lookedBefore = looked.get(roster);
+        Object refusalBefore = refusal.get(roster);
         server.set(null, standInServer(container));
+        looked.set(roster, false);
+        refusal.set(roster, null);
         try {
             askPreflightTwice(container);
         } finally {
-            server.set(null, before);
+            server.set(null, serverBefore);
+            looked.set(roster, lookedBefore);
+            refusal.set(roster, refusalBefore);
         }
+    }
+
+    private static Field field(Class<?> owner, String name) throws NoSuchFieldException {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 
     private static void askPreflightTwice(Path container) throws IOException {
