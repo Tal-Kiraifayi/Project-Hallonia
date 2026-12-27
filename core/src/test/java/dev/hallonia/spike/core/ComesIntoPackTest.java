@@ -68,6 +68,13 @@ class ComesIntoPackTest {
     }
 
     @Test
+    void aBundleOnTheCursorOrTheHotbarGivesNoCreditForTheSlot() {
+        assertEquals(new Move<>("bundle", null, false), of(Click.LEFT, true, "stick", "bundle", null).orElseThrow());
+        assertEquals(new Move<>("bundle", null, false),
+                of(Click.NUMBER_KEY, true, "stick", "", "bundle").orElseThrow());
+    }
+
+    @Test
     void aLeftClickOutsideThePackPutsNothingIn() {
         assertTrue(of(Click.LEFT, false, "stick", "paper", null).isEmpty());
         assertTrue(of(Click.NUMBER_KEY, false, "stick", "", "paper").isEmpty());
