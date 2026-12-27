@@ -159,10 +159,10 @@ class CompanionRecordTest {
     @Test
     void severalHeavyOnesGoHeaviestFirstUntilTheRestFits() {
         MapRecordStore store = new MapRecordStore();
-        byte[] third = new byte[500_000];
+        byte[] third = new byte[600_000];
         third[0] = 3;
         CompanionRecord given = new CompanionRecord(fullPack(10),
-                List.of(new byte[500_000], new byte[500_000], third), List.of(), 20, 5.0, OptionalDouble.empty());
+                List.of(new byte[600_000], new byte[600_000], third), List.of(), 20, 5.0, OptionalDouble.empty());
         List<CompanionRecord.LeftOut> left = given.write(store);
         assertEquals(List.of(0, 1), left.stream().map(CompanionRecord.LeftOut::besideIndex).toList());
         CompanionRecord stored = CompanionRecord.read(store).record();
