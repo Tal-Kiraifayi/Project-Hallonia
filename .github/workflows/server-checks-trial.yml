@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #469, play side (issue #469, ticks without ageing counted as walked) at 8967dd21f5b11757139830e68f8032a1350c54f4: paper 5, neoforge 5, reload 4 as before. Paper job 1 also makes 1 start with a fault (.github/trial/faults.py): the mend taken out; it must fail gather_order_while_the_body_is_not_ticked_still_fells_the_tree and nothing else. The mod has no second start.
-  BASELINE: 8967dd21f5b11757139830e68f8032a1350c54f4
+  # The full counted run of #471 (the room sweep over a wall in the row below the feet) at cf6bab878ba178c83231674ac3dd832aae09a8ac: paper 5, neoforge 5, reload 4 as before. Paper job 1 also makes 1 start with a fault (.github/trial/faults.py): the sweep reads the row below; it must fail terrain_room_over_a_wall_in_the_row_below (others that ask the sweep may fail too). The mod has no second start.
+  BASELINE: cf6bab878ba178c83231674ac3dd832aae09a8ac
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 8967dd21f5b11757139830e68f8032a1350c54f4
+  RELOAD_COMMIT: cf6bab878ba178c83231674ac3dd832aae09a8ac
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

@@ -1,7 +1,7 @@
-# The full run of #469, play side (issue #469: a body the server does not tick cannot move, so ticks without ageing must
-# not count as walked). Paper job 1 runs the one start below after its counted pass, 12 minutes at most. 469a: the mend taken
-# out, every tick of a walk counts as walked again although the body did not age; the check
-# gather_order_while_the_body_is_not_ticked_still_fells_the_tree must fail, and nothing else. The mod has no second start in this workflow.
+# The full run of #471 (the room sweep over a wall in the row below the feet). Paper job 1 runs the one start below after
+# its counted pass, 12 minutes at most. 471a: the sweep reads the row below the feet as well, so the wall's 1.5 high box
+# refuses room; the check terrain_room_over_a_wall_in_the_row_below must fail. Other checks that ask the sweep may fail
+# too (the tool allows one proof; the rest show under "other verdicts that changed"). The mod has no second start here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -9,20 +9,20 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-# The core is a build of its own beside the body, so the file is reached from the body's folder.
-WALK_FILE = "../../core/src/main/java/dev/hallonia/spike/core/WalkAllowance.java"
-WALK_CHECK = "gather_order_while_the_body_is_not_ticked_still_fells_the_tree"
+WALL_FILE = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
+WALL_CHECK = "terrain_room_over_a_wall_in_the_row_below"
 
-# The mend of #469 taken out: every tick counts as walked, whether the body aged or not.
-EVERY_TICK_WALKED = (WALK_FILE, "if (counted && ageInTicks == ageAtLastCount) {", "if (false) {")
+# The sweep reads the block rows from one below the feet's row.
+READS_THE_ROW_BELOW = (WALL_FILE, "for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {",
+                       "for (int by = (int) Math.floor(hull.getMinY()) - 1; by < hull.getMaxY(); by++) {")
 
 STARTS = {
-    "469a": {
+    "471a": {
         "run": 1,
-        "only": True,
-        "edits": [EVERY_TICK_WALKED],
-        "proofs": [("the mend taken out: ticks without ageing count as walked, and the errand is given up while the body is not ticked",
-                    WALK_CHECK, "FAIL", r"the errand ended \d+ ticks after the order, the body not ticked once")],
+        "only": False,
+        "edits": [READS_THE_ROW_BELOW],
+        "proofs": [("the sweep reads the row below: the wall's stub refuses room, the body walks over it",
+                    WALL_CHECK, "FAIL", r"^the sweep says no room: the sweep: no room; the body: came across after \d+ ticks, at \(")],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
