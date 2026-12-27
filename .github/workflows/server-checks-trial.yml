@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #444 (server time, step 2: the measuring tool and its result) at 737c230f7cec0cfb5e06ebc399f9211be8b71674: the same 485 checks as main, 481 expected to pass and 4 known gaps. No start with a fault: the tool adds no check, and its own rehearsal and counted runs are separate.
-  BASELINE: 737c230f7cec0cfb5e06ebc399f9211be8b71674
+  # #189 and #190 (the stall starts of HAL-CHK-15 and the address starts of HAL-CHK-16) at 2324f7aca973cb2648201d9bf549cb9c87d7d8b6: main after #444, the same 485 checks, 481 expected to pass and 4 known gaps. Paper jobs 1 to 5 each run one start with a stall or an address after their counted pass (.github/trial/faults.py).
+  BASELINE: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 737c230f7cec0cfb5e06ebc399f9211be8b71674
+  RELOAD_COMMIT: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
