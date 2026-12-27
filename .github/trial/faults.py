@@ -1,4 +1,4 @@
-# The full run of #466 (issue #132, the copy scripts): no start with a fault. Kept because the workflow calls it.
+# The full run of #470 (issue #469, the rim check waits for the body): no start with a fault. Kept because the workflow calls it.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
