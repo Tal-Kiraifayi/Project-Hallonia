@@ -517,6 +517,11 @@ final class KitChecks {
         public Outcome tick(Arena arena, int tick) {
             boolean[] armed = {false};
             Inventory real = Bukkit.createInventory(null, SLOTS);
+            // Room for 3 snowballs only: a stack of 13 and stone in every other slot.
+            for (int slot = 0; slot < SLOTS; slot++) {
+                real.setItem(slot, new ItemStack(Material.COBBLESTONE, 64));
+            }
+            real.setItem(0, new ItemStack(Material.SNOWBALL, 13));
             Inventory carried = (Inventory) Proxy.newProxyInstance(Inventory.class.getClassLoader(),
                     new Class<?>[] {Inventory.class}, (proxy, method, args) -> {
                         if (armed[0] && method.getName().equals("setItem")) {
@@ -554,9 +559,13 @@ final class KitChecks {
             boolean untouched = off.getType() == Material.STICK;
             boolean stopped = moved.size() == 1 && moved.getFirst().where() == CompanionPack.Where.STOPPED;
             boolean logged = said.size() == 1 && said.getFirst().contains("the owner's inventory threw");
-            String saw = Checks.fmt("hand slot %s, off hand %s, dropped %s, moved %s, logged %s", hand, off, dropped,
-                    moved, said);
-            boolean pass = kept && untouched && dropped.isEmpty() && stopped && logged;
+            // The 3 that landed before the throw stay where they are: the owner has 13 and 3, and nothing is claimed.
+            int ownerHas = java.util.Arrays.stream(real.getContents())
+                    .filter(item -> item != null && item.getType() == Material.SNOWBALL)
+                    .mapToInt(ItemStack::getAmount).sum();
+            String saw = Checks.fmt("hand slot %s, off hand %s, dropped %s, moved %s, logged %s, owner's snowballs %d"
+                    + " (wanted 16)", hand, off, dropped, moved, said, ownerHas);
+            boolean pass = kept && untouched && dropped.isEmpty() && stopped && logged && ownerHas == 16;
             return pass ? Outcome.pass(saw) : Outcome.fail(saw);
         }
     }
