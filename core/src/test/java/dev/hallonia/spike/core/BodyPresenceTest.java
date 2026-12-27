@@ -587,6 +587,38 @@ class BodyPresenceTest {
         assertNextDeathGivesANewBody(presence);
     }
 
+    /** Issue 447, round 3: with an earlier body of the owner's standing, no road makes a body until it is out. */
+    @Test
+    void noRoadMakesABodyWhileTheGateForTheOwnersEarlierBodiesIsClosed() {
+        boolean[] out = {false};
+        BodyPresence<FakeBody> presence = presence();
+        presence.gateBodiesOn(() -> out[0]);
+        assertThrows(IllegalStateException.class, () -> presence.arrive(Arrival::aimBesideOwner), "the first body");
+        assertEquals(0, made.size(), "none made by the first road");
+        out[0] = true;
+        presence.arrive(Arrival::aimBesideOwner);
+        assertTrue(presence.putAway());
+        out[0] = false;
+        int before = made.size();
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true), "a come");
+        assertThrows(IllegalStateException.class, presence::spawnBody, "a contact's return");
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked, "a death's return");
+        assertEquals(before, made.size(), "no body made by any road");
+        out[0] = true;
+        assertTrue(presence.comeToOwner(place -> true), "once the earlier body is out");
+        assertEquals(before + 1, made.size());
+    }
+
+    @Test
+    void aBodyIsNotRemadeInPlaceWhileTheGateForTheOwnersEarlierBodiesIsClosed() {
+        BodyPresence<FakeBody> presence = arrived();
+        presence.gateBodiesOn(() -> false);
+        int before = made.size();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(before, made.size(), "no body made");
+        assertTrue(made.getLast().isInTheWorld(), "the body it has stays");
+    }
+
     @Test
     void aBodyThatCouldNotBeRolledBackGoesWithTheCompanion() {
         BodyPresence<FakeBody> removed = withABodyLeftOver();
