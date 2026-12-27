@@ -274,6 +274,10 @@ class CompanionSessionPortsTest {
         private boolean throwsAsItPauses;
         /** What the test does as the member is paused, before it answers. */
         private Runnable duringPause = () -> { };
+        /** How many tries at putting it away throw, from now; after them one works. */
+        private int triesThatThrow;
+        /** While true a try answers that a body is still in the world. */
+        private boolean staysInTheWorld;
 
         Member(Owner owner, boolean throwsAsItArrives) {
             this.owner = owner;
@@ -309,6 +313,26 @@ class CompanionSessionPortsTest {
             lines.add("pauses");
             duringPause.run();
             throwIf(throwsAsItPauses);
+        }
+
+        @Override
+        public void startsToLeave() {
+            lines.add("starts to leave");
+        }
+
+        @Override
+        public boolean putAway() {
+            lines.add("tries to go");
+            if (triesThatThrow > 0) {
+                triesThatThrow--;
+                throwIf(true);
+            }
+            return !staysInTheWorld;
+        }
+
+        @Override
+        public void comesBack() {
+            lines.add("comes back");
         }
 
         @Override
@@ -348,6 +372,16 @@ class CompanionSessionPortsTest {
         @Override
         public void isBack(UUID id) {
             tell("isBack " + id.getLeastSignificantBits());
+        }
+
+        @Override
+        public void isPutAway(UUID id) {
+            tell("isPutAway " + id.getLeastSignificantBits());
+        }
+
+        @Override
+        public void cameBack(UUID id) {
+            tell("cameBack " + id.getLeastSignificantBits());
         }
 
         private void tell(String line) {
@@ -675,5 +709,196 @@ class CompanionSessionPortsTest {
                 () -> assertFalse(off.hasCompanion(ID), "a companion"),
                 () -> assertEquals(Optional.of(STOOD), off.keptPlaceOf(ID), "the place kept"),
                 () -> assertEquals(List.of(), linesOf(() -> off.leftForSecondLogin(ID)), "a call for no one"));
+    }
+
+    private static final PutAwayLines LINES = new PutAwayLines("not yet", "away");
+    private static final String LEAVES = "T|Wren|" + CompanionSession.LEAVES_LINE;
+    private static final String NOT_YET = "T|Wren|" + CompanionSession.NOT_AWAY_YET_LINE;
+    private static final String PUT_AWAY = "T|Wren|" + CompanionSession.PUT_AWAY_LINE;
+    private static final String COMES_BACK = "T|Wren|" + CompanionSession.COMES_BACK_LINE;
+    private static final String PUT_AWAY_REFUSED =
+            "T|Wren|putting it away refused: it waits for its owner, or is leaving already; nothing changes";
+
+    /** Ann's companion, joined and put away by the first try. Returns the number of that putting away. */
+    private long putAway() {
+        session.joined(ID, login("Ann"));
+        session.putAway(ID, LINES);
+        return session.putAwayNumber(ID).orElseThrow();
+    }
+
+    @Test
+    void putAwayItStaysInTheSessionNotTickedAndTheListenerThenTheOwnerAreTold() {
+        session.joined(ID, login("Ann"));
+        Member member = members.getFirst();
+        assertEquals(List.of(LEAVES, "starts to leave", "tries to go", PUT_AWAY, "isPutAway 1", "Ann hears: away"),
+                linesOf(() -> assertTrue(session.putAway(ID, LINES))));
+        assertEquals(List.of(), linesOf(session::tick), "a tick while it is put away");
+        assertAll(
+                () -> assertSame(member, session.companionOf(ID).orElse(null), "the companion"),
+                () -> assertTrue(session.isPutAway(ID), "put away"),
+                () -> assertFalse(session.isLeaving(ID), "leaving"),
+                () -> assertEquals(0, member.ticks, "ticks"),
+                () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept by it"));
+    }
+
+    /** Until a try works it is leaving: no notice, no tick, one trouble logged and its owner told once. */
+    @Test
+    void aTryThatFailsIsMadeAgainEachTickAndTheTroubleIsLoggedAndToldOnce() {
+        troubles = new ArrayList<>();
+        session.joined(ID, login("Ann"));
+        Member member = members.getFirst();
+        member.triesThatThrow = 2;
+        assertEquals(List.of(LEAVES, "starts to leave", "tries to go", NOT_YET, "Ann hears: not yet"),
+                linesOf(() -> assertTrue(session.putAway(ID, LINES))));
+        assertAll(
+                () -> assertTrue(session.isLeaving(ID), "leaving"),
+                () -> assertFalse(session.isPutAway(ID), "put away"),
+                () -> assertTrue(session.putAwayNumber(ID).isEmpty(), "a number to come back by"));
+        assertEquals(List.of("tries to go"), linesOf(session::tick), "the second try throws too");
+        assertEquals(List.of("tries to go", PUT_AWAY, "isPutAway 1", "Ann hears: away"), linesOf(session::tick));
+        assertEquals(List.of(), linesOf(session::tick), "no try after that");
+        assertEquals(1, troubles.size(), "troubles");
+        assertEquals(0, member.ticks, "ticks");
+    }
+
+    /** No throw, but a body still in the world: that is not put away either. */
+    @Test
+    void aTryThatLeavesABodyInTheWorldDoesNotCount() {
+        troubles = new ArrayList<>();
+        session.joined(ID, login("Ann"));
+        members.getFirst().staysInTheWorld = true;
+        session.putAway(ID, LINES);
+        assertTrue(session.isLeaving(ID));
+        assertEquals("its body is still in the world", troubles.getFirst().getMessage());
+        members.getFirst().staysInTheWorld = false;
+        session.tick();
+        assertTrue(session.isPutAway(ID));
+    }
+
+    /** The notices come after it is put away, each on its own: one that throws is logged, not tried again. */
+    @Test
+    void noticesThatThrowChangeNothingAndAreNotGivenAgain() {
+        troubles = new ArrayList<>();
+        Login ann = login("Ann");
+        session.joined(ID, ann);
+        listener.throwing = true;
+        ann.throwsWhenToldOnce = true;
+        assertEquals(List.of(LEAVES, "starts to leave", "tries to go", PUT_AWAY, "T|Wren|telling the listener threw",
+                "T|Wren|telling their owner threw"), linesOf(() -> session.putAway(ID, LINES)));
+        listener.throwing = false;
+        assertEquals(List.of(), linesOf(session::tick));
+        assertTrue(session.isPutAway(ID));
+    }
+
+    @Test
+    void broughtBackItIsTickedAgainAndTheListenerIsTold() {
+        long number = putAway();
+        assertEquals(List.of("comes back", COMES_BACK, "cameBack 1"),
+                linesOf(() -> assertTrue(session.comeBack(ID, number))));
+        session.tick();
+        assertAll(
+                () -> assertEquals(1, members.size(), "members made"),
+                () -> assertEquals(1, members.getFirst().ticks, "ticks"),
+                () -> assertFalse(session.isPutAway(ID), "put away"),
+                () -> assertFalse(session.isLeaving(ID), "leaving"));
+    }
+
+    /** A number is good for one return, and only of the putting away it is of; one that is leaving has none. */
+    @Test
+    void aReturnWithAnOldNumberOrASecondOneWithTheSameDoesNothing() {
+        long first = putAway();
+        assertTrue(session.comeBack(ID, first));
+        assertEquals(List.of(), linesOf(() -> assertFalse(session.comeBack(ID, first), "a second one")));
+        session.putAway(ID, LINES);
+        assertEquals(List.of(), linesOf(() -> assertFalse(session.comeBack(ID, first), "at a later leave")));
+        assertTrue(session.isPutAway(ID));
+        session.left(ID);
+        long next = putAway();
+        assertEquals(List.of(), linesOf(() -> assertFalse(session.comeBack(ID, next - 1), "of one that ended")));
+        assertFalse(session.comeBack(OTHER, 0), "nobody's");
+        assertTrue(session.comeBack(ID, next));
+        members.getLast().staysInTheWorld = true;
+        troubles = new ArrayList<>();
+        session.putAway(ID, LINES);
+        assertFalse(session.comeBack(ID, next + 1), "while it is leaving");
+    }
+
+    @Test
+    void puttingAwayNobodyOrOneAlreadyLeavingOrWaitingChangesNothing() {
+        troubles = new ArrayList<>();
+        assertEquals(List.of(), linesOf(() -> assertFalse(session.putAway(ID, LINES), "nobody")));
+        long number = putAway();
+        assertEquals(List.of(PUT_AWAY_REFUSED), linesOf(() -> assertTrue(session.putAway(ID, LINES))));
+        assertEquals(number, session.putAwayNumber(ID).orElseThrow(), "its number stays good");
+        session.joined(OTHER, login("Bo"));
+        session.leftForSecondLogin(OTHER);
+        assertEquals(List.of(PUT_AWAY_REFUSED), linesOf(() -> assertTrue(session.putAway(OTHER, LINES))));
+        assertFalse(session.isLeaving(OTHER) || session.isPutAway(OTHER), "their owner is not here");
+    }
+
+    /** A second login keeps it put away: nothing to pause, and the listener hears neither that it waits nor is back. */
+    @Test
+    void aSecondLoginKeepsItPutAwayAndTheListenerIsToldNeitherOfAWaitNorOfAReturn() {
+        long number = putAway();
+        assertEquals(List.of(WAITS), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertFalse(session.comeBack(ID, number), "while its owner is gone");
+        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
+                linesOf(() -> session.joined(ID, login("Ann again"))));
+        assertTrue(session.isPutAway(ID));
+        assertTrue(session.comeBack(ID, number));
+    }
+
+    /** Leaving, its owner gone for a second login: its body is paused, and no try is made until they are back. */
+    @Test
+    void whileItsOwnerIsGoneForASecondLoginOneThatIsLeavingIsNotTriedAgain() {
+        troubles = new ArrayList<>();
+        session.joined(ID, login("Ann"));
+        members.getFirst().triesThatThrow = 1;
+        session.putAway(ID, LINES);
+        assertEquals(List.of(WAITS, "pauses"), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(List.of(), linesOf(session::tick));
+        session.joined(ID, login("Ann again"));
+        assertEquals(List.of("tries to go", PUT_AWAY, "isPutAway 1", "Ann again hears: away"),
+                linesOf(session::tick));
+    }
+
+    /** Every end is the ordinary one, leaving or put away, and nothing of it is left for the next companion. */
+    @Test
+    void aLogOutTheStopAndAFreshOneEndItAsAnyOther() {
+        putAway();
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> session.left(ID)));
+        putAway();
+        assertEquals(List.of("ended 1 SERVER_STOP", "removed"), linesOf(session::stopping));
+        putAway();
+        session.fresh(ID, login("Ann"));
+        session.tick();
+        assertEquals(1, members.getLast().ticks, "ticks of the fresh one");
+        troubles = new ArrayList<>();
+        members.getLast().staysInTheWorld = true;
+        session.putAway(ID, LINES);
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> session.left(ID)), "while it is leaving");
+        assertEquals(List.of(), linesOf(session::tick));
+    }
+
+    /** The wait of a second login runs out while it is put away: the ordinary leave. */
+    @Test
+    void aWaitThatRunsOutEndsOneThatIsPutAway() {
+        putAway();
+        session.leftForSecondLogin(ID);
+        now = START.plus(LIMIT);
+        assertEquals(List.of(TOO_LATE, "ended 1 LEFT", "removed"), linesOf(session::tick));
+        assertFalse(session.hasCompanion(ID));
+    }
+
+    /** The guard forgets a trouble as it is put away: one after its return is told again. */
+    @Test
+    void aTroubleFromBeforeItWasPutAwayIsForgotten() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsOnTick = true;
+        session.tick();
+        session.putAway(ID, LINES);
+        session.comeBack(ID, session.putAwayNumber(ID).orElseThrow());
+        List<String> tick = linesOf(session::tick);
+        assertEquals("Ann hears: Wren has run into a problem and may not respond.", tick.getLast(), tick.toString());
     }
 }

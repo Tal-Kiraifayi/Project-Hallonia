@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
+import org.bukkit.inventory.ItemStack;
 
 /** An owner that passes every ask on to another one, asked for each time. */
 abstract class PassingOwner implements Owner {
@@ -48,6 +50,11 @@ abstract class PassingOwner implements Owner {
     @Override
     public boolean hasId(UUID entityId) {
         return owner().hasId(entityId);
+    }
+
+    @Override
+    public Collection<ItemStack> takeIn(ItemStack item) {
+        return owner().takeIn(item);
     }
 
     @Override

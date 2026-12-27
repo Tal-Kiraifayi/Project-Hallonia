@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -89,6 +90,25 @@ class CurrentErrandTest {
         assertTrue(current.isEmpty());
         assertEquals(List.of("doing", "name", "partDone", "pause"),
                 Arrays.stream(original.getSuppressed()).map(Throwable::getMessage).sorted().toList());
+        assertEquals(1, broken.pauses);
+    }
+
+    /**
+     * CurrentErrand, endEarly: "Taken out of hand first … whatever throws after that, it is not in hand still". The
+     * errand fails the test if it is asked anything while still in hand.
+     */
+    @Test
+    void anErrandThatEndsEarlyIsOutOfHandBeforeItIsPutDownAndAlsoIfThatThrows() {
+        CurrentErrand current = new CurrentErrand(told -> {
+        });
+        FakeErrand broken = new FakeErrand("gather wood");
+        current.start(broken, WORKER);
+        broken.throwsWhenAsked = true;
+        broken.outOfHand = current::isEmpty;
+
+        assertEquals("pause", assertThrows(IllegalStateException.class, () -> current.endEarly(WORKER)).getMessage());
+
+        assertTrue(current.isEmpty());
         assertEquals(1, broken.pauses);
     }
 

@@ -155,6 +155,38 @@ class McpProtocolTest {
         assertEquals(List.of("SPIKE|ai-loop|call failed|wait_for_event: " + cause), lines);
     }
 
+    /**
+     * The app's contact (issue 420, the owner's count "At the last contact"): every message the protocol is given is
+     * told, before anything is read from it, whether it is answered, answered with an error, refused, or a notification
+     * with no answer. One that fails is contact too: an error in one call is never a reason to count the app gone.
+     */
+    @Test
+    void everyMessageIsContactWhateverBecomesOfIt() {
+        AtomicInteger heard = new AtomicInteger();
+        List<Tool> failing = List.of(new Tool("wait_for_event", arguments -> {
+            throw new IllegalStateException("broken");
+        }), TOOLS.get(1));
+        McpProtocol counting = new McpProtocol(failing, ToolEntries.served(FILE, failing), "0.0.1+test",
+                value -> "JSON " + value, lines::add, clientInfo -> { }, heard::incrementAndGet);
+        List<Object> messages = new ArrayList<>(List.of(
+                request(1L, "ping", null),
+                request(2L, "tools/list", null),
+                request(3L, "initialize", Map.of("clientInfo", Map.of("name", "app"))),
+                request(4L, "tools/call", Map.of("name", "get_status", "arguments", Map.of())),
+                request(5L, "tools/call", Map.of("name", "wait_for_event", "arguments", Map.of())),
+                request(6L, "tools/call", Map.of("name", "no_such_tool")),
+                request(7L, "server/discover", null),
+                Map.of("jsonrpc", "2.0", "method", "notifications/initialized"),
+                "not a message"));
+        Map<String, Object> notTwoPointZero = request(8L, "ping", null);
+        notTwoPointZero.put("jsonrpc", "1.0");
+        messages.add(notTwoPointZero);
+        for (int told = 1; told <= messages.size(); told++) {
+            counting.handle(messages.get(told - 1));
+            assertEquals(told, heard.get(), "after message " + told);
+        }
+    }
+
     @Test
     void aCallThatSucceedsLogsNothing() {
         protocol.handle(request(10L, "tools/call", Map.of("name", "get_status", "arguments", Map.of())));
