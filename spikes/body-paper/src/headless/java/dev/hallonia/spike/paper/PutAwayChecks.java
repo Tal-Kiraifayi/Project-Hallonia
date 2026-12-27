@@ -1169,7 +1169,7 @@ final class PutAwayChecks {
                 heard = heard();
                 typeFresh();
                 expect(companion != old, "fresh kept the old companion");
-                expect(!demo.returnFor(player.id(), 1L), "the late contact brought somebody back");
+                expect(!demo.bringBack(player.id()), "the late contact brought somebody back");
                 return null;
             }
             if (tick < freshAt + AFTER_FRESH) {
