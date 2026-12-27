@@ -1,5 +1,6 @@
 # Not counted: the combined run (#433, #437, #436 and #440 together). Paper jobs 1 to 5 each run the starts of their
 # `run` below, after their counted pass: 8 starts and 15 faults in all, at most two starts (12 minutes each) in a job.
+# Run 53's starts are kept with run 0 (not run here). Run 54b: Paper only, the two join starts in run 1.
 # Run 1 and 2: #433's four starts (the comeback after a death), as in runs 45 and 49, now on #443's code. Run 3: #443's own
 # two starts (a body made on the road of come or contact), run 4: the two join starts. #437's and #440's starts are kept with run 0: not run here.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
@@ -61,7 +62,7 @@ MAIN = "src/main/java/dev/hallonia/spike/paper/"
 KEPT = "record_kept_values_are_measured_and_never_push_items_out"
 STARTS = {
     "433a": {
-        "run": 1,
+        "run": 0,
         "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
         "only": True,
         "proofs": [
@@ -71,7 +72,7 @@ STARTS = {
         ],
     },
     "433b": {
-        "run": 1,
+        "run": 0,
         "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
         "only": True,
         "proofs": [
@@ -82,7 +83,7 @@ STARTS = {
         ],
     },
     "433c": {
-        "run": 2,
+        "run": 0,
         "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
         "only": True,
         "proofs": [
@@ -95,7 +96,7 @@ STARTS = {
         ],
     },
     "433d": {
-        "run": 2,
+        "run": 0,
         "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
         "only": True,
         "proofs": [
@@ -109,31 +110,31 @@ STARTS = {
         ],
     },
     "442a": {
-        "run": 3,
+        "run": 0,
         "edits": [ROLL_BACK_LEFT_OUT],
         "proofs": [("no roll-back on the road of come: the body it could not be bound to stays", COME,
                     "FAIL", r"the body it could not be bound to is still there")],
     },
     "442b": {
-        "run": 3,
+        "run": 0,
         "edits": [HEALTH_NOT_CONTAINED],
         "proofs": [("the health's throw is not contained on the road of come: the body stands unbound, another is made",
                     COME, "FAIL", r"bodies made, the first that threw included: 4, not 3")],
     },
     "442c": {
-        "run": 4,
+        "run": 1,
         "edits": [(BODY, "        contained(\"the new body stands, but logging it\", () -> say.accept(\"body spawned\"));\n",
                    "        say.accept(\"body spawned\");\n")],
         "proofs": [("the log's throw is not contained: a join whose log throws ends", JOIN_LOG, "FAIL",
                     r"the companion is not the player's")],
     },
     "442d": {
-        "run": 4,
+        "run": 1,
         "edits": [(CORE + "CompanionSession.java",
-                   "            report(doing + \" threw; the companion is taken out\", trouble);\n"
-                   "            takeOut(id, SessionListener.Ended.LEFT);\n",
-                   "            report(doing + \" threw; the companion is taken out\", trouble);\n")],
-        "proofs": [("a join that cannot be completed leaves its companion", JOIN, "FAIL", r"a companion is left")],
+                   "            companion.member().remove();\n            return true;\n",
+                   "            return true;\n")],
+        "proofs": [("a join that cannot be completed leaves the body it made standing", JOIN, "FAIL",
+                    r"2 bodies in the arena, not the other player's 1")],
     },
     "436a": {
         "run": 0,
