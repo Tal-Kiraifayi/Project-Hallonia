@@ -1,16 +1,5 @@
-# Not counted: four Paper starts for #436 at the head of run 41 (slices 1b and 1c, staged, 2026-12-26). Each fault takes one rule out;
-# the check named with it must fail for that. One fault for each of the five checks of 1b and each of the thirteen of 1c. No two faults
-# of a start break each other's check:
-# Start a: (1) Loop.heard: no request (BACK, LEAVING, CONTACT_FIRST). (a) CompanionMaker.stage: always yes, so no pack is staged (KEEPS; it
-# breaks every fresh check that reads the pack, none of which has a fault here). (b) CompanionCommand: the wrong line for the one who
-# is leaving. (c) CompanionSession.fresh: the end is told before the removal. (d) CompanionCommand: fresh with nobody is not answered.
-# Start b: (2) Loop.heard: the first of several. (3) Loop.companionCameBack: the AI app is not told (BACK, COME_FIRST). (e) fresh while put
-# away is answered as one who left. (f) Meal.takeOver: what the meal kept is left behind. (g) DemoMode.makeFresh: the old screens are
-# not closed. (h) fresh while dead is not made. (i) the old pack's number is not raised and the callback does not ask takesNothing.
-# (j) PackStage: a read-back is not needed (the check of the stage's faults, by the write that never lands).
-# Start c: (m) PutAwayChecks.Scene wrapper forgets stage (run 41's failure: the fresh checks must see it).
-# Start d: (k) DemoCompanion.settlesForFresh: a meal in hand is not settled (MEAL_OWNER). (l) PackStage: a write that threw is a yes (the stage's check and the two meals with a stage that fails).
-# Loose: (e) ends by the check's timeout. Other checks may change too; the report lists them for reading.
+# Not counted: one Paper start for #436 with #437's mend (run 46, 2026-12-27): only the lines changed since run 44.
+# Start a: Loop.waitForEvent asks for a return again (LEAVING, loosely: the pattern matches any failure; Hypothesis).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -107,52 +96,16 @@ ENDED_BEFORE_REMOVE = (CORE + "CompanionSession.java",
                        "            old.member().remove();\n            tellEnded(id, SessionListener.Ended.FRESH);\n",
                        "            tellEnded(id, SessionListener.Ended.FRESH);\n            old.member().remove();\n")
 
+WAIT_ASKS_FOR_A_RETURN = (LOOP,
+                          "            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.\n"
+                          "            lastContactNanos = contactNanos.getAsLong();\n",
+                          "            heard();\n")
+
+# Run 46: only the lines changed since run 44 (#437's 80f6649d: the wait call asks for nothing; #436: a line break, no code).
 STARTS = {
-    "a": {"edits": [NO_REQUEST, STAGE_SKIPPED, LEAVING_WRONG_LINE, ENDED_BEFORE_REMOVE, NO_ANSWER_WITHOUT_ONE],
-          "proofs": [("#437 (1) a contact makes no request: no return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (1) no request: not brought back once put away", LEAVING, "FAIL",
-                      r"the next contact did not bring it back"),
-                     ("#437 (1) no request: the contact's request returns nothing", CONTACT_FIRST, "FAIL",
-                      r"the contact's request did not return it"),
-                     ("#436 (a) no pack staged", KEEPS, "FAIL", r"^wrong: .*the carried slots after the first fresh: "),
-                     ("#436 (b) the one who is leaving is answered with the wrong line", LEAVING_NOW, "FAIL",
-                      r"^wrong: .*the lines: "),
-                     ("#436 (c) the loop is told the end before a removal that throws", WILL_NOT_GO, "FAIL",
-                      r"^wrong: .*the loop's side was told: \[made, ended\], not \[made\]"),
-                     ("#436 (d) fresh with nobody is not answered", NO_COMPANION, "FAIL",
-                      r"^wrong: .*the lines: \[\], not \[")]},
-    "b": {"edits": [FIRST_OF_SEVERAL, NOT_TOLD, PUT_AWAY_REFUSED, MEAL_LEFT_BEHIND, SCREENS_NOT_CLOSED, DEAD_NOT_MADE,
-                    CALLBACK_NUMBER, CALLBACK_GUARD, READ_BACK_NOT_NEEDED],
-          "proofs": [("#437 (2) the first of two put away is brought back", TWO, "FAIL",
-                      r"a contact brought one of them back"),
-                     ("#437 (3) the AI app is not told after a return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (3) the AI app is not told after come and a contact", COME_FIRST, "FAIL",
-                      r"the AI app was not told"),
-                     ("#436 (e) fresh while put away is answered as one who left (loose: the check times out)", PUT_AWAY,
-                      "FAIL", r"^timed out; "),
-                     ("#436 (f) what the meal kept is left behind", MEAL_KEPT, "FAIL",
-                      r"^wrong: .*stews kept by the new companion: 0, not 1"),
-                     ("#436 (g) the old screens are not closed", CLOSES, "FAIL",
-                      r"^wrong: .*screens closed for its owner: 0, not 2"),
-                     ("#436 (h) fresh while dead makes nobody", DEAD, "FAIL", r"^wrong: .*fresh kept the dead companion"),
-                     ("#436 (i) the old callback closes the new screen", CALLBACK, "FAIL",
-                      r"^wrong: .*screens closed by the callback: 1, not 0"),
-                     ("#436 (j) a read-back is not needed: a write that never landed is a yes", STAGED, "FAIL",
-                      r"^wrong: .*fresh replaced the companion: NEVER_LANDS at ")]},
-    "c": {"edits": [WRAPPER_FORGETS_STAGE],
-          "proofs": [("#436 (m) the check's own maker answers nothingToKeep: nothing is staged, the old pack is gone with the old companion, "
-                      "the pack is not kept", KEEPS, "FAIL", r"^wrong: .*the carried slots after the first fresh: ")]},
-    "d": {"edits": [WRITE_THAT_THREW_IS_A_YES, MEAL_NOT_SETTLED],
-          "proofs": [("#436 (l) a write that threw is a yes: the stage's check", STAGED, "FAIL",
-                      r"^wrong: .*fresh replaced the companion: REFUSED at "),
-                     ("#436 (k) a meal in hand is not settled before the body goes", MEAL_OWNER, "FAIL",
-                      r"^wrong: .*stews with the owner: 0, not 1"),
-                     ("#436 (l) a stage that should fail does not: the owner's stew", STAGE_FAILS_OWNER, "FAIL",
-                      r"^wrong: .*fresh replaced a companion whose pack could not be staged"),
-                     ("#436 (l) a stage that should fail does not: the kept stew", STAGE_FAILS_KEPT, "FAIL",
-                      r"^wrong: .*fresh replaced a companion whose pack could not be staged")]},
+    "a": {"edits": [WAIT_ASKS_FOR_A_RETURN],
+          "proofs": [("#437 a wait call after an arrival asks for a return again: the one still leaving, once put away, "
+                      "is brought back by an earlier contact", LEAVING, "FAIL", r".")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
