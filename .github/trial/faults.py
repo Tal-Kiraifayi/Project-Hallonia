@@ -1,8 +1,13 @@
-# Not counted: two Paper starts for #417 (#425), faults for the last round on the night (2026-12-26).
-# Start a: (1) MonsterClearance: a monster counts 10 blocks up or down again. (2) Sleep.findsABedOnALook: a guard gives up for
-# good after one look in vain. (3) Sleep.choosePost: it says each time that it goes to stand guard.
-# Start b: (4) MonsterClearance: a monster counts only 3 blocks up or down. (5) Sleep.walkToBed: a walk that got stuck closes the
-# bed for the night. (1) and (4) are opposites, and (3) and (5) fail the same check, so they are in two starts.
+# Not counted: two Paper starts for #424, slice 1a (2026-12-26): a companion that leaves by itself is put away and comes back.
+# Each fault takes one rule out; the check named with it must fail for that reason.
+# Start a, what it carries: (1) DemoCompanion.startsToLeave: the pack is forgotten as it is put away. (2) PackScreens: a click's
+# tidying from before the leaving still runs after the return. (3) BodyPresence.putAway: the health is not kept.
+# (4) Loop.askWhetherToLeave: it leaves a second early, at 199.
+# Start b, what it leaves behind: (5) BodyPresence.takenOut: a body that is not in the world, as its chunk is unloaded, is not
+# taken out. (6) DemoCompanion.putAway: what is left of a meal is dropped at its feet, not given to its owner. (7) RequestScreens: a
+# furnace callback from before the leaving still runs. (8) PackScreens: the pack opens while it leaves. (9) DemoCompanion.putAway:
+# the sleep is not ended, so the bed's mark, and on guard the post, are not given back.
+# (1) is not with (6), (7) and (8): an emptied pack changes what their checks see. (5) is in the last start, as it leaves bodies.
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -11,33 +16,62 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-EIGHT_BELOW = "sleep_goes_to_bed_over_a_monster_8_blocks_below"
-FOUR_BELOW = "sleep_stands_guard_over_a_monster_4_blocks_below"
-MONSTER_GONE = "sleep_goes_to_bed_once_the_monster_has_gone"
-STUCK = "sleep_tries_a_bed_again_after_it_got_stuck"
-SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
-CLEARANCE = "../../core/src/main/java/dev/hallonia/spike/core/MonsterClearance.java"
-HEIGHT = "UP_OR_DOWN_FROM_A_BED = 5.0;"
-TEN_UP_OR_DOWN = (CLEARANCE, HEIGHT, "UP_OR_DOWN_FROM_A_BED = 10.0;")
-THREE_UP_OR_DOWN = (CLEARANCE, HEIGHT, "UP_OR_DOWN_FROM_A_BED = 3.0;")
-LOOKS_IN_VAIN_ONCE = (SLEEP, "        if (bed == null) {\n            return false;\n        }\n        roundOver = false;",
-                      "        if (bed == null) {\n            ticksOnGuard = Integer.MIN_VALUE;\n            return false;\n"
-                      "        }\n        roundOver = false;")
-SAYS_IT_EACH_TIME = (SLEEP, "if (!saidItStandsGuard) {", "if (true || !saidItStandsGuard) {")
-STUCK_CLOSES_THE_BED = (SLEEP, "if (walk == Walk.STUCK || (walk == Walk.ARRIVED", "if ((walk == Walk.ARRIVED")
+PAPER = "src/main/java/dev/hallonia/spike/paper/"
+CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+KEEPS_THE_PACK = "put_away_keeps_the_pack_and_takes_the_body_out"
+OLD_TIDYING = "put_away_old_tidying_does_not_run_after_come"
+AS_IT_WENT = "put_away_companion_comes_back_as_it_went"
+AFTER_THE_COUNT = "loop_ai_app_closed_companion_leaves_after_the_count"
+WHILE_UNLOADED = "put_away_while_unloaded_leaves_no_body_in_the_chunk"
+IN_A_MEAL = "put_away_in_a_meal_with_a_full_pack"
+OLD_CALLBACK = "put_away_old_request_callback_does_nothing_after_come"
+NO_SCREEN = "put_away_leaving_body_opens_no_screen"
+ASLEEP = "put_away_asleep_gives_the_bed_back"
+ON_GUARD = "put_away_on_guard_gives_the_post_back"
+
+FORGETS_THE_PACK = (PAPER + "DemoCompanion.java", "        pack.startsToLeave();\n",
+                    "        pack.startsToLeave();\n        pack.getInventory().clear();\n")
+TIDIES_LATE = (PAPER + "PackScreens.java", "if (pack.number() != queuedUnder) {", "if (false && pack.number() != queuedUnder) {")
+FORGETS_THE_HEALTH = (CORE + "BodyPresence.java", "            keptHealth.keep(health);\n", "")
+LEAVES_AT_199 = (CORE + "loop/Loop.java", "lastContactNanos < leaveAfter.toNanos()",
+                 "lastContactNanos < leaveAfter.minusSeconds(1).toNanos()")
+LEAVES_AN_UNLOADED_BODY = (CORE + "BodyPresence.java", "            going.takeOutOfTheWorld();\n",
+                           "            if (stood) {\n                going.takeOutOfTheWorld();\n            }\n")
+MEAL_AT_ITS_FEET = (PAPER + "DemoCompanion.java", "meal.interrupt(body, this::giveWhatIsLeftOfTheMeal)", "meal.interrupt(body)")
+CALLS_BACK_LATE = (PAPER + "RequestScreens.java", "if (companion.pack().number() != orderedUnder) {",
+                   "if (false && companion.pack().number() != orderedUnder) {")
+OPENS_WHILE_LEAVING = (PAPER + "PackScreens.java", "if (companion.pack().takesNothing()) {",
+                       "if (false && companion.pack().takesNothing()) {")
+SLEEPS_ON = (PAPER + "DemoCompanion.java", "            parts.run(() -> sleep.wake(body));\n            if (body.isValid()) {",
+             "            if (body.isValid()) {")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
 # "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start a:
-# sleep_stands_guard_over_a_monster_4_blocks_below, whose second half needs both the height and a second look.
+# put_away_just_unloaded_with_food_in_hand (1, 3), put_away_body_that_will_not_go_stays_one_body (3), the two meal checks (1),
+# put_away_leaving_body_opens_no_screen and the old request callback's (1: no logs left to ask with), and
+# loop_ai_app_contact_during_the_count_moves_it_on (4). In start b: put_away_just_unloaded_with_food_in_hand (5) and
+# put_away_as_a_meal_ends_with_full_packs (6).
 STARTS = {
-    "a": {"edits": [TEN_UP_OR_DOWN, LOOKS_IN_VAIN_ONCE, SAYS_IT_EACH_TIME],
-          "proofs": [("#417 (1) a monster in a cave keeps it up", EIGHT_BELOW, "FAIL", r"^it went to stand guard at tick \d+"),
-                     ("#417 (2) gives up after a look in vain", MONSTER_GONE, "FAIL", r"^on guard at tick \d+; asleep: false"),
-                     ("#417 (3) says it each time", STUCK, "FAIL", r"it said [2-9] time\(s\) that it was going to stand guard")]},
-    "b": {"edits": [THREE_UP_OR_DOWN, STUCK_CLOSES_THE_BED],
-          "proofs": [("#417 (4) to bed over a monster 4 below", FOUR_BELOW, "FAIL", r"^it set off for the bed by tick \d+"),
-                     ("#417 (5) stuck once, closed for the night", STUCK, "FAIL",
-                      r"^held from tick \d+, gave the walk up at tick [1-9]\d*;.*it never lay down in it")]},
+    "a": {"edits": [FORGETS_THE_PACK, TIDIES_LATE, FORGETS_THE_HEALTH, LEAVES_AT_199],
+          "proofs": [("#424 (1) the pack forgotten", KEEPS_THE_PACK, "FAIL", r"^wrong: .*the named item's slot: null, not "),
+                     ("#424 (2) an old tidying runs after the return", OLD_TIDYING, "FAIL",
+                      r"^wrong: .*the helmet slot after the old tidying's tick: AIR, not DIRT"),
+                     ("#424 (3) the health not kept", AS_IT_WENT, "FAIL", r"^wrong: .*its health: [\d.]+, not 7\.0"),
+                     ("#424 (4) leaves at 199 seconds", AFTER_THE_COUNT, "FAIL",
+                      r"^wrong: .*the companion was gone at 199 seconds")]},
+    "b": {"edits": [LEAVES_AN_UNLOADED_BODY, MEAL_AT_ITS_FEET, CALLS_BACK_LATE, OPENS_WHILE_LEAVING, SLEEPS_ON],
+          "proofs": [("#424 (5) the old body left in its unloaded chunk", WHILE_UNLOADED, "FAIL",
+                      r"^wrong: .*the old body was not taken out"),
+                     ("#424 (6) the rest of a meal not given to its owner", IN_A_MEAL, "FAIL",
+                      r"^wrong: .*stews with the owner: 0, not 1"),
+                     ("#424 (7) an old furnace callback runs after the return", OLD_CALLBACK, "FAIL",
+                      r"^wrong: .*screens closed by the callback: 1, not 0"),
+                     ("#424 (8) the pack opens while it leaves", NO_SCREEN, "FAIL",
+                      r"^wrong: .*pack screens opened while it leaves: \d+, not \d+"),
+                     ("#424 (9) the bed's mark kept", ASLEEP, "FAIL",
+                      r"there at tick \d+; held 1, put away true, held after 1;"),
+                     ("#424 (9) the guard's post kept", ON_GUARD, "FAIL",
+                      r"there at tick \d+; held (\d+), put away true, held after \1;")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
