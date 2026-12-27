@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
+import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordStore;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -57,15 +59,19 @@ final class PlayerRecord {
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
     CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record) {
+        boolean there = owner.has(key);
         PersistentDataContainer inside;
-        if (!owner.has(key)) {
+        if (!there) {
             inside = owner.getAdapterContext().newPersistentDataContainer();
         } else if (owner.has(key, PersistentDataType.TAG_CONTAINER)) {
             inside = owner.get(key, PersistentDataType.TAG_CONTAINER);
         } else {
             throw new IllegalStateException("the key holds something that is not a container");
         }
-        CompanionRecord.Written written = record.write(new Store(inside));
+        Store store = new Store(inside);
+        // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
+        // newer version, is refused and left as it is, never taken for a new one.
+        CompanionRecord.Written written = there ? record.replace(store) : record.write(store);
         owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
         return written;
     }
@@ -173,19 +179,33 @@ final class PlayerRecord {
 
         /**
          * @platform.paper stored-record-size: The game gives no cheap size of one key, so a key is sized by its type:
-         *     arrays and strings by length, numbers by width, containers by what they hold, any other type as 64.
-         *     An estimate, not the serialized size.
+         *     arrays by length, strings by their UTF-8 bytes, numbers by width, containers and lists of containers by
+         *     what they hold, each entry with 8 bytes of framing. What cannot be told, such as a list of anything
+         *     else, which the API shows as a list of empty containers, is charged as over the bound. An estimate,
+         *     not the serialized size.
          * @platform.neoforge stored-record-size: The serialized size of the attachment's tag. Not built.
          */
         @Override
-        public int bytesOutside(Collection<String> ownKeys) {
+        public long bytesOutside(Collection<String> ownKeys) {
             long total = 0;
             for (NamespacedKey each : box.getKeys()) {
                 if (!(each.getNamespace().equals("hallonia") && ownKeys.contains(each.getKey()))) {
-                    total += each.toString().length() + valueSize(box, each);
+                    total += entrySize(box, each);
                 }
             }
-            return (int) Math.min(total, Integer.MAX_VALUE);
+            return total;
+        }
+
+        /** What a value that cannot be measured is charged: more than the bound, so the container counts as over. */
+        private static final long UNMEASURABLE = RecordBound.BYTES + 1L;
+        private static final int ENTRY_FRAMING = 8;
+
+        private static long entrySize(PersistentDataContainer box, NamespacedKey each) {
+            return utf8(each.toString()) + ENTRY_FRAMING + valueSize(box, each);
+        }
+
+        private static long utf8(String text) {
+            return text.getBytes(StandardCharsets.UTF_8).length;
         }
 
         private static long valueSize(PersistentDataContainer box, NamespacedKey each) {
@@ -193,7 +213,7 @@ final class PlayerRecord {
                 return box.get(each, PersistentDataType.BYTE_ARRAY).length;
             }
             if (box.has(each, PersistentDataType.STRING)) {
-                return box.get(each, PersistentDataType.STRING).length();
+                return utf8(box.get(each, PersistentDataType.STRING));
             }
             if (box.has(each, PersistentDataType.INTEGER_ARRAY)) {
                 return 4L * box.get(each, PersistentDataType.INTEGER_ARRAY).length;
@@ -205,11 +225,13 @@ final class PlayerRecord {
                 return sizeOf(box.get(each, PersistentDataType.TAG_CONTAINER));
             }
             if (box.has(each, PersistentDataType.TAG_CONTAINER_ARRAY)) {
-                long total = 0;
-                for (PersistentDataContainer row : box.get(each, PersistentDataType.TAG_CONTAINER_ARRAY)) {
-                    total += sizeOf(row);
-                }
-                return total;
+                return listSize(box.get(each, PersistentDataType.TAG_CONTAINER_ARRAY));
+            }
+            if (box.has(each, PersistentDataType.BYTE)) {
+                return 1;
+            }
+            if (box.has(each, PersistentDataType.SHORT)) {
+                return 2;
             }
             if (box.has(each, PersistentDataType.INTEGER) || box.has(each, PersistentDataType.FLOAT)) {
                 return 4;
@@ -217,13 +239,28 @@ final class PlayerRecord {
             if (box.has(each, PersistentDataType.LONG) || box.has(each, PersistentDataType.DOUBLE)) {
                 return 8;
             }
-            return 64;
+            return UNMEASURABLE;
+        }
+
+        /**
+         * A list the API shows as containers. A list of anything else shows as empty containers, so a non-empty list
+         * whose entries are all empty cannot be told from one: it is charged as over.
+         */
+        private static long listSize(PersistentDataContainer[] rows) {
+            long total = 0;
+            boolean anyHolds = false;
+            for (PersistentDataContainer row : rows) {
+                long size = sizeOf(row);
+                anyHolds |= size > 0;
+                total += size + ENTRY_FRAMING;
+            }
+            return rows.length > 0 && !anyHolds ? UNMEASURABLE : total;
         }
 
         private static long sizeOf(PersistentDataContainer box) {
             long total = 0;
             for (NamespacedKey each : box.getKeys()) {
-                total += each.toString().length() + valueSize(box, each);
+                total += entrySize(box, each);
             }
             return total;
         }

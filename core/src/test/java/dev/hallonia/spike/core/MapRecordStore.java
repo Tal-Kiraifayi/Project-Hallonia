@@ -60,9 +60,21 @@ final class MapRecordStore implements RecordStore {
         values.remove(key);
     }
 
+    /** Bytes the store reports on top of its values, to stand for a value of any size. */
+    private long reportedExtra;
+
+    /** A value of a kind a newer version might keep: a list of byte arrays, say. */
+    void putRaw(String key, Object value) {
+        values.put(key, value);
+    }
+
+    void reportExtra(long bytes) {
+        reportedExtra = bytes;
+    }
+
     @Override
-    public int bytesOutside(Collection<String> ownKeys) {
-        int total = 0;
+    public long bytesOutside(Collection<String> ownKeys) {
+        long total = reportedExtra;
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             if (!ownKeys.contains(entry.getKey())) {
                 total += entry.getKey().length() + sizeOf(entry.getValue());
@@ -71,12 +83,13 @@ final class MapRecordStore implements RecordStore {
         return total;
     }
 
-    private static int sizeOf(Object value) {
+    private static long sizeOf(Object value) {
         if (value instanceof byte[] bytes) {
             return bytes.length;
         }
         if (value instanceof List<?> rows) {
-            return rows.stream().mapToInt(row -> ((MapRecordStore) row).bytesOutside(List.of())).sum();
+            return rows.stream().mapToLong(row -> 8 + (row instanceof MapRecordStore store
+                    ? store.bytesOutside(List.of()) : sizeOf(row))).sum();
         }
         return value instanceof Double ? 8 : 4;
     }

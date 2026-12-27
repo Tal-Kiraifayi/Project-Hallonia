@@ -40,6 +40,11 @@ public final class CompanionRecord {
 
     /** Bytes this server could not read as an item, with the slot they were in; kept and written back as they were. */
     public record Unread(int slot, byte[] bytes) {
+        /** The record owns its bytes: a caller changing the array it passed in changes nothing here. */
+        public Unread {
+            bytes = bytes.clone();
+        }
+
         @Override
         public boolean equals(Object other) {
             return other instanceof Unread that && that.slot == slot && Arrays.equals(that.bytes, bytes);
@@ -59,13 +64,18 @@ public final class CompanionRecord {
     private final OptionalDouble health;
 
     /**
+     * The record owns its bytes: every array passed in is copied, so a later change of the caller's array (or of the
+     * pack's own snapshot it came from) changes nothing here. The accessors give the record's own arrays back: they
+     * are not to be changed.
+     *
      * @param slots the bytes of each filled slot, by number 0 to {@link #SLOT_COUNT} - 1
      * @param beside items that are the companion's and in no slot
      * @param health the body's, or what was kept; empty: full
      */
     public CompanionRecord(Map<Integer, byte[]> slots, List<byte[]> beside, List<Unread> unread, int food,
             double saturation, OptionalDouble health) {
-        this.slots = new TreeMap<>(slots);
+        this.slots = new TreeMap<>();
+        slots.forEach((number, bytes) -> this.slots.put(number, bytes.clone()));
         for (int slot : this.slots.keySet()) {
             if (slot < 0 || slot >= SLOT_COUNT) {
                 throw new IllegalArgumentException("slot " + slot + " is not 0 to " + (SLOT_COUNT - 1));
@@ -77,7 +87,7 @@ public final class CompanionRecord {
                         + " or " + BESIDE);
             }
         }
-        this.beside = List.copyOf(beside);
+        this.beside = beside.stream().map(byte[]::clone).toList();
         this.unread = List.copyOf(unread);
         this.food = food;
         this.saturation = saturation;
@@ -151,13 +161,14 @@ public final class CompanionRecord {
      * @param stillOver how many bytes the container is over the bound with those gone: unread bytes and the unknown
      *     keys kept are never cut; 0 if it fits
      */
-    public record Written(List<LeftOut> leftOut, int stillOver) {
+    public record Written(List<LeftOut> leftOut, long stillOver) {
     }
 
     /**
-     * Writes the record into the store, which may already hold one and other keys. One rule, the reader's: whatever
-     * {@link #read} calls unreadable is not written over. Only a store with none of our keys (a missing record) and one
-     * that reads as a record, empty or not, are written.
+     * Writes the record into a store that is new (the key was absent) or that holds a record. One rule, the reader's:
+     * whatever {@link #read} calls unreadable is not written over, when the store holds any key of ours. A store with
+     * none of our keys is taken as a new record, so this is only for a store the caller has just made; for a container
+     * that was there, {@link #replace}.
      *
      * <p>A record over the bound is not refused (the old record would stay in the file and an item moved out since
      * would be there twice): what fits is written, heaviest left out first ({@link RecordBound}), and what was left
@@ -169,17 +180,38 @@ public final class CompanionRecord {
      *
      * @return what was left out, which the caller gives back to their owner, and by how much the container is still
      *     over the bound
-     * @throws IllegalStateException if the store holds what cannot be read; nothing is touched
+     * @throws IllegalStateException if the store holds one of our keys and cannot be read; nothing is touched
      */
     public Written write(RecordStore store) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
-            Reading found = read(store);
-            if (found.kind() == Reading.Kind.UNREADABLE) {
-                throw new IllegalStateException("the stored record cannot be read (" + found.reason() + ")");
-            }
+            refuseIfUnreadable(store);
         }
+        return put(store);
+    }
+
+    /**
+     * Writes over a record that is there: the container the caller found under its key. The store must read as a
+     * record, empty or not; one that holds nothing, or only keys of a newer version, is unreadable (no format) and is
+     * refused with its bytes unchanged, never taken for a new one. {@link #write} is for a store the caller has just
+     * made, because the key was absent.
+     *
+     * @throws IllegalStateException if the store cannot be read; nothing is touched
+     */
+    public Written replace(RecordStore store) {
+        refuseIfUnreadable(store);
+        return put(store);
+    }
+
+    private static void refuseIfUnreadable(RecordStore store) {
+        Reading found = read(store);
+        if (found.kind() == Reading.Kind.UNREADABLE) {
+            throw new IllegalStateException("the stored record cannot be read (" + found.reason() + ")");
+        }
+    }
+
+    private Written put(RecordStore store) {
         RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES,
-                RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS), RecordBound.PER_ROW);
+                (long) RecordBound.FIXED + store.bytesOutside(KNOWN_KEYS), RecordBound.PER_ROW);
         List<LeftOut> left = new ArrayList<>();
         Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
         for (int slot : over.slots()) {

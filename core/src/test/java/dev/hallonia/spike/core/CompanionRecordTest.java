@@ -126,12 +126,64 @@ class CompanionRecordTest {
     }
 
     @Test
-    void anEmptyStoreAndOneWithOnlyUnknownKeysAreWrittenOver() {
+    void aStoreJustMadeIsWrittenAsNewEvenWithOnlyUnknownKeys() {
         MapRecordStore unknownOnly = new MapRecordStore();
         unknownOnly.putBytes("from_a_newer_version", NEWER);
         sample(List.of()).write(new MapRecordStore());
         sample(List.of()).write(unknownOnly);
         assertEquals(Reading.Kind.FOUND, CompanionRecord.read(unknownOnly).kind());
+    }
+
+    @Test
+    void aContainerThatIsThereAndEmptyOrHoldsOnlyUnknownKeysIsRefusedAndUnchanged() {
+        MapRecordStore empty = new MapRecordStore();
+        MapRecordStore unknownOnly = new MapRecordStore();
+        unknownOnly.putBytes("from_a_newer_version", NEWER);
+        for (MapRecordStore store : List.of(empty, unknownOnly)) {
+            assertThrows(IllegalStateException.class, () -> sample(List.of()).replace(store));
+            assertEquals(false, store.has("format"));
+            assertEquals(false, store.has("slots"));
+        }
+        assertArrayEquals(NEWER, unknownOnly.bytes("from_a_newer_version"));
+    }
+
+    @Test
+    void aContainerThatReadsAsARecordIsReplaced() {
+        MapRecordStore store = new MapRecordStore();
+        sample(List.of()).write(store);
+        new CompanionRecord(Map.of(), List.of(), List.of(), 20, 5.0, OptionalDouble.empty()).write(store);
+        assertEquals(Reading.Kind.EMPTY, CompanionRecord.read(store).kind());
+        sample(List.of()).replace(store);
+        assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
+    }
+
+    @Test
+    void aKeptListOfByteArraysIsChargedToTheBound() {
+        MapRecordStore store = new MapRecordStore();
+        store.putRaw("from_a_newer_version", List.of(new byte[600_000], new byte[600_000]));
+        CompanionRecord.Written written = sample(List.of()).write(store);
+        assertTrue(written.stillOver() > 0);
+        assertEquals(3, written.leftOut().size());
+    }
+
+    @Test
+    void aSizeBeyondAnIntDoesNotWrapAndEverythingGoes() {
+        MapRecordStore store = new MapRecordStore();
+        store.reportExtra(Integer.MAX_VALUE);
+        CompanionRecord.Written written = sample(List.of()).write(store);
+        assertTrue(written.stillOver() > Integer.MAX_VALUE - RecordBound.BYTES);
+        assertEquals(3, written.leftOut().size());
+    }
+
+    @Test
+    void theRecordOwnsItsBytes() {
+        byte[] mine = {1, 2, 3};
+        CompanionRecord record = new CompanionRecord(Map.of(0, mine), List.of(mine), List.of(
+                new CompanionRecord.Unread(5, mine)), 20, 5.0, OptionalDouble.empty());
+        mine[0] = 9;
+        assertArrayEquals(new byte[] {1, 2, 3}, record.slots().get(0));
+        assertArrayEquals(new byte[] {1, 2, 3}, record.beside().get(0));
+        assertArrayEquals(new byte[] {1, 2, 3}, record.unread().get(0).bytes());
     }
 
     private static Map<Integer, byte[]> fullPack(int each) {

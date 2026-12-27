@@ -32,9 +32,10 @@ public interface RecordStore {
 
     /**
      * About how many bytes the store holds under keys that are not in {@code ownKeys}: key names and values, nested
-     * rows included. Keys a newer version added stay in the container and count for its size.
+     * rows included. Keys a newer version added stay in the container and count for its size. A value that cannot be
+     * measured is charged as over the bound ({@code RecordBound.BYTES + 1}): the store says so rather than guess low.
      */
-    int bytesOutside(Collection<String> ownKeys);
+    long bytesOutside(Collection<String> ownKeys);
 
     /** A new, empty store of the same kind, for a row of a list. */
     RecordStore child();

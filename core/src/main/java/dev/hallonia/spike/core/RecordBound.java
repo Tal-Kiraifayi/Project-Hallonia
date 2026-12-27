@@ -22,10 +22,11 @@ public final class RecordBound {
     /**
      * @param slots the pack slots to give back
      * @param beside the places in {@code beside} to give back
-     * @param stillOver how many bytes the record is over the bound with those gone: only unread bytes, which are
-     *     never cut (they came out of a record within the bound), are left to cause it; 0 if it then fits
+     * @param stillOver how many bytes the container is over the bound with those gone: unread bytes, which are never
+     *     cut (they came out of a record within the bound), and the keys of a newer version kept beside them are left
+     *     to cause it; 0 if it then fits
      */
-    public record Overflow(List<Integer> slots, List<Integer> beside, int stillOver) {
+    public record Overflow(List<Integer> slots, List<Integer> beside, long stillOver) {
     }
 
     private record Candidate(boolean isSlot, int place, int length) {
@@ -44,7 +45,7 @@ public final class RecordBound {
      * As above, counting what else goes into the container: {@code fixed} bytes (our keys and the unknown keys kept)
      * and {@code perRow} bytes of framing for each row, a row given back taking its framing with it.
      */
-    public static Overflow slotsToGiveBack(CompanionRecord record, int bound, int fixed, int perRow) {
+    public static Overflow slotsToGiveBack(CompanionRecord record, int bound, long fixed, int perRow) {
         List<Candidate> ranked = new ArrayList<>();
         record.slots().forEach((slot, bytes) -> ranked.add(new Candidate(true, slot, bytes.length + perRow)));
         for (int index = 0; index < record.beside().size(); index++) {
@@ -53,7 +54,7 @@ public final class RecordBound {
         ranked.sort(Comparator.comparingInt(Candidate::length).reversed()
                 .thenComparing((Candidate candidate) -> !candidate.isSlot()).thenComparingInt(Candidate::place));
         int rows = record.slots().size() + record.beside().size() + record.unread().size();
-        int total = record.size() + fixed + perRow * rows;
+        long total = (long) record.size() + fixed + (long) perRow * rows;
         List<Integer> slots = new ArrayList<>();
         List<Integer> beside = new ArrayList<>();
         for (Candidate candidate : ranked) {
@@ -63,6 +64,6 @@ public final class RecordBound {
             total -= candidate.length();
             (candidate.isSlot() ? slots : beside).add(candidate.place());
         }
-        return new Overflow(slots, beside, Math.max(0, total - bound));
+        return new Overflow(slots, beside, Math.max(0L, total - bound));
     }
 }

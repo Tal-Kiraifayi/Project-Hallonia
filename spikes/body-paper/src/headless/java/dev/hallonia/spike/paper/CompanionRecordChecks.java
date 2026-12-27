@@ -45,7 +45,8 @@ final class CompanionRecordChecks {
     }
 
     static List<Check> all() {
-        return List.of(new ItemsGoRound(), new NewerItemIsKeptAsBytes());
+        return List.of(new ItemsGoRound(), new NewerItemIsKeptAsBytes(), new UnreadableContainerIsRefused(),
+                new KeptValueIsCharged());
     }
 
     /** A check that needs no scene: it is decided on its first tick. */
@@ -341,6 +342,129 @@ final class CompanionRecordChecks {
                 }
             }
             return -1;
+        }
+    }
+
+    private static CompanionRecord twoStacks() {
+        Map<Integer, ItemStack> pack = new TreeMap<>(Map.of(0, new ItemStack(Material.BREAD, 3),
+                1, new ItemStack(Material.OAK_LOG, 7)));
+        return recordOf(pack, List.of(), List.of(), ItemBytes.changes());
+    }
+
+    private static boolean refused(PlayerRecord record, PersistentDataContainer owner) {
+        try {
+            record.write(owner, twoStacks());
+            return false;
+        } catch (IllegalStateException refusal) {
+            return true;
+        }
+    }
+
+    /**
+     * A container that is there under the key and cannot be read is refused and left as it is: an empty one, and one
+     * with only a key of a newer version. With the key absent, the record is created (the control). Fails on a write
+     * that takes either for a new record.
+     */
+    private static final class UnreadableContainerIsRefused extends OnItsOwn {
+        @Override
+        public String id() {
+            return "record_container_that_is_there_and_unreadable_is_refused";
+        }
+
+        @Override
+        public String claim() {
+            return "A container under the key that is empty, or holds only a key of a newer version, is refused with"
+                    + " its bytes unchanged; with the key absent the record is created";
+        }
+
+        @Override
+        Outcome decide() {
+            PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
+            PersistentDataContainer fresh = containerOfItsOwn();
+            record.write(fresh, twoStacks());
+            boolean created = record.read(fresh).kind() == Reading.Kind.FOUND;
+            PersistentDataContainer empty = containerOfItsOwn();
+            empty.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER,
+                    empty.getAdapterContext().newPersistentDataContainer());
+            boolean emptyRefused = refused(record, empty);
+            PersistentDataContainer insideEmpty = empty.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+            boolean emptyKept = insideEmpty.getKeys().isEmpty();
+            PersistentDataContainer future = containerOfItsOwn();
+            PersistentDataContainer holdsOne = future.getAdapterContext().newPersistentDataContainer();
+            holdsOne.set(UNKNOWN, PersistentDataType.STRING, "from the future");
+            future.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, holdsOne);
+            boolean futureRefused = refused(record, future);
+            PersistentDataContainer insideFuture = future.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+            boolean futureKept = insideFuture.getKeys().size() == 1
+                    && "from the future".equals(insideFuture.get(UNKNOWN, PersistentDataType.STRING));
+            boolean unreadable = record.read(empty).kind() == Reading.Kind.UNREADABLE
+                    && record.read(future).kind() == Reading.Kind.UNREADABLE;
+            String detail = Checks.fmt("created when the key was absent: %b; empty container there: refused %b, left"
+                            + " empty %b; one with only a key of a newer version there: refused %b, left as it was %b;"
+                            + " both still read as unreadable: %b",
+                    created, emptyRefused, emptyKept, futureRefused, futureKept, unreadable);
+            boolean pass = created && emptyRefused && emptyKept && futureRefused && futureKept && unreadable;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /**
+     * What a key of a newer version holds counts for the bound, as the container holds it: a list of two byte arrays
+     * of 600,000 bytes each, and a string of 600,000 two-byte characters (1,200,000 bytes, and only 600,000
+     * characters), each over 1 MiB with the pack's items beside it: the items are left out and the rest is said to be
+     * over. A string of 600,000 one-byte characters fits, so the pack stays (the control). The key is kept in all.
+     * Fails on a size that is short.
+     */
+    private static final class KeptValueIsCharged extends OnItsOwn {
+        private static final int SIZE = 600_000;
+
+        @Override
+        public String id() {
+            return "record_kept_list_is_charged_to_the_bound";
+        }
+
+        @Override
+        public String claim() {
+            return "A kept list of two 600,000-byte arrays and a kept string of 600,000 two-byte characters are each"
+                    + " over the bound: the pack's items are left out and the excess is returned; a string of 600,000"
+                    + " one-byte characters is not, and the key is kept in all three";
+        }
+
+        @Override
+        Outcome decide() {
+            PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
+            PersistentDataContainer listOwner = containerOfItsOwn();
+            PersistentDataContainer[] rows = new PersistentDataContainer[2];
+            for (int row = 0; row < rows.length; row++) {
+                rows[row] = listOwner.getAdapterContext().newPersistentDataContainer();
+                rows[row].set(UNKNOWN, PersistentDataType.BYTE_ARRAY, new byte[SIZE]);
+            }
+            CompanionRecord.Written list = writtenBeside(record, listOwner, PersistentDataType.TAG_CONTAINER_ARRAY,
+                    rows);
+            CompanionRecord.Written twoByte = writtenBeside(record, containerOfItsOwn(), PersistentDataType.STRING,
+                    "\u00e9".repeat(SIZE));
+            CompanionRecord.Written oneByte = writtenBeside(record, containerOfItsOwn(), PersistentDataType.STRING,
+                    "e".repeat(SIZE));
+            boolean kept = listOwner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER)
+                    .get(UNKNOWN, PersistentDataType.TAG_CONTAINER_ARRAY).length == 2;
+            String detail = Checks.fmt("list of two %d-byte arrays: %d left out, %d still over; %d two-byte characters:"
+                            + " %d left out, %d still over; %d one-byte characters: %d left out, %d still over; the"
+                            + " list kept: %b", SIZE, list.leftOut().size(), list.stillOver(), SIZE,
+                    twoByte.leftOut().size(), twoByte.stillOver(), SIZE, oneByte.leftOut().size(),
+                    oneByte.stillOver(), kept);
+            boolean pass = list.leftOut().size() == 2 && list.stillOver() > 0 && twoByte.leftOut().size() == 2
+                    && twoByte.stillOver() > 0 && oneByte.leftOut().isEmpty() && oneByte.stillOver() == 0 && kept;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        /** A record written once, a key of a newer version put beside it, and the record written again. */
+        private static <T> CompanionRecord.Written writtenBeside(PlayerRecord record, PersistentDataContainer owner,
+                PersistentDataType<T, T> type, T value) {
+            record.write(owner, recordOf(new TreeMap<>(), List.of(), List.of(), ItemBytes.changes()));
+            PersistentDataContainer inside = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+            inside.set(UNKNOWN, type, value);
+            owner.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
+            return record.write(owner, twoStacks());
         }
     }
 }
