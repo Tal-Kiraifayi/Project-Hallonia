@@ -17,6 +17,8 @@ class SlotExchangeTest {
         private final List<Integer> throwAfter = new ArrayList<>();
         private final List<Integer> silent = new ArrayList<>();
         private boolean unreadable;
+        /** The place cannot be read after its nth write (0: never). */
+        private int unreadableAfter;
         /** What an empty place reads as: the game's off hand gives an empty stack where a slot gives null. */
         private String emptyReadsAs;
         private int writes;
@@ -41,6 +43,9 @@ class SlotExchangeTest {
             }
             if (!silent.contains(writes)) {
                 held = item;
+            }
+            if (writes == unreadableAfter) {
+                unreadable = true;
             }
             if (throwAfter.contains(writes)) {
                 throw new IllegalStateException("after write " + writes);
@@ -131,11 +136,27 @@ class SlotExchangeTest {
     }
 
     @Test
-    void aPlaceThatCannotBeReadIsNotKnown() {
-        String inPack = pack.held;
-        String inHotbar = hotbar.held;
+    void aPlaceThatCannotBeReadAfterTwoGoodWritesIsNotKnownAndNothingMoreIsWritten() {
+        hotbar.unreadableAfter = 1;
+        assertEquals(Outcome.UNKNOWN, exchange());
+        assertEquals("Y", pack.held);
+        assertEquals(1, pack.writes, "no undo of the pack");
+        assertEquals(1, hotbar.writes, "no undo of the hotbar");
+    }
+
+    @Test
+    void aPlaceThatCannotBeReadAtAllIsNotKnownAndNothingMoreIsWritten() {
         hotbar.unreadable = true;
-        assertEquals(Outcome.UNKNOWN, SlotExchange.make(pack, inPack, hotbar, inHotbar, Objects::equals));
-        assertEquals("X", pack.held);
+        assertEquals(Outcome.UNKNOWN, exchange());
+        assertEquals(1, pack.writes);
+        assertEquals(1, hotbar.writes);
+    }
+
+    @Test
+    void aWriteThatFailsAndWhoseUndoFailsLeavingBothAsXIsNotKnown() {
+        pack.silent.add(1);
+        hotbar.throwBefore.add(2);
+        assertEquals(Outcome.UNKNOWN, exchange());
+        holds("X", "X");
     }
 }

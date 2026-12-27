@@ -87,7 +87,7 @@ There the pack is already as the click left it, and no save can come between. So
   | n, o, r. Another plugin swaps the held stack, drops from the off hand in the same click, or moves a dragged piece out after the fill (n and o are untested; r is open). m, the handler after ours at `HIGHEST` and one after our `MONITOR`, is tested only for the first | A stack twice, or one gone, after a crash before the next good save (the open cases of the design) |
   | A drag cancelled by another plugin after our `MONITOR`, and the window closed in the same tick | The pack is written for the drag when it began and again at the close; with the cancel after our MONITOR, a crash in between holds the stack twice (once in the owner's inventory, once in the slots) until the tidying of the next tick |
   | A handler of another plugin that lifts the cancel of a number key or the off-hand key at `MONITOR`, after ours | The plugin has made the exchange and the game then makes it again: both stacks are back where they were, and the record says the opposite until the tick's repair; a crash before the next good save then holds one stack twice and the other not at all. A lift at `HIGHEST` is put back by our handler at `MONITOR` |
-  | A slot that throws, or takes nothing, while the plugin makes a key's exchange, and an undo that fails too | Only unit tests show it (`SlotExchangeTest`): a server's own slots can't be made to fail there. If the undo fails as well, both places can hold the same stack; the record is written as they are, and one line is logged |
+  | A slot that throws, or takes nothing, while the plugin makes a key's exchange, and an undo that fails too, or a place that cannot be read after both writes came back | Only unit tests show it (`SlotExchangeTest`): a server's own slots can't be made to fail there. The outcome is UNKNOWN: a stack can be left twice (X/X or Y/Y) or gone, in play and not only in the file, recorded as it stands and logged with the slot, the key and the owner's id. After two writes without a throw, a place that cannot be read is not written over: no guess. Before live use it has to stop the companion, as #452 does for items in doubt (the list of what must be closed before live use, below); not built here |
   | A handler of another plugin registered before ours at `HIGHEST` or at `MONITOR` | The order of writes differs; not reached by ordinary clicks |
   | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
@@ -115,7 +115,18 @@ There the pack is already as the click left it, and no save can come between. So
   stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
   each is given back what it held (`SlotExchange`, in the core). At `MONITOR` our handler cancels again a key's click
   whose cancel was lifted since, so that the game never makes the exchange as well. Our two other moves there (a click
-  on a marker, a shift-click that puts something on) write at their end too.
+  on a marker, a shift-click that puts something on) write at their end too. A number key whose hotbar button is not 0
+  to 8 (-1, which Paper documents even for the off-hand key, or 9 from a constructed event) is cancelled and reads and
+  writes no slot.
+
+  *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
+  one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
+  the game exchange the two places a second time, unseen by the record. Limits: it cannot take back what another
+  `MONITOR` handler decided before it, and a lift at `MONITOR` after ours stays open. When to look again: when the
+  shadow becomes the live record. It is not watching; it puts back a decision already made. Standards table: Deviate
+  from the `MONITOR` convention (Paper 26.3, EventPriority), recorded here. Checked by the cases with a lift in
+  `pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted`, which count each lift and each
+  visit of `MONITOR`; the `setCancelled(true)` of `onKeyLeftToTheGame` taken out fails them.
 
   What a number key does for a player, the game's exchange beside ours. The game's column is Hypothesis: from what is
   known of the game, not read in its source for this page.
@@ -394,6 +405,10 @@ whose bytes can't be made, is not taken.
   that moved on without a write. And of an item of 16 MiB: left out, told once, no write until the pack changes, the
   rest whole. And of a record that is read in over the bound, by its items or by `unread`: written back whole.
 - `record_write_time`: a full pack, one slot changed. It only reports the time; a limit is set from what it shows.
+
+**Closed before live use, from slice 1b:** a key's exchange that ends UNKNOWN (`SlotExchange`) can leave a stack twice
+or gone in play; before the record is live, the companion must stop at it, as pull request #452 does for items in
+doubt. Not built in the shadow.
 
 **Step 4. The record goes live: the fix.** Needs 1b (#437), 1c (#436) and 3. Reading at a join, writing under
 `hallonia:companion` and the second login's comparison go in together: with reading alone, a stack put into the pack

@@ -3,9 +3,15 @@ package dev.hallonia.spike.core;
 import java.util.function.BiPredicate;
 
 /**
- * Two places exchange what they hold, both or neither. Each place is written once; then both are read again, and only
- * what they hold by then counts, not whether a write threw. If the exchange is not what they hold, each place is given
- * back what it held, on its own, so that a throw at one does not keep the other from its undo, and both are read again.
+ * Two places exchange what they hold. Each place is written once; then both are read again, and only what they hold by
+ * then counts, not whether a write threw. An undo starts only if a write threw or a place was read and holds something
+ * else than it should: each place is then given back what it held, on its own, so that a throw at one does not keep
+ * the other from its undo, and both are read again. If both writes came back without a throw and a place cannot be
+ * read, nothing more is written: UNKNOWN.
+ *
+ * <p>Not "both or neither" in every case: UNKNOWN can leave a stack twice (X/X or Y/Y) or gone, in play and not only in
+ * a file. The caller records it as it stands and logs it; before live use it has to stop the companion, as pull
+ * request #452 does for items in doubt. No retry and no guessed compensation here.
  *
  * <p>{@link GiveBack} is not enough here: its undo is one step that stops at its first throw, and a write that did not
  * take without a throw is not seen by it. Nothing here throws.
@@ -45,31 +51,42 @@ public final class SlotExchange {
      * @param same true if two items are the same in every way, with "nothing" the same as "nothing"
      */
     public static <T> Outcome make(Place<T> one, T oneHeld, Place<T> other, T otherHeld, BiPredicate<T, T> same) {
-        attempt(() -> {
+        boolean threw = attempt(() -> {
             one.put(otherHeld);
             other.put(oneHeld);
         });
-        if (holds(one, otherHeld, same) && holds(other, oneHeld, same)) {
+        Boolean firstIs = holds(one, otherHeld, same);
+        Boolean secondIs = holds(other, oneHeld, same);
+        if (Boolean.TRUE.equals(firstIs) && Boolean.TRUE.equals(secondIs)) {
             return Outcome.EXCHANGED;
+        }
+        if (!threw && !Boolean.FALSE.equals(firstIs) && !Boolean.FALSE.equals(secondIs)) {
+            // Both writes came back and nothing was seen to differ, but a place cannot be read: what it holds is not
+            // known, and a guess written over it could make it worse. Nothing more is written.
+            return Outcome.UNKNOWN;
         }
         attempt(() -> one.put(oneHeld));
         attempt(() -> other.put(otherHeld));
-        return holds(one, oneHeld, same) && holds(other, otherHeld, same) ? Outcome.UNDONE : Outcome.UNKNOWN;
+        return Boolean.TRUE.equals(holds(one, oneHeld, same)) && Boolean.TRUE.equals(holds(other, otherHeld, same))
+                ? Outcome.UNDONE : Outcome.UNKNOWN;
     }
 
-    private static void attempt(Runnable write) {
+    /** @return true if the write threw; what the places then hold is read, and that is the answer */
+    private static boolean attempt(Runnable write) {
         try {
             write.run();
+            return false;
         } catch (RuntimeException failed) {
-            // What the places hold is read after every write; that reading is the answer, not this throw.
+            return true;
         }
     }
 
-    private static <T> boolean holds(Place<T> place, T item, BiPredicate<T, T> same) {
+    /** @return whether the place holds the item; null if it cannot be read */
+    private static <T> Boolean holds(Place<T> place, T item, BiPredicate<T, T> same) {
         try {
             return same.test(place.now(), item);
         } catch (RuntimeException unread) {
-            return false;
+            return null;
         }
     }
 }

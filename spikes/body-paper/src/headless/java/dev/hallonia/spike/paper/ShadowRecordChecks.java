@@ -68,7 +68,8 @@ final class ShadowRecordChecks {
                 new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(), new NotTheOwnersPackMovesNothing(),
                 new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false),
                 new ShutPackStaysShut(38, true), new ShutPackStaysShut(39, false),
-                new KeyExchangeIsExact(40, false), new KeyExchangeIsExact(41, true));
+                new KeyExchangeIsExact(40, false), new KeyExchangeIsExact(41, true),
+                new NumberKeyOutsideTheHotbarMovesNothing(42));
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -1498,6 +1499,12 @@ final class ShadowRecordChecks {
         };
 
         int heardBeforeOurs;
+        /** The cancels that the handler after ours really lifted (saw one, left none), and the lifts asked of it. */
+        int lifted;
+        int liftsExpected;
+        /** The visits of MONITOR after ours, and how many of them found the click cancelled. */
+        int monitorVisits;
+        int monitorSawCancelled;
 
         @EventHandler(priority = EventPriority.HIGH)
         public void clickBeforeOurs(InventoryClickEvent event) {
@@ -1507,7 +1514,11 @@ final class ShadowRecordChecks {
 
         @EventHandler(priority = EventPriority.HIGHEST)
         public void clickAfterOurs(InventoryClickEvent event) {
+            boolean wasCancelled = event.isCancelled();
             afterOurs.accept(event);
+            if (wasCancelled && !event.isCancelled()) {
+                lifted++;
+            }
         }
 
         @EventHandler(priority = EventPriority.HIGH)
@@ -1522,6 +1533,10 @@ final class ShadowRecordChecks {
 
         @EventHandler(priority = EventPriority.MONITOR)
         public void clickMonitorAfterOurs(InventoryClickEvent event) {
+            monitorVisits++;
+            if (event.isCancelled()) {
+                monitorSawCancelled++;
+            }
             monitorAfterOurs.accept(event);
         }
 
@@ -2828,6 +2843,72 @@ final class ShadowRecordChecks {
     }
 
     /**
+     * A number key whose hotbar button is not 0 to 8 is no exchange: -1 (Paper documents it even for the off-hand key)
+     * and 9 (from a constructed event) cancel the click and read and write no slot, and 8 is exchanged as usual. The
+     * pack, the hotbar and the file are compared before and after each. The oversized refusal's line is asked of the
+     * rule that makes it, since a stand-in player's chat is not read.
+     */
+    private static final class NumberKeyOutsideTheHotbarMovesNothing extends ShadowCheck {
+        NumberKeyOutsideTheHotbarMovesNothing(int number) {
+            super(number);
+        }
+
+        @Override
+        public String id() {
+            return "number_key_button_outside_the_hotbar_cancels_and_moves_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A number key over the pack with the button -1 or 9 is cancelled and moves nothing, in play or in"
+                    + " the file; with 8 it is an exchange; and a stack larger than a slot holds is refused"
+                    + " with the owner's line";
+        }
+
+        private void outside(int button) {
+            Sides before = sidesInPlay();
+            InventoryClickEvent click = new InventoryClickEvent(self().getOpenInventory(),
+                    org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 0, ClickType.NUMBER_KEY,
+                    org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP, button);
+            Bukkit.getPluginManager().callEvent(click);
+            expect(click.isCancelled(), "button " + button + ": the click was left to the game");
+            expectSides("button " + button + ", in play", sidesInPlay(), before);
+            expectSides("button " + button + ", the file", savedSides(), before);
+        }
+
+        @Override
+        List<Step> script() {
+            ItemStack bread = new ItemStack(Material.BREAD, 3);
+            ItemStack logs = new ItemStack(Material.OAK_LOG, 5);
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        setSlot(0, bread.clone());
+                        self().getInventory().setItem(1, logs.clone());
+                        self().getInventory().setItem(8, logs.clone());
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        outside(-1);
+                        outside(9);
+                        player.clickNow(0, 8, "SWAP");
+                        expect(logs.equals(packInventory().getItem(0))
+                                && bread.equals(self().getInventory().getItem(8)), "button 8 was not exchanged");
+                        expectSides("button 8, the file", savedSides(), sidesInPlay());
+                        String line = PackRecordEvents.refusalOfAKey(pack(), new ItemStack(Material.ENDER_PEARL, 17),
+                                null, (incoming, displaced) -> null);
+                        expect("ender_pearl is a larger stack than one slot holds, so it is not taken in."
+                                .equals(line), "the oversized refusal said: " + line);
+                        expect(PackRecordEvents.isAHotbarButton(0) && PackRecordEvents.isAHotbarButton(8)
+                                && !PackRecordEvents.isAHotbarButton(-1) && !PackRecordEvents.isAHotbarButton(9),
+                                "the range of a hotbar button");
+                    }),
+                    () -> verdict("-1 and 9 cancelled, 8 exchanged"));
+        }
+    }
+
+    /**
      * The two keys that exchange a slot of the pack with a place of the owner's, whose exchange the plugin makes
      * itself: a number key (hotbar slots 1 and 2 here) and the off-hand key (the owner's slot 40). Each case says which
      * slots of each side differ after it, worked out from the rule that a key exchanges the two stacks whole; every
@@ -2839,6 +2920,7 @@ final class ShadowRecordChecks {
      */
     private static final class KeyExchangeIsExact extends ShadowCheck {
         private static final int OFF_HAND = 40;
+        private static final int MARKER_SLOT = 36;
         private static final ItemStack NOTHING = ItemStack.empty();
         private static final ItemStack BREAD = new ItemStack(Material.BREAD, 3);
         private static final ItemStack LOGS = new ItemStack(Material.OAK_LOG, 5);
@@ -2905,6 +2987,15 @@ final class ShadowRecordChecks {
             return probe -> probe.beforeOurs = click -> self().getInventory().setItem(1, item.clone());
         }
 
+        /** A bundle holding a full set of what it takes; its weight is as the game counts it, not as asked here. */
+        private static ItemStack fullBundle() {
+            ItemStack bundle = new ItemStack(Material.BUNDLE);
+            bundle.editMeta(org.bukkit.inventory.meta.BundleMeta.class, meta -> {
+                meta.addItem(new ItemStack(Material.COBBLESTONE, 64));
+            });
+            return bundle;
+        }
+
         private static ItemStack named(ItemStack item, String name) {
             ItemStack named = item.clone();
             named.editMeta(meta -> meta.displayName(Component.text(name)));
@@ -2967,6 +3058,20 @@ final class ShadowRecordChecks {
                     new Case("a stack larger than a slot holds is refused",
                             stage(NOTHING, new ItemStack(Material.ENDER_PEARL, 17)), nobody, numberKey,
                             Map.of(), Map.of()),
+                    // The refusal is one rule for both keys (PackRecordEvents.refusalOfAKey).
+                    new Case("the off-hand key, a stack larger than a slot holds is refused", () -> {
+                        setSlot(0, NOTHING.clone());
+                        self().getInventory().setItemInOffHand(new ItemStack(Material.ENDER_PEARL, 17));
+                    }, nobody, offHandKey, Map.of(), Map.of()),
+                    // Hypothesis: a whole swap does not unpack a bundle, on either side, with or without contents.
+                    new Case("a full bundle in the pack, a number key", stage(fullBundle(), LOGS), nobody, numberKey,
+                            Map.of(0, LOGS), Map.of(1, fullBundle())),
+                    new Case("a full bundle in the hotbar, a number key", stage(BREAD, fullBundle()), nobody,
+                            numberKey, Map.of(0, fullBundle()), Map.of(1, BREAD)),
+                    new Case("a full bundle in the off hand, the off-hand key", () -> {
+                        setSlot(0, BREAD.clone());
+                        self().getInventory().setItemInOffHand(fullBundle());
+                    }, nobody, offHandKey, Map.of(0, fullBundle()), Map.of(OFF_HAND, BREAD)),
                     new Case("a marker stays put", () -> {
                         bare(36);
                         self().getInventory().setItem(1, LOGS.clone());
@@ -2992,12 +3097,23 @@ final class ShadowRecordChecks {
             Runnable numberKey = () -> player.clickNow(0, 1, "SWAP");
             Runnable offHandKey = () -> player.clickNow(0, OFF_HAND, "SWAP");
             Consumer<Interferer> cancelled = probe -> probe.beforeOurs = click -> click.setCancelled(true);
-            Consumer<Interferer> lifted = probe -> probe.afterOurs = click -> {
-                expect(click.isCancelled(), "a lift after ours found no cancel to lift");
-                click.setCancelled(false);
+            Consumer<Interferer> lifted = probe -> {
+                probe.liftsExpected = 1;
+                probe.afterOurs = click -> {
+                    expect(click.isCancelled(), "cannot stage: a lift after ours found no cancel to lift");
+                    click.setCancelled(false);
+                };
             };
             Consumer<Interferer> both = cancelled.andThen(lifted);
+            Consumer<Interferer> liftedTwice = lifted.andThen(probe -> probe.liftsExpected = 2);
             return List.of(
+                    new Case("a number key and the off-hand key, our cancel lifted at each", () -> {
+                        stage(BREAD, LOGS).run();
+                        self().getInventory().setItemInOffHand(APPLES.clone());
+                    }, liftedTwice, () -> {
+                        numberKey.run();
+                        offHandKey.run();
+                    }, Map.of(0, APPLES), Map.of(1, BREAD, OFF_HAND, LOGS)),
                     new Case("a number key, cancelled", stage(BREAD, LOGS), cancelled, numberKey, Map.of(), Map.of()),
                     new Case("a number key, our cancel lifted", stage(BREAD, LOGS), lifted, numberKey,
                             Map.of(0, LOGS), Map.of(1, BREAD)),
@@ -3028,6 +3144,7 @@ final class ShadowRecordChecks {
 
         private List<Step> stepsFor(Case one) {
             AtomicReference<Sides> later = new AtomicReference<>();
+            AtomicReference<Boolean> markerBefore = new AtomicReference<>(false);
             return List.of(
                     doIt(() -> {
                         clearScene();
@@ -3037,6 +3154,7 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     doIt(() -> {
                         Sides before = sidesInPlay();
+                        markerBefore.set(CompanionPack.isMarker(packInventory().getItem(MARKER_SLOT)));
                         expectSides(one.name() + ", the file before", savedSides(), before);
                         Map<Integer, ItemStack> owners = changed(before.owners(), one.ownersAfter());
                         Sides after = new Sides(owners, changed(before.pack(), one.packAfter()), before.beside());
@@ -3046,10 +3164,15 @@ final class ShadowRecordChecks {
                         expectSides(one.name() + ", the file at the packet's end", savedSides(), after);
                         expect(onTheGround().isEmpty() && onTheCursor().isEmpty(), one.name()
                                 + ": something is on the ground or on the cursor");
+                        // carried() leaves the markers out, so the slot of the worn marker is read by itself.
+                        expect(!markerBefore.get() || CompanionPack.isMarker(packInventory().getItem(MARKER_SLOT)),
+                                one.name() + ": the marker at slot " + MARKER_SLOT + " was lost");
                     }),
                     ticks(3),
                     doIt(() -> {
                         expectSides(one.name() + ", in play after the tick", sidesInPlay(), later.get());
+                        expect(!markerBefore.get() || CompanionPack.isMarker(packInventory().getItem(MARKER_SLOT)),
+                                one.name() + ": the marker at slot " + MARKER_SLOT + " was lost by the tick");
                         expectSides(one.name() + ", the file after the tick", savedSides(), later.get());
                         saw.add(one.name());
                     }));
@@ -3068,6 +3191,14 @@ final class ShadowRecordChecks {
                 HandlerList.unregisterAll(probe);
             }
             expect(probe.heardBeforeOurs > 0, one.name() + ": the other plugin's handler did not run");
+            // Per packet: the lift at HIGHEST after ours really lifted a cancel, and MONITOR was reached and found the
+            // click cancelled. A case whose lift did not happen is not staged, and proves nothing about the re-cancel.
+            expect(probe.lifted == probe.liftsExpected, one.name() + ": cannot stage: " + probe.lifted + " lifts of "
+                    + probe.liftsExpected + " asked");
+            expect(probe.monitorVisits == probe.heardBeforeOurs, one.name() + ": MONITOR was reached "
+                    + probe.monitorVisits + " times in " + probe.heardBeforeOurs + " packets");
+            expect(probe.monitorSawCancelled == probe.monitorVisits, one.name() + ": MONITOR found the click left to"
+                    + " the game " + (probe.monitorVisits - probe.monitorSawCancelled) + " times");
         }
 
         @Override
