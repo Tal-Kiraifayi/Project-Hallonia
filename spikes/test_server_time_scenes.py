@@ -378,6 +378,16 @@ class VerdictTests(unittest.TestCase):
             jobs[n] = parsed(n, blocks={('crowd', 1): {'rows': {'cows': const(0)}}})
         self.assertEqual(sc.verdict(jobs).code, st.WITHIN)
 
+    def test_over_in_one_scene_wins_over_no_verdict_in_another(self):
+        # Following has a slow tick of 6 ms in all twelve jobs (over the mark of 5); Crowd is invalid in four jobs.
+        jobs = {}
+        for n in range(1, 13):
+            blocks = {('following', k): {'rows': {'own_ms': const(6.0)}} for k in range(1, 5)}
+            if n <= 4:
+                blocks[('crowd', 1)] = {'rows': {'cows': const(0)}}
+            jobs[n] = parsed(n, blocks=blocks)
+        self.assertEqual(sc.verdict(jobs).code, st.OVER)
+
     def test_a_lost_job_gives_no_verdict(self):
         jobs = self.jobs()
         jobs[5] = None
@@ -426,6 +436,15 @@ class CellsTests(unittest.TestCase):
         job = self.job_with_cells(900)
         self.assertIn('OUTSIDE', sc.cells_line({1: job}))
         self.assertEqual(sc.judge_blocks(job, 'noway')[1].state, st.OK)
+
+
+class CellsSourceTests(unittest.TestCase):
+    def test_the_steering_text_the_cells_are_read_from_is_still_there(self):
+        # The Java reads the cells from the reason text ("looking at N cells"); if the core's wording changes, the
+        # cells column silently reads 0. This notice fails first. A getter in core is a separate decision.
+        source = pathlib.Path(__file__).parent.parent / 'core' / 'src' / 'main' / 'java' / 'dev' / 'hallonia' \
+            / 'spike' / 'core' / 'WayRound.java'
+        self.assertEqual(source.read_text(encoding='utf-8').count('after looking at %d cells'), 2)
 
 
 class RehearsalTests(unittest.TestCase):

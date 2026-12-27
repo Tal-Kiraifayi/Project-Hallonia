@@ -366,8 +366,8 @@ def all_marks(analyses):
 
 def verdict(jobs):
     """Section 4's order: the clock and the whole files (question 1), lost jobs (2), then each mark of each scene. The
-    whole is within only if every mark of every scene is. Otherwise no verdict if any mark has none (a scene that was
-    not what it claims in nine jobs is not measured), else over if any is (a flag, not 96% sure), else inconclusive."""
+    whole is decided by the PO (2026-12-27): over if any mark of any scene is over, even if another has none (a flag,
+    not 96% sure); else no verdict if any mark has none; else inconclusive if any is; else within."""
     statuses = {n: classify_job(jobs.get(n)) for n in range(1, JOBS + 1)}
     done = {n: j for n, j in jobs.items() if j is not None and j.done}
     for n, job in sorted(done.items()):
@@ -386,7 +386,7 @@ def verdict(jobs):
     if lost:
         return Verdict(st.NO_VERDICT, 2, f'job(s) {lost} lost, and may have been too slow')
     results = all_marks({scene: Analysis(scene, jobs) for scene in SCENES})
-    for code in (st.NO_VERDICT, st.OVER, st.INCONCLUSIVE):
+    for code in (st.OVER, st.NO_VERDICT, st.INCONCLUSIVE):
         hit = [r for r in results if r[2].code == code]
         if hit:
             return Verdict(code, max(r[2].question for r in hit),

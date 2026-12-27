@@ -256,15 +256,15 @@ Every scene also needs all 25 bodies to grow one tick older in every tick. The c
 (read from the steering's own reason text) and shown against the calculated 1,800 to
 2,000; outside it is flagged, not judged.
 
-**Questions the design leaves open** (recommendations; none is decided here):
-1. *At rest at 25* is judged on the typical tick only (step 1). Recommend adding it to step 2's jobs for the slow tick
-   (5,200 ticks, 4.3 minutes) only if the owner wants "all five scenes" literally.
-2. *Overall verdict when scenes differ.* Recommend: within only if every mark of every scene is; no verdict if any
-   mark has none, else over if any is over, else inconclusive; every scene's own line is always printed.
-3. *"Takes a blow"* is a damage event not cancelled, a blocked one included (the shield). Recommend keeping it.
-4. *What validates a "without" block:* bodies aged, the scene's mobs standing, the owner's script run. Blows, walks and
-   searches follow from our ticks and are asked of "with" only.
-5. *Cells looked at* exist only in the steering's reason text; recommend a read-only getter in core, a separate decision.
+**Decided by the PO (Winterqueen), 2026-12-27, before any number exists:**
+1. *At rest at 25* is not added to step 2; step 1 judged it.
+2. *Overall verdict:* over if any mark of any scene is over, even if another has no verdict; else no verdict if any mark
+   has none; else inconclusive if any is; else within. Every scene's own line is always printed.
+3. *A blocked blow* counts as a blow taken (a damage event not cancelled, the shield included).
+4. *A "without" block* is validated by: bodies aged, the scene's mobs standing, the owner's script run. Blows, walks
+   and searches follow from our ticks and are asked of "with" only.
+5. *Cells looked at:* no getter in core now. They are flagged, not judged, and come from the steering's reason text, so
+   they break if that wording changes; a test notices (`CellsSourceTests`).
 6. *Scene order:* each job starts one scene further on, as the counts did in step 1.
 
 
