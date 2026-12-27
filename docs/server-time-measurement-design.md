@@ -2,10 +2,11 @@
 
 - **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is being built (#431); nothing is measured.
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
-  11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked, the owner said "Measure first" (2026-12-26).
+  11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked to accept it, the owner said "Measure first"
+  (2026-12-26).
 - **Second page:** [the comparison with the game's brain](brain-comparison-design.md), step 4 below.
-- **Read at:** `main`, `eb292d4e`. **Verified** is read in the source or page named, **Tested** is seen in a run,
-  **Hypothesis** is neither. Read: the game's 26.3 with NeoForge's patches, Paper's API. "Own number": chosen here.
+- **Read at:** `main`, `eb292d4e`. **Verified** is read in the source or page named, **Tested** seen in a run,
+  **Hypothesis** neither. Read: the game's 26.3 with NeoForge's patches, Paper's public API. "Own number": chosen here.
 
 ## 1. The plan
 
@@ -207,9 +208,9 @@ garbage collection so far. A slow time never makes the run fail.
   whole-tick time is missing, at any count, there is no verdict (section 4, row 1).
 - **Judged on the typical tick only,** at 25, by the table in section 4. No verdict: mend the method, run step 1 anew.
   Over: find the reason first. Only after "within" or "inconclusive" does step 2 follow. Record 11 is not judged by it.
-- **Done when** the script's tests pass in CI, twelve jobs have run, and the report gives the verdict; for each count
-  the typical tick, the slow tick and the two values without a mark, with their intervals, the cost for each companion;
-  the drift with and without its sign; what the server used without us; every start. One job took 16 minutes.
+- **Done when** the script's tests pass in CI, twelve jobs ran, and the report gives the verdict; for each count the
+  typical tick, the slow tick and the two values without a mark, with their intervals, and the cost for each companion;
+  the drift with and without its sign; what the server used without us; every start. A job: 16 minutes (Tested, 30b).
 - **Tests of the script:** each row of section 4's table, each kind of lost job, all ranks, a missing tick.
 
 **Step 2** adds the other four scenes to the same run, at 25, in blocks of 1,200 ticks.
