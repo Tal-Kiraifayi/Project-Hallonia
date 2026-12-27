@@ -632,16 +632,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
      */
     private void makeBody(Standing place) {
-        if (body != null) {
-            body.takeOutOfTheWorld();
-        }
-        body = maker.make(place);
-        body.setHealth(keptHealth.startingHealth(body.greatestHealth()));
-        takeOn(body);
-        say.accept("body spawned");
-    }
-
-    private void makeBody(Standing place) {
         takeOutTheLeftOver();
         if (body != null) {
             body.takeOutOfTheWorld();
