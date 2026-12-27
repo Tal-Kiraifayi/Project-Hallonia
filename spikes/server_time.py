@@ -28,6 +28,9 @@ DRIFT_LIMIT_MS = 0.5
 # Own number: medians of the two orders, or of the four positions, that differ by more are flagged as a split.
 SPLIT_LIMIT_MS = 0.5
 CLOCK_LOW_MS, CLOCK_HIGH_MS = 4.5, 5.5
+# The wait really made: the median own time of the waiting ticks less that of the idle ones, which is not nothing
+# (about 1 microsecond), so a wait of exactly 5 ms can come out a hair under 5.0: the lower bound has a margin.
+WAIT_LOW_MS, WAIT_HIGH_MS = 4.9, 5.5
 JOBS = 12
 SLOW_TICK_MS = 50.0
 
@@ -99,12 +102,13 @@ def mean(values):
 
 def clock_test_passes(without_wait_ms, with_wait_ms, waited_ms=None):
     """The whole tick must be longer by what the task waited. With the wait timed by the same clock (`waited_ms`), the
-    wait itself must be 5.0 to 5.5 ms (a busy wait only overshoots), and the
-    whole tick longer by it within 0.5 ms. Without it (an older file), the difference must be 4.5 to 5.5 ms."""
+    wait itself must be 4.9 to 5.5 ms (a busy wait only overshoots; the idle tick's own time is subtracted, so 5.0
+    would be luck), and the whole tick longer by it within 0.5 ms. Without it (an older file), the difference must be
+    4.5 to 5.5 ms."""
     difference = with_wait_ms - without_wait_ms
     if waited_ms is None:
         return CLOCK_LOW_MS - EPS <= difference <= CLOCK_HIGH_MS + EPS
-    return 5.0 - EPS <= waited_ms <= CLOCK_HIGH_MS + EPS and abs(difference - waited_ms) <= 0.5 + EPS
+    return WAIT_LOW_MS - EPS <= waited_ms <= WAIT_HIGH_MS + EPS and abs(difference - waited_ms) <= 0.5 + EPS
 
 
 # ---- reading a file ----

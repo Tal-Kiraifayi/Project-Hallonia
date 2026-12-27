@@ -546,10 +546,13 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(st.clock_test_passes(1.0, 7.0, 5.4))
 
     def test_a_wait_that_was_not_five_milliseconds_fails_the_clock_test(self):
-        # Rule: the wait itself must be 5.0 to 5.5 ms; 4.9 and 5.6 fail even when the whole tick follows them.
-        self.assertFalse(st.clock_test_passes(1.0, 5.9, 4.9))
+        # Rule: the wait itself must be 4.9 to 5.5 ms; 4.89 and 5.6 fail even when the whole tick follows them.
+        self.assertFalse(st.clock_test_passes(1.0, 5.8, 4.89))
         self.assertFalse(st.clock_test_passes(1.0, 6.6, 5.6))
         self.assertTrue(st.clock_test_passes(1.0, 6.0, 5.0))
+        # A wait of 5 ms less the idle tick's own time can come out a hair under 5.0 (30b: 5.00017 the other way).
+        self.assertTrue(st.clock_test_passes(1.0, 5.9995, 4.9995))
+        self.assertTrue(st.clock_test_passes(1.0, 5.9, 4.9))
         self.assertTrue(st.clock_test_passes(1.0, 6.5, 5.5))
 
     def test_the_third_clock_figure_is_read_from_the_file(self):

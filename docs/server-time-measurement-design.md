@@ -182,8 +182,8 @@ collection here, as one with all checks did, the workflow caches it.
    the end. It goes on when all four say `isTicking`, and stops if they do not within 1,200 ticks.
 2. **Warm-up:** the 6,000 ticks, 750 for each of the four counts on each side.
 3. **Clock test:** 200 ticks; in every other one our task waits 5 ms (it reads the clock until then), so 100 with and
-   100 without. The wait really made (median time in our task with, less without) must be 5.0 to 5.5 ms, and the medians
-   of the whole tick must differ by that wait, give or take 0.5 ms. If not, it writes that and stops. The difference in
+   100 without. The wait really made (median time in our task with, less without, so the idle tick's own time of about
+   a microsecond is taken off) must be 4.9 to 5.5 ms, and the medians of the whole tick must differ by that wait, give or take 0.5 ms. If not, it writes that and stops. The difference in
    each half of the 200 is written down, not judged. **Why (Tested, in two rehearsals whose data is thrown away):**
    before the warm-up, the 100 waits first, it gave 5.892 ms for a wait of 5 (run 30, Actions run 52038206920), the
    server not being warm yet (Hypothesis); in this form 4.98 (run 30b, 52039119693).

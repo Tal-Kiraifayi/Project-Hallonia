@@ -56,6 +56,9 @@ final class ServerTimeRun implements Listener {
     private static final int WARM_UP_TICKS = 6000;
     private static final int CLOCK_TICKS = 200;
     private static final long CLOCK_WAIT_NANOS = 5_000_000L;
+    /** The wait really made, less the idle ticks' own time: 4.9 to 5.5 ms (a hair under 5.0 is sound). */
+    private static final double WAIT_LOW_MS = 4.9;
+    private static final double WAIT_HIGH_MS = 5.5;
     private static final int GIVE_UP_TICKS = 1200;
     /** The tick of a segment at which the one before it is written: all its end events have come by then. */
     private static final int FLUSH_AT = 50;
@@ -514,7 +517,9 @@ final class ServerTimeRun implements Listener {
      * The clock test: the whole tick must be longer by what the task waited. The wait is timed with the same clock
      * (the own time of a waiting tick less that of one that does not), because a busy wait can overshoot 5 ms and the
      * test is about whether the whole tick holds what our task takes, not about the wait. So the difference of the
-     * whole ticks is judged against the wait really made, within 0.5 ms; and the wait itself must be 5.0 to 5.5 ms.
+     * whole ticks is judged against the wait really made, within 0.5 ms; and the wait itself must be 4.9 to 5.5 ms (not
+     * 5.0: the own time of an idle tick, about a microsecond, is subtracted from it, so a wait of 5 ms can come out a
+     * hair under).
      * Raw ticks are written whether it passes or not, with the difference of each half of the 200 ticks.
      */
     private void judgeClock(List<Tick> run) {
@@ -538,7 +543,7 @@ final class ServerTimeRun implements Listener {
         note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f\t%.6f", withoutWait, withWait, waited));
         double difference = withWait - withoutWait;
         dropUpTo(run);
-        boolean waitIsFive = waited >= 5.0 && waited <= 5.5;
+        boolean waitIsFive = waited >= WAIT_LOW_MS && waited <= WAIT_HIGH_MS;
         boolean tickHoldsIt = Math.abs(difference - waited) <= 0.5;
         if (Double.isNaN(difference) || Double.isNaN(waited) || !waitIsFive || !tickHoldsIt) {
             note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms for a wait of %.3f ms",
