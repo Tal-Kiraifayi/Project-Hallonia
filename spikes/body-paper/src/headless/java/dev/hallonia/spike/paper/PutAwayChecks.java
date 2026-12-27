@@ -3233,7 +3233,7 @@ final class PutAwayChecks {
                             "the line after the meal: " + told);
                     expectEqual(Material.IRON_HELMET, pack().getItem(36).getType(), "the helmet after the meal");
                     expectEqual(Material.IRON_SWORD, pack().getItem(40).getType(), "the sword after the meal");
-                    // The kit adds exactly its six pieces, and bread if the pack took rations; the old ones are only moved.
+                    // The kit adds exactly its six pieces and any bread; the old ones are only moved.
                     Map<String, Integer> expected = new java.util.TreeMap<>(beforeTheKit);
                     for (Material piece : List.of(Material.IRON_HELMET, Material.IRON_CHESTPLATE,
                             Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.IRON_SWORD, Material.SHIELD)) {
