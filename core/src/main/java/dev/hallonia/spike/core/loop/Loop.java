@@ -86,8 +86,8 @@ public final class Loop {
      */
     private Map<String, Object> lastClient;
 
-    /** Monotonic time in nanoseconds, as {@link System#nanoTime}; {@code System::nanoTime} unless a test gives another. */
-    private final LongSupplier monotonicNanos;
+    /** The monotonic clock the wait timer, the hand-off limit and the retry interval run on ({@link LoopClock}). */
+    private final LoopClock clock;
 
     /** With the nudge interval at its default (open point e). */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit) {
@@ -107,7 +107,8 @@ public final class Loop {
     /**
      * With the monotonic clock given: {@code monotonicNanos} has {@link System#nanoTime}'s contract (nanoseconds, only
      * differences are meaningful). The wait timer's deadline and the hand-off's retry interval are read from it, so a
-     * test moves them by moving the clock. The blocking waits themselves still use real time.
+     * test moves them by moving the clock. The blocking waits themselves use real time; for them
+     * to follow the clock, give a {@link LoopClock} ({@link #Loop(LoopGame, LoopSettings, LoopClock)}).
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, LongSupplier monotonicNanos) {
@@ -134,16 +135,36 @@ public final class Loop {
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos, LongSupplier contactNanos) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter,
+                asClock(monotonicNanos), contactNanos);
+    }
+
+    /**
+     * With the settings, and the one clock every duration here is counted on given ({@link LoopClock}): the wait timer,
+     * the hand-off limit, the retry interval and the count of leaving. A test that moves the clock waits for nothing.
+     */
+    public Loop(LoopGame game, LoopSettings settings, LoopClock clock) {
+        this(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
+                settings.goneAfter(), settings.leaveAfter(), clock, clock::nanos);
+    }
+
+    private Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                 Duration goneAfter, Duration leaveAfter, LoopClock clock, LongSupplier contactNanos) {
         this.contactNanos = contactNanos;
         this.leaveAfter = leaveAfter;
-        this.monotonicNanos = monotonicNanos;
+        this.clock = clock;
         this.game = game;
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
-        this.handOff = new HandOff(game, handOffLimit);
+        this.handOff = new HandOff(game, handOffLimit, clock);
         this.handOffLimit = handOffLimit;
         this.nudgeInterval = nudgeInterval;
         this.goneAfter = goneAfter;
+    }
+
+    /** A clock that is only a reading: the blocking waits on it run in real time, as they always did. */
+    private static LoopClock asClock(LongSupplier nanos) {
+        return nanos::getAsLong;
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
@@ -153,7 +174,7 @@ public final class Loop {
     /** As above, with the clock the count of leaving runs on given ({@link System#nanoTime}'s contract). */
     public static Loop of(LoopGame game, LoopSettings settings, LongSupplier contactNanos) {
         return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter(), settings.leaveAfter(), System::nanoTime, contactNanos);
+                settings.goneAfter(), settings.leaveAfter(), LoopClock.system(), contactNanos);
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -999,7 +1020,7 @@ public final class Loop {
     // ---- the wait, with the lock held ----
 
     private Map<String, Object> waitAs(long ticket) {
-        long deadline = monotonicNanos.getAsLong() + waitLimit.toNanos();
+        long deadline = clock.nanos() + waitLimit.toNanos();
         String waitingFor = null;
         while (true) {
             if (ticket != latestWait) {
@@ -1021,12 +1042,12 @@ public final class Loop {
                     continue;
                 }
             }
-            long left = deadline - monotonicNanos.getAsLong();
+            long left = deadline - clock.nanos();
             if (left <= 0L) {
                 return timerRanOut();
             }
             try {
-                changed.awaitNanos(left);
+                changed.awaitNanos(clock.waitSlice(left));
             } catch (InterruptedException stopping) {
                 // The listener is stopping with the server: whatever is answered here is not sent.
                 Thread.currentThread().interrupt();
@@ -1044,13 +1065,13 @@ public final class Loop {
         if (!head.needsRefresh()) {
             return Optional.of(handedOut(companion, head, head));
         }
-        if (deadline - monotonicNanos.getAsLong() <= 0L) {
+        if (deadline - clock.nanos() <= 0L) {
             // No new hand-off once the wait timer has run out, whatever made the last one stale, so a wait call takes at
             // most its timer and one hand-off. The answer is the busy path's at its timer (contract, section 6); the event
             // stays first in the queue.
             return Optional.of(busyWith(companion, head));
         }
-        long triedAt = monotonicNanos.getAsLong();
+        long triedAt = clock.nanos();
         Optional<Optional<QueuedEvent>> answered = refreshedOnTheMainThread(companion, head);
         if (ticket != latestWait) {
             return Optional.of(replaced());
@@ -1128,13 +1149,13 @@ public final class Loop {
      * listener stopping) stops trying and answers as when the timer runs out.
      */
     private Optional<Map<String, Object>> whenTheMainThreadIsBusyAtDelivery(long deadline, long triedAt) {
-        if (deadline - monotonicNanos.getAsLong() <= 0L || Thread.currentThread().isInterrupted()) {
+        if (deadline - clock.nanos() <= 0L || Thread.currentThread().isInterrupted()) {
             return Optional.of(Answers.refused(Answers.SERVER_BUSY));
         }
-        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (monotonicNanos.getAsLong() - triedAt), deadline - monotonicNanos.getAsLong());
+        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (clock.nanos() - triedAt), deadline - clock.nanos());
         if (untilTheNextTry > 0L) {
             try {
-                changed.awaitNanos(untilTheNextTry);
+                changed.awaitNanos(clock.waitSlice(untilTheNextTry));
             } catch (InterruptedException stopping) {
                 Thread.currentThread().interrupt();
                 return Optional.of(Answers.refused(Answers.SERVER_BUSY));
