@@ -109,12 +109,14 @@ One job is one start of the server on one machine. Ticks of one server hang toge
 | Mark | The job's value for a scene |
 |---|---|
 | Typical tick | Median of each block; "with" less "without" in each half of the job; the mean of the two |
-| Slow tick | 99th percentile of the 2,400 ticks of both "with" blocks, less those in which all N search |
-| Search tick | Median of the ticks of both "with" blocks in which all N search |
+| Slow tick | 99th percentile of the ticks of both "with" blocks, less those in which all N search |
+| Search tick | Only in "No way": median of the ticks of both "with" blocks in which all N search |
 | Drift, no mark | Median of the first "without" block less that of the second, with its sign |
 
-The slow tick's value rests on about 24 ticks that hang together, and says nothing about the worst case. Large drifts in
-opposite directions cancel in a median, so each job's drift is also given without its sign.
+Typical and slow tick are judged in all five scenes, the search tick only in "No way"; elsewhere it doesn't apply. The
+99th percentile is the value at rank 0.99 times the counted ticks, rounded up, counted from the lowest; it says nothing
+about the worst case. Large drifts in opposite directions cancel in a median, so each job's drift is also given without
+its sign.
 
 ### The interval over the jobs
 
@@ -140,12 +142,11 @@ opposite directions cancel in a median, so each job's drift is also given withou
 | 4 | Is the interval's upper end at or below the mark? | **Within** | Go on |
 | 5 | Is its lower end above the mark? | **Over** | **Inconclusive** |
 
-- **Within every mark in every scene:** our own code passes the marks for this crowd on machines like these. All must
-  hold together, so many scenes do not make this easier to reach by luck.
+- **Within every mark that applies, in every scene:** our own code passes for this crowd on machines like these. All
+  must hold together, so many scenes do not make this easier to reach by luck.
 - **Over in any scene:** a flag to look closer, not 96% sure: one of many comparisons can be over by chance. spark shows
-  where the time goes, and the decision waits for that. If it is walking, fighting or searching, that is mended; the
-  game's own versions of these need a `Mob` (record 11), so another route would need our code for them too. If it is
-  looking round and deciding, that speaks for section 6.
+  where the time goes, and the decision waits for that. Walking, fighting or searching is mended: the game's own need a
+  `Mob` (record 11), so another route would need our code too. Looking round and deciding speaks for section 6.
 - **Inconclusive:** said so, with the interval. Whether another run is worth it is the owner's call.
 
 ### Which machines
@@ -198,7 +199,6 @@ every tick and the game's sensors every 20.
 ## 7. What no result here can tell
 
 - What a played server feels like: real players, a real world, other plugins, what clients must be sent.
-- Whose work it is that comes later in a tick: the typical tick holds it only in sum.
 - The worst case, memory, the AI loop's cost, slower machines, a later version of the game, NeoForge before step 3.
 
 ## Questions for the owner
@@ -220,7 +220,8 @@ tell how many a real server can carry.**
 - 100. For example twenty squads of five. Four times as many share the same part of the server's time.
 
 **3. The server works in steps, 20 a second. What share of one may all test companions take? Typical: what a usual step
-grows by. Slow: our work in the slowest of 100 steps. Searching, counted apart: our work when all look for a way.**
+grows by. Slow: the time our own calls fit into on 99 in 100 steps, apart from group searches. Searching: a typical step
+when all search together. We judge the middle run, not a cap. These last two miss later work caused by those calls.**
 - **Typical 5%, slow 10%, searching 50% (recommended).** Pass marks for our tests, not limits: a server that is almost
   full can still fall behind.
 - Typical 10%, slow 20%, searching 50%. Easier to pass, so heavier companions are accepted. A busy server has less room
