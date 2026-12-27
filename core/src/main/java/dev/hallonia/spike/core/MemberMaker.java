@@ -66,7 +66,8 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
      * A maker whose companions keep nothing of the old one on {@code /companion fresh}: it has {@code make} only,
      * and a fresh one is a plain new companion.
      */
-    static <O, M> MemberMaker<O, M> keepingNothing(MemberMaker<O, M> make) {
+    static <O extends Owner, M extends SessionMember> MemberMaker<O, M> keepingNothing(
+            MemberMaker<O, M> make) {
         return new MemberMaker<>() {
             @Override
             public M make(OwnerSeat<O> owner) {
