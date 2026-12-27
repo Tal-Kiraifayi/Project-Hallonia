@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.invoke.MethodType;
@@ -11,7 +10,6 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,7 +32,7 @@ import org.bukkit.entity.Player;
  * own handling of a player is what it proves.
  *
  * <p>It is made in the steps of the game's {@code GameTestHelper#makeMockServerPlayerInLevel}, with three differences:
- * it has a written id and name, so that a second one can be the same player; it reads its file first, as a login does;
+ * it has a login of its own, so that a second one can be the same player; it reads its file first, as a login does;
  * and the server ticks its connection, so that a client that goes away is noticed where the server notices one. It
  * answers no keep-alive, so the server takes it off after about 30 seconds.
  *
@@ -48,11 +46,11 @@ import org.bukkit.entity.Player;
  *     or a packet. One that stays on the server: Not built.
  */
 final class RealPlayer {
-    /** Who logs in: the same id every time, so that a second one is the same player with the same file. */
+    /** Who logs in. Two players of one login are the same player with the same file. */
     record Login(UUID id, String name) {
+        /** With a new id, so that nothing from an earlier run or another login can be taken for the player's. */
         static Login of(String name) {
-            byte[] seed = ("hallonia real player " + name).getBytes(StandardCharsets.UTF_8);
-            return new Login(UUID.nameUUIDFromBytes(seed), name);
+            return new Login(UUID.randomUUID(), name);
         }
     }
 
@@ -151,7 +149,21 @@ final class RealPlayer {
         return before;
     }
 
-    /** Off the server at once, and nothing left of it: no name kept, no file. Does nothing if there is nothing. */
+    /**
+     * Throws if a player of that id is on, or a file or folder is named after it. To be asked before a clean-up with
+     * {@link #takeAway} is promised, which would delete what was there before.
+     */
+    static void refuseIfTaken(Login login) {
+        List<String> there = leftOf(login);
+        if (!there.isEmpty()) {
+            throw new IllegalStateException("cannot stage: already there: " + there);
+        }
+    }
+
+    /**
+     * Off the server at once, its name no longer kept, and its own files deleted ({@link #ownFilesOf}), no others. Does
+     * nothing if there is nothing.
+     */
     static void takeAway(Login login) {
         try {
             Player online = Bukkit.getPlayer(login.id());
@@ -160,17 +172,20 @@ final class RealPlayer {
             }
         } finally {
             forgetTheName(login);
-            filesOf(login).forEach(RealPlayer::delete);
+            ownFilesOf(login).forEach(RealPlayer::delete);
         }
     }
 
-    /** What is still there of the player: nothing, once it was taken away. */
+    /**
+     * What is still there of the player: nothing, once it was taken away. A file that only begins with its id is told
+     * too, though {@link #takeAway} leaves it: nobody else has the id, so it came with the player.
+     */
     static List<String> leftOf(Login login) {
         List<String> left = new ArrayList<>();
         if (Bukkit.getPlayer(login.id()) != null) {
             left.add(login.name() + " is on the server");
         }
-        filesOf(login).forEach(file -> left.add("file " + file.getFileName()));
+        namedAfter(login).forEach(file -> left.add("file " + file.getFileName()));
         return left;
     }
 
@@ -276,10 +291,25 @@ final class RealPlayer {
         ((Map<?, ?>) Inside.read(names, "profilesByName")).remove(login.name().toLowerCase(Locale.ROOT));
     }
 
-    /** The player's data, its backup, statistics and advancements: the files named by its id, in the world's folder. */
-    private static List<Path> filesOf(Login login) {
-        File data = (File) Inside.call(Inside.read(playerList(), "playerIo"), "getPlayerDir");
-        try (Stream<Path> files = Files.walk(data.toPath().toAbsolutePath().getParent(), 2)) {
+    /**
+     * The four files the server keeps of a player, there or not: the data, the data before it, the statistics and the
+     * advancements.
+     */
+    static List<Path> ownFilesOf(Login login) {
+        Path data = folder("PLAYER_DATA_DIR");
+        return List.of(data.resolve(login.id() + ".dat"), data.resolve(login.id() + ".dat_old"),
+                folder("PLAYER_STATS_DIR").resolve(login.id() + ".json"),
+                folder("PLAYER_ADVANCEMENTS_DIR").resolve(login.id() + ".json"));
+    }
+
+    private static Path folder(String name) {
+        Object resource = Inside.read(Inside.type("net.minecraft.world.level.storage.LevelResource"), name);
+        return ((Path) Inside.call(server(), "getWorldPath", resource)).toAbsolutePath().normalize();
+    }
+
+    /** Whatever begins with the id in the folder that has the players' folders, and in those. Only to look at. */
+    private static List<Path> namedAfter(Login login) {
+        try (Stream<Path> files = Files.walk(folder("PLAYER_DATA_DIR").getParent(), 2)) {
             return files.filter(file -> file.getFileName().toString().startsWith(login.id().toString())).toList();
         } catch (IOException unread) {
             throw new UncheckedIOException(unread);
@@ -288,7 +318,9 @@ final class RealPlayer {
 
     private static void delete(Path file) {
         try {
-            Files.deleteIfExists(file);
+            if (Files.isRegularFile(file)) {
+                Files.delete(file);
+            }
         } catch (IOException kept) {
             throw new UncheckedIOException(kept);
         }

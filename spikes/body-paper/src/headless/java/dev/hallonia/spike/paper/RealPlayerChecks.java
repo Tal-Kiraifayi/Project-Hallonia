@@ -1,11 +1,17 @@
 package dev.hallonia.spike.paper;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
@@ -50,7 +56,7 @@ final class RealPlayerChecks {
 
     static List<Check> all() {
         return List.of(new FileHoldsBoth(), new QuitHandlerWrites(), new ClickIsTidied(), new HeldIsInNoFile(),
-                new ContainerOutlives(), new SecondLogin());
+                new ContainerOutlives(), new SecondLogin(), new CleanUpIsExact());
     }
 
     private static SpikePlugin plugin() {
@@ -84,6 +90,7 @@ final class RealPlayerChecks {
         private final PutBack putBack = new PutBack();
         private final Location middle;
         private final CompletableFuture<Chunk> loading;
+        private boolean built;
         private boolean held;
 
         EndFloor(int number) {
@@ -99,8 +106,8 @@ final class RealPlayerChecks {
         }
 
         void build() {
-            world().addPluginChunkTicket(chunkX(), chunkZ(), plugin());
-            held = true;
+            built = true;
+            held = world().addPluginChunkTicket(chunkX(), chunkZ(), plugin());
             Block under = middle.getBlock().getRelative(0, -1, 0);
             for (int dx = -HALF; dx < HALF; dx++) {
                 for (int dz = -HALF; dz < HALF; dz++) {
@@ -121,16 +128,27 @@ final class RealPlayerChecks {
             return List.copyOf(world().getNearbyEntitiesByType(Item.class, middle, AROUND));
         }
 
+        /** Drops, blocks and ticket, each whatever happens to the one before. A ticket that was there before stays. */
         void clear() {
-            if (!held) {
+            if (!built) {
                 return;
             }
+            built = false;
             try {
                 itemsLying().forEach(Item::remove);
-                putBack.putBack();
             } finally {
-                world().removePluginChunkTicket(chunkX(), chunkZ(), plugin());
+                try {
+                    putBack.putBack();
+                } finally {
+                    letGo();
+                }
+            }
+        }
+
+        private void letGo() {
+            if (held) {
                 held = false;
+                world().removePluginChunkTicket(chunkX(), chunkZ(), plugin());
             }
         }
 
@@ -157,8 +175,12 @@ final class RealPlayerChecks {
         RealPlayer player;
 
         RealPlayerCheck(int number) {
+            this(number, RealPlayer.Login.of("HalloniaCheck" + number));
+        }
+
+        RealPlayerCheck(int number, RealPlayer.Login login) {
             this.number = number;
-            login = RealPlayer.Login.of("HalloniaCheck" + number);
+            this.login = login;
         }
 
         /** Once, in the tick the player joined. */
@@ -178,16 +200,17 @@ final class RealPlayerChecks {
 
         @Override
         public final void start(Arena arena) {
-            ending.onEnd(() -> HandlerList.unregisterAll(this));
-            ending.onEnd(() -> RealPlayer.takeAway(login));
-            ending.onEnd(() -> {
-                if (floor != null) {
-                    floor.clear();
-                }
-            });
+            setUp();
+        }
+
+        /** The clean-up of the player is promised only once it is known that nothing there is somebody else's. */
+        final void setUp() {
             ending.guardedStart(() -> {
-                RealPlayer.takeAway(login);
+                RealPlayer.refuseIfTaken(login);
+                ending.onEnd(() -> HandlerList.unregisterAll(this));
+                ending.onEnd(() -> RealPlayer.takeAway(login));
                 floor = new EndFloor(number);
+                ending.onEnd(floor::clear);
             });
         }
 
@@ -255,6 +278,10 @@ final class RealPlayerChecks {
 
         FileHoldsBoth() {
             super(0);
+        }
+
+        FileHoldsBoth(RealPlayer.Login login) {
+            super(0, login);
         }
 
         @Override
@@ -821,6 +848,127 @@ final class RealPlayerChecks {
         @Override
         String standing() {
             return "the first player is still on; events " + events;
+        }
+    }
+
+    /**
+     * The clean-up that every check here ends with, for a player who has all its files, beside two files and a folder
+     * that only begin with its id. Then the set-up of a check whose login has a file already: it must refuse, and its
+     * end must leave the file.
+     */
+    private static final class CleanUpIsExact extends RealPlayerCheck {
+        private static final String WENT_THROUGH = "went through";
+        private final RealPlayer.Login taken = RealPlayer.Login.of("HalloniaCheck6b");
+        private boolean hungUp;
+
+        CleanUpIsExact() {
+            super(6);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_clean_up_deletes_only_its_own_files";
+        }
+
+        @Override
+        public String claim() {
+            return "The clean-up of a real player deletes the files the server keeps of it, and none that only begins "
+                    + "with its id; the set-up for an id that has a file already is refused, and that file stays";
+        }
+
+        @Override
+        Outcome play() {
+            if (!hungUp) {
+                // The save at the quit then keeps this one as the data before it.
+                self().saveData();
+                player.hangUp();
+                hungUp = true;
+                return null;
+            }
+            if (isOn()) {
+                return null;
+            }
+            List<Path> own = RealPlayer.ownFilesOf(login);
+            Path data = own.get(0);
+            Path statistics = own.get(2);
+            List<Path> others = List.of(besides(data, ".dat.keep"), besides(statistics, "-note"),
+                    besides(data, "-folder"));
+            putFile(others.get(0));
+            putFile(others.get(1));
+            putFolder(others.get(2));
+            List<String> ownBefore = there(own);
+            RealPlayer.takeAway(login);
+            List<String> ownAfter = there(own);
+            List<String> othersAfter = there(others);
+
+            Path file = RealPlayer.ownFilesOf(taken).get(0);
+            putFile(file);
+            String answer = setUpForTaken();
+            boolean fileStays = Files.exists(file);
+            boolean asClaimed = ownBefore.containsAll(named(own.subList(0, 2))) && ownAfter.isEmpty()
+                    && othersAfter.equals(named(others)) && !answer.equals(WENT_THROUGH) && fileStays;
+            return judged(asClaimed, withoutIds("its own files before " + ownBefore + ", after " + ownAfter
+                    + " ([]); the others after " + othersAfter + " (" + named(others) + "); the set-up for an id with "
+                    + "a file: \"" + answer + "\" (refused), that file " + (fileStays ? "stays" : "is gone")
+                    + " (stays)"));
+        }
+
+        private String setUpForTaken() {
+            RealPlayerCheck another = new FileHoldsBoth(taken);
+            try {
+                another.setUp();
+                return WENT_THROUGH;
+            } catch (IllegalStateException refused) {
+                return refused.getMessage();
+            } finally {
+                another.ending.end();
+            }
+        }
+
+        private Path besides(Path file, String afterTheId) {
+            return file.resolveSibling(login.id() + afterTheId);
+        }
+
+        private void putFile(Path file) {
+            putInPlace(file, () -> Files.writeString(file, "a check's own", StandardOpenOption.CREATE_NEW));
+        }
+
+        private void putFolder(Path folder) {
+            putInPlace(folder, () -> Files.createDirectory(folder));
+        }
+
+        /** Made new, or not at all; and gone again at the check's end. */
+        private void putInPlace(Path path, Callable<Path> making) {
+            inFiles(making);
+            ending.onEnd(() -> inFiles(() -> Files.deleteIfExists(path)));
+        }
+
+        private static void inFiles(Callable<?> step) {
+            try {
+                step.call();
+            } catch (IOException failed) {
+                throw new UncheckedIOException(failed);
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        }
+
+        private static List<String> there(List<Path> paths) {
+            return named(paths.stream().filter(Files::exists).toList());
+        }
+
+        private static List<String> named(List<Path> paths) {
+            return paths.stream().map(path -> path.getParent().getFileName() + "/" + path.getFileName()).toList();
+        }
+
+        /** The ids are new in every run; the detail is not to be. */
+        private String withoutIds(String detail) {
+            return detail.replace(login.id().toString(), "<id>").replace(taken.id().toString(), "<taken>");
+        }
+
+        @Override
+        String standing() {
+            return "the client hung up, the player is still on";
         }
     }
 }
