@@ -28,7 +28,7 @@ place, so those are the last two columns.
 | Owner logs out [a] | Lost; a new kit [k] | Lost | Lost | Forgotten [w] | Given back | 30 min, memory [p] |
 | Second login [s] | Kept up to 120 s, then as a log-out | Kept | Kept | Paused, kept [u] | Woken | Not touched |
 | AI app closed (#424) [l] | Lost, owner still online | Lost | Lost | Forgotten | Given back | Kept [c] |
-| `/companion fresh` [f] | Lost; a new kit | Full | New | Forgotten | Given back | Not touched |
+| `/companion fresh` [f] | Kept (1c); no new kit | Full | New | Forgotten | Given back | Not touched |
 | New body after trouble [r] | Kept | Kept | Kept | Paused, kept | Woken | Same place |
 | New companion after trouble [x] | Handed over | Kept | Kept | Forgotten, owner told | Woken | Same place |
 | Death [d] | Kept | Full on return | Full, 5 saturation [h] | Forgotten | Given back | Returns at home |
@@ -42,8 +42,8 @@ After a loss, the next join makes a new companion: full health, new hunger, a ne
   `DemoCompanion.java:464-473` (`remove`). `remove` does not end a meal: the piece in the hand, taken out of the
   pack as the meal began (`Meal.java:119-124`), goes with the body. It keeps no health either
   (`BodyPresence.java:221-226`); the next body starts full (458-463).
-- [k] The kit and rations are given in the constructor, `DemoCompanion.java:167-170`, on every join and every
-  `fresh`; `CompanionPack.java:176-190`.
+- [k] The kit and rations are given in the constructor, `DemoCompanion.java:167-170`, on every join (and, before
+  slice 1c, every `fresh`); `CompanionPack.java:176-190`.
 - [w] `Workload.java:436` (`forgetAll`), called first in `remove`, `DemoCompanion.java:467`. [p]
   `CompanionSession.java:80` and 233; the rule is `JoinRule.java:10-33`.
 - [s] `DemoMode.java:395-400` and 408-409; `CompanionSession.java:200-215`; the limit at a tick, 246-251; the
@@ -52,7 +52,7 @@ After a loss, the next join makes a new companion: full health, new hunger, a ne
 - [l] On `c53bb998`: `DemoMode.java:396` (`leaveFor`) closes the screens, then takes the owner's ordinary leave.
 - [c] No command brings it back: with no companion every word answers the help text, `CompanionCommand.java:98-101`.
   Only the next login makes one, a new one with a new kit, at the kept place if that is still good.
-- [f] `DemoMode.java:387-389`; `CompanionSession.java:159-173`.
+- [f] `DemoMode.java:387-389`; `CompanionSession.java:159-173`. Since slice 1c the pack goes along (section 7).
 - [r] `BodyPresence.java:242` (`remakeInPlace`); the companion object stays, so all it has stays.
 - [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:185` and 198-206. This
   is the one path today that moves a pack; what the new pack does not take is dropped beside the owner. Its rule
@@ -194,8 +194,8 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
 
 **One rule for leaving and returning (it also settles the open race of #424).**
 
-- The server, not the caller, says who comes back. Any message on the AI endpoint is only a reason to look; it
-  names nobody (the endpoint has no token in Epic 0, decision record 7).
+- The server, not the caller, says who comes back. A call of the `stop` tool asks for no return (Proposed). Any message on the AI endpoint is only a reason to look; it
+  names nobody (the endpoint has no token in Epic 0, decision record 7). A message asks once, at its arrival, never again as its tool runs (Proposed).
 - The session numbers each owner's companion: the number goes up when one is made, replaced or ended, and at
   every putting away. A contact makes a request only if a companion is put away at that moment, and the request
   takes the owner's id and the number as they are then. It is carried out on the server thread, only if that
@@ -226,8 +226,8 @@ for silence, has returned, and that its job and waiting jobs were dropped; "besi
 stands there, and a dead or held one, or one with no ground, is told as what it is; the snapshot shows the pack,
 health and food as they were. The return raises the version before the companion is a candidate again (slice 1a, T2),
 so an order decided before the leave is refused as stale by the contract's own rule (section 6 there; that the rule
-covers it is a Hypothesis for the builder to read). Follow or hold stays as it was. The wording of the event is a
-Proposed change to the contract.
+covers it: Tested by a unit test, see slice 1b in the contract's section 4). Follow or hold stays as it was. The
+wording of the event is a Proposed change to the contract.
 
 ## 7. Recommendation (Proposed) and the slices
 
@@ -237,13 +237,60 @@ in memory. Slice 1 as first written was too large and unsafe in two places (heal
 
 | Slice | What a player gets | Stored data |
 |---|---|---|
-| 1a | It leaves with its pack and comes back on `/companion come` as it went | None |
-| 1b | It also comes back when its AI app talks again | None |
-| 1c | `/companion fresh` keeps the pack and gives no new kit | None |
+| 1a | It leaves with its pack and comes back on `/companion come` as it went (built, done) | None |
+| 1b | It also comes back when its AI app talks again (built, done) | None |
+| 1c | `/companion fresh` keeps the pack and gives no new kit (built, done; Tested in run 52070658204 at 89ed1018) | None |
 | 2 | Pack, health and hunger outlive a log-out, a stop and a crash | The owner's saved data |
 
 1a is the smallest useful step: it ends the loss that holds #424 and needs no identity of an AI app. 1b adds
 the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`) used for `fresh`.
+
+**Slice 1c, as built** (Paper only; the mod has no `fresh`). The owner's ruling is the page's section 8, question 4.
+`fresh` is still an operator's test command. What is kept and what is not, by the state the companion is in:
+
+- *Here, alive, or dead and counting down:* a new companion with the old one's pack, worn and held items, each at its
+  slot, and what its meal left beside the pack; full health, hunger new, as before. The ruling, and the hand-over of
+  `CompanionReplacement`.
+- *Put away (it left by itself):* the same, and the put-away mark ends with the old one (slice 1a, section 4).
+- *Leaving, its body not yet out:* refused with the line of one who is leaving; nothing moves (slice 1a, section 1:
+  every word answers one line).
+- *No companion:* the help text, as for every word (section 1, note [c]); no companion is made, so no kit.
+
+- **Order, so that nothing is lost or doubled whatever throws, by staging.** The new companion is made first, with
+  no kit (`MemberMaker.makeFresh`, a throw changes nothing). The old one's body then stops what it does: a meal in its
+  hand is settled as at a putting away, so no item is outside the pack. Then the new pack, which nobody can see or reach
+  yet, is filled with copies of the old pack's slots (`MemberMaker.stage`, `PackStage`), the old pack only read. The old
+  pack has the word until every slot is surely in the new one (a write or a look that threw, or an item not there, is
+  not sure); the copies are copies until then, and nothing is dropped. On a no, the new one is thrown away, the old one
+  stays with its pack and the owner is told in one line that it did not work (Proposed wording). On a yes the old one
+  is removed (a body that will not go stops the fresh: the staged copies are thrown away and the old pack is
+  untouched), the new one is put in the session and has the word, and only then is the old pack retired and the meal's
+  leftovers moved (`MemberMaker.Staged.handOver`, the answer of `stage`: nothing is retired that was not staged, and a maker that forgot `stage` stops fresh, the old one stays with its pack; a maker that keeps nothing says `nothingToKeep`). What a stopped or refused fresh has already done is what ends before the
+  pack is tried: the meal in hand is settled, the jobs are forgotten and the screens are closed.
+- **The same hole in the replacement.** `SlotHandOver`, which hands over the pack of a companion replaced after its
+  tick kept throwing (`CompanionReplacement`), cannot say no: a write that landed and threw, with a look that threw,
+  is held and dropped both (doubled); a write that never landed with both drops refused leaves the item in the
+  retired pack (lost). Not changed here; the staging could serve it too (known issue TD-40).
+- **With slice 1b.** `fresh` while put away ends that putting away: a return an AI app's contact asked for just
+  before names its number, which the session no longer has, so nobody is brought back and no second body is made.
+  The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for
+  it (Verified by reading; `LoopReturnTest` and `CompanionSessionPortsTest`).
+- **Screens and the dead.** Both screens of the old companion, its pack window and the owner's request screen, are
+  closed before anything moves (`DemoMode`: `old.closeScreens`); a click on either afterwards moves nothing into the
+  old pack. A smelt picked just before `fresh` puts off a callback to the next tick: it belongs to the old pack, whose
+  number is raised as it is retired, so it closes nothing of the new stay and shows no furnace. A dead one that is made fresh is replaced at once: the old countdown is not ticked any more, so it brings
+  nobody and says nothing. Both are server checks (Hypothesis): `fresh_closes_its_screens_and_nothing_goes_into_the_old_pack`,
+  `fresh_while_dead_brings_a_fresh_one_at_once_and_the_old_return_brings_nobody`.
+- **A second login** has no `fresh`: an owner whose login is paused is logged out and cannot type it, so there is
+  no check for it; the wait of #270 is not touched.
+- **Not carried:** health and hunger (a fresh companion starts full and fed, as the table in section 1 always said),
+  the order, the errand and the backlog (forgotten, as at a replacement), the skin.
+- **The kit** is given once, when a companion is made for a join. `fresh` gives none, whatever the pack holds. The
+  command `/companion kit` is for operators only (the owner, 2026-12-26, "Operators only (Recommended)": a test
+  command like `fresh` and `mob`); a player has the kit once, with the first companion.
+
+Slice 1b is built on Paper as section 6 gives it (Tested in run 52070658204 at 89ed1018); its rules and its
+event are in the loop contract's sections 2 and 4.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.

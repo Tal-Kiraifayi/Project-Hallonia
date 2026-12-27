@@ -38,11 +38,12 @@ The measures, by the contract's section 10 and its "As built" readings:
   break with its kind and time.
 - Restarting the loop: an `attached` line that follows a `gone` line for the same companion; or a `client_connected`
   line while attached.
-- Escalations: `event_made` lines of tier 1 (a row of the table decided to escalate), and escalations per hour of play.
+- Escalations: `event_made` lines of tier 1 (a row of the table decided to escalate; a `returned` event is tier 0), and escalations per hour of play.
 - The share of lines at each tier the log can count (section 5, "Tiers"): 1 from `table_row` and `event_made` lines;
   `ai` from `order_received` lines only, the contract's decisions; `owner` from `order_typed` and the `event_made` lines
   of tier `owner` (a request); 0 from the lines of game code: `companion_made`, `companion_ended`, `client_connected`,
-  `wait_replaced`, `event_dropped` and `server_busy`.
+  `wait_replaced`, `event_dropped` and `server_busy`, and the `event_made` lines of tier 0 (a `returned` event, which the
+  game makes itself and which is no escalation).
 - Server busy: the `server_busy` lines (section 6: each answer writes one, so a slow server shows here), counted in all
   and by the tool that was busy.
 - Completed goal (N12): a `goal_finished` event whose `reason_code` is `count_reached`, counted from its `event_made`
@@ -93,7 +94,11 @@ EVENT_FIELDS = {
     'goal_finished': ('errand', 'reason_code', 'reason', 'tally'),
     'timer': (),
     'no_row_matches': ('what',),
+    'returned': ('left_because', 'jobs_dropped'),
 }
+# The event kinds the game makes itself, not a row of the table (contract, section 5): their event_made line is tier 0,
+# and it is no escalation. Every other event that is not a request is tier 1.
+GAME_MADE_EVENTS = ('returned',)
 # N12: a completed goal is a gather that reached its count. The errands the gather order starts, as a goal_finished
 # event names them (the errand's own name); a craft and a smelt also end with count_reached and are not gathers.
 GATHER_ERRANDS = ('gather wood', 'gather crops')
@@ -170,7 +175,10 @@ def checked(path, number, text):
     if kind == 'event_made' and record['kind'] == 'goal_finished' and not isinstance(record['errand'], str):
         # The completed goals (N12) are read from the errand's name.
         raise BadLine(f'{where}: errand is not text: {record["errand"]!r}')
-    expected = ('owner' if record['kind'] == 'request' else 1) if kind == 'event_made' else TIERS[kind]
+    if kind == 'event_made':
+        expected = 'owner' if record['kind'] == 'request' else 0 if record['kind'] in GAME_MADE_EVENTS else 1
+    else:
+        expected = TIERS[kind]
     if type(record['tier']) is not type(expected) or record['tier'] != expected:
         raise BadLine(f'{where}: tier {record["tier"]!r} is not a {kind} line\'s, {expected!r}')
     try:

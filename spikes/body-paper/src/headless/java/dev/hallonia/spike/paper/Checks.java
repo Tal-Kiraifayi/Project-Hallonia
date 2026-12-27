@@ -74,6 +74,7 @@ final class Checks {
         checks.addAll(SummonRefusalChecks.all());
         checks.addAll(SessionTroubleChecks.all());
         checks.addAll(ItemMoveChecks.all());
+        checks.addAll(CompanionRecordChecks.all());
         checks.addAll(MealThatThrowsChecks.all());
         checks.addAll(TickPartsChecks.all());
         // Last, so that no other check's arena moves.
@@ -82,6 +83,10 @@ final class Checks {
         checks.addAll(NightGuardChecks.all());
         checks.addAll(BedMarkChecks.all());
         checks.addAll(PutAwayChecks.all());
+        checks.addAll(ReturnWithARefusedHealthCheck.all());
+        checks.addAll(ComeWithAFaultyBodyCheck.all());
+        checks.addAll(RealPlayerChecks.all());
+        checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
     }
 

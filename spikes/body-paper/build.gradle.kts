@@ -151,6 +151,18 @@ val reloadCheckAlone = providers.gradleProperty("reload").isPresent
 if (reloadCheckAlone && withLongCheck) {
     throw GradleException("-Preload runs one check alone, so it cannot be given together with -Plong.")
 }
+// -PserverTime=<job, 1 to 12> runs the server-time measurement (step 1, design of pull request #429) instead of the
+// checks: it starts the server and has no judge; spikes/server_time.py judges the files. A world of its own.
+val serverTimeJob: Int? = providers.gradleProperty("serverTime").orNull?.let { asked ->
+    asked.toIntOrNull()?.takeIf { it in 1..12 }
+        ?: throw GradleException("-PserverTime takes a job from 1 to 12, not \"$asked\".")
+}
+if (serverTimeJob != null && (withLongCheck || reloadCheckAlone)) {
+    throw GradleException("-PserverTime is not combined with -Plong or -Preload.")
+}
+if (serverTimeJob != null && gradle.startParameter.taskNames.any { it.endsWith("headlessChecks") }) {
+    throw GradleException("-PserverTime starts the run with headlessRun: it has no judge here (spikes/server_time.py).")
+}
 // The run's own limit (TD-31): Gradle's task timeout ends a run that passes it, the server's process with it (Gradle
 // user manual, "Task timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another.
 val runLimitMinutes = 10L
@@ -158,7 +170,7 @@ val longRunLimitMinutes = 30L
 val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes").orNull?.let { asked ->
     asked.toLongOrNull()?.takeIf { it > 0 }
         ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
-} ?: if (withLongCheck) longRunLimitMinutes else runLimitMinutes
+} ?: if (withLongCheck || serverTimeJob != null) longRunLimitMinutes else runLimitMinutes
 
 // Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
@@ -226,7 +238,15 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
         }
-        writeLoopPortForTheChecks()
+        if (serverTimeJob == null) {
+            // The server-time run starts no AI loop, so it needs no port.
+            writeLoopPortForTheChecks()
+        } else {
+            val old = serverDir.file("server-time.tsv").asFile
+            if (old.exists() && !old.delete()) {
+                throw GradleException("Could not delete $old. An old result could be taken for this run's.")
+            }
+        }
         serverLog.get().asFile.parentFile.mkdirs()
         standardOutput = serverLog.get().asFile.outputStream()
         // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
@@ -240,7 +260,10 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             asked += "-Dhallonia.spike.reload=true"
         }
         // The reload check's pack never comes near the world the other runs start with, also if its run is killed.
-        val world = if (reloadCheckAlone) "reload-check" else "world"
+        if (serverTimeJob != null) {
+            asked += "-Dhallonia.spike.serverTime=$serverTimeJob"
+        }
+        val world = if (reloadCheckAlone) "reload-check" else if (serverTimeJob != null) "server-time" else "world"
         commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", world))
     }
 }
@@ -268,7 +291,7 @@ val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
     dependsOn(headlessRun)
     isIgnoreExitValue = true
     // The reload check's run has one row; the demo's two would break its total.
-    onlyIf { !reloadCheckAlone }
+    onlyIf { !reloadCheckAlone && serverTimeJob == null }
     doFirst {
         commandLine(python, startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
     }

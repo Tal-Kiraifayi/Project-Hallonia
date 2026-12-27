@@ -1,6 +1,8 @@
 # Server time of a companion's reflexes: how to measure it
 
-- **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is being built (#431); nothing is measured.
+- **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is built (#431) and was measured once,
+  with the verdict "within":
+  [its results](server-time-step-1-results.md).
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
   11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked to accept it, the owner said "Measure first"
   (2026-12-26).
@@ -44,7 +46,7 @@ test server, to **25** (what one connection drives, M-02), and the three shares 
 - **With and without.** Both sides have the same bodies, owner, animals, monsters, clock reads and notes. On the side
   "without", our `companion.tick()` is not called; the script does nothing else differently.
 - **A block** is 1,200 ticks (60 seconds) at the normal 20 ticks a second. Each scene has four in each job, in the order
-  with, without, without, with, or the reverse; the job's number decides which, half of the jobs each.
+  with, without, without, with, or the reverse; the job's number decides which, half of the jobs each (section 5).
 - **Between blocks** everything is made anew: bodies, places, health, food, targets, items. Then 100 ticks to settle.
 - **Warm-up:** 6,000 ticks through every scene and both sides, thrown away.
 - **Slow ticks stay in,** those with a garbage collection too. The report counts those over 50 ms.
@@ -182,15 +184,20 @@ collection here, as one with all checks did, the workflow caches it.
    the end. It goes on when all four say `isTicking`, and stops if they do not within 1,200 ticks.
 2. **Warm-up:** the 6,000 ticks, 750 for each of the four counts on each side.
 3. **Clock test:** 200 ticks; in every other one our task waits 5 ms (it reads the clock until then), so 100 with and
-   100 without. The wait really made (median time in our task with, less without) must be 5.0 to 5.5 ms, and the medians
-   of the whole tick must differ by that wait, give or take 0.5 ms. If not, it writes that and stops. The difference in
-   each half of the 200 is written down, not judged. **Why (Tested, in two rehearsals whose data is thrown away):**
+   100 without. The wait really made (median time in our task with, less without, so the idle tick's own time of about
+   a microsecond is taken off) must be 4.9 to 5.5 ms, and the medians of the whole tick must differ by that wait, give
+   or take 0.5 ms. If not, it writes that and stops. The difference in each half of the 200 is written down, not
+   judged. **Why (Tested, in two rehearsals whose data is thrown away):**
    before the warm-up, the 100 waits first, it gave 5.892 ms for a wait of 5 (run 30, Actions run 52038206920), the
    server not being warm yet (Hypothesis); in this form 4.98 (run 30b, 52039119693).
 4. **Counts:** 1, 25, 50 and 100 companions, in one, one, two and four arenas. Each job starts one count further on: job
    1 with 1, 25, 50, 100, job 2 with 25, 50, 100, 1.
 5. **Blocks:** four for each count, of 600 ticks here, each after 100 ticks to settle. Odd jobs: with, without, without,
-   with. Even jobs the reverse. "With" is ticked while it settles, "without" never.
+   with. Even jobs the reverse, but jobs 5 to 8 the other way round (jobs 1 to 4 give 25 the positions 2, 1, 4, 3, and 5
+   to 12 repeat them: with the plain parity a position and an order would always go together; now each position has both
+   orders, and each order has six jobs). "With" is ticked while it settles, "without" never. The verdict is drawn from
+   all twelve; beside it the report shows 25 by order and by position, and flags a split (medians more than 0.5 ms
+   apart, an own number) for the owner. Nothing is left out afterwards.
 6. **In a block:** one `StandInOwner` in the middle of each arena. Each companion is made by
    `ScriptedCompanionCheck#makeCompanion`, which gives it its body at once, and put in place by `steering().putAt`: on
    the 25 cells at most 2.83 blocks from the owner's, that one included; one alone takes that one. They start to follow

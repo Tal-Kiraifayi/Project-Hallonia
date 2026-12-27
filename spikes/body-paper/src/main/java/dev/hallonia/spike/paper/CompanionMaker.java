@@ -1,21 +1,27 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
- * Makes the demo's companions for the session: a new one with its starting kit, and one that takes the place of a
- * companion whose tick kept throwing ({@link CompanionReplacement}), with none.
+ * Makes the demo's companions for the session: a new one with its starting kit, one that takes the place of a
+ * companion whose tick kept throwing ({@link CompanionReplacement}), and one made by {@code /companion fresh}, with the
+ * old one's pack ({@link DemoCompanion#keepsThePackOf}): the last two with no kit.
  */
 final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
     private final HeldBodies held;
     private final BedMarks beds;
     private final String name;
     private final Consumer<String> events;
+    private final UnaryOperator<BodyMaker<MannequinBody>> making;
+    private final PackHandOver.PackWrite write;
+    private final PackHandOver.PackLook look;
 
     /**
      * @param held the plugin's one set of body ids
@@ -24,10 +30,27 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
      * @param events where what a companion does goes: a line of the server's log
      */
     CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events) {
+        this(held, beds, name, events, UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+    }
+
+    /**
+     * As above, for the checks that make a fresh companion's body their own way and write the new pack their own way,
+     * so that they take the same road a player's {@code /companion fresh} takes.
+     *
+     * @param making how a fresh companion's body is made from the usual way
+     * @param write how a slot is put into the new pack
+     * @param look how a slot of the new pack is looked at after it was written
+     */
+    CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events,
+                   UnaryOperator<BodyMaker<MannequinBody>> making, PackHandOver.PackWrite write,
+                   PackHandOver.PackLook look) {
         this.held = held;
         this.beds = beds;
         this.name = name;
         this.events = events;
+        this.making = making;
+        this.write = write;
+        this.look = look;
     }
 
     @Override
@@ -39,5 +62,22 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
     public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
         return CompanionReplacement.make(old,
                 DemoCompanion.replacing(held, beds, name, new SeatedOwner(seat), events, old));
+    }
+
+    /** Made while the old one's body still stands; its meal and screens end first, then the new one is made. */
+    @Override
+    public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
+        DemoCompanion next = DemoCompanion.keepingThePack(held, beds, name, new SeatedOwner(seat), events, making);
+        old.settlesForFresh();
+        return next;
+    }
+
+    /**
+     * Before the old one is touched: the new one's pack is staged with copies, and the old pack has the word. After
+     * the swap the new pack has it and the old pack is retired, by the hand-over this gives back and by nothing else.
+     */
+    @Override
+    public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
+        return next.stagesThePackOf(old, write, look) ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();
     }
 }

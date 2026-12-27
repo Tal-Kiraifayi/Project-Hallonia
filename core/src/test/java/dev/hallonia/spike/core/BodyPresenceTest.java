@@ -45,6 +45,22 @@ class BodyPresenceTest {
     private boolean tellingThrows;
     /** While true each body made throws when its health is set. */
     private boolean madeRefusingHealth;
+    /** While true each body made throws when its greatest health is asked. */
+    private boolean madeRefusingGreatest;
+    /** While true each body made throws when it is taken out of the world, and stays. */
+    private boolean madeRefusingTakeOut;
+    /** While true the companion throws when it is to dress a new body. */
+    private boolean dressingThrows;
+    /** How often a dressing was asked, also when it threw. */
+    private int dressingsAsked;
+    /** While true dressing would end what the companion is doing. */
+    private boolean eating;
+    /** While true the companion throws when it is to let go of what it was doing. */
+    private boolean lettingGoThrows;
+    /** The bodies dressed, in order. */
+    private final List<FakeBody> dressed = new ArrayList<>();
+    /** While true the log the presence is given throws. */
+    private boolean sayThrows;
 
     private final BodyMaker<FakeBody> maker = at -> {
         if (makerThrows) {
@@ -53,6 +69,8 @@ class BodyPresenceTest {
         FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);
         made.add(body);
         body.refusesHealth = madeRefusingHealth;
+        body.refusesGreatest = madeRefusingGreatest;
+        body.refusesTakeOut = madeRefusingTakeOut;
         Cell cell = at.at().cell();
         done.add(String.format(Locale.ROOT, "%s made at %d %d %d", body, cell.x(), cell.y(), cell.z()));
         if (madeGone) {
@@ -71,6 +89,20 @@ class BodyPresenceTest {
         }
 
         @Override
+        public void dress(FakeBody body) {
+            dressingsAsked++;
+            if (dressingThrows) {
+                throw new IllegalStateException("staged: the new body can not be dressed");
+            }
+            dressed.add(body);
+        }
+
+        @Override
+        public boolean mayDressAgain(FakeBody body) {
+            return !eating;
+        }
+
+        @Override
         public void remaking(FakeBody body) {
             done.add("told: " + body + " remaking");
         }
@@ -83,6 +115,9 @@ class BodyPresenceTest {
 
         @Override
         public void lettingGo(FakeBody body) {
+            if (lettingGoThrows) {
+                throw new IllegalStateException("staged: it will not be put down");
+            }
             done.add("told: letting " + body + " go");
         }
     };
@@ -358,6 +393,419 @@ class BodyPresenceTest {
         assertTrue(presence.spawnBody());
         assertEquals(List.of("told: letting body 1 go", "body 1 taken out", "body 2 made at 0 1 2",
                 "body 2 health set to 20.0", "told: body 2 made", "log: body spawned"), done);
+    }
+
+    /** Issue 432, making throws: the body is still dead, the throw goes on and the return is tried again. */
+    @Test
+    void aReturnWhoseMakerThrowsStaysDeadAndIsTriedAgain() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        makerThrows = true;
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        assertTrue(presence.body().orElseThrow().isDead());
+        makerThrows = false;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertEquals(2, made.size());
+    }
+
+    /** The presence of a companion whose first body has died and who has let go, its log failing as staged. */
+    private BodyPresence<FakeBody> deadAndLetGo() {
+        BodyPresence<FakeBody> presence = new BodyPresence<>("Wren", owner, ground, maker, line -> {
+            if (sayThrows) {
+                throw new IllegalStateException("staged: the log is broken");
+            }
+            done.add("log: " + line);
+        }, changes, made -> deathReturn);
+        presence.arrive(Arrival::aimBesideOwner);
+        made.getFirst().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        done.clear();
+        return presence;
+    }
+
+    /** The return is over and the companion told of its new body, whatever else of that body failed (issue 432). */
+    private void assertReturnIsOverAndBound(BodyPresence<FakeBody> presence) {
+        assertTrue(presence.spawnBodyAsAsked(), "a living body stands: the return is over");
+        assertFalse(presence.body().orElseThrow().isDead());
+        assertEquals(2, made.size());
+        assertTrue(done.contains("told: body 2 made"), "the companion is bound to the new body: " + done);
+        assertFalse(done.contains("body 2 taken out"));
+    }
+
+    /**
+     * The body that returned is killed in its turn, and the next one is made, bound and dressed. The countdown and the
+     * lines are not this class's: the server check demo_return_with_a_refused_health_steers_the_new_body
+     * has them.
+     */
+    private void assertNextDeathGivesANewBody(BodyPresence<FakeBody> presence) {
+        int before = made.size();
+        made.getLast().killed();
+        assertTrue(presence.isDeadOrReturning());
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        assertTrue(presence.spawnBodyAsAsked());
+        assertEquals(before + 1, made.size());
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        assertTrue(done.contains("told: " + made.getLast() + " made"), "bound: " + done);
+        assertEquals(made.getLast(), dressed.getLast());
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+    }
+
+    @Test
+    void aReturnWhoseNewBodyRefusesItsHealthIsBoundAndOver() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        madeRefusingHealth = true;
+        assertReturnIsOverAndBound(presence);
+        assertEquals(made.getLast(), dressed.getLast());
+        assertTrue(done.stream().anyMatch(line -> line.contains("setting its health threw")));
+        madeRefusingHealth = false;
+        assertNextDeathGivesANewBody(presence);
+    }
+
+    /** The issue's own case: a companion can live in a body that could not be dressed. */
+    @Test
+    void aReturnWhoseNewBodyCannotBeDressedIsBoundAndOver() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertReturnIsOverAndBound(presence);
+        assertTrue(done.stream().anyMatch(line -> line.contains("dressing it threw")));
+        dressingThrows = false;
+        assertNextDeathGivesANewBody(presence);
+    }
+
+    /** It does not stay bare: tried again on its own ticks until it is dressed, then no more, with one log line. */
+    @Test
+    void aBodyThatCouldNotBeDressedAtAReturnIsDressedOnALaterTick() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        run(presence, 3);
+        dressingThrows = false;
+        int dressedBefore = dressed.size();
+        run(presence, 3);
+        assertEquals(dressedBefore + 1, dressed.size(), "dressed once");
+        assertEquals(Optional.of(dressed.getLast()), presence.body());
+        assertEquals(5, dressingsAsked - dressedBefore, "at the return, on 3 ticks that threw, on one that did not");
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count(), "lines: " + done);
+        assertEquals(2, made.size(), "no other body");
+    }
+
+    /** A meal is neither ended by the next try nor does it use the tries up. */
+    @Test
+    void aBodyThatCouldNotBeDressedIsNotTriedAgainInAMeal() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        run(presence, 1);
+        int askedBeforeTheMeal = dressingsAsked;
+        eating = true;
+        run(presence, 150);
+        assertEquals(askedBeforeTheMeal, dressingsAsked, "dressings asked in the meal");
+        eating = false;
+        dressingThrows = false;
+        run(presence, 1);
+        assertEquals(made.getLast(), dressed.getLast(), "dressed after the meal");
+    }
+
+    @Test
+    void aBodyThatCanNeverBeDressedIsTriedForFiveSecondsAndNoMore() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        int askedAtTheReturn = dressingsAsked;
+        run(presence, 150);
+        assertEquals(100, dressingsAsked - askedAtTheReturn);
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count());
+        assertEquals(Presence.HERE, presence.presence());
+    }
+
+    /** Its death goes on as ever: it is aimed at home, not where it was aimed before, and the log has a line. */
+    @Test
+    void aDeathWhoseLettingGoThrowsIsAimedAtHomeAllTheSame() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        lettingGoThrows = true;
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(FAR_OFF)));
+        assertEquals(List.of("log: as it died, letting go threw: java.lang.IllegalStateException: staged: it will not"
+                + " be put down"), done);
+        assertTrue(presence.spawnBodyAsAsked());
+        assertEquals(FAR_OFF, made.getLast().standing());
+    }
+
+    /** A new body the companion cannot be bound to is no return: out again, the dead body kept, tried again. */
+    @Test
+    void aReturnWhoseNewBodyCannotBeBoundIsRolledBackAndTriedAgain() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        tellingThrows = true;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+            assertEquals(Optional.of(made.getFirst()), presence.body(), "the companion keeps the dead body it had");
+            assertTrue(presence.isDeadOrReturning());
+            assertFalse(made.getLast().isInTheWorld(), "a body left over at try " + attempt);
+        }
+        assertEquals(4, made.size());
+        assertTrue(done.stream().noneMatch(line -> line.startsWith("log: ")), "a body spawned in the log: " + done);
+        tellingThrows = false;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertTrue(done.contains("told: body 5 made"));
+        assertNextDeathGivesANewBody(presence);
+    }
+
+    /** A dead companion whose return left over a body that it could not be bound to and that does not go out. */
+    private BodyPresence<FakeBody> withABodyLeftOver() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        tellingThrows = true;
+        madeRefusingTakeOut = true;
+        RuntimeException unbound = assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        assertEquals("staged: the new body can not be taken on", unbound.getMessage());
+        assertEquals(1, unbound.getSuppressed().length, "what the taking out threw goes along");
+        tellingThrows = false;
+        madeRefusingTakeOut = false;
+        assertTrue(made.getLast().isInTheWorld(), "cannot stage: it went");
+        return presence;
+    }
+
+    /** The roll-back itself fails: no second body beside the one that does not go, and it goes first. */
+    @Test
+    void aBodyThatCouldNotBeRolledBackGoesBeforeAnotherIsMade() {
+        BodyPresence<FakeBody> presence = withABodyLeftOver();
+        FakeBody leftOver = made.getLast();
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        assertThrows(IllegalStateException.class, presence::putAway);
+        leftOver.refusesTakeOut = false;
+        leftOver.ignoresTakeOut = true;
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        assertEquals(2, made.size(), "bodies made while it stands there");
+        leftOver.ignoresTakeOut = false;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertFalse(leftOver.isInTheWorld());
+        assertNextDeathGivesANewBody(presence);
+    }
+
+    @Test
+    void aBodyThatCouldNotBeRolledBackGoesWithTheCompanion() {
+        BodyPresence<FakeBody> removed = withABodyLeftOver();
+        made.getLast().refusesTakeOut = false;
+        removed.remove(body -> {
+        });
+        assertFalse(made.getLast().isInTheWorld(), "left behind as the companion ended");
+    }
+
+    @Test
+    void aBodyThatCouldNotBeRolledBackGoesAsTheDeadCompanionIsPutAway() {
+        BodyPresence<FakeBody> presence = withABodyLeftOver();
+        made.getLast().refusesTakeOut = false;
+        assertTrue(presence.putAway());
+        assertFalse(made.getLast().isInTheWorld(), "left behind as it was put away");
+        assertTrue(presence.isDeadOrReturning());
+    }
+
+    @Test
+    void aReturnWhoseLogThrowsIsBoundAndOver() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        sayThrows = true;
+        assertReturnIsOverAndBound(presence);
+        sayThrows = false;
+        assertNextDeathGivesANewBody(presence);
+    }
+
+    /** A companion put away whose body was hurt, so that what its next body starts with can be seen (issue 442). */
+    private BodyPresence<FakeBody> putAwayAndHurt() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(7.0);
+        assertTrue(presence.putAway());
+        done.clear();
+        return presence;
+    }
+
+    /** The return by the AI app's contact, binding throws once: no body stands unbound, tried again a second on. */
+    @Test
+    void aContactReturnWhoseBindingThrowsIsRolledBackAndTriedAgainOnPace() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        assertEquals(Optional.empty(), presence.body(), "no body stands unbound");
+        assertFalse(made.getLast().isInTheWorld(), "rolled back");
+        tellingThrows = false;
+        run(presence, Resurrection.TRY_EVERY_TICKS - 1);
+        assertEquals(2, made.size(), "no try before the pace is over");
+        assertTrue(presence.tick());
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        assertTrue(done.contains("told: body 3 made"), "bound: " + done);
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+        assertTrue(done.contains("body 3 health set to 7.0"), "the health kept is not lost: " + done);
+    }
+
+    /** Tries that throw for the same cause are not told again, and a new cause is told once, a few at most. */
+    @Test
+    void aContactReturnThatThrowsAtEveryTryIsToldOnceAndLoggedForANewCauseOnly() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        List<List<String>> each = run(presence, 5 * Resurrection.TRY_EVERY_TICKS);
+        assertEquals(7, made.size(), "the first try, then a try each second: " + each.size());
+        assertTrue(done.stream().noneMatch(line -> line.startsWith("log: ")), "the same cause is not logged: " + done);
+        assertEquals(Optional.empty(), presence.body());
+        assertEquals(0, made.stream().filter(FakeBody::isInTheWorld).count(), "every try was rolled back: " + made);
+    }
+
+    /** The return by the contact, the health refused once: the body is bound and dressed, the cause logged once. */
+    @Test
+    void aContactReturnWhoseHealthIsRefusedIsBoundAndLogged() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        madeRefusingHealth = true;
+        assertTrue(presence.tick());
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        assertTrue(done.contains("told: body 2 made"), "bound: " + done);
+        assertEquals(made.getLast(), dressed.getLast());
+        assertEquals(1, done.stream().filter(line -> line.contains("setting its health threw")).count());
+    }
+
+    /** A health that is refused at every return of one death is logged once, not at each try of it. */
+    @Test
+    void aHealthRefusedAtEveryTryOfOneDeathIsLoggedOnce() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        madeRefusingHealth = true;
+        tellingThrows = true;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        }
+        assertEquals(1, done.stream().filter(line -> line.contains("setting its health threw")).count(), "" + done);
+    }
+
+    /** {@code /companion come} after a putting away, binding throws once: nothing stands unbound, the next binds. */
+    @Test
+    void aComeWhoseBindingThrowsIsRolledBackAndTheNextComeBindsIt() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        assertEquals(Optional.empty(), presence.body());
+        assertFalse(made.getLast().isInTheWorld(), "rolled back");
+        tellingThrows = false;
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        assertTrue(done.contains("told: body 3 made"), "bound: " + done);
+        assertTrue(done.contains("body 3 health set to 7.0"), "the health kept is not lost: " + done);
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+    }
+
+    /** {@code /companion come}, the health refused once: the body stands bound and dressed, the cause is logged. */
+    @Test
+    void aComeWhoseHealthIsRefusedIsBoundAndDressed() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        madeRefusingHealth = true;
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        assertTrue(done.contains("told: body 2 made"), "bound: " + done);
+        assertEquals(made.getLast(), dressed.getLast());
+        assertTrue(done.stream().anyMatch(line -> line.contains("setting its health threw")), "" + done);
+    }
+
+    /** {@code /companion come}, the roll-back cannot remove the new body: no second body beside it, it goes first. */
+    @Test
+    void aComeWhoseRollBackCannotRemoveTheBodyMakesNoSecondBodyBesideIt() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        madeRefusingTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        FakeBody leftOver = made.getLast();
+        tellingThrows = false;
+        madeRefusingTakeOut = false;
+        assertTrue(leftOver.isInTheWorld(), "cannot stage: it went");
+        leftOver.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        assertEquals(2, made.size(), "bodies made while it stands there");
+        leftOver.refusesTakeOut = false;
+        assertTrue(presence.comeToOwner(place -> true));
+        assertFalse(leftOver.isInTheWorld());
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+        assertEquals(Optional.of(made.getLast()), presence.body());
+    }
+
+    /** The same on the contact's road: the left-over body goes before the next try makes another. */
+    @Test
+    void aContactReturnWhoseRollBackCannotRemoveTheBodyMakesNoSecondBodyBesideIt() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        madeRefusingTakeOut = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        FakeBody leftOver = made.getLast();
+        tellingThrows = false;
+        madeRefusingTakeOut = false;
+        leftOver.refusesTakeOut = true;
+        run(presence, 3 * Resurrection.TRY_EVERY_TICKS);
+        assertEquals(2, made.size(), "bodies made while it stands there");
+        leftOver.refusesTakeOut = false;
+        run(presence, Resurrection.TRY_EVERY_TICKS);
+        assertFalse(leftOver.isInTheWorld());
+        assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+    }
+
+    /** The health kept from an unload is used up by a body that stands, though its greatest health threw. */
+    @Test
+    void aBodyWhoseGreatestHealthThrewUsesUpTheKeptHealth() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        madeRefusingGreatest = true;
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        madeRefusingGreatest = false;
+        made.getLast().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        assertTrue(presence.spawnBodyAsAsked());
+        assertTrue(done.contains("body 3 health set to 20.0"), "the next return starts at full health: " + done);
+    }
+
+    /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
+    @Test
+    void aThrowIsToldAgainAfterAPuttingAway() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        assertTrue(presence.putAway());
+        assertThrows(IllegalStateException.class, presence::tick);
+    }
+
+    /** The same after a body that came by {@code /companion come}: it is a success, whatever the road. */
+    @Test
+    void aThrowIsToldAgainAfterABodyCameByCome() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+        tellingThrows = false;
+        assertTrue(presence.comeToOwner(place -> true));
+        made.getLast().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::tick);
+    }
+
+    /** Binding and roll-back both fail: it is not put away while that body stands in the world. */
+    @Test
+    void aPuttingAwayRemovesTheBodyARollBackLeftOrIsNotDone() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        tellingThrows = true;
+        madeRefusingTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        FakeBody leftOver = made.getLast();
+        tellingThrows = false;
+        madeRefusingTakeOut = false;
+        assertThrows(IllegalStateException.class, presence::putAway);
+        leftOver.refusesTakeOut = false;
+        assertTrue(presence.putAway());
+        assertFalse(leftOver.isInTheWorld());
+    }
+
+    /** A body unloaded far off and a come that throws: the place is kept, for the words and for a log-out. */
+    @Test
+    void aComeThatThrowsKeepsTheUnloadedPlace() {
+        BodyPresence<FakeBody> presence = arrived();
+        Standing stood = new Standing(new Position(WORLD, 3.5, 1.0, 3.5), NORTH);
+        made.getFirst().moveTo(stood);
+        made.getFirst().goneWithItsChunk();
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true));
+        assertEquals(Presence.AWAY, presence.presence());
+        assertEquals(Optional.of(stood), presence.lastPlace());
     }
 
     @Test

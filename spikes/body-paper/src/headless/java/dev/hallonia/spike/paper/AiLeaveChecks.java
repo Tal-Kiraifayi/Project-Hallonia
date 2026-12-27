@@ -122,7 +122,7 @@ final class AiLeaveChecks {
             return "An AI app that made one wait call and then nothing: at 119 seconds after it nothing has been told;"
                     + " at 120 the owner is told \"" + GONE_LINE + "\" and the companion keeps hold; at 199 the"
                     + " companion is still there; at 200 the owner is told \"" + LEAVE_LINE + "\" and the companion"
-                    + " is put away; a later get_status brings nothing back";
+                    + " is put away; 600 more seconds of silence bring nothing back";
         }
 
         @Override
@@ -149,13 +149,12 @@ final class AiLeaveChecks {
                     "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 200");
             quietly();
             expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines at 200 seconds");
-            call("get_status", Map.of());
             clock.advance(600);
             quietly();
-            expect(!companionHere(), "a later contact and 600 more seconds brought the companion back");
-            expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines after a later contact");
+            expect(!companionHere(), "600 more seconds of silence brought the companion back");
+            expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines after 600 more seconds");
             seen.add("one wait call; nothing at 119; told " + GONE_LINE + " at 120; still there at 199; told "
-                    + LEAVE_LINE + " and gone at 200; nothing more after a later get_status and 600 seconds");
+                    + LEAVE_LINE + " and gone at 200; nothing more after 600 seconds of silence");
         }
     }
 

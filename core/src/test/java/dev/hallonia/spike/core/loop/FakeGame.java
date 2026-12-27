@@ -107,6 +107,21 @@ final class FakeGame implements LoopGame {
         return hasSomebodyToPutAway;
     }
 
+    /** The returns the loop asked for, as owner and number of the putting away, in the order asked. */
+    final List<String> broughtBack = new CopyOnWriteArrayList<>();
+    /** What the game answers to a request for a return. */
+    volatile boolean bringsBack = true;
+    /** The presence every snapshot shows. */
+    volatile Presence snapshotPresence = Presence.HERE;
+    /** How far from its owner every snapshot shows the companion; null: in another world. */
+    volatile Double snapshotBlocksAway = 2.0;
+
+    @Override
+    public boolean bringBack(String companionKey, long number) {
+        broughtBack.add(companionKey + "#" + number);
+        return bringsBack;
+    }
+
     /** What row 14 asked of an owner with no AI to ask, in the order asked. */
     final List<Escalation.Asked.TheOwner> askedOwner = new CopyOnWriteArrayList<>();
     /** Both of the above, in the one order the owner met them: each told line, and each asking as its record. */
@@ -136,7 +151,7 @@ final class FakeGame implements LoopGame {
         if (noSnapshotOf.contains(companionKey)) {
             return Optional.empty();
         }
-        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
+        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet(), snapshotPresence, snapshotBlocksAway));
     }
 
     @Override
@@ -210,10 +225,18 @@ final class FakeGame implements LoopGame {
     }
 
     static Snapshot snapshotNumbered(int number) {
-        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Presence.HERE,
+        return snapshotNumbered(number, Presence.HERE);
+    }
+
+    static Snapshot snapshotNumbered(int number, Presence presence) {
+        return snapshotNumbered(number, presence, 2.0);
+    }
+
+    static Snapshot snapshotNumbered(int number, Presence presence, Double blocksAway) {
+        Snapshot.Companion companion = new Snapshot.Companion("Ranger", presence,
                 new Snapshot.Place("world", 10, 64, -3), 20.0, 20.0, number, Snapshot.HungerState.STEADY,
                 Snapshot.Order.FOLLOW, null, null, List.of(), Map.of(), null, null);
-        Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), 2.0, false, false);
+        Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), blocksAway, false, false);
         return new Snapshot(companion, owner);
     }
 

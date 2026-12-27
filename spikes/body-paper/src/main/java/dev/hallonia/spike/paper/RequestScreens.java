@@ -198,7 +198,7 @@ final class RequestScreens implements Listener {
             loop.ownerOrdered(player.getUniqueId(), taken);
             int orderedUnder = companion.pack().number();
             Bukkit.getScheduler().runTask(plugin, () -> {
-                if (companion.pack().number() != orderedUnder) {
+                if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()) {
                     return;
                 }
                 player.closeInventory();

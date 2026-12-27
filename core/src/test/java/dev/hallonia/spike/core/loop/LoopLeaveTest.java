@@ -383,13 +383,14 @@ class LoopLeaveTest {
         waitCallAt(T0);
         secondAt(T0.plus(GONE_AFTER));
         secondAt(T0.plus(LEAVE_AFTER));
-        loop.companionPutAway(KEY);
+        loop.companionPutAway(KEY, 1);
         Instant later = T0.plusSeconds(300);
         at(later);
         assertEquals(Answers.nothingYet(Answers.NONE), loop.waitForEvent(), "put away");
         assertFalse(loop.drives(KEY), "drives them put away");
         loop.companionCameBack(KEY);
-        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "brought back");
+        assertEquals("returned", eventOf(loop.waitForEvent()).get("kind"), "brought back: told once, first");
+        assertEquals(Answers.nothingYet(Answers.HERE), loop.waitForEvent(), "and no more");
         assertTrue(loop.drives(KEY), "drives them once back");
         assertEquals(Optional.empty(), secondAt(later.plus(GONE_AFTER)));
         assertEquals(Optional.of(KEY), secondAt(later.plus(LEAVE_AFTER)), "and they may leave again");
@@ -405,12 +406,17 @@ class LoopLeaveTest {
         String eventId = (String) ((Map<String, Object>) loop.waitForEvent().get("event")).get("event_id");
         secondAt(T0.plus(GONE_AFTER));
         assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
-        loop.companionPutAway(KEY);
+        loop.companionPutAway(KEY, 1);
         loop.companionCameBack(KEY);
         Map<String, Object> answer = loop.giveOrder(Map.of("event_id", eventId, "word", "hold"));
         assertEquals("refused_stale", answer.get("outcome"), answer.toString());
         assertEquals(1L, answer.get("version"), answer.toString());
         assertEquals(List.of(), game.applied);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> eventOf(Map<String, Object> answer) {
+        return (Map<String, Object>) answer.get("event");
     }
 
     /** The version first: whatever runs inside the return finds them no candidate until the version is raised. */
@@ -425,7 +431,8 @@ class LoopLeaveTest {
         List<String> seen = new ArrayList<>();
         game.asALineIsLogged = () -> seen.add("queued " + loop.queued(KEY).size() + ", drives " + loop.drives(KEY));
         loop.companionCameBack(KEY);
-        assertEquals(List.of("queued 0, drives false"), seen, "as the drop the raised version made is logged");
+        assertEquals(List.of("queued 0, drives true", "queued 1, drives true"), seen,
+                "the transition is made first, whatever a log does: the drop is logged with them a candidate already");
         assertTrue(loop.drives(KEY));
     }
 
@@ -434,11 +441,11 @@ class LoopLeaveTest {
     void bringingBackOneWhoIsHereOrAwayNoMoreChangesNothing() {
         companionHere();
         loop.companionCameBack(KEY);
-        loop.companionPutAway(KEY);
+        loop.companionPutAway(KEY, 1);
         loop.companionCameBack(KEY);
         loop.companionCameBack(KEY);
         loop.companionCameBack("nobody");
-        loop.companionPutAway("nobody");
+        loop.companionPutAway("nobody", 1);
         TypedOrder typed = new TypedOrder("hold", Map.of(), Outcome.DONE);
         loop.typedOrderRaisedVersion(KEY, typed);
         assertEquals(2L, game.logged.getLast().fields().get("version"), "one for the return, one for the order");
@@ -495,7 +502,7 @@ class LoopLeaveTest {
         waitCallAt(T0);
         secondAt(T0.plus(GONE_AFTER));
         assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
-        loop.companionPutAway(KEY);
+        loop.companionPutAway(KEY, 1);
         heardAt(T0.plusSeconds(300));
         assertEquals(Optional.empty(), secondAt(T0.plus(Duration.ofHours(1))));
         waitCallAt(T0.plusSeconds(400));

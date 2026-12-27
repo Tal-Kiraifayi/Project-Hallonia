@@ -96,7 +96,11 @@ public final class DecisionLines {
         fields.put("version", event.version());
         fields.put("snapshot", event.snapshot().toMap());
         fields.putAll(event.detail().fields());
-        LogLine.Tier tier = event.kind() == EventKind.REQUEST ? LogLine.Tier.OWNER : LogLine.Tier.TABLE;
+        LogLine.Tier tier = switch (event.kind()) {
+            case REQUEST -> LogLine.Tier.OWNER;
+            case RETURNED -> LogLine.Tier.GAME;
+            default -> LogLine.Tier.TABLE;
+        };
         return new LogLine(t, LogLine.Kind.EVENT_MADE, companion, tier, fields);
     }
 
@@ -109,6 +113,10 @@ public final class DecisionLines {
         fields.put("event_id", delivered.id());
         fields.put("version", delivered.version());
         fields.put("snapshot", delivered.snapshot().toMap());
+        if (delivered.kind() == EventKind.RETURNED) {
+            // What the AI was told, from the snapshot it was sent with; event_made's snapshot is from before the body.
+            fields.put("beside_owner", delivered.detail().fields(delivered.snapshot()).get("beside_owner"));
+        }
         if (refreshed) {
             fields.put("refreshed", true);
         }

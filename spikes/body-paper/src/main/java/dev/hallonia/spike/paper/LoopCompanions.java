@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -71,6 +72,13 @@ interface LoopCompanions {
     default void leavesBy(Predicate<UUID> putAway) {
     }
 
+    /**
+     * How a companion put away is brought back when its AI app talks again (slice 1b): by owner and the number of the
+     * putting away, true if it was brought back. The same return as {@code /companion come}. Nothing by default.
+     */
+    default void returnsBy(BiPredicate<UUID, Long> bringBack) {
+    }
+
     void ended(UUID ownerId, DecisionLines.Ended why);
 
     /**
@@ -109,7 +117,7 @@ interface LoopCompanions {
      * They left by themselves and are put away: known still, and not a companion a call may act on until
      * {@link #cameBack}. Not ended. By default nothing is done.
      */
-    default void isPutAway(UUID ownerId) {
+    default void isPutAway(UUID ownerId, long number) {
     }
 
     /** Their owner brought them back after {@link #isPutAway}: a companion a call may act on again. */

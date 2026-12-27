@@ -44,8 +44,12 @@ class CompanionSessionPortsTest {
     private final CompanionSession<Login, Member> session = sessionWith(LIMIT);
 
     private CompanionSession<Login, Member> sessionWith(Duration secondLoginWait) {
+        return sessionMadeBy(MemberMaker.keepingNothing(this::make), secondLoginWait);
+    }
+
+    private CompanionSession<Login, Member> sessionMadeBy(MemberMaker<Login, Member> maker, Duration secondLoginWait) {
         return new CompanionSession<>(
-            new SessionWords("Wren", "T|", name -> "Hello from " + name + "."), this::make,
+            new SessionWords("Wren", "T|", name -> "Hello from " + name + "."), maker,
             new JoinRule(new CompanionSettings(1), () -> now), listener, new SessionLog() {
                 @Override
                 public void line(String line) {
@@ -162,12 +166,124 @@ class CompanionSessionPortsTest {
     void madeFreshTheOldOneEndsThenTheNewOneArrivesBesideTheOwner() {
         session.joined(ID, login("Ann"));
         Member[] fresh = new Member[1];
-        assertEquals(List.of("ended 1 FRESH", "removed", "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
+        assertEquals(List.of("removed", "ended 1 FRESH", "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
                 linesOf(() -> fresh[0] = session.fresh(ID, login("Ann"))));
         assertAll(
                 () -> assertSame(members.get(1), fresh[0], "the companion given back"),
                 () -> assertSame(members.get(1), session.companionOf(ID).orElse(null), "the owner's companion"),
                 () -> assertEquals(1, session.companions(), "companions"));
+    }
+
+    /** What {@code /companion fresh} hands over, as a platform's maker does: the number of each member made is its place. */
+    private MemberMaker<Login, Member> keepingMaker(boolean handOverThrows) {
+        return new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public Member makeFresh(OwnerSeat<Login> owner, Member old) {
+                Member next = CompanionSessionPortsTest.this.make(owner);
+                lines.add("made " + (members.indexOf(next) + 1) + " while " + (members.indexOf(old) + 1) + " stands");
+                return next;
+            }
+
+            @Override
+            public Optional<Staged> stage(Member next, Member old) {
+                return Optional.of(() -> {
+                    lines.add("hands " + (members.indexOf(old) + 1) + " over to " + (members.indexOf(next) + 1));
+                    if (handOverThrows) {
+                        throw new IllegalStateException("hand-over");
+                    }
+                });
+            }
+        };
+    }
+
+    /** The order that keeps everything safe: the new one made while the old stands, the old one out, then the hand-over. */
+    @Test
+    void madeFreshTheNewOneIsMadeWhileTheOldStandsThenTheOldIsOutThenWhatItHeldGoesOver() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
+                        "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
+                linesOf(() -> keeping.fresh(ID, login("Ann"))));
+        assertSame(members.get(1), keeping.companionOf(ID).orElse(null), "the owner's companion");
+    }
+
+    /** One that throws as it is made changes nothing: the old one is not ended, removed or told of. */
+    @Test
+    void madeFreshWhenTheNewOneCannotBeMadeTheOldOneIsAsItWas() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        makerThrows = true;
+        assertEquals(List.of(), linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> keeping.fresh(ID, login("Ann")))));
+        assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the old one stays");
+    }
+
+    /** One whose removal throws is not handed over: the items stay with the old one, which stays in the session. */
+    @Test
+    void madeFreshWhenTheOldOneWillNotBeRemovedNothingIsHandedOver() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        members.getFirst().throwsAsItIsRemoved = true;
+        List<String> fresh = linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> keeping.fresh(ID, login("Ann"))));
+        assertAll(
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.startsWith("hands")), fresh.toString()),
+                () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the old one stays"));
+        // Its end was not told, so the events that follow are not skipped: the leave tells it.
+        members.getFirst().throwsAsItIsRemoved = false;
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> keeping.left(ID)), "the old one's own end");
+    }
+
+    /** A hand-over that throws is logged and the new one goes on: it is in the session, arrived and told of. */
+    @Test
+    void madeFreshAHandOverThatThrowsIsLoggedAndTheNewOneGoesOn() {
+        troubles = new ArrayList<>();
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(true), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        List<String> fresh = linesOf(() -> keeping.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
+                        "T|Wren|handing over to the new companion threw; it goes on as it is", "arrives beside",
+                        "made 1 FRESH", "T|Wren|made fresh"), fresh),
+                () -> assertEquals(1, troubles.size(), "troubles logged"),
+                () -> assertSame(members.get(1), keeping.companionOf(ID).orElse(null), "the owner's companion"));
+    }
+
+    /** One put away is replaced like any: its mark ends, the loop hears the old one end and the new one made. */
+    @Test
+    void madeFreshWhilePutAwayBringsTheNewOneAndEndsTheMark() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        keeping.putAway(ID, LINES);
+        assertTrue(keeping.isPutAway(ID), "put away");
+        List<String> fresh = linesOf(() -> keeping.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
+                        "arrives beside", "made 1 FRESH", "T|Wren|made fresh"), fresh),
+                () -> assertFalse(keeping.isPutAway(ID), "still put away"),
+                () -> assertFalse(keeping.isLeaving(ID), "still leaving"),
+                () -> assertEquals(1, tickedOnce(keeping, members.get(1)), "ticks of the new one"));
+    }
+
+    private static int tickedOnce(CompanionSession<Login, Member> session, Member member) {
+        session.tick();
+        return member.ticks;
+    }
+
+    /** A return asked for by the putting away's number, after fresh used it up, brings nobody and makes no body. */
+    @Test
+    void madeFreshWhilePutAwayUsesUpThePuttingAwayANumberAskedForBeforeBringsNobodyBack() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        keeping.putAway(ID, LINES);
+        long number = keeping.putAwayNumber(ID).orElseThrow();
+        keeping.fresh(ID, login("Ann"));
+        assertEquals(List.of(), linesOf(() -> assertFalse(keeping.comeBack(ID, number), "brought back")));
     }
 
     @Test
@@ -206,20 +322,26 @@ class CompanionSessionPortsTest {
         members.getFirst().throwsAsItIsRemoved = false;
         nextThrowsAsItArrives = true;
         assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")), "the new one's arrival");
-        assertSame(members.get(1), session.companionOf(ID).orElse(null), "the new one stays");
-        assertEquals(List.of("removed"), linesOf(() -> session.left(ID)), "never told of, so no end is told");
+        // The first try made a companion before its old one would not go, and dropped it: this one is the third.
+        assertSame(members.get(2), session.companionOf(ID).orElse(null), "the new one stays");
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> session.left(ID)),
+                "told of once it was committed, so its end is told");
     }
 
-    /** The old one is out and no new one came: a companion already removed must not answer the next join. */
+    /**
+     * The new one is made before the old one is touched, so that what the old one holds is never left with nobody: a
+     * maker that throws changes nothing, and the old one is still the owner's companion.
+     */
     @Test
-    void madeFreshAMakerThatThrowsLeavesNoCompanionAndTheNextJoinMakesOne() {
+    void madeFreshAMakerThatThrowsChangesNothingAndTheOldOneStays() {
         session.joined(ID, login("Ann"));
         makerThrows = true;
-        assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")));
-        assertFalse(session.hasCompanion(ID), "a companion");
+        assertEquals(List.of(), linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> session.fresh(ID, login("Ann")))), "lines");
+        assertSame(members.getFirst(), session.companionOf(ID).orElse(null), "the old one stays");
         makerThrows = false;
-        assertEquals(List.of(JOINING, ARRIVES, "made 1 JOINED", "Ann hears: Hello from Wren."),
-                linesOf(() -> session.joined(ID, login("Ann"))));
+        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
+                linesOf(() -> session.joined(ID, login("Ann again"))));
     }
 
     /** The settings given count: a kept place is used within their minute, not after it. */
@@ -375,7 +497,7 @@ class CompanionSessionPortsTest {
         }
 
         @Override
-        public void isPutAway(UUID id) {
+        public void isPutAway(UUID id, long number) {
             tell("isPutAway " + id.getLeastSignificantBits());
         }
 
@@ -668,17 +790,82 @@ class CompanionSessionPortsTest {
         assertEquals(List.of(WAITS, "pauses", "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)), "a new wait");
     }
 
-    /** Only for a companion the listener was told of: one made fresh whose arrival threw is not. */
+    /** One made fresh whose arrival threw is in the session, so the listener is told of it, and of its wait. */
     @Test
-    void aWaitIsNotToldForACompanionTheListenerWasNotToldOf() {
+    void aWaitIsToldForACompanionMadeFreshWhoseArrivalThrew() {
         nextThrowsAsItArrives = true;
-        assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")));
-        assertTrue(session.hasCompanion(ID), "a companion that stays in the session");
-        assertEquals(List.of(WAITS, "pauses"), linesOf(() -> session.leftForSecondLogin(ID)),
-                "a wait, told to no one");
-        nextThrowsAsItArrives = false;
-        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
-                linesOf(() -> session.joined(ID, login("Ann again"))), "a return, told to no one");
+        List<String> fresh = linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> session.fresh(ID, login("Ann"))));
+        assertAll(
+                () -> assertTrue(fresh.contains("made 1 FRESH"), fresh.toString()),
+                () -> assertTrue(session.hasCompanion(ID), "a companion that stays in the session"),
+                () -> assertEquals(List.of(WAITS, "pauses", "waits 1"),
+                        linesOf(() -> session.leftForSecondLogin(ID)), "a wait, told"));
+    }
+
+    /**
+     * Staged first: a new one that cannot be given all of the old one's pack is thrown away, and the old one is given
+     * back with nothing removed, ended or told.
+     */
+    @Test
+    void madeFreshWhenTheStageSaysNoTheOldOneStaysAsItWasWithNothingToldOrRemoved() {
+        MemberMaker<Login, Member> refusing = new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public Optional<Staged> stage(Member next, Member old) {
+                lines.add("stage " + (members.indexOf(old) + 1) + " to " + (members.indexOf(next) + 1) + " says no");
+                return Optional.empty();
+            }
+        };
+        CompanionSession<Login, Member> keeping = sessionMadeBy(refusing, LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member[] given = new Member[1];
+        List<String> fresh = linesOf(() -> given[0] = keeping.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(List.of("stage 1 to 2 says no",
+                        "T|Wren|fresh stopped: the maker gave no hand-over (no stage step, or the new companion could not"
+                                + " be given all of the old one's pack); the old one stays"), fresh),
+                () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
+                () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the owner's companion"),
+                () -> assertEquals(1, keeping.companions(), "companions"));
+    }
+
+    /**
+     * A maker that has makeFresh and forgets the stage step (the platform's mistake of run 41): with a default that
+     * said yes the swap went on and the old pack was lost in silence. Now fresh stops: the old one stays in the
+     * session with its pack, nothing is removed or told, and no new body is made.
+     */
+    @Test
+    void aMakerWithMakeFreshAndNoStageStepStopsFreshAndTheOldOneStaysWithItsPack() {
+        MemberMaker<Login, Member> forgetful = new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public Member makeFresh(OwnerSeat<Login> owner, Member old) {
+                lines.add("made while " + (members.indexOf(old) + 1) + " stands");
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+        };
+        CompanionSession<Login, Member> forgetting = sessionMadeBy(forgetful, LIMIT);
+        forgetting.joined(ID, login("Ann"));
+        Member[] given = new Member[1];
+        List<String> fresh = linesOf(() -> given[0] = forgetting.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
+                () -> assertSame(members.getFirst(), forgetting.companionOf(ID).orElse(null), "the owner's companion"),
+                () -> assertEquals(1, forgetting.companions(), "companions"),
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.contains("removed") || line.contains("ended")),
+                        fresh.toString()),
+                () -> assertTrue(fresh.stream().anyMatch(line -> line.contains("fresh stopped: the maker gave no")),
+                        fresh.toString()),
+                () -> assertEquals(2, members.size(), "the new one was made but never given a body or the place"));
     }
 
     /** Each telling is contained as the others are: a listener who throws is logged and nothing else changes. */
@@ -842,10 +1029,11 @@ class CompanionSessionPortsTest {
         long number = putAway();
         assertEquals(List.of(WAITS), linesOf(() -> session.leftForSecondLogin(ID)));
         assertFalse(session.comeBack(ID, number), "while its owner is gone");
-        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
-                linesOf(() -> session.joined(ID, login("Ann again"))));
+        assertEquals(List.of("isPutAway 1", "T|Wren|joining: their companion is still here",
+                "Ann again hears: Hello from Wren."), linesOf(() -> session.joined(ID, login("Ann again"))));
         assertTrue(session.isPutAway(ID));
-        assertTrue(session.comeBack(ID, number));
+        assertFalse(session.comeBack(ID, number), "a return asked for before or during the wait is of the old number");
+        assertTrue(session.comeBack(ID, session.putAwayNumber(ID).orElseThrow()), "a fresh ask is good");
     }
 
     /** Leaving, its owner gone for a second login: its body is paused, and no try is made until they are back. */

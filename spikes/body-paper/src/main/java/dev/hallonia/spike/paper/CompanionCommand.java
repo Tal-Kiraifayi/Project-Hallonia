@@ -65,14 +65,46 @@ final class CompanionCommand implements TabExecutor {
             + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
             + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you: what"
-            + " was in their pack is gone. Also: "
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
+            + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
+            + " are test commands for operators. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+
+    /** What a player who is not an operator is told for kit (Proposed), with the companion's name. */
+    static final String OPERATOR_ONLY_KIT =
+            "Only an operator can give %s the kit again: it is a test command."
+                    + " You have it once, with your first companion.";
+
+    /** What a player who is not an operator is told, with the companion's name. */
+    static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
+
+    /**
+     * What the owner is told when making their companion fresh did not work and was stopped (Proposed): the new pack
+     * could not surely be given everything, so the old companion stays and nothing of its pack was touched. What it was
+     * doing, its meal, its jobs and its screens, may have ended: they end before the pack is tried.
+     */
+    static String freshStopped(String name) {
+        return "Making " + name + " fresh did not work and was stopped: they keep their pack and stay as"
+                + " they are. What they were doing may have ended.";
+    }
 
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
-        return name + " is as new: their starting kit, 8 bread and nothing else."
-                + " What was in their pack is gone.";
+        return freshReply(name, true);
+    }
+
+    /**
+     * As {@link #freshReply(String)}, and whether everything was kept (the wording is Proposed): "Ranger is as new:
+     * full health and food. Their new body appears beside you when there is ground for it. Their pack, what they wear and
+     * what they hold are theirs still, and there is no new kit." If the meal's leftovers did not come over, " Not
+     * everything they carried could be saved." The pack never loses an item here: it is staged first, so nothing is
+     * dropped and a slot that is not sure stops the fresh.
+     */
+    static String freshReply(String name, boolean everythingKept) {
+        return name + " is as new: full health and food."
+                + " Their new body appears beside you when there is ground for it."
+                + " Their pack, what they wear and what they hold are theirs still, and there is no new kit."
+                + (everythingKept ? "" : " Not everything they carried could be saved.");
     }
 
     private final CompanionRoster companions;
@@ -142,7 +174,8 @@ final class CompanionCommand implements TabExecutor {
     }
 
     /**
-     * For a companion that has left by itself (contract N15), whatever the word: while it still tries to leave, one
+     * For a companion that has left by itself (contract N15), whatever the word but {@code fresh} once it is put away:
+     * while it still tries to leave, one
      * line that says so; once it is put away, {@code come} brings it back and every other word is answered with one
      * line. Brought back, it appears by its own tick, which tells its owner, or tells them that there is no ground; a
      * dead one answers {@code come} as any dead one does. False for a companion that is here.
@@ -151,7 +184,8 @@ final class CompanionCommand implements TabExecutor {
         UUID ownerId = player.getUniqueId();
         if (companions.isLeaving(ownerId)) {
             player.sendMessage(Component.text(OwnerLine.STILL_LEAVING.text(companion.name())));
-        } else if (!companions.isPutAway(ownerId)) {
+        } else if (!companions.isPutAway(ownerId) || word.equals("fresh")) {
+            // Fresh brings the one that left, as new, with its pack: it is not answered with the line of one who left.
             return false;
         } else if (!word.equals("come") || !companions.bringBack(ownerId)) {
             player.sendMessage(Component.text(OwnerLine.HAS_LEFT.text(companion.name())));
@@ -219,9 +253,14 @@ final class CompanionCommand implements TabExecutor {
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
-                companion.pack().giveIronKit();
-                companion.pack().giveRations();
-                companion.dress();
+                // A test command like fresh and mob: a player has the kit once, with their first companion.
+                if (player.isOp()) {
+                    companion.pack().giveIronKit();
+                    companion.pack().giveRations();
+                    companion.dress();
+                } else {
+                    player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
+                }
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
@@ -245,16 +284,22 @@ final class CompanionCommand implements TabExecutor {
     }
 
     /**
-     * A test command, like mob: it throws away what the companion carries, so it takes an operator. The refusal names the
-     * companion in hand; the reply names the fresh one.
+     * A test command, like mob, so it takes an operator. The companion is made as new, full health and food, beside its
+     * owner, but keeps its pack, what it wears and what it holds, and gets no new kit (owner, 2026-12-26, "Keep the pack,
+     * no new kit"). The refusal names the companion in hand; the reply names the fresh one.
      */
     private void makeFresh(Player player, DemoCompanion companion) {
         if (!player.isOp()) {
-            player.sendMessage(Component.text("Only an operator can make " + companion.name() + " fresh: what is in their pack would be gone."));
+            player.sendMessage(Component.text(OPERATOR_ONLY_FRESH.formatted(companion.name())));
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);
-        player.sendMessage(Component.text(freshReply(fresh.name())));
+        if (fresh == companion) {
+            player.sendMessage(Component.text(freshStopped(companion.name())));
+            return;
+        }
+        // The pack is staged, so none of it is lost; leftovers of the meal that did not come over are not known safe.
+        player.sendMessage(Component.text(freshReply(fresh.name(), fresh.keptTheMealsLeftovers())));
     }
 
     private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {

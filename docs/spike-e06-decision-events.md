@@ -58,7 +58,7 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Reply arrives after a newer order | `E-05` | Not built | Invariant: discarded |
 | Points limit, mode lock, link code invalid, sixth session | `PT-05` to `PT-09`, `X-04` | Not built | Invariants, server side (`PT-13`); never the AI's |
 | AI allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps their last order. The ruling of 2026-12-25 does not cover these two cases |
-| AI app closed mid-play | `X-04`, `B-05`; proposal 10.5 | Built today: the bot keeps their last order for up to 200 seconds, then leaves | No AI to ask: graceful degradation. By the Reading in section 4.4 of the ruling of 2026-12-25 (this case only): keep it for up to 200 seconds counted from the app's last contact, then leave; built on Paper (#420): it is put away with its pack and `/companion come` brings it back; Hypothesis until its server checks have run |
+| AI app closed mid-play | `X-04`, `B-05`; proposal 10.5 | Built today: the bot keeps their last order for up to 200 seconds, then leaves | No AI to ask: graceful degradation. By the Reading in section 4.4 of the ruling of 2026-12-25 (this case only): keep it for up to 200 seconds counted from the app's last contact, then leave; built on Paper (#420): it is put away with its pack and `/companion come` brings it back; Tested on Paper in trial runs 33, 34 and 52 (GitHub runs 52044963513, 52050612872 and 52070658204) |
 
 ### 4.2 Tier 1: a row in a table
 
