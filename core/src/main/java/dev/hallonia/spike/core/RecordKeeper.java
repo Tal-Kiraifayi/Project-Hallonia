@@ -378,9 +378,9 @@ public final class RecordKeeper<I> {
     }
 
     /**
-     * What the container held as the quit was done, for a second login to compare its own container with: the base, with
-     * the unread bytes and without what was left out, also if the quit had nothing to write. A copy: nothing changes it
-     * any more.
+     * What the container held as the quit was done, for a second login to compare its own container with: the base,
+     * with the unread bytes and without what was left out, also if the quit had nothing to write. A copy: nothing
+     * changes it any more.
      *
      * @return empty before the quit, after one whose last write threw, and for a keeper that never opened
      */

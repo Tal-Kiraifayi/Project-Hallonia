@@ -726,8 +726,9 @@ the kit, recorded in the same call; with one, empty or not, the companion as the
 be read, or a throw, nobody in that login, nothing written over it, and one line to the owner. Every write of that login
 goes through its one `RecordKeeper`, which `LiveRecords` holds by the owner's id. The pack's door then counts the bytes
 nobody here can read and what a newer version keeps; the core's unit tests show that, no server check does. A second
-login while the companion is in memory is [the next section](#a-second-login-that-compares-the-record). Not built: lifting
-a freeze, pieces without bytes at the door, what a server's stop or kill leaves, and the switch of the plugin's own demo.
+login while the companion is in memory is [the next section](#a-second-login-that-compares-the-record). Not built:
+lifting a freeze, pieces without bytes at the door, what a server's stop or kill leaves, and the switch of the plugin's
+own demo.
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|

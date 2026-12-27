@@ -32,7 +32,8 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     /**
      * A new login of the owner's joins while their companion is still here, and does not sit in its seat yet: the maker
      * may look whether what the companion has in memory still holds, and change it. By default nothing is asked and the
-     * companion goes on as it is. A throw ends the companion, with nothing handed out ({@link CompanionSession#joined}).
+     * companion goes on as it is. A throw ends the companion, with nothing handed out
+     * ({@link CompanionSession#joined}).
      */
     default GoneOn goesOn(O newLogin, M inMemory) {
         return GoneOn.asItWas();
