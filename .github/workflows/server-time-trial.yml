@@ -4,7 +4,7 @@
 # account starts (2026-12-26).
 # It starts only on a push to the trial branch of this repository by the owner's account. No pull request, fork or
 # schedule starts it, and a copy of this file accepts nothing on anyone else's behalf. Only the PO starts it.
-name: Server time, step 1 (rehearsal, one job, data thrown away)
+name: Server time, step 1 (trial)
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 env:
   # The commit of the pull request that built the run, by its full sha.
-  MEASURED: d63f59b3f0e812b8688ef190bffe9dca07533327
+  MEASURED: aaf8d8deba89bc492f5ca63ce39141bd51e19438
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [1]
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       # The measured code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
