@@ -21,7 +21,7 @@ import org.bukkit.inventory.PlayerInventory;
  * A player with no client behind it, for the demo's join, command, click and quit handlers. Those take a
  * {@code Player}, and the public API cannot make one with nobody online, so this answers the few questions
  * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened and closed,
- * operator rights). It is never asleep and never dead: it has no bed to lie in and no way to die. Every other question
+ * operator rights). It is never asleep: it has no bed to lie in. It is dead once a check says so. Every other question
  * gets an empty answer: false, 0 or null, and {@link UntaughtCalls} writes the call down: the run then
  * gives the check an error, whatever its verdict was, so an empty answer is never taken for a right one.
  *
@@ -50,6 +50,7 @@ final class StandInPlayer implements InvocationHandler {
     private final ItemStack[] carried = new ItemStack[STORAGE_SLOTS];
     private Location at;
     private boolean sneaking;
+    private boolean dead;
     private boolean operator;
     private int tradeScreensOpened;
     private int screensClosed;
@@ -123,6 +124,10 @@ final class StandInPlayer implements InvocationHandler {
 
     void moveTo(Location where) {
         at = where;
+    }
+
+    void die() {
+        dead = true;
     }
 
     void sneak(boolean nowSneaking) {
@@ -202,7 +207,9 @@ final class StandInPlayer implements InvocationHandler {
             case "closeInventory":
                 screensClosed++;
                 return null;
-            case "isSleeping", "isDead":
+            case "isDead":
+                return dead;
+            case "isSleeping":
                 return false;
             case "sendMessage":
                 for (Object said : args) {

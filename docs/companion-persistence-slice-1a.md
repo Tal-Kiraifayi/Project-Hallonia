@@ -43,7 +43,8 @@ An owner's companion in the session is *here* (ticked), *waits* for a second log
 - If the session has nobody to put away (they left in that moment), the loop hears that it ended, as today.
 - **During a second login's wait** the leave is put off: an owner who is offline is never put away. Once the
   new login is bound, the conditions are read anew, the silence since the last contact included. If the wait
-  ends at its limit first, that is the ordinary leave of #270.
+  ends at its limit first, that is the ordinary leave of #270. The same holds if the AI goes gone during the
+  wait, when nobody is a candidate: the loop remembers the one candidate it last saw while the AI was attached.
 
 ## 3. T1, put away
 
@@ -52,13 +53,15 @@ the body is confirmed out of the world.** The session marks the companion as lea
 number, then runs the steps. Each step does nothing when there is nothing to do, so the steps not yet done are
 tried again each tick while it is leaving, and nothing is done twice.
 
-1. **Screens.** Close the pack and request screens and run the pack's tidying now. What it cannot place goes
-   into the owner's inventory, the rest falls at the owner's feet, as today. A screen that fails to close
+1. **Screens.** Close the pack and request screens and run the pack's tidying now. With a full pack a misplaced
+   piece stays in the slot it lies in, the one that tidying has just emptied. A screen that fails to close
    changes nothing: both screens refuse every click from the moment it is leaving (section 1).
 2. **The meal, once.** `Meal.interrupt` already ends a meal only once and knows whether it was eaten: eaten, the
    food is credited and what is left over (a bowl) is kept; not eaten, the piece is kept. New here: what finds
    no room in the pack goes into the owner's inventory, the rest falls at the **owner's** feet, and the owner is
-   told. It reads the body while the reference is there; a hand that cannot be read counts as not eaten.
+   told. What neither takes, as when another plugin refuses the drop, the companion keeps beside its pack
+   (`Meal.keepUntilThereIsRoom`): it goes into the pack on the first tick with room after the return. It reads
+   the body while the reference is there; a hand that cannot be read counts as not eaten.
 3. **Sleep, shield, work.** `sleep.ownerInBed(false)` and wake, as `leavingWithItsArea` does (the owner may be
    in bed again by the return); lower the shield; forget the job in hand and the waiting jobs.
 4. **The body,** by a new `BodyPresence.putAway`, never by `remove` and never by `lostWithItsChunk`:
@@ -73,7 +76,8 @@ tried again each tick while it is leaving, and nothing is done twice.
    - *No body, a place kept from an unload already dealt with:* the health kept then stays; no second clean-up.
      The place is forgotten and the aim is beside the owner.
    - *No body yet:* aim beside the owner anew, so a place from the join is not used.
-   - *Dead:* nothing; the dead body stays referenced and the count stands still.
+   - *Dead:* nothing; the dead body stays referenced and the count stands still. Dead is read from the body, never
+     from the return's own count: that count never ends if dressing the new body throws.
    - In all but dead: the time away ends with nothing said (`timeAway`) and a run of suspect losses ends
      (`remakes.startOver`). That helps the first try after T2 only; after a try with no ground the arrival's
      usual pacing holds.
@@ -118,7 +122,9 @@ tells no `isBack`; a contact while it is leaving asks for nothing; a death betwe
 leave due during a second login's wait is put off.
 
 **Server checks.** Each names what it must fail on. None waits for a fixed tick where the state can be watched;
-where a count is checked, the companion's own ticks are counted. The owner stands near a valid home.
+where a count is checked, the companion's own ticks are counted. The owner stands near a valid home. Each check
+whose companion leaves counts every item before and after, in the pack, the hand, the owner's inventory, the
+furnaces and on the ground round every place either of them was: none may be lost or doubled.
 
 - `put_away_keeps_the_pack_and_takes_the_body_out`: after the count, no body, no item on the ground, the same
   companion in the session, a named item in its slot, the owner's line once. Fails on #424 as built.
@@ -138,6 +144,14 @@ where a count is checked, the companion's own ticks are counted. The owner stand
 - `put_away_in_a_meal_with_a_full_pack`: two cases, the meal eaten and the meal interrupted, the pack full: the
   food is credited once or not at all; the bowl or the piece is in the owner's inventory, or at the owner's feet
   with a line. Fails on a T1 without its step 2, on a piece at the companion's feet, on a meal settled twice.
+- `put_away_in_a_meal_with_a_dead_owner`, `put_away_in_a_meal_with_the_drop_refused`: the same with an owner who
+  takes nothing in, and with nobody who takes it. Fails on an item let go of before something else has it.
+- `put_away_misplaced_piece_with_a_full_pack_stays_in_the_pack`: fails on a piece tidied away into nothing.
+- `put_away_mid_craft_drops_the_job_and_keeps_the_items`, `put_away_mid_smelt_leaves_the_furnace_as_it_is`: no
+  job is left once put away, and none goes on after `come`. Fails on a T1 that does not drop the work.
+- `put_away_living_body_after_a_return_that_threw`: fails on a removal that trusts the return's own count and
+  leaves a living body behind.
+- `put_away_closes_its_screens`: fails on a T1 that closes no screen, or another player's.
 - `put_away_old_tidying_does_not_run_after_come`: a tidying queued before T1, `come` in the same tick, then a new
   click: the old one moves nothing, the new one tidies. Fails on a flag in place of the number.
 - `put_away_while_dead_keeps_the_count`: killed; put away with a known part of the count left; away for longer
