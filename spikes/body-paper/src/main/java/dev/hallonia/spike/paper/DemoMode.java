@@ -389,7 +389,9 @@ final class DemoMode implements Listener, CompanionRoster {
     @Override
     public boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack) {
         DemoCompanion companion = session.companionOf(who.getUniqueId()).orElse(null);
-        return companion != null && companion.pack() == pack && playersPresent.get(who.getUniqueId()) == who;
+        OwnerSeat<PlayerOwner> seat = seats.get(who.getUniqueId());
+        return companion != null && companion.pack() == pack && playersPresent.get(who.getUniqueId()) == who
+                && seat != null && seat.login().player() == who;
     }
 
     @Override

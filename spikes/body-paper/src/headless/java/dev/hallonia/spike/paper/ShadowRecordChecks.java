@@ -1431,6 +1431,8 @@ final class ShadowRecordChecks {
         };
         Consumer<InventoryClickEvent> afterOurs = click -> {
         };
+        Consumer<InventoryDragEvent> dragBeforeOurs = drag -> {
+        };
         Consumer<InventoryDragEvent> dragAfterOurs = drag -> {
         };
         Consumer<InventoryClickEvent> monitorAfterOurs = click -> {
@@ -1449,6 +1451,11 @@ final class ShadowRecordChecks {
         @EventHandler(priority = EventPriority.HIGHEST)
         public void clickAfterOurs(InventoryClickEvent event) {
             afterOurs.accept(event);
+        }
+
+        @EventHandler(priority = EventPriority.HIGH)
+        public void dragEventBeforeOurs(InventoryDragEvent event) {
+            dragBeforeOurs.accept(event);
         }
 
         @EventHandler(priority = EventPriority.HIGHEST)
@@ -2468,10 +2475,33 @@ final class ShadowRecordChecks {
                                 "the dragged logs went into the other pack");
                         expect(other.getInventory().getItem(0) != null
                                 && other.getInventory().getItem(0).getAmount() == 3, "the bread left its slot");
+                        // Another plugin lifts our cancel of a drag over the stranger's pack: still nothing goes in.
+                        self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 4));
+                        Interferer dragLifter = new Interferer();
+                        dragLifter.dragBeforeOurs = drag -> drag.setCancelled(false);
+                        hear(dragLifter);
+                        try {
+                            player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+                            player.clickNow(1, 1, "QUICK_CRAFT");
+                            player.clickNow(2, 1, "QUICK_CRAFT");
+                            player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                        } finally {
+                            HandlerList.unregisterAll(dragLifter);
+                        }
+                        expect(Items.isNothing(other.getInventory().getItem(1))
+                                && Items.isNothing(other.getInventory().getItem(2)),
+                                "a drag whose cancel was lifted filled the other pack");
+                        expect(self().getItemOnCursor().getType() == Material.OAK_LOG
+                                && self().getItemOnCursor().getAmount() == 4,
+                                "the four logs are not all on the cursor after the lifted drag");
                         self().setItemOnCursor(null);
+                        ItemStack kept = self().getInventory().getItem(0);
+                        expect(kept != null && kept.getType() == Material.OAK_LOG && kept.getAmount() == 6,
+                                "the owner's six logs are not all in slot 0");
                         // Another plugin lifts our cancel of a click on a marker with a piece in hand: still nothing is
                         // worn, since the owner is asked again at HIGHEST.
-                        other.getInventory().setItem(37, null);
+                        expect(CompanionPack.isMarker(other.getInventory().getItem(37)),
+                                "the other pack's slot 37 does not start as a marker");
                         self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE));
                         Interferer lifter = new Interferer();
                         lifter.beforeOurs = click -> click.setCancelled(false);
@@ -2483,6 +2513,8 @@ final class ShadowRecordChecks {
                         }
                         expect(CompanionPack.isMarker(other.getInventory().getItem(37)),
                                 "the chestplate was put on the other pack's marker");
+                        expect(self().getItemOnCursor().getType() == Material.IRON_CHESTPLATE,
+                                "the chestplate is not on the cursor after the refused click");
                         self().setItemOnCursor(null);
                         // A piece in the wrong worn slot of the other pack, and the window closed: no tidying.
                         other.getInventory().setItem(36, new ItemStack(Material.IRON_SWORD));

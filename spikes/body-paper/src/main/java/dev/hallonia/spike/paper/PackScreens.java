@@ -200,12 +200,17 @@ final class PackScreens implements Listener {
     /** The drag's door asked again with the values as they are now; then the pack as the drag leaves it is written. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackDragLast(InventoryDragEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
+            return;
+        }
+        UUID owner = ownerOf(event.getWhoClicked(), pack);
+        if (owner == null) {
+            // Not this login's pack, or a retired one: a handler since NORMAL may have lifted the cancel.
+            event.setCancelled(true);
             return;
         }
         Map<Integer, ItemStack> into = intoPack(event);
-        UUID owner = ownerOf(event.getWhoClicked(), pack);
-        if (into.isEmpty() || owner == null) {
+        if (pack.takesNothing() || into.isEmpty()) {
             return;
         }
         List<ItemStack> displaced = new ArrayList<>();
