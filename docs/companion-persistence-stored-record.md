@@ -91,6 +91,14 @@ There the pack is already as the click left it, and no save can come between. So
   | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
 
+  *Must be closed before live use (seen in a run, not only predicted):* a number key over a pack slot while another
+  plugin changes the hotbar stack inside the click's own event. At the packet's end the file holds one stack twice and
+  the other missing (pack X, hotbar X, the hotbar made Y: X twice, Y missing; Tested, one local run on 2026-12-27,
+  known gap `number_key_hotbar_stack_changed_by_a_handler_is_in_the_file_when_the_packet_is_done`), until the tick's
+  repair. With the hotbar slot empty before and after, nothing is written at all until the tick (known gap
+  `number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done`, Hypothesis for the cause, Tested for
+  the effect). A save in between that a crash follows loses a stack.
+
   *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before `addItem`),
   `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),
   `SmeltErrand.takeBackOneToBurn` (the one fuel input) and `RequestMenu.handOver` (the batch), each with a stack the
