@@ -124,6 +124,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         loop.typedOrderRaisedVersion(ownerId.toString(), order);
     }
 
+    @Override
+    public void broughtBackBy(UUID ownerId, TypedOrder come) {
+        loop.typedReturn(ownerId.toString(), come);
+    }
+
     /**
      * Whether an AI drives the companion is the loop's to say ({@link Loop#drives}): attached, and this the one the calls
      * act on; an AI that has gone (S0.2.4) does not. A companion the loop does not know is routed as with no AI. The

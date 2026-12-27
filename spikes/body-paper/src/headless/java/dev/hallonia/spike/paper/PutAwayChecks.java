@@ -13,6 +13,7 @@ import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.InstantSource;
@@ -74,8 +75,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * player types. A body that does not go is staged by the check's own body maker. Nothing a player built is touched.
  * Every check whose companion leaves counts every item before and after ({@link ItemCount}).
  *
- * <p>Tested in trial run 31 (GitHub run 52039644966) on 84c7c91f, five of five passes: the first 19 of these. The ones
- * added since, and the count of every item, have not run on a server: Hypothesis.
+ * <p>Tested in trial run 33 (GitHub run 52044963513) on 5b9a205e, five of five passes. Not yet run on a server,
+ * so Hypothesis: {@link WhoTakesIt#NOBODY_AND_THE_LOG_THROWS}, {@link JobThatWillNotBePutDown}, and what {@link
+ * OldOrderAfterCome} asks of the version and the decision log.
  */
 final class PutAwayChecks {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
@@ -114,8 +116,10 @@ final class PutAwayChecks {
                 new UnloadedChunkComesBack(), new InAMealWithAFullPack(WhoTakesIt.OWNER),
                 new InAMealWithAFullPack(WhoTakesIt.GROUND_AT_A_DEAD_OWNER),
                 new InAMealWithAFullPack(WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS),
-                new InAMealWithAFullPack(WhoTakesIt.NOBODY), new AfterAMealWithFullPacks(),
-                new MisplacedPieceWithAFullPack(), new MidCraft(), new MidSmelt(), new ClosesItsScreens(),
+                new InAMealWithAFullPack(WhoTakesIt.NOBODY),
+                new InAMealWithAFullPack(WhoTakesIt.NOBODY_AND_THE_LOG_THROWS), new AfterAMealWithFullPacks(),
+                new MisplacedPieceWithAFullPack(), new MidCraft(), new MidSmelt(),
+                new JobThatWillNotBePutDown(), new ClosesItsScreens(),
                 new OldTidyingAfterCome(), new LeavingBodyOpensNoScreen(),
                 new RequestScreenLeftOpen(), new OldRequestCallback(true),
                 new OldRequestCallback(false), new WhileDead(), new LivingAfterAReturnThatThrew(),
@@ -188,6 +192,11 @@ final class PutAwayChecks {
         void setUp() {
         }
 
+        /** Each event line of the companion, as it is said. */
+        void onSaid(String line) {
+            log.add(line);
+        }
+
         /** The loop's side of the demo is told a companion is put away. */
         void onPutAwayTold() {
         }
@@ -252,7 +261,7 @@ final class PutAwayChecks {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                     return new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, new SeatedOwner(seat),
-                            log::add, Scene.this::watched);
+                            Scene.this::onSaid, Scene.this::watched);
                 }
 
                 @Override
@@ -925,7 +934,8 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "An event the AI was given and had not answered when its companion was put away: answered after the"
-                    + " owner's /companion come, the order is refused_stale and nothing is done";
+                    + " owner's /companion come, the order is refused_stale and nothing is done; that one come has"
+                    + " raised the version by 1 and has one order_typed line, done, with that version";
         }
 
         @Override
@@ -946,12 +956,21 @@ final class PutAwayChecks {
             within(() -> heardBack(heard), "the companion was not back within 15 seconds of the come");
             Map<String, Object> late = order((String) event.get("event_id"), "gather", "kind", "wood");
             expectEqual("refused_stale", late.get("outcome"), "the late order's outcome");
-            expect((Long) late.get("version") > (Long) event.get("version"), "the version was not raised: "
-                    + late.get("version") + " after " + event.get("version"));
+            long raised = (Long) event.get("version") + 1L;
+            expectEqual(raised, late.get("version"), "the version after one come, the event's being "
+                    + event.get("version"));
+            expectEqual(List.of(Map.of("outcome", "done", "version", raised)), comesLogged(),
+                    "the order_typed lines of come in the decision log");
             expect(!onMain(() -> owner.companion().workload().hasErrand()), "the late order was carried out");
             expectEqual(Stance.Order.HOLD, onMain(() -> owner.companion().order()), "the companion's order");
             seen.add("event at version " + event.get("version") + "; after the return the order was "
                     + late.get("outcome") + " at version " + late.get("version"));
+        }
+
+        private List<Map<String, Object>> comesLogged() {
+            return DecisionLogChecks.linesIn(own.loop().logFile().folder()).stream()
+                    .filter(line -> "order_typed".equals(line.get("line")) && "come".equals(line.get("word")))
+                    .map(line -> Map.of("outcome", line.get("outcome"), "version", line.get("version"))).toList();
         }
 
         private boolean heardBack(int from) {
@@ -1540,7 +1559,12 @@ final class PutAwayChecks {
         /** The owner's inventory is full, and another plugin refuses every item dropped. */
         NOBODY("put_away_in_a_meal_with_the_drop_refused", MEAL_KEPT,
                 "kept by the companion, as its owner's inventory is full and another plugin refuses the drop; back"
-                        + " again, it goes into the pack once there is room");
+                        + " again, it goes into the pack once there is room"),
+        /** As above, and the log throws as it is told that the drop was refused. */
+        NOBODY_AND_THE_LOG_THROWS("put_away_in_a_meal_with_the_drop_refused_and_a_log_that_throws", MEAL_KEPT,
+                "kept by the companion, as its owner's inventory is full and another plugin refuses the drop, also"
+                        + " when the log throws as it is told so; back again, it goes into the pack once there is"
+                        + " room");
 
         private final String id;
         private final String line;
@@ -1554,6 +1578,10 @@ final class PutAwayChecks {
 
         boolean isTheGround() {
             return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS;
+        }
+
+        boolean isNobody() {
+            return this == NOBODY || this == NOBODY_AND_THE_LOG_THROWS;
         }
     }
 
@@ -1579,7 +1607,9 @@ final class PutAwayChecks {
 
     private static final class InAMealWithAFullPack extends MealWithAFullPack {
         private static final int FREED_SLOT = 5;
+        private static final String REFUSED_LINE = "could not drop ";
         private final WhoTakesIt who;
+        private int refusalsSaid;
         private RefusesStews refusal;
         private int leftAt = -1;
         private int calledAt = -1;
@@ -1602,11 +1632,22 @@ final class PutAwayChecks {
 
         @Override
         void setUp() {
-            if (who == WhoTakesIt.NOBODY) {
+            if (who.isNobody()) {
                 refusal = new RefusesStews(arena.at(0, 0, 0.0F));
                 Checks.listen(refusal);
                 ending.onEnd(() -> HandlerList.unregisterAll(refusal));
             }
+        }
+
+        @Override
+        void onSaid(String line) {
+            if (line.startsWith(REFUSED_LINE)) {
+                refusalsSaid++;
+                if (who == WhoTakesIt.NOBODY_AND_THE_LOG_THROWS) {
+                    throw new IllegalStateException(id());
+                }
+            }
+            super.onSaid(line);
         }
 
         private void stageTheOwner() {
@@ -1616,7 +1657,7 @@ final class PutAwayChecks {
                 player.die();
             } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS) {
                 player.throwOnceItHasTakenIn();
-            } else if (who == WhoTakesIt.NOBODY) {
+            } else if (who.isNobody()) {
                 player.fillUp();
             }
         }
@@ -1649,7 +1690,7 @@ final class PutAwayChecks {
                     "stews on the ground");
             newItems().forEach(item -> expect(item.getLocation().distance(player.asPlayer().getLocation()) < 2.0,
                     "it lies at " + item.getLocation()));
-            expectEqual(who == WhoTakesIt.NOBODY ? 1 : 0, count(companion.keptForThePack(), Material.MUSHROOM_STEW),
+            expectEqual(who.isNobody() ? 1 : 0, count(companion.keptForThePack(), Material.MUSHROOM_STEW),
                     "stews kept by the companion");
             expectEqual(0, inPack(Material.MUSHROOM_STEW), "stews in the pack");
             expectEqual(0, carriedByTheOwner(Material.BOWL) + inPack(Material.BOWL) + onTheGround(Material.BOWL),
@@ -1657,10 +1698,11 @@ final class PutAwayChecks {
             expectEqual(FOOD, companion.hunger().foodLevel(), "its food");
             expectEqual(List.of(who.line, STILL_LEAVING_LINE, LEFT_LINE), heardSince(heard), "the lines");
             seen.add("cut short at tick " + leftAt + ", taken out at try " + takingsOut);
-            if (who != WhoTakesIt.NOBODY) {
+            if (!who.isNobody()) {
                 return finish();
             }
             expectEqual(1, refusal.refused, "drops refused");
+            expectEqual(1, refusalsSaid, "times the log was told of the refused drop");
             expectNoItemLostOrDoubled("before it is called back");
             pack().setItem(FREED_SLOT, null);
             // Not hungry, so that the stew is not eaten on the tick it is back in the pack.
@@ -1946,6 +1988,109 @@ final class PutAwayChecks {
             expectEqual(0, inPack(Material.RAW_IRON) + inPack(Material.IRON_INGOT),
                     "ore and ingots in the pack " + when);
             expectEqual(FUEL - 1, inPack(Material.CHARCOAL), "charcoal in the pack " + when);
+        }
+    }
+
+    /** A job with nothing to do that throws whenever it is put down, once told to, and counts its ticks. */
+    private static final class StubbornJob implements Errand {
+        private boolean throwsWhenPutDown;
+        private int ticks;
+        private int putDown;
+
+        @Override
+        public String name() {
+            return "stubborn chores";
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            ticks++;
+            return true;
+        }
+
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+        }
+
+        @Override
+        public void pause(Worker worker) {
+            putDown++;
+            if (throwsWhenPutDown) {
+                throw new IllegalStateException("staged: it will not be put down");
+            }
+        }
+    }
+
+    /** What the owner is told was dropped is dropped, also when the job in hand throws as it is put down. */
+    private static final class JobThatWillNotBePutDown extends Scene {
+        private static final int WATCHED_FOR = 60;
+        private static final String WOULD_NOT_STOP = "as it left, something would not stop: ";
+        private final StubbornJob inHand = new StubbornJob();
+        private final StubbornJob waiting = new StubbornJob();
+        private int backAt = -1;
+        private int ticksAsItLeft;
+        private int waitingTicksAsItLeft;
+        private int heard;
+
+        @Override
+        public String id() {
+            return "put_away_job_that_will_not_be_put_down_is_dropped_too";
+        }
+
+        @Override
+        public String claim() {
+            return "Put away with a job in hand that throws as it is put down, and another waiting: put away at the"
+                    + " first try, the throw logged once, no job in hand and none waiting; back again, neither is"
+                    + " worked in 60 ticks";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                expect(companion.start(waiting) && companion.start(inHand), "cannot stage: a job was not taken on");
+                return null;
+            }
+            if (tick == START_AT + 5) {
+                expect(companion.workload().hasErrand() && companion.workload().waitingJobs() == 1,
+                        "cannot stage: not one job in hand and one waiting");
+                expect(inHand.ticks > 0, "cannot stage: the job in hand was not worked");
+                inHand.throwsWhenPutDown = true;
+                heard = heard();
+                leave();
+                expectPutAway();
+                expectEqual(1, takingsOut, "tries to take the body out");
+                expectEqual(1, inHand.putDown, "times the job in hand was put down");
+                expectEqual(1L, log.stream().filter(line -> line.startsWith(WOULD_NOT_STOP)).count(),
+                        "lines that something would not stop");
+                expectNoJob("once put away");
+                ticksAsItLeft = inHand.ticks;
+                waitingTicksAsItLeft = waiting.ticks;
+                type("come");
+                return null;
+            }
+            if (tick < START_AT + 5 || !standsThere()) {
+                return null;
+            }
+            backAt = backAt < 0 ? tick : backAt;
+            if (tick < backAt + WATCHED_FOR) {
+                return null;
+            }
+            expectNoJob("at the end");
+            expectEqual(ticksAsItLeft, inHand.ticks, "ticks of the job in hand");
+            expectEqual(waitingTicksAsItLeft, waiting.ticks, "ticks of the job that waited");
+            expectEqual(List.of(LEFT_LINE, BACK_LINE), heardSince(heard), "the lines");
+            seen.add("back at tick " + backAt);
+            return finish();
+        }
+
+        private void expectNoJob(String when) {
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, "a job " + when);
         }
     }
 
