@@ -1,9 +1,7 @@
-# Not counted: the two starts with a fault for the reload checks of #333 (HAL-DEF-17, pull request #460) at
-# e66e63f45dc995c694b914d811a3558a558092a1. The reload job runs the three reload checks alone (-Preload, counted pass,
-# all three must PASS), then these starts, 12 minutes at most each, each with -Preload: "stale" (the book keeps what it read
-# once: all three checks FAIL) and "adds_only" (a reload keeps the old formulas beside the new: the changed and the removed
-# recipe FAIL, the added one still passes) and "skips_the_change" (only the listener call that first sees the changed recipe is
-# skipped: the changed recipe FAILs, the others pass). The starts of earlier runs are removed.
+# Not counted: the full run of issue 458 (one search a tick at night, Sleep.tick and NightSteps).
+# Paper job 1 runs the two starts below after its counted pass: 2 starts, at most 12 minutes each. Its fault is the old loop put
+# back: the eight steps go on after a search that failed. The check sleep_one_search_a_tick_at_night must fail and show
+# more than one search in a tick (by the code, five).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -11,61 +9,45 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-LEAVE_CHECK = "loop_ai_app_not_closed_or_never_attached_companion_stays"
-LEAVE_FILE = "src/headless/java/dev/hallonia/spike/paper/AiLeaveChecks.java"
+SLEEP_FILE = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
+NIGHT_CHECK = "sleep_one_search_a_tick_at_night"
 
-AWAY_CHECKS = "src/headless/java/dev/hallonia/spike/paper/AwayOrderChecks.java"
-# Right after the companion's own tick found the body gone, where the five typed words race the 200th own tick: 3 s is 60 ticks
-# owed, past the burst a thread could lose by, and short of the check's 10 s.
-STALL_AFTER_THE_BODY_WENT = (AWAY_CHECKS, "            untilItsOwnTickSawTheBodyGo();\n            requestQueued(\"fetch wood\");\n            Typed fiveWords",
-                             "            untilItsOwnTickSawTheBodyGo();\n"
-                             "            onMain(() -> { try { Thread.sleep(3000); } catch (InterruptedException interrupted) "
-                             "{ Thread.currentThread().interrupt(); } });\n"
-                             "            requestQueued(\"fetch wood\");\n            Typed fiveWords")
+# The loop before issue 458: a step that searched and failed did not end the tick.
+OLD_LOOP = (SLEEP_FILE,
+            "        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
+            "                () -> isEnoughForThisTick(body, steering, ownerBed))) {\n"
+            "            steering.stop();\n"
+            "        }\n",
+            "        for (int steps = 0; steps < MOST_STEPS_A_TICK; steps++) {\n"
+            "            if (isEnoughForThisTick(body, steering, ownerBed)) {\n"
+            "                return;\n"
+            "            }\n"
+            "        }\n"
+            "        steering.stop();\n")
 
-RECIPE_BOOK = "src/main/java/dev/hallonia/spike/paper/RecipeBook.java"
-RELOAD = ["./gradlew", "--console=plain", "headlessChecks", "-Preload"]
-ADDED = "recipe_reload_refresh"
-CHANGED = "recipe_reload_changed_recipe_replaces_the_old"
-REMOVED = "recipe_reload_removed_recipe_is_no_longer_planned_or_offered"
+# The wiring of issue 458 with a stop after every search: the route a search found is forgotten with its jump.
+STOP_ALWAYS = (SLEEP_FILE,
+               "        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
+               "                () -> isEnoughForThisTick(body, steering, ownerBed))) {\n"
+               "            steering.stop();\n"
+               "        }\n",
+               "        NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
+               "                () -> isEnoughForThisTick(body, steering, ownerBed));\n"
+               "        steering.stop();\n")
 
 STARTS = {
-    # The book keeps its old instance: the listener hears the reload and does nothing (as before #392). The changed and the
-    # removed check stop before the change: the old recipes were never in the book.
-    "stale": {"platform": "reload", "run": 1, "edits": [(RECIPE_BOOK, "ofServer.read(Bukkit.recipeIterator());", "// stale: the book keeps what it read once")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("an added recipe, the book never refreshed", ADDED, "FAIL",
-         r"^live=true cached=false; formulas for bedrock: 0 before, 0 from the book after, 0 from the book held since before$"),
-        ("a changed recipe, the old one never in the book", CHANGED, "FAIL",
-         r"^before the change, the book gives 0 formula\(s\)\[\]; offered: 0; plan for 1 barrier from 3 dirt: refused"),
-        ("a removed recipe, the old one never in the book", REMOVED, "FAIL",
-         r"^before the change, the book gives 0 formula\(s\) for command_block and 0 for structure_void; "
-         r"offered for command_block: 0; plan for 1 command_block from 1 dirt: refused$")]},
-    # A reload only adds: what the book read before stays, and what is new comes beside it.
-    "adds_only": {"platform": "reload", "run": 1, "edits": [(RECIPE_BOOK, "crafts = crafted;\n        smelts = smelted;",
-        "if (crafts != null) {\n            crafts.forEach((made, old) -> crafted.merge(made, old, (fresh, was) -> {\n"
-        "                List<Formula> both = new ArrayList<>(fresh);\n                both.addAll(was);\n"
-        "                return both;\n            }));\n        }\n        crafts = crafted;\n        smelts = smelted;")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("a changed recipe, the old one kept beside the new", CHANGED, "FAIL",
-         r"^reload done; the book gives 2 formula\(s\)\[ \[yield 3 from .*\], \[yield 1 from \{\[dirt\]=1\}\]\]; "
-         r"offered once and not for dirt: false;"),
-        ("a removed recipe, still there", REMOVED, "FAIL",
-         r"^reload done; the book gives 1 formula\(s\) for command_block and 2 for structure_void; offered for command_block: 1; "
-         r"plan for 1 command_block from 1 dirt: 1 step\(s\);")]},
-    # Only the listener call that first sees the changed recipe is skipped; the removed check's reload then heals the book.
-    "skips_the_change": {"platform": "reload", "run": 1, "edits": [
-        (RECIPE_BOOK, "        @EventHandler\n        public void onReloaded(ServerResourcesReloadedEvent event) {\n            if (ofServer != null) {",
-         "        private static boolean skipped;\n\n        @EventHandler\n        public void onReloaded(ServerResourcesReloadedEvent event) {\n"
-         "            boolean seen = false;\n            for (Iterator<Recipe> it = Bukkit.recipeIterator(); it.hasNext();) {\n"
-         "                if (it.next() instanceof ShapelessRecipe s && s.getKey().toString().equals(\"hallonia_reload_changed:barrier\")"
-         " && s.getResult().getAmount() == 3) {\n                    seen = true;\n                }\n            }\n"
-         "            if (seen && !skipped) {\n                skipped = true;\n                return;\n            }\n"
-         "            if (ofServer != null) {")],
-              "command": RELOAD, "only": True, "proofs": [
-        ("a changed recipe, the listener skipped the call that first saw it", CHANGED, "FAIL",
-         r"^reload done; the book gives 1 formula\(s\)\[ \[yield 1 from \{\[dirt\]=1\}\]\]; offered once and not for dirt: false; "
-         r"plan for 3 barrier from 3 dirt, 1 cobblestone and 1 sand: 1 step\(s\), first 3 craft\(s\)")]},
+    "458b": {
+        "run": 1,
+        "edits": [STOP_ALWAYS],
+        "proofs": [("a stop after every search: the route and its jump are forgotten, the search is made again",
+                    "sleep_found_way_with_a_jump_keeps_its_route", "FAIL", r"^searches: ([2-9]|\d\d+) ")],
+    },
+    "458a": {
+        "run": 1,
+        "edits": [OLD_LOOP],
+        "proofs": [("the old loop: more than one search for a way in a tick", NIGHT_CHECK, "FAIL",
+                    r"^most searches in one tick: [2-9]")],
+    },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
@@ -184,9 +166,8 @@ def main():
             report.write(line + "\n")
 
     run = int(os.environ.get("TRIAL_RUN", "0"))
-    platform = os.environ.get("TRIAL_PLATFORM", "paper")
     for name, start in STARTS.items():
-        if start["run"] == run and start.get("platform", "paper") == platform and not one_start(root, out, name, start, counted, say):
+        if start["run"] == run and not one_start(root, out, name, start, counted, say):
             break
 
 
