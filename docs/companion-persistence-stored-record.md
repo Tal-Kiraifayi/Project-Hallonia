@@ -49,7 +49,7 @@ guess.
 | At the end of a tidying, and of any other call of ours outside the tick that gives the owner an item (`startsToLeave`, a `putAway` try) | It can run after our tick |
 | While the pack window is open: when a slot of the owner's inventory has changed (`PlayerInventorySlotChangeEvent`), when they drop an item (`PlayerDropItemEvent`), when the window closes (`InventoryCloseEvent`) | The next paragraph |
 | The owner's quit, both kinds, in our quit handler | Tidy now, raise the pack's number so that a queued tidying does nothing, end the meal (`Meal.interrupt`; what finds no room goes to `keptForThePack`), write; only then `session.left` or `leftForSecondLogin`. The window is already closed, and the save comes after (P2) |
-| The plugin's stop, for every companion | The same, with the screens closed first, before `session.stopping()`: plugins stop before players are saved (P3), and no quit reaches us then |
+| The plugin's stop, for every companion | The same, with the screens closed first, before `session.stopping()`, all by direct calls: a plugin being disabled gets no events, so none of our handlers runs; plugins stop before players are saved (P3) |
 
 **A click, and a save in the same tick** (a typed `/save-all`, another plugin's `Player.saveData`). A click is
 announced before the game moves anything, so nothing is written there. After the move, still in the handling of the
@@ -117,17 +117,19 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 
 - **What the record can't hold is not taken in.** From outside, items come by three doors: the pack window (cursor,
   shift-click, number key, off-hand key, drag), the request screen's hand-over, a pick-up. At each the item is turned
-  into bytes first. If that fails, or the record with it would pass 983,040 bytes, the door says no: the click is
-  cancelled, the hand-over refused, the drop left lying, and the owner is told. The item stays where it was, so a
-  log-out finds it there. Only boxes full of written books and the like come near.
-- **What the companion makes and wears down** is plain and small; it uses the 65,536 bytes between that and the
-  record's bound, 1,048,576 (`RecordBound`; both Proposed). The bound counts everything: items, `beside`, `unread`,
-  keys, rows and what a newer version added.
-- **The writer's own cut is a last net, not a rule.** As built (#440), `write` stores what fits, `slots` and `beside`
-  ranked together, the heaviest left out first, and returns what it left out; it refuses only what `read` refuses. For
-  play, step 3 gives the writer 8 MiB, half of what the game refuses, so that growth in an update never reaches it. If
-  it still leaves something out, or is still over: the item stays in the pack, the log and the owner are told once for
-  each change of the pack, and nothing is tried in a loop. A log-out would then lose it; no way to get there is known.
+  into bytes first. If that fails, or the record with it would pass 1,048,576 bytes (`RecordBound.BYTES`, Proposed;
+  everything counts: items, `beside`, `unread`, keys, rows and what a newer version added), the door says no: the
+  click is cancelled, the hand-over refused, the drop left lying, and the owner is told. The item stays where it was,
+  so a log-out finds it there. Only boxes full of written books and the like come near.
+- **Inside, nothing is refused and nothing is cut.** What the companion makes, wear, and items that grow in an update
+  may pass the doors' bound: the writer's own is 8 MiB, half of what the game refuses.
+- **The writer's cut is a last net, not a rule.** As built (#440), `write` stores what fits, `slots` and `beside`
+  ranked together, the heaviest left out first, and returns what it left out; it refuses only what `read` refuses. It
+  cuts at `RecordBound.BYTES`; step 3 gives it its bound as a parameter. If it ever leaves something out, or is still
+  over: the item stays in the pack, the log and the owner are told once for each change of the pack, and nothing is
+  tried in a loop. A log-out would then lose it; no way to get there is known.
+- **A Reading, ours:** that a stack too heavy for the record is not taken in follows from "nothing vanishes"; the
+  owner was not asked about it.
 - **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
   as they were at every write, never cut. Each join tries again; once read it goes to its slot, or to `beside` if that
   is taken. The owner and the log are told at the join.
@@ -154,9 +156,10 @@ is not shown.
 nobody calls it.
 
 **Step 3. A shadow of the record is written; nobody ever reads it but the checks.** Needs 1 and 2. All writes of
-section 3 under the key `hallonia:companion_trial`, the base, and the doors of section 5. No later version takes a
-shadow for a record: at this step a second login still goes on from memory, so after a failed save the shadow can hold
-what the inventory holds too. A player notices one thing: a stack too heavy for the record is not taken.
+section 3 under the key `hallonia:companion_trial`, the base, the doors of section 5, and the bound as a parameter of
+`CompanionRecord.write` and `PlayerRecord.write`. No later version takes a shadow for a record: at this step a second
+login still goes on from memory, so after a failed save the shadow can hold what the inventory holds too. A player
+notices one thing: a stack too heavy for the record is not taken.
 
 - `record_shift_click_with_no_room`, `record_shift_click_with_room_for_one`: 64 in the pack; `saveData` right after
   the move, before the tidying: 64 and 0; 63 and 1. The same with the game's own save at the end of the tick. Fails on
@@ -193,8 +196,9 @@ page), and LIM-5 is rewritten. A player notices the fix.
   after a leave. Fails on a dead or a healed one.
 - `join_with_a_record_it_cannot_read`: nobody made, the bytes unchanged after the quit, the owner told. Fails on a
   write over it.
-- `join_after_a_heavy_box_was_refused`: inventory full, the drop refused, quit, join: exactly one. Fails on none, on
-  two.
+- `join_after_a_heavy_box_was_refused`: a box of written books in a full inventory, drops forbidden by another
+  handler; offered by a shift-click, by a number key, and from the cursor; the window closed, quit, join: one box, in
+  the inventory. Fails on none, on two.
 - `second_login_after_a_good_save`: pack and paused job untouched. Fails on a pack replaced.
 - `second_login_after_a_failed_save_counts_one`: X in the inventory, saved; X into the pack; a second login on the
   older file, which the check puts back as a failed save leaves it; then a good save, a quit, a join: X once. The same
@@ -203,9 +207,9 @@ page), and LIM-5 is rewritten. A player notices the fix.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
 `demo_start_check.py`, its own servers, ended by their handle. A real player joins, items are put in the pack, then
-(a) `stop`, (b) the process is killed after a save, (c) killed after a change that no save has seen. The next start:
-the same id joins and says what it has. Fails on a pack that is not of the same moment as the inventory. #434 stays
-open until a person has seen the cases below.
+(a) `stop`, with the window open and a stack in hand, (b) the process is killed after a save, (c) killed after a
+change that no save has seen. The next start: the same id joins and says what it has. Fails on a pack that is not of
+the same moment as the inventory. #434 stays open until a person has seen the cases below.
 
 ### What still needs a person: 8 minutes (estimate)
 
@@ -255,7 +259,7 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P10. The container is written by the same call and into the same file as the inventory (`BukkitValues`); keys nobody knows are kept | `Entity.saveWithoutId`, `CraftEntity`, `CraftPersistentDataContainer` | Tested, run 37: one file. Unknown keys: no |
 | P11. A second login: kick event with its cause, then the quit and the save; the new login waits until the old one is out of the world and reads the file after that | `ServerCommonPacketListenerImpl`, `ServerLoginPacketListenerImpl`, `PrepareSpawnTask` | Tested, run 37, but for the waiting: person case 3 |
 | P12. An item's bytes carry the data version: older ones are upgraded, newer ones refused with an exception | `PaperServerInternalAPIBridge.deserializeItem`, `MCUtil` | No |
-| P13. A click: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `LivingEntity.drop` | Step 3 |
+| P13. A click or a drag in a window a plugin opened: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `CraftHumanEntity.openCustomInventory`, `CraftContainer` (its lower slots are the player's own inventory); `LivingEntity.drop` | Step 3 |
 
 **After a killed process** the player's file is the one of the last save that worked: with Paper's default, one is
 tried every 6000 ticks (`ticks-per.autosave`), but with saving off or failing there is no limit to its age. Pack and
