@@ -157,12 +157,27 @@ final class ServerTimeRun implements Listener {
      * it here and not from {@code Bukkit#getCurrentTick}, which is another counter
      * ({@code MinecraftServer.currentTick}, raised once in the main loop before each
      * tick): equal in practice, not by construction.
+     *
+     * @platform.paper tick-number: ServerTickStartEvent#getTickNumber, which carries the number that the same tick's
+     *     ServerTickEndEvent carries (first tick = 1); the scheduler's tasks run after it, so a task reads it here.
+     * @platform.neoforge tick-number: MinecraftServer#getTickCount() is the server's own counter; the listener for
+     *     ServerTickEvent.Pre reads it. Not built.
      */
     @EventHandler
     public void onTickStart(ServerTickStartEvent event) {
         serverTickNumber = event.getTickNumber();
     }
 
+    /**
+     * The whole server tick, which holds our companions' ticks in sum and does not say whose they are.
+     *
+     * @platform.paper whole-tick-clock: ServerTickEndEvent#getTickDuration, in ms, matched to our task's tick by the
+     *     tick's number. That the scheduler's tasks lie inside it is a Hypothesis the clock test shows before any block
+     *     is measured (Tested, run 52054883069: a wait of 5 ms made the whole tick longer by 4.99 to 5.03 ms).
+     * @platform.neoforge whole-tick-clock: Not built. The server writes its own tick time before
+     *     ServerTickEvent.Post (MinecraftServer#tickServer, read), and the mod's companions tick in that event, so its
+     *     figure would leave them out: the clock has to run from ServerTickEvent.Pre to the last listener of Post.
+     */
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
         wholeTicks.put(event.getTickNumber(), event.getTickDuration());

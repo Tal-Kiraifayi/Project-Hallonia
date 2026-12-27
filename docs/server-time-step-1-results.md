@@ -51,8 +51,10 @@ passed 50 ms (none with our tick); all ticks stay in.
   loop not started, a new world of its own (`server-time`) with four arenas 96 blocks apart.
 - At rest, noon with the time stopped, no mobs: each companion stands in one of the 5 by 5 cells round its owner, at
   most 2.83 blocks away, up to 25 for each owner (1, 1, 2 and 4 owners for 1, 25, 50 and 100 companions).
-- 16 blocks of 600 ticks for each job, after 6,000 ticks of warm-up and the clock test; each job began with a different
-  count and half of the jobs ran with, without, without, with; jobs 5 to 8 the other way round.
+- 16 blocks of 600 ticks for each job, after 6,000 ticks of warm-up and then the clock test. Each job started with one
+  of the four counts, the four starting counts going round three times in the twelve jobs (job 1: 1, 25, 50, 100; job
+  2: 25, 50, 100, 1; and so on). The blocks ran with, without, without, with in odd jobs and the reverse in even jobs,
+  but the other way round in jobs 5 to 8.
 
 ## What this does not say
 
