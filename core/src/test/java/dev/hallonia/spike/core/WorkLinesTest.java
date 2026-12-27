@@ -73,8 +73,11 @@ class WorkLinesTest {
 
     @Test
     void theLinesCallTheCompanionTheyAndNoIdIsInTheWords() {
-        assertFalse(WorkLines.willSmeltAll("Ranger", "charcoal").parts().contains(new ItemLine.Text("charcoal")));
-        assertFalse(WorkLines.willSmeltAll("Ranger", "charcoal").parts().stream()
-                .anyMatch(part -> part instanceof ItemLine.Text text && text.words().contains(" it ")));
+        for (ItemLine line : List.of(WorkLines.willCraft("Ranger", "charcoal", 4),
+                WorkLines.willSmelt("Ranger", "charcoal", 2), WorkLines.willSmeltAll("Ranger", "charcoal"))) {
+            assertTrue(line.parts().contains(new ItemLine.Item("charcoal")), line.toString());
+            assertFalse(line.parts().stream().anyMatch(part -> part instanceof ItemLine.Text text
+                    && (text.words().contains("charcoal") || text.words().contains(" it "))), line.toString());
+        }
     }
 }
