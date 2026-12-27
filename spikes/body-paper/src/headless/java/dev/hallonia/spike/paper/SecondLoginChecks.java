@@ -49,6 +49,8 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Step 4 of the fix for #434, a second login while the companion waits in memory: the game's own player
@@ -72,7 +74,7 @@ final class SecondLoginChecks {
         return List.of(new AfterAGoodSave(), new AfterAFailedSave(), new CountsOne(), new ThatThrowsAtEachStep(),
                 new ThirdLoginAloneWrites(), new DoubledJoinEvent(), new HandOverStaysWithTheOwner(),
                 new AfterAQuitThatThrew(), new MealWithNoRoom(), new ErrorAtTheQuit(), new EventsOfAnOldLogin(),
-                new FrozenRecord());
+                new FrozenRecord(), new OnAPackItCannotRead());
     }
 
     /** A companion that waits for a second login of its owner. */
@@ -885,6 +887,85 @@ final class SecondLoginChecks {
                     }),
                     handOver(() -> waited, () -> { }, () -> expectNotHandedOver(waited)),
                     List.of(ticks(2), () -> verdict("the coal and the stick with their owner")));
+        }
+    }
+
+    /**
+     * A second login whose record cannot be read (the ruling of 2026-12-27): the same companion goes on with an empty
+     * pack and no kit, the first record is over the old bytes, which are set aside, the owner is told once after the
+     * welcome and the log has its one line; the login after is told nothing and has the old bytes still.
+     */
+    private static final class OnAPackItCannotRead extends SecondLoginCheck {
+        private static final JoinChecks.OfAPackThatCannotBeRead.Cause CAUSE =
+                JoinChecks.OfAPackThatCannotBeRead.Cause.NEWER_FORMAT;
+        private byte[] older;
+        private PersistentDataContainer planted;
+        private int linesBefore;
+
+        OnAPackItCannotRead() {
+            super(87);
+        }
+
+        @Override
+        public String id() {
+            return "second_login_on_a_pack_it_cannot_read_comes_empty_and_says_why";
+        }
+
+        @Override
+        public String claim() {
+            return "A second login on a record of a newer format: the same companion goes on with an empty pack and no"
+                    + " kit, the owner is told once in the words of the cause, the log has one line, the old bytes are"
+                    + " set aside, and the login after is told nothing and keeps them";
+        }
+
+        private long toldOfIt() {
+            return player.told().stream().filter(CAUSE.ownerLine()::equals).count();
+        }
+
+        private List<String> logged() {
+            return lines.subList(linesBefore, lines.size()).stream().filter(line -> line.contains("cannot be read"))
+                    .toList();
+        }
+
+        private void expectTheOldBytes(String when) {
+            PersistentDataContainer holder = self().getPersistentDataContainer();
+            PersistentDataContainer aside = holder.has(stored.asideKey(), PersistentDataType.TAG_CONTAINER)
+                    ? holder.get(stored.asideKey(), PersistentDataType.TAG_CONTAINER) : null;
+            expect(planted.equals(aside), when + ": the old bytes are not under " + stored.asideKey());
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> {
+                        packIs(JoinChecks.aPackOfItsOwn());
+                        demo.recordNow(login.id());
+                        planted = withFormat(self().getPersistentDataContainer(), NEWER);
+                        older = saved();
+                        linesBefore = lines.size();
+                    })),
+                    secondLogin(() -> putBack(older), () -> {
+                        expectTheSameCompanion("the second login");
+                        expectPack("the second login", Map.of());
+                        expectState("the second login", 20, 20.0);
+                        expectRecord("the second login", Map.of());
+                        expect(toldOfIt() == 1, "the owner was told " + toldOfIt() + " times: " + player.told());
+                        expect(logged().size() == 1 && logged().getFirst().contains("owner " + login.id())
+                                && logged().getFirst().contains("reason newer-format")
+                                && logged().getFirst().contains("format found 99")
+                                && logged().getFirst().contains("hallonia:companion_unreadable"),
+                                "the log has " + logged());
+                        expectTheOldBytes("the second login");
+                    }),
+                    List.of(ticks(3), doIt(() -> expect(toldOfIt() == 1 && logged().size() == 1,
+                            "three ticks on, told " + toldOfIt() + ", logged " + logged().size()))),
+                    again(() -> {
+                        expectPack("the login after", Map.of());
+                        expect(toldOfIt() == 0, "the login after was told: " + player.told());
+                        expect(logged().size() == 1, "the login after logged: " + logged());
+                        expectTheOldBytes("the login after");
+                    }),
+                    List.of(this::whatCame));
         }
     }
 

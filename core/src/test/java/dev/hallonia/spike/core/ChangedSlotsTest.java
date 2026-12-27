@@ -96,4 +96,35 @@ class ChangedSlotsTest {
         counting.update(Map.of(3, "other"));
         assertEquals(2, tries[0]);
     }
+
+    /** Issue 478: a look at a pack that did not change encodes nothing, however often it is made. */
+    @Test
+    void oneHundredIdleLooksEncodeNothing() {
+        Map<Integer, String> pack = Map.of(0, "sword", 1, "bread", 2, "log");
+        changes.update(pack);
+        encodedItems.clear();
+        for (int tick = 0; tick < 100; tick++) {
+            assertFalse(changes.update(pack).changed());
+        }
+        assertEquals(List.of(), encodedItems);
+    }
+
+    /** Never missed: an item altered in place is no longer equal to the copy kept of it, so the next look sees it. */
+    @Test
+    void anItemAlteredInPlaceIsSeenAtTheNextLook() {
+        List<String> encodedNow = new ArrayList<>();
+        ChangedSlots<StringBuilder> mutable = new ChangedSlots<>(StringBuilder::new,
+                (kept, now) -> kept.toString().contentEquals(now), item -> {
+                    encodedNow.add(item.toString());
+                    return item.toString().getBytes();
+                });
+        StringBuilder sword = new StringBuilder("sword 0");
+        mutable.update(Map.of(0, sword));
+        encodedNow.clear();
+        sword.append(" damaged");
+        ChangedSlots.Result result = mutable.update(Map.of(0, sword));
+        assertTrue(result.changed());
+        assertEquals(List.of("sword 0 damaged"), encodedNow);
+        assertEquals("sword 0 damaged", new String(result.slots().get(0)));
+    }
 }

@@ -24,8 +24,8 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper stored-record-shadow: The record under hallonia:companion_trial in the owner's
  *     PersistentDataContainer (PlayerRecord), written once a tick after the session's tick if anything differs from the
- *     base, and at the moments of section 3 of the page; read only as the base of a new login. Hypothesis: the shadow's
- *     checks have not run on a server yet.
+ *     base, and at the moments of section 3 of the page; read only as the base of a new login. Tested in a local
+ *     full run at ff9f3a9c (2026-12-27): the 30 record_ checks pass.
  * @platform.neoforge stored-record-shadow: A player attachment with a serializer and copyOnDeath. Not built.
  */
 final class ShadowRecord implements OwnerRecord {

@@ -318,7 +318,8 @@ final class PackScreens implements Listener {
      * @platform.paper pack-door: InventoryClickEvent#getClick (its action is fixed when the event is made, and a
      *     handler that changes the cursor or the hotbar outdates it) says which item a click moves into the pack
      *     window's top inventory: the cursor (a place or a swap with the cursor) or, for a shift-click in the owner's
-     *     own inventory, the clicked item. Hypothesis: the page's checks for these have not run on a server yet.
+     *     own inventory, the clicked item. Tested in a local full
+     *     run at ff9f3a9c (2026-12-27): door_asks_where_the_item_goes passes; the clicks themselves have no check.
      * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {

@@ -118,21 +118,23 @@ final class PlayerRecord {
         CompanionRecord.Written written = first.write(new Store(inside), bound, Optional.empty());
         PersistentDataContainer old = owner.has(key, PersistentDataType.TAG_CONTAINER)
                 ? owner.get(key, PersistentDataType.TAG_CONTAINER) : null;
+        boolean earlier = owner.has(asideKey);
         String[] oldBytes = {"dropped"};
         Runnable set = () -> {
             owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
-            oldBytes[0] = setAside(owner, old);
+            oldBytes[0] = setAside(owner, old, earlier);
         };
         return new RecordKeeper.SetAside(new RecordKeeper.Built(written, set), () -> oldBytes[0]);
     }
 
-    private String setAside(PersistentDataContainer owner, PersistentDataContainer old) {
+    private String setAside(PersistentDataContainer owner, PersistentDataContainer old, boolean earlier) {
         if (old == null) {
             return "dropped: the key held something that is not a container";
         }
         try {
             owner.set(asideKey, PersistentDataType.TAG_CONTAINER, old);
-            return "set aside under " + asideKey + " in the player's data, unread";
+            return "set aside under " + asideKey + " in the player's data, unread"
+                    + (earlier ? ", replacing an earlier one set aside" : "");
         } catch (RuntimeException threw) {
             return "dropped: setting them aside threw " + threw;
         }

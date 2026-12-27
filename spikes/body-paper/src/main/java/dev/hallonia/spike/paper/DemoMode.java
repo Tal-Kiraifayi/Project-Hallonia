@@ -784,7 +784,7 @@ final class DemoMode implements Listener, CompanionRoster {
      *
      * @platform.paper ai-return: Called on the main server thread by the loop's once-a-second question (a repeating
      *     BukkitScheduler task); the player is online if the demo holds them from PlayerJoinEvent to PlayerQuitEvent.
-     *     Hypothesis: the back_when_ai_app_talks_ checks have not run on a server yet.
+     *     Tested in a local full run at ff9f3a9c (2026-12-27): the six back_when_ai_app_talks_ checks pass.
      */
     boolean returnFor(UUID ownerId, long number) {
         return playersPresent.containsKey(ownerId) && session.comeBack(ownerId, number);
