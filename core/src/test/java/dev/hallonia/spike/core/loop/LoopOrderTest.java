@@ -159,14 +159,16 @@ class LoopOrderTest {
     @Test
     void anOrderAfterARefusalAtTheEntryPointIsASecondOrder() {
         companionHere(KEY);
-        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_BACKLOG_FULL)) {
+        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_BACKLOG_FULL,
+                Outcome.REFUSED_ITEMS_IN_DOUBT)) {
             game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
             String id = deliveredRequest();
             assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));
             game.entryPoint = FakeGame::passing;
             assertEquals(answer("refused_second_order", 0L), order(id, "hold"), "after " + refusal.wire());
         }
-        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER), game.applied.stream().map(FakeGame.Applied::word).toList());
+        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER, OrderWord.GATHER),
+                game.applied.stream().map(FakeGame.Applied::word).toList());
     }
 
     /** E-05: an order whose event is older than the companion's version is discarded. */
@@ -211,7 +213,7 @@ class LoopOrderTest {
     void theEntryPointsRefusalsPassThroughAndRaiseNoVersion() {
         companionHere(KEY);
         for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_UNLOADED, Outcome.REFUSED_NOT_ARRIVED,
-                Outcome.REFUSED_BACKLOG_FULL)) {
+                Outcome.REFUSED_BACKLOG_FULL, Outcome.REFUSED_ITEMS_IN_DOUBT)) {
             game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
             String id = deliveredRequest();
             assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));

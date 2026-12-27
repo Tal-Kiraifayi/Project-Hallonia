@@ -76,6 +76,7 @@ class OwnerWordsTest {
         assertFalse(Outcome.NO_CHANGE.raisesTheVersion());
         assertFalse(Outcome.NOTHING_WAITING.raisesTheVersion());
         assertFalse(Outcome.REFUSED_BACKLOG_FULL.raisesTheVersion());
+        assertFalse(Outcome.REFUSED_ITEMS_IN_DOUBT.raisesTheVersion());
     }
 
     @Test

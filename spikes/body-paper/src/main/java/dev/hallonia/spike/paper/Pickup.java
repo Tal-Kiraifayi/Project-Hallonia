@@ -1,5 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.PutBack;
+import dev.hallonia.spike.core.TickParts;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -36,10 +40,11 @@ import org.bukkit.util.BoundingBox;
  *
  * @platform.both item-pickup: The game picks items up for players, and for mobs through a helper that needs a
  *     mob, so a companion's pickup is Hallonia's code on both platforms.
- * @platform.paper item-pickup: Inventory#addItem, then LivingEntity#playPickupItemAnimation(item, count) for
+ * @platform.paper item-pickup: the pack's carried slots take it (PackStore#add, never a worn or held slot), then
+ *     LivingEntity#playPickupItemAnimation(item, count) for
  *     the fly-to-the-body animation, then the item entity is removed or shrunk. Tested for the pack and the
  *     item entity; the animation is untested, no client has looked. The animation needs the item entity still
- *     there, so the order stays; the removal is in a finally, so an animation that throws leaves the item in the
+ *     there, so the order stays; an animation that throws is let out after the removal, so it leaves the item in the
  *     pack only, not on the ground as well. Read in the code and staged with a stand-in body; never seen in play.
  *     No EntityPickupItemEvent is raised: not built.
  * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
@@ -129,25 +134,39 @@ final class Pickup {
         if (!isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
             return;
         }
-        ItemStack lying = item.getItemStack();
-        int left = worker.pack().getInventory().addItem(lying.clone()).values().stream()
-                .mapToInt(ItemStack::getAmount)
-                .sum();
-        int picked = lying.getAmount() - left;
+        // A copy: the entity's own stack is changed by setItemStack only.
+        ItemStack lying = item.getItemStack().clone();
+        // The home first, in the carried slots only: never a worn or held stack.
+        PackStore store = PackStore.of(worker.pack());
+        PutBack undo = store.snapshot().and(new PutBack(List.of(ItemPlaces.place("the item on the ground",
+                () -> item.isDead() ? null : item.getItemStack(), item::setItemStack))));
+        ItemMoves moves = worker.pack().moves();
+        String what = lying + " off the ground";
+        int[] left = {lying.getAmount()};
+        moves.run(what, () -> left[0] = store.add(lying), undo);
+        int picked = lying.getAmount() - left[0];
         if (picked == 0) {
             return;
         }
+        TickParts late = new TickParts();
+        late.run(() -> worker.body().playPickupItemAnimation(item, picked));
+        // Then the old place. An item that is gone cannot be put back, so a throw is read back before any undo.
+        moves.run(what, () -> GiveBack.write(() -> leaveOnGround(item, lying, left[0]),
+                () -> amountOnGround(item) == left[0], late), undo);
         taken.merge(lying.getType(), picked, Integer::sum);
-        try {
-            worker.body().playPickupItemAnimation(item, picked);
-        } finally {
-            if (left == 0) {
-                item.remove();
-            } else {
-                lying.setAmount(left);
-                item.setItemStack(lying);
-            }
-        }
+        late.finish();
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
+    }
+
+    private static void leaveOnGround(Item item, ItemStack lying, int left) {
+        if (left == 0) {
+            item.remove();
+        } else {
+            item.setItemStack(lying.asQuantity(left));
+        }
+    }
+
+    private static int amountOnGround(Item item) {
+        return item.isDead() ? 0 : item.getItemStack().getAmount();
     }
 }
