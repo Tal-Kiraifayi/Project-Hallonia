@@ -96,15 +96,20 @@ file_is_this_runs_jar() {
   esac
 }
 
-# Puts back what stood before, by rename; returns 1 (saying where things are) when it cannot.
+# Puts back what stood before, by rename; returns 1 (saying where things are) when it cannot. The rename's status does
+# not prove what happened: the installed jar's hash and the kept file decide what is done and said.
 restore_prior_jar() {
   if [ "$HAD_PRIOR_JAR" = yes ]; then
-    if mv -f "$BACKUP_JAR" "$INSTALLED_JAR"; then
-      BACKUP_JAR=""
+    mv -f "$BACKUP_JAR" "$INSTALLED_JAR" || echo "the rename that puts the old jar back reported failure" >&2
+    if [ "$(sha_of "$INSTALLED_JAR")" = "$PRIOR_SHA" ]; then
       echo "the jar installed before was put back in $TARGET/plugins" >&2
       return 0
     fi
-    echo "restore failed: the jar installed before is kept whole at $BACKUP_JAR; the new jar is still installed" >&2
+    if [ -f "$BACKUP_JAR" ] && [ "$(sha_of "$BACKUP_JAR")" = "$PRIOR_SHA" ]; then
+      echo "restore failed: the jar installed before is kept whole at $BACKUP_JAR; it is not the one installed" >&2
+    else
+      echo "restore failed: neither $INSTALLED_JAR nor $BACKUP_JAR is the jar installed before; check both by hand" >&2
+    fi
     return 1
   fi
   if rm -f "$INSTALLED_JAR" && [ ! -e "$INSTALLED_JAR" ]; then
@@ -134,6 +139,7 @@ STAGED_JAR=""
 BACKUP_JAR=""
 KEEP_BACKUP=no
 HAD_PRIOR_JAR=no
+PRIOR_SHA=""
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -163,6 +169,7 @@ if [ -f "$INSTALLED_JAR" ]; then
     echo "refused: the jar installed now could not be kept aside; nothing is deployed" >&2
     exit 1
   fi
+  PRIOR_SHA=$(sha_of "$BACKUP_JAR") || { echo "refused: the kept jar cannot be read; nothing is deployed" >&2; exit 1; }
   HAD_PRIOR_JAR=yes
 fi
 STAGED_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.new.XXXXXX")

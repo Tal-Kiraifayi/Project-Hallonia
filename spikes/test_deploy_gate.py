@@ -964,6 +964,10 @@ case "$mode:$3" in
   mv-reports-fail:*/hallonia-body-spike.jar)
     case "$2" in *.new.*) "REAL_MV" "$@"; exit 1 ;; esac ;;
   restore-fail:*/hallonia-body-spike.jar) case "$2" in *.old.*) exit 1 ;; esac ;;
+  restore-reports-fail:*/hallonia-body-spike.jar)
+    case "$2" in *.old.*) "REAL_MV" "$@"; exit 1 ;; esac ;;
+  restore-loses:*/hallonia-body-spike.jar)
+    case "$2" in *.old.*) "REAL_MV" "$2" "$2.elsewhere"; exit 1 ;; esac ;;
   term-before:*/hallonia-body-spike.jar) kill -TERM $PPID; sleep 5; exit 1 ;;
   term-after:*/hallonia-body-spike.jar)
     case "$2" in *.new.*) "REAL_MV" "$@"; kill -TERM $PPID; sleep 5; exit 0 ;; esac ;;
@@ -1224,12 +1228,29 @@ class RedeployScriptTest(unittest.TestCase):
         # The new jar went in (so it is the restore that failed, not the install) and is said to be still there.
         self.assertTrue((self.spike / "build" / "libs" / self.JAR).exists())
         self.assertEqual(self.installed_jar(), b"new jar\n")
-        named = re.search(r"^restore failed: the jar installed before is kept whole at (.+?); the new jar is still "
+        named = re.search(r"^restore failed: the jar installed before is kept whole at (.+?); it is not the one "
                           r"installed$", done.stderr, re.MULTILINE)
         self.assertIsNotNone(named, done.stderr)
         kept = subprocess.run([shutil.which("bash"), "-c", 'cat "$1"', "_", named.group(1).rstrip("\r")],
                               capture_output=True)
         self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
+
+    def test_a_restore_that_reports_failure_after_it_took_effect_says_the_old_jar_is_back(self):
+        self.setup_install("restore-reports-fail", b"prior good jar\n", refuse_check=True, refuse_from=2)
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIn("reported failure", done.stderr)
+        self.assertIn("was put back", done.stderr)
+        self.assertNotIn("restore failed", done.stderr)
+
+    def test_a_restore_that_leaves_neither_file_as_the_old_jar_says_so(self):
+        """The kept copy is gone from its path and the new jar is still installed: nothing is claimed of either."""
+        self.setup_install("restore-loses", b"prior good jar\n", refuse_check=True, refuse_from=2)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.installed_jar(), b"new jar\n")
+        self.assertRegex(done.stderr, r"restore failed: neither .+ nor .+ is the jar installed before")
+        self.assertNotIn("kept whole", done.stderr)
+        self.assertNotIn("was put back", done.stderr)
 
     def test_a_failed_rename_leaves_the_installed_jar_untouched_and_is_never_restored_over(self):
         self.setup_install("mv-fail", b"prior good jar\n")
