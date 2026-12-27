@@ -13,11 +13,11 @@ permissions:
   contents: read
 
 env:
-  # #425 on main with #414, #416, #421 and #423: 411 checks. Five passes of Paper and five of NeoForge, on a machine of
+  # #425 on main with #414, #416, #421, #423 and #427: 416 checks. Five passes of Paper and five of NeoForge, on a machine of
   # its own each.
-  BASELINE: 6c44d802907d05c1ebc820e02739415bc99b603e
+  BASELINE: 6108cffc8a5b1565e5f1dc5f070f285b27c9494c
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 6c44d802907d05c1ebc820e02739415bc99b603e
+  RELOAD_COMMIT: 6108cffc8a5b1565e5f1dc5f070f285b27c9494c
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -26,7 +26,7 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for the one start with a fault (12) and files.
+    # 30 for the counted pass, as before, and room for two starts with faults (12 each at most, 2.5 in run 27) and files.
     timeout-minutes: 55
     strategy:
       fail-fast: false
