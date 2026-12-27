@@ -94,7 +94,8 @@ final class CompanionCommand implements TabExecutor {
         }
         String start = notOn.isEmpty() ? name + " has the kit on."
                 : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
-                + ": nothing could take what was there, so it stays and the kit piece was not put in.";
+                + ": nothing could take all of what was there, so what was not taken stays and the kit piece was not"
+                + " put in.";
         return start + " What was in those slots: " + movedList(moved) + ".";
     }
 
