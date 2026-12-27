@@ -1440,8 +1440,6 @@ final class ShadowRecordChecks {
 
         int heardBeforeOurs;
 
-        int heardBeforeOurs;
-
         @EventHandler(priority = EventPriority.HIGH)
         public void clickBeforeOurs(InventoryClickEvent event) {
             heardBeforeOurs++;
