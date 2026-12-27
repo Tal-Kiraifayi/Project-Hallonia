@@ -19,8 +19,10 @@
 #     removes both siblings) | "refused: ..."
 #   staged file differs from the pin or fails verify-jar   | old jar, untouched | nothing | "refused: ... not verified"
 #   a folder has the jar's name                            | the folder, untouched | nothing | "refused: ... is a folder"
-#   rename fails                                           | old jar, untouched, not rewritten | nothing |
-#     "the jar installed before was not touched"
+#   rename reports failure, staged file still there        | old jar, untouched, not rewritten | nothing |
+#     "the rename reported failure"
+#   rename reports failure, staged file gone               | old jar put back by rename (or none, removal
+#     checked) | nothing | "the rename reported failure", then "put back" / "none is left"
 #   interrupted before the rename took effect              | old jar, untouched | nothing (staged file still there
 #     means no restore) | none
 #   interrupted right after the rename, or installed jar refused | old jar put back by rename (or no jar, removal
@@ -157,13 +159,19 @@ fi
 # A sibling copy of the jar installed now: whole, checked against the original, and put back by rename.
 if [ -f "$INSTALLED_JAR" ]; then
   BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.old.XXXXXX")
-  if ! cp "$INSTALLED_JAR" "$BACKUP_JAR" || ! cmp -s "$INSTALLED_JAR" "$BACKUP_JAR"; then
+  if ! cp -p "$INSTALLED_JAR" "$BACKUP_JAR" || ! cmp -s "$INSTALLED_JAR" "$BACKUP_JAR"; then
     echo "refused: the jar installed now could not be kept aside; nothing is deployed" >&2
     exit 1
   fi
   HAD_PRIOR_JAR=yes
 fi
 STAGED_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.new.XXXXXX")
+# mktemp makes files owner-only; the installed jar must stay readable as it was (or by others, when it is new).
+if [ "$HAD_PRIOR_JAR" = yes ]; then
+  cp -p "$INSTALLED_JAR" "$STAGED_JAR" || { echo "refused: the staged file could not take the installed jar's mode; nothing is deployed" >&2; exit 1; }
+else
+  chmod 644 "$STAGED_JAR" || { echo "refused: the staged file could not be made readable; nothing is deployed" >&2; exit 1; }
+fi
 if ! cp "$BUILT_JAR" "$STAGED_JAR"; then
   echo "refused: copying the built jar failed; nothing is deployed" >&2
   exit 1
@@ -173,9 +181,10 @@ if ! file_is_this_runs_jar "$STAGED_JAR"; then
   exit 1
 fi
 ARMED=yes
+# A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
+# file whether anything was replaced, and says what it did.
 if ! mv -f "$STAGED_JAR" "$INSTALLED_JAR"; then
-  ARMED=no
-  echo "refused: the rename failed; the jar installed before was not touched; nothing is deployed" >&2
+  echo "refused: the rename reported failure; nothing is deployed" >&2
   exit 1
 fi
 if ! file_is_this_runs_jar "$INSTALLED_JAR"; then

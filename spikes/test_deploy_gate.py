@@ -961,6 +961,8 @@ echo "$*" >> "MV_LOG"
 mode=$(cat "CP_MODE")
 case "$mode:$3" in
   mv-fail:*/hallonia-body-spike.jar) exit 1 ;;
+  mv-reports-fail:*/hallonia-body-spike.jar)
+    case "$2" in *.new.*) "REAL_MV" "$@"; exit 1 ;; esac ;;
   restore-fail:*/hallonia-body-spike.jar) case "$2" in *.old.*) exit 1 ;; esac ;;
   term-before:*/hallonia-body-spike.jar) kill -TERM $PPID; sleep 5; exit 1 ;;
   term-after:*/hallonia-body-spike.jar)
@@ -975,6 +977,11 @@ case "$mode:$2" in
   rm-fail:*/hallonia-body-spike.jar) exit 1 ;;
 esac
 exec "REAL_RM" "$@"
+"""
+# A chmod that logs what it was asked.
+STAND_IN_CHMOD = """#!/usr/bin/env bash
+echo "$*" >> "CHMOD_LOG"
+exec "REAL_CHMOD" "$@"
 """
 FAILING_RESTORE_CP = """#!/usr/bin/env bash
 case "$2" in
@@ -1169,10 +1176,13 @@ class RedeployScriptTest(unittest.TestCase):
             fill = lambda text: (text.replace("REAL_CP", shutil.which("cp")).replace("REAL_MV", shutil.which("mv"))
                                  .replace("REAL_RM", shutil.which("rm")).replace("CP_MODE", mode_file.as_posix())
                                  .replace("CP_LOG", (self.tmp / "cp-log").as_posix())
-                                 .replace("MV_LOG", (self.tmp / "mv-log").as_posix()))
+                                 .replace("MV_LOG", (self.tmp / "mv-log").as_posix())
+                                 .replace("CHMOD_LOG", (self.tmp / "chmod-log").as_posix())
+                                 .replace("REAL_CHMOD", shutil.which("chmod")))
             self.write_executable(stand_ins / "cp", fill(FAILING_INSTALL_CP))
             self.write_executable(stand_ins / "mv", fill(STAND_IN_MV))
             self.write_executable(stand_ins / "rm", fill(STAND_IN_RM))
+            self.write_executable(stand_ins / "chmod", fill(STAND_IN_CHMOD))
             self.env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""))
         if prior is not None:
             (self.server / "plugins" / self.JAR).write_bytes(prior)
@@ -1224,9 +1234,70 @@ class RedeployScriptTest(unittest.TestCase):
     def test_a_failed_rename_leaves_the_installed_jar_untouched_and_is_never_restored_over(self):
         self.setup_install("mv-fail", b"prior good jar\n")
         done = self.assert_failed_and_restored(b"prior good jar\n")
-        self.assertIn("was not touched", done.stdout + done.stderr)
+        self.assertIn("rename reported failure", done.stdout + done.stderr)
         # No copy was ever made onto the installed jar's own name.
         self.assertEqual([line for line in self.logged("cp-log") if line.endswith("/plugins/" + self.JAR)], [])
+
+    def test_a_rename_that_reports_failure_after_it_took_effect_puts_the_old_jar_back(self):
+        self.setup_install("mv-reports-fail", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIn("rename reported failure", done.stdout + done.stderr)
+        self.assertIn("put back", done.stdout + done.stderr)
+        self.assertNotIn("was not touched", done.stdout + done.stderr)
+
+    def test_a_rename_that_reports_failure_after_it_took_effect_with_no_prior_jar_leaves_none(self):
+        self.setup_install("mv-reports-fail", None)
+        done = self.assert_failed_and_restored(None)
+        self.assertIn("none is left", done.stdout + done.stderr)
+
+    def mode_of_installed_jar(self):
+        done = subprocess.run([shutil.which("bash"), "-c", 'stat -c %a "$1"', "_",
+                               (self.server / "plugins" / self.JAR).as_posix()], capture_output=True, text=True)
+        return done.stdout.strip()
+
+    def set_prior_mode(self, mode):
+        (self.server / "plugins" / self.JAR).chmod(mode)
+        if self.mode_of_installed_jar() != format(mode, "o"):
+            self.skipTest("this file system does not keep file modes")
+
+    def test_a_good_install_keeps_the_prior_jars_readable_mode(self):
+        self.setup_install("copy", b"prior good jar\n")
+        self.set_prior_mode(0o640)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.mode_of_installed_jar(), "640")
+
+    def test_a_good_install_with_no_prior_jar_is_readable_by_others(self):
+        self.setup_install("copy", None)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.mode_of_installed_jar(), "644")
+
+    def test_a_put_back_jar_keeps_its_readable_mode(self):
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
+        self.set_prior_mode(0o640)
+        self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertEqual(self.mode_of_installed_jar(), "640")
+
+    # Where a file system keeps no modes (Windows), the same is shown by what the script asked for.
+    def test_the_staged_and_kept_copies_are_given_the_prior_jars_mode_by_what_the_script_asks(self):
+        self.setup_install("log-only", b"prior good jar\n")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        preserving = [line for line in self.logged("cp-log") if line.startswith("-p ") and "/plugins/" + self.JAR in line]
+        self.assertEqual(len(preserving), 2, preserving)  # one to the kept copy, one to the staged file
+        self.assertEqual(self.logged("chmod-log"), [])
+
+    def test_a_staged_file_with_no_prior_jar_is_made_readable_by_others(self):
+        self.setup_install("log-only", None)
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([line.split(" ")[0] for line in self.logged("chmod-log")], ["644"])
+
+    def test_the_readme_lists_the_scripts_steps_once(self):
+        readme = (HERE / "body-paper" / "README.md").read_text(encoding="utf-8")
+        step = next(line for line in readme.splitlines() if line.startswith("3. `bash redeploy.sh"))
+        self.assertEqual((step.count("builds the jar"), step.count("asks the rule")), (1, 1))
 
     def test_a_signal_before_the_rename_happened_never_rewrites_the_untouched_jar(self):
         self.setup_install("term-before", b"prior good jar\n")
