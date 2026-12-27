@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Resurrection.Hold;
@@ -106,6 +107,25 @@ class ResurrectionTest {
         resurrection.tick(NO_MONSTER, GROUND);
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+    }
+
+    /** Issue 432: a throw is reported once for a death, not at each try, and the return is not given up. */
+    @Test
+    void aTryThatThrowsIsRaisedOnceInADeathAndTriedAgain() {
+        BooleanSupplier throwing = () -> {
+            throw new IllegalStateException("staged: no body can be made");
+        };
+        for (int death = 1; death <= 2; death++) {
+            countDown();
+            assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, throwing), "death " + death);
+            for (int attempt = 2; attempt <= 4; attempt++) {
+                waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+                assertEquals(Optional.empty(), resurrection.tick(NO_MONSTER, throwing), "try " + attempt);
+                assertTrue(resurrection.hasBegun(), "still dead after try " + attempt);
+            }
+            waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+            assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
+        }
     }
 
     @Test

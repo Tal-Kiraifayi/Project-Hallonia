@@ -15,7 +15,8 @@ import java.util.function.BooleanSupplier;
  * and then on the first tick neither holds it. Its owner being dead does not hold it (the owner, 2026-12-07: "So why
  * not resurrect the companions while I am dead? That is fine as long as I am still logged into the server"). Each hold
  * is told once, when it begins, and the return once, when it comes (the loop contract, W3; Proposed). Each kind of hold
- * is told once for each death, as the hold by a monster was logged once for each death before.
+ * is told once for each death, as the hold by a monster was logged once for each death before. So is a try that throws:
+ * the first throw of a death goes on to the caller, and a later one of that death only means no return yet (issue 432).
  */
 public final class Resurrection {
     /** 5 seconds of game ticks: a respawned companion's wait, Hallonia's own number. */
@@ -56,6 +57,8 @@ public final class Resurrection {
     /** Ticks until the next try; 0 means the next tick tries. */
     private int ticksToTryAgain;
     private final Set<Hold> told = EnumSet.noneOf(Hold.class);
+    /** True once a try of this death has thrown, which its caller has then been given to report. */
+    private boolean aTryThrew;
 
     /** True from the first tick dead until it is back. */
     public boolean hasBegun() {
@@ -68,6 +71,7 @@ public final class Resurrection {
         hold = null;
         ticksToTryAgain = 0;
         told.clear();
+        aTryThrew = false;
     }
 
     /**
@@ -77,6 +81,10 @@ public final class Resurrection {
      * comes between two tries is met by the next. Gives the part its owner is told this tick: a hold that begins, or
      * the
      * return.
+     *
+     * <p>A try that throws is no return, and the next try comes when it would. The first throw in a death goes on to
+     * the caller; a later one does not, or whoever reports it, with clean ticks between two tries, would report one a
+     * second.
      *
      * @param monsterNear asked only in a try, once the countdown has ended
      * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there,
@@ -92,6 +100,18 @@ public final class Resurrection {
             return Optional.empty();
         }
         ticksToTryAgain = TRY_EVERY_TICKS - 1;
+        try {
+            return oneTry(monsterNear, comeBack);
+        } catch (RuntimeException threw) {
+            if (aTryThrew) {
+                return Optional.empty();
+            }
+            aTryThrew = true;
+            throw threw;
+        }
+    }
+
+    private Optional<DeathLines> oneTry(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
         if (monsterNear.getAsBoolean()) {
             return heldBy(Hold.MONSTERS);
         }
