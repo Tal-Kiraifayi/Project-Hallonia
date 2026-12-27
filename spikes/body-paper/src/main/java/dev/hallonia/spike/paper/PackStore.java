@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Stock;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -59,6 +62,19 @@ final class PackStore {
                 }
             }
         };
+    }
+
+    /**
+     * {@link Inventory#addItem} for one item, whole or not at all: what found no room, or, if it throws, a throw with
+     * every slot as it was, so that an item the caller then still has is not in the inventory as well.
+     *
+     * @param slots how many slots, from the first, the inventory may add to
+     */
+    static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
+        List<ItemStack> noRoom = new ArrayList<>();
+        GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
+                new PackStore(inventory, slots).snapshot());
+        return noRoom;
     }
 
     Stock stock() {

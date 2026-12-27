@@ -14,10 +14,12 @@ import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,7 +38,8 @@ import org.bukkit.scheduler.BukkitTask;
  *     (JavaPlugin#getDataFolder), in the server folder the repository ignores; the core's DecisionLogFile writes them
  *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order,
  *     decision_log_loop_off_makes_no_folder).
- * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), then E-06 row 13's question, are asked
+ * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), whether the companion it drove is to leave (N15), then E-06 row
+ *     13's question, are asked
  *     once a second by a BukkitScheduler#runTaskTimer task, every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND,
  *     the core's GameTime), on the main server thread. It is started only after the listener has opened, so never with
  *     the loop off or its port taken, and cancelled with the loop. Tested headless (loop_off_opens_no_port: no task
@@ -86,6 +89,23 @@ final class AiLoop {
      * else.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder) {
+        return start(plugin, settingsFile, dataFolder, InstantSource.system());
+    }
+
+    /**
+     * As above, with the clock the loop reads the game's time by: the system's in play; a check's own, which it moves
+     * forward, to see what the loop does at a time that would take minutes to wait for.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock) {
+        return start(plugin, settingsFile, dataFolder, clock, System::nanoTime);
+    }
+
+    /**
+     * As above, with the clock the count of leaving runs on ({@link System#nanoTime}'s contract), so that a
+     * jump of the wall clock cannot make a companion leave early; a check moves its own forward with its clock.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock,
+                         LongSupplier monotonicNanos) {
         Logger log = plugin.getLogger();
         LoopSettings settings = LoopSettingsFile.read(settingsFile, log);
         EndpointStart start = EndpointStart.of(settings);
@@ -94,24 +114,24 @@ final class AiLoop {
             return new Started(Optional.empty());
         }
         try {
-            return new Started(Optional.of(open(plugin, settings, log, dataFolder)));
+            return new Started(Optional.of(open(plugin, settings, log, dataFolder, clock, monotonicNanos)));
         } catch (IOException | RuntimeException cannotStart) {
             log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
             return new Started(Optional.empty());
         }
     }
 
-    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Path dataFolder)
-            throws IOException {
+    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Path dataFolder,
+                               InstantSource clock, LongSupplier monotonicNanos) throws IOException {
         GsonJson json = new GsonJson();
         DecisionLogFile logFile = DecisionLogFile.in(dataFolder, json, log::warning);
-        PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
-        Loop loop = Loop.of(game, settings);
+        PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile, clock);
+        Loop loop = Loop.of(game, settings, monotonicNanos);
         game.tell(loop);
         List<Tool> tools = Tool.of(loop);
         List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
         McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json, log::warning,
-                loop::clientConnected);
+                loop::clientConnected, loop::heardFrom);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
         AiLoop started = new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener), logFile);

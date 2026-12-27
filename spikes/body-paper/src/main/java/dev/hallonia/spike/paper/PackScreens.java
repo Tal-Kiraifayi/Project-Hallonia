@@ -35,6 +35,10 @@ final class PackScreens implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (companion.pack().takesNothing()) {
+            // It is leaving and its body has not gone yet: neither screen opens again.
+            return;
+        }
         if (event.getPlayer().isSneaking()) {
             requests.open(event.getPlayer(), companion);
         } else {
@@ -47,8 +51,8 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (pack.isHandedOver()) {
-            // Its companion was replaced and what it held is the new one's: nothing may be moved in it.
+        if (pack.takesNothing()) {
+            // Its companion was replaced, and what it held is the new one's, or it has left: nothing may be moved.
             event.setCancelled(true);
             return;
         }
@@ -72,7 +76,7 @@ final class PackScreens implements Listener {
     @EventHandler
     public void onPackDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof CompanionPack pack) {
-            if (pack.isHandedOver()) {
+            if (pack.takesNothing()) {
                 event.setCancelled(true);
                 return;
             }
@@ -82,7 +86,7 @@ final class PackScreens implements Listener {
 
     @EventHandler
     public void onPackClose(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() instanceof CompanionPack pack) {
+        if (event.getInventory().getHolder() instanceof CompanionPack pack && !pack.takesNothing()) {
             tidyNextTick(pack, event.getPlayer());
         }
     }
@@ -91,10 +95,15 @@ final class PackScreens implements Listener {
      * Clicks are reported before the items move, so one tick later the worn row is put right and the body
      * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there. A pack whose
      * companion was replaced in between is not touched, and no body is dressed from it: its tidying finds nothing to
-     * do ({@link CompanionPack#tidy}) and no companion has its pack.
+     * do ({@link CompanionPack#tidy}) and no companion has its pack. Nor is one whose companion has left by itself in
+     * between, also if it is back already: leaving did the tidying itself ({@link CompanionPack#number}).
      */
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
+        int queuedUnder = pack.number();
         Bukkit.getScheduler().runTask(plugin, () -> {
+            if (pack.number() != queuedUnder) {
+                return;
+            }
             for (ItemStack homeless : pack.tidy()) {
                 viewer.getInventory().addItem(homeless).values()
                         .forEach(dropped -> viewer.getWorld().dropItem(viewer.getLocation(), dropped));

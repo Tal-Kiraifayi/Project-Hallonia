@@ -4,12 +4,14 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -19,7 +21,7 @@ import org.bukkit.inventory.PlayerInventory;
  * A player with no client behind it, for the demo's join, command, click and quit handlers. Those take a
  * {@code Player}, and the public API cannot make one with nobody online, so this answers the few questions
  * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened and closed,
- * operator rights). It is never asleep and never dead: it has no bed to lie in and no way to die. Every other question
+ * operator rights). It is never asleep: it has no bed to lie in. It is dead once a check says so. Every other question
  * gets an empty answer: false, 0 or null, and {@link UntaughtCalls} writes the call down: the run then
  * gives the check an error, whatever its verdict was, so an empty answer is never taken for a right one.
  *
@@ -48,6 +50,9 @@ final class StandInPlayer implements InvocationHandler {
     private final ItemStack[] carried = new ItemStack[STORAGE_SLOTS];
     private Location at;
     private boolean sneaking;
+    private boolean dead;
+    private boolean throwsOnceItHasTakenIn;
+    private boolean refusesToClose;
     private boolean operator;
     private int tradeScreensOpened;
     private int screensClosed;
@@ -72,6 +77,16 @@ final class StandInPlayer implements InvocationHandler {
         this.emptyInventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStorageContents", "getContents" -> carried.clone();
+                    case "addItem" -> taken((ItemStack[]) args[0]);
+                    case "getItem" -> args[0] instanceof Integer slot ? carried[slot]
+                            : emptyAnswer(proxy, method, args);
+                    case "setItem" -> {
+                        if (!(args[0] instanceof Integer slot)) {
+                            yield emptyAnswer(proxy, method, args);
+                        }
+                        carried[slot] = (ItemStack) args[1];
+                        yield null;
+                    }
                     default -> emptyAnswer(proxy, method, args);
                 });
     }
@@ -81,6 +96,46 @@ final class StandInPlayer implements InvocationHandler {
         for (int slot = 0; slot < items.length; slot++) {
             carried[slot] = items[slot];
         }
+    }
+
+    /** Every slot full, so that nothing more goes in. */
+    void fillUp() {
+        for (int slot = 0; slot < carried.length; slot++) {
+            carried[slot] = new ItemStack(Material.COBBLESTONE, 64);
+        }
+    }
+
+    /**
+     * {@code Inventory#addItem}: each stack in an empty slot of its own, no stacks joined, and what found none by its
+     * place in the call.
+     */
+    private HashMap<Integer, ItemStack> taken(ItemStack[] items) {
+        HashMap<Integer, ItemStack> noRoom = new HashMap<>();
+        for (int item = 0; item < items.length; item++) {
+            int free = 0;
+            while (free < carried.length && carried[free] != null) {
+                free++;
+            }
+            if (free < carried.length) {
+                carried[free] = items[item].clone();
+            } else {
+                noRoom.put(item, items[item]);
+            }
+        }
+        if (throwsOnceItHasTakenIn) {
+            throw new IllegalStateException("staged: the inventory throws after it took the items in");
+        }
+        return noRoom;
+    }
+
+    /** From now on its inventory takes items in and then throws, as another plugin's part in it may. */
+    void throwOnceItHasTakenIn() {
+        throwsOnceItHasTakenIn = true;
+    }
+
+    /** While true its open screens do not close: {@code closeInventory} throws. */
+    void refuseToClose(boolean refuses) {
+        refusesToClose = refuses;
     }
 
     Player asPlayer() {
@@ -93,6 +148,10 @@ final class StandInPlayer implements InvocationHandler {
 
     void moveTo(Location where) {
         at = where;
+    }
+
+    void die() {
+        dead = true;
     }
 
     void sneak(boolean nowSneaking) {
@@ -170,9 +229,14 @@ final class StandInPlayer implements InvocationHandler {
                 tradeScreensOpened++;
                 return null;
             case "closeInventory":
+                if (refusesToClose) {
+                    throw new IllegalStateException("staged: the screen does not close");
+                }
                 screensClosed++;
                 return null;
-            case "isSleeping", "isDead":
+            case "isDead":
+                return dead;
+            case "isSleeping":
                 return false;
             case "sendMessage":
                 for (Object said : args) {
