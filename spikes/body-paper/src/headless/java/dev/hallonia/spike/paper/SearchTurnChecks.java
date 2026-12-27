@@ -26,9 +26,9 @@ final class SearchTurnChecks {
     /**
      * Six fenced in, each asking for a search on the tick it can first stand: five start on that tick and the sixth on
      * the next, none is passed over, and the sixth, while it waits, is not "without a way". The pens are conjured by
-     * command on the arena's floor, 4 blocks apart; the leaders are places 5 blocks beyond each pen. Not run on a
-     * server by this change: what is claimed here is from the unit tests of {@link WayTurns}, and this check is how
-     * the platform code is to be seen to ask them.
+     * command on the arena's floor, 4 blocks apart; the leaders are places 5 blocks beyond each pen. Tested on a
+     * server (GitHub run 104, five of five); the unit tests of {@link WayTurns} hold the rule, and this check is how
+     * the platform code is seen to ask them.
      */
     private static final class SixAskTogether implements Check {
         private static final int COMPANIONS = 6;

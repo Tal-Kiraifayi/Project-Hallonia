@@ -1,7 +1,7 @@
 # What a search for a way costs, and how to bound it
 
 - **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); slice 3 is built to the owner's ruling
-  (section 6), not yet run on a server. Issue
+  (section 6), Tested on a server (GitHub run 104). Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -129,7 +129,7 @@ today; only its walk waits. The rule moves to a small core class. No queue.
 
 ## 6. Slice 3: turns across companions
 
-**Built (Hypothesis until a server has run it; unit tests Tested in the build):** `WayTurns` in core, asked in
+**Built (Tested: unit tests in the build, and the server checks in GitHub run 104, five of five on 7537cb98):** `WayTurns` in core, asked in
 `WayRound`; issue [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 
 **The owner's ruling, 2026-12-27:** "I think you need to do a middle-of-the-road solution here. If it's a small group,
@@ -191,7 +191,9 @@ five are not both met by one rule if each search costs 9 to 13 ms. Which mark ho
 99th percentile; the slow tick shown apart; for each companion and round: due, let in, finished; a missed deadline is a
 failure; each round's sum and longest tick shown, never as meeting the old mark, which was for "all at once").
 The server check `follow_six_asking_together_five_start_the_sixth_next_tick` shows six asking together: five on the
-first tick, the sixth on the next. Not run yet (Hypothesis).
+first tick, the sixth on the next, and no tick has more than five (Tested, run 104: five of five). A second check,
+`follow_companions_of_one_server_share_one_search_queue`, shows that the companions of a server share one queue
+(Tested, run 104). Planted faults failed each: all six on one tick, and a queue for each companion.
 
 ## 7. Standards alignment and risks
 
