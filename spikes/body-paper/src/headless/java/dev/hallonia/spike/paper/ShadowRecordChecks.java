@@ -93,7 +93,7 @@ final class ShadowRecordChecks {
     }
 
     /** A line for each kind that is twice, or missing beyond what may be on the cursor or the ground. */
-    private static List<String> conservation(Map<Material, Integer> total, Map<Material, Integer> inFile,
+    static List<String> conservation(Map<Material, Integer> total, Map<Material, Integer> inFile,
                                              Map<Material, Integer> mayBeOutOfIt) {
         List<String> wrong = new ArrayList<>();
         for (Material kind : new TreeSet<>(plus(total, inFile).keySet())) {

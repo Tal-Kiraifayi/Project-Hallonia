@@ -71,7 +71,7 @@ final class FreezeChecks {
     }
 
     /** A companion whose record can be made to freeze, with every try, save and look counted. */
-    private abstract static class FreezeCheck extends SecondLoginChecks.SecondLoginCheck {
+    abstract static class FreezeCheck extends SecondLoginChecks.SecondLoginCheck {
         private static final long NANOS_IN_A_SECOND = 1_000_000_000L;
         private static final NamespacedKey MARK = new NamespacedKey("hallonia", "mark");
         private static final NamespacedKey MARK_TRY = new NamespacedKey("hallonia", "mark_try");
