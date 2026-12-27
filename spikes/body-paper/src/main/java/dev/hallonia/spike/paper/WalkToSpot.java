@@ -11,7 +11,9 @@ import org.bukkit.Location;
  * errand checks its own target), and on NO_WAY it leaves the steering as it is.
  *
  * @platform.paper walk-allowance: Here and in Approach a walk's time is counted by Entity#getTicksLived of the body
- *     ({@link WalkAllowance}), which stands still while the server does not tick the body. Tested in one local run onP26-12-27: gather_order_while_the_body_is_not_ticked_still_fells_the_tree failed without this, passed with it.
+ *     ({@link WalkAllowance}), which stands still while the server does not tick the body. Tested in one local run
+ *     on 2026-12-27: gather_order_while_the_body_is_not_ticked_still_fells_the_tree failed without this and passed
+ *     with it.
  * @platform.neoforge walk-allowance: The mod's companion has no errands, so nothing walks to a spot there. The body's
  *     age would be Entity.tickCount. Not built.
  */
