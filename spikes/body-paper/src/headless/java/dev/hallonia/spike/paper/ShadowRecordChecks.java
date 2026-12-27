@@ -309,6 +309,14 @@ final class ShadowRecordChecks {
             }
         }
 
+        /** The worn slots at these indexes emptied, and their markers back, as the pack does after a click. */
+        final void bare(int... indexes) {
+            for (int index : indexes) {
+                packInventory().setItem(index, null);
+            }
+            pack().tidy();
+        }
+
         final void clearScene() {
             self().closeInventory();
             self().setItemOnCursor(null);
@@ -548,10 +556,13 @@ final class ShadowRecordChecks {
     }
 
     /**
-     * What one scenario does: its setup, its actions, one to a step, and for each action what must be so when it has
+     * What one scenario does: its setup, what is done once the window is open (a cursor is set only then: opening a
+     * window leaves the cursor of the screen before it behind), its actions, one to a step, and for each action what
+     * must be so when it has
      * been handled, in tokens of {@code AfterEachClick#snapshot} (empty: only that nothing is twice or missing).
      */
-    private record Scenario(String name, Runnable setUp, List<Runnable> actions, List<String> expected) {
+    private record Scenario(String name, Runnable setUp, Runnable afterOpen, List<Runnable> actions,
+                            List<String> expected) {
     }
 
     /**
@@ -655,7 +666,10 @@ final class ShadowRecordChecks {
                 self().openInventory(packInventory());
             }));
             steps.add(until(this::shadowIsPack));
-            steps.add(doIt(() -> total = everything()));
+            steps.add(doIt(() -> {
+                scenario.afterOpen().run();
+                total = everything();
+            }));
             for (int at = 0; at < scenario.actions().size(); at++) {
                 Runnable action = scenario.actions().get(at);
                 String expected = scenario.expected().get(at);
@@ -678,25 +692,28 @@ final class ShadowRecordChecks {
         List<Step> script() {
             ItemStack bread = new ItemStack(Material.BREAD, 3);
             ItemStack logs = new ItemStack(Material.OAK_LOG, 5);
+            Runnable nothing = () -> {
+            };
             List<Scenario> scenarios = List.of(
                     new Scenario("number key swap with both slots full", () -> {
                         setSlot(0, bread.clone());
                         self().getInventory().setItem(0, logs.clone());
-                    }, List.of(() -> player.clickNow(0, 0, "SWAP")), List.of("p0=OAK_LOGx5 h0=BREADx3 cur=-")),
+                    }, nothing, List.of(() -> player.clickNow(0, 0, "SWAP")), List.of("p0=OAK_LOGx5 h0=BREADx3 cur=-")),
                     new Scenario("off-hand key", () -> {
                         setSlot(0, bread.clone());
                         self().getInventory().setItemInOffHand(logs.clone());
-                    }, List.of(() -> player.clickNow(0, 40, "SWAP")), List.of("p0=OAK_LOGx5 off=BREADx3")),
-                    new Scenario("a pick-up", () -> setSlot(0, bread.clone()),
+                    }, nothing, List.of(() -> player.clickNow(0, 40, "SWAP")), List.of("p0=OAK_LOGx5 off=BREADx3")),
+                    new Scenario("a pick-up", () -> setSlot(0, bread.clone()), nothing,
                             List.of(() -> player.clickNow(0, 0, "PICKUP")), List.of("p0=- cur=BREADx3")),
                     new Scenario("a double-click", () -> {
                         setSlot(0, bread.clone());
                         setSlot(1, new ItemStack(Material.BREAD, 2));
-                        self().setItemOnCursor(new ItemStack(Material.BREAD, 1));
-                    }, List.of(() -> player.clickNow(5, 0, "PICKUP_ALL")), List.of("p0=- p1=- cur=BREADx6")),
-                    new Scenario("a throw from the slot", () -> setSlot(0, bread.clone()),
+                    }, () -> self().setItemOnCursor(new ItemStack(Material.BREAD, 1)),
+                    List.of(() -> player.clickNow(5, 0, "PICKUP_ALL")), List.of("p0=- p1=- cur=BREADx6")),
+                    new Scenario("a throw from the slot", () -> setSlot(0, bread.clone()), nothing,
                             List.of(() -> player.clickNow(0, 1, "THROW")), List.of("p0=- ground=BREADx3")),
-                    new Scenario("a throw from the cursor", () -> self().setItemOnCursor(bread.clone()),
+                    new Scenario("a throw from the cursor", () -> {
+                    }, () -> self().setItemOnCursor(bread.clone()),
                             List.of(() -> player.clickNow(OUTSIDE_THE_WINDOW, 0, "PICKUP")),
                             List.of("cur=- ground=BREADx3")),
                     // Where the game puts a stack back whose drop was cancelled is not known: the totals only.
@@ -706,20 +723,21 @@ final class ShadowRecordChecks {
                     new Scenario("a throw from the slot, the drop cancelled", () -> {
                         setSlot(0, bread.clone());
                         cancelDrops = true;
-                    }, List.of(() -> player.clickNow(0, 1, "THROW")), List.of("ground=-")),
-                    new Scenario("a throw from the cursor, the drop cancelled", () -> {
-                        self().setItemOnCursor(bread.clone());
-                        cancelDrops = true;
-                    }, List.of(() -> player.clickNow(OUTSIDE_THE_WINDOW, 0, "PICKUP")), List.of("ground=-")),
-                    new Scenario("a marker with a piece in hand", () -> self().setItemOnCursor(
-                            new ItemStack(Material.IRON_CHESTPLATE)),
+                    }, nothing, List.of(() -> player.clickNow(0, 1, "THROW")), List.of("ground=-")),
+                    new Scenario("a throw from the cursor, the drop cancelled", () -> cancelDrops = true,
+                            () -> self().setItemOnCursor(bread.clone()),
+                            List.of(() -> player.clickNow(OUTSIDE_THE_WINDOW, 0, "PICKUP")), List.of("ground=-")),
+                    new Scenario("a marker with a piece in hand", () -> bare(37),
+                            () -> self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE)),
                             List.of(() -> player.clickNow(37, 0, "PICKUP")),
                             List.of("cur=- w37=IRON_CHESTPLATEx1")),
-                    new Scenario("a shift-click that puts on", () -> self().getInventory().setItem(0,
-                            new ItemStack(Material.IRON_HELMET)),
+                    new Scenario("a shift-click that puts on", () -> {
+                        bare(36);
+                        self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
+                    }, nothing,
                             List.of(() -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE")),
                             List.of("h0=- w36=IRON_HELMETx1")),
-                    new Scenario("the window closed with a stack in hand", () -> setSlot(0, bread.clone()),
+                    new Scenario("the window closed with a stack in hand", () -> setSlot(0, bread.clone()), nothing,
                             List.of(() -> player.clickNow(0, 0, "PICKUP"),
                                     new Immediate(() -> self().closeInventory())),
                             List.of("p0=- cur=BREADx3", "cur=-")));
@@ -813,8 +831,11 @@ final class ShadowRecordChecks {
                         expect(lineCount() == 1, "the log has " + lineCount() + " lines of a write that threw (1)");
                         throwing = false;
                     }),
-                    until(this::shadowIsPack),
+                    // Not waited for: any later change of the record (hunger, health) would write the whole pack and
+                    // hide a retry that never came. The tick after the throw must write what it left unwritten.
+                    ticks(2),
                     () -> {
+                        expect(shadowIsPack(), "the pack was not written in the two ticks after writes worked again");
                         expect(ate[0], "the meal did not go on");
                         expect(onTheCursor[0] == Material.BREAD, "the click did not go through: " + onTheCursor[0]);
                         expect(of(inShadow(self()), Material.OAK_LOG) == 7, "the next good write lacks the log added"
@@ -1480,12 +1501,17 @@ final class ShadowRecordChecks {
                 player.clickNow(1, 0, "PICKUP");
             }));
             // c. a drag inside the pack only
-            steps.add(begin(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
+            steps.add(begin(() -> {
+            }));
             steps.add(until(this::shadowIsPack));
+            // The cursor is set once the window is open: opening one leaves the cursor of the screen before it behind.
+            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
             steps.add(act("c. a drag inside the pack only", twoSlots));
             // d. a drag over the pack and the owner's inventory
-            steps.add(begin(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
+            steps.add(begin(() -> {
+            }));
             steps.add(until(this::shadowIsPack));
+            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6))));
             steps.add(act("d. a mixed drag", mixed));
             // e. an immediate save before any tick: the window opened and the pick-up in one call
             steps.add(doIt(() -> {
