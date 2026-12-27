@@ -238,9 +238,9 @@ in memory. Slice 1 as first written was too large and unsafe in two places (heal
 
 | Slice | What a player gets | Stored data |
 |---|---|---|
-| 1a | It leaves with its pack and comes back on `/companion come` as it went | None |
-| 1b | It also comes back when its AI app talks again | None |
-| 1c | `/companion fresh` keeps the pack and gives no new kit (built, Hypothesis until its checks run) | None |
+| 1a | It leaves with its pack and comes back on `/companion come` as it went (built, done) | None |
+| 1b | It also comes back when its AI app talks again (built, done) | None |
+| 1c | `/companion fresh` keeps the pack and gives no new kit (built, done; Tested in run 52070658204 at 89ed1018) | None |
 | 2 | Pack, health and hunger outlive a log-out, a stop and a crash | The owner's saved data |
 
 1a is the smallest useful step: it ends the loss that holds #424 and needs no identity of an AI app. 1b adds
@@ -290,7 +290,7 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   command `/companion kit` is for operators only (the owner, 2026-12-26, "Operators only (Recommended)": a test
   command like `fresh` and `mob`); a player has the kit once, with the first companion.
 
-Slice 1b is built on Paper as section 6 gives it, Hypothesis until its server checks have run; its rules and its
+Slice 1b is built on Paper as section 6 gives it (Tested in run 52070658204 at 89ed1018); its rules and its
 event are in the loop contract's sections 2 and 4.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
@@ -325,6 +325,8 @@ For slice 2, asked the same day:
 6. **Whether #434 is fixed next:** "Yes, next in line (Recommended)".
 
 A Reading, ours: items in the request screen's slots count as held. Nothing is open for slice 2.
+
+Two more points are open, in section 6 of [the stored record's page](companion-persistence-stored-record.md).
 
 ## 9. Outside sources
 
