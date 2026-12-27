@@ -117,7 +117,8 @@ final class PackDoor {
      * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
      * may reach counts (a job's add and a shift-click reach all of the window's 45, a hand-over's only the 36).
      */
-    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming, CompanionPack.Door.Move move) {
+    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming,
+                                       CompanionPack.Door.Move move) {
         Inventory real = companion.pack().getInventory();
         int slots = move == CompanionPack.Door.Move.HAND_OVER ? CompanionPack.STORAGE_SLOTS : real.getSize();
         Inventory scratch = Bukkit.createInventory(null, slots);

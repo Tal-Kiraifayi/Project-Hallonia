@@ -648,10 +648,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * again, or {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and
      * loads again). That health is used once, then forgotten. Any other body starts at full health, the body's own
      * greatest: the first body after its owner joins (but for {@link #firstBodyStartsAt}), a fresh companion's, and the
-     * return after death, which is at full health and fed, as a respawned player (the owner, 2026-12-08, on the health of a
-     * returned body). The health is set before the rest of the companion is told of the new body ({@link BodyChanges#bodyMade}), so a watch on its
-     * health does not take it for damage. Its hunger is the companion's and carries over. What is on the body itself
-     * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
+     * return after death, which is at full health and fed, as a respawned player (the owner, 2026-12-08, on the health
+     * of a returned body). The health is set before the rest of the companion is told of the new body ({@link
+     * BodyChanges#bodyMade}), so a watch on its health does not take it for damage. Its hunger is the companion's and
+     * carries over. What is on the body itself and is not its health, absorption and potion effects, is not kept: the
+     * next body starts without them.
      */
     private void makeBody(Standing place) {
         takeOutTheLeftOver();

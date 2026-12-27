@@ -106,7 +106,7 @@ final class PlayerRecord {
         owner.remove(key);
     }
 
-    /** For the checks: a record's items as the game's stacks, by the rule a join restores them by ({@link Restored}). */
+    /** For the checks: a record's items as the game's stacks, by a join's own rule ({@link Restored}). */
     record Items(Map<Integer, ItemStack> slots, List<ItemStack> beside, List<CompanionRecord.Unread> unread) {
         static Items of(CompanionRecord record) {
             Restored<ItemStack> restored = Restored.of(record, ItemBytes::read);
