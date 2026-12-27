@@ -1146,6 +1146,10 @@ final class ShadowRecordChecks {
             ItemStack grown = heavy(Material.PAPER, 6_000, 3);
             long[] writes = new long[1];
             return List.of(
+                    // The check before leaves a refused item that may still land (a job's give-back): cleared twice,
+                    // with ticks between, so that only what this check's own pack hands back is found below.
+                    doIt(this::clearScene),
+                    ticks(3),
                     doIt(() -> {
                         clearScene();
                         setSlot(0, new ItemStack(Material.BREAD, 3));
@@ -1166,7 +1170,8 @@ final class ShadowRecordChecks {
                         expect(warnings == 1, warnings + " warnings, not one");
                         expect(of(inShadow(self()), Material.PAPER) == 1 && of(inShadow(self()), Material.BREAD) == 3,
                                 "an item is missing from the shadow: " + inShadow(self()));
-                        expect(inInventory(self()).isEmpty() && onTheGround().isEmpty(), "something was handed back");
+                        expect(inInventory(self()).isEmpty() && onTheGround().isEmpty(), "something was handed back: in the inventory "
+                                + inInventory(self()) + ", on the ground " + onTheGround());
                         expect(pack().refusalFor(new ItemStack(Material.STICK), null) != null,
                                 "a stick went in over the bound");
                         expect(pack().refusalFor(new ItemStack(Material.STICK), grown.clone()) == null,
