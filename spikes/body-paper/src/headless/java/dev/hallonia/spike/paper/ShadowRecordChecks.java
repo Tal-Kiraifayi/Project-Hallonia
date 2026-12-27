@@ -1711,7 +1711,8 @@ final class ShadowRecordChecks {
                 // What decides a failure: the marker, the writes of the packet itself, and the counts of the rule.
                 String facts = "marker before " + markerThere + ", writes in the packet "
                         + (demo.shadowCost(login.id()).writes() - writesBefore) + ", counted " + before + " + row "
-                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id());
+                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id())
+                        + ", write " + demo.shadowLastWrite(login.id());
                 if (worn && goesOn && inTheShadow == 0) {
                     wrong.add(name + ": worn but not written at the packet's end (" + facts + ")");
                 }
