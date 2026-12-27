@@ -18,7 +18,7 @@ permissions:
 
 env:
   # The commit of the pull request that built the run, by its full sha.
-  MEASURED: 92da759d91d3267e0b50867ce72047fd534bfe59
+  MEASURED: 8a91e0d6bcb3788d5022a2db1231b7012634bd4a
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
