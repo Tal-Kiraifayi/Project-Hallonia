@@ -73,12 +73,11 @@ import org.bukkit.util.BoundingBox;
  *     corner step too, and passes over a column of the hull that lies clear of it by more.
  *     Tested headless (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded,
  *     and two steps across a corner beside one). The skip of an unloaded column of the hull that lies 0.002 or more
- *     clear
- *     of the sweep, so that a footprint entering it by a hair is refused (the body's outer 0.001 strip is outside the
- *     hull and not looked at, a known limit: its edge can reach up to 0.001 into a column not loaded, nothing read):
- *     terrain_room_beside_an_unloaded_chunk, its first
- *     two queries Tested in GitHub run 52097595314 (5 of 5), its third query (the hair) Tested in one local run on
- *     2026-12-27 (failed before the second mend, passed after it).
+ *     clear of the sweep, so that a footprint entering it by a hair is refused: terrain_room_beside_an_unloaded_chunk,
+ *     its first two queries Tested in GitHub run 52097595314 (5 of 5), its third query (the hair) Tested in one local
+ *     run on 2026-12-27 (failed before the second mend, passed after it). Known limit: where the body's outer 0.001
+ *     reaches beyond the hull, this method does not look at that extra column, as before; the body's edge can reach
+ *     up to 0.001 into a column not loaded, and no block is read there.
  * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
  *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
  *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
@@ -128,8 +127,7 @@ final class BlockTerrain implements Terrain {
     private static final double HOLDING = HALF_WIDTH;
     /**
      * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
-     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes,
-     * 26.1.2
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
@@ -223,16 +221,15 @@ final class BlockTerrain implements Terrain {
     }
 
     /**
-     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to
-     * another.
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
      * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
-     * column is read, and one that is not means no room only where the sweep enters it: the start's and the end's
+     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it: the start's and the end's
      * columns, and across a one-cell corner the two beside them too, which can lie in a chunk that is neither the
      * start's nor the end's where four chunks meet. Among the columns of that hull (the footprint's, {@code halfWidth}
      * each side), one that is not loaded is passed over, nothing in it read (issue #237), only if it lies clear of the
-     * sweep by {@link #UNLOADED_MARGIN} across the line of the move; one that is loaded is read as any other. A column
-     * that only the body's outer {@link #TOUCHING} strip touches is not in the hull and is not looked at, as before:
-     * the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door refuses
+     * sweep by {@link #UNLOADED_MARGIN} across the line of the move; one that is loaded is read as any other. Where the
+     * outer {@link #TOUCHING} of the body reaches beyond the hull, this method does not look at that extra column, as
+     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door refuses
      * room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
      * one that a piston is moving reaches into the next.
      */
@@ -351,8 +348,7 @@ final class BlockTerrain implements Terrain {
     }
 
     /**
-     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two
-     * heights.
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
      * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
      * a wall under a carpet.
      */
@@ -384,8 +380,7 @@ final class BlockTerrain implements Terrain {
 
     /**
      * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing (the class's
-     * way-terrain-chunk note). Every question here asks it before a block is read, and so does {@code TreeDrops} for
-     * the
+     * way-terrain-chunk note). Every question here asks it before a block is read, and so does {@code TreeDrops} for the
      * straight way to a drop.
      */
     boolean isLoaded(int x, int z) {
