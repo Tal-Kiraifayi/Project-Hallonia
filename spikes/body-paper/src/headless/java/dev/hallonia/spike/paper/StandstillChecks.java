@@ -532,8 +532,8 @@ final class StandstillChecks {
         @Override
         public String claim() {
             return "A companion whose record is frozen does no step of its job, picks up nothing, strikes no zombie"
-                    + " that is after it and does not follow; the job is kept, and after the lift it fights, picks up, ends"
-                    + " the job and follows";
+                    + " that is after it and does not follow; the job is kept, and after the lift it fights, picks up,"
+                    + " ends the job and follows";
         }
 
         @Override
