@@ -1,9 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.HeldBodies;
-import io.papermc.paper.event.server.ServerTickEndEvent;
 import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
