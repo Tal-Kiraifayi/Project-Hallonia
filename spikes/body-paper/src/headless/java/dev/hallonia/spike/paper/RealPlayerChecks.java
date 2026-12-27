@@ -59,11 +59,11 @@ final class RealPlayerChecks {
                 new ContainerOutlives(), new SecondLogin(), new CleanUpIsExact());
     }
 
-    private static SpikePlugin plugin() {
+    static SpikePlugin plugin() {
         return JavaPlugin.getPlugin(SpikePlugin.class);
     }
 
-    private static void store(Player player, String value) {
+    static void store(Player player, String value) {
         player.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, value);
     }
 
@@ -80,7 +80,7 @@ final class RealPlayerChecks {
     }
 
     /** A stone floor over the void of the End, its chunk held until {@link #clear}. */
-    private static final class EndFloor {
+    static final class EndFloor {
         private static final int FROM_THE_MIDDLE = 600;
         private static final int APART = 64;
         private static final int HEIGHT = 70;
@@ -165,7 +165,7 @@ final class RealPlayerChecks {
      * One player on its floor. However the check ends, by an outcome, its timeout or a throw, the player goes off the
      * server and its files, floor and drops go with it; anything of the player still there then fails the check.
      */
-    private abstract static class RealPlayerCheck implements Check, Listener {
+    abstract static class RealPlayerCheck implements Check, Listener {
         /** A cap, not a wait: 20 seconds, short of the 30 after which the server drops a client that never answers. */
         private static final int WITHIN = 400;
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
@@ -181,6 +181,10 @@ final class RealPlayerChecks {
         RealPlayerCheck(int number, RealPlayer.Login login) {
             this.number = number;
             this.login = login;
+        }
+
+        /** Once, in the tick the player is to join, just before it does: what must be listening when it joins. */
+        void beforeJoin() {
         }
 
         /** Once, in the tick the player joined. */
@@ -232,6 +236,7 @@ final class RealPlayerChecks {
             if (floor.isLoaded()) {
                 floor.build();
                 Checks.listen(this);
+                beforeJoin();
                 player = RealPlayer.join(login, floor.middle());
                 joined();
             }

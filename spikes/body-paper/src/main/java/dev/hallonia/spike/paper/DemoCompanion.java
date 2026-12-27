@@ -642,6 +642,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return meal.keptForThePack();
     }
 
+    /** For the checks: a piece kept beside the pack, as a meal that found no room for it leaves it. */
+    void keepsBesideThePack(ItemStack piece) {
+        meal.keepUntilThereIsRoom(piece);
+    }
+
     /** The piece in its hand while a meal is under way (the stored record's {@code beside}); null: none. */
     ItemStack mealInHand() {
         return meal.inHand();

@@ -103,10 +103,22 @@ final class RealPlayer {
 
     /** A left click on a slot of the screen that is open, from a client's thread; the server handles it later. */
     void click(int slot) {
+        click(slot, 0, "PICKUP");
+    }
+
+    /**
+     * A click of another kind, in the packet's own terms: {@code input} is the name of the game's ContainerInput
+     * (PICKUP, QUICK_MOVE, SWAP, THROW, PICKUP_ALL, QUICK_CRAFT) and {@code button} what the packet carries with it: 0
+     * left and 1 right for a pick-up, the hotbar key 0 to 8 or 40 for the off hand for a swap, 0 one and 1 all for a
+     * throw, the stage and the button of a drag for QUICK_CRAFT. A slot of -999 is outside the window. The server
+     * rejects a click of a stale state number, so each is sent after the one before was handled, one to a tick.
+     * Hypothesis: the kinds other than PICKUP have not been sent to a server yet.
+     */
+    void click(int slot, int button, String input) {
         Object menu = Inside.read(handle, "containerMenu");
         send(Inside.make("net.minecraft.network.protocol.game.ServerboundContainerClickPacket",
-                Inside.read(menu, "containerId"), Inside.call(menu, "getStateId"), (short) slot, (byte) 0,
-                Inside.read(Inside.type("net.minecraft.world.inventory.ContainerInput"), "PICKUP"),
+                Inside.read(menu, "containerId"), Inside.call(menu, "getStateId"), (short) slot, (byte) button,
+                Inside.read(Inside.type("net.minecraft.world.inventory.ContainerInput"), input),
                 Inside.make("it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap"),
                 Inside.read(Inside.type("net.minecraft.network.HashedStack"), "EMPTY")));
     }

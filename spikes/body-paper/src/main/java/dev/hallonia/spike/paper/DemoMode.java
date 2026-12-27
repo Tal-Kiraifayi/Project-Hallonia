@@ -12,6 +12,8 @@ import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.PutAwayLines;
+import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordShadow;
 import dev.hallonia.spike.core.SecondLoginNotes;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
@@ -116,6 +119,11 @@ final class DemoMode implements Listener, CompanionRoster {
     private final Map<UUID, OwnerSeat<PlayerOwner>> seats = new HashMap<>();
     /** What the demo's own handling of the shadow says: bounded, once for each cause. */
     private final BoundedLog shadowLog = new BoundedLog(this::sayShadow, ShadowRecord.LOG_LINES);
+    /** The seams of the checks (all the plugin's own are the defaults): a throwing container, a small bound, a log. */
+    private UnaryOperator<RecordShadow.Target> shadowThrough = target -> target;
+    private long shadowBound = RecordBound.BYTES;
+    private Consumer<String> shadowLines = line -> {
+    };
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, Path recordFolder) {
@@ -310,11 +318,34 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     private ShadowRecord shadowOf(UUID ownerId) {
-        return shadows.computeIfAbsent(ownerId, id -> new ShadowRecord(this::sayShadow));
+        return shadows.computeIfAbsent(ownerId, id -> new ShadowRecord(this::sayShadow, shadowThrough, shadowBound));
     }
 
     private void sayShadow(String line) {
+        shadowLines.accept(line);
         plugin.getLogger().warning("SPIKE|record|shadow|" + line);
+    }
+
+    /**
+     * For the checks, before an owner joins: what wraps the shadow's container (a write that throws), the bound for the
+     * sum (a small one), and where its lines are copied to.
+     */
+    void shadowSeams(UnaryOperator<RecordShadow.Target> through, long bound, Consumer<String> lines) {
+        shadowThrough = through;
+        shadowBound = bound;
+        shadowLines = lines;
+    }
+
+    /** For the checks: what this owner's shadow has cost so far; null if it has none. */
+    RecordShadow.Cost shadowCost(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        return shadow == null ? null : shadow.cost();
+    }
+
+    /** For the checks: how many lines of refusal the jobs of this owner's companion told, once each. */
+    int shadowToldByJobs(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        return shadow == null ? 0 : shadow.toldByJobs();
     }
 
     /**

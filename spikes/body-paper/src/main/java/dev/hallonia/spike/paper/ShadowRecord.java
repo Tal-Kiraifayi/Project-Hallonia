@@ -16,6 +16,7 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -46,6 +47,8 @@ final class ShadowRecord {
     }
 
     private final Consumer<String> sink;
+    private final UnaryOperator<RecordShadow.Target> through;
+    private final long bound;
     private Player login;
     private BoundedLog log;
     private RecordShadow shadow;
@@ -54,7 +57,22 @@ final class ShadowRecord {
     private RecordShadow.Cost lastLogin = new RecordShadow.Cost(0, 0, 0, 0, 0, 0);
 
     ShadowRecord(Consumer<String> sink) {
+        this(sink, target -> target, RecordBound.BYTES);
+    }
+
+    /**
+     * For the checks: {@code through} wraps the container of each login (one that throws), and {@code bound} is the
+     * bound for the sum, made small to be crossed by a few items.
+     */
+    ShadowRecord(Consumer<String> sink, UnaryOperator<RecordShadow.Target> through, long bound) {
         this.sink = sink;
+        this.through = through;
+        this.bound = bound;
+    }
+
+    /** How many lines of refusal a job told its owner: once for each line, however often it was refused. */
+    int toldByJobs() {
+        return told.size();
     }
 
     /**
@@ -101,7 +119,7 @@ final class ShadowRecord {
         log = new BoundedLog(sink, LOG_LINES);
         changes = ItemBytes.changes();
         PlayerRecord record = new PlayerRecord(PlayerRecord.TRIAL);
-        shadow = new RecordShadow(new RecordShadow.Target() {
+        shadow = new RecordShadow(through.apply(new RecordShadow.Target() {
             @Override
             public Reading read() {
                 return record.read(player.getPersistentDataContainer());
@@ -109,9 +127,9 @@ final class ShadowRecord {
 
             @Override
             public CompanionRecord.Written write(CompanionRecord whole) {
-                return record.write(player.getPersistentDataContainer(), whole);
+                return record.write(player.getPersistentDataContainer(), whole, bound);
             }
-        }, log, System::nanoTime);
+        }), log, System::nanoTime);
     }
 
     /** The pack as it is now. The bytes of a slot that did not change are not made again. */
@@ -170,7 +188,7 @@ final class ShadowRecord {
             }
             long before = draftOf(companion).record().counted(0L);
             long after = before + RecordBound.rowCost(bytes.length) - outOf(displaced);
-            if (!RecordBound.doorTakes(before, after, true, RecordBound.BYTES)) {
+            if (!RecordBound.doorTakes(before, after, true, bound)) {
                 return tell(forAJob, name + " is too heavy to keep safely in the pack, so it is not taken in.");
             }
             return null;
