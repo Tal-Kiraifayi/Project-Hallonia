@@ -120,9 +120,9 @@ folder, written as `KeptIdsFile` writes (a new file, forced to disk, moved over 
   when the plugin is. C: a body left standing, or a record nobody reads. D: the file stays; nobody reads it.
 - **A game version upgrade.** A: nothing kept. B and D: the items are upgraded as we read them (S2); the mod must
   do that itself (S8). C: a saved body is upgraded by the game, a record as B.
-- **Size, and what an operator sees.** A: nothing. B: a part of each player's file, bounded at 1 MB (the stored
-  record's page), which follows every tool that copies or resets a player. C: a body standing in the world. D: one
-  file a player, easy to read and easy to forget in a backup.
+- **Size, and what an operator sees.** A: nothing. B: a part of each player's file, which takes nothing in
+  beyond 1 MB (the stored record's page) and follows every tool that copies or resets a player. C: a body standing in
+  the world. D: one file a player, easy to read and easy to forget in a backup.
 
 What decides it is whom the pack trades with. The owner puts items in and takes them out, by hand or on the
 request screen; that is the one move a player can repeat on purpose. Only B has both sides of that move in one
