@@ -494,7 +494,7 @@ class HardKillTest(CopyCase):
                 again, _ = self.run_script(script, "25642", work=work)
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertIn(left[0].name, again.stderr)
-                self.assertIn("unfinished", again.stderr)
+                self.assertIn("still being made by another copy", again.stderr)
                 self.assertNotIn(lookalike.name, again.stderr)
                 self.assertTrue((left[0] / UNFINISHED).is_file(), "the unfinished folder was deleted")
                 self.assertTrue((lookalike / "keep.txt").is_file(), "a folder not shown to be ours was deleted")
@@ -508,6 +508,67 @@ class HardKillTest(CopyCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("unfinished", result.stderr)
 
+
+    def test_a_bare_carriage_return_inside_a_line_is_refused_not_copied_as_one_record(self):
+        # Java ends a line on a bare CR too: this is two settings, the second a secret.
+        for script in BOTH:
+            for first in ("motd=a", "# a note"):
+                with self.subTest(script=script[0], first=first):
+                    self.settings(f"server-port=1\n{first}\rmanagement-server-secret=not-a-secret-1\nmotd=b\n")
+                    result, work = self.run_script(script, "25644")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("line 2", result.stderr)
+                    self.assertNotIn("not-a-secret-1", result.stdout + result.stderr)
+                    self.assert_nothing_left(script, work)
+
+    def test_a_second_settings_file_beside_the_real_one_is_never_copied(self):
+        script = PAPER
+        self.settings("server-port=1\n")
+        (self.source / (PROPERTIES + ".before-test-world")).write_text(
+            "management-server-secret=not-a-secret-1\n", encoding="utf-8")
+        result, work = self.run_script(script, "25645")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([p.name for p in (work / "server").rglob("*") if "not-a-secret-1" in
+                          p.read_text(encoding="utf-8", errors="ignore") if p.is_file()], [])
+        self.assertFalse((work / "server" / (PROPERTIES + ".before-test-world")).exists())
+        self.assertIn("left out: " + PROPERTIES + ".before-test-world", result.stderr)
+        self.assertNotIn("not-a-secret-1", result.stdout + result.stderr)
+
+    def test_a_target_made_by_another_copy_meanwhile_is_never_nested_into(self):
+        # A stand-in `mv` makes the target, as a second copy finishing first would, just before the real move.
+        real_mv = shutil.which("mv")
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                self.runs += 1
+                shim = self.tmp / f"mvshim-{self.runs}"
+                shim.mkdir()
+                work = self.tmp / f"work-race-{self.runs}"
+                work.mkdir()
+                shutil.copy(script[1], work)
+                body = (f'#!/bin/sh\nmkdir "{(work / script[2]).as_posix()}"\n'
+                        f'echo winner > "{(work / script[2]).as_posix()}/winner.txt"\nexec "{Path(real_mv).as_posix()}" "$@"\n')
+                (shim / "mv").write_text(body, encoding="utf-8", newline="\n")
+                (shim / "mv").chmod(0o755)
+                env = dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+                result = subprocess.run([bash(), str(work / script[0]), str(self.source), "25646"],
+                                        capture_output=True, text=True, timeout=60, env=env)
+                self.assertNotEqual(result.returncode, 0, "the loser reported success")
+                self.assertEqual(sorted(p.name for p in (work / script[2]).iterdir()), ["winner.txt"])
+
+    def test_a_target_that_still_holds_the_unfinished_marker_is_named_as_unfinished(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                work = self.tmp / f"work-marked-{script[2]}"
+                work.mkdir()
+                shutil.copy(script[1], work)
+                (work / script[2]).mkdir()
+                (work / script[2] / UNFINISHED).write_text("", encoding="utf-8")
+                result, _ = self.run_script(script, "25647", work=work)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("is unfinished", result.stderr)
+                self.assertTrue((work / script[2] / UNFINISHED).is_file())
 
 class MakeTownServerTest(unittest.TestCase):
     def test_the_town_script_deletes_the_management_secret_line(self):

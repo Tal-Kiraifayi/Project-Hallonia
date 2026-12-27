@@ -30,6 +30,7 @@ fi
 cd "$(dirname "$0")"
 if [ -e server ]; then
   echo "server/ already exists here" >&2
+  [ -f server/.hallonia-copy-unfinished ] && echo "note: server/ is unfinished: cut off after the move; check it, then remove it" >&2
   exit 1
 fi
 # A copy cut off hard (kill, power loss) cannot clean up. Its folder is said to be unfinished only when it holds this
@@ -37,8 +38,8 @@ fi
 # not mentioned, as it cannot be shown to be ours.
 for old in ./.server-partial.*; do
   if [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/.hallonia-copy-unfinished" ]; then
-    echo "note: $old is an unfinished copy left by an earlier run that was cut off;" \
-         "it is not used and not deleted: remove it yourself" >&2
+    echo "note: $old is unfinished: cut off, or still being made by another copy;" \
+         "it is not used and not deleted: remove it only when no copy is running" >&2
   fi
 done
 STAGE=$(mktemp -d ./.server-partial.XXXXXX)
@@ -47,6 +48,7 @@ trap 'rm -rf "$STAGE"' EXIT
 for item in "$SOURCE"/*; do
   case "$(basename "$item")" in
     demo*|town|reload-check|logs|spike-results*|usercache.json|ops.json|whitelist.json|banned-*.json|"$SETTINGS") continue ;;
+    "$SETTINGS".*) echo "left out: $(basename "$item") (a copy of the settings file is never copied)" >&2; continue ;;
   esac
   cp -r "$item" "$STAGE"/
 done
@@ -112,6 +114,7 @@ awk -v port="$PORT" '
     # filter; an even number is a backslash of the value and joins nothing.
     line = $0
     sub(/\r$/, "", line)
+    if (index(line, "\r")) stop("has a carriage return inside it, which the game reads as a line break; fix it there first")
     if (line !~ /^[ \t\f]*[#!]/ && match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
     # A commented-out secret is dropped too, whichever secret it names.
     if (line ~ /^[ \t\f]*[#!].*(management-server-secret|rcon\.password|management-server-tls-keystore-password)/) next
@@ -128,7 +131,9 @@ awk -v port="$PORT" '
 # Marks the copy as a check server, the only kind a full run of the checks writes in (check_server.py). Written last,
 # so only a complete copy is marked; empty, because only its name counts.
 : > "$STAGE/.hallonia-check-server"
-rm "$STAGE/.hallonia-copy-unfinished"
-mv "$STAGE" server
+# Published without replacing or nesting: it fails, leaving the target alone, if another copy got there first.
+mv -T "$STAGE" server
 trap - EXIT
+[ ! -e "$STAGE" ] && [ ! -e "server/$(basename "$STAGE")" ] || { echo "the copy was not published cleanly" >&2; exit 1; }
+rm server/.hallonia-copy-unfinished
 echo "copied to $(pwd)/server, port $PORT"
