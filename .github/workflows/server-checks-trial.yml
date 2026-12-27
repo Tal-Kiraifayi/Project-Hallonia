@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #190 (the address starts of HAL-CHK-16, second try after run 70) and #189 (the stall start 189d of HAL-CHK-15) at 2324f7aca973cb2648201d9bf549cb9c87d7d8b6: main after #444, the same 485 checks, 481 expected to pass and 4 known gaps. Paper job 1 runs the two address starts and job 2 the stall start after its counted pass (.github/trial/faults.py).
-  BASELINE: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
+  # Issue 458 (one search a tick at night) at 2596867aae69f4a96ba8bee29d087b45ad7b629b: 486 checks, 482 expected to pass and 4 known gaps. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper job 1 also makes the 1 start with the old loop put back (.github/trial/faults.py): its check must fail.
+  BASELINE: 2596867aae69f4a96ba8bee29d087b45ad7b629b
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
+  RELOAD_COMMIT: 2596867aae69f4a96ba8bee29d087b45ad7b629b
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

@@ -1,9 +1,7 @@
-# Not counted: the address starts of #190 (HAL-CHK-16) and the stall start 189d of #189 (HAL-CHK-15) at
-# 2324f7aca973cb2648201d9bf549cb9c87d7d8b6. Paper job 1 runs 190a and 190b after its counted pass (12 minutes at most each): a
-# machine with no address but the loopback, and one whose other address drops the connection; both must FAIL, as the check's
-# README row says. They are a second try after run 70, where the namespace cut the build off from the idle daemon of the
-# counted pass. Paper job 2 runs 189d: a sleep on the main thread in the away-order check, which must still PASS. The other
-# 189 starts were shown in run 70 and are removed.
+# Not counted: the full run of issue 458 (one search a tick at night, Sleep.tick and NightSteps).
+# Paper job 1 runs the one start below after its counted pass: 1 start, at most 12 minutes. Its fault is the old loop put
+# back: the eight steps go on after a search that failed. The check sleep_one_search_a_tick_at_night must fail and show
+# more than one search in a tick (by the code, five).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -11,53 +9,29 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-LEAVE_CHECK = "loop_ai_app_not_closed_or_never_attached_companion_stays"
-LEAVE_FILE = "src/headless/java/dev/hallonia/spike/paper/AiLeaveChecks.java"
+SLEEP_FILE = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
+NIGHT_CHECK = "sleep_one_search_a_tick_at_night"
 
-AWAY_CHECKS = "src/headless/java/dev/hallonia/spike/paper/AwayOrderChecks.java"
-# Right after the companion's own tick found the body gone, where the five typed words race the 200th own tick: 3 s is 60 ticks
-# owed, past the burst a thread could lose by, and short of the check's 10 s.
-STALL_AFTER_THE_BODY_WENT = (AWAY_CHECKS, "            untilItsOwnTickSawTheBodyGo();\n            requestQueued(\"fetch wood\");\n            Typed fiveWords",
-                             "            untilItsOwnTickSawTheBodyGo();\n"
-                             "            onMain(() -> { try { Thread.sleep(3000); } catch (InterruptedException interrupted) "
-                             "{ Thread.currentThread().interrupt(); } });\n"
-                             "            requestQueued(\"fetch wood\");\n            Typed fiveWords")
-
-# A machine of its own inside the job's machine (a network namespace; no setting of the job's network is changed, and the
-# namespace is deleted at the end). The check server runs in it as the job's user, offline: the counted pass has cached all.
-NAMESPACE = "trialnet"
-
-
-def in_namespace(setup):
-    """The command of a start inside a network namespace with only what `setup` (root, inside it) adds to its loopback."""
-    return ["bash", "-c", f"""set -euo pipefail
-# The job's own daemons hold locks of ~/.gradle that are handed over through the loopback, which the namespace cuts off.
-./gradlew --stop
-sudo ip netns add {NAMESPACE}
-trap 'sudo ip netns delete {NAMESPACE}' EXIT
-sudo ip netns exec {NAMESPACE} ip link set lo up
-{setup}
-sudo ip netns exec {NAMESPACE} sudo -H -u "$(id -un)" env "PATH=$PATH" "JAVA_HOME=${{JAVA_HOME:-}}" ./gradlew --offline --no-daemon --console=plain headlessChecks
-"""]
-
-
-VETH = (f"sudo ip netns exec {NAMESPACE} sh -c 'ip link add va type veth peer name vb && ip addr add 10.99.0.1/24 dev va"
-        " && ip link set va up && ip link set vb up'")
-SILENT = f"sudo ip netns exec {NAMESPACE} iptables -A INPUT -d 10.99.0.1 -j DROP"
-LOOPBACK = "loop_endpoint_on_loopback_only"
+# The loop before issue 458: a step that searched and failed did not end the tick.
+OLD_LOOP = (SLEEP_FILE,
+            "        if (!NightSteps.take(MOST_STEPS_A_TICK, steering::searches,\n"
+            "                () -> isEnoughForThisTick(body, steering, ownerBed))) {\n"
+            "            steering.stop();\n"
+            "        }\n",
+            "        for (int steps = 0; steps < MOST_STEPS_A_TICK; steps++) {\n"
+            "            if (isEnoughForThisTick(body, steering, ownerBed)) {\n"
+            "                return;\n"
+            "            }\n"
+            "        }\n"
+            "        steering.stop();\n")
 
 STARTS = {
-    "189d": {"run": 2, "edits": [STALL_AFTER_THE_BODY_WENT], "proofs": [
-        ("five typed orders to a companion away are each told too far away through a stall of 3 s after the body went",
-         "loop_typed_order_to_a_companion_away_tells_too_far_away", "PASS",
-         r"^typed after tick \d+, \d+ of their own ticks after the body went, heard \[(Ranger is too far away\.?(, )?){5}\]")]},
-    # Documented as failing here (spikes/body-paper/README.md, the row of the check): the claim cannot be shown, so no pass.
-    "190a": {"run": 1, "edits": [], "command": in_namespace(""), "only": True, "proofs": [
-        ("a machine with no address but the loopback", LOOPBACK, "FAIL",
-         r"^this machine has no address but the loopback, so binding to no other cannot be shown$")]},
-    "190b": {"run": 1, "edits": [], "command": in_namespace(VETH + "\n" + SILENT), "only": True, "proofs": [
-        ("a machine whose other address drops the connection", LOOPBACK, "FAIL",
-         r"^it could not be shown that no connection is taken at \[.*10\.99\.0\.1 \(no answer within \d+ ms\)")]},
+    "458a": {
+        "run": 1,
+        "edits": [OLD_LOOP],
+        "proofs": [("the old loop: more than one search for a way in a tick", NIGHT_CHECK, "FAIL",
+                    r"^most searches in one tick: [2-9]")],
+    },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
