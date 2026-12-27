@@ -1775,7 +1775,8 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "A move of a stack between the cursor and the pack (cases a to h, j, k, l, m, p, q, s and t of the stored-record page, section"
+            return "A move of a stack between the cursor and the pack (cases a to h, j, k, l, m, p, q, s and t of the"
+                    + " stored-record page, section"
                     + " 10.4: put down and picked up, in one tick or ticks apart, a drag inside the pack or mixed, a"
                     + " swap, a right click, another handler that cancels, moves or closes): when the packet is done"
                     + " and before any tick or tidying, no item is twice or missing in the file's inventory and shadow"
