@@ -322,7 +322,8 @@ class CompanionSessionPortsTest {
         assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")), "the new one's arrival");
         // The first try made a companion before its old one would not go, and dropped it: this one is the third.
         assertSame(members.get(2), session.companionOf(ID).orElse(null), "the new one stays");
-        assertEquals(List.of("removed"), linesOf(() -> session.left(ID)), "never told of, so no end is told");
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> session.left(ID)),
+                "told of once it was committed, so its end is told");
     }
 
     /**
@@ -787,17 +788,53 @@ class CompanionSessionPortsTest {
         assertEquals(List.of(WAITS, "pauses", "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)), "a new wait");
     }
 
-    /** Only for a companion the listener was told of: one made fresh whose arrival threw is not. */
+    /** One made fresh whose arrival threw is in the session, so the listener is told of it, and of its wait. */
     @Test
-    void aWaitIsNotToldForACompanionTheListenerWasNotToldOf() {
+    void aWaitIsToldForACompanionMadeFreshWhoseArrivalThrew() {
         nextThrowsAsItArrives = true;
-        assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")));
-        assertTrue(session.hasCompanion(ID), "a companion that stays in the session");
-        assertEquals(List.of(WAITS, "pauses"), linesOf(() -> session.leftForSecondLogin(ID)),
-                "a wait, told to no one");
-        nextThrowsAsItArrives = false;
-        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
-                linesOf(() -> session.joined(ID, login("Ann again"))), "a return, told to no one");
+        List<String> fresh = linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> session.fresh(ID, login("Ann"))));
+        assertAll(
+                () -> assertTrue(fresh.contains("made 1 FRESH"), fresh.toString()),
+                () -> assertTrue(session.hasCompanion(ID), "a companion that stays in the session"),
+                () -> assertEquals(List.of(WAITS, "pauses", "waits 1"),
+                        linesOf(() -> session.leftForSecondLogin(ID)), "a wait, told"));
+    }
+
+    /**
+     * Staged first: a new one that cannot be given all of the old one's pack is thrown away, and the old one is given
+     * back with nothing removed, ended or told.
+     */
+    @Test
+    void madeFreshWhenTheStageSaysNoTheOldOneStaysAsItWasWithNothingToldOrRemoved() {
+        MemberMaker<Login, Member> refusing = new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public boolean stage(Member next, Member old) {
+                lines.add("stage " + (members.indexOf(old) + 1) + " to " + (members.indexOf(next) + 1) + " says no");
+                return false;
+            }
+
+            @Override
+            public void handOver(Member next, Member old) {
+                lines.add("hands over");
+            }
+        };
+        CompanionSession<Login, Member> keeping = sessionMadeBy(refusing, LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member[] given = new Member[1];
+        List<String> fresh = linesOf(() -> given[0] = keeping.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(List.of("stage 1 to 2 says no",
+                        "T|Wren|fresh stopped: the new companion could not be given all of the old one's pack;"
+                                + " the old one stays"), fresh),
+                () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
+                () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the owner's companion"),
+                () -> assertEquals(1, keeping.companions(), "companions"));
     }
 
     /** Each telling is contained as the others are: a listener who throws is logged and nothing else changes. */

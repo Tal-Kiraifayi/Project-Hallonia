@@ -42,6 +42,17 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     }
 
     /**
+     * Before the old companion is touched: the new one's pack is filled with copies of what the old one holds. Until
+     * this says yes the old one has the word on every item, and the copies are copies, in a pack nobody can see or
+     * reach; the new one is thrown away on a no. True only if every item is surely in the new pack (a write that threw,
+     * a look that threw, an item that is not there all make it false). It must not move or drop anything of the old
+     * one's. By default true: nothing to stage.
+     */
+    default boolean stage(M next, M old) {
+        return true;
+    }
+
+    /**
      * Called once the old companion is out of the world and the new one is in the session, before the new one's body is
      * made: what the old one holds that is the owner's goes to the new one, so that nothing is lost or doubled. It must
      * not throw (a throw is logged and the new one goes on as it is). By default nothing is handed over.

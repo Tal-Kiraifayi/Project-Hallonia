@@ -182,8 +182,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * removed: a throw there goes to the caller, leaves the old one in the session and still told of, nothing handed
      * over. Once it is out its end is told. Then the new one is put in the session, what the old one held is handed
      * over ({@link MemberMaker#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and
-     * what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, not told
-     * of. The old one may have been leaving by itself or put away: that mark ends with it. With no old companion this
+     * what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, and the
+     * listener is told of it all the same. Before the old one is touched, the new one is staged
+     * ({@link MemberMaker#stage}): if that says no, the old one stays as it is, with its pack, and it is given back.
+     * The old one may have been leaving by itself or put away: that mark ends with it. With no old companion this
      * makes one with the starting kit; the command never asks that, it answers the help.
      *
      * @return the new companion
@@ -192,6 +194,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         Seated<O, M> old = companions.get(id);
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
+        if (old != null && !maker.stage(made, old.member())) {
+            // The old one still has the word on everything it holds; the staged copies are thrown away with `made`.
+            say("fresh stopped: the new companion could not be given all of the old one's pack; the old one stays");
+            return old.member();
+        }
         if (old != null) {
             // Told after the removal worked: a removal that throws leaves the old one here, so its events must go on.
             old.member().remove();
@@ -210,9 +217,13 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                 report("handing over to the new companion threw; it goes on as it is", trouble);
             }
         }
-        companion.member().arriveBesideOwner();
-        tellMade(id, companion, SessionListener.Made.FRESH);
-        say("made fresh");
+        try {
+            companion.member().arriveBesideOwner();
+        } finally {
+            // Committed: it is in the session, so the listener is told whatever the arrival threw.
+            tellMade(id, companion, SessionListener.Made.FRESH);
+            say("made fresh");
+        }
         return companion.member();
     }
 

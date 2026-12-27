@@ -88,9 +88,12 @@ final class PutAwayChecks {
     private static final String HAS_LEFT_LINE = "Ranger has left. /companion come brings them back.";
     private static final String BACK_LINE = "Ranger is back.";
     /** What the owner hears after /companion fresh (Proposed wording): the page's ruling, "keep the pack, no new kit". */
-    static final String FRESH_LINE = "Ranger is as new: full health and food, a new body beside you. Their pack, what"
-            + " they wear and what they hold are theirs still, and there is no new kit.";
-    private static final String FRESH_DROPPED = " Some of it is on the ground beside you.";
+    static final String FRESH_LINE = "Ranger is as new: full health and food. Their new body appears beside you when"
+            + " there is ground for it. Their pack, what they wear and what they hold are theirs still, and there is no"
+            + " new kit.";
+    /** What the owner hears when the new pack could not surely be given everything (Proposed wording). */
+    static final String FRESH_STOPPED = "Making Ranger fresh did not work and was stopped: their pack was not touched"
+            + " and they stay as they are. What they were doing may have ended.";
     private static final String NO_GROUND_LINE =
             "Ranger is waiting: there is no ground under you they can stand on.";
     private static final String MEAL_TO_INVENTORY =
@@ -126,7 +129,8 @@ final class PutAwayChecks {
                 new OldOrderAfterCome(), new NoGroundIsTriedAgain(), new EndsAtTheOwnersQuit(),
                 new AsleepInABed(), new OnGuard(), new FreshKeepsThePack(), new FreshWhilePutAway(),
                 new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER),
-                new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY), new FreshWhenThePackThrowsHalfWay(),
+                new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY), new FreshThatCannotBeStaged(),
+                new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
                 new FreshWhileDead());
     }
@@ -171,6 +175,7 @@ final class PutAwayChecks {
         TakingOut takingOut = TakingOut.GOES;
         /** How each slot of a fresh companion's pack is written: plain, unless a check says a slot refuses. */
         PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
+        PackHandOver.PackLook packLook = PackHandOver.PLAIN_LOOK;
         int takingsOut;
         /** Which body, counted from 1, throws once as the rest of the companion is told of it; 0 for none. */
         int bodyThatThrowsAsItIsMade;
@@ -260,7 +265,8 @@ final class PutAwayChecks {
         private MemberMaker<PlayerOwner, DemoCompanion> maker() {
             // The plugin's own maker for a fresh companion, so that a check takes the road a player's fresh takes.
             CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
-                    Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item));
+                    Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
+                    (pack, slot) -> packLook.at(pack, slot));
             return new MemberMaker<>() {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
@@ -747,52 +753,102 @@ final class PutAwayChecks {
         }
     }
 
-    private static final class FreshWhenThePackThrowsHalfWay extends FreshScene {
+    /**
+     * The new pack cannot surely be given a slot: the staging says no, the old companion stays with its pack, nothing
+     * is dropped and the owner is told. Each fault at each kind of slot, then a fresh with no fault that works. The two
+     * faults of the review together are among them: a write that lands and throws, with a look that throws.
+     */
+    private static final class FreshThatCannotBeStaged extends FreshScene {
+        private static final int HELD_SLOT = 40;
+
+        private enum Fault {
+            /** The write throws and nothing landed. */
+            REFUSED,
+            /** The write lands and throws, and the look throws too: held in the stage and unseen. */
+            LANDED_AND_UNREADABLE,
+            /** The write returns and nothing landed. */
+            NEVER_LANDS
+        }
+
         private boolean typed;
 
         @Override
         public String id() {
-            return "fresh_when_the_new_pack_refuses_a_slot_loses_nothing";
+            return "fresh_that_cannot_be_staged_stops_and_loses_nothing";
         }
 
         @Override
         public String claim() {
-            return "/companion fresh while the new pack refuses one slot half way through (the named item's): the slots"
-                    + " before and after it are handed over, the refused stack lies beside the owner once, every item"
-                    + " counted before and after, one body, and the owner is told some of it is on the ground";
+            return "/companion fresh while the new pack refuses a slot, takes it and throws with a look that throws, or"
+                    + " takes nothing and says nothing, each at a carried, a worn and a held slot: the old companion"
+                    + " stays with every slot as it was, nothing lies on the ground, no body is made, the AI loop is"
+                    + " told nothing, the owner hears that it did not work and every item is counted once; then a"
+                    + " fresh with no fault gives the new companion every slot";
         }
 
         @Override
         Outcome play(int tick) {
             if (!typed) {
                 typed = true;
-                packWrite = (pack, slot, item) -> {
-                    if (slot == NAMED_SLOT) {
-                        throw new IllegalStateException(id());
-                    }
-                    PackHandOver.PLAIN.put(pack, slot, item);
-                };
                 stageThePack();
-                heard = heard();
                 countAnew();
                 Map<Integer, ItemStack> before = slotsOf(companion);
+                expect(before.containsKey(NAMED_SLOT) && before.containsKey(CHESTPLATE_SLOT)
+                        && before.containsKey(HELD_SLOT), "cannot stage: " + before.keySet());
+                for (Fault fault : Fault.values()) {
+                    for (int slot : List.of(NAMED_SLOT, CHESTPLATE_SLOT, HELD_SLOT)) {
+                        failAt(fault, slot);
+                        String when = fault + " at " + slot;
+                        heard = heard();
+                        typeFresh();
+                        expect(companion == old, "fresh replaced the companion: " + when);
+                        expectEqual(List.of(FRESH_STOPPED), heardSince(heard), "the lines: " + when);
+                        expectEqual(before, slotsOf(companion), "the carried slots: " + when);
+                        expectEqual(0, newItems().size(), "stacks on the ground: " + when);
+                        expectEqual(1, bodies.size(), "bodies made: " + when);
+                        expectEqual(List.of("made"), loopTold, "the loop's side was told: " + when);
+                        expectNoItemLostOrDoubled("after " + when);
+                    }
+                }
+                packWrite = PackHandOver.PLAIN;
+                packLook = PackHandOver.PLAIN_LOOK;
+                heard = heard();
                 typeFresh();
-                Map<Integer, ItemStack> after = slotsOf(companion);
-                Map<Integer, ItemStack> expected = new java.util.TreeMap<>(before);
-                expected.remove(NAMED_SLOT);
-                expectEqual(expected, after, "the carried slots but the refused one");
-                expectEqual(1, newItems().size(), "stacks on the ground");
-                expectEqual(named(), newItems().isEmpty() ? null : newItems().getFirst().getItemStack(), "what lies there");
+                expect(companion != old, "the fresh with no fault did not replace the companion");
+                expectEqual(before, slotsOf(companion), "the carried slots after the fresh with no fault");
                 return null;
             }
             if (!standsThere()) {
                 return null;
             }
             expectOneBodyBeside(player.asPlayer().getLocation());
-            expectEqual(List.of(FRESH_LINE + FRESH_DROPPED), heardSince(heard), "the lines");
+            expectEqual(List.of(FRESH_LINE), heardSince(heard), "the lines");
             expectNoItemLostOrDoubled("once the fresh one stands");
-            seen.add("one slot refused, its stack beside the owner");
+            seen.add("nine faults stopped it with nothing moved, then it worked");
             return finish();
+        }
+
+        private void failAt(Fault fault, int bad) {
+            packWrite = (pack, slot, item) -> {
+                if (slot != bad) {
+                    PackHandOver.PLAIN.put(pack, slot, item);
+                    return;
+                }
+                switch (fault) {
+                    case NEVER_LANDS -> { }
+                    case REFUSED -> throw new IllegalStateException(id() + " " + fault);
+                    case LANDED_AND_UNREADABLE -> {
+                        PackHandOver.PLAIN.put(pack, slot, item);
+                        throw new IllegalStateException(id() + " " + fault);
+                    }
+                }
+            };
+            packLook = (pack, slot) -> {
+                if (fault == Fault.LANDED_AND_UNREADABLE && slot == bad) {
+                    throw new IllegalStateException(id() + " look");
+                }
+                return PackHandOver.PLAIN_LOOK.at(pack, slot);
+            };
         }
     }
 
@@ -2605,6 +2661,76 @@ final class PutAwayChecks {
             int trades = player.tradeScreensOpened();
             type("trade");
             expectEqual(trades + 1, player.tradeScreensOpened(), "cannot stage: request screens opened again");
+        }
+
+        private int firstSmelt() {
+            Player owner = player.asPlayer();
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    Items.stockOf(owner.getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
+                    return line;
+                }
+            }
+            return -1;
+        }
+    }
+
+    /**
+     * A smelt picked on the request screen, and before the next tick a fresh companion: the callback the smelt put off
+     * belongs to the old pack, whose number is raised as its items go over, so it closes nothing of the new stay and
+     * opens no furnace.
+     */
+    private static final class FreshOldRequestCallback extends FreshScene {
+        private static final int VERDICT_AT = START_AT + 4;
+        private int closed;
+        private int opened;
+
+        @Override
+        public String id() {
+            return "fresh_old_request_callback_does_nothing_after_fresh";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt picked on the request screen, and in the same tick /companion fresh: the screen is closed"
+                    + " once by the fresh, and when the callback the smelt put off comes on the next tick no screen is"
+                    + " closed, no furnace opened, and the new companion has no errand";
+        }
+
+        @Override
+        void setUp() {
+            super.setUp();
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            arena.block((int) ScriptedCompanionCheck.OWNER_DX + 2, 1, 2, Material.FURNACE);
+            ending.onEnd(() -> arena.block((int) ScriptedCompanionCheck.OWNER_DX + 2, 1, 2, Material.AIR));
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                type("trade");
+                int line = firstSmelt();
+                expect(line >= 0 && Workplaces.nearest(companion.body().getLocation(), Material.FURNACE) != null,
+                        "cannot stage: smelt line " + line + ", or no furnace in reach");
+                int closedBefore = player.screensClosed();
+                demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), line));
+                expect(companion.workload().hasErrand(), "cannot stage: the smelt was not taken on");
+                typeFresh();
+                expect(companion != old, "fresh kept the old companion");
+                expectEqual(1, player.screensClosed() - closedBefore, "request screens closed by the fresh");
+                closed = player.screensClosed();
+                opened = player.opened().size();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            expectEqual(0, player.screensClosed() - closed, "screens closed by the callback");
+            expectEqual(0, player.opened().size() - opened, "furnace screens opened");
+            expect(!companion.workload().hasErrand(), "the new companion has the smelt");
+            seen.add("screens closed " + (player.screensClosed() - closed) + ", furnaces opened "
+                    + (player.opened().size() - opened));
+            return finish();
         }
 
         private int firstSmelt() {

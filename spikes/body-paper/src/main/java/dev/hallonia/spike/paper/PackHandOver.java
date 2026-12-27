@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.PackStage;
 import dev.hallonia.spike.core.SlotHandOver;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -20,6 +21,15 @@ final class PackHandOver {
     interface PackWrite {
         void put(CompanionPack pack, int slot, ItemStack item);
     }
+
+    /** How the new pack's slot is looked at after it was written: the checks give one that throws. */
+    @FunctionalInterface
+    interface PackLook {
+        ItemStack at(CompanionPack pack, int slot);
+    }
+
+    /** The plain look: what the slot holds. */
+    static final PackLook PLAIN_LOOK = (pack, slot) -> pack.getInventory().getItem(slot);
 
     /** The plain write: the item goes in the slot as it is, a worn slot too, so that nothing is turned away. */
     static final PackWrite PLAIN = (pack, slot, item) -> pack.getInventory().setItem(slot, item);
@@ -46,6 +56,48 @@ final class PackHandOver {
                 slot -> from.getInventory().setItem(slot, null),
                 ItemStack::toString,
                 log));
+    }
+
+    /**
+     * {@code /companion fresh}, first half: copies of what {@code from} holds, each at its slot, are put into
+     * {@code to}, a pack nobody can see or reach yet, and the old pack is only read ({@link PackStage}). Until this
+     * says yes the OLD pack has the word on every item and the copies are copies; nothing is dropped. False if any
+     * slot is not surely in the new pack.
+     */
+    static boolean stage(CompanionPack from, CompanionPack to, Consumer<String> log, PackWrite write, PackLook look) {
+        return PackStage.fill(CompanionPack.CARRIED_SLOTS, new PackStage.Ports<>(
+                slot -> from.getInventory().getItem(slot),
+                ItemStack::isEmpty,
+                CompanionPack::isMarker,
+                ItemStack::clone,
+                (item, slot) -> write.put(to, slot, item),
+                slot -> look.at(to, slot),
+                ItemStack::equals,
+                log));
+    }
+
+    /**
+     * {@code /companion fresh}, second half, once the swap is done: from now the NEW pack has the word, and the old
+     * pack is retired. No click or tidying writes to it again, and its items are cleared, each slot on its own, a throw
+     * logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
+     * a second item anybody can reach (its screens are closed and its companion is out of the session).
+     */
+    static void retire(CompanionPack from, Consumer<String> log) {
+        from.handedOver();
+        for (int slot : CompanionPack.CARRIED_SLOTS) {
+            try {
+                ItemStack item = from.getInventory().getItem(slot);
+                if (item != null && !CompanionPack.isMarker(item)) {
+                    from.getInventory().setItem(slot, null);
+                }
+            } catch (RuntimeException notCleared) {
+                try {
+                    log.accept("slot " + slot + " of the retired pack could not be cleared: " + notCleared);
+                } catch (RuntimeException unheard) {
+                    // A log that throws changes nothing.
+                }
+            }
+        }
     }
 
     /**

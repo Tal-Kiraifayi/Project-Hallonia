@@ -225,12 +225,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * What {@code /companion fresh} kept of the old companion, in stacks: the pack's hand-over, and one more lost if it
-     * did not run to its end or the meal's leftovers did not come over, as neither is then known to be safe.
+     * What {@code /companion fresh} kept of the old companion, in stacks: none dropped, as the pack is staged before
+     * anything is touched, and one lost if the meal's leftovers did not come over.
      */
     SlotHandOver.Result keptOfTheOldOne() {
-        SlotHandOver.Result packed = handedOver().orElse(new SlotHandOver.Result(0, 1));
-        return mealNotTaken ? new SlotHandOver.Result(packed.dropped(), packed.lost() + 1) : packed;
+        return new SlotHandOver.Result(0, mealNotTaken ? 1 : 0);
     }
 
     /** What the pack's hand-over came to; empty if it did not run to its end. */
@@ -590,18 +589,32 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * {@code /companion fresh}: this new companion, which has no body yet and no kit, is handed what the old one holds
-     * that is the owner's: its pack, worn and held items each at the same slot, and what its meal left beside the
-     * pack ({@link Meal#takeOver}). Not its health, hunger, order, errand or backlog: it starts at full health and
-     * fed, as a fresh companion always did. Each part on its own, and nothing throws: what the new pack does not take
-     * is dropped beside the owner ({@link PackHandOver}). Call it once the old body is out of the world.
+     * {@code /companion fresh}, before the old companion is touched: this new companion, which has no body yet and no
+     * kit, is staged with copies of what the old one holds that is the owner's: its pack, worn and held items each at
+     * the same slot ({@link PackHandOver#stage}). The old pack has the word until this says yes, and nothing is
+     * dropped. False if any slot is not surely in this pack, or if staging threw: this one is then thrown away.
      *
      * @param write how the new pack's slots are written; the checks give one that refuses
+     * @param look how a slot is looked at after it was written; the checks give one that throws
      */
-    void keepsThePackOf(DemoCompanion old, PackHandOver.PackWrite write) {
+    boolean stagesThePackOf(DemoCompanion old, PackHandOver.PackWrite write, PackHandOver.PackLook look) {
+        try {
+            return PackHandOver.stage(old.pack, pack, this::say, write, look);
+        } catch (RuntimeException unsure) {
+            say("staging the old companion's pack threw, so nothing is handed over: " + unsure);
+            return false;
+        }
+    }
+
+    /**
+     * {@code /companion fresh}, after the swap: this companion's pack has the word, the old pack is retired
+     * ({@link PackHandOver#retire}), and what its meal left beside the pack goes over ({@link Meal#takeOver}). Not its
+     * health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always did.
+     * Each part on its own, and nothing throws. Call it once the old body is out of the world.
+     */
+    void keepsThePackOf(DemoCompanion old) {
         TickParts parts = new TickParts();
-        parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location, owner::location, this::say,
-                write));
+        parts.run(() -> PackHandOver.retire(old.pack, this::say));
         parts.run(() -> {
             try {
                 meal.takeOver(old.meal);

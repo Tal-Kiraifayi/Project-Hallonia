@@ -79,19 +79,31 @@ final class CompanionCommand implements TabExecutor {
     /** What a player who is not an operator is told, with the companion's name. */
     static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
 
+    /**
+     * What the owner is told when making their companion fresh did not work and was stopped (Proposed): the new pack
+     * could not surely be given everything, so the old companion stays and nothing of its pack was touched. What it was
+     * doing, its meal, its jobs and its screens, may have ended: they end before the pack is tried.
+     */
+    static String freshStopped(String name) {
+        return "Making " + name + " fresh did not work and was stopped: their pack was not touched and they stay as"
+                + " they are. What they were doing may have ended.";
+    }
+
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
         return freshReply(name, 0, 0);
     }
 
     /**
-     * As {@link #freshReply(String)}, and what the new pack did not take (the wording is Proposed): "Ranger is as new:
-     * full health and food, a new body beside you. Their pack, what they wear and what they hold are theirs still, and
-     * there is no new kit." If something was dropped, " Some of it is on the ground beside you." If something could not
-     * be saved, " Not everything they carried could be saved."
+     * As {@link #freshReply(String)}, and what could not be kept (the wording is Proposed): "Ranger is as new: full
+     * health and food. Their new body appears beside you when there is ground for it. Their pack, what they wear and
+     * what they hold are theirs still, and there is no new kit." If something was dropped, " Some of it is on the
+     * ground beside you." If something could not be saved, " Not everything they carried could be saved." Nothing is
+     * dropped since the pack is staged first; the second is for the meal's leftovers.
      */
     static String freshReply(String name, int dropped, int lost) {
-        StringBuilder line = new StringBuilder(name + " is as new: full health and food, a new body beside you."
+        StringBuilder line = new StringBuilder(name + " is as new: full health and food."
+                + " Their new body appears beside you when there is ground for it."
                 + " Their pack, what they wear and what they hold are theirs still, and there is no new kit.");
         if (dropped > 0) {
             line.append(" Some of it is on the ground beside you.");
@@ -289,6 +301,10 @@ final class CompanionCommand implements TabExecutor {
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);
+        if (fresh == companion) {
+            player.sendMessage(Component.text(freshStopped(companion.name())));
+            return;
+        }
         // A step of the hand-over that did not run to its end is not known to be safe: counted as one stack lost.
         SlotHandOver.Result kept = fresh.keptOfTheOldOne();
         player.sendMessage(Component.text(freshReply(fresh.name(), kept.dropped(), kept.lost())));

@@ -256,19 +256,29 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   every word answers one line).
 - *No companion:* the help text, as for every word (section 1, note [c]); no companion is made, so no kit.
 
-- **Order, so that nothing is lost or doubled whatever throws.** The new companion is made first, with no kit
-  (`MemberMaker.makeFresh`, a throw changes nothing). The old one's body then stops what it does: a meal in its hand is
-  settled as at a putting away, so no item is outside the pack. Then the old companion is removed, and only then are the
-  pack and the meal's leftovers handed over (`MemberMaker.handOver`), slot by slot, each slot ending in the new pack,
-  on the ground beside the owner, or reported lost (`SlotHandOver`). A body that will not go stops the whole fresh with
-  nothing moved.
+- **Order, so that nothing is lost or doubled whatever throws, by staging.** The new companion is made first, with
+  no kit (`MemberMaker.makeFresh`, a throw changes nothing). The old one's body then stops what it does: a meal in its
+  hand is settled as at a putting away, so no item is outside the pack. Then the new pack, which nobody can see or reach
+  yet, is filled with copies of the old pack's slots (`MemberMaker.stage`, `PackStage`), the old pack only read. The old
+  pack has the word until every slot is surely in the new one (a write or a look that threw, or an item not there, is
+  not sure); the copies are copies until then, and nothing is dropped. On a no, the new one is thrown away, the old one
+  stays with its pack and the owner is told in one line that it did not work (Proposed wording). On a yes the old one
+  is removed (a body that will not go stops the fresh: the staged copies are thrown away and the old pack is
+  untouched), the new one is put in the session and has the word, and only then is the old pack retired and the meal's
+  leftovers moved (`MemberMaker.handOver`). What a stopped or refused fresh has already done is what ends before the
+  pack is tried: the meal in hand is settled, the jobs are forgotten and the screens are closed.
+- **The same hole in the replacement.** `SlotHandOver`, which hands over the pack of a companion replaced after its
+  tick kept throwing (`CompanionReplacement`), cannot say no: a write that landed and threw, with a look that threw,
+  is held and dropped both (doubled); a write that never landed with both drops refused leaves the item in the
+  retired pack (lost). Not changed here; the staging could serve it too (known issue TD-40).
 - **With slice 1b.** `fresh` while put away ends that putting away: a return an AI app's contact asked for just
   before names its number, which the session no longer has, so nobody is brought back and no second body is made.
   The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for
   it (Verified by reading; `LoopReturnTest` and `CompanionSessionPortsTest`).
 - **Screens and the dead.** Both screens of the old companion, its pack window and the owner's request screen, are
   closed before anything moves (`DemoMode`: `old.closeScreens`); a click on either afterwards moves nothing into the
-  old pack. A dead one that is made fresh is replaced at once: the old countdown is not ticked any more, so it brings
+  old pack. A smelt picked just before `fresh` puts off a callback to the next tick: it belongs to the old pack, whose
+  number is raised as it is retired, so it closes nothing of the new stay and shows no furnace. A dead one that is made fresh is replaced at once: the old countdown is not ticked any more, so it brings
   nobody and says nothing. Both are server checks (Hypothesis): `fresh_closes_its_screens_and_nothing_goes_into_the_old_pack`,
   `fresh_while_dead_brings_a_fresh_one_at_once_and_the_old_return_brings_nobody`.
 - **A second login** has no `fresh`: an owner whose login is paused is logged out and cannot type it, so there is
