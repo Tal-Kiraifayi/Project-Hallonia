@@ -1,8 +1,7 @@
-# The full run of #468 (issue #237: the room sweep passes over a column it never enters in a chunk not loaded). Paper job 1
-# runs the two starts below after its counted pass, 12 minutes at most each. 237a: the mend taken out, a column not loaded
-# refuses room at once whether the sweep enters it or not; terrain_room_beside_an_unloaded_chunk must fail on its first
-# query only. 237b: the allowance of 0.001 kept for a column not loaded, so that a footprint entering it by a hair is
-# let through; the check must fail on its third query only. The mod has no second start in this workflow.
+# The full run of #469, play side (issue #469: a body the server does not tick cannot move, so ticks without ageing must
+# not count as walked). Paper job 1 runs the one start below after its counted pass, 12 minutes at most. 469a: the mend taken
+# out, every tick of a walk counts as walked again although the body did not age; the check
+# gather_order_while_the_body_is_not_ticked_still_fells_the_tree must fail, and nothing else. The mod has no second start in this workflow.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -10,36 +9,20 @@ from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
-TERRAIN_FILE = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
-SIDE_CHECK = "terrain_room_beside_an_unloaded_chunk"
+# The core is a build of its own beside the body, so the file is reached from the body's folder.
+WALK_FILE = "../../core/src/main/java/dev/hallonia/spike/core/WalkAllowance.java"
+WALK_CHECK = "gather_order_while_the_body_is_not_ticked_still_fells_the_tree"
 
-# Issue 237 as it was: a column not loaded refused room whether the sweep entered it or not.
-NO_SKIP = (TERRAIN_FILE,
-           "                    if (isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, -UNLOADED_MARGIN)) {\n"
-           "                        return false;\n"
-           "                    }\n"
-           "                    continue;\n",
-           "                    return false;\n")
-# The first mend: the allowance of a loaded shape, 0.001 taken off, kept for a column not loaded.
-LOADED_ALLOWANCE = (TERRAIN_FILE, "toZ - fromZ, -UNLOADED_MARGIN)", "toZ - fromZ, TOUCHING)")
-# The check's detail, up to its three queries: the first (never entered), the second (entered), the third (by a hair).
-QUERIES = ("never enters in a chunk not loaded: {}, the chunk loaded afterwards: no; a column the sweep enters in it: {}, "
-           "the chunk loaded afterwards: no; a column the footprint enters by a hair: {}, the chunk loaded afterwards: no")
+# The mend of #469 taken out: every tick counts as walked, whether the body aged or not.
+EVERY_TICK_WALKED = (WALK_FILE, "if (counted && ageInTicks == ageAtLastCount) {", "if (false) {")
 
 STARTS = {
-    "237a": {
+    "469a": {
         "run": 1,
         "only": True,
-        "edits": [NO_SKIP],
-        "proofs": [("the mend taken out: a column the sweep never enters refuses room for its chunk", SIDE_CHECK, "FAIL",
-                    re.escape(QUERIES.format("refused", "refused", "refused")))],
-    },
-    "237b": {
-        "run": 1,
-        "only": True,
-        "edits": [LOADED_ALLOWANCE],
-        "proofs": [("the loaded allowance kept for a column not loaded: a footprint entering it by a hair is let through",
-                    SIDE_CHECK, "FAIL", re.escape(QUERIES.format("room", "refused", "room")))],
+        "edits": [EVERY_TICK_WALKED],
+        "proofs": [("the mend taken out: ticks without ageing count as walked, and the errand is given up while the body is not ticked",
+                    WALK_CHECK, "FAIL", r"the errand ended \d+ ticks after the order, the body not ticked once")],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

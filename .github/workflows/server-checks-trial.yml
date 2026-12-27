@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #468 (issue #237, the room sweep passes over a column it never enters in a chunk not loaded) at 55e67259bffc833a5595ec66bf9104616ec9231f: paper 5, neoforge 5, reload 4 as before. Paper job 1 also makes 2 starts with a fault (.github/trial/faults.py): the mend taken out, and the loaded allowance kept for a column not loaded; each must fail terrain_room_beside_an_unloaded_chunk and nothing else. The mod has no second start.
-  BASELINE: 55e67259bffc833a5595ec66bf9104616ec9231f
+  # The full counted run of #469, play side (issue #469, ticks without ageing counted as walked) at 8967dd21f5b11757139830e68f8032a1350c54f4: paper 5, neoforge 5, reload 4 as before. Paper job 1 also makes 1 start with a fault (.github/trial/faults.py): the mend taken out; it must fail gather_order_while_the_body_is_not_ticked_still_fells_the_tree and nothing else. The mod has no second start.
+  BASELINE: 8967dd21f5b11757139830e68f8032a1350c54f4
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 55e67259bffc833a5595ec66bf9104616ec9231f
+  RELOAD_COMMIT: 8967dd21f5b11757139830e68f8032a1350c54f4
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -25,8 +25,8 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for two starts with faults (12 each at most, 2.5 in run 27) and files.
-    timeout-minutes: 75
+    # 30 for the counted pass, as before, and room for one start with a fault (12 at most, 2.5 in run 27) and files.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -287,16 +287,16 @@ jobs:
             spikes/body-neoforge/run/spike-results.tsv
 
       # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. Two more starts of the same server folder with a fault each put in on purpose, to see the
-      # check of a return that threw fail for its own reason (.github/trial/faults.py says which, and what proves them).
+      # can turn the job red. One more start of the same server folder with a fault put in on purpose, to see the
+      # check of the walk allowance fail for its own reason (.github/trial/faults.py says which, and what proves them).
       - name: Paper, a start with a fault made on purpose (not counted)
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
         if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run <= 5 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
-        # At most two starts for a job, 12 minutes each at most; faults.py makes only the starts of this job's run.
-        timeout-minutes: 26
+        # At most one start for a job, 12 minutes at most; faults.py makes only the starts of this job's run.
+        timeout-minutes: 14
         working-directory: spikes/body-paper
         env:
           TRIAL_RUN: ${{ matrix.run }}
