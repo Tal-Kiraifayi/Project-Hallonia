@@ -136,6 +136,16 @@ final class ShadowRecordChecks {
 
         abstract List<Step> script();
 
+        /** The one way a listener of a check is registered: it hears this check's own login only. */
+        final void hear(Listener listener) {
+            hearAs(listener, login.id());
+        }
+
+        /** As {@link #hear}, for the login given: the harness check registers its probes by this too. */
+        final void hearAs(Listener listener, java.util.UUID owner) {
+            OwnLoginListener.register(listener, owner);
+        }
+
         @Override
         final void beforeJoin() {
             SpikePlugin plugin = RealPlayerChecks.plugin();
@@ -145,7 +155,7 @@ final class ShadowRecordChecks {
             List<Listener> listeners = new ArrayList<>(List.of(demo, demo.requests()));
             listeners.addAll(demo.windowListeners());
             // Each of these hears the events of this check's own login only: the checks run side by side.
-            listeners.forEach(listener -> OwnLoginListener.register(listener, login.id()));
+            listeners.forEach(this::hear);
             BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, demo::tick, 1L, 1L);
             ending.onEnd(() -> {
                 ticking.cancel();
@@ -1783,8 +1793,8 @@ final class ShadowRecordChecks {
         List<Step> script() {
             return List.of(
                     doIt(() -> {
-                        OwnLoginListener.register(own, login.id());
-                        OwnLoginListener.register(another, java.util.UUID.nameUUIDFromBytes(new byte[] {29}));
+                        hear(own);
+                        hearAs(another, java.util.UUID.nameUUIDFromBytes(new byte[] {29}));
                         ending.onEnd(() -> {
                             HandlerList.unregisterAll(own);
                             HandlerList.unregisterAll(another);
