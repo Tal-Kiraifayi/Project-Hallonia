@@ -4,9 +4,11 @@ import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -97,9 +99,18 @@ final class CompanionPack implements InventoryHolder {
     private GaugeReading gaugeShown;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
+    /** True while its companion is leaving by itself or put away: no click moves anything in it. */
+    private boolean shut;
+    /** Counts up as its companion leaves and as it comes back; see {@link #number}. */
+    private int number;
 
     CompanionPack(String companionName) {
-        inventory = Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack"));
+        this(companionName, made -> made);
+    }
+
+    /** For the checks only: its inventory is what {@code standIn} makes of the real one, so that one can throw. */
+    CompanionPack(String companionName, UnaryOperator<Inventory> standIn) {
+        inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack")));
         ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
         FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
         showHunger(HungerRules.MAX_FOOD, HungerRules.START_SATURATION, false);
@@ -109,6 +120,11 @@ final class CompanionPack implements InventoryHolder {
     @Override
     public Inventory getInventory() {
         return inventory;
+    }
+
+    /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
+    Collection<ItemStack> takeIn(ItemStack item) {
+        return PackStore.addWhole(inventory, SIZE, item);
     }
 
     /** The carried slots only, every row above the worn one. */
@@ -126,8 +142,29 @@ final class CompanionPack implements InventoryHolder {
         handedOver = true;
     }
 
-    boolean isHandedOver() {
-        return handedOver;
+    /** Its companion begins to leave by itself: from now on no click is taken, whether or not its screens close. */
+    void startsToLeave() {
+        shut = true;
+        number++;
+    }
+
+    /** Its companion comes back: clicks are taken again. */
+    void comesBack() {
+        shut = false;
+        number++;
+    }
+
+    /** True if no click may move anything in it: its companion was replaced, is leaving by itself or is put away. */
+    boolean takesNothing() {
+        return handedOver || shut;
+    }
+
+    /**
+     * What is put off to a later tick for this pack's screens notes this number and does nothing under another: it
+     * belongs to a stay that has ended, and must not touch a screen or an item of the next.
+     */
+    int number() {
+        return number;
     }
 
     /** Puts an item into the worn slot at this index if it belongs there. Returns false if it does not. */

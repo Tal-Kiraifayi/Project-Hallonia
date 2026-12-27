@@ -311,6 +311,25 @@ class WorkloadTest {
         assertEquals("none yet", order);
     }
 
+    /** Put away as such a job is in hand: reported as dropped, so neither it nor the one that waits may go on later. */
+    @Test
+    void aJobThatWillNotBePutDownIsForgottenAllTheSameWithTheOneThatWaits() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        assertEquals(List.of("gather crops"), inHand());
+        assertEquals(List.of("older job"), waiting());
+        crops.pauseThrows = true;
+        assertThrows(IllegalStateException.class, work::forgetAll);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of(), waiting());
+        assertTrue(said.contains("backlog cleared: 1 waiting"), said.toString());
+
+        crops.pauseThrows = false;
+        work.idle();
+        assertEquals(Outcome.NOTHING_WAITING, work.resume().outcome());
+        assertEquals(List.of(), inHand());
+    }
+
     @Test
     void aCompanionWhoseWorkIsForgottenForgetsTheOrderThatWaited() {
         harvestAPlot();

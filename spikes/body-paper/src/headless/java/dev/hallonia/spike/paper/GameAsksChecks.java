@@ -630,7 +630,7 @@ final class GameAsksChecks {
                 SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
                 DecisionLogFile logFile = DecisionLogFile.in(CheckRecordFolders.fresh(), new GsonJson(),
                         plugin.getLogger()::warning);
-                game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS, logFile);
+                game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS, logFile, java.time.InstantSource.system());
                 loop = new Loop(game, LoopSettings.DEFAULTS.queueLength(), WAIT, HAND_OFF, INTERVAL);
                 game.tell(loop);
                 standIn = LoopChecks.StandInCompanion.beside(arena);

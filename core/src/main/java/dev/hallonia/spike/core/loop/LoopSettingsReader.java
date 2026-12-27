@@ -14,11 +14,13 @@ final class LoopSettingsReader {
     static final String WAIT_SECONDS = "wait-seconds";
     static final String NUDGE_MINUTES = "nudge-minutes";
     static final String GONE_AFTER_SECONDS = "gone-after-seconds";
+    static final String LEAVE_AFTER_SECONDS = "leave-after-seconds";
     static final String QUEUE_LENGTH = "queue-length";
     static final String LOG_DAYS = "log-days";
     static final String OWNER = "owner";
     private static final Set<String> KEYS =
-            Set.of(ENABLED, PORT, WAIT_SECONDS, NUDGE_MINUTES, GONE_AFTER_SECONDS, QUEUE_LENGTH, LOG_DAYS, OWNER);
+            Set.of(ENABLED, PORT, WAIT_SECONDS, NUDGE_MINUTES, GONE_AFTER_SECONDS, LEAVE_AFTER_SECONDS,
+                    QUEUE_LENGTH, LOG_DAYS, OWNER);
     private static final String OWNER_ACCEPTED = "empty, or 1 to 16 printable ASCII characters with no space";
     private static final String EMPTY_SHOWN = "\"\"";
 
@@ -38,6 +40,7 @@ final class LoopSettingsReader {
                 wholeNumber(WAIT_SECONDS, defaults.waitSeconds(), 5, 45, ""),
                 wholeNumber(NUDGE_MINUTES, defaults.nudgeMinutes(), 1, 60, ""),
                 wholeNumber(GONE_AFTER_SECONDS, defaults.goneAfterSeconds(), 60, 600, ""),
+                wholeNumber(LEAVE_AFTER_SECONDS, defaults.leaveAfterSeconds(), 60, 600, ""),
                 wholeNumber(QUEUE_LENGTH, defaults.queueLength(), 1, 256, ""),
                 wholeNumber(LOG_DAYS, defaults.logDays(), 0, 365, "; 0 keeps every file"),
                 ownerName(defaults.owner()));

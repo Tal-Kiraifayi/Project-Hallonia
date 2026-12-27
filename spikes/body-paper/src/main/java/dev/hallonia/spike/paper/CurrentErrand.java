@@ -89,13 +89,15 @@ final class CurrentErrand {
         return aside;
     }
 
+    /** Taken out of hand first, as {@link #stopForGood} does: whatever throws after that, it is not in hand still. */
     void endEarly(Worker worker) {
         if (errand == null) {
             return;
         }
-        errand.pause(worker);
-        say.accept("errand ended early: " + errand.name());
+        Errand ended = errand;
         hold(null);
+        ended.pause(worker);
+        say.accept("errand ended early: " + ended.name());
     }
 
     /** The errand in hand ran its tick without throwing: its count starts again. Not called if it was not tried. */
