@@ -38,7 +38,7 @@ class LoopLeaveTest {
     /** The monotonic clock the count runs on, moved with the game's wall clock by {@link #at}; never by real time. */
     private final SteppedLoopClock monotonic = new SteppedLoopClock();
     /** A wait call with nothing queued ends at once. */
-    private final Loop loop = loopWith(Duration.ZERO, GONE_AFTER, LEAVE_AFTER);
+    private final Loop loop = loopWith(Duration.ofMillis(1), GONE_AFTER, LEAVE_AFTER);
     private final ExecutorService calls = Executors.newCachedThreadPool();
 
     private Loop loopWith(Duration waitLimit, Duration goneAfter, Duration leaveAfter) {
@@ -170,7 +170,7 @@ class LoopLeaveTest {
     /** Both must hold: the time since the last contact alone does not make a companion leave while attached. */
     @Test
     void notWhileTheAiIsNotGoneEvenWhenTheTimeHasPassed() {
-        Loop slowToGo = loopWith(Duration.ZERO, Duration.ofSeconds(600), LEAVE_AFTER);
+        Loop slowToGo = loopWith(Duration.ofMillis(1), Duration.ofSeconds(600), LEAVE_AFTER);
         game.candidates.add(KEY);
         slowToGo.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
@@ -253,6 +253,7 @@ class LoopLeaveTest {
         waitCallAt(T0);
         companionHere();
         loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold")));
+        at(T0);
         assertTrue(loop.waitForEvent().containsKey("event"), "the event was not delivered");
         game.candidates.remove(KEY);
         assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
@@ -286,7 +287,7 @@ class LoopLeaveTest {
     /** The leave time below the gone time: "gone" comes later, and only then does the companion leave. */
     @Test
     void whenLeaveAfterIsBelowGoneAfterNothingLeavesBeforeGone() {
-        Loop quick = loopWith(Duration.ZERO, Duration.ofSeconds(120), Duration.ofSeconds(60));
+        Loop quick = loopWith(Duration.ofMillis(1), Duration.ofSeconds(120), Duration.ofSeconds(60));
         game.candidates.add(KEY);
         quick.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
@@ -387,6 +388,7 @@ class LoopLeaveTest {
         Instant later = T0.plusSeconds(300);
         at(later);
         assertEquals(Answers.nothingYet(Answers.NONE), loop.waitForEvent(), "put away");
+        at(later);
         assertFalse(loop.drives(KEY), "drives them put away");
         loop.companionCameBack(KEY);
         assertEquals("returned", eventOf(loop.waitForEvent()).get("kind"), "brought back: told once, first");
