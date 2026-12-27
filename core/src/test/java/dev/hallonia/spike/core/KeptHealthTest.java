@@ -51,4 +51,19 @@ class KeptHealthTest {
         kept.keep(14.5);
         assertEquals(14.5, kept.startingHealth(20.0));
     }
+
+    @Test
+    void peekingReadsTheHealthKeptWithoutUsingItUp() {
+        kept.keep(10.8);
+        assertEquals(java.util.OptionalDouble.of(10.8), kept.peek());
+        assertEquals(java.util.OptionalDouble.of(10.8), kept.peek());
+        assertEquals(10.8, kept.startingHealth(20.0));
+    }
+
+    @Test
+    void peekingWithNothingKeptOrOnlyAHealthOfZeroGivesNothing() {
+        assertEquals(java.util.OptionalDouble.empty(), kept.peek());
+        kept.keep(0.0);
+        assertEquals(java.util.OptionalDouble.empty(), kept.peek());
+    }
 }

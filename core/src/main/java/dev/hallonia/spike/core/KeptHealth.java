@@ -19,6 +19,11 @@ public final class KeptHealth {
         kept = health;
     }
 
+    /** The health kept for the next body, read without using it up; empty while nothing is kept. */
+    public java.util.OptionalDouble peek() {
+        return kept <= 0.0 ? java.util.OptionalDouble.empty() : java.util.OptionalDouble.of(kept);
+    }
+
     /** The health the next body starts at, given that body's maximum; what was kept is forgotten. */
     public double startingHealth(double maximum) {
         double starting = kept <= 0.0 ? maximum : Math.min(kept, maximum);

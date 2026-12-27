@@ -179,18 +179,6 @@ class CompanionRecordTest {
     }
 
     @Test
-    void itemsAreTrimmedForTheirOwnSizeWhateverIsKept() {
-        MapRecordStore store = new MapRecordStore();
-        store.putBytes("from_a_newer_version", new byte[600_000]);
-        CompanionRecord given = new CompanionRecord(Map.of(0, new byte[600_000], 1, new byte[600_000]), List.of(),
-                List.of(), 20, 5.0, OptionalDouble.empty());
-        CompanionRecord.Written written = given.write(store);
-        assertEquals(1, written.leftOut().size());
-        assertEquals(0, written.leftOut().get(0).slot());
-        assertTrue(written.stillOver() > 0);
-    }
-
-    @Test
     void aSizeBeyondAnIntDoesNotWrapAndTheItemsStay() {
         MapRecordStore store = new MapRecordStore();
         store.reportExtra(Integer.MAX_VALUE);
@@ -228,77 +216,6 @@ class CompanionRecordTest {
     }
 
     @Test
-    void oneHeavyBesideItemIsTheOnlyOneLeftOutOf42FilledSlots() {
-        MapRecordStore store = new MapRecordStore();
-        CompanionRecord given = new CompanionRecord(fullPack(10), List.of(new byte[RecordBound.BYTES]), List.of(), 20,
-                5.0, OptionalDouble.empty());
-        List<CompanionRecord.LeftOut> left = given.write(store).leftOut();
-        assertEquals(1, left.size());
-        assertEquals(CompanionRecord.BESIDE, left.get(0).slot());
-        assertEquals(0, left.get(0).besideIndex());
-        CompanionRecord stored = CompanionRecord.read(store).record();
-        assertEquals(42, stored.slots().size());
-        assertEquals(0, stored.beside().size());
-    }
-
-    @Test
-    void severalHeavyOnesGoHeaviestFirstUntilTheRestFits() {
-        MapRecordStore store = new MapRecordStore();
-        byte[] third = new byte[600_000];
-        third[0] = 3;
-        CompanionRecord given = new CompanionRecord(fullPack(10),
-                List.of(new byte[600_000], new byte[600_000], third), List.of(), 20, 5.0, OptionalDouble.empty());
-        List<CompanionRecord.LeftOut> left = given.write(store).leftOut();
-        assertEquals(List.of(0, 1), left.stream().map(CompanionRecord.LeftOut::besideIndex).toList());
-        CompanionRecord stored = CompanionRecord.read(store).record();
-        assertEquals(1, stored.beside().size());
-        assertArrayEquals(third, stored.beside().get(0));
-        assertTrue(stored.size() <= RecordBound.BYTES);
-    }
-
-    @Test
-    void whatWriteReturnsAndWhatStandsAddUpToWhatWasGiven() {
-        java.util.Random random = new java.util.Random(434);
-        for (int round = 0; round < 60; round++) {
-            Map<Integer, byte[]> slots = new java.util.TreeMap<>();
-            for (int slot = 0; slot < CompanionRecord.SLOT_COUNT; slot++) {
-                if (random.nextInt(3) > 0) {
-                    slots.put(slot, new byte[random.nextInt(60_000)]);
-                }
-            }
-            List<byte[]> beside = new java.util.ArrayList<>();
-            for (int index = random.nextInt(4); index > 0; index--) {
-                beside.add(new byte[random.nextInt(900_000)]);
-            }
-            List<CompanionRecord.Unread> unread = random.nextBoolean() ? List.of()
-                    : List.of(new CompanionRecord.Unread(random.nextInt(42), new byte[random.nextInt(50_000)]));
-            CompanionRecord given = new CompanionRecord(slots, beside, unread, 20, 5.0, OptionalDouble.empty());
-            MapRecordStore store = new MapRecordStore();
-            List<CompanionRecord.LeftOut> left = given.write(store).leftOut();
-            CompanionRecord stored = CompanionRecord.read(store).record();
-            int leftBytes = left.stream().mapToInt(each -> each.bytes().length).sum();
-            assertEquals(given.size(), stored.size() + leftBytes, "round " + round);
-            int unreadBytes = unread.stream().mapToInt(each -> each.bytes().length).sum();
-            assertTrue(stored.size() - unreadBytes <= RecordBound.BYTES, "round " + round);
-            Map<Integer, byte[]> restSlots = new java.util.TreeMap<>(slots);
-            List<byte[]> restBeside = new java.util.ArrayList<>();
-            for (CompanionRecord.LeftOut each : left) {
-                if (each.besideIndex() < 0) {
-                    restSlots.remove(each.slot());
-                }
-            }
-            for (int index = 0; index < beside.size(); index++) {
-                int at = index;
-                if (left.stream().noneMatch(each -> each.besideIndex() == at)) {
-                    restBeside.add(beside.get(index));
-                }
-            }
-            assertEquals(new CompanionRecord(restSlots, restBeside, unread, 20, 5.0, OptionalDouble.empty()), stored,
-                    "round " + round);
-        }
-    }
-
-    @Test
     void aRecordThatFitsLeavesNothingOut() {
         assertEquals(new CompanionRecord.Written(List.of(), 0, true),
                 sample(List.of()).write(new MapRecordStore()));
@@ -325,16 +242,130 @@ class CompanionRecordTest {
         row.putInteger("slot", 3);
         store.putList("unread", List.of(row));
         assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
+    
+    private static CompanionRecord of(Map<Integer, byte[]> slots, List<byte[]> beside) {
+        return new CompanionRecord(slots, beside, List.of(), 20, 5.0, OptionalDouble.empty());
     }
 
     @Test
-    void framingCountsAsWellAsItemBytes() {
+    void aRecordOverTheBoundIsWrittenWholeAndSaysByHowMuch() {
         MapRecordStore store = new MapRecordStore();
-        Map<Integer, byte[]> many = new java.util.TreeMap<>();
-        for (int slot = 0; slot < CompanionRecord.SLOT_COUNT; slot++) {
-            many.put(slot, new byte[(RecordBound.BYTES - RecordBound.FIXED) / CompanionRecord.SLOT_COUNT]);
+        CompanionRecord given = of(Map.of(0, new byte[600_000], 1, new byte[600_000]), List.of());
+        CompanionRecord.Written written = given.write(store);
+        assertEquals(List.of(), written.leftOut());
+        // Two arrays of 600,000, our keys (512) and two rows of 96: 1,200,704; the bound is 1,048,576.
+        assertEquals(152_128, written.stillOver());
+        assertEquals(given, CompanionRecord.read(store).record());
+    }
+
+    @Test
+    void theBoundIsAParameterAndOnlyChangesTheReport() {
+        CompanionRecord given = of(Map.of(0, new byte[100]), List.of());
+        assertEquals(0, given.write(new MapRecordStore(), 708).stillOver());
+        // 100 + 512 + 96 = 708 is what it takes; a bound of 700 is 8 under.
+        assertEquals(8, given.write(new MapRecordStore(), 700).stillOver());
+        assertEquals(8, given.replace(sampleStored(), 700).stillOver());
+    }
+
+    private static MapRecordStore sampleStored() {
+        MapRecordStore store = new MapRecordStore();
+        sample(List.of()).write(store);
+        return store;
+    }
+
+    @Test
+    void countedIsTheBytesOurKeysAndTheFramingOfEachRow() {
+        CompanionRecord given = new CompanionRecord(Map.of(0, new byte[10], 3, new byte[20]), List.of(new byte[5]),
+                List.of(new CompanionRecord.Unread(2, new byte[7])), 20, 5.0, OptionalDouble.empty());
+        // 10 + 20 + 5 + 7 item bytes, 512 for our keys, four rows of 96, and 1,000 kept by a newer version.
+        assertEquals(42 + 512 + 4 * 96 + 1_000, given.counted(1_000));
+    }
+
+    @Test
+    void anItemOfTheArrayLimitIsLeftOutAndTheRestIsWhole() {
+        MapRecordStore store = new MapRecordStore();
+        byte[] heavy = new byte[RecordBound.ARRAY_LIMIT];
+        CompanionRecord given = of(Map.of(0, SWORD, 5, heavy), List.of(new byte[] {7}));
+        CompanionRecord.Written written = given.write(store);
+        assertEquals(1, written.leftOut().size());
+        assertEquals(5, written.leftOut().get(0).slot());
+        assertEquals(-1, written.leftOut().get(0).besideIndex());
+        assertEquals(of(Map.of(0, SWORD), List.of(new byte[] {7})), CompanionRecord.read(store).record());
+        assertEquals(0, written.stillOver());
+    }
+
+    @Test
+    void anItemJustUnderTheArrayLimitIsWritten() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord.Written written = of(Map.of(0, new byte[RecordBound.ARRAY_LIMIT - 1]), List.of()).write(store);
+        assertEquals(List.of(), written.leftOut());
+        assertTrue(written.stillOver() > 15_000_000);
+    }
+
+    @Test
+    void aBesideItemOfTheArrayLimitIsLeftOutByItsPlace() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord given = of(Map.of(), List.of(new byte[] {1}, new byte[RecordBound.ARRAY_LIMIT], new byte[] {3}));
+        List<CompanionRecord.LeftOut> left = given.write(store).leftOut();
+        assertEquals(1, left.size());
+        assertEquals(CompanionRecord.BESIDE, left.get(0).slot());
+        assertEquals(1, left.get(0).besideIndex());
+        assertEquals(2, CompanionRecord.read(store).record().beside().size());
+    }
+
+    @Test
+    void withoutTakesAwayWhatAWriteLeftOutAndNothingElse() {
+        byte[] heavy = new byte[RecordBound.ARRAY_LIMIT];
+        CompanionRecord given = of(Map.of(0, SWORD, 5, heavy), List.of(new byte[] {7}, heavy));
+        CompanionRecord.Written written = given.write(new MapRecordStore());
+        assertEquals(of(Map.of(0, SWORD), List.of(new byte[] {7})), given.without(written.leftOut()));
+        // A slot that holds other bytes now is not what was left out.
+        CompanionRecord changed = of(Map.of(0, SWORD, 5, new byte[] {1}), List.of(new byte[] {7}));
+        assertEquals(changed, changed.without(written.leftOut()));
+    }
+
+    @Test
+    void withUnreadCarriesTheUnreadBytesOverAndChangesNothingElse() {
+        CompanionRecord.Unread kept = new CompanionRecord.Unread(4, NEWER);
+        CompanionRecord given = sample(List.of()).withUnread(List.of(kept));
+        assertEquals(List.of(kept), given.unread());
+        assertEquals(sample(List.of(kept)), given);
+    }
+
+    @Test
+    void aRecordReadInOverTheBoundByItsUnreadBytesIsWrittenBackWhole() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord.Unread big = new CompanionRecord.Unread(3, new byte[900_000]);
+        sample(List.of(big)).write(store);
+        CompanionRecord read = CompanionRecord.read(store).record();
+        CompanionRecord.Written written = of(Map.of(0, new byte[300_000]), List.of()).withUnread(read.unread())
+                .replace(store);
+        assertEquals(List.of(), written.leftOut());
+        assertEquals(List.of(big), CompanionRecord.read(store).record().unread());
+        // 900,000 + 300,000 item bytes, 512, and two rows of 96: 1,200,704.
+        assertEquals(152_128, written.stillOver());
+    }
+
+    @Test
+    void aWriteThatIsWholeHoldsEveryItemWhateverItsSize() {
+        java.util.Random random = new java.util.Random(434);
+        for (int round = 0; round < 40; round++) {
+            Map<Integer, byte[]> slots = new java.util.TreeMap<>();
+            for (int slot = 0; slot < CompanionRecord.SLOT_COUNT; slot++) {
+                if (random.nextInt(3) > 0) {
+                    slots.put(slot, new byte[random.nextInt(60_000)]);
+                }
+            }
+            List<byte[]> beside = new java.util.ArrayList<>();
+            for (int index = random.nextInt(4); index > 0; index--) {
+                beside.add(new byte[random.nextInt(900_000)]);
+            }
+            CompanionRecord given = of(slots, beside);
+            MapRecordStore store = new MapRecordStore();
+            CompanionRecord.Written written = given.write(store);
+            assertEquals(List.of(), written.leftOut(), "round " + round);
+            assertEquals(given, CompanionRecord.read(store).record(), "round " + round);
+            assertEquals(Math.max(0L, given.counted(0) - RecordBound.BYTES), written.stillOver(), "round " + round);
         }
-        CompanionRecord given = new CompanionRecord(many, List.of(), List.of(), 20, 5.0, OptionalDouble.empty());
-        assertEquals(1, given.write(store).leftOut().size());
     }
 }

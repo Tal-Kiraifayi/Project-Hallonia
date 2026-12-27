@@ -276,6 +276,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         parts.finish();
     }
 
+    /** The health kept for the next body, read without using it up (the stored record's); empty: nothing is kept. */
+    public java.util.OptionalDouble keptHealth() {
+        return keptHealth.peek();
+    }
+
     /**
      * One try at taking the companion's body out of the world for a companion that is put away
      * ({@link CompanionSession#putAway}), who comes back beside their owner at the health they went with. True once no

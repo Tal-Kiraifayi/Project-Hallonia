@@ -145,7 +145,8 @@ public final class CompanionRecord {
             List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH);
 
     /**
-     * An item the write left out to keep the record within the bound: a pack slot, or a place in {@code beside}.
+     * An item the write left out because its bytes cannot be an array of the record ({@link RecordBound#ARRAY_LIMIT}):
+     * a pack slot, or a place in {@code beside}.
      *
      * @param slot the pack slot, or {@link #BESIDE}
      * @param besideIndex the place in the {@code beside} list, or -1 for a pack slot
@@ -157,13 +158,19 @@ public final class CompanionRecord {
     /**
      * What a write did.
      *
-     * @param leftOut what was left out to keep the record within the bound, for the caller to give back
-     * @param stillOver how many bytes the whole container is over the bound once those are gone: unread bytes and the
-     *     keys of a newer version kept are never cut and count here
+     * @param leftOut what was left out because one array cannot hold it, for the caller to treat as a piece without
+     *     bytes
+     * @param stillOver how many bytes the whole container is over the bound, whole as it was written: 0 if it is not.
+     *     A report, not a fault; the keys of a newer version kept and unread bytes count here
      * @param measured false if what a newer version keeps could not be measured: {@code stillOver} then leaves it out,
      *     and a caller must not read 0 as "fits"
      */
     public record Written(List<LeftOut> leftOut, long stillOver, boolean measured) {
+    }
+
+    /** {@link #write(RecordStore, long)} with the bound of the page, {@link RecordBound#BYTES}. */
+    public Written write(RecordStore store) {
+        return write(store, RecordBound.BYTES);
     }
 
     /**
@@ -172,26 +179,27 @@ public final class CompanionRecord {
      * none of our keys is taken as a new record, so this is only for a store the caller has just made; for a container
      * that was there, {@link #replace}.
      *
-     * <p>A record over the bound is not refused (the old record would stay in the file and an item moved out since
-     * would be there twice): what fits is written, heaviest left out first ({@link RecordBound}), and what was left
-     * out is returned. {@code unread} bytes are never cut.
+     * <p>The write is whole: no readable item is left out for the sum (the old record would stay in the file and an
+     * item moved out since would be there twice). Only one that cannot be an array of the record, with bytes of
+     * {@link RecordBound#ARRAY_LIMIT} or more, is left out and returned, for the caller to treat as a piece without
+     * bytes. {@code unread} bytes are never cut. What the whole, the kept content of a newer version included, has
+     * above {@code bound} is reported ({@link Written#stillOver}): a report, not a fault. If what a newer version keeps
+     * cannot be measured, the items are written and it counts as 0, and {@link Written#measured} says so.
      *
-     * <p>The bound trims items by their own size only: item bytes, our keys and the framing of each row (an estimate,
-     * {@link RecordBound#FIXED} and {@link RecordBound#PER_ROW}). What a newer version keeps beside them
-     * ({@link RecordStore#bytesOutside}) never pushes an item out: if it alone makes the container too big, the
-     * items are written, it stays as it is, and {@code stillOver} says so. If it cannot be measured, the items are
-     * written and it counts as 0. No game limit is crossed by this: the one that loses a player's file is a single
-     * byte array of 16 MiB, and ours are items.
-     *
-     * @return what was left out, which the caller gives back to their owner, and by how much the container is still
-     *     over the bound
+     * @param bound the bound for the sum, only to say by how much the container is over it
+     * @return what was left out and by how much the container is over the bound
      * @throws IllegalStateException if the store holds one of our keys and cannot be read; nothing is touched
      */
-    public Written write(RecordStore store) {
+    public Written write(RecordStore store, long bound) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
             refuseIfUnreadable(store);
         }
-        return put(store);
+        return put(store, bound);
+    }
+
+    /** {@link #replace(RecordStore, long)} with the bound of the page, {@link RecordBound#BYTES}. */
+    public Written replace(RecordStore store) {
+        return replace(store, RecordBound.BYTES);
     }
 
     /**
@@ -202,9 +210,9 @@ public final class CompanionRecord {
      *
      * @throws IllegalStateException if the store cannot be read; nothing is touched
      */
-    public Written replace(RecordStore store) {
+    public Written replace(RecordStore store, long bound) {
         refuseIfUnreadable(store);
-        return put(store);
+        return put(store, bound);
     }
 
     private static void refuseIfUnreadable(RecordStore store) {
@@ -214,21 +222,60 @@ public final class CompanionRecord {
         }
     }
 
-    private Written put(RecordStore store) {
-        // Only the items' own size trims items: what a newer version keeps beside them never pushes them out.
-        RecordBound.Overflow over = RecordBound.slotsToGiveBack(this, RecordBound.BYTES, RecordBound.FIXED,
-                RecordBound.PER_ROW);
+    /**
+     * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item, our keys
+     * and the framing of each row, and {@code outside}, what a newer version keeps beside them.
+     */
+    public long counted(long outside) {
+        long rows = (long) slots.size() + beside.size() + unread.size();
+        return (long) size() + RecordBound.FIXED + (long) RecordBound.PER_ROW * rows + outside;
+    }
+
+    /**
+     * This record without what a write left out: a slot whose bytes are those left out, and the first place in
+     * {@code beside} that holds them. What the caller compares with the base, so that a piece that was never written
+     * does not make every tick a write.
+     */
+    public CompanionRecord without(List<LeftOut> gone) {
+        Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
+        List<byte[]> keptBeside = new ArrayList<>(beside);
+        for (LeftOut each : gone) {
+            if (each.besideIndex() < 0) {
+                byte[] there = keptSlots.get(each.slot());
+                if (there != null && Arrays.equals(there, each.bytes())) {
+                    keptSlots.remove(each.slot());
+                }
+            } else {
+                for (int index = 0; index < keptBeside.size(); index++) {
+                    if (Arrays.equals(keptBeside.get(index), each.bytes())) {
+                        keptBeside.remove(index);
+                        break;
+                    }
+                }
+            }
+        }
+        return new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
+    }
+
+    /** This record with these unread bytes, those a reading of the container found: written back as they were. */
+    public CompanionRecord withUnread(List<Unread> carried) {
+        return new CompanionRecord(slots, beside, carried, food, saturation, health);
+    }
+
+    private Written put(RecordStore store, long bound) {
         List<LeftOut> left = new ArrayList<>();
         Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
-        for (int slot : over.slots()) {
-            left.add(new LeftOut(slot, -1, keptSlots.remove(slot)));
+        for (Map.Entry<Integer, byte[]> entry : slots.entrySet()) {
+            if (!RecordBound.storable(entry.getValue())) {
+                left.add(new LeftOut(entry.getKey(), -1, keptSlots.remove(entry.getKey())));
+            }
         }
         List<byte[]> keptBeside = new ArrayList<>();
         for (int index = 0; index < beside.size(); index++) {
-            if (over.beside().contains(index)) {
-                left.add(new LeftOut(BESIDE, index, beside.get(index)));
-            } else {
+            if (RecordBound.storable(beside.get(index))) {
                 keptBeside.add(beside.get(index));
+            } else {
+                left.add(new LeftOut(BESIDE, index, beside.get(index)));
             }
         }
         CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
@@ -242,9 +289,7 @@ public final class CompanionRecord {
         } catch (RuntimeException unmeasured) {
             measured = false;
         }
-        long rows = (long) keptSlots.size() + keptBeside.size() + unread.size();
-        long total = (long) kept.size() + RecordBound.FIXED + RecordBound.PER_ROW * rows + outside;
-        return new Written(left, Math.max(0L, total - RecordBound.BYTES), measured);
+        return new Written(left, Math.max(0L, kept.counted(outside) - bound), measured);
     }
 
     private void writeAll(RecordStore store) {

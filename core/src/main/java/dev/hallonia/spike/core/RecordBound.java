@@ -1,17 +1,21 @@
 package dev.hallonia.spike.core;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
 /**
- * The bound on a stored record: a byte array of 16 MiB makes the player's whole file unreadable, so the readable items
- * of a record, with our own keys and row framing, stay under {@link #BYTES} (Proposed). Over it, the heaviest stack
- * leaves first, and so on until they fit. Unread bytes and the keys a newer version keeps never push an item out;
- * {@link CompanionRecord#write} adds them to what it reports as still over.
+ * The sizes of a stored record. Two numbers, of two kinds:
+ *
+ * <ul>
+ *   <li>{@link #ARRAY_LIMIT}: the game refuses a byte array of 16 MiB on reading, and then the player's whole file is
+ *       unreadable. This is the only limit the file has, and it is for one array: an item whose own bytes reach it can
+ *       not be stored and is left out by the writer. No readable item is ever left out for the sum.
+ *   <li>{@link #BYTES}: the bound for the sum (Proposed). It is no cut: a write over it is whole and says by how much
+ *       it is over ({@link CompanionRecord.Written#stillOver}); the doors of a pack take nothing in that would make the
+ *       record larger while it is over ({@link #doorTakes}).
+ * </ul>
  */
 public final class RecordBound {
     public static final int BYTES = 1_048_576;
+    /** The game's limit for one byte array: 16,777,216 bytes or more is refused on reading (P8 of the page). */
+    public static final int ARRAY_LIMIT = 16_777_216;
     /** What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). */
     public static final int FIXED = 512;
     /** What each row of a list holds besides its bytes: key names, the slot number and the framing (an estimate). */
@@ -20,62 +24,31 @@ public final class RecordBound {
     private RecordBound() {
     }
 
-    /**
-     * @param slots the pack slots to give back
-     * @param beside the places in {@code beside} to give back
-     * @param stillOver how many bytes our own part (items, our keys, framing and the unread bytes, which are never cut
-     *     because they came out of a record within the bound) is over the bound with those gone; 0 if it fits. It
-     *     knows nothing of the keys of a newer version: {@link CompanionRecord#write} adds them afterwards
-     */
-    public record Overflow(List<Integer> slots, List<Integer> beside, long stillOver) {
+    /** True if these bytes can be one array of the record; false for one the game would refuse to read back. */
+    public static boolean storable(byte[] bytes) {
+        return bytes.length < ARRAY_LIMIT;
     }
 
-    private record Candidate(boolean isSlot, int place, int length) {
+    /** What a row for an item of this many bytes adds to the record, as {@link CompanionRecord#counted} counts. */
+    public static long rowCost(int itemBytes) {
+        return (long) itemBytes + PER_ROW;
     }
 
     /**
-     * What to give back, slots and {@code beside} ranked together, heaviest first (a slot before a beside item, the
-     * lower place first, among equals), until the readable items fit the bound. One oversized beside item is the only
-     * one to go while the rest fits. Unread bytes never push an item out and are never cut: they count in
-     * {@code stillOver} only.
+     * The question of a door (the page, section 5): may an item come in?
+     *
+     * @param before what the whole record takes now, counted as a write counts
+     * @param after what it would take after the move
+     * @param measured false if a part of it could not be measured: a move that makes the record larger is then
+     *     refused, for 0 is no proof of room
+     * @param bound the bound for the sum
+     * @return true if the move leaves the record as large or smaller (over the bound too: taking out is always
+     *     allowed), or makes it larger and still under the bound with everything measured
      */
-    public static Overflow slotsToGiveBack(CompanionRecord record, int bound) {
-        return slotsToGiveBack(record, bound, 0, 0);
-    }
-
-    /**
-     * As above, counting what else of ours goes into the container: {@code fixed} bytes (our own keys; never the keys
-     * of a newer version, which do not trim items) and {@code perRow} bytes of framing for each row, a row given back
-     * taking its framing with it.
-     */
-    public static Overflow slotsToGiveBack(CompanionRecord record, int bound, long fixed, int perRow) {
-        List<Candidate> ranked = new ArrayList<>();
-        record.slots().forEach((slot, bytes) -> ranked.add(new Candidate(true, slot, bytes.length + perRow)));
-        for (int index = 0; index < record.beside().size(); index++) {
-            ranked.add(new Candidate(false, index, record.beside().get(index).length + perRow));
+    public static boolean doorTakes(long before, long after, boolean measured, long bound) {
+        if (after <= before) {
+            return true;
         }
-        ranked.sort(Comparator.comparingInt(Candidate::length).reversed()
-                .thenComparing((Candidate candidate) -> !candidate.isSlot()).thenComparingInt(Candidate::place));
-        long unreadBytes = 0;
-        for (CompanionRecord.Unread each : record.unread()) {
-            unreadBytes += each.bytes().length;
-        }
-        int unreadRows = record.unread().size();
-        int rows = record.slots().size() + record.beside().size();
-        // Only readable items are trimmed, for their own size: unread bytes (they came out of a record within the
-        // bound) are kept as they are and only counted in what is still over.
-        long readable = (long) record.size() - unreadBytes + fixed + (long) perRow * rows;
-        long total = readable + unreadBytes + (long) perRow * unreadRows;
-        List<Integer> slots = new ArrayList<>();
-        List<Integer> beside = new ArrayList<>();
-        for (Candidate candidate : ranked) {
-            if (readable <= bound) {
-                break;
-            }
-            readable -= candidate.length();
-            total -= candidate.length();
-            (candidate.isSlot() ? slots : beside).add(candidate.place());
-        }
-        return new Overflow(slots, beside, Math.max(0L, total - bound));
+        return measured && after <= bound;
     }
 }
