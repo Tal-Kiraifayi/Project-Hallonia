@@ -18,8 +18,8 @@ import java.util.function.IntSupplier;
  *
  * <p>A body asks on every tick it wants to search ({@link #take}), and its place is kept while it does. A place not
  * asked for on the tick before lapses, so a body that left or no longer needs its search holds up the others for one
- * tick at most ({@link #leave} frees it at once). Only the server's tick counts, never a world's time, as for
- * {@link SearchTurns}. Asked on the server thread only.
+ * tick at most ({@link #leave} frees it at once); it is taken off the list when the next body asks. Only the server's
+ * tick counts, never a world's time, as for {@link SearchTurns}. Asked on the server thread only.
  */
 public final class WayTurns {
     /** The ruling's five: searches that start on one tick, and the groups the waiting ones are dealt into. */
@@ -69,7 +69,7 @@ public final class WayTurns {
             tick = now;
             startedOnTick = 0;
         }
-        queue.removeIf(place -> place.lastAsked < now - 1);
+        queue.removeIf(place -> place.lastAsked != now && place.lastAsked != now - 1);
         int position = positionOf(body);
         if (position < 0) {
             queue.add(new Place(body, now));

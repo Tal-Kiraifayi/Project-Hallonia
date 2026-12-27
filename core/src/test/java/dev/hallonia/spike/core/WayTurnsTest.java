@@ -158,6 +158,16 @@ class WayTurnsTest {
     }
 
     @Test
+    void placesLapseAcrossTheWrapOfTheTickCounterToo() {
+        tick.set(Integer.MAX_VALUE);
+        askAll(bodies(10)); // five start, five wait and never ask again
+        tick.incrementAndGet(); // the counter wraps to its lowest number; the five places are still good here
+        tick.incrementAndGet();
+        assertTrue(turns.take(new Object())); // catches "older than" on the number: the five would block for ever
+        assertEquals(0, turns.waiting());
+    }
+
+    @Test
     void unlimitedLetsEveryoneIn() {
         WayTurns none = WayTurns.unlimited();
         for (Object body : bodies(100)) {
