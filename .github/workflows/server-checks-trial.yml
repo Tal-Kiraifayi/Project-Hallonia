@@ -13,11 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #436 at 4741b0c9: slices 1b (#437) and 1c (/companion fresh) on top of #424: 468 checks. Five passes of Paper and five of
-  # NeoForge, on a machine of its own each.
-  BASELINE: 4741b0c930d34ff9d1e0e911bb09ae7a46e302a8
-  # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 4741b0c930d34ff9d1e0e911bb09ae7a46e302a8
+  # Rehearsal of #439 at 0a175bbe, a real player in the checks: one Paper job. First its six checks alone, then those with
+  # a fault each, then, if the six passed, the whole run of 425.
+  BASELINE: 0a175bbeb83ffe7ca6a0c9105ece77b9ffba80cf
+  RELOAD_COMMIT: 0a175bbeb83ffe7ca6a0c9105ece77b9ffba80cf
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -31,40 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, neoforge, reload]
-        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-        exclude:
-          - { platform: paper, run: 6 }
-          - { platform: paper, run: 7 }
-          - { platform: paper, run: 8 }
-          - { platform: paper, run: 9 }
-          - { platform: paper, run: 10 }
-          - { platform: paper, run: 11 }
-          - { platform: paper, run: 12 }
-          - { platform: paper, run: 13 }
-          - { platform: paper, run: 14 }
-          - { platform: paper, run: 15 }
-          - { platform: neoforge, run: 6 }
-          - { platform: neoforge, run: 7 }
-          - { platform: neoforge, run: 8 }
-          - { platform: neoforge, run: 9 }
-          - { platform: neoforge, run: 10 }
-          - { platform: neoforge, run: 11 }
-          - { platform: neoforge, run: 12 }
-          - { platform: neoforge, run: 13 }
-          - { platform: neoforge, run: 14 }
-          - { platform: neoforge, run: 15 }
-          - { platform: reload, run: 5 }
-          - { platform: reload, run: 6 }
-          - { platform: reload, run: 7 }
-          - { platform: reload, run: 8 }
-          - { platform: reload, run: 9 }
-          - { platform: reload, run: 10 }
-          - { platform: reload, run: 11 }
-          - { platform: reload, run: 12 }
-          - { platform: reload, run: 13 }
-          - { platform: reload, run: 14 }
-          - { platform: reload, run: 15 }
+        platform: [paper]
+        run: [1]
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,10 +46,11 @@ jobs:
           persist-credentials: false
       - name: Take the script out of the tested tree
         run: |
-          mv trial-branch/.github/trial/faults.py "$RUNNER_TEMP/faults.py"
+          mv trial-branch/.github/trial/faults.py trial-branch/.github/trial/focus.py "$RUNNER_TEMP/"
           rm -rf trial-branch
           [ -z "$(git status --porcelain)" ]
           python3 "$RUNNER_TEMP/faults.py" spikes/body-paper --check
+          python3 "$RUNNER_TEMP/focus.py" spikes/body-paper --check
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -190,6 +158,64 @@ jobs:
             exit 1
           fi
 
+      - name: Paper, the six real_player_ checks alone
+        id: six
+        working-directory: spikes/body-paper
+        run: |
+          python3 "$RUNNER_TEMP/focus.py" .
+          status=0
+          ./gradlew --console=plain headlessChecks || status=$?
+          out="$RUNNER_TEMP/six-alone"; mkdir -p "$out"
+          cp server/spike-results.tsv build/headless-server.log "$out/" || true
+          cp -r server/logs server/crash-reports "$out/" 2>/dev/null || true
+          { echo "## The six alone, exit status $status"; cut -f 1,2,4 "$out/spike-results.tsv" || echo "no results"; } \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -A 60 'REHEARSAL' "$out/headless-server.log" | head -400 || true
+          exit "$status"
+
+      - name: Paper, keep the files of the six alone
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paper-six-alone
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/six-alone
+            spikes/body-paper/build/headless-server.log
+
+      # Also when some of the six failed: each proof asks that its own check passed there. Not when none did.
+      - name: Paper, the six again, each with a fault made on purpose (not counted)
+        id: fault
+        if: ${{ !cancelled() && (steps.six.outcome == 'success' || steps.six.outcome == 'failure') }}
+        continue-on-error: true
+        timeout-minutes: 14
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          counted="$RUNNER_TEMP/six-alone/spike-results.tsv"
+          cut -f 2 "$counted" | grep -qx PASS || { echo "none of the six passed: no start with faults"; exit 0; }
+          out="$RUNNER_TEMP/second-start"; mkdir -p "$out"
+          python3 "$RUNNER_TEMP/faults.py" . "$out" "$counted"
+          cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Paper, keep the files of the start with faults
+        if: always() && steps.fault.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paper-second-start
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/second-start
+
+      # The tested commit as it is again: focus.py and the faults are off, and the script says so.
+      - name: Paper, the tested tree put back
+        run: |
+          git checkout -- .
+          [ -z "$(git status --porcelain)" ]
+          rm -f spikes/body-paper/server/spike-results.tsv spikes/body-paper/build/headless-server.log
+
       - name: Paper, the counted pass (kept world)
         id: counted
         if: matrix.platform == 'paper'
@@ -207,7 +233,8 @@ jobs:
 
       # Only a world a counted pass succeeded on, and only when it was not restored (a hit already holds it).
       - name: Paper, save the kept world
-        if: success() && matrix.platform == 'paper' && steps.counted.outcome == 'success' && steps.world.outputs.cache-hit != 'true'
+        # Off for the rehearsal: its world has been in the hands of a player.
+        if: false && success() && matrix.platform == 'paper' && steps.counted.outcome == 'success' && steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: spikes/body-paper/server/world
@@ -282,39 +309,7 @@ jobs:
           path: |
             spikes/body-paper/server/spike-results.tsv
             spikes/body-paper/build/headless-server.log
+            spikes/body-paper/server/logs
+            spikes/body-paper/server/crash-reports
             spikes/body-paper/build/demo_start_*.log
             spikes/body-neoforge/run/spike-results.tsv
-
-      # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. One more start of the same server folder with a fault put in on purpose, to see the check that
-      # is new since run 9 fail for its own reason (.github/trial/faults.py says which fault, and what proves it).
-      - name: Paper, a start with a fault made on purpose (not counted)
-        id: fault
-        # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
-        # check passed there. Without a results file the step stops at its first command.
-        if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run == 1 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
-        continue-on-error: true
-        timeout-minutes: 26
-        working-directory: spikes/body-paper
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          out="$RUNNER_TEMP/second-start"; mkdir -p "$out/counted"
-          # Nothing of the counted pass stays where these starts write: what is found there afterwards is their own.
-          mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$out/counted/"
-          python3 "$RUNNER_TEMP/faults.py" . "$out" "$out/counted/spike-results.tsv"
-          cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Paper, keep the files of the start with a fault (not counted)
-        if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: paper-second-start-${{ matrix.run }}
-          retention-days: 14
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/second-start
-            spikes/body-paper/server/spike-results.tsv
-            spikes/body-paper/build/headless-server.log
-            spikes/body-paper/build/demo_start_*.log
