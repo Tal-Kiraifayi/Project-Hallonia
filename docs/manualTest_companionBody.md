@@ -274,6 +274,16 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 | SLP-16 | Every place shut off | Wall in your bed, four other beds within 30 blocks and the floor round them, with Ranger outside the wall; sleep | Ranger tries one place a tick: eight failed searches take at least eight ticks, then it stands guard where it is; it does not lie down | D-10, owner 2026-12-26 | Not run | | New with issue 458. What a player sees is a short wait before it stands guard; no time is promised. |
 | SLP-17 | Its only bed is far and shut off | Put a free bed more than 16 blocks from yours, walled in, and no other free bed within 30 blocks; sleep | Ranger goes out to the bed, finds no way, comes back to you, and then stands two blocks from your bed, facing it; it does not set off for its post while it is still far from you | D-10, owner 2026-12-26 | Not run | | New with issue 464. The server check of it passed in one local run with the mend and failed in one without (Tested, 2026-12-27). |
 
+### The kit command
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| KIT-01 | Worn and held pieces go to the pack | As an operator, put a diamond chestplate on Ranger through their pack screen and a stack of snowballs in their main hand, leave the pack rows with free slots, `/companion kit` | The iron kit is worn; the chestplate and snowballs are in the pack rows, none lost; the line names each piece and says "in their pack" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack` (Hypothesis: not run yet). |
+| KIT-02 | With a full pack they go to you | As KIT-01 with every pack slot full and room in your inventory | The kit is worn; the old pieces are in your inventory; the line says "in your inventory" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full` (Hypothesis). |
+| KIT-03 | With both full they lie beside you | As KIT-01 with the pack and your inventory full | The kit is worn; the old pieces lie on the ground beside you, not where Ranger stands; the line says "on the ground beside you" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too` (Hypothesis). |
+| KIT-04 | Nothing takes a piece | As KIT-02 with a plugin that refuses dropped items (or the world full of item entities), and room for only part of a stack | What fits is with you, the rest stays in Ranger's slot, that slot gets no kit piece, and the line says which piece is not on and where each part is | Issue 441 | Not run | | Server side: `kit_with_a_part_taken_and_the_drop_refused_keeps_the_rest_in_the_slot` (Hypothesis). |
+| KIT-05 | Not while eating | Hunger Ranger until they eat, and while the stew is in their hand, `/companion kit` | Ranger keeps eating; you are told "Ranger is eating; try again when they have finished." and nothing in the six slots or the pack has moved; after the meal the command works | Issue 441 | Not run | | Server side: `kit_while_the_companion_eats_is_refused_before_anything_moves_and_works_after` (Hypothesis). |
+
 ### Difficulty
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
