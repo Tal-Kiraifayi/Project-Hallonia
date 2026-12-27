@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #213 (the run guard of the NeoForge spike, TD-25) at 054325857935af147ec5028efd60a77172455112: pull request #459 head, which holds the guard. Paper starts: none. NeoForge job: first a runChecks start in a run folder with no marker, which must be refused before anything is written, then the marker and the counted pass.
-  BASELINE: 054325857935af147ec5028efd60a77172455112
-  # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 054325857935af147ec5028efd60a77172455112
+  # Pull request #460 (issue #333, HAL-DEF-17): the ordinary runs (Paper 5, NeoForge 5, counted) at BASELINE, since the judge list and the expected results of the reload run changed, and the reload job 5 times on the head of #460, with the three starts with a fault (stale, adds_only, skips_the_change) after the counted pass of reload job 1.
+  BASELINE: 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9
+  # The three reload checks (added, changed and removed recipe) run alone, once, then three starts with a fault (stale, adds_only, skips_the_change) after the counted pass (.github/trial/faults.py).
+  RELOAD_COMMIT: 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -243,33 +243,6 @@ jobs:
           done
           exit 1
 
-      # Run 7x, #213: the guard of #459 asked of a folder with no marker. runChecks must stop at requireCheckServer with
-      # check_server.py's own words, and nothing may be written into run/ (listed before and after). Not counted.
-      - name: NeoForge, a runChecks start in a run folder with no marker is refused (not counted)
-        id: refusal
-        if: matrix.platform == 'neoforge'
-        working-directory: spikes/body-neoforge
-        run: |
-          set -uo pipefail
-          test ! -e run/.hallonia-check-server
-          ls -A run | sort > "$RUNNER_TEMP/run-before.txt"
-          status=0
-          ./gradlew runChecks -x downloadAssets > "$RUNNER_TEMP/refusal.log" 2>&1 || status=$?
-          cat "$RUNNER_TEMP/refusal.log"
-          ls -A run | sort > "$RUNNER_TEMP/run-after.txt"
-          words=$(grep -c 'refused: .*run is not marked as a check server' "$RUNNER_TEMP/refusal.log" || true)
-          same=no; cmp -s "$RUNNER_TEMP/run-before.txt" "$RUNNER_TEMP/run-after.txt" && same=yes
-          shown=SHOWN; { [ "$status" != 0 ] && [ "$words" -ge 1 ] && [ "$same" = yes ]; } || shown="NOT SHOWN"
-          line="runChecks in a run folder with no marker is refused by check_server.py and writes nothing in run/: $shown; exit status $status, refusal line found $words time(s), run/ unchanged: $same"
-          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          echo "run/ before: $(tr '\n' ' ' < "$RUNNER_TEMP/run-before.txt")"; echo "run/ after: $(tr '\n' ' ' < "$RUNNER_TEMP/run-after.txt")"
-          [ "$shown" = SHOWN ]
-
-      - name: NeoForge, mark run/ as a check server, as its README says
-        if: matrix.platform == 'neoforge'
-        working-directory: spikes/body-neoforge
-        run: touch run/.hallonia-check-server
-
       - name: NeoForge, run the checks
         if: matrix.platform == 'neoforge'
         working-directory: spikes/body-neoforge
@@ -277,7 +250,8 @@ jobs:
 
       # The proof of #392: it failed in run 9 on the code before (live=true cached=false). Both the book asked for anew and the
       # one held since before the reload must have the new recipe, and the judge must accept the run.
-      - name: Paper, the data reload check alone, on the commit of #392
+      - name: Paper, the three data reload checks alone, on the head of #460
+        id: reload_counted
         if: matrix.platform == 'reload'
         timeout-minutes: 15
         working-directory: spikes/body-paper
@@ -287,9 +261,8 @@ jobs:
           status=0
           ./gradlew --console=plain headlessChecks -Preload || status=$?
           { echo "## Reload check, exit status $status"; cat server/spike-results.tsv; } | tee -a "$GITHUB_STEP_SUMMARY"
-          wanted='live=true cached=true; formulas for bedrock: 0 before, 1 from the book after, 1 from the book held since before'
-          row=$(awk -F '\t' '$1 == "recipe_reload_refresh" && $2 == "PASS"' server/spike-results.tsv)
-          [ "$status" -eq 0 ] && [[ "$row" == *"$wanted"* ]]
+          rows=$(awk -F '\t' '$2 == "PASS" && ($1 == "recipe_reload_refresh" || $1 == "recipe_reload_changed_recipe_replaces_the_old" || $1 == "recipe_reload_removed_recipe_is_no_longer_planned_or_offered")' server/spike-results.tsv | wc -l)
+          [ "$status" -eq 0 ] && [ "$rows" -eq 3 ]
 
       - name: Peak memory of the whole machine
         if: always()
@@ -320,13 +293,14 @@ jobs:
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
-        if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run <= 5 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
+        if: ${{ !cancelled() && ((matrix.platform == 'paper' && matrix.run <= 5 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure')) || (matrix.platform == 'reload' && matrix.run == 1 && (steps.reload_counted.outcome == 'success' || steps.reload_counted.outcome == 'failure'))) }}
         continue-on-error: true
         # At most two starts for a job, 12 minutes each at most; faults.py makes only the starts of this job's run.
         timeout-minutes: 26
         working-directory: spikes/body-paper
         env:
           TRIAL_RUN: ${{ matrix.run }}
+          TRIAL_PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -337,11 +311,11 @@ jobs:
           cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Paper, keep the files of the start with a fault (not counted)
-        if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
+        if: always() && (matrix.platform == 'paper' || matrix.platform == 'reload') && steps.fault.outcome != 'skipped'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paper-second-start-${{ matrix.run }}
+          name: ${{ matrix.platform }}-second-start-${{ matrix.run }}
           retention-days: 14
           if-no-files-found: warn
           path: |
