@@ -218,6 +218,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         Seated<O, M> companion = new Seated<>(maker.make(seat), seat);
         companions.put(id, companion);
+        gate(id, companion.member());
         return companion;
     }
 
@@ -236,6 +237,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * @return the new companion
      */
     public M fresh(UUID id, O owner) {
+        if (!drained(id, false)) {
+            // Nothing is made, nothing is handed over: the caller is told, and a login that waits stays waiting.
+            say("fresh waits: a body of this owner's earlier companion is not out of the world yet");
+            throw new IllegalStateException("a body of this owner's earlier companion is not out of the world yet");
+        }
         Seated<O, M> old = companions.get(id);
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
@@ -257,6 +263,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         guard.forget(id);
         Seated<O, M> companion = new Seated<>(made, seat);
         companions.put(id, companion);
+        gate(id, made);
         if (old != null) {
             try {
                 staged.orElseThrow().handOver();
@@ -511,6 +518,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * trouble again.
      */
     private void replace(UUID id, Seated<O, M> old) {
+        if (!drained(id, false)) {
+            return;
+        }
         Optional<MemberMaker.Replacement<M>> replacement;
         try {
             replacement = maker.makeInPlaceOf(old.seat(), old.member());
@@ -525,6 +535,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         tellEnded(id, SessionListener.Ended.REPLACED);
         Seated<O, M> next = new Seated<>(replacement.get().member(), old.seat());
         companions.put(id, next);
+        gate(id, next.member());
         tellMade(id, next, SessionListener.Made.REPLACED);
         try {
             old.member().remove();
@@ -631,6 +642,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             keepDebt(id, companion.member());
             return false;
         }
+    }
+
+    /** Every body of this member is made through the owner's debts: none is made while one stands (issue 447). */
+    private void gate(UUID id, M member) {
+        member.gateBodiesOn(() -> drained(id, false));
     }
 
     private void keepDebt(UUID id, M member) {

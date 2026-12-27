@@ -36,8 +36,8 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
     public String claim() {
         return "Its owner quits and the removal of its body fails: no companion, one body standing; a login while that"
                 + " fails again makes no other body, nor does the retry of a removal that does not throw and leaves the"
-                + " body standing; once it can go, the retry takes it out and joins the waiting login with exactly one"
-                + " body, the companion's; a second such body is tried again on the next tick";
+                + " body standing, nor does /companion fresh (its throw reaches the caller); once it can go, the retry"
+                + " takes it out and joins the waiting login with exactly one body, the companion's; a second such body is tried again on the next tick";
     }
 
     @Override
@@ -53,6 +53,15 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
                 expect(demo.of(player.id()) == null, "a companion was made while the first body still stands");
                 expectEqual(made, bodies.size(), "bodies made by a login while the first stands");
                 expectEqual(1L, livingBodies(), "bodies of theirs alive after a login while the first stands");
+                boolean freshThrew = false;
+                try {
+                    demo.makeFresh(player.asPlayer());
+                } catch (IllegalStateException waits) {
+                    freshThrew = true;
+                }
+                expect(freshThrew, "fresh was made while the first body still stands");
+                expectEqual(made, bodies.size(), "bodies made by a fresh while the first stands");
+                expectEqual(1L, livingBodies(), "bodies of theirs alive after a fresh while the first stands");
                 takingOut = PutAwayChecks.TakingOut.STAYS_QUIETLY;
                 since = tick;
                 phase = 1;

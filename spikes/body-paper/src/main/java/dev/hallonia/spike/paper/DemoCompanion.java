@@ -684,6 +684,17 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
+     * The session's gate, passed to the presence that makes every body of this companion.
+     *
+     * @platform.paper left-over-body: no server call; the gate only asks the session. Read, not run.
+     * @platform.neoforge left-over-body: the mod's member is the core's SessionCompanion, which passes it on the same.
+     */
+    @Override
+    public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+        presence.gateBodiesOn(earlierBodiesOut);
+    }
+
+    /**
      * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
      * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and
      * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the

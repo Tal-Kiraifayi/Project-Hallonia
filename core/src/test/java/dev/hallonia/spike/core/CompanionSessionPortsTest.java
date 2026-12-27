@@ -322,6 +322,55 @@ class CompanionSessionPortsTest {
                 () -> assertTrue(then.stream().noneMatch(ON_ITS_WAY::equals), "told again: " + then));
     }
 
+    /**
+     * Issue 447, round 3: {@code fresh} while an earlier body stands and a login waits makes nothing, hands nothing
+     * over and tells the caller; the waiting login is joined once when the body is out, and welcomed once.
+     */
+    @Test
+    void freshWhileAnEarlierBodyStandsAndALoginWaitsMakesNothingAndTheLoginIsJoinedOnce() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        keeping.left(ID);
+        keeping.joined(ID, login("Ann"));
+        int made = members.size();
+        List<String> fresh = linesOf(() -> assertThrows(IllegalStateException.class,
+                () -> keeping.fresh(ID, login("Ann"))));
+        assertAll(
+                () -> assertEquals(made, members.size(), "no member made by fresh"),
+                () -> assertFalse(keeping.hasCompanion(ID)),
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.startsWith("hands")), fresh.toString()));
+        first.throwsAsItIsRemoved = false;
+        List<String> then = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                keeping.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(made + 1, members.size(), "the waiting login was joined once"),
+                () -> assertSame(members.getLast(), keeping.companionOf(ID).orElse(null)),
+                () -> assertEquals(1, then.stream().filter("Ann hears: Hello from Wren."::equals).count(),
+                        then.toString()));
+    }
+
+    /** Issue 447, round 3: the gate every member is given asks the owner's debts, and is open once they are out. */
+    @Test
+    void theGateOfEveryMemberIsClosedWhileTheOwnersEarlierBodyStands() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        assertTrue(first.gate.getAsBoolean(), "no debt: open");
+        keeping.fresh(ID, login("Ann"));
+        Member second = members.getLast();
+        assertTrue(second.gate != null && second.gate.getAsBoolean(), "a fresh member is gated, open without a debt");
+        second.throwsAsItIsRemoved = true;
+        keeping.left(ID);
+        assertFalse(second.gate.getAsBoolean(), "closed while its own body stands");
+        second.throwsAsItIsRemoved = false;
+        assertTrue(second.gate.getAsBoolean(), "open once the body is out");
+    }
+
     /** Issue 447: an owner who leaves while they wait is not joined later. */
     @Test
     void anOwnerWhoLeavesWhileTheyWaitIsNotJoinedWhenTheBodyIsOut() {
@@ -534,6 +583,8 @@ class CompanionSessionPortsTest {
         private int triesThatThrow;
         /** While true a try answers that a body is still in the world. */
         private boolean staysInTheWorld;
+        /** The gate the session gave it for its bodies, or null. */
+        private java.util.function.BooleanSupplier gate;
 
         Member(Owner owner, boolean throwsAsItArrives) {
             this.owner = owner;
@@ -589,6 +640,11 @@ class CompanionSessionPortsTest {
         @Override
         public void comesBack() {
             lines.add("comes back");
+        }
+
+        @Override
+        public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+            gate = earlierBodiesOut;
         }
 
         @Override
