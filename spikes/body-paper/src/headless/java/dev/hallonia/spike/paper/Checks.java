@@ -90,6 +90,7 @@ final class Checks {
         checks.addAll(ComeWithAFaultyBodyCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
+        checks.addAll(WalkWhileNotTickedChecks.all());
         return checks;
     }
 
