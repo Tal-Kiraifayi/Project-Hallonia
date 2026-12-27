@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.WalkAllowance;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -26,13 +27,13 @@ final class Approach {
     private static final double WORK_HEIGHT = 2.5;
     /**
      * Eight blocks take about 40 ticks at a walk, so this is a generous allowance for a detour or a jump.
-     * {@link WalkToSpot} allows the same.
+     * {@link WalkToSpot} allows the same. Counted by {@link WalkAllowance}.
      */
     static final int MOST_WALKING_TICKS = 200;
 
     private final Block block;
     private final Material type;
-    private int walkingTicks;
+    private final WalkAllowance allowance = new WalkAllowance(MOST_WALKING_TICKS);
 
     /** The block is handed by {@link Workplaces#nearest}, which takes only a block whose column is loaded. */
     Approach(Block block) {
@@ -55,12 +56,12 @@ final class Approach {
         }
         Location middle = Workplaces.middleOf(block);
         if (isInReach(worker.body().getLocation(), middle)) {
-            walkingTicks = 0;
+            allowance.restart();
             worker.steering().closeIn(middle, WORK_DISTANCE);
             return State.THERE;
         }
-        walkingTicks++;
-        if (walkingTicks > MOST_WALKING_TICKS || !worker.steering().closeIn(middle, STOP_DISTANCE)) {
+        allowance.count(worker.body().getTicksLived());
+        if (allowance.isSpent() || !worker.steering().closeIn(middle, STOP_DISTANCE)) {
             worker.steering().stop();
             return State.NO_WAY;
         }
