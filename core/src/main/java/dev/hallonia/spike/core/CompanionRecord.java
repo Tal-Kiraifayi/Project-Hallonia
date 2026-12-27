@@ -233,6 +233,8 @@ public final class CompanionRecord {
         }
         CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
         kept.writeAll(store);
+        // A failure to measure counts as 0 for the report only. It is no proof of room: a later step must not read
+        // that 0 as space for new items; Written.measured says it was not measured.
         long outside = 0;
         boolean measured = true;
         try {

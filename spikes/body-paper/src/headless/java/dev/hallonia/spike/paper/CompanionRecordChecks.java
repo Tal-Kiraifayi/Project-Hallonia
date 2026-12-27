@@ -414,7 +414,7 @@ final class CompanionRecordChecks {
      * 600,000 bytes, a list of two containers each holding such an array, twenty strings of 30,000 two-byte
      * characters (1,200,000 bytes; the game writes a string over 65,535 bytes as empty), and twenty of one-byte
      * characters (the control). In all, the pack is written whole, the key stays,
-     * and the excess is said (over the bound for the four large ones, none for the other two).
+     * and the excess is said (over the bound for the three large ones, none for the two others).
      * Reports what 600,000 zero bytes serialize to, so that a compressed format would show. Fails on a size that is
      * short, and on an item left out.
      */
@@ -430,8 +430,9 @@ final class CompanionRecordChecks {
         @Override
         public String claim() {
             return "What a newer version keeps (two strings, two 600,000-byte arrays, two containers holding such"
-                    + " arrays, a string of 600,000 two-byte characters) is measured as serialized and never pushes the"
-                    + " pack out: it is written whole, the key stays, and the excess is returned";
+                    + " arrays, twenty strings of 30,000 two-byte characters, twenty of one-byte characters) is"
+                    + " measured as serialized and never pushes the pack out: it is written whole, the key stays as it"
+                    + " was, and the excess is returned";
         }
 
         @Override
@@ -456,11 +457,9 @@ final class CompanionRecordChecks {
                             + " containers of such an array: %s; 20 strings of %d two-byte characters: %s; 20 strings"
                             + " of %d one-byte characters: %s",
                     SIZE, zeroLength, strings, SIZE, arrays, containers, SHORT, twoByte, SHORT, oneByte);
-            boolean pass = zeroLength >= SIZE && strings.measured() && arrays.measured() && containers.measured()
-                    && twoByte.measured() && oneByte.measured() && strings.fits() && !arrays.fits()
-                    && !containers.fits()
-                    && !twoByte.fits() && oneByte.fits() && strings.whole() && arrays.whole() && containers.whole()
-                    && twoByte.whole() && oneByte.whole();
+            boolean pass = zeroLength >= SIZE && strings.intact() && arrays.intact() && containers.intact()
+                    && twoByte.intact() && oneByte.intact() && strings.fits() && !arrays.fits() && !containers.fits()
+                    && !twoByte.fits() && oneByte.fits();
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
@@ -475,11 +474,54 @@ final class CompanionRecordChecks {
                 return stillOver == 0;
             }
 
+            /** Measured, the pack whole and nothing left out, and the key kept with the content it had. */
+            boolean intact() {
+                return measured && whole && kept && leftOut == 0;
+            }
+
             @Override
             public String toString() {
                 return Checks.fmt("%d left out, %d still over, %s, pack %s, key %s", leftOut, stillOver,
                         measured ? "measured" : "not measured", whole ? "whole" : "not whole", kept ? "kept" : "lost");
             }
+        }
+
+        /** The same content, deep: lists and arrays by their elements, containers by what they serialize to. */
+        private static boolean sameValue(Object expected, Object found) {
+            if (expected instanceof List<?> list && found instanceof List<?> other) {
+                if (list.size() != other.size()) {
+                    return false;
+                }
+                for (int index = 0; index < list.size(); index++) {
+                    if (!sameValue(list.get(index), other.get(index))) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (expected instanceof byte[] bytes) {
+                return found instanceof byte[] other && Arrays.equals(bytes, other);
+            }
+            if (expected instanceof PersistentDataContainer[] rows) {
+                if (!(found instanceof PersistentDataContainer[] others) || rows.length != others.length) {
+                    return false;
+                }
+                for (int index = 0; index < rows.length; index++) {
+                    if (!sameValue(rows[index], others[index])) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (expected instanceof PersistentDataContainer row) {
+                try {
+                    return found instanceof PersistentDataContainer other
+                            && Arrays.equals(row.serializeToBytes(), other.serializeToBytes());
+                } catch (IOException unserializable) {
+                    return false;
+                }
+            }
+            return expected.equals(found);
         }
 
         /** A record written once, a key of a newer version put beside it, and a pack of two stacks written over it. */
@@ -494,7 +536,8 @@ final class CompanionRecordChecks {
             Map<Integer, ItemStack> expected = new TreeMap<>(Map.of(0, new ItemStack(Material.BREAD, 3),
                     1, new ItemStack(Material.OAK_LOG, 7)));
             boolean whole = differences(expected, items.slots()).isEmpty();
-            boolean kept = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER).has(UNKNOWN, type);
+            PersistentDataContainer after = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
+            boolean kept = after.has(UNKNOWN, type) && sameValue(value, after.get(UNKNOWN, type));
             return new Kept(written.leftOut().size(), written.stillOver(), written.measured(), whole, kept);
         }
     }

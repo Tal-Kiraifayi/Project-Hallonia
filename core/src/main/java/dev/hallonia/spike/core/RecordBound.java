@@ -5,9 +5,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The bound on a stored record: a byte array of 16 MiB makes the player's whole file unreadable, so all item bytes of a
- * record together stay under {@link #BYTES} (Proposed). Over it, the heaviest stack leaves first, and so on until the
- * record fits.
+ * The bound on a stored record: a byte array of 16 MiB makes the player's whole file unreadable, so the readable items
+ * of a record, with our own keys and row framing, stay under {@link #BYTES} (Proposed). Over it, the heaviest stack
+ * leaves first, and so on until they fit. Unread bytes and the keys a newer version keeps never push an item out;
+ * {@link CompanionRecord#write} adds them to what it reports as still over.
  */
 public final class RecordBound {
     public static final int BYTES = 1_048_576;
@@ -22,9 +23,9 @@ public final class RecordBound {
     /**
      * @param slots the pack slots to give back
      * @param beside the places in {@code beside} to give back
-     * @param stillOver how many bytes the container is over the bound with those gone: unread bytes, which are never
-     *     cut (they came out of a record within the bound), and the keys of a newer version kept beside them are left
-     *     to cause it; 0 if it then fits
+     * @param stillOver how many bytes our own part (items, our keys, framing and the unread bytes, which are never cut
+     *     because they came out of a record within the bound) is over the bound with those gone; 0 if it fits. It
+     *     knows nothing of the keys of a newer version: {@link CompanionRecord#write} adds them afterwards
      */
     public record Overflow(List<Integer> slots, List<Integer> beside, long stillOver) {
     }
@@ -43,8 +44,9 @@ public final class RecordBound {
     }
 
     /**
-     * As above, counting what else goes into the container: {@code fixed} bytes (our keys and the unknown keys kept)
-     * and {@code perRow} bytes of framing for each row, a row given back taking its framing with it.
+     * As above, counting what else of ours goes into the container: {@code fixed} bytes (our own keys; never the keys
+     * of a newer version, which do not trim items) and {@code perRow} bytes of framing for each row, a row given back
+     * taking its framing with it.
      */
     public static Overflow slotsToGiveBack(CompanionRecord record, int bound, long fixed, int perRow) {
         List<Candidate> ranked = new ArrayList<>();
@@ -60,8 +62,8 @@ public final class RecordBound {
         }
         int unreadRows = record.unread().size();
         int rows = record.slots().size() + record.beside().size();
-        // Only readable items are trimmed, for their own size: unread bytes (they came out of a record within the bound)
-        // are kept as they are and only counted in what is still over.
+        // Only readable items are trimmed, for their own size: unread bytes (they came out of a record within the
+        // bound) are kept as they are and only counted in what is still over.
         long readable = (long) record.size() - unreadBytes + fixed + (long) perRow * rows;
         long total = readable + unreadBytes + (long) perRow * unreadRows;
         List<Integer> slots = new ArrayList<>();
