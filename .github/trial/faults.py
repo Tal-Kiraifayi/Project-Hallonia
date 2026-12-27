@@ -328,9 +328,15 @@ def one_start(root, out, name, start, counted, say):
 
 
 def workflow_loads():
-    """The trial workflow must parse, with BASELINE and RELOAD_COMMIT under env and its jobs (run 60 lost its env line)."""
+    """The trial workflow must parse, with BASELINE and RELOAD_COMMIT under env and its jobs (run 60 lost its env line).
+
+    For use before a push, from .github/trial. A job moves this script out of the tested tree first, where no workflow
+    stands beside it (run 61), and has no need of it: the workflow is running already."""
+    here = Path(__file__).resolve().parent
+    if (here.name, here.parent.name) != ("trial", ".github"):
+        return "the workflow is not checked from here"
     import yaml
-    path = Path(__file__).resolve().parent.parent / "workflows" / "server-checks-trial.yml"
+    path = here.parent / "workflows" / "server-checks-trial.yml"
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     env = doc.get("env") or {}
     for name in ("BASELINE", "RELOAD_COMMIT"):
@@ -338,6 +344,7 @@ def workflow_loads():
             sys.exit(f"{path.name}: env.{name} is missing or not a full sha")
     if not doc.get("jobs"):
         sys.exit(f"{path.name}: no jobs")
+    return "the workflow loads with env.BASELINE, env.RELOAD_COMMIT and jobs"
 
 
 def main():
