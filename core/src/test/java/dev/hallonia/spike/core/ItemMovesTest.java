@@ -12,8 +12,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /**
- * Expectations: the decision for issue 450 (Proposed) that the first move which neither worked nor could be undone
- * stops every other of that companion: nothing is tried again, it is told once, and at most that one move is wrong.
+ * Expectations: the decision for issue 450 (Confirmed, the owner, 2026-12-27, "Yes, finish (Recommended)") that the
+ * first move which neither worked nor could be undone stops every other of that companion: nothing is tried again,
+ * it is told once, and at most that one move is wrong.
  */
 class ItemMovesTest {
     private final ItemMoves moves = new ItemMoves();

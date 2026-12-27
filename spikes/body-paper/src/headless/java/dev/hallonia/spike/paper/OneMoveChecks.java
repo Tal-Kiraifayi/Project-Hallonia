@@ -45,8 +45,8 @@ import org.bukkit.util.Vector;
  * at a write it is told to: before the write takes effect, or after it. The expected values are the issue's ("a home
  * first, then the old place; storage slots only for what is carried"), not read from the code. A check catches whatever
  * the work throws and judges it, so that a broken rule reads as this check's own FAIL. Where the undo throws as well,
- * items are in doubt and nothing is moved after it (the coordinator's decision for issue 450, Proposed until the owner
- * has approved it). Not yet run on a server in this form: Hypothesis.
+ * items are in doubt and nothing is moved after it (issue 450, Confirmed: the owner, 2026-12-27, "Yes, finish
+ * (Recommended)"). Not yet run on a server in this form: Hypothesis.
  */
 final class OneMoveChecks {
     private static final String STAGED = "staged for the one-move checks";
@@ -59,7 +59,7 @@ final class OneMoveChecks {
     private static final String IN_DOUBT_END = " If you are an operator, /companion fresh ends this and keeps the pack,"
             + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second login,"
             + " once the server stops waiting for you (120 seconds).";
-    /** The owner's line with items in doubt (Proposed). */
+    /** The owner's line with items in doubt (Confirmed, 2026-12-27, issue 450). */
     static final String IN_DOUBT_LINE = IN_DOUBT_START + "has stopped work and moves no more items; they still follow"
             + " and fight. Take what you need from their pack." + IN_DOUBT_END;
     /** The same of one who is dead (Proposed): their pack can be opened, but they do not follow or fight. */
@@ -1061,7 +1061,8 @@ final class OneMoveChecks {
             return "A companion with a job in hand, 8 snowballs in the helmet slot, a full pack, and an owner whose"
                     + " inventory takes 3, throws, and throws as it is put back: the owner hears one line, which claims"
                     + " no place, the log has one, the 8 are dropped and kept nowhere, and on the next ticks the job is"
-                    + " over; a new job and a hand-over are refused, each with that line again, and a hold is obeyed";
+                    + " over; a new job and a hand-over are refused, each with that line again,"
+                    + " the AI's gather is answered refused_items_in_doubt, and a hold is obeyed";
         }
 
         @Override
@@ -1103,18 +1104,22 @@ final class OneMoveChecks {
                     && !companion.roomForAnErrand(new LoopChecks.Chores("a hand-over"))
                     && !companion.workload().hasErrand();
             boolean holds = companion.order(Stance.Order.HOLD).filter(WorkOutcome::carriedOut).isPresent();
+            // What the AI's gather is answered (loop contract, section 3): the code of its own, not a full backlog.
+            String answered = companion.schedule(new LoopChecks.Chores("a gather")).map(w -> w.outcome().wire())
+                    .orElse("not weighed");
             long told = owner.told().stream().filter(line::equals).count();
             int logged = timesSaid("items are in doubt");
             int withOwner = amountOf(carried, CompanionPack.STORAGE_SLOTS, Material.SNOWBALL) - 13;
             int elsewhere = amountAt(companion.pack().getInventory(), 36, Material.SNOWBALL)
                     + amountIn(companion.keptForThePack(), Material.SNOWBALL) + onTheGround(body(), Material.SNOWBALL);
-            boolean pass = thrown instanceof GiveBack.UndoFailed && toldAtOnce.equals(List.of(line)) && told == 3
-                    && logged == 1 && jobOver && refused && holds && withOwner == 3 && elsewhere == 0;
+            boolean pass = thrown instanceof GiveBack.UndoFailed && toldAtOnce.equals(List.of(line)) && told == 4
+                    && logged == 1 && jobOver && refused && holds && answered.equals("refused_items_in_doubt")
+                    && withOwner == 3 && elsewhere == 0;
             return verdict(pass, Checks.fmt("thrown %s; the owner heard at once %s, that line in all %d times (wanted"
-                    + " 3); logged %d times (wanted 1); the job in hand is over %b; a job and a hand-over refused %b;"
-                    + " hold obeyed %b; snowballs with the owner %d (wanted 3), in the slot, kept or on the ground %d"
-                    + " (wanted 0); log: %s", thrown, toldAtOnce, told, logged, jobOver, refused, holds, withOwner,
-                    elsewhere, log()));
+                    + " 4); logged %d times (wanted 1); the job in hand is over %b; a job and a hand-over refused %b;"
+                    + " hold obeyed %b; the AI's gather answered %s (wanted refused_items_in_doubt); snowballs with the"
+                    + " owner %d (wanted 3), in the slot, kept or on the ground %d (wanted 0); log: %s", thrown,
+                    toldAtOnce, told, logged, jobOver, refused, holds, answered, withOwner, elsewhere, log()));
         }
     }
 
