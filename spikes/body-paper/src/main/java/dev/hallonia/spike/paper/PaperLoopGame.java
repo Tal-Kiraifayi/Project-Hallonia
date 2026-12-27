@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -49,6 +50,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     private final InstantSource clock;
     /** How a companion is put away as it leaves by itself: the demo's session, told in by {@link #leavesBy}. */
     private volatile Predicate<UUID> leaver;
+    /** How one put away is brought back, by owner and number of the putting away: the demo's ({@link #returnsBy}). */
+    private volatile BiPredicate<UUID, Long> returner;
     private Loop loop;
 
     PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile, InstantSource clock) {
@@ -76,6 +79,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
+    public void returnsBy(BiPredicate<UUID, Long> bringBack) {
+        returner = bringBack;
+    }
+
+    @Override
     public void ended(UUID ownerId, DecisionLines.Ended why) {
         loop.companionEnded(ownerId.toString(), why);
         companions.remove(ownerId.toString());
@@ -97,8 +105,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
 
     /** Known still, with its version and what it was delivered; the loop itself keeps it off the candidates. */
     @Override
-    public void isPutAway(UUID ownerId) {
-        loop.companionPutAway(ownerId.toString());
+    public void isPutAway(UUID ownerId, long number) {
+        loop.companionPutAway(ownerId.toString(), number);
     }
 
     @Override
@@ -145,11 +153,14 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     /**
      * Once a second, on the main server thread, before {@link #askWhetherTimeHasPassed}: whether the AI has gone
      * (contract, section 4), asked of the core with the game's time. The core carries out each change to gone, the
-     * owner's line among it. Then whether the companion it drove is to leave, as the AI stayed away (N15). An AI gone in this second is then asked about no timer, as it is no longer attached.
+     * owner's line among it. Then whether the companion it drove is to leave, as the AI stayed away (N15), and the
+     * returns the AI app's contacts asked for (slice 1b). An AI gone in this second is then asked about no timer, as
+     * it is no longer attached.
      */
     void askWhetherTheAiHasGone() {
         loop.askWhetherGone(now());
         loop.askWhetherToLeave();
+        loop.askWhetherToReturn();
     }
 
     /**
@@ -266,6 +277,16 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
             return false;
         }
         return putAway.test(UUID.fromString(companionKey));
+    }
+
+    /**
+     * The demo's session brings the companion back, as {@code /companion come} does ({@link DemoMode#returnFor});
+     * with no demo, nothing happens.
+     */
+    @Override
+    public boolean bringBack(String companionKey, long number) {
+        BiPredicate<UUID, Long> bringBack = returner;
+        return bringBack != null && bringBack.test(UUID.fromString(companionKey), number);
     }
 
     /**

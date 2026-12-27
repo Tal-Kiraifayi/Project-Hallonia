@@ -141,6 +141,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 logOf(plugin), settings.secondLoginWait(), clock);
         this.command = new CompanionCommand(this, requests, loop);
         loop.leavesBy(this::leaveFor);
+        loop.returnsBy(this::returnFor);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
@@ -240,8 +241,8 @@ final class DemoMode implements Listener, CompanionRoster {
             }
 
             @Override
-            public void isPutAway(UUID ownerId) {
-                loop.isPutAway(ownerId);
+            public void isPutAway(UUID ownerId, long number) {
+                loop.isPutAway(ownerId, number);
             }
 
             @Override
@@ -444,6 +445,20 @@ final class DemoMode implements Listener, CompanionRoster {
     public boolean bringBack(UUID ownerId) {
         OptionalLong number = session.putAwayNumber(ownerId);
         return number.isPresent() && session.comeBack(ownerId, number.getAsLong());
+    }
+
+    /**
+     * What the AI app's contact asks for (slice 1b): the same return as {@link #bringBack}, by the putting away's
+     * number the loop took at the contact, and only if the owner is online. The session brings it back only if that
+     * putting away still stands and its owner is not waiting for a second login; otherwise nothing is done, and the
+     * request is used up all the same.
+     *
+     * @platform.paper ai-return: Called on the main server thread by the loop's once-a-second question (a repeating
+     *     BukkitScheduler task); the player is online if the demo holds them from PlayerJoinEvent to PlayerQuitEvent.
+     *     Hypothesis: the back_when_ai_app_talks_ checks have not run on a server yet.
+     */
+    boolean returnFor(UUID ownerId, long number) {
+        return playersPresent.containsKey(ownerId) && session.comeBack(ownerId, number);
     }
 
     /**

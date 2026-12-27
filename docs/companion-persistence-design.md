@@ -226,8 +226,8 @@ for silence, has returned, and that its job and waiting jobs were dropped; "besi
 stands there, and a dead or held one, or one with no ground, is told as what it is; the snapshot shows the pack,
 health and food as they were. The return raises the version before the companion is a candidate again (slice 1a, T2),
 so an order decided before the leave is refused as stale by the contract's own rule (section 6 there; that the rule
-covers it is a Hypothesis for the builder to read). Follow or hold stays as it was. The wording of the event is a
-Proposed change to the contract.
+covers it: Tested by a unit test, see slice 1b in the contract's section 4). Follow or hold stays as it was. The
+wording of the event is a Proposed change to the contract.
 
 ## 7. Recommendation (Proposed) and the slices
 
@@ -262,11 +262,18 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   pack and the meal's leftovers handed over (`MemberMaker.handOver`), slot by slot, each slot ending in the new pack,
   on the ground beside the owner, or reported lost (`SlotHandOver`). A body that will not go stops the whole fresh with
   nothing moved.
+- **With slice 1b.** `fresh` while put away ends that putting away: a return an AI app's contact asked for just
+  before names its number, which the session no longer has, so nobody is brought back and no second body is made.
+  The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for
+  it (Verified by reading; `LoopReturnTest` and `CompanionSessionPortsTest`).
 - **Not carried:** health and hunger (a fresh companion starts full and fed, as the table in section 1 always said),
   the order, the errand and the backlog (forgotten, as at a replacement), the skin.
 - **The kit** is given once, when a companion is made for a join. `fresh` gives none, whatever the pack holds. The
   command `/companion kit` is for operators only (the owner, 2026-12-26, "Operators only (Recommended)": a test
   command like `fresh` and `mob`); a player has the kit once, with the first companion.
+
+Slice 1b is built on Paper as section 6 gives it, Hypothesis until its server checks have run; its rules and its
+event are in the loop contract's sections 2 and 4.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.

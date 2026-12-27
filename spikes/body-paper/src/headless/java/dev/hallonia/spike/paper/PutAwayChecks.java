@@ -126,7 +126,7 @@ final class PutAwayChecks {
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion());
     }
 
-    private static ItemStack named() {
+    static ItemStack named() {
         ItemStack item = new ItemStack(Material.DIAMOND, 3);
         item.editMeta(meta -> meta.customName(Component.text("the check's own")));
         return item;

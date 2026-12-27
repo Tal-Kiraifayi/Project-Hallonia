@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /** The kinds of event the game hands the AI (loop contract, section 2). */
 public enum EventKind {
-    REQUEST, GOAL_FINISHED, TIMER, NO_ROW_MATCHES;
+    REQUEST, GOAL_FINISHED, TIMER, NO_ROW_MATCHES, RETURNED;
 
     /** The kind's name on the wire, for example {@code goal_finished}. */
     public String wire() {

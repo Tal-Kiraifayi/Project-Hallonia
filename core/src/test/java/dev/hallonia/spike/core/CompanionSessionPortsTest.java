@@ -273,6 +273,17 @@ class CompanionSessionPortsTest {
         return member.ticks;
     }
 
+    /** A return asked for by the putting away's number, after fresh used it up, brings nobody and makes no body. */
+    @Test
+    void madeFreshWhilePutAwayUsesUpThePuttingAwayANumberAskedForBeforeBringsNobodyBack() {
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        keeping.putAway(ID, LINES);
+        long number = keeping.putAwayNumber(ID).orElseThrow();
+        keeping.fresh(ID, login("Ann"));
+        assertEquals(List.of(), linesOf(() -> assertFalse(keeping.comeBack(ID, number), "brought back")));
+    }
+
     @Test
     void madeFreshWithNoCompanionBeforeOnlyTheNewOneComes() {
         assertEquals(List.of("arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
@@ -483,7 +494,7 @@ class CompanionSessionPortsTest {
         }
 
         @Override
-        public void isPutAway(UUID id) {
+        public void isPutAway(UUID id, long number) {
             tell("isPutAway " + id.getLeastSignificantBits());
         }
 

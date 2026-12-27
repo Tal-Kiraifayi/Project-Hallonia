@@ -328,7 +328,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         guard.forget(id);
         say(PUT_AWAY_LINE);
         if (toldOf.contains(id)) {
-            tellListener(() -> listener.isPutAway(id));
+            tellListener(() -> listener.isPutAway(id, now.number()));
         }
         tell(companion.seat(), now.lines().away());
         return Optional.empty();

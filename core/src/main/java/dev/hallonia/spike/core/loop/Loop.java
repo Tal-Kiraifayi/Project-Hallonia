@@ -75,6 +75,8 @@ public final class Loop {
      * owner went for a second login, when nobody is a candidate. Null if there was none yet, or more than one.
      */
     private TrackedCompanion lastDriven;
+    /** What contacts asked for while a companion was put away, not yet carried out ({@link #askWhetherToReturn}). */
+    private final List<ReturnRequest> returnRequests = new ArrayList<>();
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
     private final List<Going> toCarryOut = new ArrayList<>();
     /**
@@ -194,13 +196,16 @@ public final class Loop {
      * A companion left by themselves and is put away: known as before, their version and what they were delivered kept,
      * and no candidate until {@link #companionCameBack}. The loop marked them when it had them leave
      * ({@link #askWhetherToLeave}); this holds however they came to be put away.
+     *
+     * @param number the session's number of this putting away: a contact of the AI app that comes while they are put
+     *     away asks for their return by it ({@link #heard})
      */
-    public void companionPutAway(String key) {
+    public void companionPutAway(String key, long number) {
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
             if (companion != null) {
-                companion.setAway(true);
+                companion.setPutAway(number);
                 changed.signalAll();
             }
         } finally {
@@ -214,6 +219,10 @@ public final class Loop {
      * is queued for one who is away, but what a check or test put there is dropped as by a typed order.
      */
     public void companionCameBack(String key) {
+        Optional<Taken> taken = Optional.empty();
+        if (isAway(key)) {
+            taken = taken(key);
+        }
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
@@ -221,8 +230,21 @@ public final class Loop {
                 return;
             }
             logDrops(game.now(), key, raiseVersion(key, false), DecisionLines.Dropped.TYPED_ORDER);
-            companion.setAway(false);
+            companion.setHere();
+            returnRequests.removeIf(request -> request.key().equals(key));
+            // The one telling of the return, with the version just raised; delivered with a snapshot taken then.
+            taken.ifPresent(made -> queue(made, new EventDetail.Returned(), NOBODY));
             changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean isAway(String key) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            return companion != null && companion.isAway();
         } finally {
             lock.unlock();
         }
@@ -348,6 +370,9 @@ public final class Loop {
         Instant now = game.now();
         QueuedEvent event =
                 new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot(), withNoAi);
+        if (detail.needsFreshSnapshot()) {
+            event.markForRefresh();
+        }
         QueueChange change = companion.queue().offer(event);
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
@@ -557,9 +582,44 @@ public final class Loop {
         }
     }
 
-    /** With the lock held. */
+    /**
+     * With the lock held. A contact asks for a return only if exactly one companion is put away at this moment (not
+     * leaving: that one asks for nothing, the next contact does), and the request names that owner and the number of
+     * that putting away as they are now. It names nobody else: the endpoint has no token (decision record 7), so with
+     * several put away a contact brings back none. The request is carried out by {@link #askWhetherToReturn}.
+     */
     private void heard() {
         lastContactNanos = contactNanos.getAsLong();
+        List<TrackedCompanion> putAway = companions.values().stream().filter(TrackedCompanion::isPutAway).toList();
+        if (putAway.size() == 1) {
+            ReturnRequest request = new ReturnRequest(putAway.getFirst().key(), putAway.getFirst().putAwayNumber());
+            if (!returnRequests.contains(request)) {
+                returnRequests.add(request);
+            }
+        }
+    }
+
+    /** The owner and the number of the putting away a contact found, to be carried out on the main server thread. */
+    private record ReturnRequest(String key, long number) {
+    }
+
+    /**
+     * Asked once a second on the main server thread, after {@link #askWhetherToLeave}: carries out the requests the
+     * contacts made, each by {@link LoopGame#bringBack}, with the lock let go. The game brings back only if that owner
+     * and number are still the putting away that stands, and the owner is online and not waiting for a second login;
+     * otherwise the request is dropped. Each request is used up here, whatever the game answers; a contact that comes
+     * once the companion is put away again asks anew.
+     */
+    public void askWhetherToReturn() {
+        List<ReturnRequest> due;
+        lock.lock();
+        try {
+            due = List.copyOf(returnRequests);
+            returnRequests.clear();
+        } finally {
+            lock.unlock();
+        }
+        due.forEach(request -> game.bringBack(request.key(), request.number()));
     }
 
     /**
@@ -599,7 +659,7 @@ public final class Loop {
             }
             leaving = toLeave;
             toLeave = null;
-            leaving.setAway(true);
+            leaving.setLeaving();
         } finally {
             lock.unlock();
         }
