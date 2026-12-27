@@ -147,6 +147,12 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         });
     }
 
+    @Override
+    public void removeBodyAgain() {
+        presence.remove(body -> {
+        });
+    }
+
     public Optional<B> body() {
         return presence.body();
     }

@@ -669,6 +669,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         parts.finish();
     }
 
+    /** The body only, once {@link #remove} threw: what ended then does not end twice (issue 447). */
+    @Override
+    public void removeBodyAgain() {
+        presence.remove(gone -> {
+        });
+    }
+
     /**
      * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
      * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and

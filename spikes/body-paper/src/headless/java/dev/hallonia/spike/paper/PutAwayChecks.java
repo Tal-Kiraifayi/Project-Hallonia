@@ -154,7 +154,7 @@ final class PutAwayChecks {
     // ---- the scene ----
 
     /** What the check's own body does when it is taken out of the world. */
-    private enum TakingOut {
+    enum TakingOut {
         /** As in play. */
         GOES,
         /** It throws and the body stays. */

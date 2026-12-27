@@ -223,6 +223,47 @@ class CompanionSessionPortsTest {
         assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the old one stays");
     }
 
+    /** Issue 447: a body whose removal threw at a log-out and at a login is not forgotten; no second is made. */
+    @Test
+    void aBodyThatCouldNotBeRemovedAtALogOutIsTakenOutBeforeTheNextLoginMakesAnother() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        assertFalse(session.hasCompanion(ID));
+        List<String> join = linesOf(() -> session.joined(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(1, members.size(), "no second body is made while the first stands"),
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertTrue(join.stream().anyMatch(line -> line.contains("joining waits")), join.toString()));
+        first.throwsAsItIsRemoved = false;
+        List<String> next = linesOf(() -> session.joined(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(2, members.size(), "the second is made once the first is out"),
+                () -> assertTrue(next.indexOf("removed") < next.indexOf("made 2 JOINED"), next.toString()));
+    }
+
+    /** Issue 447: it is tried again on the server's ticks, once a second, and at the stop; then a join is no wait. */
+    @Test
+    void aBodyThatCouldNotBeRemovedIsTriedAgainEverySecondAndAtTheStop() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        for (int tick = 0; tick < 3 * Resurrection.TRY_EVERY_TICKS; tick++) {
+            session.tick();
+        }
+        first.throwsAsItIsRemoved = false;
+        List<String> ticks = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                session.tick();
+            }
+        });
+        assertEquals(1, ticks.stream().filter("removed"::equals).count(), ticks.toString());
+        session.joined(ID, login("Ann"));
+        assertEquals(2, members.size());
+    }
+
     /** One whose removal throws is not handed over: the items stay with the old one, which stays in the session. */
     @Test
     void madeFreshWhenTheOldOneWillNotBeRemovedNothingIsHandedOver() {

@@ -63,4 +63,12 @@ public interface SessionMember {
 
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
+
+    /**
+     * After {@link #remove} threw: its body only, out of the world once more; a throw means it is still there. What
+     * else ended with {@link #remove} is not ended twice. By default the whole {@link #remove}.
+     */
+    default void removeBodyAgain() {
+        remove();
+    }
 }
