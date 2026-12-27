@@ -195,7 +195,7 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
 **One rule for leaving and returning (it also settles the open race of #424).**
 
 - The server, not the caller, says who comes back. A call of the `stop` tool asks for no return (Proposed). Any message on the AI endpoint is only a reason to look; it
-  names nobody (the endpoint has no token in Epic 0, decision record 7).
+  names nobody (the endpoint has no token in Epic 0, decision record 7). A message asks once, at its arrival, never again as its tool runs (Proposed).
 - The session numbers each owner's companion: the number goes up when one is made, replaced or ended, and at
   every putting away. A contact makes a request only if a companion is put away at that moment, and the request
   takes the owner's id and the number as they are then. It is carried out on the server thread, only if that

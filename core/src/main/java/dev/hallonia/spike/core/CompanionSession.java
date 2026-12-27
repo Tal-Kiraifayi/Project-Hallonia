@@ -194,8 +194,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * removed: a throw there goes to the caller, leaves the old one in the session and still told of, nothing handed
      * over. Once it is out its end is told. Then the new one is put in the session, what the old one held is handed
      * over ({@link MemberMaker.Staged#handOver}, a throw logged), and it arrives and is told of. No join rule is asked,
-     * and
-     * what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, and the
+     * and what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, and the
      * listener is told of it all the same. Before the old one is touched, the new one is staged
      * ({@link MemberMaker#stage}): if that says no, the old one stays as it is, with its pack, and it is given back.
      * The old one may have been leaving by itself or put away: that mark ends with it. With no old companion this
