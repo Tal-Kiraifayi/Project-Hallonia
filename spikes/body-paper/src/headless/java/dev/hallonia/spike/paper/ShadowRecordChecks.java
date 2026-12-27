@@ -382,7 +382,8 @@ final class ShadowRecordChecks {
             return "A click that moves an item into a companion's pack, and a quit before the tidying the click queued"
                     + " has run: the file holds each item once, inventory and shadow together, the shadow is the pack"
                     + " as"
-                    + " the quit left it, and the tidying does nothing after";
+                    + " the quit left it, a sword in the helmet slot tidied away before the save, and the tidying does"
+                    + " nothing after";
         }
 
         @Override
@@ -411,6 +412,10 @@ final class ShadowRecordChecks {
                                 "the shadow is not the pack in memory: "
                                         + (shadow == null ? "" : shadow.slots()) + " and "
                                         + carried());
+                        // The queued tidying finds no companion any more, so only the quit's own can have moved it.
+                        ItemStack inHelmetSlot = shadow == null ? null : shadow.slots().get(36);
+                        expect(inHelmetSlot == null || inHelmetSlot.getType() != Material.IRON_SWORD,
+                                "the quit did not tidy: the sword is still in the helmet slot");
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)), Map.of()));
                         return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file));
                     });
