@@ -127,8 +127,8 @@ where a count is checked, the companion's own ticks are counted. The owner stand
 whose companion leaves counts every item before and after, in the pack, the hand, the owner's inventory, the
 furnaces and on the ground round every place either of them was: none may be lost or doubled.
 
-- `put_away_keeps_the_pack_and_takes_the_body_out`: after the count, no body, no item on the ground, the same
-  companion in the session, a named item in its slot, the owner's line once. Fails on #424 as built.
+- `put_away_keeps_the_pack_and_takes_the_body_out`: after the count, no body, the items on the ground the same as before (not that none lie there), and
+  separately the same companion in the session, a named item in its slot, the owner's line once. Fails on #424 as built.
 - `put_away_companion_comes_back_as_it_went`: put away hurt, the owner walks 40 blocks, then `come`: the same
   companion within 16 blocks of the owner, the hurt value, the same food level, the named item in its slot, one
   of each kit piece; no "unloaded with its chunk" in the log, no "too far away" to the owner. Fails on a `body`
