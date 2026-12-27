@@ -83,6 +83,7 @@ final class Checks {
         checks.addAll(NightGuardChecks.all());
         checks.addAll(BedMarkChecks.all());
         checks.addAll(PutAwayChecks.all());
+        checks.addAll(RealPlayerChecks.all());
         return checks;
     }
 
