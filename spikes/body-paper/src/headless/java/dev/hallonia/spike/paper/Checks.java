@@ -52,6 +52,7 @@ final class Checks {
         checks.addAll(GameAsksChecks.all());
         checks.addAll(CompanionNameChecks.all());
         checks.addAll(AiGoneChecks.all());
+        checks.addAll(AiLeaveChecks.all());
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
         checks.addAll(UnloadedChunkCheck.all());
@@ -80,6 +81,7 @@ final class Checks {
         checks.addAll(SleepPlaceChecks.all());
         checks.addAll(NightGuardChecks.all());
         checks.addAll(BedMarkChecks.all());
+        checks.addAll(PutAwayChecks.all());
         return checks;
     }
 

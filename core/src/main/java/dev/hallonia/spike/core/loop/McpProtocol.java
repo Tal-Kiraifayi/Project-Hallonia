@@ -33,6 +33,7 @@ public final class McpProtocol {
     private final JsonWriter json;
     private final Consumer<String> log;
     private final Consumer<Object> clientConnected;
+    private final Runnable heardFrom;
 
     /** With no one told when an app connects: for the tests of the protocol alone. */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
@@ -49,6 +50,16 @@ public final class McpProtocol {
      */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
                        Consumer<String> log, Consumer<Object> clientConnected) {
+        this(tools, toolEntries, serverVersion, json, log, clientConnected, () -> { });
+    }
+
+    /**
+     * @param heardFrom told as each message arrives, before anything is read from it: the app's contact, whatever the
+     *     message is and whether or not it can be answered ({@link Loop#heardFrom})
+     */
+    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
+                       Consumer<String> log, Consumer<Object> clientConnected, Runnable heardFrom) {
+        this.heardFrom = heardFrom;
         tools.forEach(tool -> this.tools.put(tool.name(), tool));
         this.toolEntries = List.copyOf(toolEntries);
         this.serverVersion = serverVersion;
@@ -59,6 +70,7 @@ public final class McpProtocol {
 
     /** The reply to one message, parsed from the request's body. */
     public RpcReply handle(Object message) {
+        heardFrom.run();
         if (!(message instanceof Map<?, ?> request)) {
             // MCP Streamable HTTP, 2025-11-25: a POST body is one JSON-RPC message; a batch is not accepted.
             return RpcReply.refused(error(null, INVALID_REQUEST, "Invalid Request"));

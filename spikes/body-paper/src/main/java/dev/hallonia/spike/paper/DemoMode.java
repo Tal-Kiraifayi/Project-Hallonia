@@ -10,11 +10,13 @@ import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.SecondLoginNotes;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.loop.DecisionLines;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
 import java.time.InstantSource;
@@ -22,6 +24,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -137,6 +140,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 telling(loop),
                 logOf(plugin), settings.secondLoginWait(), clock);
         this.command = new CompanionCommand(this, requests, loop);
+        loop.leavesBy(this::leaveFor);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
@@ -167,25 +171,30 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * The maker, but a companion is replaced only after its screens are closed: every open screen of its pack and the
      * owner's request screen for it. That is before anything moves and before its body goes, so that a click on a
-     * screen cannot put the owner's items in a pack nobody has.
+     * screen cannot put the owner's items in a pack nobody has. Each companion made is told of the request screens, to
+     * close them itself as it leaves by itself ({@link DemoCompanion#startsToLeave}).
      */
     private MemberMaker<PlayerOwner, DemoCompanion> closingScreensFirst(MemberMaker<PlayerOwner, DemoCompanion> maker) {
         return new MemberMaker<>() {
             @Override
             public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-                return maker.make(seat);
+                DemoCompanion made = maker.make(seat);
+                made.askedThrough(requests);
+                return made;
             }
 
             @Override
             public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
                                                                       DemoCompanion old) {
                 old.closeScreens(requests);
-                return maker.makeInPlaceOf(seat, old);
+                Optional<Replacement<DemoCompanion>> next = maker.makeInPlaceOf(seat, old);
+                next.ifPresent(made -> made.member().askedThrough(requests));
+                return next;
             }
         };
     }
 
-    /** The AI loop, told of each companion made and ended. */
+    /** The AI loop, told of each companion made, ended, waiting, put away and back. */
     private static SessionListener<PlayerOwner, DemoCompanion> telling(LoopCompanions loop) {
         return new SessionListener<>() {
             @Override
@@ -215,6 +224,16 @@ final class DemoMode implements Listener, CompanionRoster {
             @Override
             public void isBack(UUID ownerId) {
                 loop.isBack(ownerId);
+            }
+
+            @Override
+            public void isPutAway(UUID ownerId) {
+                loop.isPutAway(ownerId);
+            }
+
+            @Override
+            public void cameBack(UUID ownerId) {
+                loop.cameBack(ownerId);
             }
         };
     }
@@ -380,6 +399,38 @@ final class DemoMode implements Listener, CompanionRoster {
         // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
         operators.joined(player.getUniqueId(), player.isOp());
         session.joined(player.getUniqueId(), new PlayerOwner(player));
+    }
+
+    /**
+     * The owner's companion leaves while the owner is still here, because their AI stayed away (loop contract N15): it
+     * is put away in memory with what it carries, its health and its hunger ({@link CompanionSession#putAway}), and
+     * {@code /companion come} brings the same one back. Not the way out an owner's quit takes, which ends it.
+     *
+     * @return false if this owner has no companion
+     * @platform.paper ai-leave: Its screens are closed by HumanEntity#closeInventory on each viewer; its body goes by
+     *     Entity#remove and counts as gone once Entity#isValid is false. Tested headless on 5b9a205e by the put_away_
+     *     checks and loop_ai_app_closed_companion_leaves_after_the_count; what the player's own client shows is a
+     *     manual case.
+     */
+    boolean leaveFor(UUID ownerId) {
+        return session.putAway(ownerId, new PutAwayLines(OwnerLine.STILL_LEAVING.text(COMPANION_NAME),
+                OwnerLine.AI_NOT_BACK.text(COMPANION_NAME)));
+    }
+
+    @Override
+    public boolean isLeaving(UUID ownerId) {
+        return session.isLeaving(ownerId);
+    }
+
+    @Override
+    public boolean isPutAway(UUID ownerId) {
+        return session.isPutAway(ownerId);
+    }
+
+    @Override
+    public boolean bringBack(UUID ownerId) {
+        OptionalLong number = session.putAwayNumber(ownerId);
+        return number.isPresent() && session.comeBack(ownerId, number.getAsLong());
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
