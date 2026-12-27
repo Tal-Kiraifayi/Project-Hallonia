@@ -689,7 +689,7 @@ stop (`SPIKE|record|shadow|cost`), and shown by `record_write_time`.
 | `record_at_a_quit_seen_by_the_connections` | Not run yet | The same, the quit seen first by the connections. | the tidy at the quit removed |
 | `record_while_leaving_and_put_away` | Not run yet | As the companion leaves: each kind once in a save in the same call and one after. | the write after `startsToLeave` removed |
 | `record_too_heavy_is_not_taken` | Not run yet | A stack too heavy for the record stays out of the pack at the window; the door of a hand-over and of a job is asked directly (not through Pickup, SmeltErrand or RequestMenu: the harness has no companion at work), and a job's refusal is told once. | `RecordBound.doorTakes` always true |
-| `record_over_the_bound_is_whole` | Not run yet | Over the bound by growth in place: whole, one warning, one write; nothing more goes in. | a stack over 5000 bytes cut out in `CompanionRecord.put` |
+| `record_over_the_bound_is_whole` | Not run yet | Over the bound by growth in place: whole, one warning, one write; nothing more goes in. | a stack over 2500 bytes cut out in `CompanionRecord.put` (bytes are compressed: 6000 characters of text are about 3.5 KB) |
 | `record_write_time` | Not run yet | Reports the time of a write of a full pack and that an idle pack is not written. | the pack taken for changed at every look |
 | `record_offhand_key_vetoed_later_moves_nothing` | Not run yet | The off-hand key vetoed by a later handler moves nothing; the record is the pack. | the exchange made at LOWEST again |
 | `record_cancelled_click_wears_nothing` | Not run yet | A shift-click cancelled before ours wears nothing. | `onPackClick` without `ignoreCancelled` |

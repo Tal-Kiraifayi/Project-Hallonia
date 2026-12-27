@@ -626,12 +626,14 @@ final class ShadowRecordChecks {
             String now = snapshot();
             inFile = savedNow();
             mayBeOut = plus(onTheCursor(), onTheGround());
-            for (String token : expected.split(" ")) {
+            for (String token : expected.replace("~", "").split(" ")) {
                 if (!token.isEmpty() && !java.util.Arrays.asList(now.split(" ")).contains(token)) {
                     wrong.add(name + ": " + token + " is not so; " + now);
                 }
             }
-            judge("saved at the packet's end");
+            if (!expected.startsWith("~")) {
+                judge("saved at the packet's end");
+            }
         }
 
         private void judge(String when) {
@@ -685,7 +687,11 @@ final class ShadowRecordChecks {
                     }, List.of(() -> player.clickNow(0, 40, "SWAP")), List.of("p0=OAK_LOGx5 off=BREADx3")),
                     new Scenario("pick up and put down", () -> setSlot(0, bread.clone()),
                             List.of(() -> player.clickNow(0, 0, "PICKUP"), () -> player.clickNow(1, 0, "PICKUP")),
-                            List.of("p0=- cur=BREADx3", "p1=BREADx3 cur=-")),
+                            List.of("p0=- cur=BREADx3",
+                                    // A move inside the pack raises no event of the owner's inventory: the record is
+                                    // written by the tidying a tick later (a finding of run 57), so it is only read
+                                    // after the game's own save.
+                                    "~p1=BREADx3 cur=-")),
                     new Scenario("a drag over two slots",
                             () -> self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 6)),
                             List.of(() -> {
@@ -806,6 +812,9 @@ final class ShadowRecordChecks {
                         ate[0] = true;
                         onTheCursor[0] = self().getItemOnCursor().getType();
                     }),
+                    // The pack changes no more once the meal is over: the next write, when writes work again, can
+                    // only come from the last one that threw being tried again, not from a new change.
+                    until(() -> companion.mealInHand() == null && companion.hunger().foodLevel() > 8),
                     ticks(5),
                     doIt(() -> {
                         expect(lineCount() == 1, "the log has " + lineCount() + " lines of a write that threw (1)");
@@ -859,9 +868,9 @@ final class ShadowRecordChecks {
                     doIt(() -> pack().takeIn(new ItemStack(Material.OAK_LOG, 4))),
                     until(() -> shadowHolds(Material.OAK_LOG, 4)),
                     doIt(() -> {
-                        setSlot(1, new ItemStack(Material.OAK_PLANKS, 4));
-                        setSlot(2, new ItemStack(Material.OAK_LOG, 3));
-                        packInventory().removeItem(new ItemStack(Material.OAK_LOG, 4));
+                        // The four logs are in slot 1: one is used up, four planks are made into slot 2.
+                        setSlot(2, new ItemStack(Material.OAK_PLANKS, 4));
+                        packInventory().removeItem(new ItemStack(Material.OAK_LOG, 1));
                     }),
                     until(() -> shadowHolds(Material.OAK_LOG, 3) && of(inShadow(self()), Material.OAK_PLANKS) == 4),
                     doIt(() -> packInventory().removeItem(new ItemStack(Material.OAK_LOG, 2))),
@@ -997,6 +1006,7 @@ final class ShadowRecordChecks {
                         boolean began = demo.leaveFor(login.id());
                         expect(began, "the companion did not begin to leave");
                         wrong.addAll(conservation(total.get(), savedNow(), onTheGround()));
+                        expect(shadowIsPack(), "the record is not the pack as it starts to leave");
                     }),
                     until(() -> demo.isPutAway(login.id())),
                     ticks(2),
