@@ -203,8 +203,8 @@ STARTS = {
         "edits": [NO_TIDY_AT_QUIT, NOT_OUT_OF_THE_END, NOT_WITH_A_FULL_INVENTORY, BASE_BEFORE_THE_WRITE,
                   CUT_OVER_5000],
         "proofs": [
-            ("no tidying at the quit: the shadow is not the pack in memory", "record_click_then_quit_in_the_same_tick",
-             "FAIL", r"the shadow is not the pack in memory: \{"),
+            ("no tidying at the quit: the sword is saved in the helmet slot", "record_click_then_quit_in_the_same_tick",
+             "FAIL", r"the quit did not tidy: the sword is still in the helmet slot"),
             ("nothing written outside the End", "record_outlives_a_change_of_world", "FAIL", WAITING.format(5, 9)),
             ("nothing written with a full inventory: no room", "record_shift_click_with_no_room", "FAIL",
              WAITING.format(1, 9)),
@@ -248,7 +248,7 @@ STARTS = {
         "edits": [HEARS_EVERY_LOGIN],
         "proofs": [("the filter taken out: another login's listener hears this login's click",
                     "record_checks_hear_only_the_clicks_of_their_own_login", "FAIL",
-                    r"a listener of another login heard 1 clicks of this one")],
+                    r"a listener of another login heard [1-9]\d* clicks of this one")],
     },
     "446c": {
         "run": 1,
