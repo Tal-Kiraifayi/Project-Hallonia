@@ -489,7 +489,8 @@ public final class Loop {
     public Map<String, Object> stop() {
         lock.lock();
         try {
-            heard();
+            // Contact for the count, but a deliberate stop asks for no return: it is not the app talking again.
+            lastContactNanos = contactNanos.getAsLong();
             toLeave = null;
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());

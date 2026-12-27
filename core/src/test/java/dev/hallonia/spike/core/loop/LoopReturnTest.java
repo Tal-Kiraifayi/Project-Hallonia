@@ -89,6 +89,30 @@ class LoopReturnTest {
         assertEquals(List.of(KEY + "#2"), game.broughtBack);
     }
 
+    /** A {@code stop} is deliberate: it ends the count and asks for no return, put away or not. */
+    @Test
+    void aStopWhilePutAwayMakesNoRequest() {
+        companionHere(KEY);
+        putAway(KEY, 3);
+        loop.stop();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(), game.broughtBack);
+        loop.heardFrom();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(KEY + "#3"), game.broughtBack, "the next message does");
+    }
+
+    /** The contact's return raises the version once, as a come's does, and the telling is queued once. */
+    @Test
+    void aReturnByContactRaisesTheVersionOnceAndQueuesOneTelling() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        loop.companionCameBack(KEY);
+        loop.typedReturn(KEY, new TypedOrder("come", Map.of(), Outcome.DONE));
+        assertEquals(1, loop.queued(KEY).size());
+        assertEquals(1L, loop.queued(KEY).getFirst().version(), "one come, one version");
+    }
+
     @Test
     void aContactWithNobodyPutAwayAsksForNothing() {
         companionHere(KEY);
