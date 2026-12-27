@@ -6,47 +6,54 @@ import java.util.List;
 import java.util.function.BiPredicate;
 
 /**
- * How many of each piece without bytes the last good write left out of the record (the stored-record page of bug
- * #434, section 3 and group 5 of section 10.5). Only such a piece is in no record, so only it may leave the pack with
- * nothing written first; any other counts as held. Counted, because of two equal pieces one can be left out and the
- * other still be in the record. Hypothesis: nobody calls it yet.
+ * How many of each piece are in no record the container may hold now, so that they may leave the pack with nothing
+ * written first (the stored-record page of bug #434, section 3 and group 5 of section 10.5). Counted, because of two
+ * equal pieces one can be in no record and the other still be in it. {@link RecordKeeper} owns the count and is the
+ * only one to fill or cut it.
  *
  * @param <I> the platform's item
  */
-public final class OmissionCount<I> {
+final class OmissionCount<I> {
     private final BiPredicate<I, I> same;
-    private final List<I> leftOut = new ArrayList<>();
+    private List<I> pieces = List.of();
 
-    /** @param same whether two pieces are the same item and amount; the slot does not count */
-    public OmissionCount(BiPredicate<I, I> same) {
+    /** @param same whether two pieces are the same item, data and amount; where they lie does not count */
+    OmissionCount(BiPredicate<I, I> same) {
         this.same = same;
     }
 
-    /**
-     * A good write left out exactly these pieces: the only thing that fills the count, and nothing of the write before
-     * stays in it. Not for a write that threw.
-     *
-     * @param pieces copies, so that a later change of a piece in the pack changes nothing here
-     */
-    public void goodWriteLeftOut(Collection<I> pieces) {
-        leftOut.clear();
-        leftOut.addAll(pieces);
+    /** What is counted now, equal pieces as often as they count. */
+    List<I> pieces() {
+        return pieces;
     }
 
-    /** Whether a piece like this one is in no record. */
-    public boolean isLeftOut(I piece) {
-        return leftOut.stream().anyMatch(each -> same.test(each, piece));
+    /** The container surely holds all but these: nothing from before stays in the count. */
+    void replaceWith(Collection<I> leftOut) {
+        pieces = List.copyOf(leftOut);
     }
 
-    /**
-     * A piece goes out of the pack: uses up one of its kind.
-     *
-     * @return false if none like it is counted: it counts as held by the record
-     */
-    public boolean goesOut(I piece) {
-        for (int index = 0; index < leftOut.size(); index++) {
-            if (same.test(leftOut.get(index), piece)) {
-                leftOut.remove(index);
+    /** The container may soon hold a record that leaves out these: of each kind the smaller number stays. */
+    void cutTo(Collection<I> leftOut) {
+        List<I> unmatched = new ArrayList<>(leftOut);
+        List<I> kept = new ArrayList<>(pieces);
+        kept.removeIf(piece -> !removeOne(unmatched, piece));
+        pieces = List.copyOf(kept);
+    }
+
+    /** Uses up one of this piece's kind; false if none is counted. */
+    boolean useUp(I piece) {
+        List<I> rest = new ArrayList<>(pieces);
+        if (!removeOne(rest, piece)) {
+            return false;
+        }
+        pieces = List.copyOf(rest);
+        return true;
+    }
+
+    private boolean removeOne(List<I> from, I piece) {
+        for (int index = 0; index < from.size(); index++) {
+            if (same.test(from.get(index), piece)) {
+                from.remove(index);
                 return true;
             }
         }

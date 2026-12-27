@@ -262,23 +262,25 @@ public final class CompanionRecord {
         return new CompanionRecord(slots, beside, carried, food, saturation, health);
     }
 
-    private Written put(RecordStore store, long bound) {
-        List<LeftOut> left = new ArrayList<>();
-        Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
-        for (Map.Entry<Integer, byte[]> entry : slots.entrySet()) {
-            if (!RecordBound.storable(entry.getValue())) {
-                left.add(new LeftOut(entry.getKey(), -1, keptSlots.remove(entry.getKey())));
+    /** What a write of this record leaves out, because its bytes cannot be an array of the record. */
+    public List<LeftOut> tooBig() {
+        List<LeftOut> found = new ArrayList<>();
+        slots.forEach((slot, bytes) -> {
+            if (!RecordBound.storable(bytes)) {
+                found.add(new LeftOut(slot, -1, bytes));
             }
-        }
-        List<byte[]> keptBeside = new ArrayList<>();
+        });
         for (int index = 0; index < beside.size(); index++) {
-            if (RecordBound.storable(beside.get(index))) {
-                keptBeside.add(beside.get(index));
-            } else {
-                left.add(new LeftOut(BESIDE, index, beside.get(index)));
+            if (!RecordBound.storable(beside.get(index))) {
+                found.add(new LeftOut(BESIDE, index, beside.get(index)));
             }
         }
-        CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
+        return found;
+    }
+
+    private Written put(RecordStore store, long bound) {
+        List<LeftOut> left = tooBig();
+        CompanionRecord kept = without(left);
         kept.writeAll(store);
         // A failure to measure counts as 0 for the report only. It is no proof of room: a later step must not read
         // that 0 as space for new items; Written.measured says it was not measured.

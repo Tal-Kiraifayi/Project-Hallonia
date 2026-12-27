@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Expectations: the stored-record page, section 5 (one item cannot be read) and section 10.2 (what was read this time
@@ -38,60 +42,94 @@ class RestoredTest {
                 .filter(item -> !cannotRead.contains(item)));
     }
 
+    private static void assertComesTo(Map<Integer, String> slots, List<String> beside,
+            List<CompanionRecord.Unread> unread, Restored<String> restored) {
+        assertEquals(slots, restored.slots());
+        assertEquals(beside, restored.beside());
+        assertEquals(unread, restored.unread());
+    }
+
     @Test
     void anEmptyRecordComesToAnEmptyPack() {
-        assertEquals(new Restored<String>(Map.of(), List.of(), List.of()),
+        assertComesTo(Map.of(), List.of(), List.of(),
                 restore(stored(Map.of(), List.of(), List.of())));
     }
 
     @Test
     void whatCanBeReadGoesBackWhereItWas() {
-        assertEquals(new Restored<>(Map.of(0, "sword", 41, "helmet"), List.of("bread"), List.of()),
+        assertComesTo(Map.of(0, "sword", 41, "helmet"), List.of("bread"), List.of(),
                 restore(stored(Map.of(0, bytes("sword"), 41, bytes("helmet")), List.of(bytes("bread")), List.of())));
     }
 
     @Test
     void whatCannotBeReadKeepsItsBytesAndItsPlaceAndTheRestLoads() {
-        assertEquals(new Restored<>(Map.of(0, "sword"), List.of("bread"),
-                        List.of(unread(3, "ruby"), unread(BESIDE, "opal"))),
+        assertComesTo(Map.of(0, "sword"), List.of("bread"),
+                List.of(unread(3, "ruby"), unread(BESIDE, "opal")),
                 restore(stored(Map.of(0, bytes("sword"), 3, bytes("ruby")), List.of(bytes("bread"), bytes("opal")),
                         List.of()), "ruby", "opal"));
     }
 
     @Test
     void anItemReadAtLastLeavesUnreadAndGoesToItsFreeSlot() {
-        assertEquals(new Restored<>(Map.of(3, "ruby"), List.of(), List.of()),
+        assertComesTo(Map.of(3, "ruby"), List.of(), List.of(),
                 restore(stored(Map.of(), List.of(), List.of(unread(3, "ruby")))));
     }
 
     @Test
     void anItemReadAtLastGoesBesideIfItsSlotIsTaken() {
-        assertEquals(new Restored<>(Map.of(3, "sword"), List.of("ruby"), List.of()),
+        assertComesTo(Map.of(3, "sword"), List.of("ruby"), List.of(),
                 restore(stored(Map.of(3, bytes("sword")), List.of(), List.of(unread(3, "ruby")))));
     }
 
     @Test
     void anItemReadAtLastThatCameFromBesideGoesBeside() {
-        assertEquals(new Restored<>(Map.of(), List.of("opal"), List.of()),
+        assertComesTo(Map.of(), List.of("opal"), List.of(),
                 restore(stored(Map.of(), List.of(), List.of(unread(BESIDE, "opal")))));
     }
 
     @Test
     void ofTwoReadAtLastForOneSlotEachIsThereOnce() {
-        assertEquals(new Restored<>(Map.of(3, "ruby"), List.of("opal"), List.of()),
+        assertComesTo(Map.of(3, "ruby"), List.of("opal"), List.of(),
                 restore(stored(Map.of(), List.of(), List.of(unread(3, "ruby"), unread(3, "opal")))));
     }
 
     @Test
     void whatStaysUnreadStaysAsItWasBesideOneThatIsRead() {
-        assertEquals(new Restored<>(Map.of(3, "ruby"), List.of(), List.of(unread(5, "opal"))),
+        assertComesTo(Map.of(3, "ruby"), List.of(), List.of(unread(5, "opal")),
                 restore(stored(Map.of(), List.of(), List.of(unread(3, "ruby"), unread(5, "opal"))), "opal"));
     }
 
+    /**
+     * Fails if a piece that was read stays unread too (an {@code unread.add} outside its "cannot be read" branch), and
+     * without the {@code beside.add(item)} for a slot that is taken.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "sword", "bread", "ruby", "opal", "sword bread", "ruby opal", "sword bread ruby opal"})
+    void eachPieceIsReadOrUnreadAndNeverBoth(String unknown) {
+        CompanionRecord record = stored(Map.of(3, bytes("sword")), List.of(bytes("bread")),
+                List.of(unread(3, "ruby"), unread(BESIDE, "opal")));
+        Set<String> cannotRead = unknown.isEmpty() ? Set.of() : Set.of(unknown.split(" "));
+        Restored<String> restored = restore(record, cannotRead.toArray(String[]::new));
+
+        List<String> read = new ArrayList<>(restored.slots().values());
+        read.addAll(restored.beside());
+        List<String> stillUnread = restored.unread().stream()
+                .map(each -> new String(each.bytes(), StandardCharsets.UTF_8)).toList();
+        List<String> all = List.of("bread", "opal", "ruby", "sword");
+        assertEquals(all.stream().filter(item -> !cannotRead.contains(item)).toList(), read.stream().sorted().toList());
+        assertEquals(all.stream().filter(cannotRead::contains).toList(), stillUnread.stream().sorted().toList());
+    }
+
+    /** Fails without a {@code clone()} in {@code Restored.of}, each of the three for its own piece. */
     @Test
-    void aSecondRestoreOfTheSameRecordIsTheSamePack() {
-        CompanionRecord record = stored(Map.of(3, bytes("sword")), List.of(bytes("bread")), List.of(unread(3, "ruby")));
-        assertEquals(restore(record), restore(record));
+    void aDecoderThatChangesWhatItGetsChangesNothingThatIsKept() {
+        CompanionRecord record = stored(Map.of(3, bytes("sword")), List.of(bytes("bread")), List.of(unread(5, "ruby")));
+        Restored<String> restored = Restored.of(record, raw -> {
+            Arrays.fill(raw, (byte) 0);
+            return Optional.empty();
+        });
+        assertComesTo(Map.of(), List.of(), List.of(unread(3, "sword"), unread(BESIDE, "bread"), unread(5, "ruby")),
+                restored);
     }
 
     @Test
