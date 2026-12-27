@@ -10,8 +10,8 @@ import java.util.function.BiPredicate;
  * read, nothing more is written: UNKNOWN.
  *
  * <p>Not "both or neither" in every case: UNKNOWN can leave a stack twice (X/X or Y/Y) or gone, in play and not only in
- * a file. The caller records it as it stands and logs it; before this slice is merged it has to stop the companion, as pull
- * request #452 does for items in doubt. No retry and no guessed compensation here.
+ * a file. The caller records it as it stands and logs it; before this slice is merged it has to stop the companion,
+ * as pull request #452 does for items in doubt. No retry and no guessed compensation here.
  *
  * <p>{@link GiveBack} is not enough here: its undo is one step that stops at its first throw, and a write that did not
  * take without a throw is not seen by it. Nothing here throws.

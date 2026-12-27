@@ -236,13 +236,14 @@ final class PackRecordEvents implements Listener {
         }
         companions.recordNow(player.getUniqueId());
         if (outcome != SlotExchange.Outcome.EXCHANGED) {
+            // Before this slice is merged, UNKNOWN has to stop the companion here, ahead of recording and logging, as
+            // pull request #452 does for items in doubt.
             // Not which write threw: SlotExchange answers with what the places hold, and says nothing of why.
             log.once("key-exchange-" + player.getUniqueId() + "-" + outcome,
                     "a key's exchange of slot " + event.getSlot() + " of the pack with the " + event.getClick()
                             + " key of owner " + player.getUniqueId() + " ended " + outcome
                             + (outcome == SlotExchange.Outcome.UNKNOWN
-                                    ? ": a stack may be twice or gone, recorded as it stands; stop the companion"
-                                    + " before this slice is merged (as pull request 452 does for items in doubt)" : ""));
+                                    ? ": a stack may be there twice or be gone; recorded as it stands" : ""));
         }
     }
 
