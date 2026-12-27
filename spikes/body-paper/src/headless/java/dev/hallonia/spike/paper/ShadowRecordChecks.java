@@ -66,7 +66,8 @@ final class ShadowRecordChecks {
                 new WornPieceAtTheExactBound(), new HearsOnlyItsOwnLogin(),
                 new HandOverIsRecorded(), new KitIsRecorded(), new HungerGiveIsRecorded(),
                 new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(), new NotTheOwnersPackMovesNothing(),
-                new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false));
+                new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false),
+                new ShutPackStaysShut(38, true), new ShutPackStaysShut(39, false));
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -2668,6 +2669,81 @@ final class ShadowRecordChecks {
                                 .map(problem -> "at the packet's end: " + problem).toList());
                     }),
                     () -> verdict("the file holds the click's result when the packet is done"));
+        }
+    }
+
+    /**
+     * A pack that takes nothing (its companion is leaving, or it was handed over to a new one) on the owner's kept
+     * window, with another plugin lifting the cancel of a click, a shift-click, a drag and the off-hand key at HIGH:
+     * nothing moves on either side and the file is as it was. The game would otherwise move the item with no door
+     * asked and no record written.
+     */
+    private static final class ShutPackStaysShut extends ShadowCheck {
+        private final boolean leaving;
+        private Map<Material, Integer> before = Map.of();
+
+        ShutPackStaysShut(int number, boolean leaving) {
+            super(number);
+            this.leaving = leaving;
+        }
+
+        @Override
+        public String id() {
+            return leaving ? "shut_pack_stays_shut_when_a_cancel_is_lifted"
+                    : "handed_over_pack_stays_shut_when_a_cancel_is_lifted";
+        }
+
+        @Override
+        public String claim() {
+            return "On the owner's kept window of a pack that " + (leaving ? "is leaving" : "was handed over")
+                    + ", with free space and another plugin lifting the cancel at HIGH: a shift-click, a pick-up,"
+                    + " a drag and the off-hand key move nothing, and the file is as it was";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        setSlot(0, new ItemStack(Material.BREAD, 3));
+                        self().getInventory().setItem(0, new ItemStack(Material.OAK_LOG, 6));
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        before = savedNow();
+                        if (leaving) {
+                            pack().startsToLeave();
+                        } else {
+                            pack().handedOver();
+                        }
+                        Interferer lifter = new Interferer();
+                        lifter.beforeOurs = click -> click.setCancelled(false);
+                        lifter.dragBeforeOurs = drag -> drag.setCancelled(false);
+                        hear(lifter);
+                        try {
+                            player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                            expect(of(inPack(), Material.OAK_LOG) == 0, "the shift-click put logs into the pack");
+                            player.clickNow(0, 0, "PICKUP");
+                            expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
+                            self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 4));
+                            player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+                            player.clickNow(1, 1, "QUICK_CRAFT");
+                            player.clickNow(2, 1, "QUICK_CRAFT");
+                            player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                            expect(of(inPack(), Material.OAK_LOG) == 0, "the drag put logs into the pack");
+                            self().setItemOnCursor(null);
+                            player.clickNow(0, 40, "SWAP");
+                            expect(Items.isNothing(self().getInventory().getItemInOffHand()),
+                                    "the off-hand key took the bread");
+                        } finally {
+                            HandlerList.unregisterAll(lifter);
+                        }
+                        expect(of(inPack(), Material.BREAD) == 3, "the bread left the pack: " + inPack());
+                        Map<Material, Integer> after = savedNow();
+                        expect(after.equals(before), "the file changed: " + before + " then " + after);
+                    }),
+                    () -> verdict("nothing moved and the file is as it was"));
         }
     }
 }

@@ -88,11 +88,12 @@ final class PackScreens implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackClickLast(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (ownerOf(event.getWhoClicked(), pack) == null) {
-            // Asked again: a handler since NORMAL may have lifted the cancel of someone else's view.
+        if (refusesAnyone(event.getWhoClicked(), pack)) {
+            // Asked again: a handler since NORMAL may have lifted the cancel of a shut pack or someone else's view, and
+            // the game would then move the item with no door asked and no record written.
             event.setCancelled(true);
             return;
         }
@@ -166,6 +167,11 @@ final class PackScreens implements Listener {
                 && !Items.isNothing(event.getCursor());
     }
 
+    /** True if nothing may move in this pack for this person: it takes nothing now, or it is not their companion's. */
+    private boolean refusesAnyone(HumanEntity who, CompanionPack pack) {
+        return pack.takesNothing() || ownerOf(who, pack) == null;
+    }
+
     /** The person's id if the pack is their own companion's, else null: no one else's click is noted. */
     private UUID ownerOf(HumanEntity who, CompanionPack pack) {
         return companions.ownsPack(who, pack) ? who.getUniqueId() : null;
@@ -203,14 +209,14 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        UUID owner = ownerOf(event.getWhoClicked(), pack);
-        if (owner == null) {
-            // Not this login's pack, or a retired one: a handler since NORMAL may have lifted the cancel.
+        if (refusesAnyone(event.getWhoClicked(), pack)) {
+            // A handler since NORMAL may have lifted the cancel of a shut or retired pack or of someone else's.
             event.setCancelled(true);
             return;
         }
+        UUID owner = ownerOf(event.getWhoClicked(), pack);
         Map<Integer, ItemStack> into = intoPack(event);
-        if (pack.takesNothing() || into.isEmpty()) {
+        if (into.isEmpty()) {
             return;
         }
         List<ItemStack> displaced = new ArrayList<>();
