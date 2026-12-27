@@ -242,7 +242,8 @@ class CompanionRecordTest {
         row.putInteger("slot", 3);
         store.putList("unread", List.of(row));
         assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
-    
+    }
+
     private static CompanionRecord of(Map<Integer, byte[]> slots, List<byte[]> beside) {
         return new CompanionRecord(slots, beside, List.of(), 20, 5.0, OptionalDouble.empty());
     }

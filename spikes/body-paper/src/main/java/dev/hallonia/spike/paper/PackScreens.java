@@ -99,7 +99,7 @@ final class PackScreens implements Listener {
                     displaced = event.getCurrentItem();
                 }
             }
-            case HOTKEY_SWAP -> {
+            case HOTBAR_SWAP, HOTBAR_MOVE_AND_READD -> {
                 if (inPack && event.getWhoClicked() instanceof org.bukkit.entity.Player player
                         && event.getHotbarButton() >= 0) {
                     incoming = player.getInventory().getItem(event.getHotbarButton());
