@@ -16,13 +16,14 @@ import java.util.function.LongSupplier;
  *
  * <p><b>Threads.</b> The server's thread alone calls {@link #begin}, {@link #answer} and {@link #stop}; it alone
  * touches {@code current}, so that field needs no lock. The executor's thread runs one {@code Look}'s task. They
- * share only: {@code Look.result} (volatile; written once by the task, read by the server's thread),
+ * share only: {@code Look.result} (volatile; written once, by the task or, if none could start, by the
+ * server's thread, which reads it),
  * {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code taskRunning} (atomic; set by
  * the server's thread before a task is handed over, cleared by the task once its stream is closed, just before it
  * gives its result). A late task writes only into its own, abandoned {@code Look}, which nobody reads again: that is
  * how a late FOUND is dropped.
  *
- * <p><b>A look that is over</b> opens nothing any more, and an open stream ends at its next read. The task alone
+ * <p><b>A look that is over or past its time</b> opens nothing any more, and an open stream ends at its next read. The task alone
  * closes the stream it opened. A read or an opening that hangs in the system is not freed by that: its thread is held
  * until the system lets go, and as long every later look is NOT_FOUND. One thread is the most that a file nobody can
  * read may hold.
@@ -33,8 +34,8 @@ public final class MarkLook {
 
     /**
      * Opens the player's file; may block (it runs beside). A missing file is an {@link IOException}. The game replaces
-     * that file by renames at every save, so on Windows it must be opened with {@code Files.newInputStream}: three saves
-     * in a row then worked with the file held open. With {@code FileInputStream} each of them failed and the player's
+     * that file by renames at every save, so on Windows it must be opened with {@code Files.newInputStream}: three
+     * saves in a row then worked with the file held open. With {@code FileInputStream} each of them failed and the player's
      * backup was gone (Tested on Windows 11 with JDK 25.0.5 and a program that does the game's three steps, not on a
      * server).
      */
@@ -69,10 +70,13 @@ public final class MarkLook {
      * @param random the 16 random bytes of this login's marks; copied
      * @param beside runs each task it takes, once, on a thread that is not the server's, or refuses it with a throw;
      *              one that drops a task in silence would end the looks for good
-     * @param nanos monotonic nanoseconds with {@link System#nanoTime}'s contract; {@code System::nanoTime} unless a
-     *              test gives another
+     * @param nanos monotonic nanoseconds with {@link System#nanoTime}'s contract, asked by both threads;
+     *              {@code System::nanoTime} unless a test gives another
      */
     public MarkLook(byte[] random, Opener opener, Executor beside, LongSupplier nanos) {
+        if (random.length != SavedMark.RANDOM_LENGTH) {
+            throw new IllegalArgumentException("the random part is " + SavedMark.RANDOM_LENGTH + " bytes");
+        }
         this.random = random.clone();
         this.opener = opener;
         this.beside = beside;
@@ -113,7 +117,7 @@ public final class MarkLook {
         }
         // Read before the clock: a result that is here was given before the time that is asked next.
         SavedMark.Result result = look.result;
-        if (nanos.getAsLong() - look.startedAt >= LIMIT_NANOS) {
+        if (isPastItsTime(look)) {
             giveUp(look);
             return Optional.of(new Answer(SavedMark.Result.NOT_FOUND, look.attempt));
         }
@@ -136,22 +140,38 @@ public final class MarkLook {
         look.over = true;
     }
 
+    private boolean isPastItsTime(Look look) {
+        return nanos.getAsLong() - look.startedAt >= LIMIT_NANOS;
+    }
+
     private void run(Look look, SavedMark mark) {
-        SavedMark.Result result = SavedMark.Result.NOT_FOUND;
-        if (!look.over) {
-            try (InputStream stream = opener.open()) {
-                result = mark.lookIn(new EndsWithItsLook(stream, look));
-            } catch (Throwable fault) {
-                result = SavedMark.Result.NOT_FOUND;
-            }
+        SavedMark.Result result;
+        try {
+            result = read(look, mark);
+        } catch (Throwable fault) {
+            result = SavedMark.Result.NOT_FOUND;
         }
         // The file is closed: whoever sees the answer may save the player and begin the next look.
         taskRunning.set(false);
         look.result = result;
     }
 
+    private SavedMark.Result read(Look look, SavedMark mark) throws IOException {
+        requireAwaited(look);
+        try (InputStream file = opener.open()) {
+            return mark.lookIn(new EndsWithItsLook(file, look));
+        }
+    }
+
+    /** Spares work for nobody; whether an answer counts is decided in {@link #answer} alone. */
+    private void requireAwaited(Look look) throws IOException {
+        if (look.over || isPastItsTime(look)) {
+            throw new IOException("the look is over");
+        }
+    }
+
     /** The player's file as long as somebody waits for the answer. */
-    private static final class EndsWithItsLook extends FilterInputStream {
+    private final class EndsWithItsLook extends FilterInputStream {
         private final Look look;
 
         EndsWithItsLook(InputStream file, Look look) {
@@ -161,20 +181,14 @@ public final class MarkLook {
 
         @Override
         public int read() throws IOException {
-            requireAwaited();
+            requireAwaited(look);
             return super.read();
         }
 
         @Override
         public int read(byte[] target, int offset, int length) throws IOException {
-            requireAwaited();
+            requireAwaited(look);
             return super.read(target, offset, length);
-        }
-
-        private void requireAwaited() throws IOException {
-            if (look.over) {
-                throw new IOException("the look is over");
-            }
         }
     }
 }

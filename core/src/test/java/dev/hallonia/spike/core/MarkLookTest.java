@@ -24,6 +24,8 @@ import java.util.Queue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.LongSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** MarkLook with a queue the test runs, a clock the test sets, and the real SavedMark on bytes from NbtBytes. */
 class MarkLookTest {
@@ -189,9 +191,11 @@ class MarkLookTest {
         assertEquals(Optional.empty(), look.answer());
     }
 
-    // Fails on: a file opened for a look that ran out while its task still waited for a thread.
-    @Test
-    void aTaskThatStartsAfterTheDeadlineOpensNothing() {
+    // Fails on: a file opened for a look that ran out while its task still waited for a thread, whether the server's
+    // thread has noticed the end or not.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aTaskThatStartsAfterTheDeadlineOpensNothing(boolean noticedBefore) {
         int[] opened = new int[1];
         opener = () -> {
             opened[0]++;
@@ -199,9 +203,14 @@ class MarkLookTest {
         };
         look.begin(7);
         now += 10 * SECOND;
-        look.answer();
+        if (noticedBefore) {
+            assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
+        }
         runNext();
         assertEquals(0, opened[0]);
+        if (!noticedBefore) {
+            assertEquals(Optional.of(new Answer(NOT_FOUND, 7)), look.answer());
+        }
     }
 
     // Fails on: a second task started while the earlier look's task has not ended; and on looks that never go on.
@@ -284,9 +293,9 @@ class MarkLookTest {
         look.begin(7);
         now += 10 * SECOND - 1;
         long justBefore = now;
+        stream.atClose = () -> now += 2;
         clock = () -> {
             clock = () -> now;
-            now += 2;
             runNext();
             return justBefore;
         };
