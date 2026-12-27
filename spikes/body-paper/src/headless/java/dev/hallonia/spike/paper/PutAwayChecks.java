@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -3226,6 +3227,10 @@ final class PutAwayChecks {
                     }
                     countAnew();
                     Map<String, Integer> beforeTheKit = new java.util.TreeMap<>(((Scene) this).everyItem());
+                    // The rule (CompanionPack#giveRations): 8 bread if the pack has none, and only where it fits. Both
+                    // are read before the command: a pack with a free slot and no bread gets 8, any other none.
+                    boolean roomForBread = Arrays.stream(pack().getContents()).anyMatch(Objects::isNull);
+                    int rations = inPack(Material.BREAD) == 0 && roomForBread ? 8 : 0;
                     heard = heard();
                     type("kit");
                     List<String> told = heardSince(heard);
@@ -3240,8 +3245,8 @@ final class PutAwayChecks {
                             Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.IRON_SWORD, Material.SHIELD)) {
                         expected.merge(Items.id(piece), 1, Integer::sum);
                     }
-                    if (inPack(Material.BREAD) > 0) {
-                        expected.merge(Items.id(Material.BREAD), inPack(Material.BREAD), Integer::sum);
+                    if (rations > 0) {
+                        expected.merge(Items.id(Material.BREAD), rations, Integer::sum);
                     }
                     expectEqual(expected, ((Scene) this).everyItem(), "every item there is after kit once the meal is"
                             + " over: the old ones and the kit's six pieces");
