@@ -11,6 +11,19 @@ public sealed interface EventDetail {
     /** The kind's own fields, in the form they go on the wire. */
     Map<String, Object> fields();
 
+    /**
+     * The kind's own fields as they go on the wire with the snapshot the event carries, for a kind whose words
+     * depend on it. By default the same as {@link #fields()}.
+     */
+    default Map<String, Object> fields(Snapshot snapshot) {
+        return fields();
+    }
+
+    /** True for a kind that is always delivered with a snapshot taken then, not the one it was made with. */
+    default boolean needsFreshSnapshot() {
+        return false;
+    }
+
     /** The owner typed {@code /companion ask <words>}. */
     record Request(PersonText words) implements EventDetail {
         @Override
@@ -88,6 +101,41 @@ public sealed interface EventDetail {
         @Override
         public Map<String, Object> fields() {
             return Map.of("what", what);
+        }
+    }
+
+    /**
+     * Slice 1b (Proposed; contract, section 2): a companion that left because its AI app stayed away has returned. Made
+     * once for each return, whoever asked for it, and delivered once, on the first wait call after it, with a snapshot
+     * taken then. It says why they left and that their job and waiting jobs were dropped; {@code beside_owner} is true
+     * only if the snapshot shows a live body, so a dead or held one, or one with no ground yet, is read from the
+     * snapshot's {@code state} as what it is.
+     */
+    record Returned() implements EventDetail {
+        @Override
+        public EventKind kind() {
+            return EventKind.RETURNED;
+        }
+
+        @Override
+        public Map<String, Object> fields() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("left_because", "ai_app_silent");
+            map.put("jobs_dropped", true);
+            return map;
+        }
+
+        @Override
+        public Map<String, Object> fields(Snapshot snapshot) {
+            Map<String, Object> map = fields();
+            map.put("beside_owner", snapshot.companion() != null
+                    && snapshot.companion().presence() == dev.hallonia.spike.core.Presence.HERE);
+            return map;
+        }
+
+        @Override
+        public boolean needsFreshSnapshot() {
+            return true;
         }
     }
 }

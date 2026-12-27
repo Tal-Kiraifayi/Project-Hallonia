@@ -95,8 +95,12 @@ public final class DecisionLines {
         fields.put("kind", event.kind().wire());
         fields.put("version", event.version());
         fields.put("snapshot", event.snapshot().toMap());
-        fields.putAll(event.detail().fields());
-        LogLine.Tier tier = event.kind() == EventKind.REQUEST ? LogLine.Tier.OWNER : LogLine.Tier.TABLE;
+        fields.putAll(event.detail().fields(event.snapshot()));
+        LogLine.Tier tier = switch (event.kind()) {
+            case REQUEST -> LogLine.Tier.OWNER;
+            case RETURNED -> LogLine.Tier.GAME;
+            default -> LogLine.Tier.TABLE;
+        };
         return new LogLine(t, LogLine.Kind.EVENT_MADE, companion, tier, fields);
     }
 

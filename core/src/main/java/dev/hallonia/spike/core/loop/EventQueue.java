@@ -80,10 +80,13 @@ final class EventQueue {
 
     /**
      * An order the owner typed raised the version: a queued request is dropped (N11), and so are a goal-finished and a
-     * timer (N5: "when an order comes in between", whoever gave it); a no-row-matches is given a fresh snapshot.
+     * timer (N5: "when an order comes in between", whoever gave it); a no-row-matches is given a fresh snapshot, and so
+     * is a returned event, which stays: the owner's own {@code /companion come} is a typed order, and the AI app is
+     * still to be told of the return once.
      */
     List<QueuedEvent> afterTypedOrder() {
-        List<QueuedEvent> dropped = dropAll(queued -> queued.kind() != EventKind.NO_ROW_MATCHES);
+        List<QueuedEvent> dropped = dropAll(
+                queued -> queued.kind() != EventKind.NO_ROW_MATCHES && queued.kind() != EventKind.RETURNED);
         events.forEach(QueuedEvent::markForRefresh);
         return dropped;
     }

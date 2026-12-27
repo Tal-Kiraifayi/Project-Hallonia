@@ -375,7 +375,7 @@ class CompanionSessionPortsTest {
         }
 
         @Override
-        public void isPutAway(UUID id) {
+        public void isPutAway(UUID id, long number) {
             tell("isPutAway " + id.getLeastSignificantBits());
         }
 

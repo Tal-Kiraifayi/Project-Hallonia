@@ -45,8 +45,16 @@ final class TrackedCompanion {
     private final Map<String, Delivered> delivered = new HashMap<>();
     private long version;
     private long eventsMade;
-    /** True from the moment the loop has them leave by themselves until they come back: no candidate meanwhile. */
-    private boolean away;
+    /** Where they are in a leave by themselves; not here, they are no candidate. */
+    private Leave leave = Leave.HERE;
+    /** The number of the putting away they are put away by, while {@link #leave} is {@link Leave#PUT_AWAY}. */
+    private long putAwayNumber;
+
+    /**
+     * {@code LEAVING} from the moment the loop has them leave by themselves, until the game says they are put away
+     * ({@code PUT_AWAY}); {@code HERE} again once they come back. Only a companion put away can be brought back.
+     */
+    enum Leave { HERE, LEAVING, PUT_AWAY }
 
     TrackedCompanion(String key, String id, int queueLength) {
         this.key = key;
@@ -74,12 +82,31 @@ final class TrackedCompanion {
         version++;
     }
 
+    /** True while they are leaving or put away: no candidate. */
     boolean isAway() {
-        return away;
+        return leave != Leave.HERE;
     }
 
-    void setAway(boolean nowAway) {
-        away = nowAway;
+    boolean isPutAway() {
+        return leave == Leave.PUT_AWAY;
+    }
+
+    long putAwayNumber() {
+        return putAwayNumber;
+    }
+
+    void setLeaving() {
+        leave = Leave.LEAVING;
+    }
+
+    /** @param number the session's number of that putting away: a return names it, and it is used up by one return */
+    void setPutAway(long number) {
+        leave = Leave.PUT_AWAY;
+        putAwayNumber = number;
+    }
+
+    void setHere() {
+        leave = Leave.HERE;
     }
 
     /** A wait call returned this event, as it was then: the AI may answer it with one order (contract, section 6). */
