@@ -614,6 +614,9 @@ final class SleepPlaceChecks {
             if (guardFrom < 0) {
                 return null;
             }
+            if (tick == guardFrom) {
+                return null;
+            }
             if (leftItAt < 0 && feetCell(body().getLocation()).equals(guardCell)) {
                 ticksInThatCell++;
             } else if (leftItAt < 0) {
@@ -629,7 +632,7 @@ final class SleepPlaceChecks {
             String detail = Checks.fmt("it went out to %.2f blocks from its owner, the leash %.0f; it set off for the "
                     + "bed %d time(s), 1 asked; it said it goes to stand guard at %.2f blocks from its owner; on "
                     + "guard from tick %d at a post by the owner's bed: %b; it stayed in its cell of that tick for %d "
-                    + "of the %d ticks watched, from the first (position is not compared: it slides on a little "
+                    + "of the %d ticks watched after the one it first said it (position is not compared: it slides on a little "
                     + "after it stops), and left it at tick %d (-1: never): %b; "
                     + "it said \"on guard\" %d time(s), 1 asked; the bed was marked: %b; log: %s", farthest,
                     WorkArea.LEASH, timesSaid(SET_OFF_FOR_A_BED), whenItSetOffForAPost, guardFrom, atAPost,
