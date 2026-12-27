@@ -111,7 +111,7 @@ class CraftPlannerTest {
     }
 
     @Test
-    void theRefusalIsAlsoALineWithItemsInIt() {
+        assertEquals(java.util.List.of(new ItemLine.Text("they need 2 more "), new ItemLine.Text("planks of any kind")),
         assertEquals(java.util.List.of(new ItemLine.Text("they need 2 more planks of any kind")),
                 planner.plan("stick", 1, Recipes.stock("cobblestone", 5)).refusalForPlayer().parts());
         assertEquals(java.util.List.of(new ItemLine.Text("they need 1 more "), new ItemLine.Item("oak_log")),
