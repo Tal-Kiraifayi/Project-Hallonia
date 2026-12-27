@@ -47,8 +47,23 @@ public final class WayFinder {
         return find(terrain, start, destination, Set.of());
     }
 
-    /** As {@link #find(Terrain, Cell, Destination)}, never taking any of the steps left out ({@link StuckSteps}). */
+    /**
+     * As {@link #find(Terrain, Cell, Destination)}, never taking any of the steps left out ({@link StuckSteps}).
+     *
+     * <p>The search remembers what the world answers ({@link RememberedTerrain}) for as long as it runs, so the
+     * world, the destination and the steps left out must not change during one call. Both callers (the way round
+     * and the core route) search synchronously and keep that. The main thread alone does not prove it: another
+     * {@link Terrain} or a mod's block could break it.
+     */
     public static Route find(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
+        return new Search(new RememberedTerrain(terrain), start, destination, leftOut).run();
+    }
+
+    /**
+     * As {@link #find(Terrain, Cell, Destination, Set)} but asking the world every time. For tests and the
+     * measurement, which compare the two; the product calls {@code find}.
+     */
+    public static Route findWithoutMemory(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
         return new Search(terrain, start, destination, leftOut).run();
     }
 
