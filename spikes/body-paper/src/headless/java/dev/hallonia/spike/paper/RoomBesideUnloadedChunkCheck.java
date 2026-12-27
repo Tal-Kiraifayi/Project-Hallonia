@@ -7,8 +7,9 @@ import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 
 /**
- * A column of the body's box that the sweep never enters, in a chunk that is not loaded, does not refuse room, and a
- * column the sweep does enter, in the same chunk, still does ({@link BlockTerrain#hasRoomFrom}, issue #237). The same
+ * A column of the swept footprint's hull that the sweep never enters, lies clear of by the margin and is in a chunk
+ * that is not loaded, does not refuse room, and a column the sweep does enter, or passes within it, still does
+ * ({@link BlockTerrain#hasRoomFrom}, issue #237). The same
  * id and the same cells on NeoForge.
  *
  * <p>Three chunks of a 2 by 2 block are loaded by the check itself ({@code World#getChunkAt}); the fourth is not. Its
