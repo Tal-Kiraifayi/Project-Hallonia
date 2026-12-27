@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -58,8 +59,20 @@ class ReloadTurnTest {
      */
     @Test
     void preflightLooksOnceAndASecondStartAfterTheFirstChecksPackIsNotRefused(@TempDir Path container)
-            throws IOException {
-        Bukkit.setServer(standInServer(container));
+            throws Exception {
+        // Bukkit.setServer asks more of a server than the stand-in answers (it threw NoSuchElementException); the field is what Bukkit's
+        // statics read.
+        Field server = Bukkit.class.getDeclaredField("server");
+        server.setAccessible(true);
+        server.set(null, standInServer(container));
+        try {
+            askPreflightTwice(container);
+        } finally {
+            server.set(null, null);
+        }
+    }
+
+    private static void askPreflightTwice(Path container) throws IOException {
         assertDoesNotThrow(ReloadTurn::preflight, "the first start finds no pack and the reload world");
         // The first check made its pack in its first tick; the second check starts after that.
         Path packs = container.resolve(ReloadTurn.WORLD).resolve("datapacks");
