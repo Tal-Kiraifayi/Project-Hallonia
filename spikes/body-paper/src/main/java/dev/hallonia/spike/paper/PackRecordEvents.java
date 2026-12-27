@@ -86,6 +86,11 @@ final class PackRecordEvents implements Listener {
         if (!isOffHandKeyOverThePack(event) || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
+        if (((CompanionPack) event.getInventory().getHolder()).takesNothing()) {
+            // A shut pack takes nothing, whatever a handler since NORMAL did to the cancel.
+            event.setCancelled(true);
+            return;
+        }
         CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
         event.setCancelled(true);
         ItemStack inSlot = event.getCurrentItem();
@@ -146,7 +151,7 @@ final class PackRecordEvents implements Listener {
 
     private static boolean isOffHandKeyOverThePack(InventoryClickEvent event) {
         return event.getClick() == ClickType.SWAP_OFFHAND
-                && event.getInventory().getHolder() instanceof CompanionPack pack && !pack.takesNothing()
+                && event.getInventory().getHolder() instanceof CompanionPack
                 && event.getClickedInventory() == event.getInventory();
     }
 }

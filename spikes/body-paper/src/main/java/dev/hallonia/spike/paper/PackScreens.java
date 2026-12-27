@@ -80,7 +80,13 @@ final class PackScreens implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackClickLast(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
+            return;
+        }
+        if (pack.takesNothing()) {
+            // The NORMAL cancel of a shut pack may have been lifted by a handler since: the game would then move the
+            // item with no door asked and no record written.
+            event.setCancelled(true);
             return;
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
@@ -170,6 +176,14 @@ final class PackScreens implements Listener {
         }
         tellWhy(who, why);
         return true;
+    }
+
+    /** A shut pack's drag stays cancelled whatever a handler since NORMAL did. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPackDragLast(InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof CompanionPack pack && pack.takesNothing()) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler
