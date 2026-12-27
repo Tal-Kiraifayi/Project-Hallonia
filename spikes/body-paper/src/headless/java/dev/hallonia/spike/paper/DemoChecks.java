@@ -1899,7 +1899,8 @@ final class DemoChecks {
             String detail = Checks.fmt("noticed %d ticks after it was put, with the body as its target: %b, %.2f blocks"
                             + " off (over %.2f asked), %.2f along x or z (at most %.2f asked): %b; the companion %.2f"
                             + " blocks nearer by its first strike, at least %.2f asked: %b; the zombie %.2f blocks"
-                            + " nearer, at least %.2f asked: %b; %d ticks from the notice to the strike, at most %d asked: %b",
+                            + " nearer, at least %.2f asked: %b; %d ticks from the notice to the"
+                            + " strike, at most %d asked: %b",
                     noticedAt - MOB_ARRIVES_AT, targetedAtNotice, gap, STRIKES_FROM * 2, alongOneAxis,
                     NOTICED_WITHIN, staged, companionNearer, companionAsked, companionWalked, zombieNearer,
                     zombieAsked, zombieWalked, ticks, STRIKE_BY, soon);
