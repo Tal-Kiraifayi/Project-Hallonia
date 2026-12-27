@@ -630,6 +630,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         B made = maker.make(place);
         contained("the new body stands, but setting its health",
                 () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
+        keptHealth.forget();
         try {
             changes.bodyMade(made);
         } catch (RuntimeException unbound) {

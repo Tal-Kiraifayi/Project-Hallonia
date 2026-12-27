@@ -21,6 +21,8 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
     private Pose pose = Pose.STANDING;
     /** While true it throws when its health is set. */
     boolean refusesHealth;
+    /** While true it throws when its greatest health is asked. */
+    boolean refusesGreatest;
     /** While true it throws when it is taken out of the world, and is not taken out. */
     boolean refusesTakeOut;
     /** While true it is taken out of the world and then throws. */
@@ -72,6 +74,9 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
 
     @Override
     public double greatestHealth() {
+        if (refusesGreatest) {
+            throw new IllegalStateException("staged: no greatest health");
+        }
         return GREATEST_HEALTH;
     }
 

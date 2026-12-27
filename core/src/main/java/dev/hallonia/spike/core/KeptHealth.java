@@ -24,6 +24,11 @@ public final class KeptHealth {
         return kept;
     }
 
+    /** What was kept is forgotten, as a body that stands has used it, whatever its own health step did. */
+    public void forget() {
+        kept = 0.0;
+    }
+
     /** The health the next body starts at, given that body's maximum; what was kept is forgotten. */
     public double startingHealth(double maximum) {
         double starting = kept <= 0.0 ? maximum : Math.min(kept, maximum);

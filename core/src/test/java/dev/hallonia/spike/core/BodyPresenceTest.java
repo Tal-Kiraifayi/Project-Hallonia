@@ -45,6 +45,8 @@ class BodyPresenceTest {
     private boolean tellingThrows;
     /** While true each body made throws when its health is set. */
     private boolean madeRefusingHealth;
+    /** While true each body made throws when its greatest health is asked. */
+    private boolean madeRefusingGreatest;
     /** While true each body made throws when it is taken out of the world, and stays. */
     private boolean madeRefusingTakeOut;
     /** While true the companion throws when it is to dress a new body. */
@@ -67,6 +69,7 @@ class BodyPresenceTest {
         FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);
         made.add(body);
         body.refusesHealth = madeRefusingHealth;
+        body.refusesGreatest = madeRefusingGreatest;
         body.refusesTakeOut = madeRefusingTakeOut;
         Cell cell = at.at().cell();
         done.add(String.format(Locale.ROOT, "%s made at %d %d %d", body, cell.x(), cell.y(), cell.z()));
@@ -736,6 +739,20 @@ class BodyPresenceTest {
         run(presence, Resurrection.TRY_EVERY_TICKS);
         assertFalse(leftOver.isInTheWorld());
         assertEquals(1, made.stream().filter(FakeBody::isInTheWorld).count(), "bodies in the world");
+    }
+
+    /** The health kept from an unload is used up by a body that stands, though its greatest health threw. */
+    @Test
+    void aBodyWhoseGreatestHealthThrewUsesUpTheKeptHealth() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        madeRefusingGreatest = true;
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(Optional.of(made.getLast()), presence.body());
+        madeRefusingGreatest = false;
+        made.getLast().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        assertTrue(presence.spawnBodyAsAsked());
+        assertTrue(done.contains("body 3 health set to 20.0"), "the next return starts at full health: " + done);
     }
 
     /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
