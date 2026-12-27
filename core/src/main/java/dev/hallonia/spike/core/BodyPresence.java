@@ -120,6 +120,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /** The body that could not be dressed as the companion returned, until it is or its tries are over; else null. */
     private B undressed;
     private int dressingTriesLeft;
+    /** The steps of a body that stands that threw, each cause logged once and no more than a few (issue 442). */
+    private final ThrownCauses stepsThatThrew = new ThrownCauses();
+    /** What the tries of a body without a death have thrown ({@link #tryForABody}), told as a death's are. */
+    private final ThrownCauses makingsThatThrew = new ThrownCauses();
+    /** Ticks until the next try for a body after one threw; 0 means the next tick tries. */
+    private int ticksToTryAgain;
 
     /**
      * @param deathReturn makes what happens while they are dead, given this presence: asked last, once the rest is
@@ -194,8 +200,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         } else if (body != null && !body.isDead() && remakes.stayedATick()) {
             say.accept(STAYS_AGAIN_LINE);
         }
+        // Only a body that was undressed before this tick is dressed again in it, as the death's return is: the tick
+        // that makes the body has had its one try.
+        B toDressAgain = undressed;
         if (body == null && mayTryForABody()) {
-            spawnBody();
+            tryForABody();
         }
         tellIfTooFarAway();
         if (body == null) {
@@ -205,24 +214,55 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             deathReturn.tick();
             return false;
         }
-        if (undressed == body) {
+        if (toDressAgain == body && undressed == body) {
             dressAgain();
         }
         return true;
     }
 
-    /** One more try at dressing a body that could not be dressed at a return. The log has said so already. */
+    /**
+     * A try for a body on the companion's own tick, with the pace and the telling of a death's return
+     * ({@link Resurrection#tick}): a try that throws, with nothing standing, is tried again in
+     * {@link Resurrection#TRY_EVERY_TICKS} ticks; the first throw goes on to the caller, a later one only has a line
+     * in the log if its cause is new, as many as {@link ThrownCauses#MOST}. A body that stands ends that. No ground
+     * there is no throw: that is asked on each tick, as before.
+     */
+    private void tryForABody() {
+        if (ticksToTryAgain > 0) {
+            ticksToTryAgain--;
+            return;
+        }
+        try {
+            spawnBody();
+        } catch (RuntimeException threw) {
+            ticksToTryAgain = Resurrection.TRY_EVERY_TICKS - 1;
+            makingsThatThrew.tell(threw, "a new body threw again, for another cause: ", say);
+        }
+    }
+
+    /**
+     * One more try at dressing a body that could not be dressed as it was made. The log has said so for that throw; a
+     * try that throws for another cause is logged once, and so is giving up after {@link #DRESSING_TRIES} tries.
+     */
     private void dressAgain() {
         if (!changes.mayDressAgain(body)) {
             return;
         }
         dressingTriesLeft--;
-        boolean isOver = new TickParts().ask(() -> {
+        try {
             changes.dress(body);
-            return true;
-        }, dressingTriesLeft == 0);
-        if (isOver) {
             undressed = null;
+            stepsThatThrew.clear();
+        } catch (RuntimeException threw) {
+            if (stepsThatThrew.isNew(threw)) {
+                new TickParts().run(() -> say.accept("dressing it again threw: " + threw));
+            }
+            if (dressingTriesLeft == 0) {
+                undressed = null;
+                new TickParts().run(() -> say.accept("giving up dressing the new body after " + DRESSING_TRIES
+                        + " tries"));
+                stepsThatThrew.clear();
+            }
         }
     }
 
@@ -254,7 +294,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return false;
         }
         if (body == null) {
-            stoodWhenUnloaded = null;
             makeBody(place.get());
             return true;
         }
@@ -304,6 +343,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             takeOutTheLeftOver();
             return true;
         }
+        takeOutTheLeftOver();
         if (body != null) {
             double health = body.health();
             if (!takenOut(body)) {
@@ -311,11 +351,15 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             }
             keptHealth.keep(health);
             body = null;
+            undressed = null;
         }
         stoodWhenUnloaded = null;
         arrival.aimBesideOwner();
         timeAway.tick(false);
         remakes.startOver();
+        ticksToTryAgain = 0;
+        makingsThatThrew.clear();
+        stepsThatThrew.clear();
         return true;
     }
 
@@ -379,6 +423,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             throw notReplaced;
         }
         body = next;
+        undressed = null;
         takeOn(body);
         say.accept("body spawned");
         return true;
@@ -452,6 +497,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     public void letGo(Supplier<Arrival.Attempt> home) {
         contained("as it died, letting go", () -> changes.lettingGo(body));
         remakes.startOver();
+        stepsThatThrew.clear();
         arrival.aimAt(home);
     }
 
@@ -493,6 +539,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         keptHealth.keep(body.health());
         body.takeOutOfTheWorld();
         body = null;
+        undressed = null;
+        ticksToTryAgain = 0;
         arrival.aimWhereItStood(stoodWhenUnloaded);
         if (!chunkLoaded) {
             remakes.startOver();
@@ -556,8 +604,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (place.isEmpty()) {
             return false;
         }
-        stoodWhenUnloaded = null;
-        makeBodyForTheReturn(place.get());
+        makeBody(place.get());
         return true;
     }
 
@@ -565,7 +612,6 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (place.isEmpty()) {
             return false;
         }
-        stoodWhenUnloaded = null;
         makeBody(place.get());
         return true;
     }
@@ -573,7 +619,21 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * The way the companion gets a body, but for {@link #remakeInPlace}: any body it had before is taken out of the
      * world first, so it never has
-     * two (the return after death reaches this, while the companion still refers to its dead body).
+     * two (the return after death reaches this, while the companion still refers to its dead body). Every making of a
+     * body goes through this one making (issue 442): the first body and a fresh companion's, the return after a death,
+     * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
+     * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
+     * that throws ends the join, and the session takes the companion out; a fresh one stays seated, and its own next
+     * tick tries; a come typed by its owner is asked again by the owner. A tick whose throw reaches the
+     * caller has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not
+     * take out goes first; the health, the dressing and the log are each contained, a throw in one logged (each cause
+     * once, a few at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade})
+     * must not fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health
+     * kept from an unload is kept for the next try, and the throw goes on to the caller, who tries again ({@link
+     * #tryForABody}, {@link Resurrection#tick}). If the new body does not go out either, it goes before another is
+     * made, so that there is never more than one (issue 432). A dressing that threw is tried again on each of the
+     * companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link
+     * BodyChanges#mayDressAgain}).
      *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the
      * tick the companion found it gone, never more than the new body's maximum, however it comes: its area loaded
@@ -586,13 +646,37 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
      */
     private void makeBody(Standing place) {
+        takeOutTheLeftOver();
         if (body != null) {
             body.takeOutOfTheWorld();
         }
-        body = maker.make(place);
-        body.setHealth(keptHealth.startingHealth(body.greatestHealth()));
-        takeOn(body);
-        say.accept("body spawned");
+        double keptBefore = keptHealth.kept();
+        B made = maker.make(place);
+        contained("the new body stands, but setting its health",
+                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
+        keptHealth.forget();
+        try {
+            changes.bodyMade(made);
+        } catch (RuntimeException unbound) {
+            keptHealth.keep(keptBefore);
+            rollBack(made, unbound);
+            throw unbound;
+        }
+        body = made;
+        stoodWhenUnloaded = null;
+        ticksToTryAgain = 0;
+        undressed = made;
+        dressingTriesLeft = DRESSING_TRIES;
+        contained("the new body stands, but dressing it", () -> {
+            changes.dress(made);
+            undressed = null;
+        });
+        contained("the new body stands, but logging it", () -> say.accept("body spawned"));
+        makingsThatThrew.clear();
+        if (undressed == null) {
+            // A body that could not be dressed keeps what its steps threw, so that its retries do not log it again.
+            stepsThatThrew.clear();
+        }
     }
 
     /** The rest of the companion is told of the new body, which is then dressed. */
@@ -601,36 +685,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         changes.dress(made);
     }
 
-    /** As {@link #makeBody}, each step on its own ({@link #spawnBodyAsAsked}); the body is theirs once bound. */
-    private void makeBodyForTheReturn(Standing place) {
-        takeOutTheLeftOver();
-        if (body != null) {
-            body.takeOutOfTheWorld();
-        }
-        B made = maker.make(place);
-        contained("the new body stands, but setting its health",
-                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
-        try {
-            changes.bodyMade(made);
-        } catch (RuntimeException unbound) {
-            rollBack(made, unbound);
-            throw unbound;
-        }
-        body = made;
-        undressed = made;
-        dressingTriesLeft = DRESSING_TRIES;
-        contained("the new body stands, but dressing it", () -> {
-            changes.dress(made);
-            undressed = null;
-        });
-        contained("the new body stands, but logging it", () -> say.accept("body spawned"));
-    }
-
-    /** One step of a death or of a return whose body stands: a throw is logged, and the log may throw too. */
+    /** One step of a death or of a body that stands: a throw is logged if its cause is new, and the log may throw. */
     private void contained(String step, Runnable run) {
         try {
             run.run();
         } catch (RuntimeException threw) {
+            if (!stepsThatThrew.isNew(threw)) {
+                return;
+            }
             // Kept and dropped: with a log that throws nothing more can be said, and the rest goes on all the same.
             new TickParts().run(() -> say.accept(step + " threw: " + threw));
         }

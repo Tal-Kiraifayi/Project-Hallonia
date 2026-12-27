@@ -52,6 +52,9 @@ final class StandInPlayer implements InvocationHandler {
     private boolean sneaking;
     private boolean dead;
     private boolean throwsOnceItHasTakenIn;
+    /** What the next message sent to it throws, once; null for nothing. */
+    private String messageThrows;
+    private int messagesThrown;
     private boolean refusesToClose;
     private boolean operator;
     private int tradeScreensOpened;
@@ -126,6 +129,16 @@ final class StandInPlayer implements InvocationHandler {
             throw new IllegalStateException("staged: the inventory throws after it took the items in");
         }
         return noRoom;
+    }
+
+    /** The next message sent to it throws once, with this message, as another plugin's part in it may. */
+    void throwOnTheNextMessage(String message) {
+        messageThrows = message;
+    }
+
+    /** How often a message sent to it has thrown, as {@link #throwOnTheNextMessage} staged. */
+    int messagesThrown() {
+        return messagesThrown;
     }
 
     /** From now on its inventory takes items in and then throws, as another plugin's part in it may. */
@@ -242,6 +255,12 @@ final class StandInPlayer implements InvocationHandler {
             case "isSleeping":
                 return false;
             case "sendMessage":
+                if (messageThrows != null) {
+                    String message = messageThrows;
+                    messageThrows = null;
+                    messagesThrown++;
+                    throw new IllegalStateException(message);
+                }
                 for (Object said : args) {
                     hear(said);
                 }
