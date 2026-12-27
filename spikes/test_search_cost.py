@@ -14,8 +14,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import search_cost as sc  # noqa: E402
 
-FROZEN = {'no_way': ('NO_ROUTE', 0, 1496), 'long_way': ('FOUND', 50, 300), 'uneven': ('FOUND', 40, 400),
-          'small_pen': ('NO_ROUTE', 0, 30)}
+FROZEN = dict(sc.FROZEN)
 GOOD = {('no_way', 1): 0.5}
 
 
@@ -161,7 +160,7 @@ class RefusalTests(unittest.TestCase):
         self.refused(all_files()[:12] + [sc.parse(count_text(mutate=lambda rows: rows[4].__setitem__(8, 0)))], sc.FAULT)
 
     def test_a_count_with_other_cells_than_frozen(self):
-        self.refused(all_files()[:12] + [sc.parse(count_text(mutate=lambda rows: rows[0].__setitem__(5, 1495)))],
+        self.refused(all_files()[:12] + [sc.parse(count_text(mutate=lambda rows: rows[0].__setitem__(5, 1497)))],
                      sc.INVALID)
 
     def test_a_count_of_23_and_of_25_rows(self):
@@ -179,8 +178,8 @@ class RefusalTests(unittest.TestCase):
     def test_a_single_late_row_with_another_outcome_steps_or_cells(self):
         late = last_row('long_way', 25)
         self.refused(replace_time(all_files(), 5, mutate=late({8: 'NO_ROUTE', 9: 0})), sc.INVALID)
-        self.refused(replace_time(all_files(), 5, mutate=late({9: 51})), sc.INVALID)
-        self.refused(replace_time(all_files(), 5, mutate=late({7: 301})), sc.INVALID)
+        self.refused(replace_time(all_files(), 5, mutate=late({9: 47})), sc.INVALID)
+        self.refused(replace_time(all_files(), 5, mutate=late({7: 566})), sc.INVALID)
 
     def test_a_single_late_row_with_a_failure_that_has_steps(self):
         self.refused(replace_time(all_files(), 5, mutate=last_row('small_pen', 25)({9: 3})), sc.INVALID)
@@ -218,6 +217,12 @@ class RefusalTests(unittest.TestCase):
     def test_the_runner_name_is_for_diagnosis_only(self):
         files = replace_time(all_files(), 2, machine='r1')
         self.assertEqual(verdict(files), sc.KEEP)
+
+    def test_a_job_number_that_is_not_a_number(self):
+        files = all_files()
+        files[3] = sc.parse(time_text(4, GOOD).replace('# job\t4', '# job\tx'))
+        self.refused(files, sc.INVALID)
+        self.assertIn('is not a number', ' '.join(sc.judge(files)[2]))
 
     def test_an_unknown_and_a_doubled_header(self):
         self.refused(replace_time(all_files(), 4, extra=['# surprise\t1']), sc.INVALID)

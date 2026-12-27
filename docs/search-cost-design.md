@@ -67,6 +67,7 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 - `find` gets a sibling without memory, for tests and measurement only.
 - **Expected (Hypothesis):** 64% fewer reads. If time follows, 17 to 28 ms become 6.1 to 10.2 ms. The memory's 32
   look-ups a cell, at 50 ns (a scenario), add 3.2 ms for 1,989 cells: 9 to 13 ms.
+- **Counted (Tested, one untimed run on one PC, #463 at 52909733):** one "No way" search asks the world 24,813 times for a standing height without the memory and 2,081 with it; 13,264 against 2,068 for room; 11,820 across an edge in both. 49,897 questions fall to 15,969. Reads inside them and time are not counted.
 - **Not promised: the mark.** 25 at once stay far over it: about 230 to 330 ms (Hypothesis).
 
 **Unit tests,** each with its fault:

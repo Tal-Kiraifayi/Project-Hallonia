@@ -20,8 +20,8 @@ Rules, fixed before any data (the interval is that of docs/server-time-measureme
   measured commit, one run id and one attempt in every file. Every row exactly once (200 samples at one search, 40 at
   25; the count file 24 rows), times above 0, the order alternating (with first when sample plus job is even). Known
   header keys only, each once; no fault line. Every row of every file holds the frozen value of its place (FROZEN
-  below: outcome, steps, cells looked at), taken from the untimed count run before the timed one; unset or other
-  values refuse, and are never widened afterwards.
+  below: outcome, steps, cells looked at), taken from the untimed count run before the timed one; other values
+  refuse, and are never widened afterwards.
 - Reported beside the verdict: the raw times, the ratios split by order (diagnosis, never a selection), and for section
   6 of the design the median time of one "no_way" search with the memory of each job, its interval, twice the upper
   end (a projection, not two searches measured together, and not the "No way" retest) and whether it is over 25 ms.
@@ -40,8 +40,12 @@ FAILED_SEARCH = ('no_way', 1)
 SLOWER_LIMIT = 1.05
 MARK_MS = 25.0
 COUNT_REPEATS = 3
-# Place -> (outcome, steps, cells looked at), filled in from the count run before any timed run (see the docstring).
-FROZEN = {}
+# Place -> (outcome, steps, cells looked at): from the count run of 52909733 on a PC, 2026-12-27, untimed; every row of
+# every file must hold exactly these, never widened afterwards. The two failed scenes are size-checked by their cells:
+# 1,496 for "no_way" (fewer than the 1,989 of the server-time scene, so not its mark) and 25 for "small_pen".
+FROZEN = {'no_way': ('NO_ROUTE', 0, 1496), 'long_way': ('FOUND', 46, 565), 'uneven': ('FOUND', 26, 204),
+          'small_pen': ('NO_ROUTE', 0, 25)}
+# "machine" is known and never compared: it is for diagnosis, the job number decides who is who.
 KNOWN = {'mode', 'job', 'build', 'measured', 'run', 'attempt', 'machine', 'java', 'processor', 'done'}
 
 KEEP, DROP, INCONCLUSIVE, INVALID, FAULT = 'keep', 'drop', 'inconclusive', 'invalid', 'fault'
@@ -79,7 +83,10 @@ def parse(text):
     except (ValueError, IndexError):
         bad.append('a row that cannot be read')
         rows = []
-    return File(mode, int(notes.get('job', 0) or 0), notes.get('done') == 'true', rows, faults, notes, bad)
+    job = notes.get('job', '')
+    if not job.isdigit():
+        bad.append(f'the job number "{job}" is not a number')
+    return File(mode, int(job) if job.isdigit() else 0, notes.get('done') == 'true', rows, faults, notes, bad)
 
 
 def job_value(samples):
