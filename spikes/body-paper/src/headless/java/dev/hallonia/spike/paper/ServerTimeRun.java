@@ -1,0 +1,676 @@
+package dev.hallonia.spike.paper;
+
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
+import com.destroystokyo.paper.event.server.ServerTickStartEvent;
+import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.HeldBodies;
+import java.io.IOException;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.GameRules;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+
+/**
+ * Step 1 of the server-time measurement (design of pull request #429, section 5): companions at rest, on Paper. One job
+ * is one start of the server; {@code -PserverTime=<job>} asks for it. It measures and writes {@code server-time.tsv};
+ * the judging is {@code spikes/server_time.py}'s. A slow time never fails the run. The AI loop is not started.
+ *
+ * <p>The run goes in this order: the world; the warm-up (6,000 ticks spread evenly over the eight pairs of count and
+ * side); the clock test (200 ticks, every other one with our task waiting 5 ms); then, for each count in the job's
+ * rotation, four blocks of 600 ticks, each after 100 ticks to settle. Nothing is written to a file inside the timed
+ * work: what a block measured is held in memory and written while the next block settles.
+ *
+ * <p>No bed is looked for: the world stands at noon with its time stopped, and a companion looks for a bed only while
+ * its owner sleeps, which a {@link StandInOwner} never does ({@code Sleep#tick} is reached only then).
+ */
+final class ServerTimeRun implements Listener {
+    static final String JOB_PROPERTY = "hallonia.spike.serverTime";
+    private static final Path RESULTS = Path.of("server-time.tsv");
+    private static final int[] COUNTS = {1, 25, 50, 100};
+    private static final int GROUP = 25;
+    private static final int ARENAS = 4;
+    private static final int NOON = 6000;
+    private static final int SETTLE_TICKS = 100;
+    private static final int BLOCK_TICKS = 600;
+    private static final int WARM_UP_TICKS = 6000;
+    private static final int CLOCK_TICKS = 200;
+    private static final long CLOCK_WAIT_NANOS = 5_000_000L;
+    /** The wait really made, less the idle ticks' own time: 4.9 to 5.5 ms (a hair under 5.0 is sound). */
+    private static final double WAIT_LOW_MS = 4.9;
+    private static final double WAIT_HIGH_MS = 5.5;
+    private static final int GIVE_UP_TICKS = 1200;
+    /** The tick of a segment at which the one before it is written: all its end events have come by then. */
+    private static final int FLUSH_AT = 50;
+    private static final int DRAIN_TICKS = 3;
+    private static final String[] ODD_JOB = {"with", "without", "without", "with"};
+    private static final String[] EVEN_JOB = {"without", "with", "with", "without"};
+
+    private final Logger logger;
+    private final World world;
+    private final HeldBodies held;
+    private final BedMarks beds;
+    private final String commit;
+    private final int job;
+    private final List<Arena> arenas = new ArrayList<>();
+    /** Whole tick, in ms, by the server's own tick number, from the end event. */
+    private final Map<Integer, Double> wholeTicks = new HashMap<>();
+    private final List<GarbageCollectorMXBean> collectors = ManagementFactory.getGarbageCollectorMXBeans();
+    private final List<Segment> plan = new ArrayList<>();
+    private final List<Member> members = new ArrayList<>();
+    private int segmentIndex;
+    private int age;
+    private Runnable pending;
+    private boolean finished;
+    /** Set by any write that failed: the file is then not whole, and it must not say "done true". */
+    private boolean writeFailed;
+    private boolean arenasReady;
+    private int giveUp;
+    private boolean draining;
+    /** The number of the tick the server is in, from its own start event (the counter the end event carries). */
+    private int serverTickNumber;
+    private final List<String> blockFaults = new ArrayList<>();
+
+    ServerTimeRun(Logger logger, World world, HeldBodies held, BedMarks beds, String commit, int job) {
+        this.logger = logger;
+        this.world = world;
+        this.held = held;
+        this.beds = beds;
+        this.commit = commit;
+        this.job = job;
+        makePlan();
+    }
+
+    // ---- the plan ----
+
+    private enum Kind { CLOCK, WARM_UP, BLOCK }
+
+    /** One stretch of ticks with one count and one side. {@code settle} ticks come first and are not measured. */
+    private record Segment(Kind kind, int count, boolean with, int block, int settle, int measured) {
+    }
+
+    /** Job 1 starts at 1 companion, job 2 at 25, and so on: each job one count further on. */
+    private int[] countsInOrder() {
+        int[] rotated = new int[COUNTS.length];
+        for (int i = 0; i < COUNTS.length; i++) {
+            rotated[i] = COUNTS[(job - 1 + i) % COUNTS.length];
+        }
+        return rotated;
+    }
+
+    private String[] sides() {
+        return withFirst() ? ODD_JOB : EVEN_JOB;
+    }
+
+    /**
+     * With, without, without, with: odd jobs, and even jobs the reverse, but jobs 5 to 8 the other way round. Jobs 1 to
+     * 4 give the count 25 the positions 2, 1, 4, 3 and jobs 5 to 12 repeat them, so with the plain parity a position
+     * and an order would always go together; now each position has both orders and each order six jobs
+     * ({@code abba} in spikes/server_time.py is the same rule).
+     */
+    private boolean withFirst() {
+        return (job % 2 == 1) != (job >= 5 && job <= 8);
+    }
+
+    private void makePlan() {
+        int perPair = WARM_UP_TICKS / (COUNTS.length * 2);
+        for (int count : countsInOrder()) {
+            plan.add(new Segment(Kind.WARM_UP, count, true, 0, 0, perPair));
+            plan.add(new Segment(Kind.WARM_UP, count, false, 0, 0, perPair));
+        }
+        // After the warm-up, so the server is not still warming up; ticks that wait and ticks that do not alternate.
+        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS));
+        for (int count : countsInOrder()) {
+            String[] sides = sides();
+            for (int block = 1; block <= sides.length; block++) {
+                plan.add(new Segment(Kind.BLOCK, count, sides[block - 1].equals("with"), block, SETTLE_TICKS,
+                        BLOCK_TICKS));
+            }
+        }
+    }
+
+    // ---- the server's tick ----
+
+    /**
+     * Fired at the start of {@code MinecraftServer#tickServer}, before the scheduler's tasks, with the number the end
+     * event of the same tick carries (Paper's MinecraftServer patch: both read {@code tickCount}). Our task reads
+     * it here and not from {@code Bukkit#getCurrentTick}, which is another counter
+     * ({@code MinecraftServer.currentTick}, raised once in the main loop before each
+     * tick): equal in practice, not by construction.
+     *
+     * @platform.paper tick-number: ServerTickStartEvent#getTickNumber, which carries the number that the same tick's
+     *     ServerTickEndEvent carries (first tick = 1); the scheduler's tasks run after it, so a task reads it here.
+     * @platform.neoforge tick-number: MinecraftServer#getTickCount() is the server's own counter; the listener for
+     *     ServerTickEvent.Pre reads it. Not built.
+     */
+    @EventHandler
+    public void onTickStart(ServerTickStartEvent event) {
+        serverTickNumber = event.getTickNumber();
+    }
+
+    /**
+     * The whole server tick, which holds our companions' ticks in sum and does not say whose they are.
+     *
+     * @platform.paper whole-tick-clock: ServerTickEndEvent#getTickDuration, in ms, matched to our task's tick by the
+     *     tick's number. That the scheduler's tasks lie inside it is a Hypothesis the clock test shows before any block
+     *     is measured (Tested, run 52054883069: a wait of 5 ms made the whole tick longer by 4.99 to 5.03 ms).
+     * @platform.neoforge whole-tick-clock: Not built. The server writes its own tick time before
+     *     ServerTickEvent.Post (MinecraftServer#tickServer, read), and the mod's companions tick in that event, so its
+     *     figure would leave them out: the clock has to run from ServerTickEvent.Pre to the last listener of Post.
+     */
+    @EventHandler
+    public void onTickEnd(ServerTickEndEvent event) {
+        wholeTicks.put(event.getTickNumber(), event.getTickDuration());
+    }
+
+    /** Called by the scheduler task, once a tick. */
+    void tick() {
+        if (finished) {
+            return;
+        }
+        try {
+            step();
+        } catch (RuntimeException thrown) {
+            logger.log(Level.SEVERE, "server time run failed", thrown);
+            note("# fault\tsetup\t" + thrown);
+            finish(false);
+        }
+    }
+
+    private void step() {
+        if (!arenasReady) {
+            prepareArenas();
+            return;
+        }
+        if (draining) {
+            drain();
+            return;
+        }
+        Segment segment = plan.get(segmentIndex);
+        if (age == 0) {
+            removeMembers();
+            begin(segment);
+        }
+        age++;
+        if (age == FLUSH_AT && pending != null) {
+            Runnable flush = pending;
+            pending = null;
+            flush.run();
+            if (finished) {
+                return;
+            }
+        }
+        if (age <= segment.settle()) {
+            tickAll(segment);
+            if (age == segment.settle()) {
+                startMeasuring();
+            }
+            return;
+        }
+        measure(segment);
+        if (age == segment.settle() + segment.measured()) {
+            end(segment);
+        }
+    }
+
+    // ---- world and arenas ----
+
+    private void prepareArenas() {
+        if (arenas.isEmpty()) {
+            world.setDifficulty(Difficulty.NORMAL);
+            world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+            world.setGameRule(GameRules.ADVANCE_TIME, false);
+            world.setGameRule(GameRules.SPAWN_MOBS, false);
+            world.setStorm(false);
+            world.setThundering(false);
+            world.setTime(NOON);
+            for (int i = 0; i < ARENAS; i++) {
+                Arena arena = new Arena(world, i, held, beds);
+                arena.forceChunks(true);
+                arena.build();
+                arenas.add(arena);
+            }
+            startFile();
+        }
+        giveUp++;
+        if (arenas.stream().allMatch(Arena::isTicking)) {
+            arenasReady = true;
+        } else if (giveUp > GIVE_UP_TICKS) {
+            note("# fault\tworld\tthe arenas were not ticking after " + GIVE_UP_TICKS + " ticks");
+            finish(false);
+        }
+    }
+
+    // ---- bodies ----
+
+    /** A companion with its stand-in owner, its body, and what was counted of it since the block began. */
+    private static final class Member {
+        final DemoCompanion companion;
+        final Arena arena;
+        final int cell;
+        int said;
+        UUID bodyId;
+        int ticksLived;
+        int searchesAtStart;
+        int searchesBefore;
+
+        Member(DemoCompanion companion, Arena arena, int cell) {
+            this.companion = companion;
+            this.arena = arena;
+            this.cell = cell;
+        }
+    }
+
+    /** The 5 by 5 cells round the owner's, nearest 2.83 blocks away; one companion alone takes the owner's own. */
+    private static int[] cellOffsets(int cell, int count) {
+        int at = count == 1 ? 12 : cell;
+        return new int[] {at % 5 - 2, at / 5 - 2};
+    }
+
+    private void begin(Segment segment) {
+        blockFaults.clear();
+        members.clear();
+        int groups = Math.max(1, segment.count() / GROUP);
+        int inGroup = Math.min(GROUP, segment.count());
+        for (int g = 0; g < groups; g++) {
+            Arena arena = arenas.get(g);
+            StandInOwner owner = new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X));
+            for (int c = 0; c < inGroup; c++) {
+                members.add(makeMember(arena, owner, c, segment));
+            }
+        }
+        verifyCells(segment);
+    }
+
+    private Member makeMember(Arena arena, StandInOwner owner, int cell, Segment segment) {
+        Member[] holder = new Member[1];
+        DemoCompanion companion = ScriptedCompanionCheck.makeCompanion(owner, line -> {
+            if (holder[0] != null) {
+                holder[0].said++;
+            }
+        }, CompanionEvents.TABLE);
+        Member member = new Member(companion, arena, cell);
+        holder[0] = member;
+        Mannequin body = companion.body();
+        int[] offset = cellOffsets(cell, segment.count());
+        boolean put = body != null && companion.steering() != null
+                && companion.steering().putAt(arena.at(offset[0], offset[1], Arena.FACING_PLUS_X));
+        if (!put) {
+            blockFaults.add("body " + segment.count() + " " + segment.block() + "\tputAt did not succeed");
+        } else {
+            member.bodyId = body.getUniqueId();
+            member.ticksLived = body.getTicksLived();
+        }
+        return member;
+    }
+
+    /** Each body stands in its own intended cell: all different in an arena, none more than 2 cells from the owner. */
+    private void verifyCells(Segment segment) {
+        Map<Arena, Set<String>> seen = new HashMap<>();
+        for (Member member : members) {
+            Mannequin body = member.companion.body();
+            if (body == null) {
+                continue;
+            }
+            int[] offset = cellOffsets(member.cell, segment.count());
+            Location expected = member.arena.at(offset[0], offset[1], 0.0F);
+            Location actual = body.getLocation();
+            boolean inCell = actual.getBlockX() == expected.getBlockX() && actual.getBlockZ() == expected.getBlockZ();
+            String key = actual.getBlockX() + "," + actual.getBlockZ();
+            if (!inCell || !seen.computeIfAbsent(member.arena, a -> new HashSet<>()).add(key)) {
+                blockFaults.add("body " + segment.count() + " " + segment.block() + "\tnot in its intended cell: "
+                        + key + " for cell " + member.cell);
+            }
+        }
+    }
+
+    /** One tick of each while settling, on the side "with"; one that throws marks the block, as in a measured tick. */
+    private void tickAll(Segment segment) {
+        if (segment.with()) {
+            for (Member member : members) {
+                try {
+                    member.companion.tick();
+                } catch (RuntimeException thrown) {
+                    blockFaults.add("body " + segment.count() + " " + segment.block() + "\ttick threw while settling "
+                            + thrown);
+                }
+            }
+        }
+    }
+
+    private void startMeasuring() {
+        for (Member member : members) {
+            member.said = 0;
+            DemoCompanion companion = member.companion;
+            member.searchesAtStart = companion.steering() == null ? 0 : companion.steering().searches();
+            member.searchesBefore = member.searchesAtStart;
+            Mannequin body = companion.body();
+            member.ticksLived = body == null ? 0 : body.getTicksLived();
+        }
+    }
+
+    // ---- measuring ----
+
+    /** One row of a block, held in memory. */
+    private record Tick(int serverTick, int tick, long ownNanos, int aged, int opponent, int walking, int searched,
+                        int searching, int said, long gcMillis) {
+    }
+
+    private final List<Tick> ticks = new ArrayList<>();
+
+    private void measure(Segment segment) {
+        int serverTick = serverTickNumber;
+        long start = System.nanoTime();
+        if (segment.kind() == Kind.CLOCK) {
+            if (waitsInTick(age)) {
+                waitFiveMillis();
+            }
+        } else if (segment.with()) {
+            for (Member member : members) {
+                try {
+                    member.companion.tick();
+                } catch (RuntimeException thrown) {
+                    blockFaults.add("body " + segment.count() + " " + segment.block() + "\ttick threw " + thrown);
+                }
+            }
+        }
+        long own = System.nanoTime() - start;
+        if (segment.kind() == Kind.WARM_UP) {
+            return;
+        }
+        ticks.add(sample(serverTick, age - segment.settle(), own));
+    }
+
+    private static void waitFiveMillis() {
+        long until = System.nanoTime() + CLOCK_WAIT_NANOS;
+        while (System.nanoTime() < until) {
+            Thread.onSpinWait();
+        }
+    }
+
+    /** The same notes on both sides: bodies that grew one tick older (the ones the block began with), and the rest. */
+    private Tick sample(int serverTick, int tick, long ownNanos) {
+        int aged = 0;
+        int opponent = 0;
+        int walking = 0;
+        int searched = 0;
+        int searching = 0;
+        int said = 0;
+        for (Member member : members) {
+            Mannequin body = member.companion.body();
+            if (body != null && body.getUniqueId().equals(member.bodyId) && body.getTicksLived() > member.ticksLived) {
+                aged++;
+            }
+            if (body != null) {
+                member.ticksLived = body.getTicksLived();
+            }
+            if (member.companion.opponent() != null) {
+                opponent++;
+            }
+            FollowSteering steering = member.companion.steering();
+            if (steering != null) {
+                if (steering.isWalking()) {
+                    walking++;
+                }
+                int searches = steering.searches();
+                if (searches > member.searchesAtStart) {
+                    searched++;
+                }
+                if (searches > member.searchesBefore) {
+                    searching++;
+                }
+                member.searchesBefore = searches;
+            }
+            said += member.said;
+        }
+        long gc = 0;
+        for (GarbageCollectorMXBean collector : collectors) {
+            gc += Math.max(0, collector.getCollectionTime());
+        }
+        return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc);
+    }
+
+    // ---- the end of a segment ----
+
+    private void end(Segment segment) {
+        List<Tick> measured = new ArrayList<>(ticks);
+        ticks.clear();
+        List<String> faults = new ArrayList<>(blockFaults);
+        int count = segment.count();
+        if (world.getTime() != NOON) {
+            faults.add("body " + count + " " + segment.block() + "\tthe time of day moved: " + world.getTime());
+        }
+        // The companions stay until the next segment begins: taking them away is not in a measured tick.
+        if (segment.kind() == Kind.CLOCK) {
+            pending = () -> judgeClock(measured);
+        } else if (segment.kind() == Kind.BLOCK) {
+            String side = segment.with() ? "with" : "without";
+            int block = segment.block();
+            pending = () -> writeBlock(count, block, side, measured, faults);
+        }
+        segmentIndex++;
+        age = 0;
+        if (segmentIndex == plan.size()) {
+            draining = true;
+            age = 0;
+        }
+    }
+
+
+    /** Takes the last segment's companions away, outside every measured tick (which is at the next segment's start). */
+    private void removeMembers() {
+        for (Member member : members) {
+            member.companion.remove();
+        }
+        members.clear();
+    }
+
+    private void drain() {
+        if (age == 0) {
+            removeMembers();
+        }
+        age++;
+        if (age < DRAIN_TICKS) {
+            return;
+        }
+        if (pending != null) {
+            Runnable flush = pending;
+            pending = null;
+            flush.run();
+        }
+        if (!finished) {
+            finish(true);
+        }
+    }
+
+    // ---- the file ----
+
+    private double median(List<Tick> run, boolean ownTime) {
+        List<Double> values = new ArrayList<>();
+        for (Tick tick : run) {
+            Double whole = wholeTicks.get(tick.serverTick());
+            if (ownTime) {
+                values.add(tick.ownNanos() / 1e6);
+            } else if (whole != null) {
+                values.add(whole);
+            }
+        }
+        if (values.isEmpty()) {
+            return Double.NaN;
+        }
+        Collections.sort(values);
+        int middle = values.size() / 2;
+        return values.size() % 2 == 1 ? values.get(middle) : (values.get(middle - 1) + values.get(middle)) / 2;
+    }
+
+    /** Every other tick of the clock test waits, the odd ones, so that a drift in the server hits both kinds alike. */
+    private static boolean waitsInTick(int tickOfTheTest) {
+        return tickOfTheTest % 2 == 1;
+    }
+
+    /**
+     * The clock test: the whole tick must be longer by what the task waited. The wait is timed with the same clock
+     * (the own time of a waiting tick less that of one that does not), because a busy wait can overshoot 5 ms and the
+     * test is about whether the whole tick holds what our task takes, not about the wait. So the difference of the
+     * whole ticks is judged against the wait really made, within 0.5 ms; and the wait itself must be 4.9 to 5.5 ms (not
+     * 5.0: the own time of an idle tick, about a microsecond, is subtracted from it, so a wait of 5 ms can come out a
+     * hair under).
+     * Raw ticks are written whether it passes or not, with the difference of each half of the 200 ticks.
+     */
+    private void judgeClock(List<Tick> run) {
+        List<Tick> waits = new ArrayList<>();
+        List<Tick> pauses = new ArrayList<>();
+        StringBuilder raw = new StringBuilder();
+        for (Tick tick : run) {
+            (waitsInTick(tick.tick()) ? waits : pauses).add(tick);
+            Double whole = wholeTicks.get(tick.serverTick());
+            raw.append(String.format(Locale.ROOT, "# clock tick\t%d\t%s\t%d\t%s\n", tick.tick(),
+                    waitsInTick(tick.tick()) ? "wait" : "none", tick.ownNanos(),
+                    whole == null ? "" : String.format(Locale.ROOT, "%.6f", whole)));
+        }
+        double withoutWait = median(pauses, false);
+        double withWait = median(waits, false);
+        double waited = median(waits, true) - median(pauses, true);
+        double firstHalf = halfDifference(run, 1, CLOCK_TICKS / 2);
+        double secondHalf = halfDifference(run, CLOCK_TICKS / 2 + 1, CLOCK_TICKS);
+        append(raw.toString());
+        note(String.format(Locale.ROOT, "# clock halves\t%.6f\t%.6f", firstHalf, secondHalf));
+        note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f\t%.6f", withoutWait, withWait, waited));
+        double difference = withWait - withoutWait;
+        dropUpTo(run);
+        boolean waitIsFive = waited >= WAIT_LOW_MS && waited <= WAIT_HIGH_MS;
+        boolean tickHoldsIt = Math.abs(difference - waited) <= 0.5;
+        if (Double.isNaN(difference) || Double.isNaN(waited) || !waitIsFive || !tickHoldsIt) {
+            note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms for a wait of %.3f ms",
+                    difference, waited));
+            finish(false);
+        }
+    }
+
+    /** Whole tick of the ticks that waited less that of those that did not, within ticks from to to of the test. */
+    private double halfDifference(List<Tick> run, int from, int to) {
+        List<Tick> waits = new ArrayList<>();
+        List<Tick> pauses = new ArrayList<>();
+        for (Tick tick : run) {
+            if (tick.tick() >= from && tick.tick() <= to) {
+                (waitsInTick(tick.tick()) ? waits : pauses).add(tick);
+            }
+        }
+        return median(waits, false) - median(pauses, false);
+    }
+
+    private void writeBlock(int count, int block, String side, List<Tick> run, List<String> faults) {
+        StringBuilder text = new StringBuilder();
+        for (String fault : faults) {
+            String[] parts = fault.split("\t", 2);
+            text.append("# fault\t").append(parts[0]).append('\t').append(parts.length > 1 ? parts[1] : "")
+                    .append('\n');
+        }
+        for (Tick tick : run) {
+            Double whole = wholeTicks.remove(tick.serverTick());
+            text.append(job).append('\t').append(count).append('\t').append(block).append('\t').append(side)
+                    .append('\t').append(tick.tick()).append('\t').append(tick.ownNanos()).append('\t')
+                    .append(whole == null ? "" : String.format(Locale.ROOT, "%.6f", whole)).append('\t')
+                    .append(tick.aged()).append('\t').append(tick.opponent()).append('\t').append(tick.walking())
+                    .append('\t').append(tick.searched()).append('\t').append(tick.searching()).append('\t')
+                    .append(tick.said()).append('\t').append(tick.gcMillis()).append('\n');
+        }
+        append(text.toString());
+        dropUpTo(run);
+    }
+
+    /** Nothing before the end of a flushed run is read again, so what the warm-up and the clock test left goes too. */
+    private void dropUpTo(List<Tick> flushed) {
+        if (!flushed.isEmpty()) {
+            int last = flushed.get(flushed.size() - 1).serverTick();
+            wholeTicks.keySet().removeIf(tickNumber -> tickNumber <= last);
+        }
+    }
+
+    private void startFile() {
+        StringBuilder head = new StringBuilder();
+        head.append("# job\t").append(job).append('\n');
+        head.append("# commit\t").append(commit).append('\n');
+        head.append("# processor\t").append(Runtime.getRuntime().availableProcessors()).append(" cores, ")
+                .append(System.getProperty("os.arch")).append('\n');
+        head.append("# java\t").append(System.getProperty("java.version")).append('\n');
+        head.append("# heap\t").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append(" MB max\n");
+        head.append("# clock cost ns\t").append(clockCostNanos()).append('\n');
+        head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
+        for (int count : COUNTS) {
+            head.append("# crowd\t").append(count).append('\t').append(Math.max(1, count / GROUP)).append('\t')
+                    .append(Math.min(GROUP, count)).append('\n');
+        }
+        head.append(String.format(Locale.ROOT,
+                "# distance\tarenas %.0f blocks apart; every companion within %.2f blocks of its owner, in the owner's"
+                        + " cell or the 5 by 5 cells round it\n",
+                arenas.get(1).x(0) - arenas.get(0).x(0), Math.hypot(2, 2)));
+        head.append("# block order\t").append(String.join(",", sides())).append('\n');
+        head.append("job\tcount\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\tsearching\t")
+                .append("said\tgc_ms\n");
+        try {
+            Files.writeString(RESULTS, head.toString());
+        } catch (IOException e) {
+            writeFailed = true;
+            logger.log(Level.SEVERE, "could not write " + RESULTS, e);
+        }
+    }
+
+    /** The median cost of one pair of clock reads, in ns. */
+    private static long clockCostNanos() {
+        long[] costs = new long[1001];
+        for (int i = 0; i < costs.length; i++) {
+            long a = System.nanoTime();
+            long b = System.nanoTime();
+            costs[i] = b - a;
+        }
+        java.util.Arrays.sort(costs);
+        return costs[costs.length / 2];
+    }
+
+    private void note(String line) {
+        append(line + "\n");
+    }
+
+    private void append(String text) {
+        try {
+            Files.writeString(RESULTS, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            writeFailed = true;
+            logger.log(Level.SEVERE, "could not write " + RESULTS, e);
+        }
+    }
+
+    private void finish(boolean complete) {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        note("# done\t" + (complete && !writeFailed));
+        for (Member member : members) {
+            member.companion.remove();
+        }
+        logger.info("SPIKE|server time|job " + job + (complete ? " done" : " stopped"));
+        Bukkit.shutdown();
+    }
+}
