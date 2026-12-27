@@ -100,14 +100,15 @@ final class PluginRuleChecks {
 
         @Override
         public String id() {
-            return emptyBedNearby ? "sleep_in_empty_bed" : "sleep_on_floor";
+            return emptyBedNearby ? "sleep_in_empty_bed" : "sleep_stands_guard_with_no_bed";
         }
 
         @Override
         public String claim() {
             return emptyBedNearby
                     ? "With its owner in bed and an empty bed 3 blocks away, the demo companion lies on that bed's head block, marks the bed occupied, and frees it on waking"
-                    : "With its owner in bed and no empty bed, the demo companion lies on the floor beside its owner's bed, parallel to it";
+                    : "With its owner in bed and no empty bed, the demo companion stands guard "
+                            + "at a post two blocks from its owner's bed, awake, and does not lie down";
         }
 
         @Override
@@ -129,6 +130,9 @@ final class PluginRuleChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             sleep.tick(body, steering, ownerBed);
+            if (!emptyBedNearby) {
+                return guardOutcome(tick);
+            }
             if (asleepAtTick < 0 && sleep.isAsleep()) {
                 asleepAtTick = tick;
             }
@@ -142,10 +146,6 @@ final class PluginRuleChecks {
             String where = Checks.fmt("asleep at tick %d, lying %.2f blocks along and %.2f across from its owner's pillow, %.4f above the floor, turned %.0f; log: %s",
                     asleepAtTick, x, z, y, yaw, String.join(" / ", said));
             boolean turnedAlongBed = Math.abs(Math.abs(yaw) - 180.0F) < 1.0F;
-            if (!emptyBedNearby) {
-                boolean besideBed = Math.abs(x) < 0.05 && Math.abs(Math.abs(z) - 1.0) < 0.05 && Math.abs(y) < 0.05;
-                return besideBed && turnedAlongBed ? Outcome.pass(where) : Outcome.fail(where);
-            }
             boolean onBed = Math.abs(x) < 0.05 && Math.abs(z - EMPTY_BED_DZ) < 0.05 && Math.abs(y - 0.6875) < 0.05;
             boolean claimed = ((Bed) emptyBed.getBlockData()).isOccupied();
             sleep.wake(body);
@@ -154,9 +154,24 @@ final class PluginRuleChecks {
             return onBed && turnedAlongBed && claimed && freed ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
+        /** On guard for 20 ticks at a post by the owner's bed (the core's ring), awake, with its gravity. */
+        private Outcome guardOutcome(int tick) {
+            if (asleepAtTick < 0 && said.contains("on guard")) {
+                asleepAtTick = tick;
+            }
+            if (asleepAtTick < 0 || tick < asleepAtTick + 20) {
+                return null;
+            }
+            boolean atAPost = SleepScene.standsAtAPostOf(body.getLocation(), ownerBed);
+            String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; gravity: "
+                    + "%b; log: %s", asleepAtTick, atAPost, sleep.isAsleep(), body.hasGravity(),
+                    String.join(" / ", said));
+            return atAPost && !sleep.isAsleep() && body.hasGravity() ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("never lay down; log: " + String.join(" / ", said));
+            return Outcome.fail("never lay down or went on guard; log: " + String.join(" / ", said));
         }
     }
 

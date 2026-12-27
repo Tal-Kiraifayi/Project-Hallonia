@@ -554,7 +554,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
-        Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
+        Threat threat = parts.ask(() -> threatNow(body), Threat.NONE);
+        Mob attacker = threat.attacker();
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
@@ -562,7 +563,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
-                fight.engage(body, steering, attacker, stance.isFollowing());
+                // Asked here: an order that waited, to hold, may just have been carried out.
+                fight.engage(body, steering, attacker, stance.isFollowing() && threat.withinLeash());
                 return true;
             }, false);
             if (!fought) {
@@ -576,6 +578,34 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
     }
 
+    /** What one look found: the mob to fight, or null, and whether its owner is near enough for it to go after it. */
+    private record Threat(Mob attacker, boolean withinLeash) {
+        static final Threat NONE = new Threat(null, false);
+    }
+
+    /**
+     * The mob it fights now: within the leash of its owner, the nearest that is after it or its owner; past the leash
+     * on the walk to a bed at night, or in one, only one already within strike reach, with no pursuit (owner,
+     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed. On guard it has no bed:
+     * past the leash it then fights nothing, as at any other time. One decision, asked in one protected part of the
+     * tick, as reading where its owner is can throw; the sleep reads that again later, in a protected part of its own.
+     */
+    private Threat threatNow(Mannequin body) {
+        if (stance.ownerWithinLeash(body)) {
+            return new Threat(fight.nearestAttacker(body), true);
+        }
+        return sleep.isOutForTheNight() && stance.ownerInTheWorld(body)
+                ? new Threat(fight.nearestAttackerInReach(body), false) : Threat.NONE;
+    }
+
+    /**
+     * Within the leash of its owner, or on its way to a bed at night, or in one: the leash yields to the walk to bed
+     * only (owner, 2026-12-26, a free bed within 30 blocks of the owner's bed).
+     */
+    private boolean withinLeashOrOutForTheNight(Mannequin body) {
+        return stance.ownerWithinLeash(body) || (sleep.isOutForTheNight() && stance.ownerInTheWorld(body));
+    }
+
     /**
      * Hunger runs before anything moves this tick, so that what the body did since the last tick is charged
      * at the pace it was done. Starvation can kill on hard, which is why the caller looks at the body again.
@@ -587,7 +617,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
+     * With nothing to fight: while its owner is in bed and it is following, it goes to bed too, or stands guard.
      * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
      * if it is hungry. On hold it stays at its post, awake. Sleep that throws is as if there were nothing to sleep
      * for; an errand that throws leaves the companion to follow or hold that tick, and the meal still runs, and the
@@ -599,7 +629,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a
             // real player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not
             // tested here).
-            if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+            if (stance.isFollowing() && owner.isSleeping() && withinLeashOrOutForTheNight(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
                 work.carryOutWhatWaits();
                 if (!stance.isFollowing()) {
@@ -616,10 +646,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (asleep) {
             return;
         }
-        // Beyond the leash is asked for itself: that the sleep was not asked for is no proof, the same line is reached
-        // when the block the owner lies in is not a bed, and when the question throws. A throw counts as within.
-        boolean beyondLeash = parts.ask(() -> !stance.ownerWithinLeash(body), false);
-        parts.run(() -> sleep.leave(body, steering, beyondLeash));
+        parts.run(() -> sleep.leave(body, steering));
         boolean follows = parts.ask(() -> {
             if (!work.hasErrand()) {
                 work.idle();

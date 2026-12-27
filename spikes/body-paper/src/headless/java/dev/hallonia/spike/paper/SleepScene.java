@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.GuardPosts;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -18,7 +19,10 @@ import org.bukkit.entity.Mannequin;
 final class SleepScene {
     static final double SAME_PLACE = 0.05;
     static final String SET_OFF_FOR_A_BED = "going to an empty bed";
-    static final String TO_THE_FLOOR = "going to lie down by its owner's bed";
+    /** Said once a night, or once since it last slept: it has no bed to go to and goes to stand guard. */
+    static final String TO_THE_POST = "going to stand guard by its owner's bed";
+    /** Said each time it has reached its post, or the place it stands at for want of one. */
+    static final String ON_GUARD = "on guard";
 
     private SleepScene() {
     }
@@ -59,8 +63,17 @@ final class SleepScene {
 
     /** What a player's lying down does to the bed, as far as the sleep reads it: the head block is marked. */
     static void markAsAPlayer(Block head) {
+        setOccupied(head, true);
+    }
+
+    /** What a player's getting up does to it. */
+    static void leaveAsAPlayer(Block head) {
+        setOccupied(head, false);
+    }
+
+    private static void setOccupied(Block head, boolean occupied) {
         Bed data = (Bed) head.getBlockData();
-        data.setOccupied(true);
+        data.setOccupied(occupied);
         head.setBlockData(data, false);
     }
 
@@ -75,11 +88,14 @@ final class SleepScene {
                 && Math.abs(at.getY() - (head.getY() + 0.6875)) < SAME_PLACE;
     }
 
-    /** True if the point is on the floor one block to the side of the owner's head block, as {@code sleep_on_floor}. */
-    static boolean liesBesideTheOwnersBed(Location at, Block ownerBed) {
-        return Math.abs(at.getX() - (ownerBed.getX() + 0.5)) < SAME_PLACE
-                && Math.abs(Math.abs(at.getZ() - (ownerBed.getZ() + 0.5)) - 1.0) < SAME_PLACE
-                && Math.abs(at.getY() - ownerBed.getY()) < SAME_PLACE;
+    /**
+     * True if the point is in a cell two blocks from the owner's bed, where a guard stands: the ring the core's rule
+     * gives ({@link GuardPosts#cellsAround}), which leaves the cells beside the bed free for the owner to get up.
+     */
+    static boolean standsAtAPostOf(Location at, Block ownerBed) {
+        BlockFace facing = ((Bed) ownerBed.getBlockData()).getFacing();
+        Cell head = new Cell(ownerBed.getX(), ownerBed.getY(), ownerBed.getZ());
+        return GuardPosts.cellsAround(head, facing.getModX(), facing.getModZ()).contains(feetCell(at));
     }
 
     static Cell feetCell(Location at) {

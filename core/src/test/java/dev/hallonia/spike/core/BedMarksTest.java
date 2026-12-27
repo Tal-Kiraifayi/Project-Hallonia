@@ -29,7 +29,7 @@ class BedMarksTest {
     private static final Cell BED_B = new Cell(40, 64, -7);
 
     private final FakeBeds beds = new FakeBeds();
-    private final BedMarks marks = new BedMarks(beds);
+    private final BedMarks marks = new BedMarks(beds, () -> 0);
     private final BedMark markA = new BedMark(WORLD, BED_A, EAST, 0);
     private final BedMark markB = new BedMark(WORLD, BED_B, EAST, 0);
 
@@ -146,7 +146,7 @@ class BedMarksTest {
     @Test
     void whatAHardStopLeftIsUndoneByTheNextRun() {
         marks.take(markA);
-        BedMarks nextRun = new BedMarks(beds);
+        BedMarks nextRun = new BedMarks(beds, () -> 0);
         nextRun.loaded(List.copyOf(beds.recorded));
         assertFalse(beds.taken.contains(BED_A));
         assertEquals(List.of(), beds.recorded);
@@ -198,7 +198,7 @@ class BedMarksTest {
         marks.take(markA);
         beds.sleptIn.add(BED_A);
         beds.done.clear();
-        new BedMarks(beds).loaded(List.copyOf(beds.recorded));
+        new BedMarks(beds, () -> 0).loaded(List.copyOf(beds.recorded));
         assertTrue(beds.taken.contains(BED_A));
         assertEquals(List.of("forgotten 3"), beds.done);
     }

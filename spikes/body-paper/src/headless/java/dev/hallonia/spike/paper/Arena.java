@@ -232,6 +232,8 @@ final class Arena {
 
     /** Removes what the arena tracked, and drops their ids from the held set. */
     void cleanup() {
+        beds.posts().releaseWithin(world.getName(), centerX - HALF_LENGTH, centerX + HALF_LENGTH,
+                CENTER_Z - HALF_WIDTH, CENTER_Z + HALF_WIDTH);
         spawned.forEach(Entity::remove);
         spawned.forEach(entity -> held.drop(entity.getUniqueId()));
         spawned.clear();

@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntSupplier;
 
 /**
  * The beds that companions of this server have marked as taken and not yet given back: one set for the whole server,
@@ -30,9 +31,25 @@ import java.util.Set;
 public final class BedMarks {
     private final MarkedBeds beds;
     private final Set<BedMark> held = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Where companions stand guard by a bed, kept with the beds: the same server-wide lifetime, the same night. */
+    private final GuardPosts posts = new GuardPosts();
+    /** Who may scan the beds' range on this tick: one companion. */
+    private final SearchTurns scans;
 
-    public BedMarks(MarkedBeds beds) {
+    /** {@code serverTick} answers with the number of the server's tick now, for the turns at the scan. */
+    public BedMarks(MarkedBeds beds, IntSupplier serverTick) {
         this.beds = beds;
+        this.scans = new SearchTurns(serverTick);
+    }
+
+    /** The turns at the scan of the beds' range. */
+    public SearchTurns scans() {
+        return scans;
+    }
+
+    /** The posts where companions stand guard by their owners' beds. */
+    public GuardPosts posts() {
+        return posts;
     }
 
     /**

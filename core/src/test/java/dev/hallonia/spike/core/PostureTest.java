@@ -59,6 +59,19 @@ class PostureTest {
         assertEquals(Pose.STANDING, Posture.poseFor(false, false, Optional.empty(), false));
     }
 
+    /** The owner, 2026-12-26: "the companion can ONLY sleep in beds". */
+    @Test
+    void sleepingCannotBeAskedForAndLeavesTheAskedPose() {
+        posture.ask(Pose.SLEEPING);
+        posture.update(body, false, false);
+        assertEquals(Pose.STANDING, body.pose(), "awake, it does not lie down for the asking");
+        posture.ask(SITTING);
+        posture.ask(Pose.SLEEPING);
+        posture.update(body, false, false);
+        assertEquals(SITTING, body.pose(), "the pose asked for before holds");
+        assertEquals(List.of(SITTING), body.set, "it never had the sleeping pose");
+    }
+
     @Test
     void walkingOrFightingDropsAnAskedPose() {
         posture.ask(SITTING);

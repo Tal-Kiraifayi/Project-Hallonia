@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.core.StandingPlace;
@@ -24,7 +25,7 @@ import org.bukkit.entity.Enemy;
  * beside their owner when the owner is more than 128 blocks from it or in the Nether or the End.
  */
 final class Respawn implements BodyPresence.DeathReturn {
-    private static final double RETURN_CLEARANCE = 10.0;
+    private static final double RETURN_CLEARANCE = MonsterClearance.BLOCKS;
 
     /** The name of the companion it brings back, which every line it tells carries. */
     private final String name;
