@@ -27,4 +27,81 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     default Optional<Replacement<M>> makeInPlaceOf(OwnerSeat<O> owner, M old) {
         return Optional.empty();
     }
+
+    /**
+     * A new companion for {@code /companion fresh}, made while {@code old} is still in the world, and nothing of
+     * either's moved: a throw here changes nothing, the old one stays as it is. Whatever else must end for the old one
+     * before its body goes (a meal in its hand, its screens) ends here, each step on its own. By default a plain new
+     * companion ({@link #make}), which keeps nothing of the old one.
+     *
+     * @param owner the seat the new one sits in
+     * @return the new companion, with no body yet
+     */
+    default M makeFresh(OwnerSeat<O> owner, M old) {
+        return make(owner);
+    }
+
+    /**
+     * What a staged pack hands over once the swap is done: from then the new one has the word and the old one's pack
+     * is retired. It exists only as the answer of {@link #stage}, so nothing can be retired that was not staged first.
+     */
+    @FunctionalInterface
+    interface Staged {
+        /**
+         * Called once the old companion is out of the world and the new one is in the session, before the new one's
+         * body is made. It must not throw (a throw is logged and the new one goes on as it is).
+         */
+        void handOver();
+
+        /**
+         * The hand-over of a maker that really keeps nothing of the old companion: no pack, no meal, nothing to
+         * retire. A maker says so by name; one that only forgot {@link MemberMaker#stage} gets no hand-over at all.
+         */
+        static Staged nothingToKeep() {
+            return () -> { };
+        }
+    }
+
+    /**
+     * A maker whose companions keep nothing of the old one on {@code /companion fresh}: it has {@code make} only,
+     * and a fresh one is a plain new companion.
+     */
+    static <O extends Owner, M extends SessionMember> MemberMaker<O, M> keepingNothing(
+            MemberMaker<O, M> make) {
+        return new MemberMaker<>() {
+            @Override
+            public M make(OwnerSeat<O> owner) {
+                return make.make(owner);
+            }
+
+            @Override
+            public Optional<Replacement<M>> makeInPlaceOf(OwnerSeat<O> owner, M old) {
+                return make.makeInPlaceOf(owner, old);
+            }
+
+            @Override
+            public M makeFresh(OwnerSeat<O> owner, M old) {
+                return make.makeFresh(owner, old);
+            }
+
+            @Override
+            public Optional<Staged> stage(M next, M old) {
+                return Optional.of(Staged.nothingToKeep());
+            }
+        };
+    }
+
+    /**
+     * Before the old companion is touched: the new one's pack is filled with copies of what the old one holds. Until
+     * this answers, the old one has the word on every item, and the copies are copies, in a pack nobody can see or
+     * reach; the new one is thrown away on an empty answer. The answer holds the hand-over only if every item is
+     * surely in the new pack (a write that threw, a look that threw, an item that is not there all make it empty).
+     * It must not move or drop anything of the old one's. By default empty, that is a no: a maker that forgot
+     * this step stops {@code /companion fresh} and the old companion stays as it is, with its pack, because the swap
+     * would else lose what it holds, in silence. A maker that keeps nothing says so by name
+     * ({@link Staged#nothingToKeep}, {@link #keepingNothing}).
+     */
+    default Optional<Staged> stage(M next, M old) {
+        return Optional.empty();
+    }
 }

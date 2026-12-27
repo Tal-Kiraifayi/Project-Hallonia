@@ -35,7 +35,7 @@ final class Respawn implements BodyPresence.DeathReturn {
     private final Runnable letGo;
     private final BooleanSupplier newBody;
     private final ReturnPlace place;
-    private final Resurrection resurrection = new Resurrection();
+    private final Resurrection resurrection;
 
     /**
      * @param letGo runs once, on the first tick dead, before the death is reported
@@ -54,6 +54,7 @@ final class Respawn implements BodyPresence.DeathReturn {
         this.owner = owner;
         this.hunger = hunger;
         this.say = say;
+        this.resurrection = new Resurrection(say);
         this.letGo = letGo;
         this.newBody = newBody;
     }

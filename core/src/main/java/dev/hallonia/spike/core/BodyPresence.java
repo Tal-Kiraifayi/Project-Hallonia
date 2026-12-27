@@ -36,6 +36,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     public static final String STAYS_AGAIN_LINE =
             "its body stays again where it stands: the next loss is remade at once";
 
+    /** How many of its ticks, 5 seconds of them, a body that could not be dressed at a return is tried again on. */
+    public static final int DRESSING_TRIES = 100;
+
     /** What a body's coming and going means for the rest of the companion, in the order this class asks. */
     public interface BodyChanges<B> {
         /**
@@ -43,6 +46,23 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
          * watched.
          */
         void bodyMade(B body);
+
+        /**
+         * Right after {@link #bodyMade}: what the new body wears and holds is put on it. Apart from it, because a
+         * companion can live in a body that could not be dressed, and not in one it was not bound to: a return after
+         * a death is over all the same when this throws, and then this is asked again on the companion's next ticks
+         * ({@link #DRESSING_TRIES}), when they may be doing something already (issue 432). Nothing by default.
+         */
+        default void dress(B body) {
+        }
+
+        /**
+         * Asked before a body that could not be dressed at a return is dressed again: false while dressing it would
+         * end what it is doing, such as a meal. It is then asked on the next tick, and that tick is no try.
+         */
+        default boolean mayDressAgain(B body) {
+            return true;
+        }
 
         /**
          * The body is being made again where it stands, before it is taken out: what it was doing stops, and what it
@@ -92,6 +112,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     private B body;
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Standing stoodWhenUnloaded;
+    /**
+     * A body a return made, could not bind the companion to and could not take out either; null otherwise, as nearly
+     * always. No other body is made for the return while it is there.
+     */
+    private B leftOver;
+    /** The body that could not be dressed as the companion returned, until it is or its tries are over; else null. */
+    private B undressed;
+    private int dressingTriesLeft;
 
     /**
      * @param deathReturn makes what happens while they are dead, given this presence: asked last, once the rest is
@@ -177,7 +205,25 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             deathReturn.tick();
             return false;
         }
+        if (undressed == body) {
+            dressAgain();
+        }
         return true;
+    }
+
+    /** One more try at dressing a body that could not be dressed at a return. The log has said so already. */
+    private void dressAgain() {
+        if (!changes.mayDressAgain(body)) {
+            return;
+        }
+        dressingTriesLeft--;
+        boolean isOver = new TickParts().ask(() -> {
+            changes.dress(body);
+            return true;
+        }, dressingTriesLeft == 0);
+        if (isOver) {
+            undressed = null;
+        }
     }
 
     /**
@@ -219,10 +265,15 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * The companion is gone: their body, if they have one, is taken out of the world, after {@code beforeTakingOut}.
      */
     public void remove(Consumer<B> beforeTakingOut) {
-        if (body != null) {
-            beforeTakingOut.accept(body);
-            body.takeOutOfTheWorld();
-        }
+        TickParts parts = new TickParts();
+        parts.run(() -> {
+            if (body != null) {
+                beforeTakingOut.accept(body);
+                body.takeOutOfTheWorld();
+            }
+        });
+        parts.run(this::takeOutTheLeftOver);
+        parts.finish();
     }
 
     /**
@@ -240,10 +291,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * body is aimed beside the owner, a time away and a run of suspect losses end with nothing said.
      *
      * <p>Dead: nothing is done, and the answer is true. The dead body stays referenced and the count of the return
-     * stands still until the companion is ticked again. A living body is taken out whatever the return says of itself.
+     * stands still until the companion is ticked again. Only a body the return left over goes out first
+     * ({@link #spawnBodyAsAsked}). A living body is taken out whatever the return says of itself.
      */
     public boolean putAway() {
         if (isDeadOrReturning()) {
+            takeOutTheLeftOver();
             return true;
         }
         if (body != null) {
@@ -263,8 +316,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * True while they are dead, from the tick they are killed until they are back: read from their body, which stays
-     * referenced until the next one is made. The return is not asked: if dressing the new body throws, the return never
-     * hears that it is over, while a living body stands there.
+     * referenced until the next one is made. The return is not asked: the body has the word.
      */
     public boolean isDeadOrReturning() {
         return presence() == Presence.DEAD;
@@ -322,7 +374,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             throw notReplaced;
         }
         body = next;
-        changes.bodyMade(body);
+        takeOn(body);
         say.accept("body spawned");
         return true;
     }
@@ -372,7 +424,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         body = next;
         say.accept("body spawned");
         afterTakingThePlace("handing over", handOver);
-        afterTakingThePlace("telling the new body's companion", () -> changes.bodyMade(next));
+        afterTakingThePlace("telling the new body's companion", () -> takeOn(next));
         return true;
     }
 
@@ -389,10 +441,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
      * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn, or beside
      * the owner when they are away from home).
-     * A death ends any run of suspect losses, with nothing said.
+     * A death ends any run of suspect losses, with nothing said. What it was doing that would not stop is logged, and
+     * the rest of its death goes on as ever: where it comes back, and what its owner is told.
      */
     public void letGo(Supplier<Arrival.Attempt> home) {
-        changes.lettingGo(body);
+        contained("as it died, letting go", () -> changes.lettingGo(body));
         remakes.startOver();
         arrival.aimAt(home);
     }
@@ -484,10 +537,23 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * {@link #spawnBody} for a caller that paces its own tries ({@link Arrival#placeAsAsked}): the return after
-     * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks.
+     * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks. A throw while making the body goes on to the
+     * caller, the body still dead, and is tried again. Once the new body stands, its health, its dressing and the log
+     * line run each on its own, and a throw in one is logged, never raised: the return is over. A dressing that threw
+     * is tried again on each of the companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal
+     * ({@link BodyChanges#mayDressAgain}). The companion's binding to it ({@link BodyChanges#bodyMade}) must not fail:
+     * if it throws, the new body is taken out again, the companion keeps the dead body it had, and the throw goes on to
+     * the caller, so the return is tried again. If that body does not go out either, it goes before another is made, so
+     * that there is never more than one (issue 432).
      */
     public boolean spawnBodyAsAsked() {
-        return spawnAt(arrival.placeAsAsked());
+        Optional<Standing> place = arrival.placeAsAsked();
+        if (place.isEmpty()) {
+            return false;
+        }
+        stoodWhenUnloaded = null;
+        makeBodyForTheReturn(place.get());
+        return true;
     }
 
     private boolean spawnAt(Optional<Standing> place) {
@@ -520,7 +586,67 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
         body = maker.make(place);
         body.setHealth(keptHealth.startingHealth(body.greatestHealth()));
-        changes.bodyMade(body);
+        takeOn(body);
         say.accept("body spawned");
+    }
+
+    /** The rest of the companion is told of the new body, which is then dressed. */
+    private void takeOn(B made) {
+        changes.bodyMade(made);
+        changes.dress(made);
+    }
+
+    /** As {@link #makeBody}, each step on its own ({@link #spawnBodyAsAsked}); the body is theirs once bound. */
+    private void makeBodyForTheReturn(Standing place) {
+        takeOutTheLeftOver();
+        if (body != null) {
+            body.takeOutOfTheWorld();
+        }
+        B made = maker.make(place);
+        contained("the new body stands, but setting its health",
+                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
+        try {
+            changes.bodyMade(made);
+        } catch (RuntimeException unbound) {
+            rollBack(made, unbound);
+            throw unbound;
+        }
+        body = made;
+        undressed = made;
+        dressingTriesLeft = DRESSING_TRIES;
+        contained("the new body stands, but dressing it", () -> {
+            changes.dress(made);
+            undressed = null;
+        });
+        contained("the new body stands, but logging it", () -> say.accept("body spawned"));
+    }
+
+    /** One step of a death or of a return whose body stands: a throw is logged, and the log may throw too. */
+    private void contained(String step, Runnable run) {
+        try {
+            run.run();
+        } catch (RuntimeException threw) {
+            // Kept and dropped: with a log that throws nothing more can be said, and the rest goes on all the same.
+            new TickParts().run(() -> say.accept(step + " threw: " + threw));
+        }
+    }
+
+    /** Takes a body out that the companion could not be bound to; what that throws goes along with {@code unbound}. */
+    private void rollBack(B made, RuntimeException unbound) {
+        leftOver = made;
+        TickParts undo = new TickParts();
+        undo.run(this::takeOutTheLeftOver);
+        undo.suppressInto(unbound);
+    }
+
+    /** Throws, and keeps it for the next try, if it is still in the world after this. */
+    private void takeOutTheLeftOver() {
+        if (leftOver == null) {
+            return;
+        }
+        if (!takenOut(leftOver)) {
+            throw new IllegalStateException("a body the companion could not be bound to does not leave the world");
+        }
+        leftOver = null;
     }
 }

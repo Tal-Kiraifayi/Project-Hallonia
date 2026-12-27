@@ -67,6 +67,18 @@ public interface LoopGame {
      */
     boolean leave(String companionKey);
 
+    /**
+     * The AI app talked while this companion was put away by the putting away of this number ({@link
+     * Loop#companionPutAway}), and the loop asks for its return. The game brings it back only if that is still the
+     * putting away that stands, its owner is online and not waiting for a second login: the same return as
+     * {@code /companion come}. Otherwise it does nothing. Main server thread only.
+     *
+     * @return true if it was brought back; by default false, for a game with no one to put away
+     */
+    default boolean bringBack(String companionKey, long number) {
+        return false;
+    }
+
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);
 

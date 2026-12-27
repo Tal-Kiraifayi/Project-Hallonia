@@ -83,7 +83,9 @@ final class Checks {
         checks.addAll(NightGuardChecks.all());
         checks.addAll(BedMarkChecks.all());
         checks.addAll(PutAwayChecks.all());
+        checks.addAll(ReturnWithARefusedHealthCheck.all());
         checks.addAll(RealPlayerChecks.all());
+        checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
     }
 

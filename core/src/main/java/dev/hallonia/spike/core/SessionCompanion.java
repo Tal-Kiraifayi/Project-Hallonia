@@ -68,6 +68,11 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
                 }
                 return Optional.of(new Replacement<>(next, JoinLines.replaced(words.name())));
             }
+
+            @Override
+            public Optional<Staged> stage(SessionCompanion<B> next, SessionCompanion<B> old) {
+                return Optional.of(Staged.nothingToKeep());
+            }
         };
     }
 
