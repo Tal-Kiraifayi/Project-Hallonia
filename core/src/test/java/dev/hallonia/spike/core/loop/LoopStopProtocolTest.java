@@ -19,7 +19,7 @@ class LoopStopProtocolTest {
 
     private final FakeGame game = new FakeGame();
     private final SteppedLoopClock monotonic = new SteppedLoopClock();
-    private final Loop loop = new Loop(game, 16, Duration.ofMillis(1), Duration.ofMillis(100), Duration.ofMinutes(5),
+    private final Loop loop = new Loop(game, 16, Duration.ZERO, Duration.ofMillis(100), Duration.ofMinutes(5),
             Duration.ofSeconds(120), Duration.ofSeconds(200), monotonic);
     private final McpProtocol protocol = new McpProtocol(Tool.of(loop), List.of(), "test", value -> "", line -> { },
             loop::clientConnected, loop::heardFrom, loop::heardAStop);
