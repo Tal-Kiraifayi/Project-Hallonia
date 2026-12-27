@@ -217,7 +217,8 @@ final class AiLeaveChecks {
         }
 
         /**
-         * The wait timer at 30 seconds of real time, so a wait call stays open through the listening that follows it, and the nudge
+         * The wait timer at 30 seconds of real time, so a wait call stays open through the listening that follows
+         * it, and the nudge
          * at 10 minutes, more than the check moves the clock on once an app has attached: at its default a nudge would
          * answer the wait call, and the 300 seconds would not be spent with one open.
          */
@@ -238,8 +239,9 @@ final class AiLeaveChecks {
             untilAWaitIsOpen();
             clock.advance(300);
             quietly();
-            expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open (its 30-second real timer ran out in the listening, a slow server),"
-                    + " so this shows nothing of one");
+            expect(own.loop().loop().hasOpenWait(),
+                    "the wait call did not stay open (its 30-second real timer ran out in the listening: a slow"
+                    + " server), so this shows nothing of one");
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
             // The next call takes over while the first is still open, so no moment is without a wait call open: the
