@@ -4,7 +4,6 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
-import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -91,27 +90,21 @@ final class CompanionCommand implements TabExecutor {
 
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
-        return freshReply(name, 0, 0);
+        return freshReply(name, true);
     }
 
     /**
-     * As {@link #freshReply(String)}, and what could not be kept (the wording is Proposed): "Ranger is as new: full
-     * health and food. Their new body appears beside you when there is ground for it. Their pack, what they wear and
-     * what they hold are theirs still, and there is no new kit." If something was dropped, " Some of it is on the
-     * ground beside you." If something could not be saved, " Not everything they carried could be saved." Nothing is
-     * dropped since the pack is staged first; the second is for the meal's leftovers.
+     * As {@link #freshReply(String)}, and whether everything was kept (the wording is Proposed): "Ranger is as new:
+     * full health and food. Their new body appears beside you when there is ground for it. Their pack, what they wear and
+     * what they hold are theirs still, and there is no new kit." If the meal's leftovers did not come over, " Not
+     * everything they carried could be saved." The pack never loses an item here: it is staged first, so nothing is
+     * dropped and a slot that is not sure stops the fresh.
      */
-    static String freshReply(String name, int dropped, int lost) {
-        StringBuilder line = new StringBuilder(name + " is as new: full health and food."
+    static String freshReply(String name, boolean everythingKept) {
+        return name + " is as new: full health and food."
                 + " Their new body appears beside you when there is ground for it."
-                + " Their pack, what they wear and what they hold are theirs still, and there is no new kit.");
-        if (dropped > 0) {
-            line.append(" Some of it is on the ground beside you.");
-        }
-        if (lost > 0) {
-            line.append(" Not everything they carried could be saved.");
-        }
-        return line.toString();
+                + " Their pack, what they wear and what they hold are theirs still, and there is no new kit."
+                + (everythingKept ? "" : " Not everything they carried could be saved.");
     }
 
     private final CompanionRoster companions;
@@ -305,9 +298,8 @@ final class CompanionCommand implements TabExecutor {
             player.sendMessage(Component.text(freshStopped(companion.name())));
             return;
         }
-        // A step of the hand-over that did not run to its end is not known to be safe: counted as one stack lost.
-        SlotHandOver.Result kept = fresh.keptOfTheOldOne();
-        player.sendMessage(Component.text(freshReply(fresh.name(), kept.dropped(), kept.lost())));
+        // The pack is staged, so none of it is lost; leftovers of the meal that did not come over are not known safe.
+        player.sendMessage(Component.text(freshReply(fresh.name(), fresh.keptTheMealsLeftovers())));
     }
 
     private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {

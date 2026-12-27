@@ -19,18 +19,13 @@ class CompanionCommandTest {
         assertEquals(KEPT, CompanionCommand.freshReply("Wren"));
     }
 
-    /** What the new pack did not take is told, as a replacement tells it: dropped beside the owner, or not saved. */
+    /** The meal's leftovers that did not come over are told as not saved; the pack never is (it is staged first). */
     @Test
-    void theFreshReplySaysWhatWasDroppedAndWhatWasNotSaved() {
+    void theFreshReplySaysWhenNotEverythingWasKept() {
         assertAll(
-                () -> assertEquals(KEPT, CompanionCommand.freshReply("Wren", 0, 0)),
-                () -> assertEquals(KEPT + " Some of it is on the ground beside you.",
-                        CompanionCommand.freshReply("Wren", 2, 0)),
+                () -> assertEquals(KEPT, CompanionCommand.freshReply("Wren", true)),
                 () -> assertEquals(KEPT + " Not everything they carried could be saved.",
-                        CompanionCommand.freshReply("Wren", 0, 1)),
-                () -> assertEquals(KEPT + " Some of it is on the ground beside you."
-                                + " Not everything they carried could be saved.",
-                        CompanionCommand.freshReply("Wren", 1, 1)));
+                        CompanionCommand.freshReply("Wren", false)));
     }
 
     /** A stopped fresh says the pack was not touched and that what the companion was doing may have ended. */

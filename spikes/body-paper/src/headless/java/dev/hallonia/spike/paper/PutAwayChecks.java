@@ -128,8 +128,10 @@ final class PutAwayChecks {
                 new OldRequestCallback(false), new WhileDead(), new LivingAfterAReturnThatThrew(),
                 new OldOrderAfterCome(), new NoGroundIsTriedAgain(), new EndsAtTheOwnersQuit(),
                 new AsleepInABed(), new OnGuard(), new FreshKeepsThePack(), new FreshWhilePutAway(),
-                new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER),
-                new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY), new FreshThatCannotBeStaged(),
+                new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER, false),
+                new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, false),
+                new FreshInAMealWithAFullPack(WhoTakesIt.OWNER, true),
+                new FreshInAMealWithAFullPack(WhoTakesIt.NOBODY, true), new FreshThatCannotBeStaged(),
                 new FreshOldRequestCallback(),
                 new FreshWhoseOldBodyWillNotGo(), new FreshWithNoCompanion(), new FreshClosesItsScreens(),
                 new FreshWhileDead());
@@ -680,23 +682,38 @@ final class PutAwayChecks {
     /** Fresh in the middle of a stew with a full pack: what is left of the meal goes along, one stew in all. */
     private static final class FreshInAMealWithAFullPack extends MealWithAFullPack {
         private final WhoTakesIt who;
+        /** True: the new pack takes the first slot and throws, and cannot be read back, so the fresh is stopped. */
+        private final boolean stageFails;
         private RefusesStews refusal;
         private int freshAt = -1;
         private int heard;
         private DemoCompanion old;
 
-        FreshInAMealWithAFullPack(WhoTakesIt who) {
+        FreshInAMealWithAFullPack(WhoTakesIt who, boolean stageFails) {
             this.who = who;
+            this.stageFails = stageFails;
         }
 
         @Override
         public String id() {
+            if (stageFails) {
+                return who == WhoTakesIt.OWNER ? "fresh_in_a_meal_when_the_stage_fails_the_owner_has_the_stew_once"
+                        : "fresh_in_a_meal_when_the_stage_fails_the_companion_keeps_the_stew";
+            }
             return who == WhoTakesIt.OWNER ? "fresh_in_a_meal_with_a_full_pack_gives_the_owner_the_stew"
                     : "fresh_in_a_meal_nobody_takes_the_stew_keeps_it_with_the_companion";
         }
 
         @Override
         public String claim() {
+            if (stageFails) {
+                return "/companion fresh in the middle of a stew, the pack full of cobblestone, the new pack taking a"
+                        + " slot and throwing with a read-back that throws: the fresh is stopped, the old companion"
+                        + " stays with every cobblestone, " + (who == WhoTakesIt.OWNER
+                        ? "the stew is in the owner's inventory once" : "the stew is kept beside its pack once, as the"
+                        + " owner's inventory is full and another plugin refuses the drop") + "; one body; every item"
+                        + " counted; the owner hears the meal's line and that it did not work";
+            }
             return "/companion fresh in the middle of a stew, the pack full of cobblestone: every cobblestone stays, one"
                     + " stew and no bowl in all, " + (who == WhoTakesIt.OWNER ? "in the owner's inventory"
                     : "kept beside the pack by the new companion, as the owner's inventory is full and another plugin"
@@ -724,17 +741,37 @@ final class PutAwayChecks {
                     }
                     countAnew();
                     player.asPlayer().setOp(true);
+                    if (stageFails) {
+                        packWrite = (pack, slot, item) -> {
+                            PackHandOver.PLAIN.put(pack, slot, item);
+                            if (slot == 0) {
+                                throw new IllegalStateException(id());
+                            }
+                        };
+                        packLook = (pack, slot) -> {
+                            if (slot == 0) {
+                                throw new IllegalStateException(id() + " look");
+                            }
+                            return PackHandOver.PLAIN_LOOK.at(pack, slot);
+                        };
+                    }
                     old = companion;
                     type("fresh");
                     companion = demo.of(player.id());
-                    expect(companion != old, "fresh kept the old companion");
+                    expect(stageFails ? companion == old : companion != old,
+                            stageFails ? "fresh replaced a companion whose pack could not be staged"
+                                    : "fresh kept the old companion");
                 }
                 return null;
             }
             if (!standsThere()) {
                 return null;
             }
-            expectOneBodyBeside(player.asPlayer().getLocation());
+            if (stageFails) {
+                expectEqual(1, bodies.size(), "bodies made");
+            } else {
+                expectOneBodyBeside(player.asPlayer().getLocation());
+            }
             expectEqual(CompanionPack.STORAGE_SLOTS * 64, inPack(Material.COBBLESTONE), "cobblestone in the pack");
             expectEqual(who == WhoTakesIt.OWNER ? 1 : 0, carriedByTheOwner(Material.MUSHROOM_STEW),
                     "stews with the owner");
@@ -743,7 +780,7 @@ final class PutAwayChecks {
             expectEqual(0, inPack(Material.MUSHROOM_STEW) + onTheGround(Material.MUSHROOM_STEW), "stews elsewhere");
             expectEqual(0, carriedByTheOwner(Material.BOWL) + inPack(Material.BOWL) + onTheGround(Material.BOWL),
                     "bowls");
-            expectEqual(List.of(who.line, FRESH_LINE), heardSince(heard), "the lines");
+            expectEqual(List.of(who.line, stageFails ? FRESH_STOPPED : FRESH_LINE), heardSince(heard), "the lines");
             if (who == WhoTakesIt.NOBODY) {
                 expectEqual(1, refusal.refused, "drops refused");
             }

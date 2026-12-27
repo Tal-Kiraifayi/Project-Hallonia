@@ -225,11 +225,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * What {@code /companion fresh} kept of the old companion, in stacks: none dropped, as the pack is staged before
-     * anything is touched, and one lost if the meal's leftovers did not come over.
+     * False if the meal's leftovers of the old companion did not come over in {@code /companion fresh}: they are then
+     * not known to be safe. The pack never loses an item there, as it is staged before anything is touched.
      */
-    SlotHandOver.Result keptOfTheOldOne() {
-        return new SlotHandOver.Result(0, mealNotTaken ? 1 : 0);
+    boolean keptTheMealsLeftovers() {
+        return !mealNotTaken;
     }
 
     /** What the pack's hand-over came to; empty if it did not run to its end. */
