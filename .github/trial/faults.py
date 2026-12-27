@@ -1,13 +1,6 @@
-# Not counted: four Paper starts for #433 at b188f366 (2026-12-27), the comeback after a death: seven faults and one control.
-# Each start holds at most one fault for each of the two checks. RETURN's body 2 refuses its health, its job throws as the second
-# death puts it down, and its body 3 throws once as it is dressed; AWAY's bodies 2 and 3 cannot be bound.
-# Start a: the binding left out when the health throws (RETURN); the roll-back left out (AWAY).
-# Start b: the health's throw not contained (RETURN); the roll-back's removal staged to fail, and what it leaves over is not taken
-# out as the companion is put away (AWAY).
-# Start c: a throw is raised at each try of a death, not once (AWAY); a body that could not be dressed is not tried again (RETURN).
-# Start d: a letting go that throws is not contained, so the second death has no killed line (RETURN); and the control for b's
-# second: the same removal staged to fail and nothing else. The body left over is out once the companion is put away, so AWAY fails
-# for the tries alone. No server check stages a removal that fails; the core's unit tests do.
+# Not counted: one Paper start for #439 at fc9e0af8 (2026-12-27), a fault for each of the seven real_player_ checks. The one for the
+# clean-up is two edits: whatever begins with the id is deleted, and a set-up whose id is taken is not refused. The ids are new
+# in every run, so neither changes anything for the other checks.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -15,81 +8,42 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-BODY = CORE + "BodyPresence.java"
-RETURN = "demo_return_with_a_refused_health_steers_the_new_body"
-AWAY = "put_away_while_a_return_that_threw_is_tried_again"
-
-HEALTH_LINE = ("        contained(\"the new body stands, but setting its health\",\n"
-               "                () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));\n")
-BINDING_LEFT_OUT = (BODY, HEALTH_LINE,
-                    "        try {\n"
-                    "            made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n"
-                    "        } catch (RuntimeException refused) {\n"
-                    "            body = made;\n"
-                    "            return;\n"
-                    "        }\n")
-HEALTH_NOT_CONTAINED = (BODY, HEALTH_LINE,
-                        "        made.setHealth(keptHealth.startingHealth(made.greatestHealth()));\n")
-ROLL_BACK_LEFT_OUT = (BODY, "            rollBack(made, unbound);\n", "")
-REMOVAL_FAILS = (BODY, "        undo.run(this::takeOutTheLeftOver);\n",
-                 "        undo.run(() -> {\n"
-                 "            throw new IllegalStateException(\"staged: it does not go out\");\n"
-                 "        });\n")
-LEFT_OVER_STAYS = (BODY, "            takeOutTheLeftOver();\n            return true;\n", "            return true;\n")
-RAISED_EACH_TIME = (CORE + "Resurrection.java",
-                    "            if (!causes.add(threw.toString())) {\n"
-                    "                return Optional.empty();\n"
-                    "            }\n", "")
-NOT_DRESSED_AGAIN = (BODY, "        if (undressed == body) {\n", "        if (false) {\n")
-LETTING_GO_NOT_CONTAINED = (BODY, "        contained(\"as it died, letting go\", () -> changes.lettingGo(body));\n",
-                            "        changes.lettingGo(body);\n")
-
-# Each expectation that fails adds "<what>: <found>, not <expected>" to the detail, in the order the check asks them.
-ALIVE = r"bodies of theirs alive {}: 1, not 0"
-STAYS_THROUGHOUT = ("^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("once put away") + "; "
-                    + ALIVE.format("on its own tick 1 after the come"))
+CHECKS = "src/headless/java/dev/hallonia/spike/paper/RealPlayerChecks.java"
+PLAYER = "src/headless/java/dev/hallonia/spike/paper/RealPlayer.java"
 STARTS = {
     "a": {
-        "edits": [BINDING_LEFT_OUT, ROLL_BACK_LEFT_OUT],
-        "only": True,
-        "proofs": [
-            ("the binding is left out when the health throws", RETURN, "FAIL",
-             r"^wrong: it is steered by the dead body's steering after death 1 / "),
-            ("the roll-back is left out", AWAY, "FAIL", STAYS_THROUGHOUT),
+        "edits": [
+            (CHECKS, "self().saveData();\n            Player second = fromItsFile();",
+             "self().getPersistentDataContainer().remove(KEY);\n            self().saveData();\n"
+             "            Player second = fromItsFile();"),
+            (CHECKS, "event.getPlayer().isConnected());\n                store(event.getPlayer(), AT_THE_QUIT);",
+             "event.getPlayer().isConnected());\n                Bukkit.getScheduler().runTask(plugin(), () -> "
+             "store(event.getPlayer(), AT_THE_QUIT));"),
+            (CHECKS, "runTask(plugin(), this::tidy);", "runTaskLater(plugin(), this::tidy, 2L);"),
+            (CHECKS, "            } else {\n                player.hangUp();",
+             "            } else {\n                player.hangUpAfterItsTick();"),
+            (CHECKS, "reasons.add(event.getRespawnReason().name());",
+             "event.getPlayer().getPersistentDataContainer().remove(KEY);\n"
+             "                reasons.add(event.getRespawnReason().name());"),
+            (CHECKS, "RealPlayer.beginSecondLogin(login);", "player.hangUp();"),
+            (PLAYER, "ownFilesOf(login).forEach(RealPlayer::delete);", "namedAfter(login).forEach(RealPlayer::delete);"),
+            (CHECKS, "                RealPlayer.refuseIfTaken(login);\n", ""),
         ],
-    },
-    "b": {
-        "edits": [HEALTH_NOT_CONTAINED, REMOVAL_FAILS, LEFT_OVER_STAYS],
-        "only": True,
         "proofs": [
-            ("the health's throw is not contained", RETURN, "FAIL",
-             r"^wrong: no body of theirs stands there after death 1; the lines after death 1: \[Ranger was killed\.[^\]]*"
-             r", Ranger has run into a problem and may not respond\.\], not \["),
-            ("the body the roll-back could not remove is left standing", AWAY, "FAIL", STAYS_THROUGHOUT),
-        ],
-    },
-    "c": {
-        "edits": [RAISED_EACH_TIME, NOT_DRESSED_AGAIN],
-        "only": True,
-        "proofs": [
-            ("the owner is told of the trouble at each try", AWAY, "FAIL",
-             r"^wrong: the lines from the come on: \[Ranger is dead\. Resurrection at your respawn point in 00:01, Ranger has run"
-             r" into a problem and may not respond\., Ranger is resurrected now at your respawn point\.\], not \[[^\]]*\];"
-             r" times its owner was told of the trouble: 2, not 1"),
-            ("a body that could not be dressed stays bare", RETURN, "FAIL",
-             r"^wrong: what it wears on its head after death 2: AIR, not IRON_HELMET / "),
-        ],
-    },
-    "d": {
-        "edits": [REMOVAL_FAILS, LETTING_GO_NOT_CONTAINED],
-        "only": True,
-        "proofs": [
-            ("control: what the roll-back could not remove is out once put away", AWAY, "FAIL",
-             "^wrong: " + ALIVE.format("after the first try") + "; " + ALIVE.format("on its own tick 20 after the come")),
-            ("a letting go that throws skips the killed line", RETURN, "FAIL",
-             r"^wrong: the lines after death 2: \[Ranger has run into a problem and may not respond\., Ranger is resurrected now"
-             r" at your respawn point\.\], not \[Ranger was killed\."),
+            ("container not in the file", "real_player_file_holds_container_and_inventory", "FAIL",
+             r'read "nothing"'),
+            ("quit handler a tick late", "real_player_quit_handler_writes_into_the_last_save", "FAIL",
+             r'the file holds "before"'),
+            ("task two ticks late", "real_player_click_is_tidied_before_the_game_saves", "FAIL",
+             r'held "untidy"'),
+            ("seen after the player's tick each time", "real_player_cursor_and_trade_slots_are_in_no_file", "FAIL",
+             r"WITH_ROOM: \[closed DISCONNECT, quit\] .* on the ground \{\w+=\d+, \w+=\d+, \w+=\d+\} \(\{\}\)"),
+            ("container cleared at a respawn", "real_player_container_outlives_death_and_the_end", "FAIL",
+             r'DEATH_THAT_DROPS: .* bread \(0\) and "nothing"'),
+            ("no second login", "real_player_second_login_kicks_quits_and_saves_first", "FAIL",
+             r"events \[quit DISCONNECTED\]"),
+            ("whatever begins with the id deleted, a taken id not refused", "real_player_clean_up_deletes_only_its_own_files",
+             "FAIL", r'the others after \[data/<id>-folder\] .*: "went through" \(refused\), that file is gone'),
         ],
     },
 }
