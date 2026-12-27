@@ -1,11 +1,17 @@
-# Not counted: one Paper start for #424, slice 1a, after its late review (2026-12-26). The faults of runs 31 to 33 are not repeated.
-# Each fault takes one rule out; the check named with it must fail for that. Start a:
-# (1) GiveToOwner: the log's failure is not contained, so the piece nobody took is lost with it.
-# (2) CurrentErrand.endEarly: the job in hand is let go of only after it was put down, so one that throws stays in hand.
-# (3) CompanionCommand: the come that brings one back goes the way of any typed order, so it raises the version a second time.
-# The three are in one start: each is shown by one check, and none of the three touches another's. The waiting jobs of (2), the stop
-# after silence and the second login before the first look are proved by unit tests (WorkloadTest, LoopLeaveTest).
-# Other checks may change too; the report lists them for reading.
+# Not counted: three Paper starts for #437 (slice 1b) and #436 (slice 1c, /companion fresh keeps the pack), run together (2026-12-26).
+# Each fault takes one rule out; the check named with it must fail for that. One fault for each new check (the five of 1b, the eight
+# of 1c); the core's unit tests cover the rest. No fault of a start breaks another's check in that start:
+# Start a: (1) Loop.heard: a contact makes no request. (4) CompanionMaker.handOver: no pack handed over. (8) CompanionSession.fresh: a
+# throw of the old one's removal is swallowed. (9) CompanionCommand: with no companion fresh is not answered.
+# Start b: (2) Loop.heard: with several put away the first is brought back. (3) Loop.companionCameBack: the AI app is not told. (6)
+# Meal.takeOver: what the meal kept is left behind. (10) PackHandOver: a refused slot is not dropped. (12) CompanionCommand: fresh while
+# put away is answered with the line of one who left.
+# Start c: (5) DemoCompanion.settlesForFresh: a meal in hand is not settled before the body goes. (7) CompanionCommand: the one who is
+# leaving is answered with the wrong line.
+# Not shown by a fault: the kit of /companion kit for an operator only (unit test CompanionCommandTest, and the non-op line of
+# demo_join_commands_quit). The fresh check of "no companion" is shown by (9). A request made while the companion is still leaving,
+# and a request not used up, are proved by LoopReturnTest.
+# Patterns: (12) is loose, the check ends by its timeout, which names no phase. Other checks may change too; the report lists them.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -37,15 +43,77 @@ RAISED_TWICE = (PAPER + "CompanionCommand.java",
                 "            noteTypedOrder(player, Optional.of(TypedOrder.of(word, Outcome.DONE)));\n")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: the start has several faults; any other change is listed in the report. None is expected.
+LOOP = CORE + "loop/Loop.java"
+COMMAND = PAPER + "CompanionCommand.java"
+BACK = "back_when_ai_app_talks_comes_back_as_it_went"
+LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
+TWO = "back_when_ai_app_talks_with_two_put_away_brings_none"
+COME_FIRST = "back_when_ai_app_talks_same_tick_come_then_contact_is_one_body"
+CONTACT_FIRST = "back_when_ai_app_talks_same_tick_contact_then_come_is_one_body"
+KEEPS = "fresh_keeps_the_pack_worn_and_held_and_gives_no_second_kit"
+PUT_AWAY = "fresh_while_put_away_brings_a_fresh_one_with_the_kept_pack"
+LEAVING_NOW = "fresh_while_leaving_is_refused_and_nothing_moves"
+MEAL_OWNER = "fresh_in_a_meal_with_a_full_pack_gives_the_owner_the_stew"
+MEAL_KEPT = "fresh_in_a_meal_nobody_takes_the_stew_keeps_it_with_the_companion"
+REFUSES = "fresh_when_the_new_pack_refuses_a_slot_loses_nothing"
+WILL_NOT_GO = "fresh_whose_old_body_will_not_go_moves_nothing"
+NO_COMPANION = "fresh_with_no_companion_answers_the_help_and_gives_no_kit"
+
+NO_REQUEST = (LOOP, "        if (putAway.size() == 1) {", "        if (false && putAway.size() == 1) {")
+FIRST_OF_SEVERAL = (LOOP, "        if (putAway.size() == 1) {", "        if (!putAway.isEmpty()) {")
+NOT_TOLD = (LOOP, "            taken.ifPresent(made -> queue(made, new EventDetail.Returned(), NOBODY));\n", "")
+NO_PACK = (PAPER + "CompanionMaker.java", "        next.keepsThePackOf(old, PackHandOver.PLAIN);\n", "")
+LEAVING_WRONG_LINE = (COMMAND, "OwnerLine.STILL_LEAVING.text(companion.name())", "OwnerLine.HAS_LEFT.text(companion.name())")
+REMOVAL_SWALLOWED = ("../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java",
+                     "            old.member().remove();\n            tellEnded(id, SessionListener.Ended.FRESH);\n",
+                     "            try {\n                old.member().remove();\n            } catch (RuntimeException ignored) {\n"
+                     "                // fault\n            }\n            tellEnded(id, SessionListener.Ended.FRESH);\n")
+NO_ANSWER_WITHOUT_ONE = (COMMAND, "        if (companion == null || args.length == 0) {\n            player.sendMessage(Component.text(HELP));\n",
+                         "        if (companion == null || args.length == 0) {\n")
+MEAL_LEFT_BEHIND = (PAPER + "Meal.java", "        keptForThePack.addAll(old.keptForThePack);\n        old.keptForThePack.clear();\n", "")
+REFUSED_NOT_DROPPED = (PAPER + "PackHandOver.java", "                item -> drop(besideOwner.get(), item),\n", "                item -> { },\n")
+PUT_AWAY_REFUSED = (COMMAND, "        } else if (!companions.isPutAway(ownerId) || word.equals(\"fresh\")) {",
+                    "        } else if (!companions.isPutAway(ownerId)) {")
+MEAL_NOT_SETTLED = (PAPER + "DemoCompanion.java",
+                    "        TickParts parts = new TickParts();\n        settleWhatItsBodyDoes(parts);\n        try {\n"
+                    "            parts.finish();\n        } catch (RuntimeException wouldNotStop) {\n"
+                    "            say(\"as it was made fresh",
+                    "        TickParts parts = new TickParts();\n        try {\n"
+                    "            parts.finish();\n        } catch (RuntimeException wouldNotStop) {\n"
+                    "            say(\"as it was made fresh")
+
 STARTS = {
-    "a": {"edits": [LOG_NOT_CONTAINED, LET_GO_OF_LAST, RAISED_TWICE],
-          "proofs": [("#424 (1) a piece is lost as the log throws", LOG_THROWS, "FAIL",
-                      r"^wrong: .*stews kept by the companion: 0, not 1"),
-                     ("#424 (2) a job that will not be put down stays in hand", STUBBORN_JOB, "FAIL",
-                      r"^wrong: .*a job once put away"),
-                     ("#424 (3) one come raises the version twice", OLD_ORDER, "FAIL",
-                      r"the version after one come, the event's being 1: 3, not 2")]},
+    "a": {"edits": [NO_REQUEST, NO_PACK, REMOVAL_SWALLOWED, NO_ANSWER_WITHOUT_ONE],
+          "proofs": [("#437 (1) a contact makes no request: no return as it went", BACK, "FAIL",
+                      r"three wait calls after the leave brought no event"),
+                     ("#437 (1) no request: not brought back once put away", LEAVING, "FAIL",
+                      r"the next contact did not bring it back"),
+                     ("#437 (1) no request: the contact's request returns nothing", CONTACT_FIRST, "FAIL",
+                      r"the contact's request did not return it"),
+                     ("#436 (4) no pack handed over", KEEPS, "FAIL",
+                      r"^wrong: .*the carried slots after the first fresh: "),
+                     ("#436 (8) a removal that throws is swallowed", WILL_NOT_GO, "FAIL",
+                      r"^wrong: .*the throw did not reach the caller"),
+                     ("#436 (9) fresh with nobody is not answered", NO_COMPANION, "FAIL",
+                      r"^wrong: .*the lines: \[\], not \[")]},
+    "b": {"edits": [FIRST_OF_SEVERAL, NOT_TOLD, MEAL_LEFT_BEHIND, REFUSED_NOT_DROPPED, PUT_AWAY_REFUSED],
+          "proofs": [("#437 (2) the first of two put away is brought back", TWO, "FAIL",
+                      r"a contact brought one of them back"),
+                     ("#437 (3) the AI app is not told after a return as it went", BACK, "FAIL",
+                      r"three wait calls after the leave brought no event"),
+                     ("#437 (3) the AI app is not told after come and a contact", COME_FIRST, "FAIL",
+                      r"the AI app was not told"),
+                     ("#436 (6) what the meal kept is left behind", MEAL_KEPT, "FAIL",
+                      r"^wrong: .*stews kept by the new companion: 0, not 1"),
+                     ("#436 (10) a refused slot is not dropped", REFUSES, "FAIL",
+                      r"^wrong: .*stacks on the ground: 0, not 1"),
+                     ("#436 (12) fresh while put away is answered as one who left (loose: the check times out)", PUT_AWAY,
+                      "FAIL", r"^timed out; ")]},
+    "c": {"edits": [MEAL_NOT_SETTLED, LEAVING_WRONG_LINE],
+          "proofs": [("#436 (5) a meal in hand is not settled before the body goes", MEAL_OWNER, "FAIL",
+                      r"^wrong: .*stews with the owner: 0, not 1"),
+                     ("#436 (7) the one who is leaving is answered with the wrong line", LEAVING_NOW, "FAIL",
+                      r"^wrong: .*the lines: ")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
