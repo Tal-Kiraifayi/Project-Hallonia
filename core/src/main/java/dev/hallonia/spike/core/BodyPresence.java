@@ -617,15 +617,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
      * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
      * that throws ends the join, and the session takes the companion out; a fresh one stays seated, and its own next
-     * tick tries; a come typed by its owner is asked again by the owner. A tick whose try threw has no
-     * {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not take out goes
-     * first; the health, the dressing and the log are each contained, a throw in one logged (each cause once, a few
-     * at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade}) must not
-     * fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health kept from
-     * an unload is kept for the next try, and the throw goes on to the caller, who tries again ({@link #tryForABody},
-     * {@link Resurrection#tick}). If the new body does not go out either, it goes before another is made, so that
-     * there is never more than one (issue 432). A dressing that threw is tried again on each of the companion's next
-     * {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link BodyChanges#mayDressAgain}).
+     * tick tries; a come typed by its owner is asked again by the owner. A tick whose throw reaches the
+     * caller has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not
+     * take out goes first; the health, the dressing and the log are each contained, a throw in one logged (each cause
+     * once, a few at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade})
+     * must not fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health
+     * kept from an unload is kept for the next try, and the throw goes on to the caller, who tries again ({@link
+     * #tryForABody}, {@link Resurrection#tick}). If the new body does not go out either, it goes before another is
+     * made, so that there is never more than one (issue 432). A dressing that threw is tried again on each of the
+     * companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link
+     * BodyChanges#mayDressAgain}).
      *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the
      * tick the companion found it gone, never more than the new body's maximum, however it comes: its area loaded

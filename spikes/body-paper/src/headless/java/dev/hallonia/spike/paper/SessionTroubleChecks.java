@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.lang.reflect.InvocationTargetException;
@@ -277,7 +278,8 @@ final class SessionTroubleChecks {
             expect(demo.of(player.id()) == null, "a companion is left");
             expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena, not the other player's 1");
             expect(player.heard().equals(List.of(COULD_NOT_JOIN)), "the player heard " + player.heard());
-            expect(logged.contains("SEVERE " + LINE + "joining threw; the companion is taken out"), "the log");
+            expect(logged.stream().filter(("SEVERE " + LINE + "joining threw; the companion is taken out")::equals)
+                    .count() == 1, "the join's line is not logged once: " + logged);
             expect(demo.of(other.id()) == othersCompanion && othersCompanion.body() == othersBody
                     && othersBody.isValid(),
                     "the other player's companion is not as it was");
@@ -319,7 +321,7 @@ final class SessionTroubleChecks {
             expect(companion != null && demo.of(player.id()) == companion, "the companion is not the player's");
             expect(companion != null && companion.body() != null && companion.body().isValid(), "it has no body");
             expect(bodiesInTheArena() == 2, bodiesInTheArena() + " bodies in the arena, not 2");
-            expect(player.heard().size() == 1 && !player.heard().contains(COULD_NOT_JOIN),
+            expect(player.heard().equals(List.of(JoinLines.welcome(DemoMode.COMPANION_NAME, CompanionCommand.HELP))),
                     "the player heard " + player.heard());
             expect(fault.seen.stream().anyMatch(line -> line.contains("logging it threw")),
                     "the throw has no line of its own: " + fault.seen);
