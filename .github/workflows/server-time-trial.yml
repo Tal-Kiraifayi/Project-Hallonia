@@ -1,11 +1,11 @@
-# REHEARSAL: step 2 of the server-time measurement (four scenes at 25, on Paper), on GitHub's machines. Design: section 5a of
+# TRIAL: step 2 of the server-time measurement (four scenes at 25, on Paper), on GitHub's machines. Design: section 5a of
 # docs/server-time-measurement-design.md. Hypothesis: nothing has run yet. MEASURED must be set to the full sha of the
 # merged or final head of the step 2 pull request before the PO pushes this to the trial branch.
 # The owner accepted the Minecraft EULA for the runs of the trial (2026-12-25), then for further runs that only their own
 # account starts (2026-12-26).
 # It starts only on a push to the trial branch of this repository by the owner's account. No pull request, fork or
 # schedule starts it, and a copy of this file accepts nothing on anyone else's behalf. Only the PO starts it.
-name: Server time, step 2 (rehearsal)
+name: Server time, step 2 (trial)
 
 on:
   push:
@@ -25,14 +25,14 @@ env:
 jobs:
   server-time:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
-    name: server time rehearsal
+    name: server time job ${{ matrix.job }}
     runs-on: ubuntu-latest
     # The run's own limit is 30 minutes (about 26 expected with the start, Hypothesis); room for a start, the download and the files.
-    timeout-minutes: 35
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        job: [1]
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       # The measured code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,7 +86,7 @@ jobs:
       # files show it, the next run keeps the world in a cache.
       - name: Paper, the server-time run, job ${{ matrix.job }}
         working-directory: spikes/body-paper
-        run: ./gradlew --console=plain headlessRun -PserverTime=${{ matrix.job }} -PserverTimeScenes -PserverTimeRehearsal -PcheckRunLimitMinutes=25
+        run: ./gradlew --console=plain headlessRun -PserverTime=${{ matrix.job }} -PserverTimeScenes -PcheckRunLimitMinutes=40
 
       - name: Keep the results
         if: always()
@@ -99,9 +99,10 @@ jobs:
             spikes/body-paper/server/server-time-scenes.tsv
             spikes/body-paper/build/headless-server.log
 
-  rehearsal-judge:
-    name: server time, the rehearsal judged
+  verdict:
+    name: server time, the verdict
     needs: server-time
+    # Also when a job failed: a lost job is part of the verdict (design section 4).
     if: ${{ !cancelled() && github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -114,15 +115,20 @@ jobs:
         with:
           pattern: server-time-*
           path: files
-      # No verdict, whatever the file holds; the step fails if a scene was not what it claims or the file is missing.
-      - name: Judge the rehearsal
+      # The artifacts keep the path of the file under spikes/body-paper: files/<artifact>/server/server-time.tsv. Fewer
+      # files than jobs fails the step, after the report: a lost job must not pass for a green one (run 52054883069 printed a usage text).
+      - name: Judge all the files
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(files/server/server-time-scenes.tsv files/*/server/server-time-scenes.tsv)
-          if [ "${#files[@]}" -ne 1 ]; then
-            echo "::error::found ${#files[@]} result files for 1 job"
+          files=(files/*/server/server-time-scenes.tsv)
+          jobs=12
+          # The script says which jobs are lost and what that means for the verdict; then the step fails all the same.
+          if [ "${#files[@]}" -gt 0 ]; then
+            python3 spikes/server_time_scenes.py "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${#files[@]}" -ne "$jobs" ]; then
+            echo "::error::found ${#files[@]} result files for $jobs jobs"
             find files -type f | sort
             exit 1
           fi
-          python3 spikes/server_time_scenes.py --rehearsal "${files[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
