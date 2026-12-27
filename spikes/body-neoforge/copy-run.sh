@@ -38,7 +38,8 @@ done
 cd "$(dirname "$0")"
 if [ -e "$TARGET" ]; then
   echo "$TARGET/ already exists here" >&2
-  [ -f "$TARGET/.hallonia-copy-unfinished" ] && echo "note: $TARGET/ is unfinished: cut off after the move; check it, then remove it" >&2
+  [ -f "$TARGET/.hallonia-copy-unfinished" ] && echo "note: $TARGET/ is unfinished: cut off, or just being finished by another copy;" \
+         "look again when no copy is running, and remove it only if the marker is still there" >&2
   exit 1
 fi
 # A copy cut off hard (kill, power loss) cannot clean up. Its folder is said to be unfinished only when it holds this
@@ -141,7 +142,8 @@ awk -v port="$PORT" '
 # Marks the copy as a check server, as ../body-paper/copy-server.sh does (check_server.py). Written last, so only a
 # complete copy is marked; empty, because only its name counts.
 : > "$STAGE/.hallonia-check-server"
-# Published without replacing or nesting: it fails, leaving the target alone, if another copy got there first.
+# Published without nesting: it fails, leaving the target alone, if another copy got there first with anything in
+# its folder; an EMPTY folder made meanwhile is replaced. -T is GNU mv (Git Bash, Linux).
 mv -T "$STAGE" "$TARGET"
 trap - EXIT
 [ ! -e "$STAGE" ] && [ ! -e "$TARGET/$(basename "$STAGE")" ] || { echo "the copy was not published cleanly" >&2; exit 1; }

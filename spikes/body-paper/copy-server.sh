@@ -30,7 +30,8 @@ fi
 cd "$(dirname "$0")"
 if [ -e server ]; then
   echo "server/ already exists here" >&2
-  [ -f server/.hallonia-copy-unfinished ] && echo "note: server/ is unfinished: cut off after the move; check it, then remove it" >&2
+  [ -f server/.hallonia-copy-unfinished ] && echo "note: server/ is unfinished: cut off, or just being finished by another copy;" \
+         "look again when no copy is running, and remove it only if the marker is still there" >&2
   exit 1
 fi
 # A copy cut off hard (kill, power loss) cannot clean up. Its folder is said to be unfinished only when it holds this
@@ -46,9 +47,9 @@ STAGE=$(mktemp -d ./.server-partial.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
 : > "$STAGE/.hallonia-copy-unfinished"
 for item in "$SOURCE"/*; do
-  case "$(basename "$item")" in
+  case "$(basename "$item" | tr 'A-Z' 'a-z')" in
     demo*|town|reload-check|logs|spike-results*|usercache.json|ops.json|whitelist.json|banned-*.json|"$SETTINGS") continue ;;
-    "$SETTINGS".*) echo "left out: $(basename "$item") (a copy of the settings file is never copied)" >&2; continue ;;
+    "$SETTINGS"*) echo "left out: $(basename "$item") (a copy of the settings file is never copied)" >&2; continue ;;
   esac
   cp -r "$item" "$STAGE"/
 done
@@ -131,7 +132,8 @@ awk -v port="$PORT" '
 # Marks the copy as a check server, the only kind a full run of the checks writes in (check_server.py). Written last,
 # so only a complete copy is marked; empty, because only its name counts.
 : > "$STAGE/.hallonia-check-server"
-# Published without replacing or nesting: it fails, leaving the target alone, if another copy got there first.
+# Published without nesting: it fails, leaving the target alone, if another copy got there first with anything in
+# its folder; an EMPTY folder made meanwhile is replaced. -T is GNU mv (Git Bash, Linux).
 mv -T "$STAGE" server
 trap - EXIT
 [ ! -e "$STAGE" ] && [ ! -e "server/$(basename "$STAGE")" ] || { echo "the copy was not published cleanly" >&2; exit 1; }

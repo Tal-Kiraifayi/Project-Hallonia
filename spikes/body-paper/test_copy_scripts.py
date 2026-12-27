@@ -528,10 +528,22 @@ class HardKillTest(CopyCase):
             "management-server-secret=not-a-secret-1\n", encoding="utf-8")
         result, work = self.run_script(script, "25645")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([p.name for p in (work / "server").rglob("*") if "not-a-secret-1" in
-                          p.read_text(encoding="utf-8", errors="ignore") if p.is_file()], [])
+        self.assertEqual([p.name for p in (work / "server").rglob("*") if p.is_file() and "not-a-secret-1" in
+                          p.read_text(encoding="utf-8", errors="ignore")], [])
         self.assertFalse((work / "server" / (PROPERTIES + ".before-test-world")).exists())
         self.assertIn("left out: " + PROPERTIES + ".before-test-world", result.stderr)
+        self.assertNotIn("not-a-secret-1", result.stdout + result.stderr)
+
+    def test_settings_files_in_any_case_are_never_copied_raw(self):
+        # On a case-insensitive file system the listing gives the name in its own case.
+        self.settings("server-port=1\n")
+        for name in ("Server.Properties.Before-Test-World", "SERVER.PROPERTIES.bak", "Server.Properties", PROPERTIES + "~",
+                     PROPERTIES + "_old", "Server.Properties_OLD"):
+            (self.source / name).write_text("management-server-secret=not-a-secret-1\n", encoding="utf-8")
+        result, work = self.run_script(PAPER, "25648")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([p.name for p in (work / "server").rglob("*") if p.is_file() and "not-a-secret-1" in
+                          p.read_text(encoding="utf-8", errors="ignore")], [])
         self.assertNotIn("not-a-secret-1", result.stdout + result.stderr)
 
     def test_a_target_made_by_another_copy_meanwhile_is_never_nested_into(self):
@@ -568,6 +580,8 @@ class HardKillTest(CopyCase):
                 result, _ = self.run_script(script, "25647", work=work)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("is unfinished", result.stderr)
+                self.assertIn("just being finished by another copy", result.stderr)
+                self.assertIn("only if the marker is still there", result.stderr)
                 self.assertTrue((work / script[2] / UNFINISHED).is_file())
 
 class MakeTownServerTest(unittest.TestCase):
