@@ -1,8 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.PutBack;
+import java.util.List;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -61,14 +65,14 @@ final class PackScreens implements Listener {
         if (inPack && CompanionPack.isMarker(clicked)) {
             // A marker never moves. Clicking one with an item in hand puts that item there, if it belongs there.
             event.setCancelled(true);
-            ItemStack held = event.getCursor();
-            if (held != null && !held.getType().isAir() && pack.wear(event.getSlot(), held.clone())) {
-                event.getWhoClicked().setItemOnCursor(null);
-            }
-        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
-            // As for a player: shift-clicking something wearable puts it straight on.
+            putOn(pack, held -> pack.wear(event.getSlot(), held), ItemPlaces.place("the cursor", event::getCursor,
+                    event.getWhoClicked()::setItemOnCursor));
+        } else if (!inPack && event.isShiftClick() && !pack.moves().inDoubt() && pack.hasFreeSlotFor(clicked)) {
+            // As for a player: shift-clicking something wearable puts it straight on. Cancelled before the move: a move
+            // that throws would else leave the game to make it a second time.
             event.setCancelled(true);
-            event.setCurrentItem(null);
+            putOn(pack, pack::wearIfFree,
+                    ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem));
         }
         tidyNextTick(pack, event.getWhoClicked());
     }
@@ -92,25 +96,35 @@ final class PackScreens implements Listener {
     }
 
     /**
-     * Clicks are reported before the items move, so one tick later the worn row is put right and the body
-     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there. A pack whose
-     * companion was replaced in between is not touched, and no body is dressed from it: its tidying finds nothing to
-     * do ({@link CompanionPack#tidy}) and no companion has its pack. Nor is one whose companion has left by itself in
-     * between, also if it is back already: leaving did the tidying itself ({@link CompanionPack#number}).
+     * Puts on what lies in {@code from}, if {@code wear} takes it, and empties {@code from}: both or neither, so that a
+     * throw does not leave the piece in both. False if there was nothing to put on, it was not taken, or items are in
+     * doubt: then the window makes no move of its own, and only the game's plain clicks go on.
+     */
+    static boolean putOn(CompanionPack pack, Predicate<ItemStack> wear, PutBack.Place<ItemStack> from) {
+        if (from.before() == null || pack.moves().inDoubt()) {
+            return false;
+        }
+        boolean[] worn = {false};
+        pack.moves().run(from.before() + " from " + from.name() + " to be worn", () -> {
+            worn[0] = wear.test(from.before().clone());
+            if (worn[0]) {
+                from.write().accept(null);
+            }
+        }, pack.asItIs().and(new PutBack(List.of(from))));
+        return worn[0];
+    }
+
+    /**
+     * Clicks are reported before the items move, so one tick later the companion that has the pack then puts the worn
+     * row right and is dressed from it ({@link DemoCompanion#tidyPackFor}). With no companion that has it, as when it
+     * was replaced or its owner logged out in between, nothing is moved.
      */
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
         int queuedUnder = pack.number();
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (pack.number() != queuedUnder) {
-                return;
-            }
-            for (ItemStack homeless : pack.tidy()) {
-                viewer.getInventory().addItem(homeless).values()
-                        .forEach(dropped -> viewer.getWorld().dropItem(viewer.getLocation(), dropped));
-            }
-            companions.all().stream()
-                    .filter(companion -> companion.pack() == pack)
-                    .forEach(DemoCompanion::dress);
-        });
+        Bukkit.getScheduler().runTask(plugin, () -> companions.all().stream()
+                .filter(companion -> companion.pack() == pack)
+                .findFirst()
+                .ifPresent(companion -> companion.tidyPackFor(
+                        viewer instanceof Player player ? new PlayerOwner(player) : null, queuedUnder)));
     }
 }

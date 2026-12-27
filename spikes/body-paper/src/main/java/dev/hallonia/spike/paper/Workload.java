@@ -366,8 +366,7 @@ final class Workload implements WorkView {
      * named beside the one taken up is one {@code told_out_of_range}; with none taken up, those lines are the outcome's own.
      * Behind a follow or hold that waits for a seed it waits its turn.
      */
-    @Override
-    public WorkOutcome resume() {
+    WorkOutcome resume() {
         return waitsForSeed()
                 ? waitBehind(this::backToWaitingJobs, "go back to their waiting jobs")
                 : backToWaitingJobs();

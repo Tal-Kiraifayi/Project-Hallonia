@@ -2821,7 +2821,7 @@ final class GatherChecks {
             if (waited == LEAVE_AFTER + BACK_AFTER) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
                 give(Material.OAK_SAPLING, 1);
-                companion.workload().resume();
+                companion.resume();
             }
         }
 

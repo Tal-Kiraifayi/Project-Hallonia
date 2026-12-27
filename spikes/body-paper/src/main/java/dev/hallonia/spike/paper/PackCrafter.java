@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.ItemLine;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,14 +39,20 @@ final class PackCrafter {
 
     /**
      * Tries the plan on a copy of the pack and, if everything fits, carries it out on the pack itself.
-     * Returns empty when it is done, or why nothing was changed.
+     * Returns empty when it is done, or why nothing was changed. If it throws, the pack is as it was.
      */
     static Optional<Refusal> craft(CraftPlan plan, PackStore store, World world) {
         if (plan.isRefused()) {
             return Optional.of(planRefused(plan));
         }
         Optional<Refusal> refusal = carryOut(plan, store.copy(), world);
-        return refusal.isPresent() ? refusal : carryOut(plan, store, world);
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        List<Refusal> refused = new ArrayList<>();
+        store.move("what a craft takes and makes", () -> carryOut(plan, store, world).ifPresent(refused::add),
+                new PutBack(List.of()));
+        return refused.stream().findFirst();
     }
 
     /** Why the plan cannot be carried out as the pack stands, or empty if it can. Changes nothing. */

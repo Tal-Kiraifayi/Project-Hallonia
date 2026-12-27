@@ -75,7 +75,7 @@ final class Toolbelt {
         if (tool.isEmpty()) {
             worker.say().accept("its " + name + " broke");
             // If it sat in the main-hand slot, that slot gets its empty marker back.
-            worker.pack().tidy();
+            worker.pack().markEmptySlots();
         }
     }
 
