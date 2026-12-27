@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.List;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.inventory.EquipmentSlot;
 
 /**
  * A return after a death whose new body refuses its health (issue 432). The body is made by the plugin's own maker and
@@ -11,7 +13,8 @@ import org.bukkit.Location;
  * and its owner heard that it was back. So the binding itself is judged, by what it does: the new body walks to its
  * owner, and a job is given the new body and its steering. Then it dies again, in the middle of that job, and all of
  * it is asked once more: the whole wait, the line that it was killed, the job dropped, and a third body that walks and
- * works.
+ * works. Two more throws are staged in that second round: the job throws as the death puts it down, and the third body
+ * throws as it is dressed, and wears its helmet all the same by the time it has walked to its owner.
  */
 final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     /** The companion's own ticks from a kill to its return: the first starts a count of 100. */
@@ -27,9 +30,10 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
 
     private enum Step { ALIVE, DEAD, WALKING, WORKING }
 
-    /** A job that is never finished, and notes what it is given to work with. */
+    /** A job that is never finished, notes what it is given to work with, and throws as a death puts it down. */
     private static final class NotesItsWorker implements Errand {
         private Worker given;
+        private int throwsAtADeath;
 
         @Override
         public String name() {
@@ -45,6 +49,14 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
         public boolean tick(Worker worker) {
             given = worker;
             return true;
+        }
+
+        @Override
+        public void pause(Worker worker) {
+            if (worker.body().isDead()) {
+                throwsAtADeath++;
+                throw new IllegalStateException("staged: it will not be put down");
+            }
         }
 
         @Override
@@ -73,7 +85,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     public String claim() {
         return "Killed, and its new body refuses its health as it returns: that body walks to its owner and a job is"
                 + " given that body and its steering; killed again in that job, its owner is told, the job is dropped,"
-                + " it is back after the whole wait, and its third body walks and works too";
+                + " it is back after the whole wait, and its third body walks and works too; the job throws as it is"
+                + " dropped and that body as it is dressed, and it wears its helmet all the same";
     }
 
     @Override
@@ -86,6 +99,7 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
         return switch (step) {
             case ALIVE -> {
                 bodyThatRefusesItsHealth = 2;
+                bodyThatRefusesItsDressing = 3;
                 yield kill();
             }
             case DEAD -> untilItIsBack(tick);
@@ -111,6 +125,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
         }
         String when = " after death " + deaths;
         expectEqual(1, healthsRefused, "cannot stage: healths refused" + when);
+        expectEqual(deaths - 1, dressingsRefused, "cannot stage: dressings refused" + when);
+        expect(job == null || job.throwsAtADeath == 1, "cannot stage: the job did not throw once" + when);
         expectEqual(RETURNS_ON_OWN_TICK, ownTicks, "its own ticks from the kill to its return" + when);
         expectEqual(deaths + 1, bodies.size(), "bodies made" + when);
         expect(standsThere(), "no body of theirs stands there" + when);
@@ -135,6 +151,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
             return null;
         }
         seen.add("walked to its owner by tick " + tick);
+        expectEqual(Material.IRON_HELMET, companion.body().getEquipment().getItem(EquipmentSlot.HEAD).getType(),
+                "what it wears on its head after death " + deaths);
         job = new NotesItsWorker();
         expect(companion.start(job), "cannot stage: the job was not taken on");
         step = Step.WORKING;

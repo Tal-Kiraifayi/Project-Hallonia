@@ -49,6 +49,10 @@ class BodyPresenceTest {
     private boolean madeRefusingTakeOut;
     /** While true the companion throws when it is to dress a new body. */
     private boolean dressingThrows;
+    /** How often a dressing was asked, also when it threw. */
+    private int dressingsAsked;
+    /** While true the companion throws when it is to let go of what it was doing. */
+    private boolean lettingGoThrows;
     /** The bodies dressed, in order. */
     private final List<FakeBody> dressed = new ArrayList<>();
     /** While true the log the presence is given throws. */
@@ -81,6 +85,7 @@ class BodyPresenceTest {
 
         @Override
         public void dress(FakeBody body) {
+            dressingsAsked++;
             if (dressingThrows) {
                 throw new IllegalStateException("staged: the new body can not be dressed");
             }
@@ -100,6 +105,9 @@ class BodyPresenceTest {
 
         @Override
         public void lettingGo(FakeBody body) {
+            if (lettingGoThrows) {
+                throw new IllegalStateException("staged: it will not be put down");
+            }
             done.add("told: letting " + body + " go");
         }
     };
@@ -453,6 +461,48 @@ class BodyPresenceTest {
         assertTrue(done.stream().anyMatch(line -> line.contains("dressing it threw")));
         dressingThrows = false;
         assertNextDeathGivesANewBody(presence);
+    }
+
+    /** It does not stay bare: tried again on its own ticks until it is dressed, then no more, with one log line. */
+    @Test
+    void aBodyThatCouldNotBeDressedAtAReturnIsDressedOnALaterTick() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        run(presence, 3);
+        dressingThrows = false;
+        int dressedBefore = dressed.size();
+        run(presence, 3);
+        assertEquals(dressedBefore + 1, dressed.size(), "dressed once");
+        assertEquals(Optional.of(dressed.getLast()), presence.body());
+        assertEquals(5, dressingsAsked - dressedBefore, "at the return, on 3 ticks that threw, on one that did not");
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count(), "lines: " + done);
+        assertEquals(2, made.size(), "no other body");
+    }
+
+    @Test
+    void aBodyThatCanNeverBeDressedIsTriedForFiveSecondsAndNoMore() {
+        BodyPresence<FakeBody> presence = deadAndLetGo();
+        dressingThrows = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        int askedAtTheReturn = dressingsAsked;
+        run(presence, 150);
+        assertEquals(100, dressingsAsked - askedAtTheReturn);
+        assertEquals(1, done.stream().filter(line -> line.contains("dressing it threw")).count());
+        assertEquals(Presence.HERE, presence.presence());
+    }
+
+    /** Its death goes on as ever: it is aimed at home, not where it was aimed before, and the log has a line. */
+    @Test
+    void aDeathWhoseLettingGoThrowsIsAimedAtHomeAllTheSame() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        lettingGoThrows = true;
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(FAR_OFF)));
+        assertEquals(List.of("log: as it died, letting go threw: java.lang.IllegalStateException: staged: it will not"
+                + " be put down"), done);
+        assertTrue(presence.spawnBodyAsAsked());
+        assertEquals(FAR_OFF, made.getLast().standing());
     }
 
     /** A new body the companion cannot be bound to is no return: out again, the dead body kept, tried again. */

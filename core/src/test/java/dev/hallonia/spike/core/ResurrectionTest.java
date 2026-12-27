@@ -24,7 +24,8 @@ class ResurrectionTest {
     private static final BooleanSupplier GROUND = () -> true;
     private static final BooleanSupplier NO_GROUND = () -> false;
 
-    private final Resurrection resurrection = new Resurrection();
+    private final List<String> logged = new ArrayList<>();
+    private final Resurrection resurrection = new Resurrection(logged::add);
 
     /** Ticks the countdown down to its last tick, every tick telling nothing. */
     private void countDown() {
@@ -125,6 +126,45 @@ class ResurrectionTest {
             }
             waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
             assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
+        }
+        assertEquals(List.of(), logged, "the same cause again is not logged");
+    }
+
+    /** A try that puts the body back throws for this cause; the next one asks 20 ticks later. */
+    private Optional<DeathLines> laterTryThrowing(String cause) {
+        waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+        return resurrection.tick(NO_MONSTER, () -> {
+            throw new IllegalStateException(cause);
+        });
+    }
+
+    /** Only the first throw of a death is raised; another cause after it must still leave a line, and only one. */
+    @Test
+    void aLaterTryThatThrowsForAnotherCauseIsLoggedOnceForEachCause() {
+        countDown();
+        assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw new IllegalStateException("one");
+        }));
+        for (String cause : List.of("one", "two", "two", "one", "three", "two")) {
+            assertEquals(Optional.empty(), laterTryThrowing(cause), cause);
+        }
+        assertEquals(List.of("the return threw again, for another cause: java.lang.IllegalStateException: two",
+                "the return threw again, for another cause: java.lang.IllegalStateException: three"), logged);
+    }
+
+    /** The monster has left and putting the body back throws: no monster holds it now, and come must not say so. */
+    @Test
+    void aTryThatThrowsAfterTheMonsterHasLeftIsNotHeldByIt() {
+        countDown();
+        assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+        waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+        assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw new IllegalStateException("staged: the new body can not be taken on");
+        }));
+        for (int attempt = 2; attempt <= 3; attempt++) {
+            assertEquals(Optional.empty(), resurrection.hold());
+            assertEquals(List.of(DeathLines.deathNotice, DeathLines.resurrectTimer), resurrection.heardOnCome());
+            laterTryThrowing("staged: the new body can not be taken on");
         }
     }
 

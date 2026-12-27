@@ -171,6 +171,10 @@ final class PutAwayChecks {
         int bodyThatRefusesItsHealth;
         /** How often a body has refused its health. */
         int healthsRefused;
+        /** Which body, counted from 1, throws once as it is dressed for the first time; 0 for none. */
+        int bodyThatRefusesItsDressing;
+        /** How often a body has refused to be dressed. */
+        int dressingsRefused;
         Arena arena;
         DemoMode demo;
         StandInPlayer player;
@@ -278,11 +282,19 @@ final class PutAwayChecks {
                 return new MannequinBody(mannequin, arena.held) {
                     private boolean throwsWhenAsked = bodiesThatThrowAsTheyAreMade.contains(bodies.size());
                     private boolean refusesHealth = bodies.size() == bodyThatRefusesItsHealth;
+                    private final boolean refusesDressing = bodies.size() == bodyThatRefusesItsDressing;
+                    private int asked;
 
                     @Override
                     Mannequin mannequin() {
                         if (throwsWhenAsked) {
                             throwsWhenAsked = false;
+                            throw new IllegalStateException(id());
+                        }
+                        asked++;
+                        // Asked first as the companion is bound to it, and next as it is dressed.
+                        if (refusesDressing && asked == 2) {
+                            dressingsRefused++;
                             throw new IllegalStateException(id());
                         }
                         return super.mannequin();

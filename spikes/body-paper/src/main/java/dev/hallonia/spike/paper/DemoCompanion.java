@@ -823,10 +823,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             worker = newWorker;
         }
 
-        /** From the pack. After the rest, so that a dressing that throws leaves a companion that can walk and work. */
+        /**
+         * From the pack. After the rest, so that a dressing that throws leaves a companion that can walk and work. It
+         * may be asked again some ticks on: a meal begun meanwhile is stopped first, as for a change of its pack
+         * ({@link DemoCompanion#dress()}).
+         */
         @Override
         public void dress(MannequinBody made) {
-            appearance.dress(made.mannequin());
+            Mannequin body = made.mannequin();
+            meal.interrupt(body);
+            appearance.dress(body);
         }
 
         @Override
