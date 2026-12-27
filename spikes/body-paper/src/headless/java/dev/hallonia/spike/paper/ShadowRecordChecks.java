@@ -2236,9 +2236,11 @@ final class ShadowRecordChecks {
                     in -> first(slotIs(34, in ? Material.PAPER : Material.STICK),
                             ownersSlotIs(1, in ? Material.STICK : Material.PAPER)))));
             // Both empty at the start: the click was NOTHING.
+            // Not read at the packet's end: the hotbar slot is empty before and after, so the game announces no slot
+            // and nothing is written until the tick (Hypothesis, the stored-record page's "not covered yet").
             steps.addAll(pair(new Door("a number key over an empty slot, both empty", false, nothing, 0, true, false,
                     probe -> probe.beforeOurs = click -> heavyInHotbarOne.run(),
-                    () -> player.clickNow(35, 1, "SWAP"), nothing, true,
+                    () -> player.clickNow(35, 1, "SWAP"), nothing, false,
                     in -> first(slotIs(35, in ? Material.PAPER : null),
                             ownersSlotIs(1, in ? null : Material.PAPER)))));
             // A stick put onto a partly filled bundle in the slot (design rule 3): the bundle's row is not credited, so
