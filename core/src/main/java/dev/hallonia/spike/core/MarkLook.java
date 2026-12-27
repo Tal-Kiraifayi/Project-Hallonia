@@ -11,7 +11,7 @@ import java.util.function.LongSupplier;
 /**
  * One timed look for one try's mark in a player's saved file, beside the server's thread, for at most
  * {@link #LIMIT_NANOS} (design: docs/companion-persistence-stored-record.md, section 10.6). It reads with
- * {@link SavedMark}. <b>Proposed; nobody calls it yet. Evidence: Hypothesis</b> (nothing here was compiled or run).
+ * {@link SavedMark}. <b>Proposed; nobody calls it yet</b>, only its unit tests.
  * No retries and no waiting between tries (the keeper has them), no logging, and no thread of its own.
  *
  * <p><b>Threads.</b> The server's thread alone calls {@link #begin}, {@link #answer} and {@link #stop}; it alone
@@ -19,8 +19,9 @@ import java.util.function.LongSupplier;
  * share only: {@code Look.result} (volatile; written once by the task with an immutable enum, read by the server's
  * thread), {@code Look.open} (volatile; the task's stream, written by the task, read by the server's thread to close
  * it), {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code taskRunning} (atomic;
- * set by the server's thread before a task is handed over, cleared by the task as its last act). A late task writes
- * only into its own, abandoned {@code Look}, which nobody reads again: that is how a late FOUND is dropped.
+ * set by the server's thread before a task is handed over, cleared by the task once its stream
+ * is closed, just before it gives its result). A late task writes only into its own, abandoned {@code Look}, which
+ * nobody reads again: that is how a late FOUND is dropped.
  * The task checks {@code over} after it has published {@code open}, and the server's thread publishes {@code over}
  * before it reads {@code open}: with volatiles one of the two sees the other, so the stream is closed either way.
  *
@@ -31,7 +32,11 @@ public final class MarkLook {
     /** The time a look may take: 10 seconds. */
     public static final long LIMIT_NANOS = 10_000_000_000L;
 
-    /** Opens the player's file; may block (it runs beside). A missing file is an {@link IOException}. */
+    /**
+     * Opens the player's file; may block (it runs beside). A missing file is an {@link IOException}. The game replaces
+     * that file at every save, so it must be opened in a way that lets it be renamed meanwhile: on Windows with
+     * {@code Files.newInputStream}, not {@code FileInputStream} (Hypothesis, to be shown on a server).
+     */
     @FunctionalInterface
     public interface Opener {
         InputStream open() throws IOException;
@@ -128,24 +133,22 @@ public final class MarkLook {
     }
 
     private void run(Look look, SavedMark mark) {
-        InputStream stream = null;
-        try {
-            stream = opener.open();
+        SavedMark.Result result = SavedMark.Result.NOT_FOUND;
+        try (InputStream stream = opener.open()) {
             look.open = stream;
-            look.result = look.over ? SavedMark.Result.NOT_FOUND : mark.lookIn(stream);
+            result = look.over ? SavedMark.Result.NOT_FOUND : mark.lookIn(stream);
         } catch (Throwable fault) {
-            look.result = SavedMark.Result.NOT_FOUND;
+            result = SavedMark.Result.NOT_FOUND;
         } finally {
-            closeQuietly(stream);
+            // Last, with the file closed: whoever sees the answer may save the player and begin the next look.
             taskRunning.set(false);
+            look.result = result;
         }
     }
 
     private static void closeQuietly(InputStream stream) {
         try {
-            if (stream != null) {
-                stream.close();
-            }
+            stream.close();
         } catch (IOException | RuntimeException ignored) {
             // nothing to do about a stream that will not close
         }

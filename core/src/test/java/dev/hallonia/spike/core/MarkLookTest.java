@@ -18,6 +18,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.RejectedExecutionException;
@@ -56,6 +58,7 @@ class MarkLookTest {
     private static final class Tracked extends InputStream {
         private final ByteArrayInputStream bytes;
         private Runnable atFirstRead = () -> { };
+        private Runnable atClose = () -> { };
         private Error fault;
         boolean closed;
 
@@ -81,6 +84,7 @@ class MarkLookTest {
 
         @Override
         public void close() {
+            atClose.run();
             closed = true;
         }
     }
@@ -95,6 +99,18 @@ class MarkLookTest {
         assertEquals(Optional.of(new Answer(FOUND, 7)), look.answer());
         assertEquals(Optional.empty(), look.answer());
         assertTrue(stream.closed);
+    }
+
+    // Fails on: an answer given while the file is still open: the next save may have to replace it.
+    @Test
+    void theAnswerComesOnlyOnceTheFileIsClosed() {
+        stream = new Tracked(marked());
+        List<Optional<Answer>> atClose = new ArrayList<>();
+        stream.atClose = () -> atClose.add(look.answer());
+        look.begin(MARK, 7);
+        runNext();
+        assertEquals(Optional.empty(), atClose.get(0));
+        assertEquals(Optional.of(new Answer(FOUND, 7)), look.answer());
     }
 
     // Fails on: a missing file (an IOException from the opener) that is not NOT_FOUND, or is never answered.
