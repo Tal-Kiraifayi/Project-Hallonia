@@ -157,6 +157,13 @@ val serverTimeJob: Int? = providers.gradleProperty("serverTime").orNull?.let { a
     asked.toIntOrNull()?.takeIf { it in 1..12 }
         ?: throw GradleException("-PserverTime takes a job from 1 to 12, not \"$asked\".")
 }
+// -PserverTimeScenes (with -PserverTime=<job>) is step 2: the four scenes at 25 companions, written to
+// server-time-scenes.tsv; -PserverTimeRehearsal makes it one block of each side for each scene, with no verdict.
+val serverTimeScenes = providers.gradleProperty("serverTimeScenes").isPresent
+val serverTimeRehearsal = providers.gradleProperty("serverTimeRehearsal").isPresent
+if ((serverTimeScenes || serverTimeRehearsal) && serverTimeJob == null) {
+    throw GradleException("-PserverTimeScenes and -PserverTimeRehearsal go with -PserverTime=<job>.")
+}
 if (serverTimeJob != null && (withLongCheck || reloadCheckAlone)) {
     throw GradleException("-PserverTime is not combined with -Plong or -Preload.")
 }
@@ -242,9 +249,11 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             // The server-time run starts no AI loop, so it needs no port.
             writeLoopPortForTheChecks()
         } else {
-            val old = serverDir.file("server-time.tsv").asFile
-            if (old.exists() && !old.delete()) {
-                throw GradleException("Could not delete $old. An old result could be taken for this run's.")
+            for (name in listOf("server-time.tsv", "server-time-scenes.tsv")) {
+                val old = serverDir.file(name).asFile
+                if (old.exists() && !old.delete()) {
+                    throw GradleException("Could not delete $old. An old result could be taken for this run's.")
+                }
             }
         }
         serverLog.get().asFile.parentFile.mkdirs()
@@ -262,6 +271,12 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         // The reload check's pack never comes near the world the other runs start with, also if its run is killed.
         if (serverTimeJob != null) {
             asked += "-Dhallonia.spike.serverTime=$serverTimeJob"
+            if (serverTimeScenes) {
+                asked += "-Dhallonia.spike.serverTimeScenes=true"
+            }
+            if (serverTimeRehearsal) {
+                asked += "-Dhallonia.spike.serverTimeRehearsal=true"
+            }
         }
         val world = if (reloadCheckAlone) "reload-check" else if (serverTimeJob != null) "server-time" else "world"
         commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", world))
