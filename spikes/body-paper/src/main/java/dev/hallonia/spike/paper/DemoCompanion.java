@@ -807,19 +807,35 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final class BodyChangesHere implements BodyPresence.BodyChanges<MannequinBody> {
         /**
          * A new steering, and the worker the errands use, made with this body and its steering; what the last body
-         * moved is forgotten, the last opponent is forgotten, and the new body's health is watched; then it is dressed
-         * from the pack.
+         * moved is forgotten, the last opponent is forgotten, and the new body's health is watched. The two are set
+         * together and last: a throw leaves the companion the steering and the worker it had, never one of each.
          */
         @Override
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
-            steering = new FollowSteering(body, hunger::canSprint);
-            worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
+            FollowSteering newSteering = new FollowSteering(body, hunger::canSprint);
+            Worker newWorker = new Worker(name, body, newSteering, pack, hunger, owner, DemoCompanion.this::say,
+                    fullPack);
             hungerUpkeep.forgetMovement();
             fight.forgetOpponent();
             healthWatch.watch(body);
-            // Last, so that a dressing that throws leaves a companion that can walk and work.
-            appearance.dress(body);
+            steering = newSteering;
+            worker = newWorker;
+        }
+
+        /** From the pack. After the rest, so that a dressing that throws leaves a companion that can walk and work. */
+        @Override
+        public void dress(MannequinBody made) {
+            appearance.dress(made.mannequin());
+        }
+
+        /**
+         * Not in a meal: dressing puts the sword where the food is. The meal is not stopped for it either, or a hurt
+         * companion whose dressing keeps throwing would never get to eat what heals it.
+         */
+        @Override
+        public boolean mayDressAgain(MannequinBody undressed) {
+            return !meal.isEating();
         }
 
         @Override
