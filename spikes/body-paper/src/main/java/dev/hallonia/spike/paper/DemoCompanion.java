@@ -807,6 +807,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
      * food goes back into the pack, the errand is paused and kept, the shield is lowered and it wakes from sleep. With
      * no body, or a dead one, nothing. The next tick after the new login joins carries on as after any pause.
+     *
+     * <p>The quit's last write came before this, so nothing here may leave the companion: a piece that finds no room in
+     * the pack is kept beside it. On the ground it would be there twice, as the record has it.
      */
     @Override
     public void pause() {
@@ -815,7 +818,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return;
         }
         steering.stop();
-        meal.interrupt(body);
+        meal.interrupt(body, meal::keepUntilThereIsRoom);
         work.pause();
         ShieldArm.lower(body);
         sleep.wake(body);
