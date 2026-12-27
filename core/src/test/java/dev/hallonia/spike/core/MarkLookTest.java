@@ -35,6 +35,7 @@ class MarkLookTest {
     private final Queue<Runnable> queue = new ArrayDeque<>();
     private boolean refusing;
     private Error cannotStart;
+    private boolean keepsWhatItRefused;
     private long now = 5 * SECOND;
     private LongSupplier clock = () -> now;
     private Tracked stream;
@@ -47,6 +48,9 @@ class MarkLookTest {
             throw new RejectedExecutionException("refused");
         }
         if (cannotStart != null) {
+            if (keepsWhatItRefused) {
+                queue.add(task);
+            }
             throw cannotStart;
         }
         queue.add(task);
@@ -275,6 +279,28 @@ class MarkLookTest {
         look.begin(2);
         runNext();
         assertEquals(Optional.of(new Answer(FOUND, 2)), look.answer());
+    }
+
+    // Fails on: a task that a pool kept although it threw: it opens the file, or frees the next look's place.
+    @Test
+    void aTaskKeptByAPoolThatThrewOpensNothingAndFreesNoOthersPlace() {
+        int[] opened = new int[1];
+        opener = () -> {
+            opened[0]++;
+            return stream;
+        };
+        keepsWhatItRefused = true;
+        cannotStart = new OutOfMemoryError("unable to create native thread");
+        look.begin(1);
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 1)), look.answer());
+        cannotStart = null;
+        look.begin(2);
+        runNext();
+        assertEquals(0, opened[0], "the kept task opened the file");
+        now += 10 * SECOND;
+        assertEquals(Optional.of(new Answer(NOT_FOUND, 2)), look.answer());
+        look.begin(3);
+        assertEquals(1, queue.size(), "the second look's task still holds the place");
     }
 
     // Fails on: another try's mark in the file taken for this one's.

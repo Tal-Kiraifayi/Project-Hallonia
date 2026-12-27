@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
 /**
@@ -16,14 +16,13 @@ import java.util.function.LongSupplier;
  *
  * <p><b>Threads.</b> The server's thread alone calls {@link #begin}, {@link #answer} and {@link #stop}; it alone
  * touches {@code current}, so that field needs no lock. The executor's thread runs one {@code Look}'s task. They
- * share only: {@code Look.result} (volatile; written once, by the task or, if none could start, by the
- * server's thread, which reads it),
- * {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code taskRunning} (atomic; set by
- * the server's thread before a task is handed over, cleared by the task once its stream is closed, just before it
- * gives its result). A late task writes only into its own, abandoned {@code Look}, which nobody reads again: that is
- * how a late FOUND is dropped.
+ * share only: {@code Look.result} (volatile; written by the task or, if none could start, by the server's thread,
+ * which reads it), {@code Look.over} (volatile; set by the server's thread, read by the task) and {@code atWork}
+ * (atomic; set by the server's thread before a task is handed over, freed by that task alone once its stream is
+ * closed, just before it gives its result). A late task writes only into its own, abandoned {@code Look}, which nobody
+ * reads again: that is how a late FOUND is dropped.
  *
- * <p><b>A look that is over or past its time</b> opens nothing any more, and an open stream ends at its next read. The task alone
+ * <p><b>A look that is over or past its time</b> opens nothing, and an open stream ends at its next read. The task alone
  * closes the stream it opened. A read or an opening that hangs in the system is not freed by that: its thread is held
  * until the system lets go, and as long every later look is NOT_FOUND. One thread is the most that a file nobody can
  * read may hold.
@@ -35,9 +34,9 @@ public final class MarkLook {
     /**
      * Opens the player's file; may block (it runs beside). A missing file is an {@link IOException}. The game replaces
      * that file by renames at every save, so on Windows it must be opened with {@code Files.newInputStream}: three
-     * saves in a row then worked with the file held open. With {@code FileInputStream} each of them failed and the player's
-     * backup was gone (Tested on Windows 11 with JDK 25.0.5 and a program that does the game's three steps, not on a
-     * server).
+     * saves in a row then worked with the file held open. With {@code FileInputStream} each of them failed and the
+     * player's backup was gone (Tested on Windows 11 with JDK 25.0.5 and a program that does the game's three steps,
+     * not on a server).
      */
     @FunctionalInterface
     public interface Opener {
@@ -63,7 +62,8 @@ public final class MarkLook {
     private final Opener opener;
     private final Executor beside;
     private final LongSupplier nanos;
-    private final AtomicBoolean taskRunning = new AtomicBoolean();
+    /** The look whose task has not ended yet, awaited or not; null if none. */
+    private final AtomicReference<Look> atWork = new AtomicReference<>();
     private Look current;
 
     /**
@@ -96,15 +96,17 @@ public final class MarkLook {
         SavedMark mark = new SavedMark(random, attempt);
         Look look = new Look(attempt, nanos.getAsLong());
         current = look;
-        if (!taskRunning.compareAndSet(false, true)) {
+        if (!atWork.compareAndSet(null, look)) {
             look.result = SavedMark.Result.NOT_FOUND;
             return;
         }
         try {
             beside.execute(() -> run(look, mark));
         } catch (RuntimeException | Error notStarted) {
-            // Refused, or the server can start no thread now: no task runs, so none will clear this.
-            taskRunning.set(false);
+            // Refused, or the server can start no thread now. A pool may keep the task all the same: it is over, so it
+            // would open nothing, and it could only free its own place.
+            look.over = true;
+            atWork.compareAndSet(look, null);
             look.result = SavedMark.Result.NOT_FOUND;
         }
     }
@@ -152,7 +154,7 @@ public final class MarkLook {
             result = SavedMark.Result.NOT_FOUND;
         }
         // The file is closed: whoever sees the answer may save the player and begin the next look.
-        taskRunning.set(false);
+        atWork.compareAndSet(look, null);
         look.result = result;
     }
 
