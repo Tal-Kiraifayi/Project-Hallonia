@@ -341,6 +341,9 @@ final class RealPlayerChecks {
      * Players are saved every tick. Each tick the check writes the tick into the container, so the file says at the end
      * of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy"; that
      * task first reads the file, which must be of the tick before and still hold what was stored before the click.
+     *
+     * <p>Only the autosave is measured. A quit, or the kick of a second login, between the click and its task also
+     * saves the player, and that is not tried here.
      */
     private static final class ClickIsTidied extends RealPlayerCheck {
         private static final NamespacedKey WRITTEN = new NamespacedKey("hallonia_spike", "real_player_check_tick");
@@ -366,8 +369,8 @@ final class RealPlayerChecks {
 
         @Override
         public String claim() {
-            return "A task that a click's handler queues has run before the game next saves the player, with players "
-                    + "saved every tick";
+            return "A task that a click's handler queues has run before the next autosave of the player, with players "
+                    + "saved every tick; a quit or a second login's kick before the task runs is not tried";
         }
 
         @Override
@@ -435,7 +438,11 @@ final class RealPlayerChecks {
      * Three quits, one after the other, each of a player new to the server. The player ticks with the world, and the
      * server looks at its connections after that. So a client that goes away is mostly seen first by the player's own
      * tick, which closes the screen of a player who still counts as here. A client that goes between the two is seen
-     * first by the connections, and then the player counts as gone when its screen closes.
+     * first by the connections, and then the player counts as gone when its screen closes. No check can run at that
+     * moment, so the third quit is made by a call of the check's own ({@link RealPlayer#hangUpAfterItsTick}).
+     *
+     * <p>A trade screen is open each time. The cursor in the player's own inventory, or in another screen, is not
+     * tried.
      *
      * @platform.paper screen-at-a-quit: ServerPlayer#tick closes the screen of a player whose connection is closed
      *     (CANT_USE), so cursor and trade slots go back into the inventory; else PlayerList#remove closes it
@@ -509,10 +516,10 @@ final class RealPlayerChecks {
 
         @Override
         public String claim() {
-            return "What is on the cursor and in a trade's two slots is in no save while held. At a quit the screen "
-                    + "closes before the quit event, and each piece is there once: in the inventory, what finds no "
-                    + "room on the ground; all on the ground if the client goes between the player's tick and the "
-                    + "server's look at its connections";
+            return "With a trade screen open, what is on the cursor and in the trade's two slots is in no save while "
+                    + "held. At a quit that screen closes before the quit event, and each piece is there once: in the "
+                    + "inventory, what finds no room on the ground; all on the ground if the server handles the closed "
+                    + "connection before the player's next tick, which the check brings about by its own call";
         }
 
         private static String closed(InventoryCloseEvent.Reason reason) {
@@ -638,7 +645,11 @@ final class RealPlayerChecks {
         }
     }
 
-    /** One player goes away and comes back three times; what is in its container is stored once, before the first. */
+    /**
+     * One player goes away and comes back three times; what is in its container is stored once, before the first. It
+     * stands in the End and its respawn point is there too, so it never changes world: the third way is the game's
+     * respawn after the End's credits, with the reason END_PORTAL, and not the arrival in another world.
+     */
     private static final class ContainerOutlives extends RealPlayerCheck {
         private static final String VALUE = "kept";
         private static final int BREAD = 2;
@@ -675,7 +686,8 @@ final class RealPlayerChecks {
         @Override
         public String claim() {
             return "A player's container is as it was after a death with keepInventory off, one with it on, and the "
-                    + "way back from the End";
+                    + "respawn after the End's credits; the respawn point is in the End, so no change of world is "
+                    + "shown";
         }
 
         @Override
