@@ -256,6 +256,18 @@ Every scene also needs all 25 bodies to grow one tick older in every tick. The c
 (read from the steering's own reason text) and shown against the calculated 1,800 to
 2,000; outside it is flagged, not judged.
 
+**Rehearsal T2a, at `ddb24c6d`: "Fighting" was invalid on both sides, the others were as claimed.** *Tested* (the file
+and the server log): the count of bodies that grew older fell from 25 to 24 at tick 89 ("with") and tick 238
+("without"), then stayed below 25 and kept falling (23, 22 ... 20), and the log names the deaths: "fell from a high
+place" and "was doomed to fall by Zombie", at x of about 23 and about -9, y of -60, past the arena's two ends (its floor
+is x -7 to 23). Zombies' blows knocked bodies off the open edge of the platform; on the side "without" nobody walks
+them back. A dead body is made anew and its age starts again, so it counts as not aged. *Hypothesis:* that every
+loss was a knock-back over an edge (the file names no body). *Mend, in the scene and not in the judge:* the fight is
+walled in, a wall 5 high round the floor, up to the roof. The companions' behaviour is unchanged; only the arena of this
+scene differs from the first rehearsal. The rule "all 25 bodies tick in every tick" stays. *Against it happening
+unseen in the 1,200-tick blocks:* the judge still makes any block with a lost body invalid, and the scene now writes
+the first lost body (which, when, health, place, last damage) as a fault line, so the next loss explains itself.
+
 **Observing:** the scene's own script and counting (the owner's moves, healing, counting blows, reading the searches)
 runs inside the whole tick and is charged to the typical tick, more on the side "with" than on "without". Nothing is
 taken off (it errs on the strict side). It is timed on its own (`observing_ns`), the judge prints its median and 99th

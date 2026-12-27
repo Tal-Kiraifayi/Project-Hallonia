@@ -15,6 +15,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 
 /**
  * One scene of the server-time measurement, step 2 (design, section 3): how 25 companions are put to work, built anew for
@@ -57,6 +58,7 @@ abstract class ServerTimeScene {
     private double ownerDz;
     protected double ownerWalked;
     private final List<String> faults = new ArrayList<>();
+    private final List<String> problems = new ArrayList<>();
 
     static ServerTimeScene named(String name) {
         return switch (name) {
@@ -76,7 +78,7 @@ abstract class ServerTimeScene {
         return 100;
     }
 
-    /** True if the scene builds the wide floor, which the next scene must clear. */
+    /** True if the scene builds beyond the arena's own blocks (the wide floor, walls), which the next scene clears. */
     boolean wide() {
         return false;
     }
@@ -147,9 +149,39 @@ abstract class ServerTimeScene {
         faults.add(text);
     }
 
+    /**
+     * The first body that is gone (no body, dead, not valid, or below the floor) is written down: which one, when, its
+     * health, place and last damage, so that a block that loses a body says why (the rehearsal T2a lost bodies by falls).
+     */
+    protected final void watchBodies(int age) {
+        if (!problems.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < companions.size(); i++) {
+            Mannequin body = companions.get(i).body();
+            boolean gone = body == null || body.isDead() || !body.isValid()
+                    || body.getLocation().getY() < Arena.FLOOR_Y - 1;
+            if (gone) {
+                String where = "no body";
+                if (body != null) {
+                    Location at = body.getLocation();
+                    EntityDamageEvent last = body.getLastDamageCause();
+                    where = String.format(Locale.ROOT, "dead %b, valid %b, health %.1f, at %.1f %.1f %.1f, last damage %s",
+                            body.isDead(), body.isValid(), body.getHealth(), at.getX(), at.getY(), at.getZ(),
+                            last == null ? "none" : last.getCause().name());
+                }
+                problems.add(String.format(Locale.ROOT, "companion %d at tick %d: %s", i + 1, age, where));
+                return;
+            }
+        }
+    }
+
     /** The lines of a block's notes, without the leading marker: the judge reads them. */
     List<String> notes(int block) {
         List<String> lines = new ArrayList<>();
+        for (String problem : problems) {
+            lines.add("# fault\tscene " + name() + " " + block + "\t" + problem);
+        }
         if (perCompanion()) {
             for (int i = 0; i < GROUP; i++) {
                 lines.add(String.format(Locale.ROOT, "# member\t%s\t%d\t%d\t%.3f\t%d\t%d\t%d", name(), block, i + 1,
@@ -312,6 +344,7 @@ abstract class ServerTimeScene {
 
         @Override
         void after(int age) {
+            watchBodies(age);
             Location ownerAt = owner.location();
             for (int i = 0; i < companions.size(); i++) {
                 Mannequin body = companions.get(i).body();
@@ -393,7 +426,31 @@ abstract class ServerTimeScene {
         }
 
         @Override
+        boolean wide() {
+            return true;
+        }
+
+        /**
+         * A wall 5 high round the floor, outside it (dx +-16, dz +-7), up to the roof: in the rehearsal T2a blows knocked
+         * 22 bodies over the edge, and they fell 160 blocks. What the companions do is unchanged.
+         */
+        @Override
+        void build(Arena toBuild, boolean wasWide) {
+            super.build(toBuild, wasWide);
+            for (int dx = -16; dx <= 16; dx++) {
+                for (int dz = -7; dz <= 7; dz++) {
+                    if (Math.abs(dx) == 16 || Math.abs(dz) == 7) {
+                        for (int dy = 1; dy <= 5; dy++) {
+                            toBuild.block(dx, dy, dz, Material.STONE);
+                        }
+                    }
+                }
+            }
+        }
+
+        @Override
         void after(int age) {
+            watchBodies(age);
             for (DemoCompanion companion : companions) {
                 Mannequin body = companion.body();
                 if (body != null) {
