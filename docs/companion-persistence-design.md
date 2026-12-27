@@ -273,6 +273,8 @@ once slice 2 is built, and never of the job in hand (section 6).
 - *One click moves a stack.* Nothing is ever held in between in the window, so the window itself loses nothing;
   you cannot choose the slot or split a stack there. Windows 9 and 10 and a failed save stay as they are.
 
+Two more points are open, in section 6 of [the stored record's page](companion-persistence-stored-record.md).
+
 ## 9. Outside sources
 
 Paper's source is <https://github.com/PaperMC/Paper> (`main`); its pages are under <https://docs.papermc.io/paper/>;
