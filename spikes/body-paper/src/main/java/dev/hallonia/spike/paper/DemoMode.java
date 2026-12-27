@@ -202,13 +202,8 @@ final class DemoMode implements Listener, CompanionRoster {
             }
 
             @Override
-            public boolean stage(DemoCompanion next, DemoCompanion old) {
+            public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
                 return maker.stage(next, old);
-            }
-
-            @Override
-            public void handOver(DemoCompanion next, DemoCompanion old) {
-                maker.handOver(next, old);
             }
         };
     }

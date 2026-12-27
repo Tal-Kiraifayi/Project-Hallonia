@@ -190,11 +190,13 @@ class CompanionSessionPortsTest {
             }
 
             @Override
-            public void handOver(Member next, Member old) {
-                lines.add("hands " + (members.indexOf(old) + 1) + " over to " + (members.indexOf(next) + 1));
-                if (handOverThrows) {
-                    throw new IllegalStateException("hand-over");
-                }
+            public Optional<Staged> stage(Member next, Member old) {
+                return Optional.of(() -> {
+                    lines.add("hands " + (members.indexOf(old) + 1) + " over to " + (members.indexOf(next) + 1));
+                    if (handOverThrows) {
+                        throw new IllegalStateException("hand-over");
+                    }
+                });
             }
         };
     }
@@ -814,14 +816,9 @@ class CompanionSessionPortsTest {
             }
 
             @Override
-            public boolean stage(Member next, Member old) {
+            public Optional<Staged> stage(Member next, Member old) {
                 lines.add("stage " + (members.indexOf(old) + 1) + " to " + (members.indexOf(next) + 1) + " says no");
-                return false;
-            }
-
-            @Override
-            public void handOver(Member next, Member old) {
-                lines.add("hands over");
+                return Optional.empty();
             }
         };
         CompanionSession<Login, Member> keeping = sessionMadeBy(refusing, LIMIT);
@@ -835,6 +832,33 @@ class CompanionSessionPortsTest {
                 () -> assertSame(members.getFirst(), given[0], "the old one is given back"),
                 () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the owner's companion"),
                 () -> assertEquals(1, keeping.companions(), "companions"));
+    }
+
+    /**
+     * A maker that forgets the stage step (the platform's mistake of run 41): nothing can be retired, because the
+     * hand-over only exists as the answer of the stage. The session makes a fresh one and hands over nothing.
+     */
+    @Test
+    void aMakerWithoutTheStageStepRetiresNothingAndTheOldOneIsNeverHandedOver() {
+        MemberMaker<Login, Member> forgetful = new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+
+            @Override
+            public Member makeFresh(OwnerSeat<Login> owner, Member old) {
+                lines.add("made while " + (members.indexOf(old) + 1) + " stands");
+                return CompanionSessionPortsTest.this.make(owner);
+            }
+        };
+        CompanionSession<Login, Member> forgetting = sessionMadeBy(forgetful, LIMIT);
+        forgetting.joined(ID, login("Ann"));
+        List<String> fresh = linesOf(() -> forgetting.fresh(ID, login("Ann")));
+        assertAll(
+                () -> assertTrue(fresh.stream().noneMatch(line -> line.contains("hand") || line.contains("retire")),
+                        fresh.toString()),
+                () -> assertEquals(1, forgetting.companions(), "companions"));
     }
 
     /** Each telling is contained as the others are: a listener who throws is logged and nothing else changes. */

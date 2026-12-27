@@ -265,7 +265,7 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   stays with its pack and the owner is told in one line that it did not work (Proposed wording). On a yes the old one
   is removed (a body that will not go stops the fresh: the staged copies are thrown away and the old pack is
   untouched), the new one is put in the session and has the word, and only then is the old pack retired and the meal's
-  leftovers moved (`MemberMaker.handOver`). What a stopped or refused fresh has already done is what ends before the
+  leftovers moved (`MemberMaker.Staged.handOver`, the answer of `stage`: nothing is retired that was not staged, and a maker that forgets `stage` hands over nothing). What a stopped or refused fresh has already done is what ends before the
   pack is tried: the meal in hand is settled, the jobs are forgotten and the screens are closed.
 - **The same hole in the replacement.** `SlotHandOver`, which hands over the pack of a companion replaced after its
   tick kept throwing (`CompanionReplacement`), cannot say no: a write that landed and threw, with a look that threw,

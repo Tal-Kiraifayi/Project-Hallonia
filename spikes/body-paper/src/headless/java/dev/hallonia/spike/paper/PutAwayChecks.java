@@ -288,8 +288,8 @@ final class PutAwayChecks {
                 }
 
                 @Override
-                public void handOver(DemoCompanion next, DemoCompanion old) {
-                    real.handOver(next, old);
+                public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
+                    return real.stage(next, old);
                 }
             };
         }

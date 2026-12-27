@@ -193,7 +193,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * the old one is still here ({@link MemberMaker#makeFresh}): a throw there changes nothing. Then the old one is
      * removed: a throw there goes to the caller, leaves the old one in the session and still told of, nothing handed
      * over. Once it is out its end is told. Then the new one is put in the session, what the old one held is handed
-     * over ({@link MemberMaker#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and
+     * over ({@link MemberMaker.Staged#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and
      * what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, and the
      * listener is told of it all the same. Before the old one is touched, the new one is staged
      * ({@link MemberMaker#stage}): if that says no, the old one stays as it is, with its pack, and it is given back.
@@ -206,7 +206,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         Seated<O, M> old = companions.get(id);
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
-        if (old != null && !maker.stage(made, old.member())) {
+        Optional<MemberMaker.Staged> staged = old == null ? Optional.empty() : maker.stage(made, old.member());
+        if (old != null && staged.isEmpty()) {
             // The old one still has the word on everything it holds; the staged copies are thrown away with `made`.
             say("fresh stopped: the new companion could not be given all of the old one's pack; the old one stays");
             return old.member();
@@ -224,7 +225,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         companions.put(id, companion);
         if (old != null) {
             try {
-                maker.handOver(made, old.member());
+                staged.orElseThrow().handOver();
             } catch (RuntimeException trouble) {
                 report("handing over to the new companion threw; it goes on as it is", trouble);
             }

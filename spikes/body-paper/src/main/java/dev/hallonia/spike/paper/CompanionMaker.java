@@ -72,15 +72,12 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
         return next;
     }
 
-    /** Before the old one is touched: the new one's pack is staged with copies, and the old pack has the word. */
+    /**
+     * Before the old one is touched: the new one's pack is staged with copies, and the old pack has the word. After
+     * the swap the new pack has it and the old pack is retired, by the hand-over this gives back and by nothing else.
+     */
     @Override
-    public boolean stage(DemoCompanion next, DemoCompanion old) {
-        return next.stagesThePackOf(old, write, look);
-    }
-
-    /** After the swap: the new pack has the word, the old pack is retired. */
-    @Override
-    public void handOver(DemoCompanion next, DemoCompanion old) {
-        next.keepsThePackOf(old);
+    public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
+        return next.stagesThePackOf(old, write, look) ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();
     }
 }
