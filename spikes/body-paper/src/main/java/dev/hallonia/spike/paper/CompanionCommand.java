@@ -298,6 +298,8 @@ final class CompanionCommand implements TabExecutor {
                         // It stopped half way, and the owner has just been told: no claim, no rations and no dressing.
                         return Optional.empty();
                     }
+                    // Outside the tick: what was in the slots may be in the owner's inventory now. It throws nothing.
+                    companions.recordNow(player.getUniqueId());
                     // The owner is told first: nothing after it can keep the answer from them.
                     if (!moved.isEmpty()) {
                         player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));

@@ -93,6 +93,7 @@ final class Checks {
         checks.addAll(ComeWithAFaultyBodyCheck.all());
         checks.addAll(BodyLeftAtALogOutCheck.all());
         checks.addAll(RealPlayerChecks.all());
+        checks.addAll(ShadowRecordChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());
         // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).

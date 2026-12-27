@@ -127,8 +127,8 @@ class DescriptionsTest(unittest.TestCase):
         # The loop contract, section 3, the row refused_items_in_doubt (the owner, 2026-12-27, issue 450): not a full
         # backlog, so the app is told it is not to send a gather again, and that the owner has been told.
         self.assertIn("refused_items_in_doubt means a move of the companion's items failed and could not be undone, so "
-                      "it stands still and moves no more items until its owner ends that with /companion fresh or "
-                      "leaves; it still follows and fights, and the owner has been told, so do not send a gather again.",
+                      "it stops work and moves no more items until its owner ends that with /companion fresh "
+                      "(operators only) or leaves; it still follows and fights, and the owner has been told, so do not send a gather again.",
                       by_name()["give_order"]["description"])
 
     def test_model_has_no_maximum_length_so_an_app_never_refuses_the_call(self):

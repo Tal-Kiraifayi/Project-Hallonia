@@ -19,6 +19,11 @@ public final class KeptHealth {
         kept = health;
     }
 
+    /** The health kept for the next body, read without using it up; empty while nothing is kept. */
+    public java.util.OptionalDouble peek() {
+        return kept <= 0.0 ? java.util.OptionalDouble.empty() : java.util.OptionalDouble.of(kept);
+    }
+
     /** The health kept, 0 if none; read to put it back when the body made with it is rolled back. */
     public double kept() {
         return kept;

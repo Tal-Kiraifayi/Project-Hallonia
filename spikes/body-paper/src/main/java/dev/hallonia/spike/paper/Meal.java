@@ -120,6 +120,11 @@ final class Meal {
         return List.copyOf(keptForThePack);
     }
 
+    /** The piece in the hand while a meal is under way, taken out of the pack as it began; null: none. */
+    ItemStack inHand() {
+        return food == null ? null : food.clone();
+    }
+
     /** What the companion whose place this one's takes still kept. */
     void takeOver(Meal old) {
         keptForThePack.addAll(old.keptForThePack);
