@@ -66,9 +66,27 @@ There the pack is already as the click left it, and no save can come between. So
   The cursor itself is in no file (P5). A save in that tick has it once, in the pack, or in that rare case nowhere;
   one after our tick has it nowhere. Each way from the cursor into a file or the world is one of the three events: an
   inventory slot, a drop, the closing of the window.
+
+  *The limit this leaves, found by run 57 and named in step 3 (not decided here).* What P13 predicts is "no changed slot
+  of the owner's inventory", not "no event": the pack's own slots raise nothing of ours, and our click and drag
+  handlers see a click or a drag before the game carries it out. So a stack put from the cursor into the pack by a
+  move that changes no slot of the owner's (a put-down, a drag inside the pack) is in no record until the tidying a
+  tick later, and a save after the packet and before that leaves it in no file at all, with the cursor empty. That is
+  not the mid-click save below: it needs no other plugin. In step 3 only the shadow is behind, and nothing reads it;
+  `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` is a known failure, and
+  `record_pack_internal_move_trace_is_as_step_3_predicts` states the trace, so that step 4 cannot start with the gap
+  open. Step 4 chooses one of three: do the move from the cursor into the pack entirely under our control with a
+  synchronous write before returning, refuse that move, or prove a later callback that runs before any save. A cursor
+  restored into the pack is no longer a cursor exception.
+
+  *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before the add),
+  `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),
+  `SmeltErrand.takeBackOneToBurn` (the one fuel input) and `RequestMenu.handOver` (the batch), each with a stack the
+  door refuses, a stack that merges and one that splits, on the tree that has #452.
 - *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
-  shift-click that puts something on) write at their end too.
+  shift-click that puts something on) write at their end too. All three go through `ItemMoves` (#452): one that threw
+  and was undone is written as the pack then is, and one that leaves items in doubt is not written by the click.
 
 **Another plugin that saves in the middle of a click: Proposed, the owner is asked.** For a player: if another plugin
 saves you in the very moment you click in the pack window, and the server crashes before the next good save, what that
@@ -247,6 +265,10 @@ better the player starts new (P8). The whole player is at stake, not the pack.
   can't take it out. So if what a newer version added fills the bound, or can't be measured, no net growth is let in,
   and the owner is told why; the way out is to run that newer version again. The same for `unread`, until its data
   pack is back. Items alone never shut it for good: they can be taken out.
+  *Step 3 (decided 2026-12-27, PO Winterqueen):* the shadow governs no door, freeze or item. A door judges the pack in
+  memory and the incoming item; what a newer version keeps in the container, an unreadable shadow and the other record
+  container reach only `stillOver` and the log. The rule above holds from step 4, when the record is the live one. In
+  step 3 the newer-key case of `record_over_the_bound_is_whole` is held by the core's unit tests, not by a server check.
 - **A limit of the format:** one item whose own bytes reach 16 MiB can't be stored (P8); `write` leaves it out, and it
   is treated as a piece without bytes (section 3). Possible later: its bytes in several arrays in one row, under a new
   `format`, so that an older reader refuses it.
@@ -317,7 +339,7 @@ whose bytes can't be made, is not taken.
 - `record_too_heavy_is_not_taken`: a box of written books by the window and a pick-up, a log with a heavy text by the
   hand-over and the furnace: it stays where it was, the owner is told once. Fails on a door left open.
 - `record_over_the_bound_is_whole`, with a bound made small for the check: over it by a text grown in place, by a
-  craft, by a newer version's key put into the container, and with that key not to be measured. Each time every item
+  craft (step 3: the newer version's key, and that key not to be measured, are in the core's unit tests only). Each time every item
   is in the record, one warning, one write, nothing handed back. No net growth is let in, and the owner is told why:
   nothing more goes in, no stack is split, half a stack goes out, a swap for something smaller or as large goes; what
   left makes room at once. The live record's key beside the trial's: both count. Fails on an item left out, on a

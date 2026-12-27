@@ -130,12 +130,33 @@ final class Pickup {
         return room >= amount;
     }
 
+    /** True if some storage slot is empty or holds a similar stack with room. */
+    private static boolean hasRoomForStack(CompanionPack pack, ItemStack stack) {
+        Inventory inventory = pack.getInventory();
+        for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+            ItemStack held = inventory.getItem(slot);
+            if (held == null || held.getType().isAir()
+                    || held.isSimilar(stack) && held.getAmount() < held.getMaxStackSize()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void take(Worker worker, Item item) {
         if (!isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
             return;
         }
         // A copy: the entity's own stack is changed by setItemStack only.
         ItemStack lying = item.getItemStack().clone();
+        if (!hasRoomForStack(worker.pack(), lying)) {
+            // Asked first: a full pack makes no bytes and no draft on each attempt.
+            return;
+        }
+        if (worker.pack().refusalForAJob(lying) != null) {
+            // The stored record's door (section 5 of its page): the "no room" a job knows; it stays lying.
+            return;
+        }
         // The home first, in the carried slots only: never a worn or held stack.
         PackStore store = PackStore.of(worker.pack());
         PutBack undo = store.snapshot().and(new PutBack(List.of(ItemPlaces.place("the item on the ground",

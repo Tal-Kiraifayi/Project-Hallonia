@@ -145,6 +145,11 @@ final class RequestMenu {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
+        // The sum of all parts is judged at once, after the room: a full pack is told as it always was.
+        String why = pack.refusalForHandOver(parts.stream().map(Part::items).toList());
+        if (why != null) {
+            return new HandOver.Refused(why);
+        }
         Errand errand = errandFor(offer);
         if (!roomForTheErrand.test(errand)) {
             return new HandOver.RefusedAndTold();

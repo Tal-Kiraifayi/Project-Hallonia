@@ -24,6 +24,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
@@ -32,6 +33,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
@@ -92,7 +94,8 @@ final class OneMoveChecks {
                 new PlantingWhoseBlockThrows(), new MealWhosePackThrowsAtTheStart(),
                 new PickupWhoseGroundRefuses(), new DropThatThrowsOnceItLies(), new HungerGiveInDoubt(),
                 new MarkerClickInDoubt(), new MealInHandAsTheDoubtComes(), new ResumeBeforeTheNextTick(),
-                new GiveToOwnerInDoubt(), new DoubtAsItLeaves(), new DoubtOfADeadOne());
+                new GiveToOwnerInDoubt(), new DoubtAsItLeaves(), new DoubtOfADeadOne(), new DoorWithItemsInDoubt(),
+                new DoorThenMoveThenRecord(), new OffHandKeyThatThrows());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -160,6 +163,14 @@ final class OneMoveChecks {
     private static boolean undoFailed(Runnable work) {
         return thrownBy(work) instanceof GiveBack.UndoFailed failed && failed.getCause() == SAME
                 && failed.undoThrew().getCause() == SAME;
+    }
+
+    /** The click handed to both of the pack screen's handlers, as the server does: the last hears no cancelled one. */
+    private static void click(PackScreens screens, InventoryClickEvent event) {
+        screens.onPackClick(event);
+        if (!event.isCancelled()) {
+            screens.onPackClickLast(event);
+        }
     }
 
     /** The real one in everything but the methods named, which are answered as given. */
@@ -1237,7 +1248,8 @@ final class OneMoveChecks {
                                 armed[0] = false;
                                 throw new IllegalStateException(STAGED);
                             }
-                            below.setItem((int) args[0] - size, (ItemStack) args[1]);
+                            boolean inPack = (int) args[0] < size;
+                            (inPack ? above : below).setItem((int) args[0] - (inPack ? 0 : size), (ItemStack) args[1]);
                             yield null;
                         }
                         case "equals" -> proxy == args[0];
@@ -1250,9 +1262,18 @@ final class OneMoveChecks {
 
         /** Nobody has the pack any more by the time of the tidying, a tick later: it does nothing here. */
         private static CompanionRoster nobody() {
+            return nobody(() -> { });
+        }
+
+        /** As above; {@code recorded} is run each time the record is to be written. */
+        static CompanionRoster nobody(Runnable recorded) {
             return (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                     new Class<?>[] {CompanionRoster.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "all" -> List.of();
+                        case "recordNow" -> {
+                            recorded.run();
+                            yield null;
+                        }
                         default -> method.getReturnType() == boolean.class ? Boolean.FALSE : null;
                     });
         }
@@ -1270,17 +1291,17 @@ final class OneMoveChecks {
                     InventoryType.SlotType.CONTAINER, above.getSize(), ClickType.SHIFT_LEFT,
                     InventoryAction.MOVE_TO_OTHER_INVENTORY);
             InventoryClickEvent first = shiftClick.get();
-            boolean threw = threw(() -> screens.onPackClick(first));
+            boolean threw = threw(() -> click(screens, first));
             String afterThrow = helmets(above, below);
             InventoryClickEvent second = shiftClick.get();
-            RuntimeException again = thrownBy(() -> screens.onPackClick(second));
+            RuntimeException again = thrownBy(() -> click(screens, second));
             String afterWorking = helmets(above, below);
             above.setItem(HELMET_SLOT, null);
             pack.markEmptySlots();
             below.setItem(0, new ItemStack(Material.IRON_HELMET));
             putInDoubt(pack);
             InventoryClickEvent third = shiftClick.get();
-            RuntimeException inDoubt = thrownBy(() -> screens.onPackClick(third));
+            RuntimeException inDoubt = thrownBy(() -> click(screens, third));
             String afterDoubt = helmets(above, below);
             boolean pass = threw && first.isCancelled() && afterThrow.equals("worn 0, below 1") && again == null
                     && second.isCancelled() && afterWorking.equals("worn 1, below 0") && inDoubt == null
@@ -1356,7 +1377,7 @@ final class OneMoveChecks {
                     ShiftClickWhoseSlotThrows.nobody(), null);
             InventoryClickEvent click = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, HELMET_SLOT,
                     ClickType.LEFT, InventoryAction.SWAP_WITH_CURSOR);
-            RuntimeException thrown = thrownBy(() -> screens.onPackClick(click));
+            RuntimeException thrown = thrownBy(() -> click(screens, click));
             boolean marker = CompanionPack.isMarker(above.getItem(HELMET_SLOT));
             int helmets = amountOf(above, CompanionPack.STORAGE_SLOTS, Material.IRON_HELMET);
             return verdict(thrown == null && click.isCancelled() && marker && helmets == 0, Checks.fmt("thrown %s,"
@@ -1756,6 +1777,207 @@ final class OneMoveChecks {
             int lying = onTheGround(body(), Material.SNOWBALL);
             return verdict(thrown == null && lying == 5, Checks.fmt("thrown on %s; snowballs on the ground %d (wanted"
                     + " 5)", thrown, lying));
+        }
+    }
+
+    /** Where the record's door (#446) and items in doubt (#452) meet: the doubt is asked first. */
+    private static final class DoorWithItemsInDoubt extends OnceCheck {
+        private static final int HELMET_SLOT = 36;
+
+        @Override
+        public String id() {
+            return "pack_door_is_not_asked_and_says_nothing_with_items_in_doubt";
+        }
+
+        @Override
+        public String claim() {
+            return "A door that refuses everything, items in doubt: for an iron helmet shift-clicked in the player's"
+                    + " own slots, one on the cursor clicked onto the helmet slot's marker, a hand-over and a job the"
+                    + " door is asked 0 times and the owner hears nothing; the shift-click is not cancelled, the"
+                    + " marker's click is, nothing is worn and nothing recorded; before the doubt the shift-click is"
+                    + " refused with the door's line";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            int[] asked = {0};
+            pack.attach((incoming, displaced, move) -> {
+                asked[0]++;
+                return "too heavy";
+            });
+            Inventory above = pack.getInventory();
+            Inventory below = Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS);
+            ItemStack helmet = new ItemStack(Material.IRON_HELMET);
+            below.setItem(0, helmet);
+            StandInPlayer player = new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X));
+            InventoryView view = ShiftClickWhoseSlotThrows.view(player, above, below, new boolean[1], helmet);
+            int[] recorded = {0};
+            PackScreens screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class),
+                    ShiftClickWhoseSlotThrows.nobody(() -> recorded[0]++), null);
+            Supplier<InventoryClickEvent> shiftClick = () -> new InventoryClickEvent(view,
+                    InventoryType.SlotType.CONTAINER, above.getSize(), ClickType.SHIFT_LEFT,
+                    InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            InventoryClickEvent before = shiftClick.get();
+            click(screens, before);
+            int askedBefore = asked[0];
+            boolean refused = before.isCancelled() && askedBefore > 0 && player.heard().equals(List.of("too heavy"));
+            putInDoubt(pack);
+            InventoryClickEvent shift = shiftClick.get();
+            InventoryClickEvent marker = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, HELMET_SLOT,
+                    ClickType.LEFT, InventoryAction.SWAP_WITH_CURSOR);
+            RuntimeException thrown = thrownBy(() -> {
+                click(screens, shift);
+                click(screens, marker);
+            });
+            String handOver = pack.refusalForHandOver(List.of(helmet));
+            String job = pack.refusalForAJob(helmet);
+            int askedInDoubt = asked[0] - askedBefore;
+            boolean clicks = !shift.isCancelled() && marker.isCancelled();
+            boolean nothingWorn = CompanionPack.isMarker(above.getItem(HELMET_SLOT));
+            boolean pass = refused && thrown == null && askedInDoubt == 0 && handOver == null && job == null && clicks
+                    && nothingWorn && recorded[0] == 0 && player.heard().size() == 1;
+            return verdict(pass, Checks.fmt("before the doubt refused with the line: %b; in doubt: thrown %s, the door"
+                    + " asked %d times (wanted 0), a hand-over told %s, a job %s, the shift-click cancelled %b, the"
+                    + " marker's %b, the marker still there %b, recorded %d (wanted 0); the owner heard %s", refused,
+                    thrown, askedInDoubt, handOver, job, shift.isCancelled(), marker.isCancelled(), nothingWorn,
+                    recorded[0], player.heard()));
+        }
+    }
+
+    /** The order of a move of ours in the pack's window: the door, the move with its undo, the record. */
+    private static final class DoorThenMoveThenRecord extends OnceCheck {
+        @Override
+        public String id() {
+            return "pack_door_is_asked_before_a_move_that_throws_and_the_record_is_written_once_it_is_undone";
+        }
+
+        @Override
+        public String claim() {
+            return "An iron helmet shift-clicked in the player's own slots, which throw as it is taken out, seen by"
+                    + " the last handler alone: while the door refuses, its line is told, the click is cancelled, no"
+                    + " slot is written and nothing is recorded; once the door takes it, the error goes out, the click"
+                    + " is cancelled, and the record is written once, with the helmet back in the player's slot only";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            boolean[] refuses = {true};
+            pack.attach((incoming, displaced, move) -> refuses[0] ? "too heavy" : null);
+            Inventory above = pack.getInventory();
+            Inventory below = Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS);
+            below.setItem(0, new ItemStack(Material.IRON_HELMET));
+            boolean[] armed = {true};
+            StandInPlayer player = new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X));
+            InventoryView view = ShiftClickWhoseSlotThrows.view(player, above, below, armed);
+            List<String> recorded = new ArrayList<>();
+            PackScreens screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class),
+                    ShiftClickWhoseSlotThrows.nobody(
+                            // The counts are the same before the attempt and after the undo; the switch differs.
+                            () -> recorded.add((armed[0] ? "before the move: " : "after it: ")
+                                    + ShiftClickWhoseSlotThrows.helmets(above, below))), null);
+            Supplier<InventoryClickEvent> shiftClick = () -> new InventoryClickEvent(view,
+                    InventoryType.SlotType.CONTAINER, above.getSize(), ClickType.SHIFT_LEFT,
+                    InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            InventoryClickEvent refused = shiftClick.get();
+            RuntimeException atTheDoor = thrownBy(() -> screens.onPackClickLast(refused));
+            boolean stopped = atTheDoor == null && refused.isCancelled() && armed[0] && recorded.isEmpty()
+                    && player.heard().equals(List.of("too heavy"));
+            refuses[0] = false;
+            InventoryClickEvent taken = shiftClick.get();
+            boolean threw = threw(() -> screens.onPackClickLast(taken));
+            boolean pass = stopped && threw && taken.isCancelled() && !pack.moves().inDoubt()
+                    && recorded.equals(List.of("after it: worn 0, below 1"));
+            return verdict(pass, Checks.fmt("the door refused before any write: %b (thrown %s, the owner heard %s);"
+                    + " once it takes the helmet: the error went out %b, cancelled %b, in doubt %b, recorded %s (wanted"
+                    + " once, after it: worn 0, below 1)", stopped, atTheDoor, player.heard(), threw,
+                    taken.isCancelled(), pack.moves().inDoubt(), recorded));
+        }
+    }
+
+    /** The off-hand key over a slot of the pack, the exchange the record's listener makes itself. */
+    private static final class OffHandKeyThatThrows extends OnceCheck {
+        @Override
+        public String id() {
+            return "pack_off_hand_key_that_throws_is_undone_and_recorded_or_leaves_items_in_doubt";
+        }
+
+        @Override
+        public String claim() {
+            return "The off-hand key over 3 bread in the pack with 2 torches in the off hand, which takes the bread and"
+                    + " then throws: the error goes out, the click is cancelled, both are where they were, and that is"
+                    + " recorded once; if the off hand cannot be put back either, items are in doubt and nothing more"
+                    + " is recorded; the key pressed again is left to the game: not cancelled, nothing moved by us";
+        }
+
+        /** The player with this off hand; the two are run before and after each write to it. */
+        private static Player withOffHand(StandInPlayer player, ItemStack[] offHand, Runnable beforeWrite,
+                                          Runnable afterWrite) {
+            PlayerInventory carried = standIn(PlayerInventory.class, player.asPlayer().getInventory(), Map.of(
+                    "getItemInOffHand", args -> offHand[0],
+                    "setItemInOffHand", args -> {
+                        beforeWrite.run();
+                        offHand[0] = (ItemStack) args[0];
+                        afterWrite.run();
+                        return null;
+                    }));
+            return standIn(Player.class, player.asPlayer(), Map.of("getInventory", args -> carried));
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            Inventory above = pack.getInventory();
+            above.setItem(0, new ItemStack(Material.BREAD, 3));
+            ItemStack[] offHand = {new ItemStack(Material.TORCH, 2)};
+            boolean[] throwsOnce = {true};
+            boolean[] staysDown = {false};
+            int[] writes = {0};
+            StandInPlayer standIn = new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X));
+            Player player = withOffHand(standIn, offHand, () -> {
+                if (staysDown[0] && ++writes[0] > 1) {
+                    throw SAME;
+                }
+            }, () -> {
+                if (staysDown[0]) {
+                    throw SAME;
+                }
+                if (throwsOnce[0]) {
+                    throwsOnce[0] = false;
+                    throw new IllegalStateException(STAGED);
+                }
+            });
+            InventoryView view = standIn(InventoryView.class, ShiftClickWhoseSlotThrows.view(standIn, above,
+                    Bukkit.createInventory(null, CompanionPack.STORAGE_SLOTS), new boolean[1]),
+                    Map.of("getPlayer", args -> player));
+            List<String> recorded = new ArrayList<>();
+            PackRecordEvents events = new PackRecordEvents(ShiftClickWhoseSlotThrows.nobody(
+                    () -> recorded.add(places(above, offHand))));
+            Supplier<InventoryClickEvent> key = () -> new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 0,
+                    ClickType.SWAP_OFFHAND, InventoryAction.HOTBAR_SWAP);
+            String asItWas = places(above, offHand);
+            InventoryClickEvent undone = key.get();
+            boolean threw = threw(() -> events.onOffHandKey(undone));
+            boolean back = threw && undone.isCancelled() && !pack.moves().inDoubt()
+                    && recorded.equals(List.of(asItWas)) && places(above, offHand).equals(asItWas);
+            staysDown[0] = true;
+            boolean undoFailed = undoFailed(() -> events.onOffHandKey(key.get()));
+            boolean doubt = undoFailed && pack.moves().inDoubt() && recorded.size() == 1;
+            staysDown[0] = false;
+            String inDoubt = places(above, offHand);
+            InventoryClickEvent again = key.get();
+            RuntimeException thrown = thrownBy(() -> events.onOffHandKey(again));
+            boolean left = thrown == null && !again.isCancelled() && places(above, offHand).equals(inDoubt)
+                    && recorded.size() == 1;
+            return verdict(back && doubt && left, Checks.fmt("undone and recorded as it was: %b (the error went out"
+                    + " %b); the undo failed %b, in doubt and not recorded: %b; the key again, left to the game: %b"
+                    + " (thrown %s); recorded %s, at the end %s", back, threw, undoFailed, doubt, left, thrown,
+                    recorded, places(above, offHand)));
+        }
+
+        private static String places(Inventory above, ItemStack[] offHand) {
+            return "slot 0 " + above.getItem(0) + ", off hand " + offHand[0];
         }
     }
 }

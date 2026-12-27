@@ -233,6 +233,9 @@ final class StandInPlayer implements InvocationHandler {
                 return null;
             case "getInventory":
                 return emptyInventory;
+            case "getPersistentDataContainer":
+                // As a player's own: the record's shadow is written into it. The container of an item's meta is one.
+                return container();
             case "openInventory":
                 if (args[0] instanceof Inventory inventory) {
                     opened.add(inventory);
@@ -265,6 +268,17 @@ final class StandInPlayer implements InvocationHandler {
             default:
                 return emptyAnswer(proxy, method, args);
         }
+    }
+
+    private org.bukkit.persistence.PersistentDataContainer container;
+    private org.bukkit.inventory.meta.ItemMeta containerHolder;
+
+    private org.bukkit.persistence.PersistentDataContainer container() {
+        if (container == null) {
+            containerHolder = org.bukkit.Bukkit.getItemFactory().getItemMeta(org.bukkit.Material.STONE);
+            container = containerHolder.getPersistentDataContainer();
+        }
+        return container;
     }
 
     private void hear(Object said) {

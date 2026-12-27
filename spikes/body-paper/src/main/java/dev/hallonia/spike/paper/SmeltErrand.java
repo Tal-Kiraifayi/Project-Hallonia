@@ -224,6 +224,10 @@ final class SmeltErrand implements Errand {
         if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
             return true;
         }
+        if (worker.pack().refusalForAJob(done) != null) {
+            // The stored record's door: the "no room" this job knows. The piece stays in the furnace.
+            return false;
+        }
         int made = done.getAmount();
         int[] noRoomFor = new int[1];
         store.move(done + " out of the furnace", () -> {
@@ -241,7 +245,7 @@ final class SmeltErrand implements Errand {
      */
     boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
         Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
-        if (pick.isEmpty() && takeBackOneToBurn(slots, store)) {
+        if (pick.isEmpty() && takeBackOneToBurn(worker.pack(), slots, store)) {
             pick = rule.next(PackFuel.kindsIn(store.stock()));
         }
         if (pick.isEmpty() || wouldBurnTheLastInput(pick.get(), slots, store)) {
@@ -261,15 +265,19 @@ final class SmeltErrand implements Errand {
         return true;
     }
 
-    private static boolean takeBackOneToBurn(FurnaceInventory slots, PackStore store) {
+    private static boolean takeBackOneToBurn(CompanionPack pack, FurnaceInventory slots, PackStore store) {
         ItemStack cooking = slots.getSmelting();
         if (Items.isNothing(cooking) || PackFuel.kindOf(cooking.getType()).isEmpty()) {
+            return false;
+        }
+        if (pack.refusalForAJob(cooking.asQuantity(1)) != null) {
+            // The stored record's door: this piece comes into the pack again, so it is asked like any other.
             return false;
         }
         int left = cooking.getAmount() - 1;
         boolean[] room = new boolean[1];
         store.move("1 of " + cooking + " back out of the furnace", () -> {
-            room[0] = store.add(cooking.getType(), 1) == 0;
+            room[0] = store.add(cooking.asQuantity(1)) == 0;
             if (room[0]) {
                 slots.setSmelting(left == 0 ? null : cooking.asQuantity(left));
             }
@@ -331,11 +339,15 @@ final class SmeltErrand implements Errand {
     /** With nothing left to burn, what has not been cooked comes back to the pack. */
     boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack uncooked = slots.getSmelting();
-        if (!Items.isNothing(uncooked)) {
+        if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {
             store.move(uncooked + " back out of the furnace", () -> {
                 int noRoomFor = store.add(uncooked.clone());
                 slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
             }, asTheyAre(slots));
+        } else if (!Items.isNothing(uncooked)) {
+            // As a full pack leaves it: it stays in the furnace, and the owner is told where it is.
+            worker.say().accept("the " + uncooked.getAmount() + " " + Toolbelt.name(uncooked)
+                    + " not cooked stay in the furnace: the pack cannot keep them safely");
         }
         return refuse(worker, Ending.NO_FUEL,
                 "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");

@@ -86,6 +86,24 @@ final class CompanionPack implements InventoryHolder {
         }
     }
 
+    /**
+     * What decides whether an item may come into the pack from outside: the stored record's doors (step 3 of the fix
+     * for #434, section 5 of its page). A door that is not attached takes everything, as before.
+     */
+    @FunctionalInterface
+    interface Door {
+        /** Where an item comes in: into a named slot by a click, by a job's own add, or by a hand-over's. */
+        enum Move { CLICK, JOB, HAND_OVER }
+
+        /**
+         * @param incoming what would come in, all of it in one move (a drag or a hand-over has several parts)
+         * @param displaced what the move takes out of the pack in the same move
+         * @param move how it comes in; a job's refusal is told once, not each time
+         * @return why it may not come in, a line for the owner; null if it may
+         */
+        String refusal(List<ItemStack> incoming, List<ItemStack> displaced, Move move);
+    }
+
     private static final int SIZE = 45;
     /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
     static final int STORAGE_SLOTS = 36;
@@ -104,6 +122,7 @@ final class CompanionPack implements InventoryHolder {
     private final Inventory inventory;
     private final ItemMoves moves = new ItemMoves();
     private GaugeReading gaugeShown;
+    private Door door = (incoming, displaced, move) -> null;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
     /** True while its companion is leaving by itself or put away: no click moves anything in it. */
@@ -134,6 +153,61 @@ final class CompanionPack implements InventoryHolder {
         return moves;
     }
 
+    /** The door of the stored record's shadow; the demo attaches it to each companion made. */
+    void attach(Door door) {
+        this.door = door;
+    }
+
+    /**
+     * The one way to the door. Whether items are in doubt comes first: then the door is not asked and says nothing, as
+     * no move of ours is begun ({@link ItemMoves}) and the game's plain clicks go on.
+     */
+    private String askTheDoor(List<ItemStack> incoming, List<ItemStack> displaced, Door.Move move) {
+        return moves.inDoubt() ? null : door.refusal(incoming, displaced, move);
+    }
+
+    /** Why this item may not come into the pack from outside (a click, a hand-over); null if it may. */
+    String refusalFor(ItemStack incoming, ItemStack displaced) {
+        return refusalForAll(java.util.Collections.singletonList(incoming),
+                java.util.Collections.singletonList(displaced));
+    }
+
+    /** As {@link #refusalFor}, for a move of several parts: the sum of all of them is judged, not each alone. */
+    String refusalForAll(List<ItemStack> incoming, List<ItemStack> displaced) {
+        return askTheDoor(incoming, displaced, Door.Move.CLICK);
+    }
+
+    /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
+    String refusalForShiftIn(ItemStack incoming) {
+        return refusalForHandOver(java.util.Collections.singletonList(incoming));
+    }
+
+    /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */
+    String refusalForHandOver(List<ItemStack> incoming) {
+        return askTheDoor(incoming, java.util.Collections.nCopies(incoming.size(), null), Door.Move.HAND_OVER);
+    }
+
+    /** As {@link #refusalFor}, for a companion's own work: a pick-up or a furnace. The owner is told once. */
+    String refusalForAJob(ItemStack incoming) {
+        return askTheDoor(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
+                Door.Move.JOB);
+    }
+
+    /**
+     * Why this item may not be put on by a shift-click (or a click on a marker): it goes where it really goes, and
+     * that is asked. Its own free worn slot takes it as one more row, with nothing displaced; with none it goes to
+     * the storage, as the pack's own add does it. Null if it may.
+     */
+    String refusalForShiftClick(ItemStack incoming) {
+        return freeArmourSlotFor(incoming) == null ? refusalForShiftIn(incoming) : refusalFor(incoming, null);
+    }
+
+    /** Why this item may not be put on the worn slot at this index by a click on its marker; null if it may. */
+    String refusalForWearing(int index, ItemStack incoming) {
+        ItemStack there = inventory.getItem(index);
+        return refusalFor(incoming, isMarker(there) ? null : there);
+    }
+
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
     Collection<ItemStack> takeIn(ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
@@ -155,6 +229,11 @@ final class CompanionPack implements InventoryHolder {
     void handedOver() {
         handedOver = true;
         // What a screen put off to a later tick noted is over: it must not close or show anything of the next stay.
+        number++;
+    }
+
+    /** What is put off to a later tick for this pack's screens is over, as the owner's quit tidies it at once. */
+    void supersedeQueued() {
         number++;
     }
 
