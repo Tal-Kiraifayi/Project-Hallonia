@@ -61,9 +61,9 @@ ROW_COLUMNS = ('job', 'scene', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'a
 Row = namedtuple('Row', 'job scene block side tick own_ms whole_ms aged opponent walking searched searching said '
                  'gc_ms cows zombies stuck cells observing_ms damage_ms')
 Member = namedtuple('Member', 'walked catch_ups landed taken attempts', defaults=(0,))
-Job = namedtuple('Job', 'number done clock faults rows members owners pres commit rehearsal scenes order routes',
-                 defaults=((), '', False, (), (), {}))
-Block = namedtuple('Block', 'state reason side rows')
+Job = namedtuple('Job', 'number done clock faults rows members owners pres commit rehearsal scenes order routes doubled',
+                 defaults=((), '', False, (), (), {}, frozenset()))
+Block = namedtuple('Block', 'state reason side rows unrelated', defaults=(False,))
 SceneValue = namedtuple('SceneValue', 'typical slow search drift drift_abs mean_own p99_whole per_companion '
                         'without_us halves')
 Verdict = namedtuple('Verdict', 'code question text')
@@ -84,6 +84,7 @@ def position_of(scene, job):
 def parse_job(text):
     number, done, clock, faults, rows = None, False, None, [], []
     members, owners, pres, commit, rehearsal, scenes, order, routes = {}, {}, {}, '', False, (), (), {}
+    doubled = set()
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -112,10 +113,16 @@ def parse_job(text):
                     float(parts[4]), int(parts[5]), int(parts[6]), int(parts[7]),
                     int(parts[8]) if len(parts) > 8 else 0)))
             elif key == 'owner':
+                if (parts[1], int(parts[2])) in owners:
+                    doubled.add(('owner', parts[1], int(parts[2])))
                 owners[(parts[1], int(parts[2]))] = float(parts[3])
             elif key == 'route':
+                if (parts[1], int(parts[2])) in routes:
+                    doubled.add(('route', parts[1], int(parts[2])))
                 routes[(parts[1], int(parts[2]))] = int(parts[3])
             elif key == 'pre':
+                if (parts[1], int(parts[2])) in pres:
+                    doubled.add(('pre', parts[1], int(parts[2])))
                 pres[(parts[1], int(parts[2]))] = (int(parts[3]), int(parts[4]))
             continue
         cells = line.split('\t')
@@ -126,7 +133,8 @@ def parse_job(text):
                         *(int(c) for c in cells[14:18]),
                         int(cells[18]) / 1e6 if len(cells) > 18 and cells[18] != '' else 0.0,
                         int(cells[19]) / 1e6 if len(cells) > 19 and cells[19] != '' else 0.0))
-    return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order, routes)
+    return Job(number, done, clock, faults, rows, members, owners, pres, commit, rehearsal, scenes, order, routes,
+               frozenset(doubled))
 
 
 def classify_job(job):
@@ -142,7 +150,7 @@ def faulted_blocks(job, scene):
     for kind, text in job.faults:
         words = kind.split()
         if len(words) == 3 and words[0] == 'scene' and words[1] == scene:
-            found[int(words[2])] = text
+            found.setdefault(int(words[2]), []).append(text)
     return found
 
 
@@ -315,11 +323,21 @@ def judge_blocks(job, scene):
         problem = _block_problem(job, scene, number, rows) if rows else 'no rows'
         if problem:
             state, reason = st.MISSING, problem
-        elif number in faults:
-            state, reason = st.INVALID, faults[number]
         else:
-            reason = _rule_everywhere(rows) or _RULES[scene](job, number, side, rows)
-            state = st.INVALID if reason else st.OK
+            # All the rules run on every block, and every fault line is kept: a block is unrelated to speed only if a
+            # listed set-up fault is its only cause.
+            causes = list(faults.get(number, []))
+            doubled = [k for k in ('owner', 'route', 'pre') if (k, scene, number) in job.doubled]
+            if doubled:
+                causes.append(f'the line "{doubled[0]}" is written twice')
+            rule = _rule_everywhere(rows) or _RULES[scene](job, number, side, rows)
+            if rule:
+                causes.append(rule)
+            state = st.INVALID if causes else st.OK
+            reason = '; '.join(causes)
+            blocks[number] = Block(state, reason, side, rows,
+                                   bool(causes) and all(is_unrelated(c) for c in causes))
+            continue
         blocks[number] = Block(state, reason, side, rows)
     return blocks
 
@@ -375,7 +393,7 @@ class Analysis:
         # Blocks that are invalid for a cause not shown to be unrelated to speed: the scene has no verdict (design, 5a).
         self.unexplained = [(n, b, blk.reason) for n, j in sorted(jobs.items()) if j is not None and j.done
                             for b, blk in judge_blocks(j, scene).items()
-                            if blk.state == st.INVALID and not is_unrelated(blk.reason)]
+                            if blk.state == st.INVALID and not blk.unrelated]
         self.without_us = st.median(self.without_us_series) if self.without_us_series else None
 
 
@@ -517,6 +535,22 @@ def near_miss_lines(jobs, analyses):
     return lines
 
 
+def attempts_line(jobs):
+    """Blows taken beside attempts (every blow aimed at a companion, cancelled or not) in "Fighting", side "with"."""
+    taken, attempts = [], []
+    for job in jobs.values():
+        if job is None:
+            continue
+        for (scene, number), listed in job.members.items():
+            if scene == 'fighting' and sides_of(job)[number - 1] == 'with':
+                taken += [m.taken for _, m in listed]
+                attempts += [m.attempts for _, m in listed]
+    if not taken:
+        return 'blows in "Fighting": none seen'
+    return (f'blows in "Fighting", side with, for each companion and block: taken median {st.median(taken)}, least '
+            f'{min(taken)}; attempts (cancelled ones too, never judged) median {st.median(attempts)}')
+
+
 def cells_line(jobs):
     searches = sum(r.searching for j in jobs.values() if j is not None for r in j.rows
                    if r.scene == 'noway' and r.side == 'with')
@@ -559,13 +593,13 @@ def report(jobs, result):
     lines.append('')
     for scene in SCENES:
         lines += split_lines(scene, analyses[scene])
-    lines += ['', cells_line(jobs), ''] + observing_lines(jobs)
+    lines += ['', cells_line(jobs), attempts_line(jobs), ''] + observing_lines(jobs)
     near = near_miss_lines(jobs, analyses)
     if near:
         lines += ['', 'over by less than what the observing may have added:'] + near
     lines += ['', 'blocks that are not valid, and why:']
     invalid = [f'  job {n}, {scene}, block {b}: {blk.state}: {blk.reason}'
-               + (' [unrelated to speed]' if blk.state == st.INVALID and is_unrelated(blk.reason) else '')
+               + (' [unrelated to speed]' if blk.unrelated else '')
                for n, j in sorted(jobs.items()) if j is not None and j.done
                for scene in SCENES for b, blk in judge_blocks(j, scene).items() if blk.state != st.OK]
     lines += invalid or ['  none']

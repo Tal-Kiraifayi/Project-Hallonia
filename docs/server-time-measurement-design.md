@@ -286,6 +286,10 @@ other cause (bodies that lost ticks, a tick that threw, a rule of the scene not 
 that stopped) is not shown unrelated: that scene has **no verdict**, even if nine jobs are valid, as section 4 asks.
 Times and distances must be finite and not below zero, and each of the 25 companions has exactly one line.
 
+**A fault never stands alone:** every rule runs on every block and every fault line is kept; a block is unrelated to
+speed only if a listed set-up fault is its *only* cause. A line of the notes (owner, route, pre) written twice makes its
+block invalid. A blow struck inside a companion's own tick is timed in `damage_ns` and taken out of `own_ns`.
+
 **Blows counted** are timed too, and booked to the server tick in which the event came (the column `damage_ns`), not to
 the next one; the judge shows them beside, not inside, the observing.
 

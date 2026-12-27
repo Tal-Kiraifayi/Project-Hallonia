@@ -86,6 +86,8 @@ final class ServerTimeRun implements Listener {
     private ServerTimeScene scene;
     /** Time spent counting blows, by the server's tick number, until the block is written. */
     private final Map<Integer, Long> damageTimes = new HashMap<>();
+    /** All of it, running: what a blow inside the companions' own tick cost is taken out of that tick's own time. */
+    private long damageNanosTotal;
     private boolean wide;
     private final List<Arena> arenas = new ArrayList<>();
     /** Whole tick, in ms, by the server's own tick number, from the end event. */
@@ -247,7 +249,9 @@ final class ServerTimeRun implements Listener {
             // it happened in (the number the start event gave), written as a column of its own, "damage_ns".
             long from = System.nanoTime();
             scene.onDamage(event);
-            damageTimes.merge(serverTickNumber, System.nanoTime() - from, Long::sum);
+            long spent = System.nanoTime() - from;
+            damageNanosTotal += spent;
+            damageTimes.merge(serverTickNumber, spent, Long::sum);
         }
     }
 
@@ -503,6 +507,7 @@ final class ServerTimeRun implements Listener {
             scene.before(age);
             observing += System.nanoTime() - from;
         }
+        long damageBefore = damageNanosTotal;
         long start = System.nanoTime();
         if (segment.kind() == Kind.CLOCK) {
             if (waitsInTick(age)) {
@@ -517,7 +522,8 @@ final class ServerTimeRun implements Listener {
                 }
             }
         }
-        long own = System.nanoTime() - start;
+        // A blow struck inside companion.tick() has its handler's time in damage_ns; it is not also in own_ns.
+        long own = Math.max(0L, System.nanoTime() - start - (damageNanosTotal - damageBefore));
         // What the scene does besides the companions' ticks (the owner's moves, healing, counting blows, reading the
         // searches) runs inside the whole tick and is charged to it, on the side "with" more than on "without": it is
         // timed on its own, shown by the judge, and not taken off.

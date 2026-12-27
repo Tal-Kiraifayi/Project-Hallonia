@@ -393,6 +393,24 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
         self.assertIn('not shown unrelated to speed', result.text)
 
+    def test_a_set_up_fault_that_also_lost_ticks_is_not_unrelated_to_speed(self):
+        jobs = self.jobs()
+        for n in (1, 2, 3):
+            jobs[n] = parsed(n, faults=[('scene crowd 1', 'putAt did not succeed')],
+                             blocks={('crowd', 1): {'rows': {'aged': const(24)}}})
+        result = sc.verdict(jobs)
+        self.assertEqual((result.code, result.question), (st.NO_VERDICT, 2))
+        block = sc.judge_blocks(jobs[1], 'crowd')[1]
+        self.assertFalse(block.unrelated)
+        self.assertIn('putAt did not succeed', block.reason)
+        self.assertIn('24 of 25 bodies', block.reason)
+
+    def test_two_listed_set_up_faults_alone_are_unrelated(self):
+        job = parsed(1, faults=[('scene crowd 1', 'putAt did not succeed'),
+                                ('scene crowd 1', 'not in its intended cell: 1,2 for cell 3')])
+        block = sc.judge_blocks(job, 'crowd')[1]
+        self.assertEqual((block.state, block.unrelated), (st.INVALID, True))
+
     def test_a_tick_that_threw_in_three_jobs_leaves_no_verdict(self):
         jobs = self.jobs()
         for n in (1, 2, 3):
@@ -534,6 +552,22 @@ class SoundValueTests(unittest.TestCase):
         self.assertEqual(state('fighting', 1, notes={'no_members': True}).state, st.INVALID)
 
 
+class DoubledLineTests(unittest.TestCase):
+    def doubled(self, scene, line):
+        text = job_text(1) + line
+        job = sc.parse_job(text)
+        return sc.judge_blocks(job, scene)
+
+    def test_a_line_written_twice_makes_its_block_invalid(self):
+        self.assertEqual(self.doubled('following', '# owner\tfollowing\t1\t100.0\n')[1].state, st.INVALID)
+        self.assertEqual(self.doubled('following', '# route\tfollowing\t1\t12345\n')[1].state, st.INVALID)
+        self.assertEqual(self.doubled('noway', '# pre\tnoway\t1\t25\t40\n')[1].state, st.INVALID)
+        self.assertIn('written twice', self.doubled('noway', '# pre\tnoway\t1\t25\t40\n')[1].reason)
+
+    def test_the_blocks_without_a_doubled_line_stay_ok(self):
+        self.assertEqual(self.doubled('following', '# owner\tfollowing\t1\t100.0\n')[2].state, st.OK)
+
+
 class RouteTests(unittest.TestCase):
     def test_an_owner_route_that_differs_between_blocks_makes_that_block_invalid(self):
         job = parsed(1, blocks={('following', 3): {'notes': {'route': 999}}})
@@ -559,6 +593,11 @@ class BlowsAndDamageTests(unittest.TestCase):
         self.assertEqual(sc.observing(jobs, 'fighting', 'with', damage=True), (0.25, 0.25))
         self.assertEqual(sc.observing(jobs, 'fighting', 'with'), (0.0, 0.0))
         self.assertIn('counting blows (booked to the tick it happened in', sc.report(jobs, sc.verdict(jobs)))
+
+    def test_attempts_are_printed_beside_the_blows_taken(self):
+        jobs = {1: parsed(1)}
+        text = sc.report(jobs, sc.verdict(jobs))
+        self.assertIn('taken median 10.0, least 10; attempts (cancelled ones too, never judged) median 12.0', text)
 
 
 class CellsSourceTests(unittest.TestCase):
