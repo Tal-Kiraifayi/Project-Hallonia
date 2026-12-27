@@ -22,6 +22,21 @@ class WayFinderTest {
         return Destination.near(x + 0.5, y, z + 0.5, 0.0, 0);
     }
 
+    /**
+     * The search with its memory and without it must give the same route and look at the same cells: every world
+     * of this class is also a check that no remembered answer is wrong.
+     */
+    private static Route findChecked(Terrain world, Cell start, Destination destination) {
+        return findChecked(world, start, destination, Set.of());
+    }
+
+    private static Route findChecked(Terrain world, Cell start, Destination destination, Set<Step> leftOut) {
+        Route plain = WayFinder.findWithoutMemory(world, start, destination, leftOut);
+        Route remembered = WayFinder.find(world, start, destination, leftOut);
+        assertEquals(plain, remembered);
+        return remembered;
+    }
+
     private static double length(Cell start, List<Cell> steps) {
         double length = 0.0;
         Cell from = start;
@@ -35,7 +50,7 @@ class WayFinderTest {
     @Test
     void aStraightLineOnFlatGround() {
         BlockWorld world = new BlockWorld().floor(-2, -2, 12, 2);
-        Route route = WayFinder.find(world, START, cell(10, 1, 0));
+        Route route = findChecked(world, START, cell(10, 1, 0));
         List<Cell> expected = new ArrayList<>();
         for (int x = 1; x <= 10; x++) {
             expected.add(new Cell(x, 1, 0));
@@ -47,7 +62,7 @@ class WayFinderTest {
     @Test
     void roundAWallByItsEndWithoutCuttingItsCorners() {
         BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).wall(5, -3, 5, 3);
-        Route route = WayFinder.find(world, START, cell(10, 1, 0));
+        Route route = findChecked(world, START, cell(10, 1, 0));
         assertTrue(route.isFound());
         assertEquals(10, route.steps().size());
         assertEquals(8 * Math.sqrt(2.0) + 2.0, length(START, route.steps()), 1e-9);
@@ -58,7 +73,7 @@ class WayFinderTest {
     @Test
     void upAStepOfOneBlock() {
         BlockWorld world = new BlockWorld().floor(0, -1, 10, 1).fill(5, 1, -1, 10, 1, 1);
-        Route route = WayFinder.find(world, START, cell(8, 2, 0));
+        Route route = findChecked(world, START, cell(8, 2, 0));
         assertEquals(List.of(new Cell(1, 1, 0), new Cell(2, 1, 0), new Cell(3, 1, 0), new Cell(4, 1, 0),
                 new Cell(5, 2, 0), new Cell(6, 2, 0), new Cell(7, 2, 0), new Cell(8, 2, 0)), route.steps());
     }
@@ -66,7 +81,7 @@ class WayFinderTest {
     @Test
     void notUpAStepOfTwoBlocks() {
         BlockWorld world = new BlockWorld().floor(0, -1, 10, 1).fill(5, 1, -1, 10, 2, 1);
-        Route route = WayFinder.find(world, START, cell(8, 3, 0));
+        Route route = findChecked(world, START, cell(8, 3, 0));
         assertEquals(Route.Outcome.NO_ROUTE, route.outcome());
         assertTrue(route.steps().isEmpty());
     }
@@ -74,13 +89,13 @@ class WayFinderTest {
     @Test
     void notOntoAFenceWhichIsTallerThanAJump() {
         BlockWorld world = new BlockWorld().floor(0, 0, 10, 0).block(5, 1, 0, BlockWorld.FENCE);
-        assertEquals(Route.Outcome.NO_ROUTE, WayFinder.find(world, START, cell(8, 1, 0)).outcome());
+        assertEquals(Route.Outcome.NO_ROUTE, findChecked(world, START, cell(8, 1, 0)).outcome());
     }
 
     @Test
     void overAFullBlockWhichAJumpClears() {
         BlockWorld world = new BlockWorld().floor(0, 0, 10, 0).solid(5, 1, 0);
-        Route route = WayFinder.find(world, START, cell(8, 1, 0));
+        Route route = findChecked(world, START, cell(8, 1, 0));
         assertTrue(route.steps().contains(new Cell(5, 2, 0)));
         assertEquals(new Cell(6, 1, 0), route.steps().get(5));
     }
@@ -88,13 +103,13 @@ class WayFinderTest {
     @Test
     void noJumpUnderALowCeiling() {
         BlockWorld world = new BlockWorld().floor(0, 0, 10, 0).fill(5, 1, 0, 10, 1, 0).solid(4, 3, 0);
-        assertEquals(Route.Outcome.NO_ROUTE, WayFinder.find(world, START, cell(8, 2, 0)).outcome());
+        assertEquals(Route.Outcome.NO_ROUTE, findChecked(world, START, cell(8, 2, 0)).outcome());
     }
 
     @Test
     void downADropOfThree() {
         BlockWorld world = new BlockWorld().fill(0, 0, -1, 4, 3, 1).floor(5, -1, 10, 1);
-        Route route = WayFinder.find(world, new Cell(0, 4, 0), cell(8, 1, 0));
+        Route route = findChecked(world, new Cell(0, 4, 0), cell(8, 1, 0));
         assertTrue(route.isFound());
         assertEquals(new Cell(5, 1, 0), route.steps().get(4));
     }
@@ -102,27 +117,27 @@ class WayFinderTest {
     @Test
     void notDownADropOfFour() {
         BlockWorld world = new BlockWorld().fill(0, 0, -1, 4, 4, 1).floor(5, -1, 10, 1);
-        assertEquals(Route.Outcome.NO_ROUTE, WayFinder.find(world, new Cell(0, 5, 0), cell(8, 1, 0)).outcome());
+        assertEquals(Route.Outcome.NO_ROUTE, findChecked(world, new Cell(0, 5, 0), cell(8, 1, 0)).outcome());
     }
 
     @Test
     void noCuttingACornerWhenOneSideIsBlocked() {
         BlockWorld world = new BlockWorld().floor(-3, -3, 3, 3).wall(1, 0, 1, 0);
-        Route route = WayFinder.find(world, START, cell(1, 1, 1));
+        Route route = findChecked(world, START, cell(1, 1, 1));
         assertEquals(List.of(new Cell(0, 1, 1), new Cell(1, 1, 1)), route.steps());
     }
 
     @Test
     void aDiagonalWhenBothSidesAreOpen() {
         BlockWorld world = new BlockWorld().floor(-3, -3, 3, 3);
-        assertEquals(List.of(new Cell(1, 1, 1)), WayFinder.find(world, START, cell(1, 1, 1)).steps());
+        assertEquals(List.of(new Cell(1, 1, 1)), findChecked(world, START, cell(1, 1, 1)).steps());
     }
 
     @Test
     void aDestinationWalledInCannotBeReached() {
         BlockWorld world = new BlockWorld().floor(-5, -5, 5, 5).wall(2, -1, 4, 1);
         world.remove(3, 1, 0).remove(3, 2, 0);
-        Route route = WayFinder.find(world, START, cell(3, 1, 0));
+        Route route = findChecked(world, START, cell(3, 1, 0));
         assertEquals(Route.Outcome.NO_ROUTE, route.outcome());
         assertTrue(route.steps().isEmpty());
     }
@@ -131,7 +146,7 @@ class WayFinderTest {
     void aSearchStopsAtItsBudgetAndHandsOverNothing() {
         BlockWorld world = new BlockWorld().floor(-40, -40, 40, 40).wall(19, -1, 21, 1);
         world.remove(20, 1, 0).remove(20, 2, 0);
-        Route route = WayFinder.find(world, START, cell(20, 1, 0));
+        Route route = findChecked(world, START, cell(20, 1, 0));
         assertEquals(Route.Outcome.OUT_OF_BUDGET, route.outcome());
         assertEquals(WayFinder.MOST_EXPANDED, route.expanded());
         assertTrue(route.steps().isEmpty());
@@ -140,7 +155,7 @@ class WayFinderTest {
     @Test
     void noCellFurtherThanThirtyTwoBlocksIsLookedAt() {
         BlockWorld world = new BlockWorld().floor(0, 0, 50, 0);
-        Route route = WayFinder.find(world, START, cell(40, 1, 0));
+        Route route = findChecked(world, START, cell(40, 1, 0));
         assertEquals(Route.Outcome.TOWARDS, route.outcome());
         Cell end = route.steps().get(route.steps().size() - 1);
         assertTrue(end.x() >= WayFinder.FURTHEST - WayFinder.NEAR_ENOUGH && end.x() <= WayFinder.FURTHEST, end.toString());
@@ -152,14 +167,14 @@ class WayFinderTest {
     void aLeaderSixtyBlocksOffIsApproachedLegByLeg() {
         BlockWorld world = new BlockWorld().floor(-2, -3, 70, 3);
         Destination leader = Destination.near(60.5, 1.0, 0.5, 2.5, 1);
-        Route first = WayFinder.find(world, START, leader);
+        Route first = findChecked(world, START, leader);
         assertEquals(Route.Outcome.TOWARDS, first.outcome());
         assertFalse(first.isFound());
         assertTrue(first.getsNearer());
         Cell end = first.steps().get(first.steps().size() - 1);
         assertTrue(end.x() >= WayFinder.FURTHEST - 1, end.toString());
         assertTrue(first.expanded() < 100, "looked at " + first.expanded());
-        Route second = WayFinder.find(world, end, leader);
+        Route second = findChecked(world, end, leader);
         assertTrue(second.isFound(), second.outcome().toString());
         Cell last = second.steps().get(second.steps().size() - 1);
         assertTrue(leader.isReachedAt(last));
@@ -177,14 +192,14 @@ class WayFinderTest {
             world.solid(k, k, 0);
         }
         Destination leader = Destination.near(30.5, 31.0, 0.5, 2.5, 1);
-        Route first = WayFinder.find(world, START, leader);
+        Route first = findChecked(world, START, leader);
         assertEquals(Route.Outcome.TOWARDS, first.outcome());
         assertTrue(first.getsNearer());
         Cell end = first.steps().get(first.steps().size() - 1);
         assertEquals(end.x() + 1, end.y(), end.toString());
         assertTrue(START.distanceTo(end) <= WayFinder.FURTHEST, end.toString());
         assertTrue(end.x() >= 20, end.toString());
-        Route second = WayFinder.find(world, end, leader);
+        Route second = findChecked(world, end, leader);
         assertTrue(second.isFound(), second.outcome().toString());
     }
 
@@ -192,7 +207,7 @@ class WayFinderTest {
     void aLeaderBeyondAWallWithAGapInsideReachIsReached() {
         BlockWorld world = new BlockWorld().floor(-2, -12, 30, 12).wall(10, -12, 10, 12);
         world.remove(10, 1, 8).remove(10, 2, 8);
-        Route route = WayFinder.find(world, START, Destination.near(20.5, 1.0, 0.5, 2.5, 1));
+        Route route = findChecked(world, START, Destination.near(20.5, 1.0, 0.5, 2.5, 1));
         assertTrue(route.isFound());
         assertTrue(route.steps().contains(new Cell(10, 1, 8)));
     }
@@ -200,7 +215,7 @@ class WayFinderTest {
     @Test
     void aRouteTowardsIsNeverReportedAsFound() {
         BlockWorld world = new BlockWorld().floor(-2, -2, 50, 2);
-        Route route = WayFinder.find(world, START, cell(45, 1, 0));
+        Route route = findChecked(world, START, cell(45, 1, 0));
         assertEquals(Route.Outcome.TOWARDS, route.outcome());
         assertFalse(route.isFound());
         assertFalse(route.steps().isEmpty());
@@ -210,7 +225,7 @@ class WayFinderTest {
     void walledInWithALeaderBeyondReachItCannotGetNearer() {
         BlockWorld world = new BlockWorld().floor(-5, -5, 5, 5).wall(-1, -1, 1, -1).wall(-1, 1, 1, 1).wall(-1, 0, -1, 0)
                 .wall(1, 0, 1, 0);
-        Route route = WayFinder.find(world, START, cell(60, 1, 0));
+        Route route = findChecked(world, START, cell(60, 1, 0));
         assertEquals(Route.Outcome.TOWARDS, route.outcome());
         assertFalse(route.getsNearer());
         assertTrue(route.steps().isEmpty());
@@ -226,13 +241,13 @@ class WayFinderTest {
     @Test
     void aDestinationThirtyTwoBlocksAwayIsStillReached() {
         BlockWorld world = new BlockWorld().floor(0, 0, 50, 0);
-        assertEquals(32, WayFinder.find(world, START, cell(32, 1, 0)).steps().size());
+        assertEquals(32, findChecked(world, START, cell(32, 1, 0)).steps().size());
     }
 
     @Test
     void aStartThatIsAlreadyThereIsARouteOfNoSteps() {
         BlockWorld world = new BlockWorld().floor(-1, -1, 1, 1);
-        Route route = WayFinder.find(world, START, cell(0, 1, 0));
+        Route route = findChecked(world, START, cell(0, 1, 0));
         assertTrue(route.isFound());
         assertTrue(route.steps().isEmpty());
     }
@@ -240,7 +255,7 @@ class WayFinderTest {
     @Test
     void theSameWorldGivesTheSameRoute() {
         BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).wall(5, -3, 5, 3);
-        assertEquals(WayFinder.find(world, START, cell(10, 1, 0)), WayFinder.find(world, START, cell(10, 1, 0)));
+        assertEquals(findChecked(world, START, cell(10, 1, 0)), findChecked(world, START, cell(10, 1, 0)));
     }
 
     /**
@@ -250,7 +265,7 @@ class WayFinderTest {
     @Test
     void roundAWallOfBoardsByItsGap() {
         BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).boards(5, -4, 5, 1, 1, 1, 0).boards(5, 3, 5, 4, 1, 1, 0);
-        Route route = WayFinder.find(world, START, cell(10, 1, 0));
+        Route route = findChecked(world, START, cell(10, 1, 0));
         assertTrue(route.isFound());
         assertTrue(route.steps().contains(new Cell(5, 1, 2)) && route.steps().contains(new Cell(6, 1, 2)), route.steps().toString());
         Cell from = START;
@@ -264,7 +279,7 @@ class WayFinderTest {
     void aStepLeftOutIsNotTaken() {
         BlockWorld world = new BlockWorld().floor(-2, -2, 12, 2);
         Step leftOut = new Step(new Cell(4, 1, 0), new Cell(5, 1, 0));
-        Route route = WayFinder.find(world, START, cell(10, 1, 0), Set.of(leftOut));
+        Route route = findChecked(world, START, cell(10, 1, 0), Set.of(leftOut));
         assertTrue(route.isFound());
         assertEquals(8.0 + 2.0 * Math.sqrt(2.0), length(START, route.steps()), 1e-9);
         Cell from = START;
@@ -277,7 +292,7 @@ class WayFinderTest {
     @Test
     void withItsOnlyStepLeftOutThereIsNoRoute() {
         BlockWorld world = new BlockWorld().floor(0, 0, 10, 0);
-        Route route = WayFinder.find(world, START, cell(8, 1, 0), Set.of(new Step(new Cell(3, 1, 0), new Cell(4, 1, 0))));
+        Route route = findChecked(world, START, cell(8, 1, 0), Set.of(new Step(new Cell(3, 1, 0), new Cell(4, 1, 0))));
         assertEquals(Route.Outcome.NO_ROUTE, route.outcome());
     }
 
@@ -302,10 +317,19 @@ class WayFinderTest {
     @Test
     void roundTheOpenEndOfAWallInTheNeoForgeCheckArena() {
         BlockWorld arena = new BlockWorld().floor(-15, -6, 15, 6).fill(-15, 5, -6, 15, 5, 6).wall(0, -6, 0, -4);
-        Route route = WayFinder.find(arena, new Cell(-1, 1, -6), cell(1, 1, -6));
+        Route route = findChecked(arena, new Cell(-1, 1, -6), cell(1, 1, -6));
         assertEquals(Route.Outcome.FOUND, route.outcome());
         assertEquals(8, route.steps().size());
         assertTrue(route.steps().contains(new Cell(0, 1, -3)));
+    }
+
+    /** The same start and goal, then the opposite direction, over a world with a rise and boards: both agree. */
+    @Test
+    void theSameWayInTheOppositeDirectionAgreesWithAndWithoutMemory() {
+        BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).fill(5, 1, -6, 6, 1, 6).boards(8, -4, 8, 1, 1, 1, 0);
+        Route there = findChecked(world, START, cell(10, 1, 0));
+        Route back = findChecked(world, new Cell(10, 1, 0), cell(0, 1, 0));
+        assertTrue(there.isFound() && back.isFound());
     }
 
     private static void assertThrowsIllegalArgument(Runnable action) {
