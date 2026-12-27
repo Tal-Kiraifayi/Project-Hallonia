@@ -155,8 +155,10 @@ furnaces and on the ground round every place either of them was: none may be los
   job is left once put away, and none goes on after `come`. Fails on a T1 that does not drop the work.
 - `put_away_job_that_will_not_be_put_down_is_dropped_too`: the job in hand throws as it is put down, and one waits:
   put away at the first try, no job, and none goes on after `come`. Fails on a job put down before it is out of hand.
-- `put_away_living_body_after_a_return_that_threw`: fails on a removal that trusts the return's own count and
-  leaves a living body behind.
+- `put_away_while_a_return_that_threw_is_tried_again`: fails on a body the return could not bind that stays in the
+  world, on a return given up, and on the owner told of the trouble at each try. Until issue #432 it was
+  `put_away_living_body_after_a_return_that_threw`, a living body with the return's count still running, which that
+  issue ended: such a body is now taken out.
 - `put_away_request_screen_left_open_takes_nothing`: fails on a click taken on a screen that did not close.
 - `put_away_closes_its_screens`: fails on a T1 that closes no screen, or another player's.
 - `put_away_old_tidying_does_not_run_after_come`: a tidying queued before T1, `come` in the same tick, then a new

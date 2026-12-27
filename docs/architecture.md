@@ -200,11 +200,13 @@ classDiagram
     class BodyChanges {
         <<interface>>
         +bodyMade(B) void
+        +dress(B) void
+        +mayDressAgain(B) boolean
         +remaking(B) void
         +leavingWithItsArea(Standing, B) void
         +lettingGo(B) void
     }
-    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own, and ends its sleep as its area unloads"
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body and then dresses it, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own, and ends its sleep as its area unloads"
     note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
@@ -1508,7 +1510,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `WayTerrainChecks` | what `BlockTerrain` answers about thin and low shapes, asked directly: two checks | [WayTerrainChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/WayTerrainChecks.java) |
 | `FollowFarChecks` | following far off on foot: a long walk on open ground and round a wall, cannot keep up, a body unloaded as its owner went; four checks | [FollowFarChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/FollowFarChecks.java) |
 
-The table is a selection. `Checks.all` registers 48 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
+The table is a selection. `Checks.all` registers 49 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
 
 Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
 

@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Resurrection.Hold;
@@ -23,7 +24,8 @@ class ResurrectionTest {
     private static final BooleanSupplier GROUND = () -> true;
     private static final BooleanSupplier NO_GROUND = () -> false;
 
-    private final Resurrection resurrection = new Resurrection();
+    private final List<String> logged = new ArrayList<>();
+    private final Resurrection resurrection = new Resurrection(logged::add);
 
     /** Ticks the countdown down to its last tick, every tick telling nothing. */
     private void countDown() {
@@ -106,6 +108,106 @@ class ResurrectionTest {
         resurrection.tick(NO_MONSTER, GROUND);
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+    }
+
+    /** Issue 432: a throw is reported once for a death, not at each try, and the return is not given up. */
+    @Test
+    void aTryThatThrowsIsRaisedOnceInADeathAndTriedAgain() {
+        BooleanSupplier throwing = () -> {
+            throw new IllegalStateException("staged: no body can be made");
+        };
+        for (int death = 1; death <= 2; death++) {
+            countDown();
+            assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, throwing), "death " + death);
+            for (int attempt = 2; attempt <= 4; attempt++) {
+                waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+                assertEquals(Optional.empty(), resurrection.tick(NO_MONSTER, throwing), "try " + attempt);
+                assertTrue(resurrection.hasBegun(), "still dead after try " + attempt);
+            }
+            waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+            assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
+        }
+        assertEquals(List.of(), logged, "the same cause again is not logged");
+    }
+
+    /** A try that puts the body back throws for this cause; the next one asks 20 ticks later. */
+    private Optional<DeathLines> laterTryThrowing(String cause) {
+        return laterTryThrowing(new IllegalStateException(cause));
+    }
+
+    private Optional<DeathLines> laterTryThrowing(RuntimeException threw) {
+        waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+        return resurrection.tick(NO_MONSTER, () -> {
+            throw threw;
+        });
+    }
+
+    /** As thrown at this line of the maker. */
+    private static RuntimeException thrownAt(int line, String message) {
+        RuntimeException threw = new IllegalStateException(message);
+        threw.setStackTrace(new StackTraceElement[] {new StackTraceElement("Maker", "make", "Maker.java", line)});
+        return threw;
+    }
+
+    /** The first try of this death throws, and that is raised. */
+    private void firstTryThrowing(RuntimeException threw) {
+        countDown();
+        assertThrows(RuntimeException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw threw;
+        }));
+    }
+
+    /** Only the first throw of a death is raised; another cause after it must still leave a line, and only one. */
+    @Test
+    void aLaterTryThatThrowsForAnotherCauseIsLoggedOnceForEachCause() {
+        firstTryThrowing(thrownAt(1, "one"));
+        RuntimeException another = new IllegalArgumentException("three");
+        another.setStackTrace(thrownAt(1, "").getStackTrace());
+        for (RuntimeException threw : List.of(thrownAt(1, "one"), thrownAt(2, "two"), thrownAt(2, "two"),
+                thrownAt(1, "one"), another, thrownAt(2, "two"), another)) {
+            assertEquals(Optional.empty(), laterTryThrowing(threw), threw.toString());
+        }
+        assertEquals(List.of("the return threw again, for another cause: java.lang.IllegalStateException: two",
+                "the return threw again, for another cause: java.lang.IllegalArgumentException: three"), logged);
+    }
+
+    /** A message that names the new body is new at each try; the cause is not. */
+    @Test
+    void theSameCauseWithANewMessageAtEachTryIsNotLoggedAgain() {
+        firstTryThrowing(thrownAt(1, "body 1 can not be taken on"));
+        for (int body = 2; body <= 5; body++) {
+            assertEquals(Optional.empty(), laterTryThrowing(thrownAt(1, "body " + body + " can not be taken on")));
+        }
+        assertEquals(List.of(), logged);
+    }
+
+    /** One raised and nine logged make the ten causes a death tells apart; the next death counts anew. */
+    @Test
+    void aDeathLogsNoMoreThanItsMostCauses() {
+        firstTryThrowing(thrownAt(1, "line 1"));
+        for (int line = 2; line <= 30; line++) {
+            assertEquals(Optional.empty(), laterTryThrowing(thrownAt(line, "line " + line)));
+        }
+        assertEquals(9, logged.size(), "lines: " + logged);
+        firstTryThrowing(thrownAt(30, "line 30"));
+        laterTryThrowing(thrownAt(29, "line 29"));
+        assertEquals(10, logged.size(), "a new death");
+    }
+
+    /** The monster has left and putting the body back throws: no monster holds it now, and come must not say so. */
+    @Test
+    void aTryThatThrowsAfterTheMonsterHasLeftIsNotHeldByIt() {
+        countDown();
+        assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+        waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
+        assertThrows(IllegalStateException.class, () -> resurrection.tick(NO_MONSTER, () -> {
+            throw new IllegalStateException("staged: the new body can not be taken on");
+        }));
+        for (int attempt = 2; attempt <= 3; attempt++) {
+            assertEquals(Optional.empty(), resurrection.hold());
+            assertEquals(List.of(DeathLines.deathNotice, DeathLines.resurrectTimer), resurrection.heardOnCome());
+            laterTryThrowing("staged: the new body can not be taken on");
+        }
     }
 
     @Test
