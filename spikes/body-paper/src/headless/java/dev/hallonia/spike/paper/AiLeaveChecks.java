@@ -201,6 +201,9 @@ final class AiLeaveChecks {
      * ever led is not touched, however much time passes.
      */
     private static final class QuietButConnectedAndNeverLedStay extends LeaveCheck {
+        /** Longer in real time than the wait timer (30 seconds), so a call ending on its timer is no failure here. */
+        private static final long WAIT_ANSWER_LIMIT_SECONDS = 60;
+
         @Override
         public String id() {
             return "loop_ai_app_not_closed_or_never_attached_companion_stays";
@@ -214,13 +217,14 @@ final class AiLeaveChecks {
         }
 
         /**
-         * The wait timer at 15 seconds, so a wait call stays open through the listening that follows it, and the nudge
+         * The wait timer at 30 seconds of real time, so a wait call stays open through the listening that follows
+         * it, and the nudge
          * at 10 minutes, more than the check moves the clock on once an app has attached: at its default a nudge would
          * answer the wait call, and the 300 seconds would not be spent with one open.
          */
         @Override
         String settings() {
-            return "  wait-seconds: 15\n  nudge-minutes: 10\n";
+            return "  wait-seconds: 30\n  nudge-minutes: 10\n";
         }
 
         @Override
@@ -235,21 +239,36 @@ final class AiLeaveChecks {
             untilAWaitIsOpen();
             clock.advance(300);
             quietly();
-            expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open, so this shows nothing of one");
+            expect(own.loop().loop().hasOpenWait(),
+                    "the wait call should still be open; it may have timed out (30 seconds of real time) or answered"
+                    + " early, and then this shows nothing of an open one; its reply: "
+                    + (open.isDone() && !open.isCompletedExceptionally() ? open.join() : "none"));
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
-            open.get(15, TimeUnit.SECONDS);
+            // The next call takes over while the first is still open, so no moment is without a wait call open: the
+            // first answers replaced. Were the first to end on its own timer before, there would be a gap of 300
+            // seconds since the last arrival, and the question asked in it would tell "gone" and bring the leaving.
+            CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
+            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+            expectEqual(Map.of("replaced", true), first,
+                    "the reply of the first wait call, which should have answered replaced when the next one came; it"
+                    + " may have timed out or answered early, and then for a moment none was open, 300 seconds after"
+                    + " the last arrived, and the question asked then tells \"gone\"");
             for (int round = 0; round < 2; round++) {
-                CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
-                untilAWaitIsOpen();
+                if (round > 0) {
+                    next = callInTheBackground("wait_for_event");
+                    untilAWaitIsOpen();
+                }
                 clock.advance(100);
-                next.get(15, TimeUnit.SECONDS);
+                next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
+                // The gap with no wait call open: the question is asked in it, 100 seconds after the last arrived.
+                quietly();
             }
-            quietly();
-            expectEqual(List.of(), lines(heard), "the lines while the app kept calling");
+            List<String> told = lines(heard);
+            expectEqual(List.of(), told, "the lines while the app kept calling");
             expectCompanionHere("while the app kept calling");
-            seen.add("never attached: 1000 seconds, told nothing, there; attached: 300 seconds with a wait open and two"
-                    + " waits 100 seconds apart, told nothing, there");
+            seen.add("never attached: 1000 seconds, no lines; attached: the first wait call answered " + first + " after 300 seconds, two waits 100 seconds apart each"
+                    + " followed by a gap with no wait open; lines read " + told + "; companion there");
         }
     }
 }
