@@ -13,11 +13,11 @@ permissions:
   contents: read
 
 env:
-  # #440 at ba3bc1ea: the record's form (#434, step 2), the review's mends: 457 checks, 453 expected to pass and 4 known gaps.
+  # #433 at 5196fb1a, merged with main: the comeback after a death that threw (#432): 454 checks, 450 to pass, 4 known gaps.
   # Five passes of Paper and five of NeoForge, on a machine of its own each.
-  BASELINE: ba3bc1ead30eede1203e87b173f70e186fa4575c
+  BASELINE: 5196fb1a7e8fcc4c1c6868efc090c5709043666f
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: ba3bc1ead30eede1203e87b173f70e186fa4575c
+  RELOAD_COMMIT: 5196fb1a7e8fcc4c1c6868efc090c5709043666f
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -26,8 +26,8 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for one start with faults (12 each at most, 2.5 in run 27) and files.
-    timeout-minutes: 55
+    # 30 for the counted pass, as before, and room for two starts with faults (12 each at most, 2.5 in run 27) and files.
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -288,16 +288,16 @@ jobs:
             spikes/body-neoforge/run/spike-results.tsv
 
       # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. Four more starts of the same server folder with faults put in on purpose, to see each check that
-      # is new with #433 fail for its own reason (.github/trial/faults.py says which faults, and what proves them).
+      # can turn the job red. Two more starts of the same server folder with a fault each put in on purpose, to see the
+      # check of a return that threw fail for its own reason (.github/trial/faults.py says which, and what proves them).
       - name: Paper, a start with a fault made on purpose (not counted)
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
         if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run == 1 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
-        # Four starts, 12 minutes each at most.
-        timeout-minutes: 50
+        # Two starts, 12 minutes each at most.
+        timeout-minutes: 26
         working-directory: spikes/body-paper
         run: |
           set -euo pipefail
