@@ -104,4 +104,53 @@ class CompanionRecordTest {
         assertThrows(IllegalStateException.class, () -> sample(List.of()).write(newer));
         assertArrayEquals(NEWER, newer.bytes("slots"));
     }
+
+    @Test
+    void writeRefusesWhateverReadRefuses() {
+        MapRecordStore zero = new MapRecordStore();
+        zero.putInteger("format", 0);
+        MapRecordStore noFormat = new MapRecordStore();
+        noFormat.putBytes("slots", NEWER);
+        MapRecordStore badRow = new MapRecordStore();
+        sample(List.of()).write(badRow);
+        RecordStore row = badRow.child();
+        row.putInteger("slot", 42);
+        row.putBytes("item", SWORD);
+        badRow.putList("slots", List.of(row));
+        for (MapRecordStore store : List.of(zero, noFormat, badRow)) {
+            assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
+            assertThrows(IllegalStateException.class, () -> sample(List.of()).write(store));
+        }
+        assertArrayEquals(NEWER, noFormat.bytes("slots"));
+        assertEquals(0, zero.integer("format"));
+    }
+
+    @Test
+    void anEmptyStoreAndOneWithOnlyUnknownKeysAreWrittenOver() {
+        MapRecordStore unknownOnly = new MapRecordStore();
+        unknownOnly.putBytes("from_a_newer_version", NEWER);
+        sample(List.of()).write(new MapRecordStore());
+        sample(List.of()).write(unknownOnly);
+        assertEquals(Reading.Kind.FOUND, CompanionRecord.read(unknownOnly).kind());
+    }
+
+    @Test
+    void aRecordOverTheBoundIsNeverWritten() {
+        MapRecordStore store = new MapRecordStore();
+        CompanionRecord heavy = new CompanionRecord(Map.of(), List.of(new byte[RecordBound.BYTES + 1]), List.of(),
+                20, 5.0, OptionalDouble.empty());
+        assertThrows(IllegalStateException.class, () -> heavy.write(store));
+        assertEquals(false, store.has("format"));
+    }
+
+    @Test
+    void anUnreadRowWithASlotOutOfRangeMakesTheRecordUnreadable() {
+        MapRecordStore store = new MapRecordStore();
+        sample(List.of()).write(store);
+        RecordStore row = store.child();
+        row.putInteger("slot", 42);
+        row.putBytes("bytes", NEWER);
+        store.putList("unread", List.of(row));
+        assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
+    }
 }
