@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DragImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
@@ -10,6 +13,7 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -59,6 +63,11 @@ final class PackScreens implements Listener {
         }
         if (pack.takesNothing()) {
             // Its companion was replaced, and what it held is the new one's, or it has left: nothing may be moved.
+            event.setCancelled(true);
+            return;
+        }
+        if (ownerOf(event.getWhoClicked(), pack) == null) {
+            // Someone else's view of this pack (another plugin opened it): nothing of it may move, ours is theirs only.
             event.setCancelled(true);
             return;
         }
@@ -112,6 +121,113 @@ final class PackScreens implements Listener {
             }
         } else if (refusesWhatComesIn(event, pack, inPack)) {
             event.setCancelled(true);
+        } else if (inPack && cursorMovesIn(event)) {
+            UUID owner = ownerOf(event.getWhoClicked(), pack);
+            if (owner != null) {
+                // Section 10.4: from here every write counts the cursor beside the pack, until the move's end.
+                companions.moveUnderWay(owner);
+            }
+        }
+    }
+
+    /**
+     * A click that was started at HIGHEST is reconciled here whatever became of it: cancelled, its cursor emptied by
+     * a handler that moved the stack to a place the window does not announce, or its target changed. A click that
+     * can put the cursor into a pack slot and is not cancelled is under way now, if no earlier handler let it be: no
+     * door was asked for it, and it is written whole. Anything else is only written again.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPackClickSeen(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        UUID owner = ownerOf(event.getWhoClicked(), pack);
+        if (owner == null) {
+            return;
+        }
+        boolean inPack = event.getClickedInventory() == event.getInventory();
+        if (inPack && cursorMovesIn(event) && !event.isCancelled()) {
+            companions.moveUnderWay(owner);
+        } else {
+            companions.recordNow(owner);
+        }
+    }
+
+    /** A left or right click on a pack slot with something on the cursor: the click that adds to a slot by itself. */
+    private static boolean cursorMovesIn(InventoryClickEvent event) {
+        return (event.getClick() == ClickType.LEFT || event.getClick() == ClickType.RIGHT)
+                && !Items.isNothing(event.getCursor());
+    }
+
+    /** The person's id if the pack is their own companion's, else null: no one else's click is noted. */
+    private UUID ownerOf(HumanEntity who, CompanionPack pack) {
+        DemoCompanion companion = companions.of(who.getUniqueId());
+        return companion != null && companion.pack() == pack ? who.getUniqueId() : null;
+    }
+
+    /** The slots of the pack a drag fills, with what the event says each will hold. */
+    private static Map<Integer, ItemStack> intoPack(InventoryDragEvent event) {
+        Map<Integer, ItemStack> into = new TreeMap<>();
+        int packSlots = event.getInventory().getSize();
+        event.getNewItems().forEach((slot, item) -> {
+            if (slot < packSlots) {
+                into.put(slot, item);
+            }
+        });
+        return into;
+    }
+
+    /** Section 10.4: the pack as the drag will leave it, from what its slots hold now and the event's own numbers. */
+    private static DragImage<ItemStack> imageOf(CompanionPack pack, Map<Integer, ItemStack> into) {
+        Map<Integer, ItemStack> before = new TreeMap<>();
+        Map<Integer, ItemStack> after = new TreeMap<>();
+        into.forEach((slot, item) -> {
+            ItemStack there = pack.getInventory().getItem(slot);
+            if (!Items.isNothing(there)) {
+                before.put(slot, there.clone());
+            }
+            after.put(slot, item.clone());
+        });
+        return new DragImage<>(into.keySet(), before, after, ItemStack::equals);
+    }
+
+    /** The drag's door asked again with the values as they are now; then the pack as the drag leaves it is written. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPackDragLast(InventoryDragEvent event) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        Map<Integer, ItemStack> into = intoPack(event);
+        UUID owner = ownerOf(event.getWhoClicked(), pack);
+        if (into.isEmpty() || owner == null) {
+            return;
+        }
+        List<ItemStack> displaced = new ArrayList<>();
+        into.keySet().forEach(slot -> displaced.add(pack.getInventory().getItem(slot)));
+        String why = pack.refusalForAll(new ArrayList<>(into.values()), displaced);
+        if (why != null) {
+            event.setCancelled(true);
+            tellWhy(event.getWhoClicked(), why);
+            return;
+        }
+        companions.dragUnderWay(owner, imageOf(pack, into));
+    }
+
+    /** A drag refused or cancelled since is not saved: its stack is back on the cursor, and a cursor is in no file. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPackDragSeen(InventoryDragEvent event) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        Map<Integer, ItemStack> into = intoPack(event);
+        UUID owner = ownerOf(event.getWhoClicked(), pack);
+        if (into.isEmpty() || owner == null) {
+            return;
+        }
+        if (event.isCancelled()) {
+            companions.moveEnded(owner);
+        } else {
+            companions.dragUnderWay(owner, imageOf(pack, into));
         }
     }
 
@@ -180,7 +296,7 @@ final class PackScreens implements Listener {
     @EventHandler
     public void onPackDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof CompanionPack pack) {
-            if (pack.takesNothing()) {
+            if (pack.takesNothing() || ownerOf(event.getWhoClicked(), pack) == null) {
                 event.setCancelled(true);
                 return;
             }
@@ -231,7 +347,9 @@ final class PackScreens implements Listener {
             companions.all().stream()
                     .filter(companion -> companion.pack() == pack)
                     .forEach(DemoCompanion::dress);
-            // The tidying gave the owner an item outside our tick, and may have moved one in the pack.
+            // The tidying gave the owner an item outside our tick, and may have moved one in the pack. It is the end of
+            // the move each click queues it for: the pack is read after the move and written without the cursor.
+            companions.moveEnded(viewer.getUniqueId());
             companions.recordNow(viewer.getUniqueId());
         });
     }

@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
@@ -47,6 +48,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -365,16 +367,50 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     @Override
     public void recordNow(UUID ownerId) {
+        writeNow(ownerId);
+    }
+
+    /** False if the write threw; true if it took, or if there is nothing to write to. */
+    private boolean writeNow(UUID ownerId) {
         try {
             Player player = playersPresent.get(ownerId);
             OwnerSeat<PlayerOwner> seat = seats.get(ownerId);
             DemoCompanion companion = session.companionOf(ownerId).orElse(null);
             if (player == null || seat == null || companion == null || seat.login().player() != player) {
-                return;
+                return true;
             }
-            shadowOf(ownerId).write(player, companion);
+            return shadowOf(ownerId).write(player, companion);
         } catch (RuntimeException threw) {
             shadowLog.once("record-now", "the record's shadow could not be written: " + threw);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean moveUnderWay(UUID ownerId) {
+        shadowOf(ownerId).beginClick();
+        return writeNow(ownerId);
+    }
+
+    @Override
+    public boolean dragUnderWay(UUID ownerId, DragImage<ItemStack> image) {
+        shadowOf(ownerId).beginDrag(image);
+        return writeNow(ownerId);
+    }
+
+    @Override
+    public void clickEnded(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        if (shadow != null && shadow.endClick()) {
+            writeNow(ownerId);
+        }
+    }
+
+    @Override
+    public void moveEnded(UUID ownerId) {
+        ShadowRecord shadow = shadows.get(ownerId);
+        if (shadow != null && shadow.endMove()) {
+            writeNow(ownerId);
         }
     }
 
@@ -395,6 +431,7 @@ final class DemoMode implements Listener, CompanionRoster {
         } catch (RuntimeException threw) {
             shadowLog.once("settle", "settling the pack before the record's last write threw: " + threw);
         }
+        moveEnded(ownerId);
         recordNow(ownerId);
         ShadowRecord shadow = shadows.remove(ownerId);
         if (shadow != null) {
@@ -531,6 +568,7 @@ final class DemoMode implements Listener, CompanionRoster {
             // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
             // later in the tick (page, fact P1).
             for (UUID ownerId : List.copyOf(seats.keySet())) {
+                moveEnded(ownerId);
                 recordNow(ownerId);
             }
         }

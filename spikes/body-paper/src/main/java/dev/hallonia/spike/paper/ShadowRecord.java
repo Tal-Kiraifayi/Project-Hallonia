@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.ChangedSlots;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Reading;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeMap;
@@ -55,6 +57,9 @@ final class ShadowRecord {
     private ChangedSlots<ItemStack> changes;
     private ChangedSlots<ItemStack> besideChanges;
     private final Set<String> told = new HashSet<>();
+    /** Section 10.4: a click that can put the cursor into the pack is under way until its end; a drag has its image. */
+    private boolean clickUnderWay;
+    private DragImage<ItemStack> drag;
     private RecordShadow.Cost lastLogin = new RecordShadow.Cost(0, 0, 0, 0, 0, 0);
 
     ShadowRecord(Consumer<String> sink) {
@@ -81,14 +86,42 @@ final class ShadowRecord {
      *
      * @param player the login the seat holds now
      */
-    void write(Player player, DemoCompanion companion) {
+    boolean write(Player player, DemoCompanion companion) {
         try {
             follow(player);
-            Draft draft = draftOf(companion);
-            shadow.update(draft.record(), draft.withoutBytes());
+            Draft draft = draftOf(companion, true);
+            return shadow.update(draft.record(), draft.withoutBytes()) != RecordShadow.Result.FAILED;
         } catch (RuntimeException threw) {
             say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
+            return false;
         }
+    }
+
+    /** A click that can put the cursor into the pack is under way: every write counts the cursor beside the pack. */
+    void beginClick() {
+        clickUnderWay = true;
+        drag = null;
+    }
+
+    /** A drag into the pack is under way: a write has the pack as the drag will leave it, and no cursor. */
+    void beginDrag(DragImage<ItemStack> image) {
+        clickUnderWay = false;
+        drag = image;
+    }
+
+    /** The end of a click under way, not of a drag's image. True if a click was under way. */
+    boolean endClick() {
+        boolean was = clickUnderWay;
+        clickUnderWay = false;
+        return was;
+    }
+
+    /** The end of what is under way: the next write has the pack as it is. True if something was under way. */
+    boolean endMove() {
+        boolean was = clickUnderWay || drag != null;
+        clickUnderWay = false;
+        drag = null;
+        return was;
     }
 
     /** For the checks: what the pack in memory takes of the record, counted as the door and a write count it. */
@@ -141,6 +174,11 @@ final class ShadowRecord {
 
     /** The pack as it is now. The bytes of a slot that did not change are not made again. */
     Draft draftOf(DemoCompanion companion) {
+        return draftOf(companion, false);
+    }
+
+    /** As above; for a write, what is under way is in it, and a door's measure is of the pack as it is. */
+    private Draft draftOf(DemoCompanion companion, boolean forAWrite) {
         if (changes == null) {
             changes = ItemBytes.changes();
             besideChanges = ItemBytes.changes();
@@ -151,6 +189,14 @@ final class ShadowRecord {
             ItemStack item = inventory.getItem(slot);
             if (!Items.isNothing(item) && !CompanionPack.isMarker(item)) {
                 carried.put(slot, item);
+            }
+        }
+        if (forAWrite && drag != null) {
+            Optional<Map<Integer, ItemStack>> end = drag.endState(carried);
+            if (end.isPresent()) {
+                carried = end.get();
+            } else {
+                drag = null;
             }
         }
         ChangedSlots.Result result = changes.update(carried);
@@ -164,6 +210,9 @@ final class ShadowRecord {
         ItemStack inHand = companion.mealInHand();
         if (inHand != null) {
             besideNow.put(besideNow.size(), inHand);
+        }
+        if (forAWrite && clickUnderWay && login != null && !Items.isNothing(login.getItemOnCursor())) {
+            besideNow.put(besideNow.size(), login.getItemOnCursor().clone());
         }
         ChangedSlots.Result besideResult = besideChanges.update(besideNow);
         besideResult.failed().forEach(index -> without.add("beside " + index));

@@ -14,6 +14,7 @@ import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import net.kyori.adventure.text.Component;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
@@ -64,7 +65,7 @@ final class ShadowRecordChecks {
                 new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace(),
                 new WornPieceAtTheExactBound(), new HearsOnlyItsOwnLogin(),
                 new HandOverIsRecorded(), new KitIsRecorded(), new HungerGiveIsRecorded(),
-                new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes());
+                new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(), new NotTheOwnersPackMovesNothing());
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -1432,6 +1433,10 @@ final class ShadowRecordChecks {
         };
         Consumer<InventoryDragEvent> dragAfterOurs = drag -> {
         };
+        Consumer<InventoryClickEvent> monitorAfterOurs = click -> {
+        };
+        Consumer<InventoryDragEvent> dragMonitorAfterOurs = drag -> {
+        };
 
         @EventHandler(priority = EventPriority.HIGH)
         public void clickBeforeOurs(InventoryClickEvent event) {
@@ -1446,6 +1451,16 @@ final class ShadowRecordChecks {
         @EventHandler(priority = EventPriority.HIGHEST)
         public void dragEventAfterOurs(InventoryDragEvent event) {
             dragAfterOurs.accept(event);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void clickMonitorAfterOurs(InventoryClickEvent event) {
+            monitorAfterOurs.accept(event);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void dragMonitorEventAfterOurs(InventoryDragEvent event) {
+            dragMonitorAfterOurs.accept(event);
         }
     }
 
@@ -1492,14 +1507,33 @@ final class ShadowRecordChecks {
 
         /** The action, then at once the save and the reading: nothing runs between the packet and the file. */
         private Step act(String name, Runnable action) {
+            return act(name, action, null);
+        }
+
+        /** As above; with {@code adds}, the file holds exactly what it held before the case plus these. */
+        private Supplier<String> afterIt = () -> null;
+
+        private Step act(String name, Runnable action, Map<Material, Integer> adds) {
             return doIt(() -> {
+                // What the file holds before the case is read, not typed in: the case adds its own items to it.
+                Map<Material, Integer> exact = adds == null ? null : plus(savedNow(), adds);
                 total = everything();
                 callbacks = 0;
                 writesBefore = writes();
                 action.run();
                 String cursor = describeOf(onTheCursor());
                 Map<Material, Integer> inFile = savedNow();
-                List<String> problems = conservation(total, inFile, plus(onTheCursor(), onTheGround()));
+                List<String> problems = new ArrayList<>(conservation(total, inFile,
+                        plus(onTheCursor(), onTheGround())));
+                if (exact != null && !exact.equals(inFile)) {
+                    problems.add("the file holds " + inFile + ", and should hold " + exact);
+                }
+                // What the game really did, apart from the sums: a click that moved nothing can pass them.
+                String notSo = afterIt.get();
+                afterIt = () -> null;
+                if (notSo != null) {
+                    problems.add(notSo);
+                }
                 found.add(new PackMove(name, callbacks, writes() - writesBefore, !problems.isEmpty(),
                         name + ": callbacks of the owner's slots " + callbacks + ", writes " + (writes() - writesBefore)
                                 + ", cursor " + cursor + ", file's inventory " + describeOf(inInventory(fromItsFile()))
@@ -1568,8 +1602,148 @@ final class ShadowRecordChecks {
             }));
             steps.add(until(this::shadowIsPack));
             steps.add(act("f. control: a number key swap", () -> player.clickNow(0, 0, "SWAP")));
+            // The cases of section 10.4 that follow; i (bundles), m, n, o, r and a handler before ours at HIGHEST or
+            // at MONITOR are not here.
+            ItemStack logs = new ItemStack(Material.OAK_LOG, 6);
+            Runnable nothing = () -> {
+            };
+            cursorCase(steps, "g. a right click puts one of three down", new ItemStack(Material.BREAD, 3), nothing,
+                    () -> player.clickNow(1, 1, "PICKUP"), Map.of(Material.BREAD, 3),
+                    () -> unless(slot(1, Material.BREAD, 1) && cursor(Material.BREAD, 2),
+                            "g: one bread should be in slot 1 and two on the cursor"));
+            cursorCase(steps, "h. a swap with the cursor in the pack", logs, () -> setSlot(0, bread.clone()),
+                    () -> player.clickNow(0, 0, "PICKUP"), Map.of(Material.OAK_LOG, 6),
+                    () -> unless(slot(0, Material.OAK_LOG, 6) && cursor(Material.BREAD, 3),
+                            "h: the logs should be in slot 0 and the bread on the cursor"));
+            // t. a merge into a held stack: all five are one stack in the pack, and the cursor is empty
+            cursorCase(steps, "t. a put-down onto an equal stack", new ItemStack(Material.BREAD, 3),
+                    () -> setSlot(1, new ItemStack(Material.BREAD, 2)), () -> player.clickNow(1, 0, "PICKUP"),
+                    Map.of(Material.BREAD, 3), () -> unless(slot(1, Material.BREAD, 5) && cursor(null, 0),
+                            "t: five bread should be in slot 1 and the cursor empty"));
+            cursorCase(steps, "j. one put down, then the rest into the hotbar, in one tick", logs, nothing, () -> {
+                player.clickNow(1, 1, "PICKUP");
+                player.clickNow(HOTBAR_RAW, 0, "PICKUP");
+            }, Map.of(Material.OAK_LOG, 6));
+            // Cancelled before our HIGHEST: no write of ours counted the cursor, so the file has none of it.
+            cursorCase(steps, "k. a click cancelled by another handler before ours", bread.clone(), nothing,
+                    with(probe -> probe.beforeOurs = click -> click.setCancelled(true),
+                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(),
+                    () -> unless(slot(1, null, 0) && cursor(Material.BREAD, 3),
+                            "k: nothing should have moved: slot 1 empty, the bread on the cursor"));
+            cursorCase(steps, "k. a click cancelled by another handler after ours", bread.clone(), nothing,
+                    with(probe -> probe.afterOurs = click -> click.setCancelled(true),
+                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
+                    () -> unless(slot(1, null, 0) && cursor(Material.BREAD, 3),
+                            "k: nothing should have moved: slot 1 empty, the bread on the cursor"));
+            // m. another handler after ours cancels, puts the stack into the off hand and clears the cursor: nothing
+            // announces the off hand, and MONITOR must write what is left
+            cursorCase(steps, "m. cancelled, and the stack put into the off hand", bread.clone(), nothing,
+                    with(probe -> probe.afterOurs = click -> {
+                        click.setCancelled(true);
+                        Player who = (Player) click.getWhoClicked();
+                        who.getInventory().setItemInOffHand(who.getItemOnCursor().clone());
+                        who.setItemOnCursor(null);
+                    }, () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
+                    () -> unless(slot(1, null, 0) && cursor(null, 0)
+                            && self().getInventory().getItemInOffHand().getType() == Material.BREAD,
+                            "m: the bread should be in the off hand, slot 1 empty and the cursor empty"));
+            // A refused or cancelled drag is not saved: its stack is back on the cursor, and a cursor is in no file.
+            cursorCase(steps, "k. a drag cancelled by another handler after ours", logs, nothing,
+                    with(probe -> probe.dragAfterOurs = drag -> drag.setCancelled(true), twoSlots), Map.of());
+            cursorCase(steps, "l. cancelled, and the cursor's stack put into the inventory", bread.clone(), nothing,
+                    with(probe -> probe.afterOurs = click -> {
+                        click.setCancelled(true);
+                        Player who = (Player) click.getWhoClicked();
+                        who.getInventory().addItem(who.getItemOnCursor().clone());
+                        who.setItemOnCursor(null);
+                    }, () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3),
+                    () -> unless(slot(1, null, 0) && cursor(null, 0), "l: slot 1 and the cursor should be empty"));
+            cursorCase(steps, "p. the window closed in the click", bread.clone(), nothing,
+                    with(probe -> probe.afterOurs = click -> click.getWhoClicked().closeInventory(),
+                            () -> player.clickNow(1, 0, "PICKUP")), Map.of(Material.BREAD, 3));
+            // p. the window closed by a handler after ours in a drag's own event: the game still fills the slots
+            cursorCase(steps, "p. the window closed in a drag", logs, nothing,
+                    with(probe -> probe.dragMonitorAfterOurs = drag -> drag.getWhoClicked().closeInventory(), twoSlots),
+                    Map.of(Material.OAK_LOG, 6));
+            int[] drags = {0};
+            cursorCase(steps, "q. two drags in one tick, the first cancelled", logs, nothing,
+                    with(probe -> probe.dragAfterOurs = drag -> drag.setCancelled(drags[0]++ == 0), () -> {
+                        twoSlots.run();
+                        player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+                        player.clickNow(3, 1, "QUICK_CRAFT");
+                        player.clickNow(4, 1, "QUICK_CRAFT");
+                        player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                    }), Map.of(Material.OAK_LOG, 6));
+            // s. the cancel of a shift-click that wears a piece is taken back by another handler
+            steps.add(begin(() -> {
+                bare(36);
+                self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
+            }));
+            steps.add(until(this::shadowIsPack));
+            steps.add(doIt(() -> afterIt = () -> unless(slot(36, Material.IRON_HELMET, 1)
+                    && self().getInventory().getItem(0) == null,
+                    "s: the helmet should be worn in slot 36 and gone from the owner's slot")));
+            steps.add(act("s. the cancel of a shift-click that wears is taken back",
+                    with(probe -> probe.afterOurs = click -> click.setCancelled(false),
+                            () -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE")), Map.of()));
+            // s2. a held piece put on a marker, cancelled before ours and un-cancelled after it: the game swaps it
+            steps.add(begin(() -> bare(37)));
+            steps.add(until(this::shadowIsPack));
+            steps.add(doIt(() -> self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE))));
+            steps.add(act("s. a marker click cancelled before ours and un-cancelled after",
+                    with(probe -> {
+                        probe.beforeOurs = click -> click.setCancelled(true);
+                        probe.afterOurs = click -> click.setCancelled(false);
+                    }, () -> player.clickNow(37, 0, "PICKUP")), Map.of(Material.IRON_CHESTPLATE, 1)));
             steps.add(() -> judged());
             return steps;
+        }
+
+        private String unless(boolean so, String line) {
+            return so ? null : line;
+        }
+
+        private boolean slot(int index, Material kind, int amount) {
+            ItemStack there = packInventory().getItem(index);
+            if (kind == null) {
+                return Items.isNothing(there) || CompanionPack.isMarker(there);
+            }
+            return there != null && there.getType() == kind && there.getAmount() == amount;
+        }
+
+        private boolean cursor(Material kind, int amount) {
+            ItemStack held = self().getItemOnCursor();
+            return kind == null ? Items.isNothing(held) : held.getType() == kind && held.getAmount() == amount;
+        }
+
+        /** A case that starts with something on the cursor, set once the window is open (opening leaves the old one). */
+        private void cursorCase(List<Step> steps, String name, ItemStack cursor, Runnable setUp, Runnable action,
+                                Map<Material, Integer> inTheFile) {
+            cursorCase(steps, name, cursor, setUp, action, inTheFile, () -> null);
+        }
+
+        /** As above; {@code after} says what is not so in the slots, the cursor and the hands once it is done. */
+        private void cursorCase(List<Step> steps, String name, ItemStack cursor, Runnable setUp, Runnable action,
+                                Map<Material, Integer> inTheFile, Supplier<String> after) {
+            steps.add(begin(setUp));
+            steps.add(until(this::shadowIsPack));
+            steps.add(doIt(() -> self().setItemOnCursor(cursor.clone())));
+            steps.add(doIt(() -> afterIt = after));
+            steps.add(act(name, action, inTheFile));
+        }
+
+        /** The action with another plugin's handler listening for it, registered after ours, and gone again after. */
+        private Runnable with(Consumer<Interferer> how, Runnable action) {
+            return () -> {
+                Interferer probe = new Interferer();
+                how.accept(probe);
+                hear(probe);
+                try {
+                    action.run();
+                } finally {
+                    HandlerList.unregisterAll(probe);
+                }
+            };
         }
 
         abstract Outcome judged();
@@ -1601,12 +1775,11 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "A move of a stack between the cursor and the pack (the pick-up and the put-down ticks apart, both"
-                    + " in"
-                    + " one tick, a drag inside the pack only, a mixed drag, a save before any tick): when the packet"
-                    + " is"
-                    + " done and before any tick or tidying, no item is twice or missing in the file's inventory and"
-                    + " shadow together";
+            return "A move of a stack between the cursor and the pack (cases a to h, j, k, l, m, p, q, s and t of the stored-record page, section"
+                    + " 10.4: put down and picked up, in one tick or ticks apart, a drag inside the pack or mixed, a"
+                    + " swap, a right click, another handler that cancels, moves or closes): when the packet is done"
+                    + " and before any tick or tidying, no item is twice or missing in the file's inventory and shadow"
+                    + " together";
         }
 
         @Override
@@ -1615,25 +1788,15 @@ final class ShadowRecordChecks {
             if (behind.isEmpty()) {
                 return Outcome.pass(traces());
             }
-            // The judge accepts any failure of a known gap, so this check names its reason: only the put-down ticks
-            // apart (a.) and the drag inside the pack (c.) may be behind, and a. with the bread missing. Anything else
-            // is no known gap: the check throws, and the judge never accepts that (ERROR).
-            boolean known = behind.stream().allMatch(move -> move.name().startsWith("a. put-down")
-                    || move.name().startsWith("c."))
-                    && case_("a. put-down").behind() && case_("a. put-down").trace().contains("BREAD missing");
-            if (!known) {
-                throw new IllegalStateException("not the known gap (a. put-down with the bread missing, c. drag): "
-                        + traces());
-            }
-            return Outcome.fail(traces());
+            return Outcome.fail("behind in " + behind.stream().map(PackMove::name).toList() + ": " + traces());
         }
     }
 
     /**
-     * What step 3 predicts, as a check that passes only if it is so (Hypothesis until it has run): a move that changes
-     * no slot of the owner's raises no callback and no write, so the record is behind (a. and c.); one that does change
-     * one is written at once (d. and f.); the rest happen to hold (b. and e.). A different result is a different game
-     * than the stored-record page's fact P13 says.
+     * What step 4 expects, as a check that passes only if it is so (Hypothesis until it has run): a move that changes
+     * no slot of the owner's raises no callback (a. and c.), and is written by our own handlers before the move; one
+     * that does change one is written at once (d. and f.). A different count of callbacks is a different game than the
+     * stored-record page's fact P13 says. It replaces step 3's trace, which expected the gap.
      */
     private static final class PackMoveTrace extends PackMoveCases {
         PackMoveTrace() {
@@ -1642,16 +1805,14 @@ final class ShadowRecordChecks {
 
         @Override
         public String id() {
-            return "record_pack_internal_move_trace_is_as_step_3_predicts";
+            return "record_pack_internal_move_trace_has_a_write_before_the_move";
         }
 
         @Override
         public String claim() {
             return "The moves of a stack between the cursor and the pack: one that changes no slot of the owner's"
-                    + " raises"
-                    + " no callback of theirs and no write, so the record is behind when the packet is done; one that"
-                    + " does"
-                    + " is written at once";
+                    + " raises no callback of theirs (page, fact P13) and is written by our own handlers all the same,"
+                    + " so the record is not behind when the packet is done; one that does is written at once";
         }
 
         @Override
@@ -1660,10 +1821,10 @@ final class ShadowRecordChecks {
             PackMove pack = case_("c.");
             PackMove mixed = case_("d.");
             PackMove control = case_("f.");
-            expect(putDown.callbacks() == 0 && putDown.writes() == 0 && putDown.behind(),
-                    "a. should raise no callback, no write and leave the record behind: " + putDown.trace());
-            expect(pack.callbacks() == 0 && pack.writes() == 0 && pack.behind(),
-                    "c. should raise no callback, no write and leave the record behind: " + pack.trace());
+            expect(putDown.callbacks() == 0 && putDown.writes() > 0 && !putDown.behind(),
+                    "a. should raise no callback, and be written by our handlers: " + putDown.trace());
+            expect(pack.callbacks() == 0 && pack.writes() > 0 && !pack.behind(),
+                    "c. should raise no callback, and be written by our handlers: " + pack.trace());
             expect(mixed.callbacks() > 0 && mixed.writes() > 0 && !mixed.behind(),
                     "d. should raise a callback and be written at once: " + mixed.trace());
             expect(control.callbacks() > 0 && control.writes() > 0 && !control.behind(),
@@ -2148,6 +2309,61 @@ final class ShadowRecordChecks {
                     }, shiftFromTheHotbar, () -> setSlot(36, null)));
             steps.add(() -> verdict(String.join("; ", saw)));
             return steps;
+        }
+    }
+
+    /**
+     * A pack that is not the clicker's own companion's, seen through a window another plugin opened: nothing of it
+     * moves for a click, a shift-click from the owner's inventory or a drag, and nothing is written for the clicker.
+     * (A second real login is not needed: a pack that no companion of this login holds is someone else's.)
+     */
+    private static final class NotTheOwnersPackMovesNothing extends ShadowCheck {
+        private CompanionPack other;
+
+        NotTheOwnersPackMovesNothing() {
+            super(35);
+        }
+
+        @Override
+        public String id() {
+            return "not_the_owners_pack_moves_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A click, a shift-click and a drag on a pack that is not this login's companion's, opened by"
+                    + " another plugin, are cancelled: the bread stays in its slot, the logs stay with the player, and"
+                    + " the cursor stays empty";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        other = new CompanionPack("Stranger");
+                        other.getInventory().setItem(0, new ItemStack(Material.BREAD, 3));
+                        self().getInventory().setItem(0, new ItemStack(Material.OAK_LOG, 6));
+                        self().openInventory(other.getInventory());
+                    }),
+                    ticks(2),
+                    doIt(() -> {
+                        player.clickNow(0, 0, "PICKUP");
+                        expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
+                        player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        expect(of(tally(java.util.Arrays.asList(other.getInventory().getContents())),
+                                Material.OAK_LOG) == 0, "the logs went into the other pack");
+                        self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 4));
+                        player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+                        player.clickNow(1, 1, "QUICK_CRAFT");
+                        player.clickNow(2, 1, "QUICK_CRAFT");
+                        player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                        expect(other.getInventory().getItem(1) == null && other.getInventory().getItem(2) == null,
+                                "the dragged logs went into the other pack");
+                        expect(other.getInventory().getItem(0) != null
+                                && other.getInventory().getItem(0).getAmount() == 3, "the bread left its slot");
+                    }),
+                    () -> verdict("nothing of the other pack moved"));
         }
     }
 }

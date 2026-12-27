@@ -6,10 +6,9 @@
 # Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
 # The total counts two rows the server's checks do not write: demo_start_takes_rights_back_before_its_settings_are_read
 # and demo_start_takes_back_rights_left_from_a_stop. demo_start_check.py writes them, after the checks' server has ended.
-total	518
+total	519
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
-record_pack_internal_move_is_in_the_record_when_the_packet_is_done	FAIL	Step 3 characterization (#446). The reason is named by the check, which throws (ERROR, never accepted) unless only case a. (the put-down ticks apart, the bread missing) and c. (the drag inside the pack) are behind: a move inside the pack changes no slot of the owner, so the record is written by the tidying a tick later; a save between leaves it stale. Step 4 must close it (perform the move under our control with a synchronous write, refuse it, or prove a later callback before any save); then this row goes

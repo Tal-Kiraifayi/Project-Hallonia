@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -9,6 +12,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -20,11 +24,14 @@ import org.bukkit.inventory.ItemStack;
  * judged again and made whole at {@code HIGHEST} only if nobody cancelled it, both places or neither.
  *
  * <p>What step 3 predicts of the game (fact P13, Hypothesis) is a changed slot of the owner's own inventory, not an
- * event of the pack's: a move that changes no owner slot is not followed here (see the stored-record page, section 3).
+ * event of the pack's: a move that changes no owner slot raises nothing here. Step 4's slice 1 closes that gap in
+ * {@link PackScreens}: a click that can put the cursor into the pack, and a drag into it, are noted and written before
+ * the game moves anything (section 10.4 of the step-4 design, on the design branch at commit 17668992 until it is
+ * merged). Here a click's and a drag's own events only end what was noted: the player's next click or drag at
+ * {@code LOWEST}, and the window closing for a click.
  *
- * <p>A click is announced before the game moves anything, so nothing is written there; after the move, in the same
- * handling of the packet, the game announces each slot of the owner's inventory that changed, and the pack is by then
- * as the click left it.
+ * <p>After the move, in the same handling of the packet, the game announces each slot of the owner's inventory that
+ * changed, and the pack is by then as the click left it.
  *
  * @platform.paper pack-window-writes: PlayerInventorySlotChangeEvent (fired by the game for each changed slot of the
  *     owner's inventory that the open window shows, after the move), PlayerDropItemEvent and InventoryCloseEvent, each
@@ -34,8 +41,8 @@ import org.bukkit.inventory.ItemStack;
  */
 final class PackRecordEvents implements Listener {
     private final CompanionRoster companions;
-    /** True while the off-hand exchange is made: a callback in the middle of it writes nothing. */
-    private boolean moving;
+    /** The owners whose off-hand exchange is being made: a callback in the middle of it writes nothing for them. */
+    private final Set<UUID> moving = new HashSet<>();
 
     PackRecordEvents(CompanionRoster companions) {
         this.companions = companions;
@@ -55,15 +62,31 @@ final class PackRecordEvents implements Listener {
         writeIfItsPackIsOpen(event.getPlayer());
     }
 
+    /** Section 10.4: the player's next click, also one already cancelled, ends the move before it. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onClickBegins(InventoryClickEvent event) {
+        companions.moveEnded(event.getWhoClicked().getUniqueId());
+    }
+
+    /** As {@link #onClickBegins}, for a drag. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDragBegins(InventoryDragEvent event) {
+        companions.moveEnded(event.getWhoClicked().getUniqueId());
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onClose(InventoryCloseEvent event) {
         if (event.getInventory().getHolder() instanceof CompanionPack) {
-            companions.recordNow(event.getPlayer().getUniqueId());
+            UUID owner = event.getPlayer().getUniqueId();
+            // Closing ends a click under way. A drag's image ends itself (a dragged slot filled, or the next end): the
+            // game fills it after a handler closed the window in the drag's own event.
+            companions.clickEnded(owner);
+            companions.recordNow(owner);
         }
     }
 
     private void writeIfItsPackIsOpen(Player player) {
-        if (moving) {
+        if (moving.contains(player.getUniqueId())) {
             return;
         }
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof CompanionPack) {
@@ -104,7 +127,7 @@ final class PackRecordEvents implements Listener {
         }
         ItemStack slotWas = inSlot == null ? null : inSlot.clone();
         ItemStack handWas = inHand.clone();
-        moving = true;
+        moving.add(player.getUniqueId());
         try {
             try {
                 event.setCurrentItem(Items.isNothing(inHand) ? null : inHand.clone());
@@ -116,13 +139,13 @@ final class PackRecordEvents implements Listener {
                         && java.util.Objects.equals(event.getCurrentItem(), slotWas)
                         && player.getInventory().getItemInOffHand().equals(handWas);
                 if (confirmed) {
-                    moving = false;
+                    moving.remove(player.getUniqueId());
                     companions.recordNow(player.getUniqueId());
                 }
                 return;
             }
         } finally {
-            moving = false;
+            moving.remove(player.getUniqueId());
         }
         companions.recordNow(player.getUniqueId());
     }

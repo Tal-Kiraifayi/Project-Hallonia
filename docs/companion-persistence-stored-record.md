@@ -73,11 +73,21 @@ There the pack is already as the click left it, and no save can come between. So
   move that changes no slot of the owner's (a put-down, a drag inside the pack) is in no record until the tidying a
   tick later, and a save after the packet and before that leaves it in no file at all, with the cursor empty. That is
   not the mid-click save below: it needs no other plugin. In step 3 only the shadow is behind, and nothing reads it;
-  `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` is a known failure, and
-  `record_pack_internal_move_trace_is_as_step_3_predicts` states the trace, so that step 4 cannot start with the gap
-  open. Step 4 chooses one of three: do the move from the cursor into the pack entirely under our control with a
+  `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` was a known failure, and
+  `record_pack_internal_move_trace_has_a_write_before_the_move` replaced the trace check of step 3 when slice 1 of step
+  4 closed the gap (Hypothesis until it has run on a server). Step 4 chose one of three: do the move from the cursor into the pack entirely under our control with a
   synchronous write before returning, refuse that move, or prove a later callback that runs before any save. A cursor
   restored into the pack is no longer a cursor exception.
+
+  *Not covered yet by slice 1's checks, and what could go wrong for a player:*
+
+  | Case | Could go wrong for a player |
+  |---|---|
+  | i. A stack into a bundle in the pack, or out of one | The bundle's contents are counted by the check's tally as nothing, so the case needs a tally that reads contents; a save in the packet could hold the stack twice or not at all |
+  | n, o, r. Another plugin swaps the held stack, drops from the off hand in the same click, or moves a dragged piece out after the fill | A stack twice, or one gone, after a crash before the next good save (the open cases of the design) |
+  | A handler of another plugin registered before ours at `HIGHEST` or at `MONITOR` | The order of writes differs; not reached by ordinary clicks |
+  | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
+  | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
 
   *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before `addItem`),
   `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),

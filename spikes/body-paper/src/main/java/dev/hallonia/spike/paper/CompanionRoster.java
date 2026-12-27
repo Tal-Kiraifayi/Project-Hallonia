@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.DragImage;
 import java.util.Collection;
 import java.util.UUID;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /** What the demo's listeners and command need to know about the companions, and nothing more. */
 interface CompanionRoster {
@@ -37,4 +39,19 @@ interface CompanionRoster {
      * in the pack's window, as the window closes. Contained: it throws nothing.
      */
     void recordNow(UUID ownerId);
+
+    /**
+     * A click that can put the cursor into the pack is under way (section 10.4): from now every write counts the cursor
+     * beside the pack, until {@link #moveEnded}. Writes now. False if that write threw.
+     */
+    boolean moveUnderWay(UUID ownerId);
+
+    /** As {@link #moveUnderWay}, for a drag into the pack: the writes have the pack as the drag will leave it. */
+    boolean dragUnderWay(UUID ownerId, DragImage<ItemStack> image);
+
+    /** The end of a click under way only, if there is one: a drag's image is left, it ends itself. */
+    void clickEnded(UUID ownerId);
+
+    /** The end of the move under way, if any: the pack is read after the move and written without the cursor. */
+    void moveEnded(UUID ownerId);
 }
