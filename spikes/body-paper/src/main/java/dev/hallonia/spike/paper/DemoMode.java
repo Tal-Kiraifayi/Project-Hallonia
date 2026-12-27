@@ -447,8 +447,8 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner, with the
-     * old one's pack, worn and held items, and no new kit ({@link CompanionSession#fresh}).
+     * The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner, with
+     * the old one's pack, worn and held items, and no new kit ({@link CompanionSession#fresh}).
      */
     @Override
     public DemoCompanion makeFresh(Player owner) {

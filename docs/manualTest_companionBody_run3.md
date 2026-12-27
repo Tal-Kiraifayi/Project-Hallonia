@@ -52,7 +52,7 @@ Stay on peaceful, in creative, by day.
 **3. Pack** (right-click Ranger)
 
 - [ ] **PCK-02** A chest screen titled "Ranger's pack": four rows, a worn row, your inventory below.
-- [ ] **EAT-01** 8 bread in the storage rows.
+- [ ] **EAT-01** 8 bread in the storage rows. (`/companion kit` gives bread again only to an operator.)
 - [ ] **PCK-04** Move the helmet to your inventory and close. The body has no helmet.
 - [ ] **PCK-06** (fix) Reopen. Drop the helmet on the **boots** slot. It moves to the helmet slot and the body wears it.
 - [ ] **PCK-05** Take it off again, drop it on the helmet slot, close. The body wears it.
@@ -148,7 +148,7 @@ One zombie usually dies before it lands a hit: the headless check took 3 strikes
 - [ ] **PCK-07** With a worn slot empty, shift-click a matching piece in your own inventory. It goes straight onto the body.
 - [ ] **PCK-08** Drop a dirt block on an armour slot. It moves to the storage rows.
 - [ ] **PCK-09** Click, shift-click, press a number key and press drop on a slot marker and on the grey fillers. Nothing moves, drops or reaches your inventory.
-- [ ] **PCK-11** Put a pickaxe on the main-hand slot and a torch on the off-hand slot. Both show in its hands. Then `/companion kit`.
+- [ ] **PCK-11** Put a pickaxe on the main-hand slot and a torch on the off-hand slot. Both show in its hands. Then `/companion kit` (as an operator; anyone else is refused).
 - [ ] **PCK-12** Put items in storage, close, reopen. Everything is where you left it.
 - [ ] **TRD-02** `/give @s emerald`, make the trade. You lose 1 emerald and gain 3 bread.
 

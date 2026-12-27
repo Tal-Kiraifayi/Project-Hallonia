@@ -186,7 +186,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | PCK-08 | Not wearable | Drop a dirt block on an armour slot | It moves to the storage rows | | Not run | | The headless check `pack_worn_row` passes. |
 | PCK-09 | Markers stay put | Click, shift-click, press a number key and press drop on a slot marker and on the grey fillers | Nothing moves, drops or reaches your inventory | | Not run | | New in 360227a. |
 | PCK-10 | Storage is only storage | Put a helmet in one of the top four rows | It is carried, not worn | D-1b | Pass | b2de009 | Tester's word. |
-| PCK-11 | Hands hold anything | Put a pickaxe on the main-hand slot and a torch on the off-hand slot | Both show in its hands | B-04 | Not run | | |
+| PCK-11 | Hands hold anything | Put a pickaxe on the main-hand slot and a torch on the off-hand slot | Both show in its hands | B-04 | Not run | | If `/companion kit` is typed afterwards, the tester must be an operator. |
 | PCK-12 | Pack keeps its contents | Put items in storage, close, reopen | Everything is where you left it | | Not run | | |
 | PCK-13 | Gear survives death | Let it die and return | It returns wearing what it wore | | Not run | | |
 
@@ -241,7 +241,7 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 | SHD-06 | No shield, no block | Take the shield out of the off-hand slot, start a fight | It fights with no block pose; the log has no "blocked" lines | | Not run | | New in 9a361f8. |
 | SHD-07 | Arrows | `/companion mob skeleton` | Arrows from the front stop on the shield (log: "blocked"); it closes in and fights | D-4 | Not run | | New in 9a361f8. |
 | SHD-08 | Axe against the shield | `/companion mob vindicator` | For a player an axe hit knocks the shield aside for a few seconds | D-4 | Known gap | | Issue 3. The game does this for players only, so Ranger's shield stays usable. Its shield never wears down either. |
-| EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none. |
+| EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none; it needs an operator, and a player who is not one is told so and gets nothing. |
 | EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-20. On V1 it was "Not run". New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
 | EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-22. On V1 it was "Not run". New in 9a361f8. |
 | EAT-04 | A fight interrupts a meal | Bread in the pack, `/difficulty easy`, `/companion hunger 15` to start a meal, and spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |

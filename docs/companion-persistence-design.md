@@ -265,7 +265,8 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
 - **Not carried:** health and hunger (a fresh companion starts full and fed, as the table in section 1 always said),
   the order, the errand and the backlog (forgotten, as at a replacement), the skin.
 - **The kit** is given once, when a companion is made for a join. `fresh` gives none, whatever the pack holds. The
-  command `/companion kit` still gives it again to anyone; that is outside this ruling (known issues, LIM-5).
+  command `/companion kit` is for operators only (the owner, 2026-12-26, "Operators only (Recommended)": a test
+  command like `fresh` and `mob`); a player has the kit once, with the first companion.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
 its states, two transitions, files, unit tests and ten server checks.

@@ -1072,7 +1072,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion swing` | One arm swing |
 | `/companion pose <pose>` | `standing`, `sneaking`, `swimming` and the other poses a companion accepts, but not `sleeping`: they sleep in a bed only (owner, 2026-12-26). For looking only: it lasts while the companion stands idle and is dropped when it walks or fights. |
 | `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name, which must be 1 to 16 letters, digits or underscores |
-| `/companion kit` | Iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none, and only as much as the pack has room for). |
+| `/companion kit` | Operators only, for testing (a player has the kit once, with the first companion): iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none, and only as much as the pack has room for). |
 | `/companion pack`, or right-click it | Opens its pack |
 | `/companion trade`, or sneak and right-click it | Opens the request screen: a trade list of what it can make from its pack, and what it could make with items you carry. Choose a line to ask for it. |
 | `/companion mob <type>` | Spawns `zombie`, `skeleton`, `slime` (medium), `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. Operators only. |

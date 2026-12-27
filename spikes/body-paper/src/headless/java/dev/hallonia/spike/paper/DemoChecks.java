@@ -2498,7 +2498,8 @@ final class DemoChecks {
                     + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed"
                     + " against the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them"
                     + " back, drop forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as"
-                    + " new beside you: what was in their pack is gone. Also: "), "the help reads " + lastHeard());
+                    + " new beside you: full health and food; their pack and what they wear stay theirs, and no new kit is"
+                    + " given. kit and fresh are test commands for operators. Also: "), "the help reads " + lastHeard());
             run("nosuchword");
             expect(lastHeard().startsWith("/companion follow"), "a wrong word did not answer with the help");
             run("hunger", "6");
@@ -2525,6 +2526,15 @@ final class DemoChecks {
             heardBefore = player.heard().size();
             run("craft");
             expect(player.heard().size() == heardBefore + 1, "craft with no item did not answer");
+            // Not an operator: one refusal line, and nothing is given (the sword is taken out to see it stay out).
+            player.asPlayer().setOp(false);
+            companion.pack().getInventory().setItem(40, null);
+            run("kit");
+            expect(lastHeard().equals(String.format(CompanionCommand.OPERATOR_ONLY_KIT, "Ranger"))
+                            && (Items.isNothing(companion.pack().getInventory().getItem(40))
+                                    || CompanionPack.isMarker(companion.pack().getInventory().getItem(40))),
+                    "kit for a player who is not an operator answered " + lastHeard());
+            player.asPlayer().setOp(true);
             run("kit");
             expect(companion.body().getEquipment().getItemInMainHand().getType() == org.bukkit.Material.IRON_SWORD,
                     "after kit it does not hold its sword");

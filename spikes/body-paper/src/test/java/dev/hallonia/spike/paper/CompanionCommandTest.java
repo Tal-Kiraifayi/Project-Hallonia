@@ -32,6 +32,16 @@ class CompanionCommandTest {
                         CompanionCommand.freshReply("Wren", 1, 1)));
     }
 
+    /** Kit is a test command for operators, like fresh and mob. */
+    @Test
+    void theKitRefusalNamesTheCompanionAndTheHelpSaysWhoMayUseIt() {
+        assertAll(
+                () -> assertEquals("Only an operator can give Wren the kit again: it is a test command. You have it once,"
+                        + " with your first companion.", CompanionCommand.OPERATOR_ONLY_KIT.formatted("Wren")),
+                () -> assertTrue(CompanionCommand.HELP.contains("kit and fresh are test commands for operators"),
+                        CompanionCommand.HELP));
+    }
+
     /** The help no longer says the pack is gone, and does not promise a kit. */
     @Test
     void theHelpSaysFreshKeepsThePackAndGivesNoKit() {

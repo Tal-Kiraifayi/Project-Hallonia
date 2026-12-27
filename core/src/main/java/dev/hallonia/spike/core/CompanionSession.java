@@ -178,12 +178,13 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     /**
      * The owner's companion, if any, is replaced by a new one, made beside the owner. The new one is made first, while
-     * the old one is still here ({@link MemberMaker#makeFresh}): a throw there changes nothing. Then the old one's end is
-     * told and it is removed: a throw there goes to the caller and leaves the old one in the session, nothing handed
-     * over. Then, and only then, the new one is put in the session, what the old one held is handed over
-     * ({@link MemberMaker#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and what is
-     * kept for the owner stays as it is. One from the new one's arrival leaves it in the session, not told of. The old
-     * one may have been leaving by itself or put away: that mark ends with it.
+     * the old one is still here ({@link MemberMaker#makeFresh}): a throw there changes nothing. Then the old one is
+     * removed: a throw there goes to the caller, leaves the old one in the session and still told of, nothing handed
+     * over. Once it is out its end is told. Then the new one is put in the session, what the old one held is handed
+     * over ({@link MemberMaker#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and
+     * what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, not told
+     * of. The old one may have been leaving by itself or put away: that mark ends with it. With no old companion this
+     * makes one with the starting kit; the command never asks that, it answers the help.
      *
      * @return the new companion
      */
@@ -192,8 +193,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
         if (old != null) {
-            tellEnded(id, SessionListener.Ended.FRESH);
+            // Told after the removal worked: a removal that throws leaves the old one here, so its events must go on.
             old.member().remove();
+            tellEnded(id, SessionListener.Ended.FRESH);
             companions.remove(id);
         }
         waiting.remove(id);

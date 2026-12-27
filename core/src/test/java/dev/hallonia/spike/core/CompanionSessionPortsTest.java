@@ -166,7 +166,7 @@ class CompanionSessionPortsTest {
     void madeFreshTheOldOneEndsThenTheNewOneArrivesBesideTheOwner() {
         session.joined(ID, login("Ann"));
         Member[] fresh = new Member[1];
-        assertEquals(List.of("ended 1 FRESH", "removed", "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
+        assertEquals(List.of("removed", "ended 1 FRESH", "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
                 linesOf(() -> fresh[0] = session.fresh(ID, login("Ann"))));
         assertAll(
                 () -> assertSame(members.get(1), fresh[0], "the companion given back"),
@@ -204,7 +204,7 @@ class CompanionSessionPortsTest {
     void madeFreshTheNewOneIsMadeWhileTheOldStandsThenTheOldIsOutThenWhatItHeldGoesOver() {
         CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(false), LIMIT);
         keeping.joined(ID, login("Ann"));
-        assertEquals(List.of("made 2 while 1 stands", "ended 1 FRESH", "removed", "hands 1 over to 2",
+        assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
                         "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
                 linesOf(() -> keeping.fresh(ID, login("Ann"))));
         assertSame(members.get(1), keeping.companionOf(ID).orElse(null), "the owner's companion");
@@ -232,6 +232,9 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertTrue(fresh.stream().noneMatch(line -> line.startsWith("hands")), fresh.toString()),
                 () -> assertSame(members.getFirst(), keeping.companionOf(ID).orElse(null), "the old one stays"));
+        // Its end was not told, so the events that follow are not skipped: the leave tells it.
+        members.getFirst().throwsAsItIsRemoved = false;
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> keeping.left(ID)), "the old one's own end");
     }
 
     /** A hand-over that throws is logged and the new one goes on: it is in the session, arrived and told of. */
@@ -242,7 +245,7 @@ class CompanionSessionPortsTest {
         keeping.joined(ID, login("Ann"));
         List<String> fresh = linesOf(() -> keeping.fresh(ID, login("Ann")));
         assertAll(
-                () -> assertEquals(List.of("made 2 while 1 stands", "ended 1 FRESH", "removed", "hands 1 over to 2",
+                () -> assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
                         "T|Wren|handing over to the new companion threw; it goes on as it is", "arrives beside",
                         "made 1 FRESH", "T|Wren|made fresh"), fresh),
                 () -> assertEquals(1, troubles.size(), "troubles logged"),
@@ -258,7 +261,7 @@ class CompanionSessionPortsTest {
         assertTrue(keeping.isPutAway(ID), "put away");
         List<String> fresh = linesOf(() -> keeping.fresh(ID, login("Ann")));
         assertAll(
-                () -> assertEquals(List.of("made 2 while 1 stands", "ended 1 FRESH", "removed", "hands 1 over to 2",
+                () -> assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
                         "arrives beside", "made 1 FRESH", "T|Wren|made fresh"), fresh),
                 () -> assertFalse(keeping.isPutAway(ID), "still put away"),
                 () -> assertFalse(keeping.isLeaving(ID), "still leaving"),

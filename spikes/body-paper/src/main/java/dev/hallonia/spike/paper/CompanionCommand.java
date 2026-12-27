@@ -67,8 +67,14 @@ final class CompanionCommand implements TabExecutor {
             + " A new order is weighed against the job in hand: follow and hold"
             + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
-            + " full health and food; their pack and what they wear stay theirs, and no new kit is given. Also: "
+            + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
+            + " are test commands for operators. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+
+    /** What a player who is not an operator is told for kit (Proposed), with the companion's name. */
+    static final String OPERATOR_ONLY_KIT =
+            "Only an operator can give %s the kit again: it is a test command."
+                    + " You have it once, with your first companion.";
 
     /** What a player who is not an operator is told, with the companion's name. */
     static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
@@ -242,9 +248,14 @@ final class CompanionCommand implements TabExecutor {
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
-                companion.pack().giveIronKit();
-                companion.pack().giveRations();
-                companion.dress();
+                // A test command like fresh and mob: a player has the kit once, with their first companion.
+                if (player.isOp()) {
+                    companion.pack().giveIronKit();
+                    companion.pack().giveRations();
+                    companion.dress();
+                } else {
+                    player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
+                }
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
@@ -278,8 +289,8 @@ final class CompanionCommand implements TabExecutor {
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);
-        // A hand-over that did not run to its end is not known to be safe: counted as one stack lost.
-        SlotHandOver.Result kept = fresh.handedOver().orElse(new SlotHandOver.Result(0, 1));
+        // A step of the hand-over that did not run to its end is not known to be safe: counted as one stack lost.
+        SlotHandOver.Result kept = fresh.keptOfTheOldOne();
         player.sendMessage(Component.text(freshReply(fresh.name(), kept.dropped(), kept.lost())));
     }
 
