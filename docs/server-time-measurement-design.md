@@ -169,9 +169,11 @@ and any change in `core` or `src/main`.
 | `spikes/server_time.py`, `spikes/test_server_time.py` | Validity, values, intervals, verdict; tests in CI |
 | The workflow on `trial/github-server-checks` | Twelve jobs, then one that runs the script on their files |
 
-`-PserverTime` works as `-Preload` does: a world of its own (`server-time`), no demo start, not in the run record, not
-together with `-Plong` or `-Preload`. The time limit is 30 minutes. The AI loop is not started. The PO starts the
-workflow, nobody else.
+`./gradlew headlessRun -PserverTime=3` is job 3: that task starts the server and has no judge; the script judges the
+files. As with `-Preload`, it has a world of its own (`server-time`) and is not combined with `-Plong` or `-Preload`.
+The limit is 30 minutes. The AI loop is not started. Only the PO starts the workflow. That a new world with four arenas
+does not stall in garbage collection, as one with all checks did, is a Hypothesis; if it does, the workflow keeps the
+world in its cache.
 
 **The run, in this order** (all numbers here are own numbers):
 
@@ -194,8 +196,8 @@ loop over all, on both sides); the whole tick from `ServerTickEndEvent`, matched
 grew one tick older (`getTicksLived`); how many have an opponent, walk or have searched; how many lines they said; and
 garbage collection so far. A slow time never makes the run fail.
 
-- **A block is valid** if all 600 ticks are there, all bodies grew older in each, and no companion had an opponent,
-  walked, searched or said a line, such as one about a meal.
+- **A block is valid** if all 600 ticks are there, all bodies grew older in each, and the row "At rest" in section 3
+  holds: no opponent, no walking, no search, and no line said (a meal or a job would say one).
 - **Judged on the typical tick only,** at 25, by the table in section 4. No verdict: the method is mended and step 1 run
   anew. Over: the reason is found first. Only after "within" or "inconclusive" does step 2 follow. None of these says
   anything about record 11.
@@ -221,7 +223,8 @@ garbage collection so far. A slow time never makes the run fail.
 | 3. What share of a step of the server may all test companions take? | "5%, slow 10%, search 50% (Recommended)" |
 
 Under the first answer the card said: "Takes the longest. For this test only, it may use hidden parts of Paper that any
-update can change." This page had recommended to measure our own cost only.
+update can change." This page had recommended to measure our own cost only. The questions in full are in this page at
+`5d78b99a`.
 
 ## Standards alignment
 

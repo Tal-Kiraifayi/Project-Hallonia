@@ -40,16 +40,20 @@ A block in which this does not hold is invalid, as on the first page.
 
 | Must be the same | How it is made so | How it is checked |
 |---|---|---|
-| What is sensed | 10 blocks to each side; the brain's `FOLLOW_RANGE` is set to 10 | The same creatures in it |
+| What is sensed | 10 blocks to each side (see `FOLLOW_RANGE` below) | The same creatures in it |
 | What is decided | The nearest that is after the companion, its owner or their pet | The dry check below |
 | What is reached | The same code walks, turns and strikes | Blows landed differ by 5% at most (own number) |
 | How often | Two paces, each the same on both sides: every tick, and every 20 ticks | The count of looks |
 
+- **`FOLLOW_RANGE`** is how far the game's sensor looks. A mannequin has no such attribute (Verified:
+  `DefaultAttributes`), so part c adds it, with 10: on NeoForge as the checks do today, on Paper with
+  `registerAttribute`.
 - **Why two paces:** today ours looks at every tick, and the game's sensors look every 20 (Verified: `Sensor`,
   `DEFAULT_SCAN_RATE`). To set one against the other would measure the pace, not the way. Ours could look less often
   too.
-- **Why the game's sensor is not used at every tick:** its pace is fixed, and a sensor kind of our own cannot be made,
-  because the constructor of `SensorType` is private (Verified). A behaviour of ours that looks at every tick stands in.
+- **Why the game's sensor is not used at every tick:** its pace is fixed, and a sensor of our own would need one more
+  closed part of the game, the constructor of `SensorType` (Verified). We choose a behaviour of ours that looks at every
+  tick. So at that pace no sensor of the game is measured.
 - **A brain starts and ends a fight up to one tick later,** because it changes its activity after its own tick, as the
   piglin's does (Verified: `Piglin#customServerAiStep`). At the slow pace the sensor starts at a random tick of its 20
   (Verified: `Sensor#randomlyDelayStart`), so there the start may differ by up to 20 ticks. Both are allowed, and
@@ -64,7 +68,8 @@ A block in which this does not hold is invalid, as on the first page.
 - **Blocks:** ours, brain, brain, ours, or the reverse, for each scene and pace. Twelve jobs for each platform.
 - **The value for a job** is the time in our calls: the median of each block, ours less the brain's in each half of the
   job, and the mean of the two. The brain's side is clocked round the same loop, with its tick inside. The whole server
-  tick is shown beside it. If its interval lies wholly beyond 0.5 ms the other way, there is no verdict.
+  tick is shown beside it. If its interval lies wholly beyond 0.5 ms the other way, there is no verdict. Drift is the
+  first block less the last, which are the same side; its limit is the first page's.
 - **What matters:** 0.5 ms for all 25, 1% of a tick (own number, fixed before the run).
 
 | The interval of ours less the brain's | Verdict for that scene, pace and platform |
@@ -110,7 +115,8 @@ put together: if they disagree, the report says so.
 
 ## 6. The exception for Paper's internals (text for record 11, Proposed)
 
-Record 11 is changed in a pull request of its own, before part e is built. The text:
+Record 11 is changed in a pull request of its own, before part e is built. The first point is the owner's; the others
+are this design's. The text:
 
 > **Amended 2026-12-26: one test may use Paper's internals**
 >
