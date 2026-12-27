@@ -81,6 +81,7 @@ final class Checks {
         checks.addAll(SleepPlaceChecks.all());
         checks.addAll(NightGuardChecks.all());
         checks.addAll(BedMarkChecks.all());
+        checks.addAll(PutAwayChecks.all());
         return checks;
     }
 

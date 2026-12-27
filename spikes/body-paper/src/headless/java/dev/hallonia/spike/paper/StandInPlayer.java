@@ -4,12 +4,14 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -72,6 +74,7 @@ final class StandInPlayer implements InvocationHandler {
         this.emptyInventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStorageContents", "getContents" -> carried.clone();
+                    case "addItem" -> taken((ItemStack[]) args[0]);
                     default -> emptyAnswer(proxy, method, args);
                 });
     }
@@ -81,6 +84,33 @@ final class StandInPlayer implements InvocationHandler {
         for (int slot = 0; slot < items.length; slot++) {
             carried[slot] = items[slot];
         }
+    }
+
+    /** Every slot full, so that nothing more goes in. */
+    void fillUp() {
+        for (int slot = 0; slot < carried.length; slot++) {
+            carried[slot] = new ItemStack(Material.COBBLESTONE, 64);
+        }
+    }
+
+    /**
+     * {@code Inventory#addItem}: each stack in an empty slot of its own, no stacks joined, and what found none by its
+     * place in the call.
+     */
+    private HashMap<Integer, ItemStack> taken(ItemStack[] items) {
+        HashMap<Integer, ItemStack> noRoom = new HashMap<>();
+        for (int item = 0; item < items.length; item++) {
+            int free = 0;
+            while (free < carried.length && carried[free] != null) {
+                free++;
+            }
+            if (free < carried.length) {
+                carried[free] = items[item].clone();
+            } else {
+                noRoom.put(item, items[item]);
+            }
+        }
+        return noRoom;
     }
 
     Player asPlayer() {

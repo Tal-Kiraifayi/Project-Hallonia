@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class AiLeaveChecks {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
-    private static final String LEAVE_LINE = "Ranger is leaving: their AI has not come back.";
+    private static final String LEAVE_LINE = PutAwayChecks.LEFT_LINE;
     private static final long CLOCK_LIMIT_SECONDS = 15;
 
     private AiLeaveChecks() {
@@ -57,7 +57,8 @@ final class AiLeaveChecks {
         }
     }
 
-    private abstract static class LeaveCheck extends AiGoneChecks.GoneCheck {
+    /** A check on the loop's own clock; {@link PutAwayChecks} has more of them. */
+    abstract static class LeaveCheck extends AiGoneChecks.GoneCheck {
         final MovableClock clock = new MovableClock();
 
         @Override
@@ -76,7 +77,7 @@ final class AiLeaveChecks {
         }
 
         boolean companionHere() throws Exception {
-            return onMain(() -> owner.companion() != null);
+            return onMain(() -> owner.companion() != null && !own.demo.isPutAway(owner.player.id()));
         }
 
         void expectCompanionHere(String when) throws Exception {
@@ -121,7 +122,7 @@ final class AiLeaveChecks {
             return "An AI app that made one wait call and then nothing: at 119 seconds after it nothing has been told;"
                     + " at 120 the owner is told \"" + GONE_LINE + "\" and the companion keeps hold; at 199 the"
                     + " companion is still there; at 200 the owner is told \"" + LEAVE_LINE + "\" and the companion"
-                    + " has left; a later contact brings nothing back";
+                    + " is put away; a later get_status brings nothing back";
         }
 
         @Override
@@ -213,10 +214,14 @@ final class AiLeaveChecks {
                     + " another 100 seconds apart, leave the companion there and tell nothing";
         }
 
-        /** The wait timer at 15 seconds, so a wait call stays open through the listening that follows it. */
+        /**
+         * The wait timer at 15 seconds, so a wait call stays open through the listening that follows it, and the nudge
+         * at 10 minutes, more than the check moves the clock on once an app has attached: at its default a nudge would
+         * answer the wait call, and the 300 seconds would not be spent with one open.
+         */
         @Override
         String settings() {
-            return "  wait-seconds: 15\n";
+            return "  wait-seconds: 15\n  nudge-minutes: 10\n";
         }
 
         @Override
@@ -231,6 +236,7 @@ final class AiLeaveChecks {
             untilAWaitIsOpen();
             clock.advance(300);
             quietly();
+            expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open, so this shows nothing of one");
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
             open.get(15, TimeUnit.SECONDS);
