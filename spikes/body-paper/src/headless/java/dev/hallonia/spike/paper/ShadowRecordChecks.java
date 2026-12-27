@@ -1438,6 +1438,8 @@ final class ShadowRecordChecks {
         };
         Consumer<InventoryClickEvent> afterOurs = click -> {
         };
+        Consumer<InventoryDragEvent> dragBeforeOurs = drag -> {
+        };
         Consumer<InventoryDragEvent> dragAfterOurs = drag -> {
         };
 
@@ -1452,6 +1454,11 @@ final class ShadowRecordChecks {
         @EventHandler(priority = EventPriority.HIGHEST)
         public void clickAfterOurs(InventoryClickEvent event) {
             afterOurs.accept(event);
+        }
+
+        @EventHandler(priority = EventPriority.HIGH)
+        public void dragEventBeforeOurs(InventoryDragEvent event) {
+            dragBeforeOurs.accept(event);
         }
 
         @EventHandler(priority = EventPriority.HIGHEST)
