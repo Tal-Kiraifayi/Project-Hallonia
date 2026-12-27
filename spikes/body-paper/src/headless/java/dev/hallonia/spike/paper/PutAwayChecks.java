@@ -3224,6 +3224,7 @@ final class PutAwayChecks {
                         return null;
                     }
                     countAnew();
+                    Map<String, Integer> beforeTheKit = new java.util.TreeMap<>(((Scene) this).everyItem());
                     heard = heard();
                     type("kit");
                     List<String> told = heardSince(heard);
@@ -3232,7 +3233,19 @@ final class PutAwayChecks {
                             "the line after the meal: " + told);
                     expectEqual(Material.IRON_HELMET, pack().getItem(36).getType(), "the helmet after the meal");
                     expectEqual(Material.IRON_SWORD, pack().getItem(40).getType(), "the sword after the meal");
-                    expectNoItemLostOrDoubled("after kit once the meal is over");
+                    // The kit adds exactly its six pieces, and bread if the pack took rations; the old ones are only moved.
+                    Map<String, Integer> expected = new java.util.TreeMap<>(beforeTheKit);
+                    for (Material piece : List.of(Material.IRON_HELMET, Material.IRON_CHESTPLATE,
+                            Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.IRON_SWORD, Material.SHIELD)) {
+                        expected.merge(Items.id(piece), 1, Integer::sum);
+                    }
+                    if (inPack(Material.BREAD) > 0) {
+                        expected.merge(Items.id(Material.BREAD), inPack(Material.BREAD), Integer::sum);
+                    }
+                    expectEqual(expected, ((Scene) this).everyItem(), "every item there is after kit once the meal is"
+                            + " over: the old ones and the kit's six pieces");
+                    // The kit's pieces are now part of what there is, for the check at the end.
+                    countAnew();
                     seen.add("refused in the meal, worked after it at tick " + tick);
                     return finish();
                 }
