@@ -71,10 +71,10 @@ class ReloadTurnTest {
         Field refusal = field(ReloadTurn.Looked.class, "refusal");
         Object lookedBefore = looked.get(roster);
         Object refusalBefore = refusal.get(roster);
-        server.set(null, standInServer(container));
-        looked.set(roster, false);
-        refusal.set(roster, null);
         try {
+            server.set(null, standInServer(container));
+            looked.set(roster, false);
+            refusal.set(roster, null);
             askPreflightTwice(container);
         } finally {
             server.set(null, serverBefore);
