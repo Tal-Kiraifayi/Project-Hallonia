@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordKeeper;
@@ -18,13 +19,25 @@ import java.util.TreeSet;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.Furnace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.TradeSelectEvent;
+import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.util.Vector;
 
 /**
@@ -33,8 +46,8 @@ import org.bukkit.util.Vector;
  * the owner's ruling of 2026-12-26 (it stands still and says so until saving works; what was being moved at that moment
  * can be there twice or be gone) and the stored-record page's sections 3 and 10.4, not what a run gave.
  *
- * <p>A record is held frozen by its writes: each throws until the check lets them go, so no try saves anything. Nothing
- * here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * <p>A record is held frozen by its writes: each throws until the check lets them go, so no try saves anything. What
+ * has run on a server, and what makes each check fail, is in the README.
  */
 final class StandstillChecks {
     private static final int LOGS_SLOT = 17;
@@ -51,12 +64,14 @@ final class StandstillChecks {
 
     static List<Check> all() {
         return List.of(new WriteBeforeAMove(), new WriteAfterAMove(), new JobAndFight(), new MealUnderWay(),
-                new ToldOnce(), new RefusesWhatIsAsked(), new DiesAndIsPutAway(), new WhileALookIsOpen());
+                new ToldOnce(), new RefusesWhatIsAsked(), new DiesAndIsPutAway(), new WhileALookIsOpen(),
+                new RequestScreenOfBefore(), new FrozenAsTheScreensClose(), new CraftAndFurnace());
     }
 
     /** A companion whose record is held frozen for as long as the check wants. */
     private abstract static class StandstillCheck extends FreezeChecks.FreezeCheck {
         private boolean writesThrow;
+        private boolean asErrors;
         private boolean threw;
 
         StandstillCheck(int number) {
@@ -78,6 +93,9 @@ final class StandstillChecks {
                     return new RecordKeeper.Built(built.written(), () -> {
                         if (writesThrow) {
                             threw = true;
+                            if (asErrors) {
+                                throw new AssertionError("staged by a check: a write");
+                            }
                             throw new IllegalStateException("staged by a check: a write");
                         }
                         built.set().run();
@@ -89,6 +107,13 @@ final class StandstillChecks {
         /** From now on each write throws before the player's container took it. */
         final void writesThrow() {
             writesThrow = true;
+            asErrors = false;
+        }
+
+        /** The same with an Error, which the demo's own writes let go on to whoever asked for them. */
+        final void writesThrowErrors() {
+            writesThrow = true;
+            asErrors = true;
         }
 
         final void writesWork() {
@@ -152,6 +177,21 @@ final class StandstillChecks {
             Map<Integer, ItemStack> copy = new TreeMap<>();
             carried().forEach((slot, item) -> copy.put(slot, item.clone()));
             return copy;
+        }
+
+        /** What is on the cursor spread over these slots of the open screen, in one drag. */
+        final void drags(int... rawSlots) {
+            player.clickNow(ShadowRecordChecks.OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+            for (int slot : rawSlots) {
+                player.clickNow(slot, 1, "QUICK_CRAFT");
+            }
+            player.clickNow(ShadowRecordChecks.OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+        }
+
+        /** The owner's request screen for the companion, with what their inventory holds by then. */
+        final List<Step> theRequestScreenOpens() {
+            return List.of(doIt(() -> demo.requests().open(self(), companion)),
+                    until(() -> self().getOpenInventory().getTopInventory() instanceof MerchantInventory));
         }
 
         final boolean showsThePack() {
@@ -297,10 +337,10 @@ final class StandstillChecks {
 
         @Override
         public String claim() {
-            return "A click or a drag whose write before the move throws (cases b to d, g, h, j to m, p, q, s and t of"
-                    + " the stored-record page, section 10.4, and a, a shift-click out and one in with something not"
-                    + " yet written) is cancelled: pack and inventory as before it, and each item once in the file or"
-                    + " on the cursor";
+            return "A click or a drag whose write before the move throws (cases b to d, g, h, j to m, p, q, t and s's"
+                    + " click on a marker of the stored-record page, section 10.4, and a, a shift-click out and one in"
+                    + " with something not yet written; a click's and a drag's with an Error too) is cancelled: pack"
+                    + " and inventory as before it, and each item once in the file or on the cursor";
         }
 
         @Override
@@ -316,11 +356,15 @@ final class StandstillChecks {
             for (PackScenes.Scene scene : scenesBut(leftOut)) {
                 whole.addAll(isCancelled(scene));
             }
-            whole.addAll(withSomethingNotWritten("a. a pick-up", () -> player.clickNow(COAL_SLOT, 0, "PICKUP")));
-            whole.addAll(withSomethingNotWritten("a shift-click out",
+            whole.addAll(withSomethingNotWritten("a. a pick-up", this::writesThrow,
+                    () -> player.clickNow(COAL_SLOT, 0, "PICKUP")));
+            whole.addAll(withSomethingNotWritten("a shift-click out", this::writesThrow,
                     () -> player.clickNow(COAL_SLOT, 0, "QUICK_MOVE")));
-            whole.addAll(withSomethingNotWritten("a shift-click in",
+            whole.addAll(withSomethingNotWritten("a shift-click in", this::writesThrow,
                     () -> player.clickNow(ShadowRecordChecks.HOTBAR_RAW, 0, "QUICK_MOVE")));
+            whole.addAll(withSomethingNotWritten("a shift-click out, an Error", this::writesThrowErrors,
+                    () -> player.clickNow(COAL_SLOT, 0, "QUICK_MOVE")));
+            whole.addAll(aDragWithAnErrorAtItsLastWrite());
             whole.add(() -> verdict("cancelled: " + traces));
             return whole;
         }
@@ -348,12 +392,12 @@ final class StandstillChecks {
         }
 
         /** String put into the pack just before the click: MONITOR has it to write, and that throws. */
-        private List<Step> withSomethingNotWritten(String when, Runnable click) {
+        private List<Step> withSomethingNotWritten(String when, Runnable nowThrows, Runnable click) {
             PackScenes.Scene scene = new PackScenes.Scene(when,
                     () -> self().getInventory().setItem(0, new ItemStack(Material.BONE, 2)), null, click, null, null);
             return oneAfterTheOther(stages(scene), List.of(doIt(() -> {
                 Map<Material, Integer> all = inPlay();
-                writesThrow();
+                nowThrows.run();
                 setSlot(0, new ItemStack(Material.STRING, 3));
                 click.run();
                 expect(threwInAnEvent() && isFrozen(), when + ": not staged, no write threw before the move");
@@ -364,13 +408,47 @@ final class StandstillChecks {
                 traces.add(when);
             })), isLifted(), List.of(doIt(() -> expectAllOnce(when + ", lifted", inPlay(), savedNowInItsFile()))));
         }
+
+        /**
+         * The drag's write at HIGHEST is held; then another handler puts string into the pack, and the write at
+         * MONITOR, after which no handler of ours comes, ends in an Error.
+         */
+        private List<Step> aDragWithAnErrorAtItsLastWrite() {
+            String when = "a drag, an Error at its last write";
+            ItemStack logs = new ItemStack(Material.OAK_LOG, 6);
+            ItemStack string = new ItemStack(Material.STRING, 3);
+            PackScenes.Scene scene = new PackScenes.Scene(when, () -> { }, logs, () -> drags(1, 2), null, null);
+            return oneAfterTheOther(stages(scene), List.of(doIt(() -> {
+                Map<Material, Integer> all = inPlay();
+                Interferer between = new Interferer();
+                between.dragAfterOurs = drag -> {
+                    expect(!drag.isCancelled() && !aWriteThrew(), when + ": not staged, the write before it threw");
+                    setSlot(0, string.clone());
+                    writesThrowErrors();
+                };
+                hear(between);
+                try {
+                    scene.action().run();
+                } finally {
+                    HandlerList.unregisterAll(between);
+                }
+                expect(threwInAnEvent() && isFrozen(), when + ": not staged, no write threw before the move");
+                expect(packInventory().getItem(1) == null && packInventory().getItem(2) == null
+                        && logs.equals(self().getItemOnCursor()), when + ": moved all the same, the pack has "
+                        + inPack() + ", the cursor " + onTheCursor());
+                // No file has the string yet.
+                expectAllOnce(when, ShadowRecordChecks.plus(all, Map.of(Material.STRING, 3)),
+                        ShadowRecordChecks.plus(savedNowInItsFile(), Map.of(Material.STRING, 3)));
+                traces.add(when);
+            })), isLifted(), List.of(doIt(() -> expectAllOnce(when + ", lifted", inPlay(), savedNowInItsFile()))));
+        }
     }
 
     /**
      * The write after the move throws, whether in the packet or at the tidying a tick later. A stack that came from the
      * cursor was in the write before the move, so all is once even then; where our record had no sight of it before
-     * (a key's exchange, a piece put on, the cursor's rest put into the hotbar) that one move may be twice or gone, and
-     * nothing else is.
+     * (a key's exchange, a piece put on) that one move may be twice or gone, and nothing else is. In case j the write
+     * after the first click is the one with which the second begins: that second click is refused.
      */
     private static final class WriteAfterAMove extends MovesWithAWriteThatThrows {
         /** What the last write before these moves says is the pack as they leave it, or they moved nothing. */
@@ -381,8 +459,7 @@ final class StandstillChecks {
                 "m. cancelled, and the stack put into the off hand", "p. the window closed in the click",
                 "p. the window closed in a drag", "q. two drags in one tick, the first cancelled");
         private static final Set<String> IN_DOUBT = Set.of("f. a number key swap",
-                "s. the cancel of a shift-click that wears is taken back",
-                "j. one put down, then the rest into the hotbar, in one tick");
+                "s. the cancel of a shift-click that wears is taken back");
         /** The tidying comes with the next tick, and the tick's own write by then. */
         private static final int UNTIL_WRITTEN = 2;
         private Map<Material, Integer> all = Map.of();
@@ -401,8 +478,8 @@ final class StandstillChecks {
         public String claim() {
             return "A click or a drag whose write after the move throws (cases b to d, f to h, j to m, p, q, s and t of"
                     + " the stored-record page, section 10.4) is made and freezes the record: each item once in the"
-                    + " file or on the cursor, but for what a key's exchange, a worn piece or the cursor's rest put"
-                    + " into the hotbar moved; after the lift each once";
+                    + " file or on the cursor, but for what a key's exchange or a worn piece moved; j's second click"
+                    + " begins with that write and is refused; after the lift each once";
         }
 
         /** Not while our handlers write before a move, unless the move is our own. */
@@ -438,8 +515,8 @@ final class StandstillChecks {
                 madeByUs = MADE_BY_US.contains(when);
                 writesThrow();
                 scene.action().run();
-                String notSo = scene.notSo() == null ? null : scene.notSo().get();
-                expect(notSo == null, "the move was not made, " + notSo);
+                String notSo = notWhereItGoes(scene);
+                expect(notSo == null, "the move is not as it should be, " + notSo);
             }), ticks(UNTIL_WRITTEN), doIt(() -> {
                 expect(aWriteThrew() == isFrozen(), when + ": a write threw " + aWriteThrew() + ", frozen "
                         + isFrozen());
@@ -456,6 +533,44 @@ final class StandstillChecks {
                 }
                 traces.add(when + ": " + (isFrozen() ? "frozen" : "nothing to write") + ", in the file " + file);
             })), isLifted(), List.of(doIt(() -> expectAllOnce(when + ", lifted", all, savedNowInItsFile()))));
+        }
+
+        /** Where the case leaves its stacks: said here if its scene doesn't, and for j, which ends otherwise here. */
+        private String notWhereItGoes(PackScenes.Scene scene) {
+            boolean so = switch (scene.name()) {
+                case "b. pick-up and put-down in one tick" -> packHas(0, null, 0) && packHas(1, Material.BREAD, 3);
+                case "c. a drag inside the pack only" -> packHas(1, Material.OAK_LOG, 3)
+                        && packHas(2, Material.OAK_LOG, 3) && onTheCursor().isEmpty();
+                case "d. a mixed drag" -> packHas(1, Material.OAK_LOG, 3) && ownerHas(Material.OAK_LOG, 3)
+                        && onTheCursor().isEmpty();
+                case "f. a number key swap" -> packHas(0, Material.OAK_LOG, 5) && ownerHas(Material.BREAD, 3);
+                case "j. one put down, then the rest into the hotbar, in one tick" -> packHas(1, Material.OAK_LOG, 1)
+                        && ownerHas(null, 0) && onTheCursor().equals(Map.of(Material.OAK_LOG, 5));
+                default -> {
+                    expect(scene.notSo() != null, scene.name() + ": nothing says where it ends");
+                    yield true;
+                }
+            };
+            if (!so) {
+                return scene.name() + ": the pack has " + carried() + ", the owner's first slot "
+                        + self().getInventory().getItem(0) + ", the cursor " + onTheCursor();
+            }
+            boolean endsOtherwise = scene.name().startsWith("j. ");
+            return scene.notSo() == null || endsOtherwise ? null : scene.notSo().get();
+        }
+
+        private boolean packHas(int slot, Material kind, int amount) {
+            return is(packInventory().getItem(slot), kind, amount);
+        }
+
+        /** In the first slot of the hotbar. */
+        private boolean ownerHas(Material kind, int amount) {
+            return is(self().getInventory().getItem(0), kind, amount);
+        }
+
+        private static boolean is(ItemStack there, Material kind, int amount) {
+            return kind == null ? Items.isNothing(there)
+                    : there != null && there.getType() == kind && there.getAmount() == amount;
         }
 
         private void expectNoMoreInDoubtThanItMoved(String when, Map<Material, Integer> file) {
@@ -625,7 +740,7 @@ final class StandstillChecks {
         @Override
         public String claim() {
             return "A freeze during a meal ends it: the bread is kept beside the pack, none is eaten, given or dropped"
-                    + " while the companion stands still, and after the lift it eats";
+                    + " while the companion stands still, and after the lift it eats just that one";
         }
 
         @Override
@@ -643,15 +758,20 @@ final class StandstillChecks {
                     ticks(STANDS),
                     doIt(() -> expectItIsBesideThePack("after " + STANDS + " ticks"))),
                     isLifted(),
-                    List.of(until(() -> companion.hunger().foodLevel() > JoinChecks.HUNGRY),
-                            doIt(() -> {
-                                savedAsItIs();
-                                int left = inPack().getOrDefault(Material.BREAD, 0);
-                                expect(left < BREAD, "it ate, and has " + left + " bread of " + BREAD);
-                                expect(inTheFile(Material.BREAD) == left, "the file has " + inTheFile(Material.BREAD)
-                                        + " bread, the companion " + left);
-                            }),
-                            this::whatCame));
+                    List.of(this::hasEatenOne, this::whatCame));
+        }
+
+        /** Judged in the very tick in which it is fed: the next meal can't have ended by then. */
+        private Outcome hasEatenOne() {
+            if (companion.hunger().foodLevel() <= JoinChecks.HUNGRY) {
+                return WAIT;
+            }
+            savedAsItIs();
+            int left = inPack().getOrDefault(Material.BREAD, 0);
+            expect(left == BREAD - 1, "it ate one, and has " + left + " bread of " + BREAD);
+            expect(inTheFile(Material.BREAD) == left, "the file has " + inTheFile(Material.BREAD)
+                    + " bread, the companion " + left);
+            return null;
         }
 
         private void expectItIsBesideThePack(String when) {
@@ -666,7 +786,10 @@ final class StandstillChecks {
         }
     }
 
-    /** The line comes by itself, once for each freeze, whatever is clicked; another one if no player is saved. */
+    /**
+     * The line comes by itself, once for each uninterrupted standstill, whatever is clicked and whatever threw; another
+     * one if no player is saved.
+     */
     private static final class ToldOnce extends StandstillCheck {
         private static final String DISABLED = "players.disable-saving";
         private static final int STANDS = 5;
@@ -682,24 +805,78 @@ final class StandstillChecks {
 
         @Override
         public String claim() {
-            return "The owner is told once for each freeze that the companion can't save its pack and stands still, not"
-                    + " again at a click; with the server's players.disable-saving on, that a new login ends it";
+            return "The owner is told once for each uninterrupted standstill that the companion can't save its pack"
+                    + " and stands still: not again at a click, nor as it is lifted and begins again in one tick; in"
+                    + " the same tick if its write ends in an Error; with the server's players.disable-saving on, that"
+                    + " a new login ends it";
         }
 
         @Override
         List<Step> script() {
             return oneAfterTheOther(
                     List.of(until(this::hasABody), doIt(() -> self().openInventory(packInventory()))),
-                    aFreeze(1), aFreeze(2),
+                    aFreeze(1), aFreeze(2), anErrorInATick(3), liftedAndFrozenInOneTick(4),
                     List.of(doIt(() -> {
                         toldWithNobodySaved();
-                        expect(told(Standstill.playersNotSaved()) == 1 && toldThatThePackIsNotSaved() == 2,
+                        expect(told(Standstill.playersNotSaved()) == 1 && toldThatThePackIsNotSaved() == 4,
                                 "with players.disable-saving on: told so " + told(Standstill.playersNotSaved())
-                                        + " times (1), the other line " + toldThatThePackIsNotSaved() + " times (2)");
+                                        + " times (1), the other line " + toldThatThePackIsNotSaved() + " times (4)");
                     })),
                     isLifted(),
-                    List.of(() -> verdict("told " + toldThatThePackIsNotSaved() + " times in 2 freezes, and "
+                    List.of(() -> verdict("told " + toldThatThePackIsNotSaved() + " times in 4 standstills, and "
                             + told(Standstill.playersNotSaved()) + " in one with nobody saved")));
+        }
+
+        private void expectToldInAll(String when, int times) {
+            expect(toldThatThePackIsNotSaved() == times, when + ": told " + toldThatThePackIsNotSaved()
+                    + " times in all (" + times + ")");
+        }
+
+        /** The demo's own tick makes the write, each write is an Error, and that tick already tells it. */
+        private List<Step> anErrorInATick(int nth) {
+            return oneAfterTheOther(List.of(
+                    doIt(() -> {
+                        forgetsTheThrow();
+                        writesThrowErrors();
+                        setSlot(1, new ItemStack(Material.STRING, nth));
+                        boolean passedOn = false;
+                        try {
+                            demo.tick();
+                        } catch (AssertionError staged) {
+                            passedOn = true;
+                        }
+                        expect(passedOn && aWriteThrew() && isFrozen(), "not staged: no Error out of the tick");
+                        expectToldInAll("in the tick of the Error", nth);
+                    }),
+                    ticks(STANDS),
+                    doIt(() -> expectToldInAll("while each write is an Error", nth))),
+                    isLifted(), List.of(ticks(1)));
+        }
+
+        /** The tick that takes the look's answer opens the record, and its next write of a changed pack throws. */
+        private List<Step> liftedAndFrozenInOneTick(int nth) {
+            int[] ordinaryBefore = new int[1];
+            return oneAfterTheOther(List.of(
+                    doIt(() -> {
+                        holdsTheLooks();
+                        freezesBy("before the lift", () -> setSlot(1, new ItemStack(Material.STRING, nth)));
+                        writesWork();
+                    }),
+                    until(this::aLookIsOpen),
+                    doIt(() -> {
+                        expectToldInAll("before the lift", nth);
+                        ordinaryBefore[0] = writesOfNoTry;
+                        setSlot(1, new ItemStack(Material.STRING, nth + 1));
+                        writesThrow();
+                        letsTheLooksGo();
+                    }),
+                    // Only an open record is written without a try's number.
+                    until(() -> writesOfNoTry > ordinaryBefore[0]),
+                    ticks(STANDS),
+                    doIt(() -> {
+                        expect(isFrozen(), "not staged: not frozen again");
+                        expectToldInAll("lifted and frozen again in one tick", nth);
+                    })), isLifted(), List.of(ticks(1)));
         }
 
         private List<Step> aFreeze(int nth) {
@@ -709,8 +886,7 @@ final class StandstillChecks {
                     ticks(STANDS),
                     doIt(() -> {
                         player.clickNow(1, 0, "PICKUP");
-                        expect(toldThatThePackIsNotSaved() == nth, "in freeze " + nth + " told "
-                                + toldThatThePackIsNotSaved() + " times in all");
+                        expectToldInAll("in freeze " + nth, nth);
                     })), isLifted(), List.of(ticks(1)));
         }
 
@@ -766,7 +942,7 @@ final class StandstillChecks {
                         expect(companion.start(job), "not staged: the job was not taken on");
                         before = companion;
                     })),
-                    theRequestScreenOpens(),
+                    withCoalAndAStickItOpens(),
                     List.of(doIt(() -> {
                         // A sword where boots go: the next tidying after a click or a close would move it.
                         freezesBy("a sword in the boots' slot",
@@ -792,7 +968,7 @@ final class StandstillChecks {
                                 + inInventory(self()) + ", on the ground is " + onTheGround());
                     })),
                     isLifted(),
-                    theRequestScreenOpens(),
+                    withCoalAndAStickItOpens(),
                     List.of(doIt(() -> {
                         dragsCoalOverTheTrade();
                         expect(coalOnTheTrade() == 2, "not staged: a drag over an open companion's request screen put "
@@ -809,21 +985,17 @@ final class StandstillChecks {
                             + " of an AI refused")));
         }
 
-        private List<Step> theRequestScreenOpens() {
-            return List.of(doIt(() -> {
+        private List<Step> withCoalAndAStickItOpens() {
+            return oneAfterTheOther(List.of(doIt(() -> {
                 self().getInventory().setItem(0, new ItemStack(Material.COAL));
                 self().getInventory().setItem(1, new ItemStack(Material.STICK));
-                demo.requests().open(self(), companion);
-            }), until(() -> self().getOpenInventory().getTopInventory() instanceof MerchantInventory));
+            })), theRequestScreenOpens());
         }
 
         /** Two coal, one for each of the two slots the owner fills. */
         private void dragsCoalOverTheTrade() {
             self().setItemOnCursor(new ItemStack(Material.COAL, 2));
-            player.clickNow(ShadowRecordChecks.OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
-            player.clickNow(0, 1, "QUICK_CRAFT");
-            player.clickNow(1, 1, "QUICK_CRAFT");
-            player.clickNow(ShadowRecordChecks.OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+            drags(0, 1);
         }
 
         private int coalOnTheTrade() {
@@ -1014,6 +1186,380 @@ final class StandstillChecks {
             expect(pack.equals(carried()) && owners.equals(inInventory(self())) && onTheCursor().isEmpty()
                     && onTheGround().isEmpty(), what + ": the pack holds " + carried() + ", the owner "
                     + inInventory(self()) + ", the cursor " + onTheCursor() + ", the ground " + onTheGround());
+        }
+    }
+
+    /** Another plugin's handler, between ours at NORMAL and at HIGHEST: it lifts each cancel on a request screen. */
+    public static final class LiftsEachCancel implements Listener {
+        private int lifted;
+
+        @EventHandler(priority = EventPriority.HIGH)
+        public void onLine(TradeSelectEvent event) {
+            lifts(event);
+        }
+
+        @EventHandler(priority = EventPriority.HIGH)
+        public void onClick(InventoryClickEvent event) {
+            lifts(event);
+        }
+
+        @EventHandler(priority = EventPriority.HIGH)
+        public void onDrag(InventoryDragEvent event) {
+            lifts(event);
+        }
+
+        private void lifts(Cancellable event) {
+            if (event.isCancelled()) {
+                event.setCancelled(false);
+                lifted++;
+            }
+        }
+    }
+
+    /**
+     * A request screen that was open before the freeze, a price in its two slots and the result shown, and a handler
+     * that lifts our first refusal: without the second one the game itself would trade the owner's items away. Then an
+     * order to smelt after which the companion stands still before the screen is closed.
+     */
+    private static final class RequestScreenOfBefore extends StandstillCheck {
+        private static final int RESULT_SLOT = 2;
+        /** The first slot of the owner's inventory as the trade screen numbers it. */
+        private static final int OWNERS_FIRST_RAW = 3;
+        private static final int IRON_SLOT = 5;
+        private final PicksUpCoal job = new PicksUpCoal();
+        private final LiftsEachCancel lifter = new LiftsEachCancel();
+        private Map<Integer, ItemStack> pack = Map.of();
+
+        RequestScreenOfBefore() {
+            super(80);
+        }
+
+        @Override
+        public String id() {
+            return "frozen_companion_trades_nothing_when_a_cancel_is_lifted";
+        }
+
+        @Override
+        public String claim() {
+            return "On a request screen opened before the freeze no line, click, shift-click or drag moves a price, the"
+                    + " result or the cursor, though another handler at HIGH lifts the refusal; pack and job stay. An"
+                    + " order to smelt just before the freeze opens no furnace";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        packIs(JoinChecks.aPackOfItsOwn());
+                        expect(companion.start(job), "not staged: the job was not taken on");
+                        self().getInventory().setItem(0, new ItemStack(Material.COAL));
+                        self().getInventory().setItem(1, new ItemStack(Material.STICK));
+                    })),
+                    theRequestScreenOpens(),
+                    List.of(doIt(this::nothingIsTraded)),
+                    isLifted(),
+                    anOrderToSmelt(false),
+                    List.of(until(() -> self().getOpenInventory().getTopInventory() instanceof FurnaceInventory)),
+                    anOrderToSmelt(true),
+                    List.of(until(() -> !(self().getOpenInventory().getTopInventory() instanceof MerchantInventory)),
+                            ticks(2),
+                            doIt(() -> expect(isFrozen() && !(self().getOpenInventory().getTopInventory()
+                                    instanceof FurnaceInventory), "the furnace opened while it stands still"))),
+                    isLifted(),
+                    List.of(() -> verdict(lifter.lifted + " refusals lifted, nothing traded; no furnace opened")));
+        }
+
+        private void nothingIsTraded() {
+            Inventory trade = self().getOpenInventory().getTopInventory();
+            self().getInventory().clear();
+            trade.setItem(0, new ItemStack(Material.COAL));
+            trade.setItem(1, new ItemStack(Material.STICK));
+            expect(!Items.isNothing(trade.getItem(RESULT_SLOT)), "not staged: no result for a coal and a stick");
+            freezesBy("the string put in", () -> setSlot(1, new ItemStack(Material.STRING)));
+            pack = copyOfThePack();
+            hear(lifter);
+            try {
+                int planks = lineThatMakes(Material.OAK_PLANKS);
+                isRefused("a line", null, () -> player.chooseNow(planks));
+                isRefused("a click on the result", null, () -> player.clickNow(RESULT_SLOT, 0, "PICKUP"));
+                isRefused("a shift-click on the result", null, () -> player.clickNow(RESULT_SLOT, 0, "QUICK_MOVE"));
+                isRefused("a click on a price", null, () -> player.clickNow(0, 0, "PICKUP"));
+                isRefused("a shift-click on a price", null, () -> player.clickNow(1, 0, "QUICK_MOVE"));
+                isRefused("a drag", new ItemStack(Material.COAL, 2), () -> drags(0, OWNERS_FIRST_RAW));
+            } finally {
+                HandlerList.unregisterAll(lifter);
+            }
+            self().setItemOnCursor(null);
+        }
+
+        private void isRefused(String what, ItemStack onTheCursor, Runnable action) {
+            self().setItemOnCursor(onTheCursor);
+            List<ItemStack> screen = screen();
+            Map<Material, Integer> cursor = onTheCursor();
+            int liftedBefore = lifter.lifted;
+            action.run();
+            expect(lifter.lifted > liftedBefore, what + ": not staged, no refusal was lifted");
+            expect(screen.equals(screen()) && cursor.equals(onTheCursor()) && inInventory(self()).isEmpty()
+                    && onTheGround().isEmpty(), what + ": the screen has " + screen() + " of " + screen
+                    + ", the cursor " + onTheCursor() + ", the owner " + inInventory(self()) + ", the ground "
+                    + onTheGround());
+            expect(pack.equals(carried()) && companion.workload().inHand().filter(job::equals).isPresent()
+                    && companion.workload().waitingJobs() == 0, what + ": the pack holds " + carried()
+                    + ", in hand is " + companion.workload().inHand().map(Errand::name));
+        }
+
+        /** The two slots of the price and the result, copied; an empty one as air. */
+        private List<ItemStack> screen() {
+            List<ItemStack> copy = new ArrayList<>();
+            for (int slot = 0; slot <= RESULT_SLOT; slot++) {
+                ItemStack there = self().getOpenInventory().getTopInventory().getItem(slot);
+                copy.add(Items.isNothing(there) ? new ItemStack(Material.AIR) : there.clone());
+            }
+            return copy;
+        }
+
+        /** The lines are in the order of the trades the screen was given. */
+        private int lineThatMakes(Material kind) {
+            List<MerchantRecipe> lines = ((MerchantInventory) self().getOpenInventory().getTopInventory())
+                    .getMerchant().getRecipes();
+            for (int line = 0; line < lines.size(); line++) {
+                if (lines.get(line).getResult().getType() == kind) {
+                    return line;
+                }
+            }
+            throw new IllegalStateException("cannot stage: none of " + lines.size() + " lines makes " + kind);
+        }
+
+        /** The order is taken in the click's own call; the screen closes, and a furnace opens, in the next tick. */
+        private List<Step> anOrderToSmelt(boolean thenItFreezes) {
+            return oneAfterTheOther(List.of(doIt(() -> {
+                self().closeInventory();
+                self().getInventory().clear();
+                companion.workload().drop();
+                inTheFarCorner(Material.FURNACE);
+                setSlot(IRON_SLOT, new ItemStack(Material.RAW_IRON, 2));
+            })), theRequestScreenOpens(), List.of(doIt(() -> {
+                player.chooseNow(lineThatMakes(Material.IRON_INGOT));
+                expect(companion.workload().inHand().filter(SmeltErrand.class::isInstance).isPresent(),
+                        "not staged: the order to smelt was not taken on");
+                if (thenItFreezes) {
+                    freezesBy("after the order", () -> setSlot(1, new ItemStack(Material.STRING, 2)));
+                }
+            })));
+        }
+    }
+
+    /**
+     * The pack's window is open and the pack has changed since the last write: the write as the window is closed is the
+     * one that throws. Whoever closed it to put another companion in the place of this one asks again.
+     */
+    private static final class FrozenAsTheScreensClose extends StandstillCheck {
+        private final PicksUpCoal job = new PicksUpCoal();
+        private Map<Integer, ItemStack> pack = Map.of();
+        private DemoCompanion before;
+        private boolean wasOpenBeforeTheClose;
+        private boolean frozenByTheClose;
+
+        FrozenAsTheScreensClose() {
+            super(81);
+        }
+
+        @Override
+        public String id() {
+            return "freeze_as_the_screens_close_keeps_the_companion";
+        }
+
+        @Override
+        public String claim() {
+            return "If the write as its screens are closed is the one that throws, /companion fresh is refused with"
+                    + " that reason and an automatic replacement waits: the same companion, its body, pack and job,"
+                    + " nothing given or dropped; after the lift the replacement comes, and each item is once in the"
+                    + " file";
+        }
+
+        /** Registered before the demo's own handler of this priority, which writes. */
+        @EventHandler(priority = EventPriority.LOWEST)
+        public void beforeTheClosesWrite(InventoryCloseEvent event) {
+            if (isMine((Player) event.getPlayer())) {
+                wasOpenBeforeTheClose = !isFrozen();
+            }
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void afterTheClosesWrite(InventoryCloseEvent event) {
+            if (isMine((Player) event.getPlayer())) {
+                frozenByTheClose = wasOpenBeforeTheClose && isFrozen();
+            }
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        self().setOp(true);
+                        ending.onEnd(() -> Bukkit.getOfflinePlayer(login.id()).setOp(false));
+                        packIs(JoinChecks.aPackOfItsOwn());
+                        expect(companion.start(job), "not staged: the job was not taken on");
+                        before = companion;
+                    })),
+                    withADirtyOpenPack(new ItemStack(Material.STRING, 2), "fresh", () -> {
+                        long toldBefore = toldThatThePackIsNotSaved();
+                        demo.command().onCommand(self(), null, "companion", new String[] {"fresh"});
+                        expect(toldThatThePackIsNotSaved() == toldBefore + 1, "fresh: told why "
+                                + (toldThatThePackIsNotSaved() - toldBefore) + " times (1)");
+                        expect(!player.told().contains(CompanionCommand.freshStopped(DemoMode.COMPANION_NAME)),
+                                "fresh: told that it was stopped, and not why");
+                    }),
+                    isLifted(),
+                    List.of(ticks(2), doIt(() -> {
+                        expect(demo.of(login.id()) == before, "after the lift another companion is there");
+                        expect(savedNowInItsFile().equals(inPlay()), "after the lift the file has " + inItsFile()
+                                + ", in play is " + inPlay());
+                    })),
+                    withADirtyOpenPack(new ItemStack(Material.STRING, 3), "a replacement", () -> {
+                        companion.goesOnAskingToBeReplaced();
+                        demo.tick();
+                    }),
+                    isLifted(),
+                    List.of(until(() -> demo.of(login.id()) != null && demo.of(login.id()) != before),
+                            doIt(() -> {
+                                companion = demo.of(login.id());
+                                expect(pack.equals(carried()), "the replacement's pack holds " + carried()
+                                        + ", and should hold " + pack);
+                                expectNothingGivenOut("replaced");
+                                expect(savedNowInItsFile().equals(inPlay()), "replaced: the file has " + inItsFile()
+                                        + ", in play is " + inPlay());
+                            }),
+                            () -> verdict("refused, then replaced once it was lifted")));
+        }
+
+        private List<Step> withADirtyOpenPack(ItemStack notWritten, String what, Runnable asks) {
+            return List.of(
+                    doIt(() -> self().openInventory(packInventory())),
+                    until(() -> showsThePack() && recordHolds(carried())),
+                    doIt(() -> {
+                        frozenByTheClose = false;
+                        setSlot(1, notWritten.clone());
+                        pack = copyOfThePack();
+                        writesThrow();
+                        asks.run();
+                        expect(frozenByTheClose, what + ": not staged, the write as the pack closed did not throw");
+                        expectItIsKept(what);
+                    }),
+                    ticks(3),
+                    doIt(() -> expectItIsKept(what + ", some ticks later")));
+        }
+
+        private void expectItIsKept(String when) {
+            expect(demo.of(login.id()) == before && hasABody(), when + ": another companion is there, or no body");
+            expect(isFrozen(), when + ": no longer frozen");
+            expect(pack.equals(carried()), when + ": the pack holds " + carried() + ", and should hold " + pack);
+            expect(before.workload().inHand().filter(job::equals).isPresent(), when + ": the job was not kept");
+            expectNothingGivenOut(when);
+        }
+    }
+
+    /** On its way to a crafting table, then beside a furnace with a finished piece in it. */
+    private static final class CraftAndFurnace extends StandstillCheck {
+        /** Longer than the way to the table. */
+        private static final int STANDS = 30;
+        private static final double STOOD_STILL = 0.1;
+        private Map<Integer, ItemStack> pack = Map.of();
+        private Errand job;
+        private Location stood;
+        private Block furnace;
+
+        CraftAndFurnace() {
+            super(82);
+        }
+
+        @Override
+        public String id() {
+            return "frozen_companion_leaves_its_craft_and_its_furnace";
+        }
+
+        @Override
+        public String claim() {
+            return "A freeze on the way to a crafting table and one beside a furnace: it doesn't go on, crafts nothing"
+                    + " and takes nothing out of the furnace; both jobs are kept and done after the lift, each item"
+                    + " once in the file. A sleep isn't tried";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        Map<Integer, ItemStack> with = JoinChecks.aPackOfItsOwn();
+                        with.put(20, new ItemStack(Material.OAK_PLANKS, 3));
+                        with.put(21, new ItemStack(Material.STICK, 2));
+                        packIs(with);
+                        inTheFarCorner(Material.CRAFTING_TABLE);
+                        begins(new CraftErrand("wooden_pickaxe", 1, RecipeBook.ofServer()));
+                    }),
+                    ticks(2)),
+                    itStandsStill("on its way to the table", () -> setSlot(1, new ItemStack(Material.STRING))),
+                    isLifted(),
+                    List.of(until(() -> inPack().getOrDefault(Material.WOODEN_PICKAXE, 0) == 1 && isIdle()),
+                            doIt(() -> {
+                                setSlot(22, new ItemStack(Material.RAW_IRON));
+                                furnace = inTheFarCorner(Material.FURNACE);
+                                begins(new SmeltErrand("iron_ingot", 1, RecipeBook.ofServer(),
+                                        FuelRule.withPlanksBeforeLogs()));
+                            }),
+                            until(() -> !Items.isNothing(inTheFurnace().getSmelting()))),
+                    itStandsStill("beside the furnace", () -> {
+                        // As if it were cooked: that takes 200 ticks.
+                        inTheFurnace().setSmelting(null);
+                        inTheFurnace().setResult(new ItemStack(Material.IRON_INGOT));
+                        setSlot(1, new ItemStack(Material.STRING, 2));
+                    }),
+                    List.of(doIt(() -> expect(new ItemStack(Material.IRON_INGOT).equals(inTheFurnace().getResult()),
+                            "in the furnace is " + inTheFurnace().getResult()))),
+                    isLifted(),
+                    List.of(until(() -> inPack().getOrDefault(Material.IRON_INGOT, 0) == 1 && isIdle()),
+                            doIt(() -> {
+                                expect(Items.isNothing(inTheFurnace().getResult()), "the ingot is in the furnace too");
+                                expect(savedNowInItsFile().equals(inPlay()), "the file has " + inItsFile()
+                                        + ", in play is " + inPlay());
+                            }),
+                            this::whatCame));
+        }
+
+        private void begins(Errand errand) {
+            job = errand;
+            expect(companion.start(errand), "not staged: " + errand.name() + " was not taken on");
+        }
+
+        private boolean isIdle() {
+            return !companion.workload().hasErrand();
+        }
+
+        private FurnaceInventory inTheFurnace() {
+            return ((Furnace) furnace.getState(false)).getInventory();
+        }
+
+        /** @param change puts something into the pack that can't be written, in the call that freezes the record */
+        private List<Step> itStandsStill(String when, Runnable change) {
+            return List.of(
+                    doIt(() -> {
+                        expect(companion.workload().inHand().filter(job::equals).isPresent(), when
+                                + ": not staged, the job is over");
+                        freezesBy(when, change);
+                        pack = copyOfThePack();
+                        stood = companion.body().getLocation();
+                    }),
+                    ticks(STANDS),
+                    doIt(() -> {
+                        expect(pack.equals(carried()), when + ": the pack holds " + carried() + ", and should hold "
+                                + pack);
+                        expect(companion.workload().inHand().filter(job::equals).isPresent(), when
+                                + ": the job was not kept");
+                        double moved = FollowSteering.horizontalDistance(stood, companion.body().getLocation());
+                        expect(moved < STOOD_STILL, when + ": it moved " + moved + " blocks");
+                    }));
         }
     }
 }

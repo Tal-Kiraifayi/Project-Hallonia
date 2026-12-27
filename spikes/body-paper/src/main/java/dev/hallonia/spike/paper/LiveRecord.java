@@ -38,7 +38,8 @@ import org.bukkit.inventory.ItemStack;
  * <p>A write that throws freezes it: at each tick {@link FreezeTries} is asked to go on with the tries to lift that,
  * and until then the companion stands still ({@link #standstill}) and nothing goes into the pack or out of it. The mark
  * in the file proves the record that is in it, not that the inventory beside it is of the same moment, so nothing may
- * go either way before the freeze is lifted. Its owner is told once for each freeze.
+ * go either way before the freeze is lifted. Its owner is told once for each uninterrupted
+ * standstill: a record lifted and frozen again within one tick is one.
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments

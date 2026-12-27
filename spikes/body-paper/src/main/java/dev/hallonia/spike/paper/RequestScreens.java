@@ -243,8 +243,8 @@ final class RequestScreens implements Listener {
      * typed ({@link LoopCompanions#ownerOrdered}): taken on, it raises the version and does to queued events what a typed
      * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
      * for the next tick. A hand-over asks first whether the backlog has room ({@link DemoCompanion#roomForAnErrand}),
-     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace, nor
-     * does one whose companion stands still by the next tick.
+     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace,
+     * nor does one whose companion stands still by the next tick.
      * What waits for the next tick is dropped if the companion has left by itself in between, also if it is back
      * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}).
      *
