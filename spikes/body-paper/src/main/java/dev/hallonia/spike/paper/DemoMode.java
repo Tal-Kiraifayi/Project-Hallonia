@@ -500,7 +500,7 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /** The pack window's listeners, as the plugin registers them; the checks register these same ones. */
     List<Listener> windowListeners() {
-        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this));
+        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, shadowLog));
     }
 
     /**

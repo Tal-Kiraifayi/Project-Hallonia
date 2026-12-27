@@ -59,8 +59,8 @@ There the pack is already as the click left it, and no save can come between. So
 
 - *Shift-click into a full inventory:* nothing moved, no slot changed, nothing is written; the record still has all
   64.
-- *Room for one:* one slot changed; the record has 63, the inventory 1. A number key, a drag and a double-click the
-  same.
+- *Room for one:* one slot changed; the record has 63, the inventory 1. A drag and a double-click the same. A
+  number key is an exchange of our own (below).
 - *Picked up from the pack on the cursor:* no slot of the owner's changed, so nothing is written, and until our tick
   the record is the one last written, which still holds the item, unless it was put into the pack in this same tick.
   The cursor itself is in no file (P5). A save in that tick has it once, in the pack, or in that rare case nowhere;
@@ -86,7 +86,8 @@ There the pack is already as the click left it, and no save can come between. So
   | i. A stack into a bundle in the pack, or out of one | The bundle's contents are counted by the check's tally as nothing, so the case needs a tally that reads contents; a save in the packet could hold the stack twice or not at all |
   | n, o, r. Another plugin swaps the held stack, drops from the off hand in the same click, or moves a dragged piece out after the fill (n and o are untested; r is open). m, the handler after ours at `HIGHEST` and one after our `MONITOR`, is tested only for the first | A stack twice, or one gone, after a crash before the next good save (the open cases of the design) |
   | A drag cancelled by another plugin after our `MONITOR`, and the window closed in the same tick | The pack is written for the drag when it began and again at the close; with the cancel after our MONITOR, a crash in between holds the stack twice (once in the owner's inventory, once in the slots) until the tidying of the next tick |
-  | A number key over an empty pack slot with the hotbar slot empty, and another plugin puts a stack there during the click | The owner's slot is empty before and after, so the game may announce no slot and nothing is written until the tick (Hypothesis, from the check's packet-end read, now the known gap `number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done`); the stack is lost only if a save comes after the click's event and before the tick's repair, and a crash follows before the next good save |
+  | A handler of another plugin that lifts the cancel of a number key or the off-hand key at `MONITOR`, after ours | The plugin has made the exchange and the game then makes it again: both stacks are back where they were, and the record says the opposite until the tick's repair; a crash before the next good save then holds one stack twice and the other not at all. A lift at `HIGHEST` is put back by our handler at `MONITOR` |
+  | A slot that throws, or takes nothing, while the plugin makes a key's exchange, and an undo that fails too | Only unit tests show it (`SlotExchangeTest`): a server's own slots can't be made to fail there. If the undo fails as well, both places can hold the same stack; the record is written as they are, and one line is logged |
   | A handler of another plugin registered before ours at `HIGHEST` or at `MONITOR` | The order of writes differs; not reached by ordinary clicks |
   | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
@@ -96,28 +97,49 @@ There the pack is already as the click left it, and no save can come between. So
   again there: the game then moves the item with no door asked and no record written (a stack lost or doubled on a
   crash); the off-hand key too.
 
-  *Must be closed before live use (seen in a run, not only predicted):* a number key over a pack slot while another
-  plugin changes the hotbar stack inside the click's own event. At the packet's end the file holds one stack twice and
-  the other missing (pack X, hotbar X, the hotbar made Y: X twice, Y missing; Tested, one local run on 2026-12-27,
-  known gap `number_key_hotbar_stack_changed_by_a_handler_is_in_the_file_when_the_packet_is_done`), until the tick's
-  repair. With the hotbar slot empty before and after, nothing is written at all until the tick (known gap
-  `number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done`, Hypothesis for the cause, Tested for
-  the effect). A save in between that a crash follows loses a stack.
+  *Closed by slice 1b (Hypothesis until it has run on a server):* a number key over a pack slot while another plugin
+  changes the hotbar stack inside the click's own event. With the game's own exchange the file at the packet's end held
+  one stack twice and lacked the other until the tick's repair (pack X, hotbar X, the hotbar made Y; Tested, one local
+  run on 2026-12-27), or, with the hotbar slot empty before and after, nothing was written until the tick. Now the
+  plugin makes the exchange, as for the off-hand key, and writes at once; the two checks
+  `number_key_hotbar_stack_changed_by_a_handler_is_in_the_file_when_the_packet_is_done` and
+  `number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done` are no known gaps any more.
 
   *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before `addItem`),
   `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),
   `SmeltErrand.takeBackOneToBurn` (the one fuel input) and `RequestMenu.handOver` (the batch), each with a stack the
   door refuses, a stack that merges and one that splits, on the tree that has #452.
-- *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
-  this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
-  shift-click that puts something on) write at their end too.
+- *The off-hand key and a number key over a slot of the pack:* the off hand is the one slot this window does not show,
+  so the game announces nothing; a hotbar slot is announced only if it differs from before the click. Our click handler
+  makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`): both
+  stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
+  each is given back what it held (`SlotExchange`, in the core). At `MONITOR` our handler cancels again a key's click
+  whose cancel was lifted since, so that the game never makes the exchange as well. Our two other moves there (a click
+  on a marker, a shift-click that puts something on) write at their end too.
+
+  What a number key does for a player, the game's exchange beside ours. The game's column is Hypothesis: from what is
+  known of the game, not read in its source for this page.
+
+  | Pack slot and hotbar slot | The game | Ours |
+  |---|---|---|
+  | Both empty | Nothing | The same |
+  | One empty | The stack changes sides | The same |
+  | Both full, also of one kind | The stacks change sides whole, no merge | The same |
+  | A marker | Our handler cancelled it before too | The same |
+  | A worn slot | The stack goes in; a piece that is not worn there is moved to the storage by our tidying a tick later | The same |
+  | A stack too heavy for the record | Our door refused it before too, with its line | The same |
+  | A hotbar stack larger than the slot holds (only a command or another plugin makes one) | As much as fits goes in; the rest stays in the hotbar, or what was in the slot is put elsewhere in the inventory or dropped | **Refused with a line, nothing moves. Proposed: the owner decides** |
+
+  For other plugins the click is now a cancelled one, as the off-hand key's is: one that only watches clicks which were
+  not cancelled no longer sees a number key over the pack. A plugin that cancels the click before ours and lifts that at
+  `HIGHEST` after ours gets no exchange, where the game made one.
 
 **Another plugin that saves in the middle of a click: Proposed, the owner is asked.** For a player: if another plugin
 saves you in the very moment you click in the pack window, and the server crashes before the next good save, what that
 click moved can be there twice or be gone. Our handlers of these events are at `LOWEST`, but within one priority
 Bukkit goes by the order of registering, so another plugin's `LOWEST` handler can run first, and its save holds the
-new inventory beside the record last written. For example a number-key swap with both slots full: pack A, hotbar B,
-then A twice and B nowhere. The next good save puts the file right. No event comes earlier after the move, and a write
+new inventory beside the record last written. For example a shift-click of A out of the pack: then A twice, and one
+into it: then A nowhere. The next good save puts the file right. No event comes earlier after the move, and a write
 before the move would lose items instead.
 
 **The base: what a write is compared with.** It is the record, as bytes, that this login's container holds now.

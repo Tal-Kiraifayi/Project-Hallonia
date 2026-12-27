@@ -67,7 +67,8 @@ final class ShadowRecordChecks {
                 new HandOverIsRecorded(), new KitIsRecorded(), new HungerGiveIsRecorded(),
                 new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(), new NotTheOwnersPackMovesNothing(),
                 new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false),
-                new ShutPackStaysShut(38, true), new ShutPackStaysShut(39, false));
+                new ShutPackStaysShut(38, true), new ShutPackStaysShut(39, false),
+                new KeyExchangeIsExact(40, false), new KeyExchangeIsExact(41, true));
     }
 
     private static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -104,6 +105,16 @@ final class ShadowRecordChecks {
             }
         }
         return wrong;
+    }
+
+    /**
+     * The two sides of a file, or of play: the owner's own slots, and the pack's with what is beside it.
+     *
+     * @param owners the owner's inventory by slot, empty slots left out
+     * @param pack the pack's slots, empty ones and markers left out
+     * @param beside what the companion has in no slot
+     */
+    private record Sides(Map<Integer, ItemStack> owners, Map<Integer, ItemStack> pack, List<ItemStack> beside) {
     }
 
     /**
@@ -314,6 +325,44 @@ final class ShadowRecordChecks {
         final Map<Material, Integer> savedNow() {
             self().saveData();
             return savedInFile();
+        }
+
+        /** The owner saved right now, and each side of the file on its own, slot by slot. */
+        final Sides savedSides() {
+            self().saveData();
+            Player file = fromItsFile();
+            PlayerRecord.Items items = shadowItems(file);
+            return new Sides(ownersSlots(file), items == null ? Map.of() : items.slots(),
+                    items == null ? List.of() : items.beside());
+        }
+
+        /** The same two sides as they are in play, copied. */
+        final Sides sidesInPlay() {
+            Map<Integer, ItemStack> pack = new TreeMap<>();
+            carried().forEach((slot, item) -> pack.put(slot, item.clone()));
+            return new Sides(ownersSlots(self()), pack, beside());
+        }
+
+        /** Every slot of an owner's inventory that holds something, the off hand (40) and what is worn too. */
+        private static Map<Integer, ItemStack> ownersSlots(Player owner) {
+            Map<Integer, ItemStack> found = new TreeMap<>();
+            ItemStack[] contents = owner.getInventory().getContents();
+            for (int slot = 0; slot < contents.length; slot++) {
+                if (!Items.isNothing(contents[slot])) {
+                    found.put(slot, contents[slot].clone());
+                }
+            }
+            return found;
+        }
+
+        /** Each side against what it should be; a sum over both would not see a stack on the wrong side. */
+        final void expectSides(String when, Sides is, Sides should) {
+            expect(is.owners().equals(should.owners()), when + ": the owner's slots hold " + is.owners()
+                    + ", and should hold " + should.owners());
+            expect(is.pack().equals(should.pack()), when + ": the pack holds " + is.pack() + ", and should hold "
+                    + should.pack());
+            expect(is.beside().equals(should.beside()), when + ": beside the pack is " + is.beside()
+                    + ", and should be " + should.beside());
         }
 
         /** What the pack, the inventory, the cursor and the ground hold together: the total that must stay. */
@@ -1614,13 +1663,14 @@ final class ShadowRecordChecks {
                 self().openInventory(packInventory());
             }));
             steps.add(act("e. a pick-up and a save before any tick", () -> player.clickNow(0, 0, "PICKUP")));
-            // f. the control: a number key swap changes a slot of the owner's, so the record is written at once
+            // f. a number key swap: our own exchange, written by us; whether the game then announces the hotbar slot
+            // too is in the trace, and not demanded
             steps.add(begin(() -> {
                 setSlot(0, bread.clone());
                 self().getInventory().setItem(0, new ItemStack(Material.OAK_LOG, 5));
             }));
             steps.add(until(this::shadowIsPack));
-            steps.add(act("f. control: a number key swap", () -> player.clickNow(0, 0, "SWAP")));
+            steps.add(act("f. a number key swap", () -> player.clickNow(0, 0, "SWAP")));
             // The cases of section 10.4 that follow; i (bundles), n, o, r and a handler before ours at HIGHEST or at
             // MONITOR are not here (the page's "not covered yet"); m is here with the handler after ours at HIGHEST.
             ItemStack logs = new ItemStack(Material.OAK_LOG, 6);
@@ -1836,8 +1886,9 @@ final class ShadowRecordChecks {
     /**
      * What step 4 expects, as a check that passes only if it is so (Hypothesis until it has run): a move that changes
      * no slot of the owner's raises no callback (a. and c.), and is written by our own handlers before the move; one
-     * that does change one is written at once (d. and f.). A different count of callbacks is a different game than the
-     * stored-record page's fact P13 says. It replaces step 3's trace, which expected the gap.
+     * that does change one is written at once (d.), and so is the number key's exchange, which is ours (f.). A
+     * different count of callbacks in a., c. and d. is a different game than the stored-record page's fact P13 says. It
+     * replaces step 3's trace, which expected the gap.
      */
     private static final class PackMoveTrace extends PackMoveCases {
         PackMoveTrace() {
@@ -1861,15 +1912,15 @@ final class ShadowRecordChecks {
             PackMove putDown = case_("a. put-down");
             PackMove pack = case_("c.");
             PackMove mixed = case_("d.");
-            PackMove control = case_("f.");
+            PackMove numberKey = case_("f.");
             expect(putDown.callbacks() == 0 && putDown.writes() > 0 && !putDown.behind(),
                     "a. should raise no callback, and be written by our handlers: " + putDown.trace());
             expect(pack.callbacks() == 0 && pack.writes() > 0 && !pack.behind(),
                     "c. should raise no callback, and be written by our handlers: " + pack.trace());
             expect(mixed.callbacks() > 0 && mixed.writes() > 0 && !mixed.behind(),
                     "d. should raise a callback and be written at once: " + mixed.trace());
-            expect(control.callbacks() > 0 && control.writes() > 0 && !control.behind(),
-                    "f. should raise a callback and be written at once: " + control.trace());
+            expect(numberKey.writes() > 0 && !numberKey.behind(),
+                    "f. should be written at once by our own exchange: " + numberKey.trace());
             return verdict(traces());
         }
     }
@@ -2440,12 +2491,11 @@ final class ShadowRecordChecks {
                     () -> player.clickNow(34, 1, "SWAP"), nothing, true,
                     in -> first(slotIs(34, in ? Material.PAPER : Material.STICK),
                             ownersSlotIs(1, in ? Material.STICK : Material.PAPER)))));
-            // Both empty at the start: the click was NOTHING.
-            // Not read at the packet's end here: the hotbar slot is empty before and after, so the game may announce no
-            // slot and write nothing until the tick (Hypothesis). The next two checks ask that question on its own.
+            // Both empty at the start: the click was NOTHING. The hotbar slot is empty before and after, so the game
+            // may announce no slot (Hypothesis); our own exchange writes all the same.
             steps.addAll(pair(new Door("a number key over an empty slot, both empty", false, nothing, 0, true, false,
                     probe -> probe.beforeOurs = click -> heavyInHotbarOne.run(),
-                    () -> player.clickNow(35, 1, "SWAP"), nothing, false,
+                    () -> player.clickNow(35, 1, "SWAP"), nothing, true,
                     in -> first(slotIs(35, in ? Material.PAPER : null),
                             ownersSlotIs(1, in ? null : Material.PAPER)))));
             // A stick put onto a partly filled bundle in the slot (design rule 3): the bundle's row is not credited, so
@@ -2499,7 +2549,8 @@ final class ShadowRecordChecks {
 
     /**
      * A pack that is not the clicker's own companion's, seen through a window another plugin opened: nothing of it
-     * moves for a click, a shift-click from the owner's inventory or a drag, and nothing is written for the clicker.
+     * moves for a click, a number key, a shift-click from the owner's inventory or a drag, and nothing is written for
+     * the clicker.
      * (A second real login is not needed: a pack that no companion of this login holds is someone else's.)
      */
     private static final class NotTheOwnersPackMovesNothing extends ShadowCheck {
@@ -2516,9 +2567,9 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "A click, a shift-click and a drag on a pack that is not this login's companion's, opened by"
-                    + " another plugin, are cancelled: the bread stays in its slot, the logs stay with the player, and"
-                    + " the cursor stays empty";
+            return "A click, a number key, a shift-click and a drag on a pack that is not this login's companion's,"
+                    + " opened by another plugin, are cancelled: the bread stays in its slot, the logs stay with the"
+                    + " player, and the cursor stays empty";
         }
 
         @Override
@@ -2535,6 +2586,10 @@ final class ShadowRecordChecks {
                     doIt(() -> {
                         player.clickNow(0, 0, "PICKUP");
                         expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
+                        player.clickNow(0, 0, "SWAP");
+                        expect(other.getInventory().getItem(0) != null
+                                && other.getInventory().getItem(0).getType() == Material.BREAD,
+                                "the number key took the bread out of the other pack");
                         player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
                         expect(of(tally(java.util.Arrays.asList(other.getInventory().getContents())),
                                 Material.OAK_LOG) == 0, "the logs went into the other pack");
@@ -2604,10 +2659,10 @@ final class ShadowRecordChecks {
 
     /**
      * A number key over a pack slot, with another plugin changing the hotbar stack inside the click's own event: what
-     * the file holds when the packet is done. With the hotbar slot empty before and after the swap the game may
-     * announce no slot, and nothing is then written until the tick: that case is a known gap. With a stack in it
-     * before and after (pack X, hotbar X, a HIGH handler makes the hotbar Y, the swap leaves the hotbar X) the changed
-     * pack slot is announced or the hotbar is, and the file should hold Y in the pack and X in the hotbar.
+     * the file holds when the packet is done. With the game's own exchange both were known gaps: the hotbar slot is the
+     * same before and after, so nothing (or not enough) was written until the tick. The plugin makes the exchange now
+     * and writes the slots as they are: with the hotbar empty before and after, and with pack X, hotbar X, which a HIGH
+     * handler makes Y, the file holds Y in the pack and X in the hotbar, each side in its own slots.
      */
     private static final class NumberKeyIsInTheFile extends ShadowCheck {
         private final boolean emptyHotbar;
@@ -2667,20 +2722,25 @@ final class ShadowRecordChecks {
                         // At the packet's end: nothing has run since the click.
                         wrong.addAll(conservation(everything(), savedNow(), plus(onTheCursor(), onTheGround())).stream()
                                 .map(problem -> "at the packet's end: " + problem).toList());
+                        expectSides("the file at the packet's end", savedSides(), sidesInPlay());
                     }),
+                    ticks(3),
+                    doIt(() -> expectSides("the file after the tick", savedSides(), sidesInPlay())),
                     () -> verdict("the file holds the click's result when the packet is done"));
         }
     }
 
     /**
      * A pack that takes nothing (its companion is leaving, or it was handed over to a new one) on the owner's kept
-     * window, with another plugin lifting the cancel of a click, a shift-click, a drag and the off-hand key at HIGH:
-     * nothing moves on either side and the file is as it was. The game would otherwise move the item with no door
-     * asked and no record written.
+     * window, with another plugin lifting the cancel of a click, a shift-click, a drag, the off-hand key and a number
+     * key at HIGH: nothing moves, and each side of the file is as it was, slot by slot. Each lift is counted: a cancel
+     * that was not there to be lifted would make the check say nothing. The game would otherwise move the item with no
+     * door asked and no record written.
      */
     private static final class ShutPackStaysShut extends ShadowCheck {
         private final boolean leaving;
-        private Map<Material, Integer> before = Map.of();
+        private int clicksLifted;
+        private int dragsLifted;
 
         ShutPackStaysShut(int number, boolean leaving) {
             super(number);
@@ -2697,7 +2757,15 @@ final class ShadowRecordChecks {
         public String claim() {
             return "On the owner's kept window of a pack that " + (leaving ? "is leaving" : "was handed over")
                     + ", with free space and another plugin lifting the cancel at HIGH: a shift-click, a pick-up,"
-                    + " a drag and the off-hand key move nothing, and the file is as it was";
+                    + " a drag, the off-hand key and a number key move nothing, each with its cancel lifted once, and"
+                    + " the owner's slots and the pack's in the file are each as they were";
+        }
+
+        /** One click, whose cancel the other plugin must have found and lifted once. */
+        private void liftedOnce(String what, Runnable click) {
+            int before = clicksLifted;
+            click.run();
+            expect(clicksLifted == before + 1, what + ": its cancel was lifted " + (clicksLifted - before) + " times");
         }
 
         @Override
@@ -2711,42 +2779,303 @@ final class ShadowRecordChecks {
                     }),
                     until(this::shadowIsPack),
                     doIt(() -> {
-                        before = savedNow();
+                        Sides before = savedSides();
+                        expectSides("the file before", before, sidesInPlay());
                         if (leaving) {
                             pack().startsToLeave();
                         } else {
                             pack().handedOver();
                         }
                         Interferer lifter = new Interferer();
-                        lifter.beforeOurs = click -> click.setCancelled(false);
-                        lifter.dragBeforeOurs = drag -> drag.setCancelled(false);
+                        lifter.beforeOurs = click -> {
+                            clicksLifted += click.isCancelled() ? 1 : 0;
+                            click.setCancelled(false);
+                        };
+                        lifter.dragBeforeOurs = drag -> {
+                            dragsLifted += drag.isCancelled() ? 1 : 0;
+                            drag.setCancelled(false);
+                        };
                         hear(lifter);
                         try {
-                            player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                            liftedOnce("the shift-click", () -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE"));
                             expect(of(inPack(), Material.OAK_LOG) == 0, "the shift-click put logs into the pack");
-                            player.clickNow(0, 0, "PICKUP");
+                            liftedOnce("the pick-up", () -> player.clickNow(0, 0, "PICKUP"));
                             expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
                             self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 4));
                             player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
                             player.clickNow(1, 1, "QUICK_CRAFT");
                             player.clickNow(2, 1, "QUICK_CRAFT");
                             player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+                            expect(dragsLifted == 1, "the drag's cancel was lifted " + dragsLifted + " times");
                             expect(of(inPack(), Material.OAK_LOG) == 0, "the drag put logs into the pack");
                             expect(self().getItemOnCursor().getType() == Material.OAK_LOG
                                     && self().getItemOnCursor().getAmount() == 4,
                                     "the four logs are not all on the cursor after the drag");
                             self().setItemOnCursor(null);
-                            player.clickNow(0, 40, "SWAP");
+                            liftedOnce("the off-hand key", () -> player.clickNow(0, 40, "SWAP"));
                             expect(Items.isNothing(self().getInventory().getItemInOffHand()),
                                     "the off-hand key took the bread");
+                            liftedOnce("the number key", () -> player.clickNow(0, 0, "SWAP"));
                         } finally {
                             HandlerList.unregisterAll(lifter);
                         }
                         expect(of(inPack(), Material.BREAD) == 3, "the bread left the pack: " + inPack());
-                        Map<Material, Integer> after = savedNow();
-                        expect(after.equals(before), "the file changed: " + before + " then " + after);
+                        expectSides("in play after", sidesInPlay(), before);
+                        expectSides("the file after", savedSides(), before);
                     }),
                     () -> verdict("nothing moved and the file is as it was"));
+        }
+    }
+
+    /**
+     * The two keys that exchange a slot of the pack with a place of the owner's, whose exchange the plugin makes
+     * itself: a number key (hotbar slots 1 and 2 here) and the off-hand key (the owner's slot 40). Each case says which
+     * slots of each side differ after it, worked out from the rule that a key exchanges the two stacks whole; every
+     * other slot must be as it was. Both sides are compared slot by slot, in play and in the file: before, when the
+     * packet is done, and after the tick's own repair.
+     *
+     * <p>The cases with a cancel given or lifted are a check of their own: an exchange made by the plugin and then by
+     * the game as well would put both stacks back, with the record saying the opposite.
+     */
+    private static final class KeyExchangeIsExact extends ShadowCheck {
+        private static final int OFF_HAND = 40;
+        private static final ItemStack NOTHING = ItemStack.empty();
+        private static final ItemStack BREAD = new ItemStack(Material.BREAD, 3);
+        private static final ItemStack LOGS = new ItemStack(Material.OAK_LOG, 5);
+        private static final ItemStack APPLES = new ItemStack(Material.APPLE, 2);
+
+        private final boolean cancels;
+        private final List<String> saw = new ArrayList<>();
+
+        /**
+         * @param how what the other plugin does in the click's own event
+         * @param packAfter the pack's slots that differ when the packet is done; {@link #NOTHING} for an emptied one
+         * @param ownersAfter the owner's slots that differ, the same way
+         * @param packLater the pack's slots that differ once the tidying of the next tick has run
+         */
+        private record Case(String name, Runnable stage, Consumer<Interferer> how, Runnable keys,
+                            Map<Integer, ItemStack> packAfter, Map<Integer, ItemStack> ownersAfter,
+                            Map<Integer, ItemStack> packLater) {
+            Case(String name, Runnable stage, Consumer<Interferer> how, Runnable keys,
+                 Map<Integer, ItemStack> packAfter, Map<Integer, ItemStack> ownersAfter) {
+                this(name, stage, how, keys, packAfter, ownersAfter, packAfter);
+            }
+        }
+
+        KeyExchangeIsExact(int number, boolean cancels) {
+            super(number);
+            this.cancels = cancels;
+        }
+
+        @Override
+        public String id() {
+            return cancels ? "pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted"
+                    : "pack_key_exchange_is_exact_on_both_sides_of_the_file";
+        }
+
+        @Override
+        public String claim() {
+            return cancels
+                    ? "A number key and the off-hand key over the pack, with another plugin that cancels the click"
+                    + " before ours, lifts our cancel after it, or does both: the two stacks change places once or not"
+                    + " at all, and each side of the file holds what it holds in play, slot by slot"
+                    : "A number key and the off-hand key over the pack, with full, empty, equal and worn slots, with"
+                    + " either stack changed or cleared by another plugin in the click's own event, refused, and two"
+                    + " keys in one tick: each side of the file, slot by slot, is what the key must leave, when the"
+                    + " packet is done and after the tick";
+        }
+
+        /** Pack slot 0 and hotbar slot 1 filled so. */
+        private Runnable stage(ItemStack inPack, ItemStack inHotbar) {
+            return () -> {
+                setSlot(0, inPack.clone());
+                self().getInventory().setItem(1, inHotbar.clone());
+            };
+        }
+
+        private Runnable offHandStage() {
+            return () -> {
+                setSlot(0, BREAD.clone());
+                self().getInventory().setItemInOffHand(LOGS.clone());
+            };
+        }
+
+        /** The other plugin makes hotbar slot 1 hold this. */
+        private Consumer<Interferer> hotbarMade(ItemStack item) {
+            return probe -> probe.beforeOurs = click -> self().getInventory().setItem(1, item.clone());
+        }
+
+        private static ItemStack named(ItemStack item, String name) {
+            ItemStack named = item.clone();
+            named.editMeta(meta -> meta.displayName(Component.text(name)));
+            return named;
+        }
+
+        private List<Case> exactCases() {
+            Consumer<Interferer> nobody = probe -> {
+            };
+            Runnable numberKey = () -> player.clickNow(0, 1, "SWAP");
+            Runnable offHandKey = () -> player.clickNow(0, OFF_HAND, "SWAP");
+            ItemStack moreBread = new ItemStack(Material.BREAD, 5);
+            ItemStack namedBread = named(BREAD, "Another loaf");
+            ItemStack cobble = new ItemStack(Material.COBBLESTONE, 64);
+            ItemStack iron = new ItemStack(Material.IRON_HELMET);
+            ItemStack gold = new ItemStack(Material.GOLDEN_HELMET);
+            ItemStack sword = new ItemStack(Material.IRON_SWORD);
+            return List.of(
+                    new Case("both full", stage(BREAD, LOGS), nobody, numberKey, Map.of(0, LOGS), Map.of(1, BREAD)),
+                    new Case("both empty", stage(NOTHING, NOTHING), nobody, numberKey, Map.of(), Map.of()),
+                    new Case("into an empty pack slot", stage(NOTHING, LOGS), nobody, numberKey,
+                            Map.of(0, LOGS), Map.of(1, NOTHING)),
+                    new Case("out to an empty hotbar slot", stage(BREAD, NOTHING), nobody, numberKey,
+                            Map.of(0, NOTHING), Map.of(1, BREAD)),
+                    new Case("equal stacks", stage(BREAD, BREAD), nobody, numberKey, Map.of(), Map.of()),
+                    new Case("one kind, two amounts: a swap, no merge", stage(BREAD, moreBread), nobody, numberKey,
+                            Map.of(0, moreBread), Map.of(1, BREAD)),
+                    new Case("the pack's storage full", () -> {
+                        for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+                            setSlot(slot, cobble.clone());
+                        }
+                        self().getInventory().setItem(1, LOGS.clone());
+                    }, nobody, numberKey, Map.of(0, LOGS), Map.of(1, cobble)),
+                    new Case("the hotbar cleared by another plugin", stage(BREAD, LOGS), hotbarMade(NOTHING),
+                            numberKey, Map.of(0, NOTHING), Map.of(1, BREAD)),
+                    new Case("the hotbar's amount changed", stage(BREAD, BREAD), hotbarMade(moreBread), numberKey,
+                            Map.of(0, moreBread), Map.of(1, BREAD)),
+                    new Case("the hotbar's name changed", stage(BREAD, BREAD), hotbarMade(namedBread), numberKey,
+                            Map.of(0, namedBread), Map.of(1, BREAD)),
+                    new Case("the pack's stack changed", stage(BREAD, LOGS),
+                            probe -> probe.beforeOurs = click -> click.setCurrentItem(APPLES.clone()), numberKey,
+                            Map.of(0, LOGS), Map.of(1, APPLES)),
+                    new Case("two keys in one tick", () -> {
+                        stage(BREAD, LOGS).run();
+                        self().getInventory().setItem(2, APPLES.clone());
+                    }, nobody, () -> {
+                        numberKey.run();
+                        player.clickNow(0, 2, "SWAP");
+                    }, Map.of(0, APPLES), Map.of(1, BREAD, 2, LOGS)),
+                    new Case("one key twice in one tick", stage(BREAD, LOGS), nobody, () -> {
+                        numberKey.run();
+                        numberKey.run();
+                    }, Map.of(), Map.of()),
+                    new Case("refused by the door", stage(NOTHING, LOGS), nobody, () -> {
+                        demo.shadowBoundTo(login.id(), demo.shadowCounted(login.id()));
+                        numberKey.run();
+                        demo.shadowBoundTo(login.id(), RecordBound.BYTES);
+                    }, Map.of(), Map.of()),
+                    // The one difference from the game: it would put 16 in and leave one.
+                    new Case("a stack larger than a slot holds is refused",
+                            stage(NOTHING, new ItemStack(Material.ENDER_PEARL, 17)), nobody, numberKey,
+                            Map.of(), Map.of()),
+                    new Case("a marker stays put", () -> {
+                        bare(36);
+                        self().getInventory().setItem(1, LOGS.clone());
+                    }, nobody, () -> player.clickNow(36, 1, "SWAP"), Map.of(), Map.of()),
+                    new Case("a worn piece for another", () -> {
+                        setSlot(36, iron.clone());
+                        self().getInventory().setItem(1, gold.clone());
+                    }, nobody, () -> player.clickNow(36, 1, "SWAP"), Map.of(36, gold), Map.of(1, iron)),
+                    // As before: the slot takes it, and the tidying a tick later puts it into the storage.
+                    new Case("a worn piece for one that is not worn there", () -> {
+                        setSlot(36, iron.clone());
+                        self().getInventory().setItem(1, sword.clone());
+                    }, nobody, () -> player.clickNow(36, 1, "SWAP"), Map.of(36, sword), Map.of(1, iron),
+                            Map.of(36, NOTHING, 0, sword)),
+                    new Case("the off-hand key", offHandStage(), nobody, offHandKey,
+                            Map.of(0, LOGS), Map.of(OFF_HAND, BREAD)),
+                    new Case("the off-hand key, the hand cleared by another plugin", offHandStage(),
+                            probe -> probe.beforeOurs = click -> self().getInventory().setItemInOffHand(null),
+                            offHandKey, Map.of(0, NOTHING), Map.of(OFF_HAND, BREAD)));
+        }
+
+        private List<Case> cancelCases() {
+            Runnable numberKey = () -> player.clickNow(0, 1, "SWAP");
+            Runnable offHandKey = () -> player.clickNow(0, OFF_HAND, "SWAP");
+            Consumer<Interferer> cancelled = probe -> probe.beforeOurs = click -> click.setCancelled(true);
+            Consumer<Interferer> lifted = probe -> probe.afterOurs = click -> {
+                expect(click.isCancelled(), "a lift after ours found no cancel to lift");
+                click.setCancelled(false);
+            };
+            Consumer<Interferer> both = cancelled.andThen(lifted);
+            return List.of(
+                    new Case("a number key, cancelled", stage(BREAD, LOGS), cancelled, numberKey, Map.of(), Map.of()),
+                    new Case("a number key, our cancel lifted", stage(BREAD, LOGS), lifted, numberKey,
+                            Map.of(0, LOGS), Map.of(1, BREAD)),
+                    new Case("a number key, cancelled before ours and lifted after", stage(BREAD, LOGS), both,
+                            numberKey, Map.of(), Map.of()),
+                    new Case("a number key on a marker, the cancel lifted", () -> {
+                        bare(36);
+                        self().getInventory().setItem(1, LOGS.clone());
+                    }, lifted, () -> player.clickNow(36, 1, "SWAP"), Map.of(), Map.of()),
+                    new Case("the off-hand key, cancelled", offHandStage(), cancelled, offHandKey, Map.of(), Map.of()),
+                    new Case("the off-hand key, our cancel lifted", offHandStage(), lifted, offHandKey,
+                            Map.of(0, LOGS), Map.of(OFF_HAND, BREAD)),
+                    new Case("the off-hand key, cancelled before ours and lifted after", offHandStage(), both,
+                            offHandKey, Map.of(), Map.of()));
+        }
+
+        private static Map<Integer, ItemStack> changed(Map<Integer, ItemStack> before, Map<Integer, ItemStack> by) {
+            Map<Integer, ItemStack> after = new TreeMap<>(before);
+            by.forEach((slot, item) -> {
+                if (Items.isNothing(item)) {
+                    after.remove(slot);
+                } else {
+                    after.put(slot, item);
+                }
+            });
+            return after;
+        }
+
+        private List<Step> stepsFor(Case one) {
+            AtomicReference<Sides> later = new AtomicReference<>();
+            return List.of(
+                    doIt(() -> {
+                        clearScene();
+                        one.stage().run();
+                        self().openInventory(packInventory());
+                    }),
+                    until(this::shadowIsPack),
+                    doIt(() -> {
+                        Sides before = sidesInPlay();
+                        expectSides(one.name() + ", the file before", savedSides(), before);
+                        Map<Integer, ItemStack> owners = changed(before.owners(), one.ownersAfter());
+                        Sides after = new Sides(owners, changed(before.pack(), one.packAfter()), before.beside());
+                        later.set(new Sides(owners, changed(before.pack(), one.packLater()), before.beside()));
+                        press(one);
+                        expectSides(one.name() + ", in play", sidesInPlay(), after);
+                        expectSides(one.name() + ", the file at the packet's end", savedSides(), after);
+                        expect(onTheGround().isEmpty() && onTheCursor().isEmpty(), one.name()
+                                + ": something is on the ground or on the cursor");
+                    }),
+                    ticks(3),
+                    doIt(() -> {
+                        expectSides(one.name() + ", in play after the tick", sidesInPlay(), later.get());
+                        expectSides(one.name() + ", the file after the tick", savedSides(), later.get());
+                        saw.add(one.name());
+                    }));
+        }
+
+        /** The keys, with the other plugin listening; the last word at MONITOR must be that the game does nothing. */
+        private void press(Case one) {
+            Interferer probe = new Interferer();
+            one.how().accept(probe);
+            probe.monitorAfterOurs = click -> expect(click.isCancelled(), one.name()
+                    + ": the click was left to the game");
+            hear(probe);
+            try {
+                one.keys().run();
+            } finally {
+                HandlerList.unregisterAll(probe);
+            }
+            expect(probe.heardBeforeOurs > 0, one.name() + ": the other plugin's handler did not run");
+        }
+
+        @Override
+        List<Step> script() {
+            List<Step> steps = new ArrayList<>();
+            (cancels ? cancelCases() : exactCases()).forEach(one -> steps.addAll(stepsFor(one)));
+            steps.add(() -> verdict(saw.size() + " cases: " + String.join("; ", saw)));
+            return steps;
         }
     }
 }

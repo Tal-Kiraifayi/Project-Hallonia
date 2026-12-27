@@ -1,10 +1,15 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BoundedLog;
+import dev.hallonia.spike.core.ComesIntoPack;
+import dev.hallonia.spike.core.SlotExchange;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import net.kyori.adventure.text.Component;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,13 +20,15 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 /**
  * The moments of section 3 of the stored-record page at which the record is written while the pack's window is open
  * (step 3 of the fix for #434): when a slot of the owner's inventory has changed, when they drop an item, when the
  * window closes. The slot change and the close are at {@code LOWEST} and change nothing. The drop is heard at
- * {@code MONITOR}, if it was not cancelled. The off-hand key, whose exchange the game does not announce, is vetoed at
- * judged again and made whole at {@code HIGHEST} only if nobody cancelled it, both places or neither.
+ * {@code MONITOR}, if it was not cancelled. The two keys that exchange a slot of the pack with a place of the owner's,
+ * the off-hand key and a number key, are never left to the game: the exchange is made here at {@code HIGHEST}, only if
+ * nobody cancelled the click, both places or neither, and written at once ({@link #exchange}).
  *
  * <p>What step 3 predicts of the game (fact P13, Hypothesis) is a changed slot of the owner's own inventory, not an
  * event of the pack's: a move that changes no owner slot raises nothing here. Step 4's slice 1 closes that gap in
@@ -35,17 +42,25 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper pack-window-writes: PlayerInventorySlotChangeEvent (fired by the game for each changed slot of the
  *     owner's inventory that the open window shows, after the move), PlayerDropItemEvent and InventoryCloseEvent, each
- *     at EventPriority.LOWEST, MONITOR for the drop, HIGHEST for the off-hand exchange. The classes and their order are read in the API of 26.3 build 273; the order of events
- *     within one packet (page, fact P13) is Hypothesis until the shadow's checks have run on a server.
+ *     at EventPriority.LOWEST, MONITOR for the drop. The classes and their order are read in the API of 26.3 build
+ *     273; the order of events within one packet (page, fact P13) is Hypothesis until the shadow's checks have run on
+ *     a server.
  * @platform.neoforge pack-window-writes: Not built.
+ * @platform.paper pack-key-exchange: InventoryClickEvent of ClickType SWAP_OFFHAND or NUMBER_KEY over the pack,
+ *     cancelled and made here at EventPriority.HIGHEST with setCurrentItem and the owner's PlayerInventory. What the
+ *     game's own exchange does in each case, and that the client is sent the slots after a cancelled click, is
+ *     Hypothesis: not read in the game's source for this.
+ * @platform.neoforge pack-key-exchange: Not built.
  */
 final class PackRecordEvents implements Listener {
     private final CompanionRoster companions;
-    /** The owners whose off-hand exchange is being made: a callback in the middle of it writes nothing for them. */
+    private final BoundedLog log;
+    /** The owners whose key's exchange is being made: a callback in the middle of it writes nothing for them. */
     private final Set<UUID> moving = new HashSet<>();
 
-    PackRecordEvents(CompanionRoster companions) {
+    PackRecordEvents(CompanionRoster companions, BoundedLog log) {
         this.companions = companions;
+        this.log = log;
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -97,89 +112,148 @@ final class PackRecordEvents implements Listener {
 
     /**
      * The off-hand key over a slot of the pack: the one exchange the game does not announce (the off hand is not a slot
-     * this window shows), made whole here, the game's own cancelled. It is done at HIGHEST, the last priority at which
-     * a handler may change anything, and only if nobody before it cancelled the click: MONITOR is for watching, and a
-     * watcher may already have seen the click as it was. The two values are judged by the door again right here, as they
-     * are now, since a handler between LOWEST and here may have replaced either (a handler after this one at HIGHEST
-     * is the one case left open). Nothing is written while the exchange is made, and both places are set or neither:
-     * each is put back on its own, the state is read again, and a state that cannot be confirmed is a failed move
-     * that is not written (the tick writes what is there).
+     * this window shows).
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onOffHandKey(InventoryClickEvent event) {
-        if (!isOffHandKeyOverThePack(event) || !(event.getWhoClicked() instanceof Player player)) {
-            return;
+        if (isOverThePack(event, ClickType.SWAP_OFFHAND) && event.getWhoClicked() instanceof Player player) {
+            PlayerInventory inventory = player.getInventory();
+            CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
+            exchange(event, player, new Place(inventory::getItemInOffHand, inventory::setItemInOffHand),
+                    pack::refusalFor);
         }
-        if (((CompanionPack) event.getInventory().getHolder()).takesNothing()) {
-            // A shut pack takes nothing, whatever a handler since NORMAL did to the cancel.
+    }
+
+    /**
+     * A number key over a slot of the pack. The game announces the hotbar slot only if it differs from before the click
+     * (page, fact P13), so with a stack that another plugin changed inside the click's own event the record was behind
+     * when the packet was done. Made here, both places are read as they are now and written as they are left.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onNumberKey(InventoryClickEvent event) {
+        if (isOverThePack(event, ClickType.NUMBER_KEY) && event.getWhoClicked() instanceof Player player) {
+            PlayerInventory inventory = player.getInventory();
+            CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
+            int button = event.getHotbarButton();
+            exchange(event, player, new Place(() -> inventory.getItem(button), item -> inventory.setItem(button, item)),
+                    (fromHotbar, inSlot) -> refusalOfANumberKey(pack, fromHotbar, inSlot));
+        }
+    }
+
+    /**
+     * The game never makes these two exchanges itself. Not cancelled here means that a handler after ours at HIGHEST
+     * lifted our cancel, or lifted at HIGHEST the one of a handler before ours: the game would exchange the two places
+     * back, or exchange them with no door asked and no record written. MONITOR is for watching; this only puts back a
+     * decision that was already made. A handler that lifts it at MONITOR after this one is the case left open.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onKeyLeftToTheGame(InventoryClickEvent event) {
+        if (isOverThePack(event, ClickType.SWAP_OFFHAND) || isOverThePack(event, ClickType.NUMBER_KEY)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** The owner's side of a key's exchange, the off hand or a hotbar slot; what is put there is a copy. */
+    private record Place(Supplier<ItemStack> read, Consumer<ItemStack> write) implements SlotExchange.Place<ItemStack> {
+        @Override
+        public ItemStack now() {
+            return read.get();
+        }
+
+        @Override
+        public void put(ItemStack item) {
+            write.accept(copyOf(item));
+        }
+    }
+
+    /**
+     * The exchange of the clicked slot of the pack with a place of the owner's, made whole here, the game's own
+     * cancelled. It is done at HIGHEST, the last priority at which a handler may change anything, and only if nobody
+     * before it cancelled the click: MONITOR is for watching, and a watcher may already have seen the click as it was.
+     * The door is asked right here, with the two values as they are now, since a handler before this one may have
+     * replaced either. Nothing is written while the exchange is made, and both places are set or neither
+     * ({@link SlotExchange}); then the record is written with the slots as they really are, whatever came of it.
+     *
+     * @param refusal what comes into the pack and what it takes out, to why it may not; null if it may
+     */
+    private void exchange(InventoryClickEvent event, Player player, Place owners, Refusal refusal) {
+        CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
+        if (pack.takesNothing() || !companions.ownsPack(player, pack)) {
+            // A shut pack takes nothing, whatever a handler since NORMAL did to the cancel. The owner is asked although
+            // PackScreens cancels such a click too: which of two HIGHEST handlers of ours runs first is not defined,
+            // and this one must exchange nothing for someone else's view in either order.
             event.setCancelled(true);
             return;
         }
-        CompanionPack pack = (CompanionPack) event.getInventory().getHolder();
+        if (CompanionPack.isMarker(event.getCurrentItem())) {
+            // PackScreens' own case: it cancels the click, and puts on what is on the cursor.
+            return;
+        }
         event.setCancelled(true);
-        if (!companions.ownsPack(player, pack)) {
-            // Stays although PackScreens cancels such a click too: which of two HIGHEST handlers of ours runs first is
-            // not defined, and this one must exchange nothing for someone else's view in either order.
+        ItemStack inSlot = copyOf(event.getCurrentItem());
+        ItemStack ownersItem = copyOf(owners.now());
+        if (inSlot == null && ownersItem == null) {
             return;
         }
-        ItemStack inSlot = event.getCurrentItem();
-        ItemStack inHand = player.getInventory().getItemInOffHand();
-        if (CompanionPack.isMarker(inSlot)) {
-            return;
-        }
-        String why = refused(pack, inHand, inSlot);
+        String why = refused(refusal, ownersItem, inSlot);
         if (why != null) {
-            try {
-                player.sendMessage(Component.text(why));
-            } catch (RuntimeException unsent) {
-                // The refusal stands whether or not the line reaches them.
-            }
+            PackScreens.tellWhy(player, why);
             return;
         }
-        ItemStack slotWas = inSlot == null ? null : inSlot.clone();
-        ItemStack handWas = inHand.clone();
+        SlotExchange.Outcome outcome;
         moving.add(player.getUniqueId());
         try {
-            try {
-                event.setCurrentItem(Items.isNothing(inHand) ? null : inHand.clone());
-                player.getInventory().setItemInOffHand(Items.isNothing(inSlot) ? null : inSlot.clone());
-            } catch (RuntimeException threw) {
-                boolean slotBack = attempt(() -> event.setCurrentItem(slotWas));
-                boolean handBack = attempt(() -> player.getInventory().setItemInOffHand(handWas));
-                boolean confirmed = slotBack && handBack
-                        && java.util.Objects.equals(event.getCurrentItem(), slotWas)
-                        && player.getInventory().getItemInOffHand().equals(handWas);
-                if (confirmed) {
-                    moving.remove(player.getUniqueId());
-                    companions.recordNow(player.getUniqueId());
-                }
-                return;
-            }
+            outcome = SlotExchange.make(new Place(event::getCurrentItem, event::setCurrentItem), inSlot, owners,
+                    ownersItem, PackRecordEvents::isSame);
         } finally {
             moving.remove(player.getUniqueId());
         }
         companions.recordNow(player.getUniqueId());
+        if (outcome != SlotExchange.Outcome.EXCHANGED) {
+            log.once("key-exchange-" + outcome, "a key's exchange with a slot of the pack failed: " + outcome);
+        }
     }
 
-    private static String refused(CompanionPack pack, ItemStack inHand, ItemStack inSlot) {
+    /** Why this may not come in for that, a line for the owner; null if it may. */
+    @FunctionalInterface
+    private interface Refusal {
+        String why(ItemStack incoming, ItemStack displaced);
+    }
+
+    /** The door contains its own throws and lets the item in; one that got out all the same is taken alike. */
+    private static String refused(Refusal refusal, ItemStack incoming, ItemStack displaced) {
         try {
-            return pack.refusalFor(inHand, inSlot);
+            return refusal.why(incoming, displaced);
         } catch (RuntimeException threw) {
             return null;
         }
     }
 
-    private static boolean attempt(Runnable step) {
-        try {
-            step.run();
-            return true;
-        } catch (RuntimeException failed) {
-            return false;
+    /**
+     * What the slot can hold is asked first: the game puts in as much of a larger stack as fits and leaves or gives
+     * back the rest, a move of parts that is not made here. Then the door, for what comes in ({@link ComesIntoPack}).
+     */
+    private static String refusalOfANumberKey(CompanionPack pack, ItemStack fromHotbar, ItemStack inSlot) {
+        if (fromHotbar != null && fromHotbar.getAmount()
+                > Math.min(fromHotbar.getMaxStackSize(), pack.getInventory().getMaxStackSize())) {
+            return Toolbelt.name(fromHotbar) + " is a larger stack than one slot holds, so it is not taken in.";
         }
+        return ComesIntoPack.of(ComesIntoPack.Click.NUMBER_KEY, true, inSlot, null, fromHotbar, Items::isNothing,
+                Items::isBundle).map(move -> pack.refusalFor(move.incoming(), move.displaced())).orElse(null);
     }
 
-    private static boolean isOffHandKeyOverThePack(InventoryClickEvent event) {
-        return event.getClick() == ClickType.SWAP_OFFHAND
+    /** A copy that no write to the slot can change; null for nothing. */
+    private static ItemStack copyOf(ItemStack item) {
+        return Items.isNothing(item) ? null : item.clone();
+    }
+
+    /** The same in every way; an empty slot reads as null in one place and as an empty stack in another. */
+    private static boolean isSame(ItemStack one, ItemStack other) {
+        return Items.isNothing(one) ? Items.isNothing(other) : Objects.equals(one, other);
+    }
+
+    private static boolean isOverThePack(InventoryClickEvent event, ClickType key) {
+        return event.getClick() == key
                 && event.getInventory().getHolder() instanceof CompanionPack
                 && event.getClickedInventory() == event.getInventory();
     }

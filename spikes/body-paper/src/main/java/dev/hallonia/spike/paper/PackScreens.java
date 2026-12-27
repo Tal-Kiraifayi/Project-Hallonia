@@ -250,25 +250,22 @@ final class PackScreens implements Listener {
 
     /**
      * The door of the stored record's shadow for a click (section 5 of the page): what this click would put into the
-     * pack, asked of the pack's door. The owner is told why. Nothing else of the click is touched.
+     * pack, asked of the pack's door. The owner is told why. Nothing else of the click is touched. The off-hand key and
+     * a number key are not asked here: {@link PackRecordEvents} makes those exchanges, and asks as it makes them.
      *
      * @platform.paper pack-door: InventoryClickEvent#getClick (its action is fixed when the event is made, and a
      *     handler that changes the cursor or the hotbar outdates it) says which item a click moves into the pack
-     *     window's top inventory: the cursor (a place or a swap with the cursor), the hotbar slot a number key names,
-     *     or, for a shift-click in the owner's own inventory, the clicked item. Hypothesis: the page's checks for these
-     *     have not run on a server yet.
+     *     window's top inventory: the cursor (a place or a swap with the cursor) or, for a shift-click in the owner's
+     *     own inventory, the clicked item. Hypothesis: the page's checks for these have not run on a server yet.
      * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
-        // By the click's own type and what the slot, the cursor and the hotbar hold now: the action the event named
-        // when it was made is out of date as soon as a handler changes the cursor or the hotbar.
-        ItemStack hotbar = event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0
-                && event.getWhoClicked() instanceof org.bukkit.entity.Player player
-                ? player.getInventory().getItem(event.getHotbarButton()) : null;
+        // By the click's own type and what the slot and the cursor hold now: the action the event named when it was
+        // made is out of date as soon as a handler changes the cursor.
+        ItemStack notAskedHere = null;
         Optional<ComesIntoPack.Move<ItemStack>> move = ComesIntoPack.of(
                 ComesIntoPack.Click.named(event.getClick().name()), inPack, event.getCurrentItem(), event.getCursor(),
-                hotbar, Items::isNothing, item -> item != null && item.getItemMeta() instanceof
-                        org.bukkit.inventory.meta.BundleMeta);
+                notAskedHere, Items::isNothing, Items::isBundle);
         if (move.isEmpty()) {
             return false;
         }
@@ -285,7 +282,7 @@ final class PackScreens implements Listener {
     }
 
     /** The refusal stands whether or not the line reaches them. */
-    private static void tellWhy(HumanEntity who, String why) {
+    static void tellWhy(HumanEntity who, String why) {
         try {
             who.sendMessage(Component.text(why));
         } catch (RuntimeException unsent) {
