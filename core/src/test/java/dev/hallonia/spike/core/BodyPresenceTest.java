@@ -360,6 +360,33 @@ class BodyPresenceTest {
                 "body 2 health set to 20.0", "told: body 2 made", "log: body spawned"), done);
     }
 
+    /** Issue 432, making throws: the body is still dead, the throw goes on and the return is tried again. */
+    @Test
+    void aReturnWhoseMakerThrowsStaysDeadAndIsTriedAgain() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        makerThrows = true;
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+        assertTrue(presence.body().orElseThrow().isDead());
+        makerThrows = false;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertEquals(2, made.size());
+    }
+
+    /** Issue 432, dressing throws: a body stands alive, the return is over (true), once, and the throw is logged. */
+    @Test
+    void aReturnWhoseNewBodyIsRefusedItsHealthIsOverWithTheBodyStanding() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        madeRefusingHealth = true;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertFalse(presence.body().orElseThrow().isDead());
+        assertEquals(2, made.size());
+        assertTrue(done.stream().anyMatch(line -> line.startsWith("log: the new body was made but its dressing threw")));
+    }
+
     @Test
     void removeWithNoBodyDoesNothing() {
         BodyPresence<FakeBody> presence = new BodyPresence<>("Wren", owner,

@@ -425,10 +425,22 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * {@link #spawnBody} for a caller that paces its own tries ({@link Arrival#placeAsAsked}): the return after
-     * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks.
+     * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks. A throw while making the body goes on to the
+     * caller and is tried again; one while dressing a body that stands ends the return (issue 432).
      */
     public boolean spawnBodyAsAsked() {
-        return spawnAt(arrival.placeAsAsked());
+        Optional<Standing> place = arrival.placeAsAsked();
+        try {
+            return spawnAt(place);
+        } catch (RuntimeException threw) {
+            // Making the body threw: it is still dead, and the return tries again. Dressing it threw: a living body
+            // stands, so the return is over and it is told so; thrown on, the return would stay under way for ever.
+            if (body == null || body.isDead()) {
+                throw threw;
+            }
+            say.accept("the new body was made but its dressing threw: " + threw);
+            return true;
+        }
     }
 
     private boolean spawnAt(Optional<Standing> place) {

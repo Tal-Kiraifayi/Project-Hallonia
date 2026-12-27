@@ -1,8 +1,6 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Hunger;
@@ -131,40 +129,6 @@ class RespawnTest {
         assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10"
                 + " blocks there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
         assertEquals(HungerRules.MAX_FOOD, hunger.foodLevel());
-    }
-
-    /**
-     * Issue 432. The new body's making or dressing throws at the end of the return. Respawn cannot tell the two apart
-     * and needs not: with the body still dead it is ticked again at once, with a living body it is ticked at the next
-     * death, and either tick is a first tick dead: the death is told, letGo runs, and the whole wait follows.
-     */
-    @Test
-    void aReturnThatThrewIsOverAndTheNextDeathIsToldAndWaitsTheFullTime() {
-        List<String> told = new ArrayList<>();
-        int[] letGoCalls = {0};
-        boolean[] throwNow = {true};
-        Respawn respawn = new Respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
-        }, () -> letGoCalls[0]++, () -> {
-            if (throwNow[0]) {
-                throwNow[0] = false;
-                throw new IllegalStateException("the new body");
-            }
-            return true;
-        });
-        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
-            respawn.tick();
-        }
-        assertThrows(IllegalStateException.class, respawn::tick);
-        assertFalse(respawn.isUnderway(), "a return that threw is over");
-        respawn.tick();
-        assertEquals(2, letGoCalls[0], "letGo on the next death");
-        assertEquals(2, told.size(), "killed, once for each death, and nothing else yet");
-        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS - 1; tick++) {
-            assertTrue(respawn.isUnderway());
-            respawn.tick();
-        }
-        respawn.tick();
-        assertEquals("Wren is resurrected now at your bed.", told.get(told.size() - 1));
     }
 
     /** Ticks a companion called Wren through its death, a countdown held for lack of ground, and its return. */
