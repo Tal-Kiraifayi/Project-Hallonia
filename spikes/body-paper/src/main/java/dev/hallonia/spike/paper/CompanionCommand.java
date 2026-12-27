@@ -82,13 +82,24 @@ final class CompanionCommand implements TabExecutor {
     static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
         List<String> notOn = moved.stream().filter(each -> each.where() == CompanionPack.Where.KEPT)
                 .map(CompanionPack.Moved::slot).toList();
+        List<String> stopped = moved.stream().filter(each -> each.where() == CompanionPack.Where.STOPPED)
+                .map(CompanionPack.Moved::slot).toList();
+        if (!stopped.isEmpty()) {
+            return name + " does not have all of the kit on: the command stopped at " + stopped.getFirst()
+                    + " because a write failed and could not be undone, so it is not known where what was there is."
+                    + " Nothing after it was changed. What was in the slots before it: " + movedList(moved) + ".";
+        }
         String start = notOn.isEmpty() ? name + " has the kit on."
                 : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
                 + ": nothing could take what was there, so it stays and the kit piece was not put in.";
-        return start + " What was in those slots: " + String.join(", ", moved.stream()
+        return start + " What was in those slots: " + movedList(moved) + ".";
+    }
+
+    private static String movedList(List<CompanionPack.Moved> moved) {
+        return String.join(", ", moved.stream()
                 .map(each -> each.item().getAmount() + " " + Items.id(each.item().getType()) + " "
                         + each.where().words())
-                .toList()) + ".";
+                .toList());
     }
 
     /** What a player who is not an operator is told, with the companion's name. */

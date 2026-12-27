@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.TickParts;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -221,7 +222,9 @@ final class CompanionPack implements InventoryHolder {
         INVENTORY("in your inventory"),
         GROUND("on the ground beside you"),
         /** Nobody took it: it is still in its slot, and that slot got no kit piece. */
-        KEPT("still in its slot, as nothing took it");
+        KEPT("still in its slot, as nothing took it"),
+        /** A write threw and so did its undo: not known where it is; the command stopped here. */
+        STOPPED("not known to be anywhere safe: the kit stopped here");
 
         private final String words;
 
@@ -248,7 +251,10 @@ final class CompanionPack implements InventoryHolder {
      * while the pack is being filled is undone from a snapshot, so the item is in its slot only. The one step after
      * the home is the write of the kit piece: if it throws, the old item is in its slot and at its home, doubled
      * rather than lost, which is the side to err on; the slots before it are done, those after are untouched, and the
-     * throw goes on to the caller. The owner and the ground cannot be taken back, so a throw there is the same case.
+     * throw goes on to the caller. A server's own throw there, or one of {@code remove()} after a refused drop, is not
+     * guarded. A write that throws and whose undo throws too leaves nothing known: the command stops at that slot,
+     * gives the piece nowhere else, leaves it in its slot, logs it and says in the answer that it stopped (STOPPED);
+     * the slots after it are untouched.
      *
      * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
      */
@@ -260,6 +266,9 @@ final class CompanionPack implements InventoryHolder {
                 if (!Items.isNothing(old) && !isMarker(old)) {
                     List<Moved> homes = findHome(worn, old.clone(), owner, say);
                     moved.addAll(homes);
+                    if (homes.stream().anyMatch(each -> each.where() == Where.STOPPED)) {
+                        break;
+                    }
                     if (homes.stream().anyMatch(each -> each.where() == Where.KEPT)) {
                         continue;
                     }
@@ -295,6 +304,12 @@ final class CompanionPack implements InventoryHolder {
         try {
             GiveBack.run(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
         } catch (RuntimeException packThrew) {
+            if (packThrew.getSuppressed().length > 0) {
+                // The undo threw as well: what the pack holds is not known, so offer it nowhere else and stop.
+                new TickParts().run(() -> say.accept("the pack threw while taking " + old + " and could not be put"
+                        + " back; the kit stopped at " + worn.label + ": " + packThrew));
+                return List.of(new Moved(old, Where.STOPPED, worn.label));
+            }
             noRoom[0] = old.getAmount();
         }
         List<Moved> moved = new ArrayList<>();
@@ -307,6 +322,11 @@ final class CompanionPack implements InventoryHolder {
         }
         ItemStack left = old.asQuantity(noRoom[0]);
         GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
+        if (given.unknown()) {
+            inventory.setItem(worn.index, left);
+            moved.add(new Moved(left, Where.STOPPED, worn.label));
+            return moved;
+        }
         int refused = given.refused().stream().mapToInt(ItemStack::getAmount).sum();
         int inInventory = given.inInventory();
         int onGround = left.getAmount() - refused - inInventory;

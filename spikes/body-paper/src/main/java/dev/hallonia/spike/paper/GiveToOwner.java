@@ -22,14 +22,19 @@ final class GiveToOwner {
      *
      * @param place where it is; the worst place, if it is in several
      * @param refused what nobody took, for the caller to keep
+     * @param unknown true if the owner's inventory threw and then could not undo what it had written either: whether
+     *     the piece is in it is not known, so it was not dropped and is returned whole in {@code refused}
      * @param inInventory how many of the item went into the owner's inventory; the rest that was not refused is on
      *     the ground
      */
-    record Given(Place place, List<ItemStack> refused, int inInventory) {
+    record Given(Place place, List<ItemStack> refused, int inInventory, boolean unknown) {
     }
 
     /**
-     * An inventory that throws has taken nothing in ({@link Owner#takeIn}), so it counts as having no room. A piece the
+     * An inventory that throws has taken nothing in ({@link Owner#takeIn}), so it counts as having no room, unless its
+     * undo threw too: then nothing is known and the piece is neither dropped nor counted as in the inventory
+     * ({@link Given#unknown}); a caller that keeps what is refused keeps it, as it does when a drop is
+     * refused. A piece the
      * world does not take at the owner's feet, as when another plugin refuses its drop, which throws nothing in the
      * game ({@link PackHandOver#drop} finds it out), is given back and logged. A log that throws changes nothing: what
      * this returns is all there is of the piece, so nothing may keep it from being returned.
@@ -41,6 +46,12 @@ final class GiveToOwner {
             noRoom = owner.takeIn(item.clone());
             inInventory = item.getAmount() - noRoom.stream().mapToInt(ItemStack::getAmount).sum();
         } catch (RuntimeException inventoryThrew) {
+            if (inventoryThrew.getSuppressed().length > 0) {
+                // The undo threw as well (see GiveBack): nothing is known, so give it nowhere else.
+                new TickParts().run(() -> say.accept("the owner's inventory threw and could not be put back; "
+                        + item + " was given nowhere else, and they keep it: " + inventoryThrew));
+                return new Given(Place.KEPT, List.of(item), 0, true);
+            }
             noRoom = List.of(item);
             inInventory = 0;
         }
@@ -55,6 +66,6 @@ final class GiveToOwner {
             }
         }
         Place place = !refused.isEmpty() ? Place.KEPT : noRoom.isEmpty() ? Place.INVENTORY : Place.GROUND;
-        return new Given(place, refused, inInventory);
+        return new Given(place, refused, inInventory, false);
     }
 }
