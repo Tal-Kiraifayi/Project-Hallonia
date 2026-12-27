@@ -2071,7 +2071,8 @@ final class ShadowRecordChecks {
             return "The door is asked at HIGHEST for the stack and click as they are then, not as the event was made:"
                     + " a stick made a heavy paper, a heavy paper made a stick (admitted both times), a cursor stack"
                     + " made heavy, a heavy paper into a bare worn slot with the storage full, an empty cursor and"
-                    + " a number key over a stick or an empty slot that a handler fills with the paper, and a stick onto a"
+                    + " a number key over a stick or an empty slot that a handler fills with the paper,"
+                    + " and a stick onto a"
                     + " partly filled bundle (no credit for the bundle's row); at the exact"
                     + " bound each paper goes in, one byte under it is refused and stays where it was";
         }
