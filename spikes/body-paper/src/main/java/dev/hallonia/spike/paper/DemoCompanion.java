@@ -699,17 +699,17 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
      * piece of which it is not known whether the owner has it: that one is given and kept nowhere else.
      *
-     * @return true if all of it is surely with the owner or on the ground at their feet
+     * @return the part that is not surely with the owner or on the ground at their feet; empty if all of it is
      */
-    boolean givesUp(ItemStack piece) {
+    List<ItemStack> givesUp(ItemStack piece) {
         if (!pack.takeOut(piece) && !meal.letsGoOf(piece)) {
-            return false;
+            return List.of(piece);
         }
         GiveToOwner.Given given = GiveToOwner.give(owner, piece, this::say);
         if (!given.unknown()) {
             given.refused().forEach(meal::keepUntilThereIsRoom);
         }
-        return given.refused().isEmpty();
+        return given.refused();
     }
 
     /**

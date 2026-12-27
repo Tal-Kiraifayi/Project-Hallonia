@@ -2,9 +2,12 @@ package dev.hallonia.spike.core;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -39,6 +42,64 @@ public final class LeftOutAtTheQuit {
     }
 
     private LeftOutAtTheQuit() {
+    }
+
+    /**
+     * The settled pack for the quit's last write. A limit: if it cannot be drawn up, there is nothing to compare with
+     * the container, so nothing is written, read back or handed over. That is said, and what was thrown goes on.
+     */
+    public static <I> RecordKeeper.Pack<I> drawnUp(Supplier<RecordKeeper.Pack<I>> pack, Consumer<String> say) {
+        try {
+            return pack.get();
+        } catch (RuntimeException | Error threw) {
+            say.accept("the pack could not be drawn up for the quit's last write, so nothing was written, read back or"
+                    + " handed over: " + threw);
+            throw threw;
+        }
+    }
+
+    /**
+     * Hands out all that goes, and only then says what stays, so that no log keeps a proven piece back. A piece that
+     * throws, an Error too, keeps none of the others back.
+     *
+     * @param gives gives a piece to its owner; answers what of it was not surely taken
+     * @param say told what is the matter with some pieces, and those pieces; not called if there are none
+     */
+    public static <I> void handOver(Answer<I> answer, Function<I, List<I>> gives, BiConsumer<String, List<I>> say) {
+        List<I> notTaken = new ArrayList<>();
+        try {
+            handOut(answer.goes().iterator(), gives, notTaken);
+        } finally {
+            try {
+                sayIfAny("not proven to be in no record, so not handed over (" + answer.why() + ")", answer.keptBack(),
+                        say);
+            } finally {
+                sayIfAny("in no record, and not surely taken by the owner or the ground", notTaken, say);
+            }
+        }
+    }
+
+    private static <I> void handOut(Iterator<I> goes, Function<I, List<I>> gives, List<I> notTaken) {
+        if (!goes.hasNext()) {
+            return;
+        }
+        I piece = goes.next();
+        try {
+            notTaken.addAll(gives.apply(piece));
+        } catch (RuntimeException threw) {
+            notTaken.add(piece);
+        } catch (Error threw) {
+            notTaken.add(piece);
+            throw threw;
+        } finally {
+            handOut(goes, gives, notTaken);
+        }
+    }
+
+    private static <I> void sayIfAny(String what, List<I> pieces, BiConsumer<String, List<I>> say) {
+        if (!pieces.isEmpty()) {
+            say.accept(what, List.copyOf(pieces));
+        }
     }
 
     /**
