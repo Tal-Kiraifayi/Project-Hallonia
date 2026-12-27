@@ -53,24 +53,28 @@ final class ShadowRecord implements OwnerRecord {
 
     /** Contained: whatever throws is logged, and play goes on. */
     @Override
-    public boolean write(Player player, DemoCompanion companion) {
+    public WriteOutcome write(Player player, DemoCompanion companion) {
         try {
             follow(player);
             PackDraft.Draft draft = pack.forAWrite(companion, player);
-            return shadow.update(draft.record(), draft.withoutBytes()) != RecordShadow.Result.FAILED;
+            return switch (shadow.update(draft.record(), draft.withoutBytes())) {
+                case UNCHANGED, WRITTEN -> WriteOutcome.HELD;
+                case SHUT -> WriteOutcome.SKIPPED;
+                case FAILED -> WriteOutcome.FAILED;
+            };
         } catch (RuntimeException threw) {
             say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
-            return false;
+            return WriteOutcome.FAILED;
         }
     }
 
     @Override
-    public boolean writeSettled(Player player, DemoCompanion companion) {
+    public WriteOutcome writeSettled(Player player, DemoCompanion companion) {
         return write(player, companion);
     }
 
     @Override
-    public boolean writeLast(Player player, DemoCompanion companion) {
+    public WriteOutcome writeLast(Player player, DemoCompanion companion) {
         return write(player, companion);
     }
 

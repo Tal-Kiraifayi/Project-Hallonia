@@ -48,12 +48,12 @@ interface CompanionRoster {
 
     /**
      * A click that can put the cursor into the pack is under way (section 10.4): from now every write counts the cursor
-     * beside the pack, until {@link #moveEnded}. Writes now. False if that write threw.
+     * beside the pack, until {@link #moveEnded}. Writes now, and says what came of it.
      */
-    boolean moveUnderWay(UUID ownerId);
+    WriteOutcome moveUnderWay(UUID ownerId);
 
     /** As {@link #moveUnderWay}, for a drag into the pack: the writes have the pack as the drag will leave it. */
-    boolean dragUnderWay(UUID ownerId, DragImage<ItemStack> image);
+    WriteOutcome dragUnderWay(UUID ownerId, DragImage<ItemStack> image);
 
     /** The end of a click under way only, if there is one: a drag's image is left, it ends itself. */
     void clickEnded(UUID ownerId);

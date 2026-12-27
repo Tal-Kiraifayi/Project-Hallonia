@@ -26,7 +26,8 @@ import org.bukkit.inventory.ItemStack;
  * what a throw leaves is the core's ({@link RecordAtJoin}); this is Paper's side of it, the player's container, the
  * game's items and the pack.
  *
- * <p>Not built yet: a frozen keeper writes nothing more in its login, but play goes on beside it.
+ * <p>Not built yet: a frozen keeper writes nothing more in its login and lets nothing into the pack, but all else goes
+ * on beside it.
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
@@ -150,22 +151,26 @@ final class LiveRecord implements OwnerRecord {
     }
 
     @Override
-    public boolean write(Player player, DemoCompanion companion) {
-        return took(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));
+    public WriteOutcome write(Player player, DemoCompanion companion) {
+        return outcomeOf(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));
     }
 
     @Override
-    public boolean writeSettled(Player player, DemoCompanion companion) {
-        return took(keeper.compareAndWrite(settledPackOf(companion)));
+    public WriteOutcome writeSettled(Player player, DemoCompanion companion) {
+        return outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
     }
 
     @Override
-    public boolean writeLast(Player player, DemoCompanion companion) {
-        return took(keeper.quit(settledPackOf(companion)));
+    public WriteOutcome writeLast(Player player, DemoCompanion companion) {
+        return outcomeOf(keeper.quit(settledPackOf(companion)));
     }
 
-    private static boolean took(RecordKeeper.Result result) {
-        return result != RecordKeeper.Result.FAILED;
+    private static WriteOutcome outcomeOf(RecordKeeper.Result result) {
+        return switch (result) {
+            case UNCHANGED, WRITTEN -> WriteOutcome.HELD;
+            case NOTHING -> WriteOutcome.SKIPPED;
+            case FAILED -> WriteOutcome.FAILED;
+        };
     }
 
     @Override
@@ -189,15 +194,20 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /**
-     * The door's rule 2 (section 10.4 of the page): the whole record is asked, with the bytes nobody here can read and
-     * what a newer version keeps in the container. A door that throws takes nothing in: the pack's word is the record.
+     * Nothing comes in unless the keeper is open. That refuses a frozen one too, with the line of a closed one: a line
+     * of its own, and what else stands still in a freeze, come with its lifting (slice 6).
+     *
+     * <p>Then the door's rule 2 (section 10.4 of the page): the whole record is asked, with the bytes nobody here can
+     * read and what a newer version keeps in the container. A door that throws takes nothing in: the pack's word is the
+     * record.
      */
     @Override
     public String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced,
                           CompanionPack.Door.Move move) {
         String why;
         try {
-            why = door.refusal(companion, incoming, displaced, move);
+            why = keeper.takesIn() ? door.refusal(companion, incoming, displaced, move)
+                    : PackDoor.whileNothingIsWritten(companion.name(), incoming);
         } catch (RuntimeException threw) {
             log.once("door", "the pack's door threw; the item is not taken in: " + threw);
             why = "Something went wrong, so that is not taken in.";

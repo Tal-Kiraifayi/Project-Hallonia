@@ -14,15 +14,14 @@ interface OwnerRecord {
      * Writes the pack if it differs from what the container holds. A move may be under way in it.
      *
      * @param player the login the seat holds now
-     * @return false if the write threw
      */
-    boolean write(Player player, DemoCompanion companion);
+    WriteOutcome write(Player player, DemoCompanion companion);
 
     /** {@link #write} at the tick: no click, drag or other move is under way in the pack. */
-    boolean writeSettled(Player player, DemoCompanion companion);
+    WriteOutcome writeSettled(Player player, DemoCompanion companion);
 
     /** {@link #write} at the quit or the stop, with its screens closed: the last one of this login. */
-    boolean writeLast(Player player, DemoCompanion companion);
+    WriteOutcome writeLast(Player player, DemoCompanion companion);
 
     /** A click that can put the cursor into the pack is under way: every write counts the cursor beside the pack. */
     void beginClick();
@@ -36,7 +35,7 @@ interface OwnerRecord {
     /** The end of what is under way: the next write has the pack as it is. True if something was under way. */
     boolean endMove();
 
-    /** The door of the pack for this companion: why this may not come in, a line for the owner; null if it may. */
+    /** The door of the pack for this companion, asked through {@link OwnerRecords#refusal}. */
     String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced,
                    CompanionPack.Door.Move move);
 

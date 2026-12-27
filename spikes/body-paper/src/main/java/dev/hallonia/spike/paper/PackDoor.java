@@ -72,6 +72,17 @@ final class PackDoor {
     }
 
     /**
+     * The door of a pack whose record is not written now: nothing comes in, and what goes out is not asked here. The
+     * wording is Proposed.
+     *
+     * @return the line for the owner; null if this move brings nothing in
+     */
+    static String whileNothingIsWritten(String companionName, List<ItemStack> incoming) {
+        return nameOfTheFirst(incoming) == null ? null
+                : companionName + "'s pack can't be saved right now, so nothing is taken in.";
+    }
+
+    /**
      * A click's refusal is told by its caller each time; a job's is told here, once for each line. The refusal stands
      * whether or not the owner could be told.
      *

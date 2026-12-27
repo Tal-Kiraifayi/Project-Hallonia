@@ -314,8 +314,9 @@ final class DemoMode implements Listener, CompanionRoster {
             public void made(UUID ownerId, DemoCompanion companion, OwnerSeat<PlayerOwner> seat, Made how) {
                 try {
                     seats.put(ownerId, seat);
-                    companion.pack().attach((incoming, displaced, move) -> records.of(ownerId)
-                            .map(record -> record.refusal(companion, incoming, displaced, move)).orElse(null));
+                    companion.pack().attach((incoming, displaced, move) -> records.refusal(ownerId,
+                            presentLogin(ownerId).filter(login -> of(ownerId) == companion), companion, incoming,
+                            displaced, move));
                 } catch (RuntimeException threw) {
                     records.log().once("seat", "the record could not note a companion: " + threw);
                 }
@@ -403,30 +404,37 @@ final class DemoMode implements Listener, CompanionRoster {
         writeNow(ownerId);
     }
 
-    private boolean writeNow(UUID ownerId) {
+    private WriteOutcome writeNow(UUID ownerId) {
         return written(ownerId, OwnerRecord::write);
     }
 
     /** One of the writes of an {@link OwnerRecord}. */
     @FunctionalInterface
     private interface RecordWrite {
-        boolean of(OwnerRecord record, Player player, DemoCompanion companion);
+        WriteOutcome of(OwnerRecord record, Player player, DemoCompanion companion);
     }
 
-    /** False if the write threw; true if it took, or if there is nothing to write to. */
-    private boolean written(UUID ownerId, RecordWrite write) {
+    /** Skipped if there is nobody to write to. */
+    private WriteOutcome written(UUID ownerId, RecordWrite write) {
         try {
-            Player player = playersPresent.get(ownerId);
-            OwnerSeat<PlayerOwner> seat = seats.get(ownerId);
-            DemoCompanion companion = session.companionOf(ownerId).orElse(null);
-            if (player == null || seat == null || companion == null || seat.login().player() != player) {
-                return true;
+            Player player = presentLogin(ownerId).orElse(null);
+            DemoCompanion companion = of(ownerId);
+            if (player == null || companion == null) {
+                return WriteOutcome.SKIPPED;
             }
-            return records.of(ownerId).map(record -> write.of(record, player, companion)).orElse(true);
+            return records.of(ownerId).map(record -> write.of(record, player, companion))
+                    .orElse(WriteOutcome.SKIPPED);
         } catch (RuntimeException threw) {
             records.log().once("record-now", "the record could not be written: " + threw);
-            return false;
+            return WriteOutcome.FAILED;
         }
+    }
+
+    /** The login that is on the server and sits in the seat of this owner's companion; empty if it is not the same. */
+    private Optional<Player> presentLogin(UUID ownerId) {
+        OwnerSeat<PlayerOwner> seat = seats.get(ownerId);
+        return Optional.ofNullable(playersPresent.get(ownerId))
+                .filter(player -> seat != null && seat.login().player() == player);
     }
 
     @Override
@@ -438,13 +446,13 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     @Override
-    public boolean moveUnderWay(UUID ownerId) {
+    public WriteOutcome moveUnderWay(UUID ownerId) {
         records.of(ownerId).ifPresent(OwnerRecord::beginClick);
         return writeNow(ownerId);
     }
 
     @Override
-    public boolean dragUnderWay(UUID ownerId, DragImage<ItemStack> image) {
+    public WriteOutcome dragUnderWay(UUID ownerId, DragImage<ItemStack> image) {
         records.of(ownerId).ifPresent(record -> record.beginDrag(image));
         return writeNow(ownerId);
     }

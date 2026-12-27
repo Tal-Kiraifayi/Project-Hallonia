@@ -5,10 +5,12 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -90,6 +92,21 @@ final class LiveRecords implements OwnerRecords {
     @Override
     public Optional<OwnerRecord> of(UUID ownerId) {
         return Optional.ofNullable(records.get(ownerId));
+    }
+
+    /**
+     * The pack's word is the record, so nothing comes in without the present login's own: while the companion waits for
+     * a second login, after a join whose record could not be read, or into the pack of one that is gone. Whoever has
+     * the item keeps it.
+     */
+    @Override
+    public String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,
+                          List<ItemStack> displaced, CompanionPack.Door.Move move) {
+        LiveRecord record = records.get(ownerId);
+        if (record != null && present.filter(record::isOf).isPresent()) {
+            return record.refusal(companion, incoming, displaced, move);
+        }
+        return PackDoor.whileNothingIsWritten(companion.name(), incoming);
     }
 
     @Override

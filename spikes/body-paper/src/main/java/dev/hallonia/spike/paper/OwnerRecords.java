@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /** The records of a demo's owners, by owner, in the one way the demo was made with ({@link RecordUse}). */
 interface OwnerRecords {
@@ -22,6 +24,16 @@ interface OwnerRecords {
 
     /** The record of this owner's login; empty if they are not here. */
     Optional<OwnerRecord> of(UUID ownerId);
+
+    /**
+     * The door of this owner's companion's pack.
+     *
+     * @param present the login that is on the server and in the companion's seat, if this companion is the owner's now;
+     *     else empty
+     * @return why this may not come in, a line for the owner; null if it may
+     */
+    String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,
+                   List<ItemStack> displaced, CompanionPack.Door.Move move);
 
     /** This owner's login is over, and its last write, if there is a companion, is done. */
     void ends(UUID ownerId);

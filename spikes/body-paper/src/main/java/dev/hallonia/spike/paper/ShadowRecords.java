@@ -4,12 +4,14 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordShadow;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 /** {@link RecordUse#SHADOW}: the shadow of each owner's companion's record, from their join to their last write. */
@@ -57,6 +59,13 @@ final class ShadowRecords implements OwnerRecords {
     @Override
     public Optional<OwnerRecord> of(UUID ownerId) {
         return Optional.ofNullable(shadows.get(ownerId));
+    }
+
+    /** With no shadow everything is let in: play goes on as before there was one. */
+    @Override
+    public String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,
+                          List<ItemStack> displaced, CompanionPack.Door.Move move) {
+        return of(ownerId).map(record -> record.refusal(companion, incoming, displaced, move)).orElse(null);
     }
 
     @Override
