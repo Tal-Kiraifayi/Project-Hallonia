@@ -78,7 +78,8 @@ final class Checks {
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
                 new SwingAndPose(),
                 new CoreRouteCheck(),
-                new UnloadedChunkCheck()));
+                new UnloadedChunkCheck(),
+                new RoomBesideUnloadedChunkCheck()));
         // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
         checks.addAll(WayTerrainChecks.all());
         checks.addAll(WayTerrainRuleChecks.all());
@@ -104,6 +105,8 @@ final class Checks {
         checks.add(new SessionChecks.SecondLoginKeeps(held));
         // A companion whose tick keeps failing gets a new body, in its own arena, last so that no arena before moves.
         checks.add(new BodyResetCheck(held));
+        // Last of all: it walks a mannequin in an arena of its own (#471).
+        checks.add(new RoomOverAWallInTheRowBelowCheck());
         return List.copyOf(checks);
     }
 
