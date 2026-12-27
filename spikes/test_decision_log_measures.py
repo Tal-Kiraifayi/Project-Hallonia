@@ -257,6 +257,23 @@ class CountsTest(LogTest):
         self.assertAlmostEqual(found['escalations_per_hour'], 6.0)
         self.assertEqual(found['completed_goals'], 1)
 
+    def test_a_returned_event_is_tier_0_and_no_escalation(self):
+        # The game makes a `returned` event itself when a put-away companion comes back (loop contract, section 5): its
+        # event_made line is tier 0, counts as tier 0 and is no escalation. Tier 1 for it is refused.
+        returned = dict(kind='returned', version=1, snapshot=SNAPSHOT, left_because='ai_app_silent', jobs_dropped=True)
+        path = self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), line('event_made', '10:01:00.000', 0, event_id='1-1', **returned),
+            gone('10:30:00.000')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        found = self.measures(path)
+        self.assertEqual(found['tiers'][0], 1)
+        self.assertEqual(found['escalations'], 0)
+        wrong = self.run_script(self.day('2026-12-09.jsonl', [
+            attached('10:00:00.000'), line('event_made', '10:01:00.000', 1, event_id='1-1', **returned),
+            gone('10:30:00.000')]))
+        self.assertEqual(wrong.returncode, 2)
+
     def test_completed_goals_are_gathers_that_reached_their_count(self):
         # N12: a completed goal is a gather that reached its count. A finished craft and a finished smelt carry
         # count_reached too and are not; a finished gather of wood and one of crops (both started by the gather order)

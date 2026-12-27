@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Hunger;
@@ -129,6 +130,38 @@ class RespawnTest {
         assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10"
                 + " blocks there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
         assertEquals(HungerRules.MAX_FOOD, hunger.foodLevel());
+    }
+
+    /**
+     * Issue 432, making the body throws: it is still dead, so the return is tried again at the next try, with one
+     * line for the death and one letGo, and no second wait.
+     */
+    @Test
+    void aReturnThatThrewWhileMakingTheBodyIsTriedAgainWithNoNewLine() {
+        List<String> told = new ArrayList<>();
+        int[] letGoCalls = {0};
+        boolean[] throwNow = {true};
+        Respawn respawn = new Respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
+        }, () -> letGoCalls[0]++, () -> {
+            if (throwNow[0]) {
+                throw new IllegalStateException("making the new body");
+            }
+            return true;
+        });
+        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
+            respawn.tick();
+        }
+        assertThrows(IllegalStateException.class, respawn::tick);
+        assertTrue(respawn.isUnderway(), "still dead: the return goes on");
+        throwNow[0] = false;
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS - 1; tick++) {
+            respawn.tick();
+        }
+        assertTrue(respawn.isUnderway());
+        respawn.tick();
+        assertEquals(1, letGoCalls[0]);
+        assertEquals(2, told.size(), "killed once, then resurrected: " + told);
+        assertEquals("Wren is resurrected now at your bed.", told.get(1));
     }
 
     /** Ticks a companion called Wren through its death, a countdown held for lack of ground, and its return. */

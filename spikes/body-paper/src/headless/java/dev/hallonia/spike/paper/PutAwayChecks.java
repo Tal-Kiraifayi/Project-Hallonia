@@ -125,7 +125,7 @@ final class PutAwayChecks {
                 new JobThatWillNotBePutDown(), new ClosesItsScreens(),
                 new OldTidyingAfterCome(), new LeavingBodyOpensNoScreen(),
                 new RequestScreenLeftOpen(), new OldRequestCallback(true),
-                new OldRequestCallback(false), new WhileDead(), new LivingAfterAReturnThatThrew(),
+                new OldRequestCallback(false), new WhileDead(), new WhileAReturnThatThrewIsTriedAgain(),
                 new OldOrderAfterCome(), new NoGroundIsTriedAgain(), new EndsAtTheOwnersQuit(),
                 new AsleepInABed(), new OnGuard(), new FreshKeepsThePack(), new FreshWhilePutAway(),
                 new FreshWhileLeaving(), new FreshInAMealWithAFullPack(WhoTakesIt.OWNER, false),
@@ -163,8 +163,11 @@ final class PutAwayChecks {
         GOES_AND_THROWS
     }
 
-    /** One stand-in owner and their companion in a demo of the check's own, ticked once a tick until it is held. */
-    private abstract static class Scene implements Check {
+    /**
+     * One stand-in owner and their companion in a demo of the check's own, ticked once a tick until it is held. Also
+     * the scene of {@link ReturnWithARefusedHealthCheck}.
+     */
+    abstract static class Scene implements Check {
         final List<String> wrong = new ArrayList<>();
         final List<String> seen = new ArrayList<>();
         /** Every event line of the companion. */
@@ -179,8 +182,16 @@ final class PutAwayChecks {
         PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
         PackHandOver.PackLook packLook = PackHandOver.PLAIN_LOOK;
         int takingsOut;
-        /** Which body, counted from 1, throws once as the rest of the companion is told of it; 0 for none. */
-        int bodyThatThrowsAsItIsMade;
+        /** Which bodies, counted from 1, throw once as the rest of the companion is told of them. */
+        Set<Integer> bodiesThatThrowAsTheyAreMade = Set.of();
+        /** Which body, counted from 1, throws once as its health is set; 0 for none. */
+        int bodyThatRefusesItsHealth;
+        /** How often a body has refused its health. */
+        int healthsRefused;
+        /** Which body, counted from 1, throws once as it is dressed for the first time; 0 for none. */
+        int bodyThatRefusesItsDressing;
+        /** How often a body has refused to be dressed. */
+        int dressingsRefused;
         Arena arena;
         DemoMode demo;
         StandInPlayer player;
@@ -300,7 +311,10 @@ final class PutAwayChecks {
                 Mannequin mannequin = arena.track(usual.make(at).mannequin());
                 bodies.add(mannequin);
                 return new MannequinBody(mannequin, arena.held) {
-                    private boolean throwsWhenAsked = bodies.size() == bodyThatThrowsAsItIsMade;
+                    private boolean throwsWhenAsked = bodiesThatThrowAsTheyAreMade.contains(bodies.size());
+                    private boolean refusesHealth = bodies.size() == bodyThatRefusesItsHealth;
+                    private final boolean refusesDressing = bodies.size() == bodyThatRefusesItsDressing;
+                    private int asked;
 
                     @Override
                     Mannequin mannequin() {
@@ -308,7 +322,23 @@ final class PutAwayChecks {
                             throwsWhenAsked = false;
                             throw new IllegalStateException(id());
                         }
+                        asked++;
+                        // Asked first as the companion is bound to it, and next as it is dressed.
+                        if (refusesDressing && asked == 2) {
+                            dressingsRefused++;
+                            throw new IllegalStateException(id());
+                        }
                         return super.mannequin();
+                    }
+
+                    @Override
+                    public void setHealth(double health) {
+                        if (refusesHealth) {
+                            refusesHealth = false;
+                            healthsRefused++;
+                            throw new IllegalStateException(id());
+                        }
+                        super.setHealth(health);
                     }
 
                     @Override
@@ -2848,53 +2878,80 @@ final class PutAwayChecks {
     }
 
     /**
-     * The return after a death throws once its new body stands there, as when dressing it throws: the return never
-     * hears that it is over, and the living body has the word.
+     * The return after a death makes a body that the companion cannot be bound to, twice, and it is put away between
+     * the two (issue 432): each time that body is out of the world again and the companion as dead as before.
      */
-    private static final class LivingAfterAReturnThatThrew extends Scene {
-        private boolean left;
-        private int heard;
+    private static final class WhileAReturnThatThrewIsTriedAgain extends Scene {
+        private static final int AWAY_FOR = 40;
+        /** The companion's own ticks from the come to its return: the second try, and the third, 20 ticks apart. */
+        private static final int RETURNS_ON_OWN_TICK = 40;
+        private static final String DEAD_LINE = "Ranger is dead. Resurrection at your respawn point in 00:01";
+        private static final String RETURNED_LINE = "Ranger is resurrected now at your respawn point.";
+        private static final String TROUBLE_LINE = "Ranger has run into a problem and may not respond.";
+        private int heardAtTheKill;
+        private int heardAtTheCome;
+        private int leftAt = -1;
+        private int ownTicks;
 
         @Override
         public String id() {
-            return "put_away_living_body_after_a_return_that_threw";
+            return "put_away_while_a_return_that_threw_is_tried_again";
         }
 
         @Override
         public String claim() {
-            return "Killed, and its return throws just after its new body was made: put away, that body is out of the"
-                    + " world; called back, it is not called dead, and there is one body, beside its owner, who hears"
-                    + " that it left and that it is back";
+            return "Killed, and its return cannot bind it to the new body, twice: that body is out of the world and it"
+                    + " is dead as before; put away after the first and called back 40 ticks later, its owner hears"
+                    + " that it is dead, and it returns by its own third try, one body; its owner is told of the"
+                    + " trouble once";
         }
 
         @Override
         Outcome play(int tick) {
             if (tick == START_AT) {
-                bodyThatThrowsAsItIsMade = 2;
+                bodiesThatThrowAsTheyAreMade = Set.of(2, 3);
+                heardAtTheKill = heard();
                 companion.body().setHealth(0.0);
                 return null;
             }
-            if (!left) {
+            if (leftAt < 0) {
                 if (bodies.size() < 2) {
                     return null;
                 }
-                left = true;
-                expect(standsThere() && companion.presence() == Presence.HERE, "cannot stage: no living body");
-                heard = heard();
+                leftAt = tick;
+                expectDeadWithNoLivingBody("after the first try");
                 leave();
-                expectPutAway();
+                expect(demo.isPutAway(player.id()), "not put away");
+                expectDeadWithNoLivingBody("once put away");
+                return null;
+            }
+            if (tick < leftAt + AWAY_FOR) {
+                return null;
+            }
+            if (tick == leftAt + AWAY_FOR) {
+                expectEqual(2, bodies.size(), "bodies made by the time it is called back");
+                heardAtTheCome = heard();
                 type("come");
-                seen.add("its second body made, and put away, at tick " + tick);
                 return null;
             }
-            if (!standsThere()) {
-                return null;
+            ownTicks++;
+            if (ownTicks < RETURNS_ON_OWN_TICK) {
+                expectDeadWithNoLivingBody("on its own tick " + ownTicks + " after the come");
+                return wrong.isEmpty() ? null : finish();
             }
-            expectEqual(3, bodies.size(), "bodies made");
-            expectOneBodyBeside(player.asPlayer().getLocation());
-            expectEqual(List.of(LEFT_LINE, BACK_LINE), heardSince(heard), "the lines");
-            seen.add("back at tick " + tick);
+            expect(standsThere(), "not back on its own tick " + ownTicks + " after the come");
+            expectEqual(4, bodies.size(), "bodies made");
+            expectEqual(1L, livingBodies(), "bodies of theirs alive");
+            expectEqual(List.of(DEAD_LINE, RETURNED_LINE), heardSince(heardAtTheCome), "the lines from the come on");
+            expectEqual(1L, heardSince(heardAtTheKill).stream().filter(TROUBLE_LINE::equals).count(),
+                    "times its owner was told of the trouble");
+            seen.add("its second body made and out again at tick " + leftAt + ", back at tick " + tick);
             return finish();
+        }
+
+        private void expectDeadWithNoLivingBody(String when) {
+            expectEqual(Presence.DEAD, companion.presence(), "its presence " + when);
+            expectEqual(0L, livingBodies(), "bodies of theirs alive " + when);
         }
     }
 
