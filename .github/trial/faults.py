@@ -1,7 +1,9 @@
-# Not counted: the starts of #189 (HAL-CHK-15) and #190 (HAL-CHK-16) at 2324f7aca973cb2648201d9bf549cb9c87d7d8b6, the code of
-# #320. Paper jobs 1 to 5 each run one start after their counted pass (12 minutes at most): 3 with a stall on the main thread
-# (the mended check must still PASS) and 2 on a machine whose only other address is missing or silent (it must FAIL, by design).
-# The stalls are sleeps in the check's own code; the address starts use a network namespace of the job's own machine.
+# Not counted: the address starts of #190 (HAL-CHK-16) and the stall start 189d of #189 (HAL-CHK-15) at
+# 2324f7aca973cb2648201d9bf549cb9c87d7d8b6. Paper job 1 runs 190a and 190b after its counted pass (12 minutes at most each): a
+# machine with no address but the loopback, and one whose other address drops the connection; both must FAIL, as the check's
+# README row says. They are a second try after run 70, where the namespace cut the build off from the idle daemon of the
+# counted pass. Paper job 2 runs 189d: a sleep on the main thread in the away-order check, which must still PASS. The other
+# 189 starts were shown in run 70 and are removed.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -12,29 +14,14 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 LEAVE_CHECK = "loop_ai_app_not_closed_or_never_attached_companion_stays"
 LEAVE_FILE = "src/headless/java/dev/hallonia/spike/paper/AiLeaveChecks.java"
 
-LOOP_CHECKS = "src/headless/java/dev/hallonia/spike/paper/LoopChecks.java"
-ORDER_CHECKS = "src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java"
-
-
-def stall(millis):
-    """A sleep on the main server thread: the server stops ticking, and its late ticks come in a burst after it."""
-    return ("try { Thread.sleep(%d); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }" % millis)
-
-
-# Both numbers lie outside the old bound of the tick count (40 ticks, 2 s; 41 companion ticks, 2.05 s) and inside today's
-# clock limit (2 s and the answer thread's own pace; 15 s; 60 s).
-STALLS = {
-    # Starts the 2 s of the answer's clock; the stall is longer than the 40 ticks the check once counted.
-    "189a": (LOOP_CHECKS, "                quitNanos = System.nanoTime();\n                return null;\n",
-             "                quitNanos = System.nanoTime();\n                " + stall(2500) + "\n                return null;\n"),
-    # Starts the wait of 15 s for an open call; the stall is longer than the 40 ticks the check once counted.
-    "189b": (ORDER_CHECKS, "                    waitAskedAt = System.nanoTime();\n",
-             "                    waitAskedAt = System.nanoTime();\n                    " + stall(3000) + "\n"),
-    # In the scene before the typed come, which must be done by companion tick 41; the clock allows 60 s.
-    "189c": (ORDER_CHECKS, "            expectEqual(1, queued(), \"requests queued before the typed come\");\n",
-             "            expectEqual(1, queued(), \"requests queued before the typed come\");\n"
-             "            onMain(() -> { " + stall(3000) + " });\n"),
-}
+AWAY_CHECKS = "src/headless/java/dev/hallonia/spike/paper/AwayOrderChecks.java"
+# Right after the companion's own tick found the body gone, where the five typed words race the 200th own tick: 3 s is 60 ticks
+# owed, past the burst a thread could lose by, and short of the check's 10 s.
+STALL_AFTER_THE_BODY_WENT = (AWAY_CHECKS, "            untilItsOwnTickSawTheBodyGo();\n            requestQueued(\"fetch wood\");\n            Typed fiveWords",
+                             "            untilItsOwnTickSawTheBodyGo();\n"
+                             "            onMain(() -> { try { Thread.sleep(3000); } catch (InterruptedException interrupted) "
+                             "{ Thread.currentThread().interrupt(); } });\n"
+                             "            requestQueued(\"fetch wood\");\n            Typed fiveWords")
 
 # A machine of its own inside the job's machine (a network namespace; no setting of the job's network is changed, and the
 # namespace is deleted at the end). The check server runs in it as the job's user, offline: the counted pass has cached all.
@@ -44,11 +31,13 @@ NAMESPACE = "trialnet"
 def in_namespace(setup):
     """The command of a start inside a network namespace with only what `setup` (root, inside it) adds to its loopback."""
     return ["bash", "-c", f"""set -euo pipefail
+# The job's own daemons hold locks of ~/.gradle that are handed over through the loopback, which the namespace cuts off.
+./gradlew --stop
 sudo ip netns add {NAMESPACE}
 trap 'sudo ip netns delete {NAMESPACE}' EXIT
 sudo ip netns exec {NAMESPACE} ip link set lo up
 {setup}
-sudo -E ip netns exec {NAMESPACE} sudo -E -H -u "$(id -un)" env "PATH=$PATH" ./gradlew --offline --no-daemon --console=plain headlessChecks
+sudo ip netns exec {NAMESPACE} sudo -H -u "$(id -un)" env "PATH=$PATH" "JAVA_HOME=${{JAVA_HOME:-}}" ./gradlew --offline --no-daemon --console=plain headlessChecks
 """]
 
 
@@ -58,21 +47,15 @@ SILENT = f"sudo ip netns exec {NAMESPACE} iptables -A INPUT -d 10.99.0.1 -j DROP
 LOOPBACK = "loop_endpoint_on_loopback_only"
 
 STARTS = {
-    "189a": {"run": 1, "edits": [STALLS["189a"]], "proofs": [
-        ("the open wait call answers a quit through a stall of 2.5 s (the old bound was 40 ticks)", "loop_wait_ends_when_owner_quits",
-         "PASS", r"^the owner quit at tick \d+; the open wait answered \{session_ended=true\} by tick \d+")]},
-    "189b": {"run": 2, "edits": [STALLS["189b"]], "proofs": [
-        ("the wait call opens through a stall of 3 s (the old bound was 40 ticks)", "loop_order_while_dead_in_return",
-         "PASS", r"back by tick \d+")]},
-    "189c": {"run": 3, "edits": [STALLS["189c"]], "proofs": [
-        ("the typed come keeps its time through a stall of 3 s in the scene before it (41 companion ticks)",
-         "loop_typed_come_while_dead_keeps_request", "PASS",
-         r"come typed while dead: the body stayed, the request was kept at version 0")]},
+    "189d": {"run": 2, "edits": [STALL_AFTER_THE_BODY_WENT], "proofs": [
+        ("five typed orders to a companion away are each told too far away through a stall of 3 s after the body went",
+         "loop_typed_order_to_a_companion_away_tells_too_far_away", "PASS",
+         r"^typed after tick \d+, \d+ of their own ticks after the body went, heard \[(Ranger is too far away\.?(, )?){5}\]")]},
     # Documented as failing here (spikes/body-paper/README.md, the row of the check): the claim cannot be shown, so no pass.
-    "190a": {"run": 4, "edits": [], "command": in_namespace(""), "only": True, "proofs": [
+    "190a": {"run": 1, "edits": [], "command": in_namespace(""), "only": True, "proofs": [
         ("a machine with no address but the loopback", LOOPBACK, "FAIL",
          r"^this machine has no address but the loopback, so binding to no other cannot be shown$")]},
-    "190b": {"run": 5, "edits": [], "command": in_namespace(VETH + "\n" + SILENT), "only": True, "proofs": [
+    "190b": {"run": 1, "edits": [], "command": in_namespace(VETH + "\n" + SILENT), "only": True, "proofs": [
         ("a machine whose other address drops the connection", LOOPBACK, "FAIL",
          r"^it could not be shown that no connection is taken at \[.*10\.99\.0\.1 \(no answer within \d+ ms\)")]},
 }

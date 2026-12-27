@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 env:
-  # #189 and #190 (the stall starts of HAL-CHK-15 and the address starts of HAL-CHK-16) at 2324f7aca973cb2648201d9bf549cb9c87d7d8b6: main after #444, the same 485 checks, 481 expected to pass and 4 known gaps. Paper jobs 1 to 5 each run one start with a stall or an address after their counted pass (.github/trial/faults.py).
+  # #190 (the address starts of HAL-CHK-16, second try after run 70) and #189 (the stall start 189d of HAL-CHK-15) at 2324f7aca973cb2648201d9bf549cb9c87d7d8b6: main after #444, the same 485 checks, 481 expected to pass and 4 known gaps. Paper job 1 runs the two address starts and job 2 the stall start after its counted pass (.github/trial/faults.py).
   BASELINE: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
   # The data reload check runs alone, four times, on the same commit.
   RELOAD_COMMIT: 2324f7aca973cb2648201d9bf549cb9c87d7d8b6
