@@ -171,7 +171,7 @@ Rules, with tests in brackets (`WayTurnsTest`, `WayRoundTest`, section T):
 | 5 stuck routes in a row, then "no way" | `WayRound.MOST_STUCK_ROUTES` | Counted once, when the search is let in |
 | A step left out for 200 ticks | `StuckSteps` | Noted when the search is let in, not at the refusal |
 | Wait after a search that found nothing (40 to 400) | `SearchBackoff` | Not advanced: only a search that ran moves it |
-| 40 ticks walking back | `walkingBack`, `ticksOnLeg` | It stood while it waited: the 40 start again |
+| 40 ticks walking back | `walkingBack`, `ticksOnLeg` | Not changed: refused, it asks again on the next tick |
 | A drop's 80 ticks | `TreeDrops.COLLECT_BUDGET`, `dropTicks` | A tick on the way round that waited is not counted |
 | The night walk (bed, post) | `Sleep`, by the steering's answers | None says "no way" while it waits; no tick limit |
 | `closeIn` and the errands' straight walks | `FollowSteering`, `Approach` | They don't search: no turn asked |

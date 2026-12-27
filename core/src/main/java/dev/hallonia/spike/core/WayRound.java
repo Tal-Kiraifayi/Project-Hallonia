@@ -319,7 +319,6 @@ public final class WayRound {
             if (looked.isPresent()) {
                 return looked.get();
             }
-            ticksOnLeg--;
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
     }
@@ -467,16 +466,6 @@ public final class WayRound {
         return strideOnto(legs.get(0), at(), false);
     }
 
-    /** A search; if it is not its turn the wait is no time spent walking back, and the 40 ticks start again. */
-    private Stride searchOrWait(Terrain terrain, Position leader, double stopDistance) {
-        Stride stride = search(terrain, leader, stopDistance);
-        if (waitingForATurn) {
-            // It stood while it waited: that is not walking back, so the 40 ticks start again.
-            ticksOnLeg = 0;
-        }
-        return stride;
-    }
-
     /**
      * Its middle is where it cannot stand: it walks back to the middle of the last cell it stood in, one leg and no
      * search; with none remembered, or that cell no longer one to stand in, to the nearest standing place it can get
@@ -506,7 +495,8 @@ public final class WayRound {
             return search(terrain, leader, stopDistance);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
-            return stands ? searchOrWait(terrain, leader, stopDistance)
+            // Refused while walking back, it asks again on the next tick: the count stays over the limit.
+            return stands ? search(terrain, leader, stopDistance)
                     : noWay(String.format(Locale.ROOT, "not back where it can stand after %d ticks", RECHECK_TICKS),
                             middleCell(), false);
         }

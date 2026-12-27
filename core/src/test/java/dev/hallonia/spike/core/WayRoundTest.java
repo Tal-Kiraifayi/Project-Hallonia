@@ -1628,12 +1628,12 @@ class WayRoundTest {
     }
 
     /**
-     * T6. Walking back and not its turn on the 41st call: it stood, which is no time spent walking back, so
-     * its 40 ticks start again, and with its middle again where it cannot stand it is still walking back, not "no
-     * way". Catches a copy that leaves the count as it was.
+     * T6. Walking back, at the end of its 40 ticks, short of its cell, with a full queue ahead: refused, it asks again
+     * on the very next tick and each tick after, so it keeps its place before one that asks later, and searches when its
+     * turn comes. Catches a copy that restarts its count (it does not ask for 41 ticks and its place lapses).
      */
     @Test
-    void aTickWaitedForATurnIsNotCountedInTheFortyTicksOfWalkingBack() {
+    void refusedWhileWalkingBackItAsksAgainOnTheNextTickAndKeepsItsPlace() {
         pressedIntoAFence();
         WayTurns turns = new WayTurns(serverTick::get);
         round = new WayRound(body, ground, () -> now, turns);
@@ -1643,19 +1643,23 @@ class WayRoundTest {
             walk(LEADER);
         }
         Crowd crowd = new Crowd(turns, 80);
-        serverTick.incrementAndGet();
-        crowd.ask();
-        walk(LEADER);
-        assertTrue(round.isWaitingForATurn());
-        assertEquals(Mode.BACK, round.mode());
-        body.moveTo(0.5, 1.0, 0.5); // pushed back into the fence's cell
-
-        serverTick.incrementAndGet();
-        crowd.ask();
-        walk(LEADER);
-
-        assertEquals(Mode.BACK, round.mode());
-        assertEquals(0, round.searches());
+        Object later = new Object();
+        boolean laterStarted = false;
+        int refused = 0;
+        while (round.searches() == 0) {
+            serverTick.incrementAndGet();
+            crowd.ask();
+            walk(LEADER);
+            if (round.searches() == 0) {
+                assertTrue(round.isWaitingForATurn(), "asks on every tick");
+                refused++;
+            }
+            laterStarted |= turns.take(later) && round.searches() == 0;
+            assertFalse(laterStarted, "one that asked later started first");
+            assertTrue(refused < 40, "never let in");
+        }
+        assertTrue(refused >= 10, "refused ticks: " + refused);
+        assertEquals(Mode.ON_ROUTE, round.mode());
     }
 
     /**
