@@ -58,7 +58,7 @@ final class SessionChecks {
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
     private static final String TAKE_OUT_THREW = SessionCheck.LINE
-            + "taking the body out threw; nothing more is tried: ";
+            + "taking the body out threw; it is kept and taken out again: ";
 
     private SessionChecks() {
     }
@@ -1069,15 +1069,14 @@ final class SessionChecks {
                     notThere.isEmpty() ? "yes" : "no, " + notThere), notThere.isEmpty());
             int madeBefore = made.size();
             session.joined(thrower, ownerAt(arena, -6, 0));
-            answers.record(fmt("bodies made by a later join for the thrower's id, its owner sound: %d (1)",
-                    made.size() - madeBefore), made.size() - madeBefore == 1);
+            answers.record(fmt("bodies made by a later join for the thrower's id while its first body cannot be taken"
+                    + " out (issue 447): %d (0)", made.size() - madeBefore), made.size() - madeBefore == 0);
             int linesBefore = lines.size();
             session.left(thrower);
             List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
-            answers.record(fmt("a leave for the thrower's id, its body throwing as it is taken out: a companion %s,"
-                    + " lines logged %s (no, \"%s\" and the trouble)", yesNo(session.hasCompanion(thrower)), logged,
-                    TAKE_OUT_THREW), !session.hasCompanion(thrower) && logged.size() == 1
-                    && logged.get(0).startsWith(TAKE_OUT_THREW));
+            answers.record(fmt("a leave for the thrower's id, who has no companion: a companion %s, lines logged %s"
+                    + " (no, none)", yesNo(session.hasCompanion(thrower)), logged),
+                    !session.hasCompanion(thrower) && logged.isEmpty());
             return finish(arena.level);
         }
     }

@@ -69,8 +69,15 @@ import org.bukkit.util.BoundingBox;
  *     way_terrain_no_floor_under_the_worlds_bottom).
  * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
  *     cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it
- *     of every column it covers, the two beside a corner step too. Tested headless (terrain_refuses_an_unloaded_chunk:
- *     every question of the port of one cell in a chunk not loaded, and two steps across a corner beside one).
+ *     of every column of the swept footprint's hull that the sweep enters or passes within 0.002, the two beside a
+ *     corner step too, and passes over a column of the hull that lies clear of it by more.
+ *     Tested headless (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded,
+ *     and two steps across a corner beside one). The skip of an unloaded column of the hull that lies 0.002 or more
+ *     clear of the sweep, so that a footprint entering it by a hair is refused: terrain_room_beside_an_unloaded_chunk,
+ *     its first two queries Tested in GitHub run 52097595314 (5 of 5), its third query (the hair) Tested in one local
+ *     run on 2026-12-27 (failed before the second mend, passed after it). Known limit: where the body's outer 0.001
+ *     reaches beyond the hull, this method does not look at that extra column, as before; the body's edge can reach
+ *     up to 0.001 into a column not loaded, and no block is read there.
  * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
  *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
  *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
@@ -100,6 +107,14 @@ final class BlockTerrain implements Terrain {
     private static final double BODY_HEIGHT = 1.8;
     /** A floor this close under the body is under it, not in it. */
     private static final double TOUCHING = 1.0E-3;
+    /**
+     * How far a column of the hull that is not loaded must lie from the sweep, across the line of the move (the scaled
+     * axis on a slant), before it is passed over: the body's box is {@link #TOUCHING} wider each side than the
+     * footprint {@code hasRoomFrom} sweeps, across that line by at most twice that. The 1e-9 is a small guard that
+     * goes towards refusing; the 0.002 itself is far above round-off at the world's edge (one step of a double near
+     * 30 million is about 3.7e-9). A loaded shape is judged with {@link #TOUCHING} taken off instead.
+     */
+    private static final double UNLOADED_MARGIN = 2 * TOUCHING + 1.0E-9;
     /**
      * Passing through a cell, the body rises over what is lower than this without a jump: the game's step height.
      * Hallonia's reading of "room to pass": below it is floor to step on, above it is in the way.
@@ -208,10 +223,14 @@ final class BlockTerrain implements Terrain {
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
      * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
-     * column is read, and one that is not means no room: the start's and the end's columns, and across a corner the
-     * two beside them too, which can lie in a chunk that is neither the start's nor the end's where four chunks meet.
-     * So a column the body never enters can still refuse room at the rim of the loaded land (issue #237). A closed door
-     * refuses room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
+     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it: the start's and the end's
+     * columns, and across a one-cell corner the two beside them too, which can lie in a chunk that is neither the
+     * start's nor the end's where four chunks meet. Among the columns of that hull (the footprint's, {@code halfWidth}
+     * each side), one that is not loaded is passed over, nothing in it read (issue #237), only if it lies clear of the
+     * sweep by {@link #UNLOADED_MARGIN} across the line of the move; one that is loaded is read as any other. Where the
+     * outer {@link #TOUCHING} of the body reaches beyond the hull, this method does not look at that extra column, as
+     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door refuses
+     * room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
      * one that a piston is moving reaches into the next.
      */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
@@ -221,18 +240,22 @@ final class BlockTerrain implements Terrain {
                 toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
             for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
-                if (!isLoaded(bx, bz)) {
-                    return false;
-                }
                 BoundingBox column = new BoundingBox(bx, hull.getMinY(), bz, bx + 1, hull.getMaxY(), bz + 1);
-                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ);
+                if (!isLoaded(bx, bz)) {
+                    if (isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, -UNLOADED_MARGIN)) {
+                        return false;
+                    }
+                    continue;
+                }
+                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, TOUCHING);
                 for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
                     Block block = world.getBlockAt(bx, by, bz);
                     if (isEntered && isClosedDoor(block)) {
                         return false;
                     }
                     for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
-                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ)) {
+                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ,
+                            TOUCHING)) {
                             return false;
                         }
                     }
@@ -243,11 +266,13 @@ final class BlockTerrain implements Terrain {
     }
 
     /**
-     * True if a box meets the sweep. On a slant the third axis runs across the line of the move, where the sweep
-     * spans no more than one footprint does. It is scaled so that its larger part is 1 and its x part is not
-     * negative: across a corner, x + z or x - z, as for a step from one cell to the next.
+     * True if a box meets the sweep by more than {@code allowance} across the line of the move (negative: even a box
+     * that lies short of it by up to that much counts as meeting it). On a slant the third axis runs across the line
+     * of the move, where the sweep spans no more than one footprint does. It is scaled so that its larger part is 1
+     * and its x part is not negative: across a corner, x + z or x - z, as for a step from one cell to the next.
      */
-    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, double moveX, double moveZ) {
+    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, double moveX,
+            double moveZ, double allowance) {
         if (!box.overlaps(hull)) {
             return false;
         }
@@ -258,8 +283,10 @@ final class BlockTerrain implements Terrain {
         double scale = Math.max(Math.abs(moveX), Math.abs(moveZ));
         double acrossX = sign * moveZ / scale;
         double acrossZ = -sign * moveX / scale;
-        return acrossTheLine(box, acrossX, acrossZ, true) < acrossTheLine(footprint, acrossX, acrossZ, false) - TOUCHING
-                && acrossTheLine(footprint, acrossX, acrossZ, true) < acrossTheLine(box, acrossX, acrossZ, false) - TOUCHING;
+        return acrossTheLine(box, acrossX, acrossZ, true)
+                        < acrossTheLine(footprint, acrossX, acrossZ, false) - allowance
+                && acrossTheLine(footprint, acrossX, acrossZ, true)
+                        < acrossTheLine(box, acrossX, acrossZ, false) - allowance;
     }
 
     /** The least, or the most, of acrossX * x + acrossZ * z over a box: its shadow on the axis across the line of a move. */
