@@ -439,8 +439,9 @@ final class RealPlayerChecks {
      *
      * @platform.paper screen-at-a-quit: ServerPlayer#tick closes the screen of a player whose connection is closed
      *     (CANT_USE), so cursor and trade slots go back into the inventory; else PlayerList#remove closes it
-     *     (DISCONNECT) and they are dropped. Either way before the quit event and the save. Read in the jar of 26.3
-     *     build 273; the first way seen on a server.
+     *     (DISCONNECT) and they are dropped. Either way before the quit event and the save. After the save the player's
+     *     own inventory is closed too (UNLOADED), which drops only what is in its small crafting grid. Read in the jar
+     *     of 26.3 build 273 and seen on that server, the grid apart.
      * @platform.neoforge screen-at-a-quit: The game's own tick does not ask for the connection. It closes the screen as
      *     it removes the player, after the save, so they are always dropped. Read in the game's 26.3 jar. Not built.
      */
@@ -485,8 +486,13 @@ final class RealPlayerChecks {
         }
 
         private static final String QUIT = "quit";
+        /** Stored in the container at the quit: a file that holds it was written after the quit event. */
+        private static final String SAVED_AFTER_THE_QUIT = "saved after the quit";
         private final Iterator<Quit> toCome = List.of(Quit.values()).iterator();
+        /** What closed and the quit, in their order, up to the save that follows the quit. */
         private final List<String> events = new ArrayList<>();
+        /** What closed after that save: told, not judged, as nothing of it can be in the file. */
+        private final List<String> afterTheSave = new ArrayList<>();
         private final List<String> seen = new ArrayList<>();
         private boolean asClaimed = true;
         private Quit quit = toCome.next();
@@ -515,8 +521,14 @@ final class RealPlayerChecks {
 
         @EventHandler
         public void onClose(InventoryCloseEvent event) {
-            if (isMine((Player) event.getPlayer())) {
-                events.add(closed(event.getReason()));
+            if (!isMine((Player) event.getPlayer())) {
+                return;
+            }
+            String closing = closed(event.getReason());
+            events.add(closing);
+            if (events.contains(QUIT) && storedIn(fromItsFile()).equals(SAVED_AFTER_THE_QUIT)) {
+                events.remove(events.size() - 1);
+                afterTheSave.add(closing);
             }
         }
 
@@ -524,6 +536,7 @@ final class RealPlayerChecks {
         public void onQuit(PlayerQuitEvent event) {
             if (isMine(event.getPlayer())) {
                 events.add(QUIT);
+                store(event.getPlayer(), SAVED_AFTER_THE_QUIT);
             }
         }
 
@@ -584,9 +597,9 @@ final class RealPlayerChecks {
             floor.itemsLying().forEach(item -> add(lying, item.getItemStack()));
             asClaimed &= events.equals(quit.events) && whileHeld.equals(quit.inFileWhileHeld)
                     && after.equals(quit.inFileAfter) && lying.equals(quit.onTheGround);
-            seen.add(quit + ": " + events + " (" + quit.events + "), in the file while held " + whileHeld + " ("
-                    + quit.inFileWhileHeld + "), after the quit " + after + " (" + quit.inFileAfter
-                    + "), on the ground " + lying + " (" + quit.onTheGround + ")");
+            seen.add(quit + ": " + events + " (" + quit.events + "), after the save " + afterTheSave
+                    + ", in the file while held " + whileHeld + " (" + quit.inFileWhileHeld + "), after the quit "
+                    + after + " (" + quit.inFileAfter + "), on the ground " + lying + " (" + quit.onTheGround + ")");
         }
 
         /** The next quit, with nothing left of the one before. */
@@ -594,6 +607,7 @@ final class RealPlayerChecks {
             RealPlayer.takeAway(login);
             floor.itemsLying().forEach(Item::remove);
             events.clear();
+            afterTheSave.clear();
             whileHeld = null;
             quit = toCome.next();
             player = RealPlayer.join(login, floor.middle());
