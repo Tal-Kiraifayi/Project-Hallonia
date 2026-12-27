@@ -424,19 +424,7 @@ class LoopOrderTest {
         assertEquals(answer("done", 1L), order(id, "hold"));
     }
 
-    /** The main thread takes the work up only after the 2-second limit: it must not then apply it. */
-    @Test
-    void anOrderTheMainThreadReachesAfterTheLimitIsNotApplied() throws Exception {
-        mainThread = Executors.newSingleThreadExecutor();
-        game.mainThread = mainThread;
-        companionHere(KEY);
-        String id = deliveredRequest();
-        game.onTheMainThreadFirst.set(() -> sleep(HAND_OFF.toMillis() * 3));
-        assertEquals(Map.of("refused", "server_busy"), order(id, "hold"));
-        mainThread.submit(() -> { }).get(5, TimeUnit.SECONDS);
-        assertEquals(List.of(), game.applied, "applied after the answer said server_busy");
-        assertEquals(answer("done", 1L), order(id, "hold"));
-    }
+    // The order the main thread reaches after the limit is in LoopClockTest, on a clock the test moves.
 
     /**
      * The main thread begins the order within the limit, and the order itself outlasts it: the call waits for its end and
