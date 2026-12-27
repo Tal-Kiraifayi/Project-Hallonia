@@ -37,7 +37,8 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
         return "Its owner quits and the removal of its body fails: no companion, one body standing; a login while that"
                 + " fails again makes no other body, nor does the retry of a removal that does not throw and leaves the"
                 + " body standing, nor does /companion fresh (its throw reaches the caller); once it can go, the retry"
-                + " takes it out and joins the waiting login with exactly one body, the companion's; a second such body is tried again on the next tick";
+                + " takes it out and joins the waiting login with exactly one body, the companion's; a second"
+                + " such body is tried again on the next tick";
     }
 
     @Override
