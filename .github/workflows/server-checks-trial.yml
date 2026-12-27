@@ -14,9 +14,9 @@ permissions:
 
 env:
   # Pull request #460 (issue #333, HAL-DEF-17): the ordinary runs (Paper 5, NeoForge 5, counted) at BASELINE, since the judge list and the expected results of the reload run changed, and the reload job 5 times on the head of #460, with the three starts with a fault (stale, adds_only, skips_the_change) after the counted pass of reload job 1.
-  BASELINE: 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9
+  BASELINE: e66e63f45dc995c694b914d811a3558a558092a1
   # The three reload checks (added, changed and removed recipe) run alone, once, then three starts with a fault (stale, adds_only, skips_the_change) after the counted pass (.github/trial/faults.py).
-  RELOAD_COMMIT: 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9
+  RELOAD_COMMIT: e66e63f45dc995c694b914d811a3558a558092a1
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

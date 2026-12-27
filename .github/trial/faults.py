@@ -1,5 +1,5 @@
 # Not counted: the two starts with a fault for the reload checks of #333 (HAL-DEF-17, pull request #460) at
-# 10cddf4eac3ca8414d5688ec9df43a8f3999a0b9. The reload job runs the three reload checks alone (-Preload, counted pass,
+# e66e63f45dc995c694b914d811a3558a558092a1. The reload job runs the three reload checks alone (-Preload, counted pass,
 # all three must PASS), then these starts, 12 minutes at most each, each with -Preload: "stale" (the book keeps what it read
 # once: all three checks FAIL) and "adds_only" (a reload keeps the old formulas beside the new: the changed and the removed
 # recipe FAIL, the added one still passes) and "skips_the_change" (only the listener call that first sees the changed recipe is
