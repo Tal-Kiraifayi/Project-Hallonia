@@ -20,7 +20,9 @@ import org.bukkit.inventory.ItemStack;
  * Every item a companion and its owner have between them, wherever it is, by kind and custom name: taken before and
  * after a step, it shows an item lost and an item doubled alike, also in a place the check did not think of. A slot
  * marker is no item. The hand counts only while it holds something the pack's main hand does not: what a companion
- * wears and holds is otherwise shown from its pack.
+ * wears and holds is otherwise shown from its pack. The two are told apart by likeness, so a meal in hand that is just
+ * like the item in the main hand's slot is not counted: this counts what a check has staged, with a meal unlike that
+ * item, and not any pack a player may have.
  *
  * <p>An item in a chunk below full is not found: a check of one counts again once that chunk is full.
  *

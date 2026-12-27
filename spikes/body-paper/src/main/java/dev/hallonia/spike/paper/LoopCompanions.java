@@ -139,4 +139,12 @@ interface LoopCompanions {
         takenOn.filter(order -> TypedWords.raiseTheVersion(order.word()))
                 .ifPresent(order -> typedOrderApplied(ownerId, order));
     }
+
+    /**
+     * The typed {@code come} that brought back a companion who had left by itself, after {@link #cameBack}: written to
+     * the decision log, and not told by {@link #ownerOrdered}, as the return has raised the version already (contract,
+     * section 6: one order, one version). By default nothing is done.
+     */
+    default void broughtBackBy(UUID ownerId, TypedOrder come) {
+    }
 }

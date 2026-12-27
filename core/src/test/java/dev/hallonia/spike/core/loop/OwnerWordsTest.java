@@ -61,7 +61,8 @@ class OwnerWordsTest {
                 "craft", "the errand is taken on",
                 "smelt", "the errand is taken on",
                 "drop", "at least one waiting job is forgotten",
-                "come", "it finds ground and the companion is brought"), TypedWords.RAISE_THE_VERSION_WHEN);
+                "come", "it finds ground and the companion is brought; or it brings back one who had left by"
+                        + " themselves, then also dead or with no ground"), TypedWords.RAISE_THE_VERSION_WHEN);
     }
 
     /** By outcome, for the AI's order and the typed words it shares (contract, section 6; Proposed). */
