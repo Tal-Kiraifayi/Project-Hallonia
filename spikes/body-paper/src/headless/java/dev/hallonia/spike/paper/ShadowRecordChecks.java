@@ -1058,8 +1058,21 @@ final class ShadowRecordChecks {
      * client).
      */
     private static final class TooHeavyIsNotTaken extends ShadowCheck {
+        private static final int HELMET_SLOT = 36;
+        private boolean clearsTheMarker;
+
         TooHeavyIsNotTaken() {
             super(20);
+        }
+
+        /** Another plugin that empties the clicked slot between the pack's two looks at the click. */
+        @EventHandler(priority = EventPriority.HIGH)
+        public void clearTheMarker(InventoryClickEvent event) {
+            if (clearsTheMarker && isMine((Player) event.getWhoClicked())
+                    && CompanionPack.isMarker(event.getCurrentItem())) {
+                clearsTheMarker = false;
+                event.setCurrentItem(null);
+            }
         }
 
         @Override
@@ -1073,7 +1086,8 @@ final class ShadowRecordChecks {
                     + " furnace (the last three through the door a job asks): it stays where it was, and a job's"
                     + " refusal"
                     + " is"
-                    + " told once; one that cannot be saved is not taken in, and what takes its place is";
+                    + " told once; one that cannot be saved is not taken in, and what takes its place is; a number key"
+                    + " over a worn marker that another plugin takes away meanwhile is refused too";
         }
 
         @Override
@@ -1109,6 +1123,22 @@ final class ShadowRecordChecks {
                         expect(pack().refusalFor(unsavable, null) != null, "an item that cannot be saved was taken");
                         expect(pack().refusalFor(new ItemStack(Material.STICK), unsavable) == null,
                                 "a light item was refused the place of one that cannot be saved");
+                        return null;
+                    },
+                    doIt(() -> {
+                        bare(HELMET_SLOT);
+                        clearsTheMarker = true;
+                        player.clickNow(HELMET_SLOT, 0, "SWAP");
+                        expect(!clearsTheMarker, "the marker was not taken away, so the case did not run");
+                        expect(heavy.equals(self().getInventory().getItem(0)),
+                                "the heavy item left the hotbar as the marker went");
+                        ItemStack there = packInventory().getItem(HELMET_SLOT);
+                        expect(there == null || there.getType() != Material.PAPER,
+                                "the heavy item went where the marker was");
+                    }),
+                    ticks(3),
+                    () -> {
+                        expect(shadowIsPack(), "the shadow is not the pack at the end");
                         return verdict("the heavy item stayed in the hotbar; refused at the window, the hand-over and"
                                 + " twice for a job, told once");
                     });

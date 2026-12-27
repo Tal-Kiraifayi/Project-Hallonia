@@ -83,7 +83,12 @@ final class PackScreens implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackClickLast(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
+            return;
+        }
+        if (pack.takesNothing()) {
+            // It may have shut since NORMAL.
+            event.setCancelled(true);
             return;
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
@@ -101,6 +106,10 @@ final class PackScreens implements Listener {
             event.setCancelled(true);
             askThenPutOn(pack, event.getWhoClicked(), pack::refusalForShiftClick, pack::wearIfFree,
                     ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem));
+        } else if (refusesWhatComesIn(event, pack, inPack)) {
+            // The game makes this move: asked again with the slot and the item as they are now, a marker that is gone
+            // among them.
+            event.setCancelled(true);
         }
     }
 
@@ -143,7 +152,8 @@ final class PackScreens implements Listener {
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
         if (inPack && CompanionPack.isMarker(event.getCurrentItem())) {
-            // Any click on a marker wears what the cursor holds, so onPackClickLast asks the door about that alone.
+            // Any click on a marker wears what the cursor holds, so onPackClickLast asks the door about that; if the
+            // marker is gone by then, it asks about what the click brings in.
             return false;
         }
         ItemStack incoming = null;
