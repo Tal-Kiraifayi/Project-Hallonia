@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 class ComesIntoPackTest {
     private static Optional<Move<String>> of(Click click, boolean inPack, String current, String cursor,
                                              String hotbar) {
-        return ComesIntoPack.of(click, inPack, current, cursor, hotbar, item -> item == null || item.isEmpty());
+        return ComesIntoPack.of(click, inPack, current, cursor, hotbar, item -> item == null || item.isEmpty(),
+                item -> item != null && item.startsWith("bundle"));
     }
 
     @Test
@@ -56,6 +57,14 @@ class ComesIntoPackTest {
             assertTrue(of(click, true, "stick", "paper", "paper").isEmpty(), click + " in the pack");
             assertTrue(of(click, false, "paper", "paper", "paper").isEmpty(), click + " outside it");
         }
+    }
+
+    @Test
+    void anItemPutOntoABundleInTheSlotDisplacesNothing() {
+        assertEquals(new Move<>("paper", null, false), of(Click.LEFT, true, "bundle", "paper", null).orElseThrow());
+        assertEquals(new Move<>("paper", null, false),
+                of(Click.NUMBER_KEY, true, "bundle", "", "paper").orElseThrow());
+        assertEquals(new Move<>("paper", "stick", false), of(Click.LEFT, true, "stick", "paper", null).orElseThrow());
     }
 
     @Test
