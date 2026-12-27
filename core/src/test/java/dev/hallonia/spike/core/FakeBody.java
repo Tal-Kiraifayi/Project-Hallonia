@@ -23,6 +23,10 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
     boolean refusesHealth;
     /** While true it throws when it is taken out of the world, and is not taken out. */
     boolean refusesTakeOut;
+    /** While true it is taken out of the world and then throws. */
+    boolean throwsOnceTakenOut;
+    /** While true nothing happens when it is taken out of the world: it stays. */
+    boolean ignoresTakeOut;
 
     FakeBody(String called, Standing standing, List<String> done) {
         this.called = called;
@@ -85,8 +89,14 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
         if (refusesTakeOut) {
             throw new IllegalStateException("staged: no body can be taken out");
         }
+        if (ignoresTakeOut) {
+            return;
+        }
         inTheWorld = false;
         done.add(called + " taken out");
+        if (throwsOnceTakenOut) {
+            throw new IllegalStateException("staged: thrown once taken out");
+        }
     }
 
     @Override

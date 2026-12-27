@@ -1,0 +1,55 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.PutAwayLines.Place;
+import dev.hallonia.spike.core.TickParts;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Consumer;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * Gives an owner what their companion cannot keep as it leaves by itself: into the owner's inventory, and what finds
+ * no room there on the ground at the owner's feet, never where the companion stood. What neither takes comes back to
+ * the caller, who keeps it: an item is never let go of before something else has it.
+ */
+final class GiveToOwner {
+    private GiveToOwner() {
+    }
+
+    /**
+     * What became of an item.
+     *
+     * @param place where it is; the worst place, if it is in several
+     * @param refused what nobody took, for the caller to keep
+     */
+    record Given(Place place, List<ItemStack> refused) {
+    }
+
+    /**
+     * An inventory that throws has taken nothing in ({@link Owner#takeIn}), so it counts as having no room. A piece the
+     * world does not take at the owner's feet, as when another plugin refuses its drop, which throws nothing in the
+     * game ({@link PackHandOver#drop} finds it out), is given back and logged. A log that throws changes nothing: what
+     * this returns is all there is of the piece, so nothing may keep it from being returned.
+     */
+    static Given give(Owner owner, ItemStack item, Consumer<String> say) {
+        Collection<ItemStack> noRoom;
+        try {
+            noRoom = owner.takeIn(item.clone());
+        } catch (RuntimeException inventoryThrew) {
+            noRoom = List.of(item);
+        }
+        List<ItemStack> refused = new ArrayList<>();
+        for (ItemStack left : noRoom) {
+            try {
+                PackHandOver.drop(owner.location(), left);
+            } catch (RuntimeException notTaken) {
+                refused.add(left);
+                new TickParts().run(() ->
+                        say.accept("could not drop " + left + " beside their owner; they keep it: " + notTaken));
+            }
+        }
+        Place place = !refused.isEmpty() ? Place.KEPT : noRoom.isEmpty() ? Place.INVENTORY : Place.GROUND;
+        return new Given(place, refused);
+    }
+}

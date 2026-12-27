@@ -431,17 +431,19 @@ final class Workload implements WorkView {
     /**
      * The companion is made fresh, its owner leaves, or it dies: the errand in hand ends early and nothing waits, a
      * follow or hold that waited for a seed included. What waits is forgotten first: an errand that throws as it is put
-     * down must not carry an order over a death.
+     * down must not carry an order, or a job, over a death or a putting away. What was thrown goes on to the caller.
      */
     void forgetAll() {
         next = null;
         afterThePlot.clear();
         workingOffBacklog = false;
-        current.endEarly(currentWorker.get());
         List<WaitingJob> forgotten = backlog.clear();
+        TickParts steps = new TickParts();
+        steps.run(() -> current.endEarly(currentWorker.get()));
         if (!forgotten.isEmpty()) {
-            say.accept("backlog cleared: " + forgotten.size() + " waiting");
+            steps.run(() -> say.accept("backlog cleared: " + forgotten.size() + " waiting"));
         }
+        steps.finish();
     }
 
     /**
