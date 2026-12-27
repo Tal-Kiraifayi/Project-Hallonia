@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #446 (the record's shadow, step 3 of #434) at e358eb5e0d2bbd62bcc15586a960764629d649d7: 568 checks, 563 expected to pass and 5 known gaps on Paper. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper job 1 also makes the 3 starts with faults of #446 , Paper jobs 2 and 3 one each, and Paper job 4 the one where the door meets items in doubt (faults.py).
-  BASELINE: e358eb5e0d2bbd62bcc15586a960764629d649d7
+  # #477 (the AI loop gets its time through a port, LoopClock) at 305c56bfbc46525a33674daaab055710e834ddd9: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper jobs 1 to 3 also make one start each with a fault of #477 in the loop's count of leaving (faults.py).
+  BASELINE: 305c56bfbc46525a33674daaab055710e834ddd9
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: e358eb5e0d2bbd62bcc15586a960764629d649d7
+  RELOAD_COMMIT: 305c56bfbc46525a33674daaab055710e834ddd9
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -288,7 +288,7 @@ jobs:
 
       # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
       # can turn the job red. Two more starts of the same server folder with a fault each put in on purpose, to see the
-      # check of a return that threw fail for its own reason (.github/trial/faults.py says which, and what proves them).
+      # check of a clock that does not count as ruled fail for its own reason (.github/trial/faults.py says which, and what proves them).
       - name: Paper, a start with a fault made on purpose (not counted)
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
