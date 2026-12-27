@@ -200,6 +200,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         } else if (body != null && !body.isDead() && remakes.stayedATick()) {
             say.accept(STAYS_AGAIN_LINE);
         }
+        // Only a body that was undressed before this tick is dressed again in it, as the death's return is: the tick
+        // that makes the body has had its one try.
+        B toDressAgain = undressed;
         if (body == null && mayTryForABody()) {
             tryForABody();
         }
@@ -211,7 +214,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             deathReturn.tick();
             return false;
         }
-        if (undressed == body) {
+        if (toDressAgain == body && undressed == body) {
             dressAgain();
         }
         return true;
@@ -601,8 +604,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * The way the companion gets a body, but for {@link #remakeInPlace}: any body it had before is taken out of the
      * world first, so it never has
      * two (the return after death reaches this, while the companion still refers to its dead body). Every making of a
-     * body goes this one way (issue 442): the first body, the return after a death, the return when the AI app talks
-     * again, and {@code /companion come}. Each step is on its own: a body a former making could not take out goes
+     * body goes through this one making (issue 442): the first body and a fresh companion's, the return after a death,
+     * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
+     * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
+     * and a fresh one are tried again by the session's own containment, and a come typed by its owner is asked again
+     * by the owner. A tick whose try threw has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not take out goes
      * first; the health, the dressing and the log are each contained, a throw in one logged (each cause once, a few
      * at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade}) must not
      * fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health kept from

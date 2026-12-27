@@ -755,6 +755,17 @@ class BodyPresenceTest {
         assertTrue(done.contains("body 3 health set to 20.0"), "the next return starts at full health: " + done);
     }
 
+    /** The tick that makes a body whose dressing threw has had its one try; the next eligible tick has the next. */
+    @Test
+    void aBodyDressedBadlyInTheTickThatMadeItIsTriedAgainOnlyInTheNext() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        dressingThrows = true;
+        assertTrue(presence.tick());
+        assertEquals(1, dressingsAsked, "one try in the making tick");
+        assertTrue(presence.tick());
+        assertEquals(2, dressingsAsked, "the next try in the next tick");
+    }
+
     /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
     @Test
     void aThrowIsToldAgainAfterAPuttingAway() {

@@ -16,11 +16,6 @@ final class ThrownCauses {
 
     private final Set<String> told = new HashSet<>();
 
-    /** True if nothing has been told of yet. */
-    boolean isEmpty() {
-        return told.isEmpty();
-    }
-
     /** True, and counted, if this cause is new and there is room for it; false if it was told or the room is used. */
     boolean isNew(RuntimeException threw) {
         return told.size() < MOST && told.add(causeOf(threw));
