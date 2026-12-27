@@ -24,8 +24,11 @@ final class Checks {
 
     static List<Check> all() {
         if (Boolean.getBoolean(RecipeReloadCheck.PROPERTY)) {
-            // A reload changes the whole server: this check runs alone, never among the others.
-            return RecipeReloadCheck.all();
+            // A reload changes the whole server: these checks run alone, never among the others.
+            List<Check> reloads = new ArrayList<>(RecipeReloadCheck.all());
+            reloads.addAll(RecipeReloadChangedCheck.all());
+            reloads.addAll(RecipeReloadRemovedCheck.all());
+            return reloads;
         }
         List<Check> checks = new ArrayList<>();
         checks.addAll(TargetingChecks.all());
