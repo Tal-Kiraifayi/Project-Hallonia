@@ -17,7 +17,9 @@ LEAVE_FILE = "src/headless/java/dev/hallonia/spike/paper/AiLeaveChecks.java"
 OLD_ORDER = (LEAVE_FILE,
              "            CompletableFuture<Map<String, Object>> next = callInTheBackground(\"wait_for_event\");\n"
              "            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);\n"
-             "            expectEqual(Map.of(\"replaced\", true), first, \"the wait call open for 300 seconds\");\n",
+             "            expectEqual(Map.of(\"replaced\", true), first, \"the wait call open for 300 seconds (any other answer means its\"\n"
+             "                    + \" real timer ran out before the next call arrived: for a moment no wait call was open, 300\"\n"
+             "                    + \" seconds after the last arrived, and the question asked then tells \\\"gone\\\")\");\n",
              "            Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);\n"
              "            quietly();\n"
              "            CompletableFuture<Map<String, Object>> next = callInTheBackground(\"wait_for_event\");\n"
