@@ -17,11 +17,19 @@ public final class RecordBound {
     }
 
     /**
-     * The slots to give back, heaviest first (the lower slot first among equals), until the record fits the bound.
-     * Only a pack slot can be given: if the record is over with every slot gone, the rest is {@code beside} and
-     * unread bytes, which stay, and all slots are listed.
+     * @param slots the pack slots to give back, heaviest first
+     * @param stillOver how many bytes the record is over the bound with those gone: only {@code beside} and unread
+     *     bytes are left to cause it, and they are never cut; 0 if it then fits. A caller is told, so that it can give
+     *     a {@code beside} item back; {@link CompanionRecord#write} refuses a record over the bound.
      */
-    public static List<Integer> slotsToGiveBack(CompanionRecord record, int bound) {
+    public record Overflow(List<Integer> slots, int stillOver) {
+    }
+
+    /**
+     * The slots to give back, heaviest first (the lower slot first among equals), until the record fits the bound.
+     * Only a pack slot can be given: if the record is over with every slot gone, {@code stillOver} says by how much.
+     */
+    public static Overflow slotsToGiveBack(CompanionRecord record, int bound) {
         List<Map.Entry<Integer, byte[]>> heaviest = new ArrayList<>(record.slots().entrySet());
         heaviest.sort(Comparator.<Map.Entry<Integer, byte[]>>comparingInt(entry -> entry.getValue().length)
                 .reversed().thenComparing(Map.Entry::getKey));
@@ -34,6 +42,6 @@ public final class RecordBound {
             total -= entry.getValue().length;
             give.add(entry.getKey());
         }
-        return give;
+        return new Overflow(give, Math.max(0, total - bound));
     }
 }

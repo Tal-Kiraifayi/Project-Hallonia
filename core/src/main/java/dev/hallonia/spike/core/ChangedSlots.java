@@ -21,7 +21,7 @@ public final class ChangedSlots<I> {
      * @param slots the bytes of each slot that could be encoded
      * @param failed the slots whose item could not be turned into bytes
      * @param encoded how many slots were encoded in this update
-     * @param removed how many slots that had bytes are empty now
+     * @param removed how many slots lost their bytes: emptied, or an item that cannot be encoded now
      */
     public record Result(Map<Integer, byte[]> slots, List<Integer> failed, int encoded, int removed) {
         /** True if the bytes differ from those of the last update. */
@@ -50,6 +50,7 @@ public final class ChangedSlots<I> {
     /** Takes the pack as it is now (filled slots only) and gives the bytes of every slot that can be encoded. */
     public Result update(Map<Integer, I> now) {
         int encoded = 0;
+        int removed = 0;
         List<Integer> failed = new ArrayList<>();
         for (Map.Entry<Integer, I> entry : now.entrySet()) {
             int slot = entry.getKey();
@@ -64,11 +65,13 @@ public final class ChangedSlots<I> {
                 encoded++;
             } catch (RuntimeException cannot) {
                 seen.remove(slot);
-                bytes.remove(slot);
                 failed.add(slot);
+                if (bytes.remove(slot) != null) {
+                    // The bytes stored are of an item that is gone: the file must lose them, or it holds it twice.
+                    removed++;
+                }
             }
         }
-        int removed = 0;
         for (Integer slot : List.copyOf(seen.keySet())) {
             if (!now.containsKey(slot)) {
                 seen.remove(slot);

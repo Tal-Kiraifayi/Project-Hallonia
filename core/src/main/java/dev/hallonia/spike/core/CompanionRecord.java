@@ -15,6 +15,9 @@ import java.util.TreeMap;
  * <p>Writing sets the keys it knows and leaves every other key as it is, so a newer version's key survives. Reading
  * is tolerant: a key it does not know is ignored, a missing list is an empty one; but a missing or newer {@code
  * format}, or a row not of our shape, makes the record unreadable, and nothing is then written over it.
+ *
+ * <p>Only the top level keeps keys it does not know. A row of a list is written whole, so a key a newer version adds
+ * to a row is lost by an older writer: a new key in a row needs a new {@code format}, which an older version refuses.
  */
 public final class CompanionRecord {
     /** The format this version writes and the newest it reads. */
@@ -68,11 +71,21 @@ public final class CompanionRecord {
                 throw new IllegalArgumentException("slot " + slot + " is not 0 to " + (SLOT_COUNT - 1));
             }
         }
+        for (Unread each : unread) {
+            if (!validUnreadSlot(each.slot())) {
+                throw new IllegalArgumentException("unread slot " + each.slot() + " is not 0 to " + (SLOT_COUNT - 1)
+                        + " or " + BESIDE);
+            }
+        }
         this.beside = List.copyOf(beside);
         this.unread = List.copyOf(unread);
         this.food = food;
         this.saturation = saturation;
         this.health = health;
+    }
+
+    private static boolean validUnreadSlot(int slot) {
+        return slot == BESIDE || (slot >= 0 && slot < SLOT_COUNT);
     }
 
     public SortedMap<Integer, byte[]> slots() {
@@ -118,17 +131,28 @@ public final class CompanionRecord {
         return total;
     }
 
+    private static final List<String> KNOWN_KEYS =
+            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH);
+
     /**
-     * Writes the record into the store, which may already hold one and other keys.
+     * Writes the record into the store, which may already hold one and other keys. One rule, the reader's: whatever
+     * {@link #read} calls unreadable is not written over. Only a store with none of our keys (a missing record) and one
+     * that reads as a record, empty or not, are written.
      *
-     * @throws IllegalStateException if the store holds a record this version cannot read: nothing is written over it
+     * @throws IllegalStateException if the store holds what cannot be read, or the record is over the bound
+     *     ({@link RecordBound#BYTES}); nothing is touched. The method returns nothing: a refusal is thrown, never a
+     *     value a caller could overlook.
      */
     public void write(RecordStore store) {
-        if (store.has(FORMAT_KEY)) {
-            Integer found = store.integer(FORMAT_KEY);
-            if (found == null || found > FORMAT) {
-                throw new IllegalStateException("the stored record has a format this version cannot read");
+        if (KNOWN_KEYS.stream().anyMatch(store::has)) {
+            Reading found = read(store);
+            if (found.kind() == Reading.Kind.UNREADABLE) {
+                throw new IllegalStateException("the stored record cannot be read (" + found.reason() + ")");
             }
+        }
+        if (size() > RecordBound.BYTES) {
+            throw new IllegalStateException("the record is " + size() + " bytes, over the bound of "
+                    + RecordBound.BYTES);
         }
         store.putInteger(FORMAT_KEY, FORMAT);
         List<RecordStore> slotRows = new ArrayList<>();
@@ -205,7 +229,7 @@ public final class CompanionRecord {
         for (RecordStore row : unreadRows) {
             Integer number = row.integer(SLOT);
             byte[] bytes = row.bytes(BYTES);
-            if (number == null || bytes == null) {
+            if (number == null || bytes == null || !validUnreadSlot(number)) {
                 return Reading.unreadable("an unread row is not of our shape");
             }
             unread.add(new Unread(number, bytes));

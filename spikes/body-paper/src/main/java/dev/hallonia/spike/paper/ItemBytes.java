@@ -22,10 +22,12 @@ final class ItemBytes {
         return item.serializeAsBytes();
     }
 
-    /** The item, or empty if this server cannot read the bytes as one. */
+    /** The item, or empty if this server cannot read the bytes as one (an error, or air). */
     static Optional<ItemStack> read(byte[] bytes) {
         try {
-            return Optional.of(ItemStack.deserializeBytes(bytes));
+            ItemStack item = ItemStack.deserializeBytes(bytes);
+            // Bytes that decode to air with no error are no item this server can give back: they stay unread.
+            return item.isEmpty() ? Optional.empty() : Optional.of(item);
         } catch (RuntimeException unreadable) {
             return Optional.empty();
         }

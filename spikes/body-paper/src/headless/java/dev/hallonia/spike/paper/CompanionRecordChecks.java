@@ -167,7 +167,8 @@ final class CompanionRecordChecks {
         public String claim() {
             return "A named, a worn down and an enchanted item, a full box, a stew, a stack and one in each worn"
                     + " slot go into a record in a container of its own and come out equal, with food, saturation and"
-                    + " health, and a key that nobody here knows survives a second write";
+                    + " health, and a key that nobody here knows survives a second write, and a stack changed in place is"
+                    + " written again";
         }
 
         @Override
@@ -182,6 +183,8 @@ final class CompanionRecordChecks {
             PersistentDataContainer inside = owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER);
             inside.set(UNKNOWN, PersistentDataType.STRING, "kept");
             owner.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
+            // The same stack object changed in place: it is written again, which only a kept copy shows.
+            pack.get(5).setAmount(38);
             record.write(owner, recordOf(pack, beside, List.of(), changes));
             boolean unknownKept = "kept".equals(owner.get(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER)
                     .get(UNKNOWN, PersistentDataType.STRING));
@@ -240,16 +243,21 @@ final class CompanionRecordChecks {
             PlayerRecord record = new PlayerRecord(PlayerRecord.KEY);
             PersistentDataContainer owner = containerOfItsOwn();
             Map<Integer, ItemStack> pack = new TreeMap<>(Map.of(0, pick, 1, sword));
+            Map<Integer, byte[]> slotBytes = new TreeMap<>(Map.of(0, ItemBytes.write(pick), 1, ItemBytes.write(sword),
+                    NEWER_SLOT, newer));
+            // The undecodable bytes start in `slots` and in `beside`, as a record of a newer version has them.
+            record.write(owner, new CompanionRecord(slotBytes, List.of(newer), List.of(), FOOD, SATURATION,
+                    OptionalDouble.empty()));
             ChangedSlots<ItemStack> changes = ItemBytes.changes();
-            record.write(owner, recordOf(pack, List.of(),
-                    List.of(new CompanionRecord.Unread(NEWER_SLOT, newer)), changes));
             PlayerRecord.Items first = PlayerRecord.Items.of(record.read(owner).record());
             record.write(owner, recordOf(first.slots(), first.beside(), first.unread(), changes));
             Reading again = record.read(owner);
             PlayerRecord.Items second = PlayerRecord.Items.of(again.record());
             boolean packWhole = differences(pack, second.slots()).isEmpty();
-            boolean bytesKept = second.unread().size() == 1 && second.unread().get(0).slot() == NEWER_SLOT
-                    && Arrays.equals(second.unread().get(0).bytes(), newer);
+            boolean bytesKept = second.unread().size() == 2 && second.unread().get(0).slot() == NEWER_SLOT
+                    && Arrays.equals(second.unread().get(0).bytes(), newer)
+                    && second.unread().get(1).slot() == CompanionRecord.BESIDE
+                    && Arrays.equals(second.unread().get(1).bytes(), newer);
             boolean noItemBeside = second.beside().isEmpty() && !second.slots().containsKey(NEWER_SLOT);
             PlayerRecord.Items retried = PlayerRecord.Items.of(new CompanionRecord(Map.of(0, ItemBytes.write(pick)),
                     List.of(), List.of(new CompanionRecord.Unread(NEWER_SLOT, readable),
@@ -257,7 +265,8 @@ final class CompanionRecordChecks {
             boolean toSlot = retried.slots().containsKey(NEWER_SLOT) && retried.beside().size() == 1
                     && retried.unread().isEmpty();
             String detail = Checks.fmt("newer bytes %d long; after a write, a read, a decode and a second write: pack"
-                            + " whole %b, unread %d kept as the same bytes %b, no item beside or in its slot %b; the"
+                            + " whole %b, unread %d (one from slots, one from beside) kept as the same bytes %b, no item beside or in"
+                            + " its slot %b; the"
                             + " same bytes read later: to a free slot %b, beside from a taken one %b",
                     newer.length, packWhole, second.unread().size(), bytesKept, noItemBeside,
                     retried.slots().containsKey(NEWER_SLOT), retried.beside().size() == 1);
