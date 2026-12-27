@@ -1,0 +1,84 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Expectations: the stored-record page, section 3: only a slot that changed is turned into bytes again. Items here are
+ * strings; their bytes are their characters.
+ */
+class ChangedSlotsTest {
+    private final List<String> encodedItems = new ArrayList<>();
+    private final ChangedSlots<String> changes = new ChangedSlots<>(item -> item, String::equals, item -> {
+        if (item.equals("bad")) {
+            throw new IllegalArgumentException("cannot");
+        }
+        encodedItems.add(item);
+        return item.getBytes();
+    });
+
+    @Test
+    void onlyAChangedSlotIsEncodedAgain() {
+        changes.update(Map.of(0, "sword", 1, "bread", 2, "log"));
+        encodedItems.clear();
+        ChangedSlots.Result result = changes.update(Map.of(0, "sword", 1, "bread", 2, "plank"));
+        assertEquals(List.of("plank"), encodedItems);
+        assertEquals(1, result.encoded());
+        assertEquals("plank", new String(result.slots().get(2)));
+        assertEquals("sword", new String(result.slots().get(0)));
+        assertTrue(result.changed());
+    }
+
+    @Test
+    void aPackThatDidNotChangeEncodesNothingAndIsNotChanged() {
+        changes.update(Map.of(0, "sword"));
+        encodedItems.clear();
+        ChangedSlots.Result result = changes.update(Map.of(0, "sword"));
+        assertEquals(List.of(), encodedItems);
+        assertFalse(result.changed());
+    }
+
+    @Test
+    void aSlotThatWasEmptiedIsGoneAndCountsAsAChange() {
+        changes.update(Map.of(0, "sword", 1, "bread"));
+        ChangedSlots.Result result = changes.update(Map.of(0, "sword"));
+        assertEquals(Map.of(0, "sword").keySet(), result.slots().keySet());
+        assertEquals(1, result.removed());
+        assertTrue(result.changed());
+    }
+
+    @Test
+    void anItemThatCannotBeEncodedIsReportedAndLeftOut() {
+        ChangedSlots.Result result = changes.update(Map.of(0, "sword", 3, "bad"));
+        assertEquals(List.of(3), result.failed());
+        assertEquals(Map.of(0, "sword").keySet(), result.slots().keySet());
+    }
+
+    @Test
+    void aSlotWhoseItemCannotBeEncodedAnymoreIsALostByteChange() {
+        changes.update(Map.of(0, "sword"));
+        ChangedSlots.Result result = changes.update(Map.of(0, "bad"));
+        assertEquals(List.of(0), result.failed());
+        assertEquals(1, result.removed());
+        assertTrue(result.changed());
+        assertFalse(changes.update(Map.of(0, "bad")).changed());
+    }
+
+    @Test
+    void anItemChangedInPlaceAfterAWriteIsEncodedAgain() {
+        ChangedSlots<StringBuilder> mutable = new ChangedSlots<>(StringBuilder::new,
+                (a, b) -> a.toString().equals(b.toString()), item -> item.toString().getBytes());
+        StringBuilder stack = new StringBuilder("log x37");
+        mutable.update(Map.of(5, stack));
+        stack.append("+1");
+        ChangedSlots.Result result = mutable.update(Map.of(5, stack));
+        assertEquals(1, result.encoded());
+        assertEquals("log x37+1", new String(result.slots().get(5)));
+    }
+}

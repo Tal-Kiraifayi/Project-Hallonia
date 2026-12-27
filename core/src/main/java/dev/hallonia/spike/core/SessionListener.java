@@ -41,8 +41,10 @@ public interface SessionListener<O extends Owner, M extends SessionMember> {
     /**
      * They left by themselves and are put away ({@link CompanionSession#putAway}): no body, not ticked, not ended. Told
      * only for a companion this listener was told of. By default nothing is done.
+     *
+     * @param number the number of this putting away ({@link CompanionSession#putAwayNumber}): a return names it
      */
-    default void isPutAway(UUID id) {
+    default void isPutAway(UUID id, long number) {
     }
 
     /** They come back after {@link #isPutAway} ({@link CompanionSession#comeBack}). Default: nothing. */

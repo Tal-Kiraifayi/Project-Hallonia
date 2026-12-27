@@ -83,6 +83,11 @@ class CompanionSessionReplacementTest {
                 case THROWS -> throw new IllegalStateException("staged: the maker throws");
             };
         }
+
+        @Override
+        public Optional<Staged> stage(SessionCompanion<FakeBody> next, SessionCompanion<FakeBody> old) {
+            return Optional.of(Staged.nothingToKeep());
+        }
     };
     private final CompanionSession<Owner, SessionCompanion<FakeBody>> session = new CompanionSession<>(words, staged,
             new JoinRule(CompanionSettings.DEFAULTS, () -> Instant.EPOCH), new SessionListener<>() {
@@ -697,6 +702,11 @@ class CompanionSessionReplacementTest {
             @Override
             public Leaver make(OwnerSeat<Owner> seat) {
                 return queue.remove(0);
+            }
+
+            @Override
+            public Optional<Staged> stage(Leaver next, Leaver old) {
+                return Optional.of(Staged.nothingToKeep());
             }
 
             @Override

@@ -150,8 +150,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
-        if (waiting.remove(id) != null && toldOf.contains(id) && !away.containsKey(id)) {
+        boolean waited = waiting.remove(id) != null;
+        if (waited && toldOf.contains(id) && !away.containsKey(id)) {
             tellListener(() -> listener.isBack(id));
+        }
+        Away putAwayNow = away.get(id);
+        if (waited && putAwayNow != null && putAwayNow.confirmed()) {
+            // The wait ends for one put away with a number of its own, so that nothing asked for during the wait, or
+            // before it, brings it back: a contact of the app after the rejoin asks anew.
+            puttingsAway++;
+            Away renumbered = new Away(puttingsAway, putAwayNow.lines(), true);
+            away.put(id, renumbered);
+            if (toldOf.contains(id)) {
+                tellListener(() -> listener.isPutAway(id, renumbered.number()));
+            }
         }
         companion.seat().take(newLogin);
         say(JoinLines.STILL_HERE);
@@ -177,28 +189,55 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /**
-     * The owner's companion, if any, is replaced by a new one, made beside the owner: the old one ended and removed,
-     * then the new one put in the session, arrived and told of. No join rule is asked, and what is kept for the owner
-     * stays as it is. A throw goes to the caller. One from the old companion as it is removed leaves it in the session,
-     * its end told; one from the maker leaves the owner with no companion, so that their next join makes one; and one
-     * from the new one's arrival leaves the new one in the session, not told of.
+     * The owner's companion, if any, is replaced by a new one, made beside the owner. The new one is made first, while
+     * the old one is still here ({@link MemberMaker#makeFresh}): a throw there changes nothing. Then the old one is
+     * removed: a throw there goes to the caller, leaves the old one in the session and still told of, nothing handed
+     * over. Once it is out its end is told. Then the new one is put in the session, what the old one held is handed
+     * over ({@link MemberMaker.Staged#handOver}, a throw logged), and it arrives and is told of. No join rule is asked,
+     * and what is kept for the owner stays as it is. One from the new one's arrival leaves it in the session, and the
+     * listener is told of it all the same. Before the old one is touched, the new one is staged
+     * ({@link MemberMaker#stage}): if that says no, the old one stays as it is, with its pack, and it is given back.
+     * The old one may have been leaving by itself or put away: that mark ends with it. With no old companion this
+     * makes one with the starting kit; the command never asks that, it answers the help.
      *
      * @return the new companion
      */
     public M fresh(UUID id, O owner) {
         Seated<O, M> old = companions.get(id);
+        OwnerSeat<O> seat = new OwnerSeat<>(owner);
+        M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
+        Optional<MemberMaker.Staged> staged = old == null ? Optional.empty() : maker.stage(made, old.member());
+        if (old != null && staged.isEmpty()) {
+            // The old one still has the word on everything it holds; the staged copies are thrown away with `made`.
+            say("fresh stopped: the maker gave no hand-over (no stage step, or the new companion could not be given"
+                    + " all of the old one's pack); the old one stays");
+            return old.member();
+        }
         if (old != null) {
-            tellEnded(id, SessionListener.Ended.FRESH);
+            // Told after the removal worked: a removal that throws leaves the old one here, so its events must go on.
             old.member().remove();
+            tellEnded(id, SessionListener.Ended.FRESH);
             companions.remove(id);
         }
         waiting.remove(id);
         away.remove(id);
         guard.forget(id);
-        Seated<O, M> companion = seat(id, owner);
-        companion.member().arriveBesideOwner();
-        tellMade(id, companion, SessionListener.Made.FRESH);
-        say("made fresh");
+        Seated<O, M> companion = new Seated<>(made, seat);
+        companions.put(id, companion);
+        if (old != null) {
+            try {
+                staged.orElseThrow().handOver();
+            } catch (RuntimeException trouble) {
+                report("handing over to the new companion threw; it goes on as it is", trouble);
+            }
+        }
+        try {
+            companion.member().arriveBesideOwner();
+        } finally {
+            // Committed: it is in the session, so the listener is told whatever the arrival threw.
+            tellMade(id, companion, SessionListener.Made.FRESH);
+            say("made fresh");
+        }
         return companion.member();
     }
 
@@ -314,7 +353,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         guard.forget(id);
         say(PUT_AWAY_LINE);
         if (toldOf.contains(id)) {
-            tellListener(() -> listener.isPutAway(id));
+            tellListener(() -> listener.isPutAway(id, now.number()));
         }
         tell(companion.seat(), now.lines().away());
         return Optional.empty();
@@ -339,7 +378,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         } catch (RuntimeException trouble) {
             report("telling it that it comes back threw; it comes back all the same", trouble);
         }
-        say(COMES_BACK_LINE);
+        try {
+            say(COMES_BACK_LINE);
+        } catch (RuntimeException logFailed) {
+            // A line that cannot be written must not stop the loop from being told.
+        }
         if (toldOf.contains(id)) {
             tellListener(() -> listener.cameBack(id));
         }

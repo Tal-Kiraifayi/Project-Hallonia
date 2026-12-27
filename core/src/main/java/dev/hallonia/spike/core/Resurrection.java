@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * A dead companion's return, with no game class: the countdown, what holds the return when it ends, and which of the
@@ -15,7 +16,9 @@ import java.util.function.BooleanSupplier;
  * and then on the first tick neither holds it. Its owner being dead does not hold it (the owner, 2026-12-07: "So why
  * not resurrect the companions while I am dead? That is fine as long as I am still logged into the server"). Each hold
  * is told once, when it begins, and the return once, when it comes (the loop contract, W3; Proposed). Each kind of hold
- * is told once for each death, as the hold by a monster was logged once for each death before.
+ * is told once for each death, as the hold by a monster was logged once for each death before. So is a try that throws:
+ * the first throw of a death goes on to the caller, and a later one of that death only means no return yet, with a line
+ * in the log if its cause is a new one (issue 432).
  */
 public final class Resurrection {
     /** 5 seconds of game ticks: a respawned companion's wait, Hallonia's own number. */
@@ -56,6 +59,17 @@ public final class Resurrection {
     /** Ticks until the next try; 0 means the next tick tries. */
     private int ticksToTryAgain;
     private final Set<Hold> told = EnumSet.noneOf(Hold.class);
+    /** How many causes a death tells apart; what throws after that is not logged. */
+    static final int MOST_CAUSES = ThrownCauses.MOST;
+
+    /** What this death's tries threw, each cause once ({@link ThrownCauses}), {@link #MOST_CAUSES} at most */
+    private final ThrownCauses causes = new ThrownCauses();
+    private final Consumer<String> say;
+
+    /** @param say the log, for a try that throws for another cause than the tries of that death before it */
+    public Resurrection(Consumer<String> say) {
+        this.say = say;
+    }
 
     /** True from the first tick dead until it is back. */
     public boolean hasBegun() {
@@ -68,6 +82,7 @@ public final class Resurrection {
         hold = null;
         ticksToTryAgain = 0;
         told.clear();
+        causes.clear();
     }
 
     /**
@@ -77,6 +92,10 @@ public final class Resurrection {
      * comes between two tries is met by the next. Gives the part its owner is told this tick: a hold that begins, or
      * the
      * return.
+     *
+     * <p>A try that throws is no return, and the next try comes when it would. The first throw in a death goes on to
+     * the caller; a later one does not, or whoever reports it, with clean ticks between two tries, would report one a
+     * second. A later one with a cause new in that death is logged, once for each cause, {@link #MOST_CAUSES} at most.
      *
      * @param monsterNear asked only in a try, once the countdown has ended
      * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there,
@@ -92,6 +111,17 @@ public final class Resurrection {
             return Optional.empty();
         }
         ticksToTryAgain = TRY_EVERY_TICKS - 1;
+        try {
+            return oneTry(monsterNear, comeBack);
+        } catch (RuntimeException threw) {
+            causes.tell(threw, "the return threw again, for another cause: ", say);
+            return Optional.empty();
+        }
+    }
+
+    private Optional<DeathLines> oneTry(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
+        // What held the last try holds this one only if this one finds it so, also when it throws.
+        hold = null;
         if (monsterNear.getAsBoolean()) {
             return heldBy(Hold.MONSTERS);
         }
@@ -99,7 +129,6 @@ public final class Resurrection {
             return heldBy(Hold.NO_GROUND);
         }
         countdown = 0;
-        hold = null;
         return Optional.of(DeathLines.resurrectedStatus);
     }
 

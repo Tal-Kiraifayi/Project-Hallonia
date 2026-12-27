@@ -107,7 +107,8 @@ there; a dead or held one, or one with no ground, answers `come` with the line i
 
 ## 5. The rest
 
-**Other words while leaving or put away:** `fresh` and every word but `come` answer one line (until 1c). A second
+**Other words while leaving or put away:** every word but `come` answers one line; `fresh` too while leaving, but,
+from slice 1c, once put away it brings a fresh companion with the kept pack (the design, section 7). A second
 login keeps it, put away, and nobody is brought back while their owner is offline: the join's `isBack`
 (`CompanionSession.keep`) is not told for it, so a login does not make it a candidate.
 
@@ -126,8 +127,8 @@ where a count is checked, the companion's own ticks are counted. The owner stand
 whose companion leaves counts every item before and after, in the pack, the hand, the owner's inventory, the
 furnaces and on the ground round every place either of them was: none may be lost or doubled.
 
-- `put_away_keeps_the_pack_and_takes_the_body_out`: after the count, no body, no item on the ground, the same
-  companion in the session, a named item in its slot, the owner's line once. Fails on #424 as built.
+- `put_away_keeps_the_pack_and_takes_the_body_out`: after the count, no body, the combined count of items over the companion, the owner and the ground nearby the same as
+  before (one total; an item moved to the ground would still pass), and separately the same companion in the session, a named item in its slot, the owner's line once. Fails on #424 as built.
 - `put_away_companion_comes_back_as_it_went`: put away hurt, the owner walks 40 blocks, then `come`: the same
   companion within 16 blocks of the owner, the hurt value, the same food level, the named item in its slot, one
   of each kit piece; no "unloaded with its chunk" in the log, no "too far away" to the owner. Fails on a `body`
@@ -155,8 +156,10 @@ furnaces and on the ground round every place either of them was: none may be los
   job is left once put away, and none goes on after `come`. Fails on a T1 that does not drop the work.
 - `put_away_job_that_will_not_be_put_down_is_dropped_too`: the job in hand throws as it is put down, and one waits:
   put away at the first try, no job, and none goes on after `come`. Fails on a job put down before it is out of hand.
-- `put_away_living_body_after_a_return_that_threw`: fails on a removal that trusts the return's own count and
-  leaves a living body behind.
+- `put_away_while_a_return_that_threw_is_tried_again`: fails on a body the return could not bind that stays in the
+  world, on a return given up, and on the owner told of the trouble at each try. Until issue #432 it was
+  `put_away_living_body_after_a_return_that_threw`, a living body with the return's count still running, which that
+  issue ended: such a body is now taken out.
 - `put_away_request_screen_left_open_takes_nothing`: fails on a click taken on a screen that did not close.
 - `put_away_closes_its_screens`: fails on a T1 that closes no screen, or another player's.
 - `put_away_old_tidying_does_not_run_after_come`: a tidying queued before T1, `come` in the same tick, then a new

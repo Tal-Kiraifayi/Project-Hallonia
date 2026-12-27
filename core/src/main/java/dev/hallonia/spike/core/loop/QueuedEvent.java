@@ -87,7 +87,7 @@ public final class QueuedEvent {
         map.put("made_at", MADE_AT.format(madeAt));
         map.put("version", version);
         map.put("snapshot", snapshot.toMap());
-        map.putAll(detail.fields());
+        map.putAll(detail.fields(snapshot));
         return map;
     }
 
