@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The full counted run of #470 (issue #469, the rim check waits for the body) at 56f83f164b53a7dd035f6101569a7fec746334bd: paper 5, neoforge 5, reload 4, no start with a fault (.github/trial/faults.py has none). Not the measurement: that is the search-cost run.
-  BASELINE: 56f83f164b53a7dd035f6101569a7fec746334bd
+  # The full counted run of #468 (issue #237, the room sweep passes over a column it never enters in a chunk not loaded) at 55e67259bffc833a5595ec66bf9104616ec9231f: paper 5, neoforge 5, reload 4 as before. Paper job 1 also makes 2 starts with a fault (.github/trial/faults.py): the mend taken out, and the loaded allowance kept for a column not loaded; each must fail terrain_room_beside_an_unloaded_chunk and nothing else. The mod has no second start.
+  BASELINE: 55e67259bffc833a5595ec66bf9104616ec9231f
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 56f83f164b53a7dd035f6101569a7fec746334bd
+  RELOAD_COMMIT: 55e67259bffc833a5595ec66bf9104616ec9231f
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
