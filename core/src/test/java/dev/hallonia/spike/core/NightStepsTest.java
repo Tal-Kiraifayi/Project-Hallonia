@@ -22,11 +22,12 @@ class NightStepsTest {
     /** The steps of a tick, as {@code Sleep.MOST_STEPS_A_TICK}. */
     private static final int EIGHT = 8;
     /**
-     * Two beds, then four posts, all behind the wall and 4 blocks or more beyond the last cell before it. Each lies
-     * more across than along from the body, so that the straight step is the closed one and the first stride searches.
+     * Two beds, then four posts, all behind the wall, in the row of the body and 4 blocks or more beyond the last cell
+     * before the wall: no cell it can reach is nearer to any of them than the one it stands in, so a search finds no
+     * way (a place off the row would let a search find a way towards it, along the wall).
      */
-    private static final List<Position> PLACES = List.of(at(8.5, 1.0, 0.5), at(9.5, 1.0, 1.5),
-            at(10.5, 1.0, -0.5), at(11.5, 1.0, 1.5), at(12.5, 1.0, -0.5), at(13.5, 1.0, 0.5));
+    private static final List<Position> PLACES = List.of(at(8.5, 1.0, 0.5), at(9.5, 1.0, 0.5),
+            at(10.5, 1.0, 0.5), at(11.5, 1.0, 0.5), at(12.5, 1.0, 0.5), at(13.5, 1.0, 0.5));
 
     private final BlockWorld blocks = new BlockWorld();
     private final FakeGround ground = new FakeGround().with(WORLD, blocks);
