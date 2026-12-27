@@ -1,13 +1,11 @@
 # Server time of a companion's reflexes: how to measure it
 
-- **Status:** Proposed. The owner's three answers at the end are Confirmed. Nothing is built, nothing is measured.
+- **Status:** Proposed; the owner's answers at the end are Confirmed. Step 1 is being built (#431); nothing is measured.
 - **Part of:** issue [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) and [decision record
-  11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked to accept it, the owner said "Measure first"
-  (2026-12-26).
+  11](decisions/0011-tier-0-stays-own-code.md) (Proposed). Asked, the owner said "Measure first" (2026-12-26).
 - **Second page:** [the comparison with the game's brain](brain-comparison-design.md), step 4 below.
 - **Read at:** `main`, `eb292d4e`. **Verified** is read in the source or page named, **Tested** is seen in a run,
-  **Hypothesis** is neither. Read: the game's 26.3 with NeoForge's patches, Paper's public API. "Own number": chosen
-  here.
+  **Hypothesis** is neither. Read: the game's 26.3 with NeoForge's patches, Paper's API. "Own number": chosen here.
 
 ## 1. The plan
 
@@ -48,7 +46,7 @@ test server, to **25** (what one connection drives, M-02), and the three shares 
   with, without, without, with, or the reverse; the job's number decides which, half of the jobs each.
 - **Between blocks** everything is made anew: bodies, places, health, food, targets, items. Then 100 ticks to settle.
 - **Warm-up:** 6,000 ticks through every scene and both sides, thrown away.
-- **Slow ticks stay in,** those with a garbage collection too, and are listed.
+- **Slow ticks stay in,** those with a garbage collection too. The report counts those over 50 ms.
 
 ### The scenes, and when one counts
 
@@ -61,7 +59,7 @@ every tick; what must happen has a least number for each block (own numbers).
 | Crowd | At rest, 20 cows a group, their AI off | Each companion has all 20 within its 10 blocks, and no target |
 | Following | Their owner walks a loop round a wall | Each walks 20 blocks or more, and catches up at least once |
 | Fighting | One zombie for each | Each lands 5 blows or more and takes 5 or more |
-| No way | Their owner is walled in | All N search in the 24 ticks named below, in no other, and find no way |
+| No way | Their owner is walled in | All N search in the 24 ticks named below, in no other; no way, or none nearer |
 
 **The side "without" gets what comes from outside,** by the same script: the arena, the owner's moves, and bodies, cows
 and zombies at their start. It need not repeat what follows from our ticks, such as bodies that walk: that is our cost.
@@ -76,7 +74,7 @@ In the fight all health is put back after every tick, on both sides and outside 
   walk to the box, find no way and stand. A search looks at 1,800 to 2,000 cells there (calculated); 2,000 is the limit.
 - **Settling takes 300 ticks here.** At tick 100 of them every owner goes to the second place. Each companion then
   searches by tick 140, again 40 ticks later and again 80 after that, so by tick 260, and next not before tick 380.
-- **Before measured tick 1** the run checks that all say `hasNoWay`, with a last search at least 40 ticks old.
+- **Before measured tick 1** the run checks that all say `hasNoWay` or `isLeftBehind`, last search 40 ticks old or more.
 - **Then every owner changes place at tick 1 and every 100 ticks.** All search at once, since the owner moved more than
   2 blocks, and again 40 ticks later. Then the wait doubles to 80, so the next search would come at 121; but the move at
   101 comes first and starts the wait over (Verified: `WayRound.java:332-339` and `451-453`, `SearchBackoff`). So all
@@ -94,7 +92,7 @@ gives owners, group size and distances.
   resolution is not promised [1]. It misses what our push makes the game do later, in the body's own tick.
 - **The whole server tick** holds that too, in sum, without saying whose it is: `ServerTickEndEvent#getTickDuration` on
   Paper. That the scheduler's tasks, and so our ticks, lie inside it is a Hypothesis. **The clock test** shows it before
-  any block is measured: a task that waits 5 ms must make the tick 5 ms longer.
+  any block is measured: a task that waits must make the tick longer by its wait.
 - **On NeoForge,** the server writes down its tick time *before* `ServerTickEvent.Post` (Verified:
   `MinecraftServer#tickServer`), and the mod's companions tick *in* that event. So there the clock runs from `Pre` to
   the last listener of `Post`. If walking moves them into the entity's own tick (`SpikeMod`), that is read again.
@@ -160,11 +158,10 @@ its sign. A median hides work done once in 20 ticks; the mean shows it.
 - **The owner's PC is a second opinion, without a verdict:** three starts on three days, all shown. Only when the owner
   says that no game is played, not on 2026-12-31.
 
-## 5. Step 1, to be built now: companions at rest, on Paper
+## 5. Step 1, built in #431: companions at rest, on Paper
 
-It shows what companions at rest cost, how that grows with their number, and whether the method works. This section,
-with sections 2 to 4, is the whole order for the building session. **Not in it:** the other scenes, NeoForge, the brain,
-and any change in `core` or `src/main`.
+It shows what companions at rest cost, how that grows with their number, and whether the method works. With sections 2
+to 4 it is the whole order. **Not in it:** other scenes, NeoForge, the brain, a change in `core` or `src/main`.
 
 | File | What it does |
 |---|---|
@@ -175,24 +172,28 @@ and any change in `core` or `src/main`.
 
 `./gradlew headlessRun -PserverTime=3` is job 3: that task starts the server and has no judge; the script judges the
 files. As with `-Preload`, it has a world of its own (`server-time`) and is not combined with `-Plong` or `-Preload`.
-The limit is 30 minutes. The AI loop is not started. Only the PO starts the workflow. That a new world does not stall in
-garbage collection here, as one with all checks did, is a Hypothesis; if it does, the workflow caches the world.
+The limit is 30 minutes. The AI loop is not started. Only the PO starts the workflow. If a new world stalls in garbage
+collection here, as one with all checks did, the workflow caches it.
 
 **The run, in this order** (all numbers here are own numbers):
 
 1. **World:** as `SpikeRun` sets it, and noon, with `ADVANCE_TIME` and `SPAWN_MOBS` off. Four of `Arena`, kept loaded to
-   the end. It goes on when all four say `isTicking`.
-2. **Clock test:** 100 ticks in which our task waits 5 ms (it reads the clock until then), and 100 without. The medians
-   of the whole tick must differ by 4.5 to 5.5 ms. If not, it writes that and stops.
-3. **Warm-up:** the 6,000 ticks, 750 for each of the four counts on each side.
+   the end. It goes on when all four say `isTicking`, and stops if they do not within 1,200 ticks.
+2. **Warm-up:** the 6,000 ticks, 750 for each of the four counts on each side.
+3. **Clock test:** 200 ticks; in every other one our task waits 5 ms (it reads the clock until then), so 100 with and
+   100 without. The wait really made (median time in our task with, less without) must be 5.0 to 5.5 ms, and the medians
+   of the whole tick must differ by that wait, give or take 0.5 ms. If not, it writes that and stops. The difference in
+   each half of the 200 is written down, not judged. **Why (Tested, in two rehearsals whose data is thrown away):**
+   before the warm-up, the 100 waits first, it gave 5.892 ms for a wait of 5 (run 30, Actions run 52038206920), the
+   server not being warm yet (Hypothesis); in this form 4.98 (run 30b, 52039119693).
 4. **Counts:** 1, 25, 50 and 100 companions, in one, one, two and four arenas. Each job starts one count further on: job
    1 with 1, 25, 50, 100, job 2 with 25, 50, 100, 1.
 5. **Blocks:** four for each count, of 600 ticks here, each after 100 ticks to settle. Odd jobs: with, without, without,
    with. Even jobs the reverse. "With" is ticked while it settles, "without" never.
 6. **In a block:** one `StandInOwner` in the middle of each arena. Each companion is made by
    `ScriptedCompanionCheck#makeCompanion`, which gives it its body at once, and put in place by `steering().putAt`: on
-   the 25 cells at most 2.83 blocks from the owner's, that one included. They start to follow only beyond 4 blocks.
-   After the block, `remove()` for each.
+   the 25 cells at most 2.83 blocks from the owner's, that one included; one alone takes that one. They start to follow
+   only beyond 4 blocks. `remove()` for each comes before the next block settles, never in a block's measured tick.
 
 **What it writes:** the commit, processor, Java, heap, the cost of two clock reads and the order of the blocks. Then a
 line for each measured tick: job, count, block, side, tick; the time in our ticks (one pair of clock reads round the
@@ -200,17 +201,16 @@ loop over all, on both sides); the whole tick from `ServerTickEndEvent`, matched
 grew one tick older (`getTicksLived`); how many have an opponent, walk or have searched; how many lines they said; and
 garbage collection so far. A slow time never makes the run fail.
 
-- **A block is valid** if all 600 ticks are there, all bodies grew older in each, and the row "At rest" in section 3
-  holds: no opponent, no walking, no search, and no line said (a meal or a job would say one).
-- **Judged on the typical tick only,** at 25, by the table in section 4. No verdict: the method is mended and step 1 run
-  anew. Over: the reason is found first. Only after "within" or "inconclusive" does step 2 follow. Record 11 is not
-  judged by it.
-- **Done when** the script's tests pass in CI, twelve jobs have run, and the report gives: the verdict; for each count
-  the typical tick, the slow tick and the two values without a mark, with their intervals, and the cost for each
-  companion; the drift with and without its sign; what the server used without us; every start. A job takes about 18
-  minutes (Hypothesis).
-- **Tests of the script,** on made-up ticks: each row of the table in section 4, a lost job of each kind, the ranks for
-  9 to 12 values, the 99th percentile's rank, and a missing tick.
+- **A block is valid** if every body was put in its own cell, no tick of ours threw (settling too), it stayed noon, all
+  bodies grew older in each tick, and the row "At rest" in section 3 holds: no opponent, no walking, no search, and no
+  line said (a meal or a job would say one). If not, the job has no value for that count. If one of the 600 ticks or its
+  whole-tick time is missing, at any count, there is no verdict (section 4, row 1).
+- **Judged on the typical tick only,** at 25, by the table in section 4. No verdict: mend the method, run step 1 anew.
+  Over: find the reason first. Only after "within" or "inconclusive" does step 2 follow. Record 11 is not judged by it.
+- **Done when** the script's tests pass in CI, twelve jobs have run, and the report gives the verdict; for each count
+  the typical tick, the slow tick and the two values without a mark, with their intervals, the cost for each companion;
+  the drift with and without its sign; what the server used without us; every start. One job took 16 minutes.
+- **Tests of the script:** each row of section 4's table, each kind of lost job, all ranks, a missing tick.
 
 **Step 2** adds the other four scenes to the same run, at 25, in blocks of 1,200 ticks.
 
@@ -228,8 +228,7 @@ garbage collection so far. A slow time never makes the run fail.
 | 3. What share of a step of the server may all test companions take? | "5%, slow 10%, search 50% (Recommended)" |
 
 Under the first answer the card said: "Takes the longest. For this test only, it may use hidden parts of Paper that any
-update can change." This page had recommended to measure our own cost only. The questions in full are in this page at
-`5d78b99a`.
+update can change." This page had recommended our own cost only. The questions in full: this page at `5d78b99a`.
 
 ## Standards alignment
 
