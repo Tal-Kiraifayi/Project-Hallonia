@@ -70,6 +70,11 @@ public final class Loop {
      * AI went (a fresh one) is never taken for them.
      */
     private TrackedCompanion toLeave;
+    /**
+     * The one candidate last seen since the AI attached, looked at once a second: whom it drives, or drove before their
+     * owner went for a second login, when nobody is a candidate. Null if there was none yet, or more than one.
+     */
+    private TrackedCompanion lastDriven;
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
     private final List<Going> toCarryOut = new ArrayList<>();
     /**
@@ -413,6 +418,7 @@ public final class Loop {
             if (!attached) {
                 attached = true;
                 toLeave = null;
+                lastDriven = null;
                 nudgeFrom = arrived;
                 game.log(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
@@ -460,6 +466,9 @@ public final class Loop {
         List<Going> due;
         lock.lock();
         try {
+            if (attached) {
+                noteWhoIsDriven(candidates());
+            }
             if (attached && openWaits == 0 && !now.isBefore(lastWaitArrived.plus(goneAfter))) {
                 // The time passed in decides; the lines take the clock read here, under the lock, so no line another
                 // thread wrote while this one waited for the lock has a later time (S0.2.5: t never goes back).
@@ -474,6 +483,13 @@ public final class Loop {
         return due.stream().map(Going::wentAway).toList();
     }
 
+    /** With the lock held. Nobody found changes nothing: a companion is no candidate while its owner logs in again. */
+    private void noteWhoIsDriven(List<TrackedCompanion> found) {
+        if (!found.isEmpty()) {
+            lastDriven = found.size() == 1 ? found.getFirst() : null;
+        }
+    }
+
     /**
      * The change from attached to gone, with the lock held: N7 empties every queue, each {@code no_row_matches} taken
      * aside for row 14's no-AI path and every other event dropped; what is to be told waits for the main server thread.
@@ -483,6 +499,7 @@ public final class Loop {
     private void goAway(WentAway.Why why, Instant now) {
         attached = false;
         List<TrackedCompanion> found = candidates();
+        noteWhoIsDriven(found);
         Optional<String> driven = found.size() == 1 ? Optional.of(found.getFirst().key()) : Optional.empty();
         List<QueuedEvent> dropped = new ArrayList<>();
         List<String> droppedFor = new ArrayList<>();
@@ -499,7 +516,7 @@ public final class Loop {
         }
         WentAway wentAway = new WentAway(why, driven, dropped);
         // Only silence leads to leaving; a deliberate stop keeps the last order (N10; owner's coordinator, issue 420).
-        toLeave = why == WentAway.Why.NO_CALL ? driven.map(companions::get).orElse(null) : null;
+        toLeave = why == WentAway.Why.NO_CALL ? lastDriven : null;
         game.log(DecisionLines.gone(now, wentAway));
         for (int i = 0; i < wentAway.dropped().size(); i++) {
             game.log(DecisionLines.eventDropped(now, droppedFor.get(i), wentAway.dropped().get(i),
@@ -555,7 +572,8 @@ public final class Loop {
      * here: an AI that called {@code stop} keeps the last order (N10), as on main. Any contact since moves that time on; a wait
      * call attaches the AI again and ends the count. A companion no AI ever drove, or one the loop no longer knows as
      * the same, never leaves by this. While the companion is no candidate, as when their owner's second login has not
-     * joined yet, the leave is put off: all of this is asked anew once they are one again.
+     * joined yet, the leave is put off, also when the AI went gone meanwhile: all of this is asked anew once they are
+     * one again.
      *
      * <p>In one step under the lock the conditions are read, the count ends and the companion is marked as away, so a
      * wait call that arrives after it finds no candidate; it counts as contact and asks for nothing. Then the game puts

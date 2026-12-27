@@ -390,6 +390,20 @@ class LoopLeaveTest {
         assertEquals(Optional.of(KEY), secondAt(ping.plus(LEAVE_AFTER)));
     }
 
+    /** The AI goes gone while their owner's second login has not joined: it drove them before, so they leave after. */
+    @Test
+    void aCompanionWhoseAiWentDuringASecondLoginsWaitLeavesOnceTheOwnerIsBack() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plusSeconds(1));
+        game.candidates.remove(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
+        assertEquals(Optional.empty(), secondAt(T0.plus(LEAVE_AFTER)));
+        assertEquals(List.of(), game.leftPlay);
+        game.candidates.add(KEY);
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER).plusSeconds(1)));
+    }
+
     /** The game has nobody to put away: the companion has ended, and the log says so. */
     @Test
     void ifTheGameHasNobodyToPutAwayTheyHaveEnded() {
