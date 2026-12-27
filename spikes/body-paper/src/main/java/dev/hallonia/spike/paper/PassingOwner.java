@@ -18,6 +18,11 @@ abstract class PassingOwner implements Owner {
     }
 
     @Override
+    public void tell(net.kyori.adventure.text.Component line) {
+        owner().tell(line);
+    }
+
+    @Override
     public Location location() {
         return owner().location();
     }

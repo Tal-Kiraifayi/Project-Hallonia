@@ -40,7 +40,7 @@ public record Formula(String makes, int yield, int width, int height, List<Set<S
     }
 
     /** The longest run of whole words that every id ends with: "planks" for oak_planks and spruce_planks. */
-    private static String sharedEnding(List<String> ids) {
+    static String sharedEnding(List<String> ids) {
         String[] words = ids.getFirst().split("_");
         for (int from = 1; from < words.length; from++) {
             String ending = String.join("_", List.of(words).subList(from, words.length));
