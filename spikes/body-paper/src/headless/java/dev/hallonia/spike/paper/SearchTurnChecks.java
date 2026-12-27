@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.WayTurns;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -38,7 +40,8 @@ final class SearchTurnChecks {
         private final List<Mannequin> bodies = new ArrayList<>();
         private final List<FollowSteering> steerings = new ArrayList<>();
         private final List<Location> leaders = new ArrayList<>();
-        private final List<Integer> madeOnTick = new ArrayList<>();
+        /** How many searches started on each tick, by the tick's number: a check's first tick is 1. */
+        private final Map<Integer, Integer> madeOnTick = new HashMap<>();
         private int firstSearchTick = -1;
         private int mostInATick;
         private boolean waitingCalledNoWay;
@@ -100,7 +103,7 @@ final class SearchTurnChecks {
                     waitingCalledNoWay |= steering.hasNoWay() || steering.isLeftBehind();
                 }
             }
-            madeOnTick.add(made);
+            madeOnTick.put(tick, made);
             mostInATick = Math.max(mostInATick, made);
             if (firstSearchTick < 0 && made > 0) {
                 firstSearchTick = tick;
