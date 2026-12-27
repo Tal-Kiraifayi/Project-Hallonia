@@ -39,6 +39,7 @@ class CompanionSessionPortsTest {
     /** What the next member made throws as it arrives, if anything. */
     private boolean nextThrowsAsItArrives;
     private boolean makerThrows;
+    private boolean logThrows;
     /** Troubles go here as they were thrown, not into the lines, for the one test that asks. */
     private List<RuntimeException> troubles;
     private final CompanionSession<Login, Member> session = sessionWith(LIMIT);
@@ -58,6 +59,9 @@ class CompanionSessionPortsTest {
 
                 @Override
                 public void trouble(String line, RuntimeException trouble) {
+                    if (logThrows) {
+                        throw new IllegalStateException("log");
+                    }
                     if (troubles == null) {
                         SessionLog.super.trouble(line, trouble);
                     } else {
@@ -158,6 +162,51 @@ class CompanionSessionPortsTest {
                 () -> assertTrue(join.indexOf("made 1 JOINED") >= 0, join.toString()),
                 () -> assertTrue(join.indexOf("ended 1 LEFT") > join.indexOf("made 1 JOINED"), join.toString()),
                 () -> assertTrue(join.indexOf("removed") > join.indexOf("ended 1 LEFT"), join.toString()),
+                () -> assertFalse(session.hasCompanion(ID), "a companion"));
+    }
+
+    /** The stored-record page, section 10.2, all or nothing: an Error goes on, but nobody stays to be ticked. */
+    @Test
+    void aJoinWhoseWelcomeThrewAnErrorPassesItOnAndNobodyStays() {
+        Login ann = login("Ann");
+        Error error = new AssertionError("welcome");
+        ann.errorWhenToldOnce = error;
+        List<String> join = linesOf(() -> assertSame(error,
+                assertThrows(AssertionError.class, () -> session.joined(ID, ann))));
+        session.tick();
+        assertAll(
+                () -> assertEquals(List.of(JOINING, ARRIVES, "made 1 JOINED", "ended 1 LEFT", "removed"), join),
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals(0, members.getFirst().ticks, "ticks of the one that was made"));
+    }
+
+    @Test
+    void aJoinWhoseArrivalThrewAnErrorPassesItOnAndNobodyStays() {
+        Error error = new AssertionError("arrival");
+        Member[] made = new Member[1];
+        CompanionSession<Login, Member> arriving = sessionMadeBy(MemberMaker.keepingNothing(owner -> {
+            made[0] = make(owner);
+            made[0].errorAsItArrives = error;
+            return made[0];
+        }), LIMIT);
+        assertEquals(List.of(JOINING, "removed"), linesOf(() -> assertSame(error,
+                assertThrows(AssertionError.class, () -> arriving.joined(ID, login("Ann"))))));
+        arriving.tick();
+        assertAll(
+                () -> assertFalse(arriving.hasCompanion(ID), "a companion"),
+                () -> assertEquals(0, made[0].ticks, "ticks of the one that was made"));
+    }
+
+    /** A log that throws as it is told of the trouble keeps nobody in the session, and no body in the world. */
+    @Test
+    void aJoinThatThrewWithALogThatThrowsTooKeepsNobody() {
+        Login ann = login("Ann");
+        ann.throwsWhenToldOnce = true;
+        logThrows = true;
+        listener.throwingAtTheEnd = true;
+        List<String> join = linesOf(() -> assertThrows(IllegalStateException.class, () -> session.joined(ID, ann)));
+        assertAll(
+                () -> assertEquals("removed", join.getLast(), join.toString()),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"));
     }
 
@@ -404,6 +453,7 @@ class CompanionSessionPortsTest {
     private final class Member implements SessionMember {
         private final Owner owner;
         private final boolean throwsAsItArrives;
+        private Error errorAsItArrives;
         private boolean throwsOnTick;
         private int ticks;
         private boolean throwsAsItIsRemoved;
@@ -423,6 +473,9 @@ class CompanionSessionPortsTest {
         @Override
         public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
             throwIf(throwsAsItArrives);
+            if (errorAsItArrives != null) {
+                throw errorAsItArrives;
+            }
             lines.add("arrives by " + tries);
         }
 
@@ -487,6 +540,7 @@ class CompanionSessionPortsTest {
     private final class Listener implements SessionListener<Login, Member> {
         private OwnerSeat<Login> owner;
         private boolean throwing;
+        private boolean throwingAtTheEnd;
 
         @Override
         public void made(UUID id, Member member, OwnerSeat<Login> owner, Made how) {
@@ -497,6 +551,7 @@ class CompanionSessionPortsTest {
 
         @Override
         public void ended(UUID id, Ended how) {
+            throwing |= throwingAtTheEnd;
             tell("ended " + id.getLeastSignificantBits() + " " + how);
         }
 
@@ -531,6 +586,7 @@ class CompanionSessionPortsTest {
     private final class Login implements Owner {
         private final String name;
         private boolean throwsWhenToldOnce;
+        private Error errorWhenToldOnce;
         private boolean throwsWhenAsked;
 
         Login(String name) {
@@ -560,6 +616,11 @@ class CompanionSessionPortsTest {
             if (throwsWhenToldOnce) {
                 throwsWhenToldOnce = false;
                 throw new IllegalStateException("login");
+            }
+            if (errorWhenToldOnce != null) {
+                Error error = errorWhenToldOnce;
+                errorWhenToldOnce = null;
+                throw error;
             }
             lines.add(name + " hears: " + line);
         }

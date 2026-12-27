@@ -373,18 +373,18 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** For the checks: what this owner's pack in memory takes of the record; -1 if they have no companion. */
-    long shadowCounted(UUID ownerId) {
+    long recordCounted(UUID ownerId) {
         DemoCompanion companion = session.companionOf(ownerId).orElse(null);
         return companion == null ? -1L : records.of(ownerId).orElseThrow().counted(companion);
     }
 
     /** For the checks: the bound for this owner's doors from now on. */
-    void shadowBoundTo(UUID ownerId, long bound) {
+    void recordBoundTo(UUID ownerId, long bound) {
         records.of(ownerId).orElseThrow().boundTo(bound);
     }
 
     /** For the checks: how many lines of refusal the jobs of this owner's companion told, once each. */
-    int shadowToldByJobs(UUID ownerId) {
+    int recordToldByJobs(UUID ownerId) {
         return records.of(ownerId).map(OwnerRecord::toldByJobs).orElse(0);
     }
 
@@ -550,8 +550,8 @@ final class DemoMode implements Listener, CompanionRoster {
         windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         Path settings = Bukkit.getWorldContainer().toPath().resolve("config").resolve("paper-global.yml");
         if (SavingSetting.disabledIn(settings)) {
-            plugin.getLogger().warning("SPIKE|record|shadow|saving is disabled (players.disable-saving): the record's"
-                    + " shadow is written into each player, but the game does not save it");
+            plugin.getLogger().warning("SPIKE|record|saving is disabled (players.disable-saving): what a"
+                    + " companion carries is written into each player, but the game does not save it");
         }
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
     }
@@ -674,9 +674,12 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.joined(player.getUniqueId(), player.isOp());
         UUID ownerId = player.getUniqueId();
         if (records.begins(player, session.companionOf(ownerId))) {
-            session.joined(ownerId, new PlayerOwner(player));
-            if (session.companionOf(ownerId).isEmpty()) {
-                records.nobodyCame(ownerId);
+            try {
+                session.joined(ownerId, new PlayerOwner(player));
+            } finally {
+                if (session.companionOf(ownerId).isEmpty()) {
+                    records.nobodyCame(ownerId);
+                }
             }
         }
     }

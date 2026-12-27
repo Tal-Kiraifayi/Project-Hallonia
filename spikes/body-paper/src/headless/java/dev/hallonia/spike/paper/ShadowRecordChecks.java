@@ -1182,8 +1182,8 @@ final class ShadowRecordChecks {
                         expect(pack().refusalFor(heavy.clone(), null) != null, "the door of a hand-over took it");
                         expect(pack().refusalForAJob(heavy.clone()) != null, "the door of a job took it");
                         expect(pack().refusalForAJob(heavy.clone()) != null, "a job's door took it the second time");
-                        expect(demo.shadowToldByJobs(login.id()) == 1, "a job's refusal was told "
-                                + demo.shadowToldByJobs(login.id()) + " times, not once");
+                        expect(demo.recordToldByJobs(login.id()) == 1, "a job's refusal was told "
+                                + demo.recordToldByJobs(login.id()) + " times, not once");
                         expect(pack().refusalForAJob(new ItemStack(Material.STICK)) == null, "a light item refused");
                         return verdict("the heavy item stayed in the hotbar; refused at the window, the hand-over and"
                                 + " twice for a job, told once");
@@ -2018,9 +2018,9 @@ final class ShadowRecordChecks {
                     self().setItemOnCursor(new ItemStack(Material.IRON_HELMET));
                 }
                 long row = RecordBound.rowCost(ItemBytes.write(new ItemStack(Material.IRON_HELMET)).length);
-                long before = demo.shadowCounted(login.id());
+                long before = demo.recordCounted(login.id());
                 long bound = before + row - lessThanItTakes;
-                demo.shadowBoundTo(login.id(), bound);
+                demo.recordBoundTo(login.id(), bound);
                 boolean markerThere = CompanionPack.isMarker(packInventory().getItem(HELMET_SLOT));
                 long writesBefore = demo.shadowCost(login.id()).writes();
                 Map<Material, Integer> total = everything();
@@ -2047,7 +2047,7 @@ final class ShadowRecordChecks {
                 // What decides a failure: the marker, the writes of the packet itself, and the counts of the rule.
                 String facts = "marker before " + markerThere + ", writes in the packet "
                         + (demo.shadowCost(login.id()).writes() - writesBefore) + ", counted " + before + " + row "
-                        + row + " = bound " + bound + " (+1 over), counted now " + demo.shadowCounted(login.id());
+                        + row + " = bound " + bound + " (+1 over), counted now " + demo.recordCounted(login.id());
                 if (worn && goesOn && inTheShadow == 0) {
                     wrong.add(name + ": worn but not written at the packet's end (" + facts + ")");
                 }
@@ -2259,10 +2259,10 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     doIt(() -> {
                         // No room: the bound is what the pack takes now, so any new row is over it.
-                        demo.shadowBoundTo(login.id(), demo.shadowCounted(login.id()));
+                        demo.recordBoundTo(login.id(), demo.recordCounted(login.id()));
                         give();
                         expect(of(inPack(), Material.BREAD) == 0, "bread went in over the bound");
-                        demo.shadowBoundTo(login.id(), RecordBound.BYTES);
+                        demo.recordBoundTo(login.id(), RecordBound.BYTES);
                     }),
                     doIt(() -> {
                         give();
@@ -2404,8 +2404,8 @@ final class ShadowRecordChecks {
                 long row = RecordBound.rowCost(ItemBytes.write(costly).length);
                 // The last moment comes first: what it changes in the pack is part of what the bound is measured from.
                 door.lastMoment().run();
-                demo.shadowBoundTo(login.id(),
-                        demo.shadowCounted(login.id()) + row - door.credit() - lessThanItTakes);
+                demo.recordBoundTo(login.id(),
+                        demo.recordCounted(login.id()) + row - door.credit() - lessThanItTakes);
                 Interferer probe = new Interferer();
                 door.how().accept(probe);
                 hear(probe);
@@ -3100,9 +3100,9 @@ final class ShadowRecordChecks {
                         numberKey.run();
                     }, Map.of(), Map.of()),
                     new Case("refused by the door", stage(NOTHING, LOGS), nobody, () -> {
-                        demo.shadowBoundTo(login.id(), demo.shadowCounted(login.id()));
+                        demo.recordBoundTo(login.id(), demo.recordCounted(login.id()));
                         numberKey.run();
-                        demo.shadowBoundTo(login.id(), RecordBound.BYTES);
+                        demo.recordBoundTo(login.id(), RecordBound.BYTES);
                     }, Map.of(), Map.of()),
                     // The one difference from the game: it would put 16 in and leave one.
                     new Case("a stack larger than a slot holds is refused",

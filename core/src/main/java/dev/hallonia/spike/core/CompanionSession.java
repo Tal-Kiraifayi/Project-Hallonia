@@ -547,15 +547,29 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
     }
 
-    /** Empty if the work ran through; else what it threw, which is logged and takes that companion out. */
+    /**
+     * Empty if the work ran through; else what it threw, which is logged and takes that companion out, also if the log
+     * throws too. An {@link Error} takes the companion out as well, so that none stays half made and is ticked, and
+     * then goes on to the caller.
+     */
     private Optional<RuntimeException> contain(UUID id, String doing, Runnable work) {
         try {
             work.run();
             return Optional.empty();
         } catch (RuntimeException trouble) {
-            report(doing + " threw; the companion is taken out", trouble);
-            takeOut(id, SessionListener.Ended.LEFT);
+            try {
+                report(doing + " threw; the companion is taken out", trouble);
+            } finally {
+                takeOut(id, SessionListener.Ended.LEFT);
+            }
             return Optional.of(trouble);
+        } catch (Error trouble) {
+            try {
+                takeOut(id, SessionListener.Ended.LEFT);
+            } catch (RuntimeException | Error second) {
+                trouble.addSuppressed(second);
+            }
+            throw trouble;
         }
     }
 
@@ -570,8 +584,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     /**
      * The owner's companion, if any, leaves the session and the guard forgets it, always; then the listener is told, if
-     * it was told of them; then their body is taken out of the world, and a throw there is logged and nothing more is
-     * tried.
+     * it was told of them; then their body is taken out of the world, whatever the listener or the log threw, and a
+     * throw there is logged and nothing more is tried.
      *
      * @return false only if the body threw as it was taken out, so a leave keeps nothing from this visit
      */
@@ -580,12 +594,18 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         waiting.remove(id);
         away.remove(id);
         guard.forget(id);
-        tellEnded(id, how);
-        if (companion == null) {
-            return true;
-        }
+        boolean bodyIsOut;
         try {
-            companion.member().remove();
+            tellEnded(id, how);
+        } finally {
+            bodyIsOut = companion == null || takesTheBodyOut(companion.member());
+        }
+        return bodyIsOut;
+    }
+
+    private boolean takesTheBodyOut(M member) {
+        try {
+            member.remove();
             return true;
         } catch (RuntimeException trouble) {
             report("taking the body out threw; nothing more is tried", trouble);

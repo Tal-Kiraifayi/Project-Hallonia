@@ -515,14 +515,17 @@ final class JoinChecks {
     /**
      * Section 10.2, all or nothing: a join that throws at each of its steps brings nobody and leaves the record as it
      * was, or, once the first one took, with the one kit; that login's quit writes nothing; and the next login brings
-     * the pack whole, or one kit. Fails on a throw taken for a record that is missing, and on a keeper that is opened
-     * before the pack is whole.
+     * the pack whole, or one kit. The body and the welcome throw an Error as well, which the session does not contain.
+     * Fails on a throw taken for a record that is missing, and on a companion that stays after an Error. That the
+     * keeper is opened only once the pack is whole does not show here, as nobody is there to write: the unit tests of
+     * {@code RecordAtJoin} have it.
      */
     private static final class ThatThrowsAtEachStep extends JoinCheck {
         private enum Throwing { NOWHERE, READING, DECODING, A_LATE_SLOT, THE_FIRST_SET_BEFORE_IT_TOOK,
             THE_FIRST_SET_AFTER_IT_TOOK, THE_BODY, THE_WELCOME }
 
         private Throwing where = Throwing.NOWHERE;
+        private boolean asAnError;
         private boolean threw;
 
         ThatThrowsAtEachStep() {
@@ -537,13 +540,17 @@ final class JoinChecks {
         @Override
         public String claim() {
             return "A join that throws as it reads, decodes, places a late slot, sets the first record (before and"
-                    + " after it took), makes the body or says the welcome: nobody comes and nothing is written over;"
+                    + " after it took), makes the body or says the welcome, the last two with an Error as well: nobody"
+                    + " comes and nothing is written over;"
                     + " the next login brings the pack whole, or one kit";
         }
 
         private void throwsAt(Throwing step) {
             if (where == step) {
                 threw = true;
+                if (asAnError) {
+                    throw new AssertionError("staged by a check: " + step);
+                }
                 throw new IllegalStateException("staged by a check: " + step);
             }
         }
@@ -603,26 +610,31 @@ final class JoinChecks {
             List<Step> whole = new ArrayList<>();
             for (Throwing step : List.of(Throwing.READING, Throwing.DECODING, Throwing.A_LATE_SLOT, Throwing.THE_BODY,
                     Throwing.THE_WELCOME)) {
-                whole.addAll(withARecord(step));
+                whole.addAll(withARecord(step, false));
             }
             for (Throwing step : List.of(Throwing.READING, Throwing.THE_FIRST_SET_BEFORE_IT_TOOK,
                     Throwing.THE_FIRST_SET_AFTER_IT_TOOK, Throwing.THE_BODY, Throwing.THE_WELCOME)) {
-                whole.addAll(withNoRecord(step));
+                whole.addAll(withNoRecord(step, false));
             }
-            whole.add(() -> verdict("each of the ten joins that threw brought nobody, and the next the pack or a kit"));
+            for (Throwing step : List.of(Throwing.THE_BODY, Throwing.THE_WELCOME)) {
+                whole.addAll(withARecord(step, true));
+                whole.addAll(withNoRecord(step, true));
+            }
+            whole.add(() -> verdict("each of the fourteen joins that threw brought nobody, and the next the pack or a"
+                    + " kit"));
             return whole;
         }
 
-        private List<Step> withARecord(Throwing step) {
+        private List<Step> withARecord(Throwing step, boolean error) {
             Map<Integer, ItemStack> own = aPackOfItsOwn();
-            String when = "a record, " + step;
+            String when = "a record, " + step + (error ? ", an Error" : "");
             return oneAfterTheOther(
                     asANewPlayer(() -> { }, () -> expect(companion != null, when + ": nobody came to begin with")),
                     List.of(() -> companion == null ? verdict("not staged") : null,
                             until(this::hasABody),
                             doIt(() -> {
                                 packIs(own);
-                                nowThrowsAt(step);
+                                nowThrowsAt(step, error);
                             })),
                     again(() -> {
                         expectItThrew(when);
@@ -631,12 +643,12 @@ final class JoinChecks {
                     again(() -> expectPack(when + ", the next login", own)));
         }
 
-        private List<Step> withNoRecord(Throwing step) {
+        private List<Step> withNoRecord(Throwing step, boolean error) {
             Map<Integer, ItemStack> kit = theKit();
-            String when = "no record, " + step;
+            String when = "no record, " + step + (error ? ", an Error" : "");
             boolean neverTook = step == Throwing.READING || step == Throwing.THE_FIRST_SET_BEFORE_IT_TOOK;
             return oneAfterTheOther(
-                    asANewPlayer(() -> nowThrowsAt(step), () -> {
+                    asANewPlayer(() -> nowThrowsAt(step, error), () -> {
                         expectItThrew(when);
                         if (neverTook) {
                             expect(reading().kind() == Reading.Kind.MISSING, when + ": the record is "
@@ -651,8 +663,9 @@ final class JoinChecks {
                     }));
         }
 
-        private void nowThrowsAt(Throwing step) {
+        private void nowThrowsAt(Throwing step, boolean error) {
             where = step;
+            asAnError = error;
             threw = false;
         }
 

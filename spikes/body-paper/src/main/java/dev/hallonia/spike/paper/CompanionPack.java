@@ -145,7 +145,7 @@ final class CompanionPack implements InventoryHolder {
         return inventory;
     }
 
-    /** The door of the stored record's shadow; the demo attaches it to each companion made. */
+    /** The door of the owner's record; the demo attaches it to each companion made. */
     void attach(Door door) {
         this.door = door;
     }

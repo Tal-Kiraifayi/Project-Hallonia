@@ -56,7 +56,7 @@ final class ShadowRecords implements OwnerRecords {
     @Override
     public void ends(UUID ownerId) {
         ShadowRecord shadow = shadows.remove(ownerId);
-        if (shadow == null || shadow.cost().checks() == 0) {
+        if (shadow == null || shadow.cost().checks() + shadow.cost().failures() == 0) {
             return;
         }
         try {
