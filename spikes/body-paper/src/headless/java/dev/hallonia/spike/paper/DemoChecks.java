@@ -1822,7 +1822,11 @@ final class DemoChecks {
         private static final int MOB_ARRIVES_AT = 10;
         /** From the owner; the companion stands 2 blocks beside the owner, so 13 from the companion. */
         private static final int ZOMBIE_FROM_OWNER = 15;
-        /** Between their middles at the notice: 10 to its box ({@code Fight.NOTICE_RANGE}) and both halves. */
+        /**
+         * Between their middles at the notice, along x and along z each: 10 ({@code Fight.NOTICE_RANGE}) between their
+         * boxes and half of each body's width, 10.6, and 0.1 of slack. The sight range is a box, not a circle, so a
+         * zombie that strolled sideways first is rightly noticed from further off in a straight line.
+         */
         private static final double NOTICED_WITHIN = 10.7;
         /** The reach the fight rule strikes from ({@code Fight.STRIKE_REACH}), and half of each body's width. */
         private static final double STRIKES_FROM = 3.0 + 0.6;
@@ -1886,17 +1890,19 @@ final class DemoChecks {
             double companionAsked = LEAST_OF_THE_RULE * toClose * COMPANION_SHARE;
             double zombieAsked = LEAST_OF_THE_RULE * toClose * (1.0 - COMPANION_SHARE);
             int ticks = tick - noticedAt;
-            boolean staged = targetedAtNotice && gap <= NOTICED_WITHIN && gap > STRIKES_FROM * 2;
+            double alongOneAxis = Math.max(Math.abs(bodyAtNotice.getX() - zombieAtNotice.getX()),
+                    Math.abs(bodyAtNotice.getZ() - zombieAtNotice.getZ()));
+            boolean staged = targetedAtNotice && alongOneAxis <= NOTICED_WITHIN && gap > STRIKES_FROM * 2;
             boolean companionWalked = companionNearer >= companionAsked;
             boolean zombieWalked = zombieNearer >= zombieAsked;
             boolean soon = ticks <= STRIKE_BY;
             String detail = Checks.fmt("noticed %d ticks after it was put, with the body as its target: %b, %.2f blocks"
-                            + " off (over %.2f, at most %.2f asked): %b; the companion %.2f blocks nearer by its first"
-                            + " strike, at least %.2f asked: %b; the zombie %.2f blocks nearer, at least %.2f asked:"
-                            + " %b; %d ticks from the notice to the strike, at most %d asked: %b",
-                    noticedAt - MOB_ARRIVES_AT, targetedAtNotice, gap, STRIKES_FROM * 2, NOTICED_WITHIN, staged,
-                    companionNearer, companionAsked, companionWalked, zombieNearer, zombieAsked, zombieWalked,
-                    ticks, STRIKE_BY, soon);
+                            + " off (over %.2f asked), %.2f along x or z (at most %.2f asked): %b; the companion %.2f"
+                            + " blocks nearer by its first strike, at least %.2f asked: %b; the zombie %.2f blocks"
+                            + " nearer, at least %.2f asked: %b; %d ticks from the notice to the strike, at most %d asked: %b",
+                    noticedAt - MOB_ARRIVES_AT, targetedAtNotice, gap, STRIKES_FROM * 2, alongOneAxis,
+                    NOTICED_WITHIN, staged, companionNearer, companionAsked, companionWalked, zombieNearer,
+                    zombieAsked, zombieWalked, ticks, STRIKE_BY, soon);
             return verdict(staged && companionWalked && zombieWalked && soon, detail);
         }
 
