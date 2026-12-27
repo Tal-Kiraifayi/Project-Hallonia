@@ -641,6 +641,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         owner.tell(PutAwayLines.mealWent(name, given.place()));
     }
 
+    /** Keeps a piece that nobody took beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
+    void keepUntilThereIsRoom(ItemStack piece) {
+        meal.keepUntilThereIsRoom(piece);
+    }
+
     /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
     List<ItemStack> keptForThePack() {
         return meal.keptForThePack();

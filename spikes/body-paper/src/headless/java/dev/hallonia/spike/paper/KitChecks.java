@@ -250,7 +250,7 @@ final class KitChecks {
     }
 
     /** Refuses every snowball dropped near the arena, as another plugin may: the drop throws nothing in the game. */
-    private static final class RefusesSnowballs implements Listener {
+    static final class RefusesSnowballs implements Listener {
         private final Location near;
 
         RefusesSnowballs(Location near) {

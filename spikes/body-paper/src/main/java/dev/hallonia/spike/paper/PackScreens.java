@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import java.util.List;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -98,15 +101,28 @@ final class PackScreens implements Listener {
      * do ({@link CompanionPack#tidy}) and no companion has its pack. Nor is one whose companion has left by itself in
      * between, also if it is back already: leaving did the tidying itself ({@link CompanionPack#number}).
      */
+    /**
+     * What fits nowhere in the pack goes to the person who put it there, else to the ground at their feet
+     * ({@link GiveToOwner}). What nobody takes, as when another plugin refuses the drop, is handed to {@code keep}: the
+     * companion that has this pack keeps it ({@link DemoCompanion#keepUntilThereIsRoom}), so that it is not lost.
+     */
+    static void handOut(List<ItemStack> homeless, Owner viewer, Consumer<String> log, Consumer<ItemStack> keep) {
+        for (ItemStack piece : homeless) {
+            GiveToOwner.give(viewer, piece, log).refused().forEach(keep);
+        }
+    }
+
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
         int queuedUnder = pack.number();
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (pack.number() != queuedUnder) {
                 return;
             }
-            for (ItemStack homeless : pack.tidy()) {
-                viewer.getInventory().addItem(homeless).values()
-                        .forEach(dropped -> viewer.getWorld().dropItem(viewer.getLocation(), dropped));
+            List<ItemStack> homeless = pack.tidy();
+            if (viewer instanceof Player player) {
+                handOut(homeless, new PlayerOwner(player), line -> plugin.getLogger().info(line),
+                        refused -> companions.all().stream().filter(companion -> companion.pack() == pack)
+                                .forEach(companion -> companion.keepUntilThereIsRoom(refused)));
             }
             companions.all().stream()
                     .filter(companion -> companion.pack() == pack)

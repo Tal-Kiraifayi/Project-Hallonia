@@ -207,9 +207,28 @@ final class CompanionPack implements InventoryHolder {
             if (item == null || isMarker(item) || worn.accepts(item)) {
                 continue;
             }
-            inventory.setItem(worn.index, null);
-            if (!wearIfFree(item)) {
-                homeless.addAll(inventory.addItem(item).values());
+            // The home first, then the old place, so that a throw leaves the piece in one place. A home is its own
+            // armour slot if that is free, else a carried slot: never the worn slot that is being emptied.
+            Worn home = freeArmourSlotFor(item);
+            if (home != null) {
+                ItemStack there = inventory.getItem(home.index);
+                GiveBack.run(() -> {
+                    inventory.setItem(home.index, item);
+                    inventory.setItem(worn.index, null);
+                }, () -> {
+                    inventory.setItem(home.index, there);
+                    inventory.setItem(worn.index, item);
+                });
+                continue;
+            }
+            PackStore store = PackStore.of(this);
+            int[] left = {item.getAmount()};
+            GiveBack.run(() -> {
+                left[0] = store.add(item.clone());
+                inventory.setItem(worn.index, null);
+            }, store.snapshot());
+            if (left[0] > 0) {
+                homeless.add(item.asQuantity(left[0]));
             }
         }
         markEmptySlots();

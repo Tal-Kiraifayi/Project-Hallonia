@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -36,7 +37,8 @@ import org.bukkit.util.BoundingBox;
  *
  * @platform.both item-pickup: The game picks items up for players, and for mobs through a helper that needs a
  *     mob, so a companion's pickup is Hallonia's code on both platforms.
- * @platform.paper item-pickup: Inventory#addItem, then LivingEntity#playPickupItemAnimation(item, count) for
+ * @platform.paper item-pickup: the pack's carried slots take it (PackStore#add, never a worn or held slot), then
+ *     LivingEntity#playPickupItemAnimation(item, count) for
  *     the fly-to-the-body animation, then the item entity is removed or shrunk. Tested for the pack and the
  *     item entity; the animation is untested, no client has looked. The animation needs the item entity still
  *     there, so the order stays; the removal is in a finally, so an animation that throws leaves the item in the
@@ -130,23 +132,28 @@ final class Pickup {
             return;
         }
         ItemStack lying = item.getItemStack();
-        int left = worker.pack().getInventory().addItem(lying.clone()).values().stream()
-                .mapToInt(ItemStack::getAmount)
-                .sum();
-        int picked = lying.getAmount() - left;
+        // The home first, in the carried slots only: never a worn or held stack. A throw while it is written is undone.
+        PackStore store = PackStore.of(worker.pack());
+        Runnable packBack = store.snapshot();
+        int[] left = {lying.getAmount()};
+        GiveBack.run(() -> left[0] = store.add(lying.clone()), packBack);
+        int picked = lying.getAmount() - left[0];
         if (picked == 0) {
             return;
         }
-        taken.merge(lying.getType(), picked, Integer::sum);
         try {
             worker.body().playPickupItemAnimation(item, picked);
         } finally {
-            if (left == 0) {
-                item.remove();
-            } else {
-                lying.setAmount(left);
-                item.setItemStack(lying);
-            }
+            // Then the old place; if that throws, what the pack took goes back, so that the item is not in both.
+            GiveBack.run(() -> {
+                if (left[0] == 0) {
+                    item.remove();
+                } else {
+                    lying.setAmount(left[0]);
+                    item.setItemStack(lying);
+                }
+            }, packBack);
+            taken.merge(lying.getType(), picked, Integer::sum);
         }
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
     }
