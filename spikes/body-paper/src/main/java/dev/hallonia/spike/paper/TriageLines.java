@@ -88,6 +88,12 @@ final class TriageLines {
                 + " another. /companion backlog lists them, /companion drop forgets them.";
     }
 
+    /** A hand-over put off: the backlog is full, and a follow or hold waits for the plot in hand to be finished. */
+    String finishingBeforeTakingItems(Errand.PartDone unit) {
+        return name + " is finishing " + unit.described() + " first, so they have taken nothing from you."
+                + " Ask again in a moment.";
+    }
+
     String cannotWeigh(String orderWord) {
         return name + " does not know how urgent or important \"" + orderWord
                 + "\" is against their other work, so they have done nothing about it.";

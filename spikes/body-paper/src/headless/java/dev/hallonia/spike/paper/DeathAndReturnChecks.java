@@ -24,6 +24,9 @@ final class DeathAndReturnChecks {
     private static final int KILLED_AT = 5;
     /** The tick its countdown ends, the return first tried. */
     private static final int COUNTDOWN_ENDS_AT = 106;
+    private static final String KILLED_BESIDE_OWNER =
+            "Ranger was killed. They come back at your side in 5 seconds, once no monster is within 10 blocks there.";
+    private static final String RETURNED_BESIDE_OWNER = "Ranger is resurrected now at your side.";
     private static final String KILLED_AT_BED =
             "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
 
@@ -36,6 +39,10 @@ final class DeathAndReturnChecks {
                 new ReturnHeldByAMonster(),
                 new ReturnHeldForGround(),
                 new ReturnHeldAsksForHomeOnlyInItsTries(),
+                new ReturnBesideAnOwnerFarFromHome(),
+                new ReturnAtHomeForAnOwnerExactly128Away(),
+                new ReturnBesideAnOwnerWaitsForAMonsterThereNotAtHome(),
+                new ReturnPlaceChangesBetweenTwoTries(),
                 new ReturnTellsItsOwner(),
                 new AreaUnloadedTellsTooFarAway(1),
                 new OwnerLeavesInItsReturn(),
@@ -327,20 +334,348 @@ final class DeathAndReturnChecks {
     }
 
     /**
+     * The owner's rulings of 2026-12-25 and 2026-12-26: more than 128 blocks from its bed, the owner has their companion
+     * come back beside them. The owner's bed is 400 blocks off in a chunk that nothing holds, which the check lets go of
+     * at once; the companion is killed once that chunk has unloaded. Its owner is told it comes back "at your side",
+     * it comes back within 5 blocks of its owner, and the owner's respawn point is read once in each try (the one home the try measures from).
+     */
+    private static final class ReturnBesideAnOwnerFarFromHome extends ScriptedCompanionCheck {
+        private static final double BESIDE = 5.0;
+        private HeldArea area;
+        private ChunkTraffic traffic;
+        private int killedAt = -1;
+        private int loadsAtKill;
+
+        @Override
+        public String id() {
+            return "demo_return_beside_an_owner_far_from_home";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with its owner 400 blocks from their bed, the demo companion comes back beside its owner, who is"
+                    + " told so";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1 + UNLOAD_WITHIN + 1 + Resurrection.COUNTDOWN_TICKS + 60;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            Location home = area.place();
+            traffic = ChunkTraffic.watch(home.getWorld(), home.getBlockX(), home.getBlockZ());
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(home);
+            area.letGo();
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (killedAt < 0) {
+                if (traffic.unloads() > 0) {
+                    killedAt = tick;
+                    loadsAtKill = traffic.loads();
+                    body().setHealth(0.0);
+                }
+                return null;
+            }
+            if (timesSaid("body spawned") < 2) {
+                return null;
+            }
+            double fromOwner = body().getLocation().distance(owner.location());
+            String detail = Checks.fmt("killed at tick %d once the bed's chunk had unloaded; owner told: %s; body %.1f blocks"
+                    + " from its owner; respawn point read %d times; home chunk loads since the kill: %d (not judged); log: %s",
+                    killedAt, owner.told(), fromOwner, owner.respawnPointReads(), traffic.loads() - loadsAtKill, log());
+            boolean pass = owner.told().equals(List.of(KILLED_BESIDE_OWNER, RETURNED_BESIDE_OWNER)) && fromOwner < BESIDE;
+            finish();
+            return verdict(pass, detail);
+        }
+
+        private void finish() {
+            traffic.stop();
+            companion.remove();
+            area.putBack();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            String detail = "no return, or the chunk had not unloaded, by the limit; killed at tick " + killedAt
+                    + "; owner told: " + owner.told() + "; log: " + log();
+            finish();
+            return Outcome.fail(detail);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (traffic != null) {
+                traffic.stop();
+            }
+            if (area != null) {
+                area.putBack();
+            }
+        }
+    }
+
+    /**
+     * The same ruling at its edge: "128 blocks", and 128 is not more than 128. The owner's bed is on a held floor exactly
+     * 128 blocks from its owner along Z, the same height (height is not asked): the companion comes back at the bed, its
+     * owner told "at your bed", not beside them.
+     */
+    private static final class ReturnAtHomeForAnOwnerExactly128Away extends ScriptedCompanionCheck {
+        private static final double AT_THE_BED = 5.0;
+        private static final double LIMIT = 128.0;
+        private HeldArea area;
+
+        @Override
+        public String id() {
+            return "demo_return_at_home_for_an_owner_exactly_128_blocks_away";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with its owner exactly 128 blocks from their bed, the demo companion comes back at the bed, not"
+                    + " beside its owner, who is told so";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + 1 + Resurrection.COUNTDOWN_TICKS + 60;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, LIMIT);
+            startCompanion(arena, 0, 0);
+            owner.sleptIn(area.place());
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (tick <= KILLED_AT || timesSaid("body spawned") < 2) {
+                return null;
+            }
+            double flat = FollowSteering.horizontalDistance(owner.location(), area.place());
+            double fromBed = body().getLocation().distance(area.place());
+            String detail = Checks.fmt("the scene: owner %.2f blocks from the bed, flat; body %.1f blocks from the bed; owner"
+                    + " told: %s; log: %s", flat, fromBed, owner.told(), log());
+            boolean pass = flat == LIMIT && fromBed < AT_THE_BED && owner.told().size() >= 2
+                    && owner.told().subList(0, 2).equals(List.of(KILLED_AT_BED, "Ranger is resurrected now at your bed."));
+            finish();
+            return verdict(pass, detail);
+        }
+
+        private void finish() {
+            companion.remove();
+            area.putBack();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            String detail = "no return by the limit; owner told: " + owner.told() + "; log: " + log();
+            finish();
+            return Outcome.fail(detail);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
+        }
+    }
+
+    /**
+     * Beside its owner it is safe by the same rule as at home: no monster within 10 blocks of the place. The owner's bed is
+     * 400 blocks off, in a chunk the check never holds; a zombie with no AI stands 5 blocks from the owner. The return is
+     * held, told once, "cannot resurrect until monsters are gone", and stays held for two more tries (so it asks beside
+     * the owner, where the zombie is, and not at the bed, where there is none); once the zombie is taken away it comes
+     * back beside its owner.
+     */
+    private static final class ReturnBesideAnOwnerWaitsForAMonsterThereNotAtHome extends ScriptedCompanionCheck {
+        private static final int TWO_MORE_TRIES = 2 * Resurrection.TRY_EVERY_TICKS + 2;
+        private Zombie monster;
+        private int heldSeenAt = -1;
+        private int monsterGoneAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_return_beside_an_owner_waits_for_a_monster_beside_them";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with its owner 400 blocks from their bed and a monster beside the owner, the demo companion is held"
+                    + " for the monster, told once, and comes back beside its owner once the monster is gone";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + 1 + Resurrection.COUNTDOWN_TICKS + TWO_MORE_TRIES + 3 * Resurrection.TRY_EVERY_TICKS + 40;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Location home = arena.at(0, HeldArea.FAR, 0.0F);
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(home);
+            monster = arena.mob(Zombie.class, OWNER_DX + 5, 0);
+            monster.setAI(false);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (heldSeenAt < 0 && timesSaid("return delayed") > 0) {
+                heldSeenAt = tick;
+            }
+            if (heldSeenAt >= 0 && monsterGoneAt < 0 && tick >= heldSeenAt + TWO_MORE_TRIES) {
+                boolean stillDead = timesSaid("body spawned") < 2;
+                if (!stillDead) {
+                    return finish(false, "it came back while the monster stood beside its owner");
+                }
+                monster.remove();
+                monsterGoneAt = tick;
+            }
+            if (monsterGoneAt < 0 || timesSaid("body spawned") < 2) {
+                return null;
+            }
+            return finish(owner.told().equals(List.of(KILLED_BESIDE_OWNER, "Ranger cannot resurrect until monsters are gone",
+                    RETURNED_BESIDE_OWNER)), "held seen on tick " + heldSeenAt + ", monster taken"
+                    + " away on tick " + monsterGoneAt);
+        }
+
+        private Outcome finish(boolean pass, String what) {
+            String detail = Checks.fmt("%s; owner told: %s; respawn point read %d times; log: %s", what,
+                    owner.told(), owner.respawnPointReads(), log());
+            companion.remove();
+            monster.remove();
+            return verdict(pass, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(false, "no return by the limit, held seen on tick " + heldSeenAt);
+        }
+
+    }
+    /**
+     * The place is decided in each try, from where the owner is then. The owner's bed is on a held floor 100 blocks from
+     * its owner (home), with a zombie with no AI on it: the return is held for it, told once. The owner then goes to a
+     * second held floor 40 blocks the other way, 140 blocks from the bed (more than 128), with clear ground beside
+     * them; the zombie stays at home. At the next try the companion comes back beside its owner, which no longer asks
+     * about the bed's monster: it is told "at your side", and the zombie is still there.
+     */
+    private static final class ReturnPlaceChangesBetweenTwoTries extends ScriptedCompanionCheck {
+        private static final double BED_DZ = 100.0;
+        private static final double AWAY_DZ = -40.0;
+        private static final double BESIDE = 5.0;
+        private HeldArea bedFloor;
+        private HeldArea awayFloor;
+        private Zombie monster;
+        private int heldSeenAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_return_place_changes_between_two_tries";
+        }
+
+        @Override
+        public String claim() {
+            return "Held for a monster at its owner's bed 100 blocks from them, the demo companion comes back beside its"
+                    + " owner at the next try once they are 140 blocks from the bed, the monster still at the bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + 1 + Resurrection.COUNTDOWN_TICKS + 3 * Resurrection.TRY_EVERY_TICKS + 60;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            bedFloor = HeldArea.at(arena, BED_DZ);
+            awayFloor = HeldArea.at(arena, AWAY_DZ);
+            startCompanion(arena, 0, 0);
+            owner.sleptIn(bedFloor.place());
+            monster = arena.mob(Zombie.class, 0, BED_DZ);
+            monster.setAI(false);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (heldSeenAt < 0 && timesSaid("return delayed") > 0) {
+                heldSeenAt = tick;
+                owner.moveTo(awayFloor.place());
+            }
+            if (heldSeenAt < 0 || timesSaid("body spawned") < 2) {
+                return null;
+            }
+            double fromOwner = body().getLocation().distance(owner.location());
+            double ownerFromBed = FollowSteering.horizontalDistance(owner.location(), bedFloor.place());
+            boolean pass = owner.told().equals(List.of(KILLED_AT_BED, "Ranger cannot resurrect until monsters are gone",
+                    RETURNED_BESIDE_OWNER)) && fromOwner < BESIDE && ownerFromBed > 128.0 && monster.isValid()
+                    && tick == heldSeenAt + Resurrection.TRY_EVERY_TICKS;
+            String detail = Checks.fmt("held seen and owner moved on tick %d, %.0f blocks from the bed; body %.1f blocks from"
+                    + " its owner; zombie still there: %b; back on tick %d; owner told: %s; log: %s", heldSeenAt, ownerFromBed, fromOwner,
+                    monster.isValid(), tick, owner.told(), log());
+            finish();
+            return verdict(pass, detail);
+        }
+
+        private void finish() {
+            companion.remove();
+            monster.remove();
+            bedFloor.putBack();
+            awayFloor.putBack();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            String detail = "no return beside its owner by the limit; held seen on tick " + heldSeenAt + "; owner told: "
+                    + owner.told() + "; log: " + log();
+            finish();
+            return Outcome.fail(detail);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (bedFloor != null) {
+                bedFloor.putBack();
+            }
+            if (awayFloor != null) {
+                awayFloor.putBack();
+            }
+        }
+    }
+
+    /**
      * Known issue HAL-DEF-18 (#413): a waiting return asks for its home only in its tries. A companion killed beside its
      * owner, whose respawn point is a bed with no ground at it (40 blocks up in the air) in the chunk of a
      * {@link HeldArea} 400 blocks off, which the check lets go of at once; the companion is killed once that chunk has
      * unloaded. The stand-in owner counts each read of its respawn point, which is what asks for the home, and the check
-     * reads that count on every tick. In the 100 ticks from the end of the countdown there are 3 reads in the first
-     * try (is a monster near, is there ground, the line told when the hold begins), 2 in each of the tries 20, 40, 60
-     * and 80 ticks on (the monster, the ground), and none in the ticks between. The return stays held for lack of
+     * reads that count on every tick. Since #419 a try resolves one home, once, and the monster question, the ground and
+     * the line told when the hold begins all read that answer (derived from that rule, not from a run: before it the
+     * figures were 3 in the first try and 2 in each later one): in the 100 ticks from the end of the countdown there is
+     * 1 read in each of the tries 0, 20, 40, 60 and 80 ticks on, and none in the ticks between. The return stays held for lack of
      * ground, told once. The loads and unloads of the home chunk are in the detail and judge nothing: what the real
-     * lookup of a player's bed does with a far bed is not shown here, the stand-in only returns the point.
+     * lookup of a player's bed does with a far bed is not shown here, the stand-in only returns the point. Since #419 a
+     * companion comes back beside an owner more than 128 blocks from their bed, so the check moves its owner to 100 blocks
+     * from the bed in the tick of the kill: the home is then asked for, as it was.
      */
     private static final class ReturnHeldAsksForHomeOnlyInItsTries extends ScriptedCompanionCheck {
         private static final int WINDOW = 100;
         /** The ticks from the end of the countdown, and the reads in each, written out. */
-        private static final Map<Integer, Integer> EXPECTED_READS = Map.of(0, 3, 20, 2, 40, 2, 60, 2, 80, 2);
+        private static final Map<Integer, Integer> EXPECTED_READS = Map.of(0, 1, 20, 1, 40, 1, 60, 1, 80, 1);
         private static final String NO_GROUND_LINE = "Ranger cannot manifest here";
         private HeldArea area;
         private ChunkTraffic traffic;
@@ -357,10 +692,10 @@ final class DeathAndReturnChecks {
 
         @Override
         public String claim() {
-            return "Killed with its owner's respawn point, with no ground at it, in a chunk 400 blocks from its owner that"
-                    + " nothing holds, the demo companion's return is held for lack of ground, told once, and over the 100"
-                    + " ticks after its countdown its owner's respawn point is read 3 times in the first try and 2 times in"
-                    + " each of the tries 20, 40, 60 and 80 ticks on, and in no other tick";
+            return "Killed with its owner's respawn point, with no ground at it, in a chunk that nothing holds, 400 blocks from"
+                    + " where its owner stood and 100 from where its owner is, the demo companion's return is held for lack of"
+                    + " ground, told once, and over the 100 ticks after its countdown its owner's respawn point is read once in"
+                    + " each of the tries 0, 20, 40, 60 and 80 ticks on, and in no other tick";
         }
 
         @Override
@@ -389,6 +724,9 @@ final class DeathAndReturnChecks {
                 if (traffic.unloads() > 0) {
                     killedAt = tick;
                     body().setHealth(0.0);
+                    // Home is far from where its owner stood; the ruling brings the companion beside a far owner, so the
+                    // owner goes to 100 blocks from its home: not more than 128, so home is asked for as before.
+                    owner.moveTo(arena.at(OWNER_DX, HeldArea.FAR - 100.0, Arena.FACING_PLUS_X));
                 }
                 return null;
             }

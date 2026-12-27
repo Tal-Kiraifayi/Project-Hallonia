@@ -59,6 +59,7 @@ final class Checks {
         // Last, so that no other check's arena moves.
         checks.addAll(FollowProofChecks.all());
         checks.addAll(FightProofChecks.all());
+        checks.addAll(DefendPetsChecks.all());
         checks.addAll(RimReadChecks.all());
         // After every other check, for the same reason.
         checks.addAll(WayTerrainRuleChecks.all());

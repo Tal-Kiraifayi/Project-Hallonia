@@ -152,8 +152,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.sleep = new Sleep(beds, this::say);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
-                new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
-                        () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBodyAsAsked));
+                new BodyChangesHere(), made -> {
+                    ReturnPlace place = new ReturnPlace(this.owner);
+                    return new Respawn(name, this.owner, place, hunger, this::say,
+                            () -> made.letGo(HomeArrival.tries(name, this.owner, place, GROUND)), made::spawnBodyAsAsked);
+                });
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
@@ -322,6 +325,15 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
         newErrand.tellWhenChecksPass(name(), this::tellOwner);
         return takeQuietly(newErrand);
+    }
+
+    /**
+     * Whether a new errand would find room on the backlog, asked before the owner's items are moved for it. If not,
+     * the owner has been told why, as {@link #take} tells it. It is asked and {@link #take} follows in the same call,
+     * on the main thread, so nothing can end a job or open a second screen between the two.
+     */
+    boolean roomForAnErrand(Errand errand) {
+        return work.roomBeforeMovingFor(errand.orderWord());
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
