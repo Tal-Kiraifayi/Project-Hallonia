@@ -44,7 +44,8 @@ final class OneMoveChecks {
                 new TidyWithNoRoom(), new TidyThatThrows(), new HandOutWhoseDropIsRefused(),
                 new HandOverOfTwoPartsThatThrowsAtTheSecond(), new HandOverWhoseUndoThrowsToo(),
                 new PickupWhoseUndoThrowsToo(), new TidyWhoseUndoThrowsToo(), new TidyKeepsWhatFoundNoRoom(),
-                new PackScreenTidyKeepsWhatNobodyTook());
+                new PackScreenTidyKeepsWhatNobodyTook(), new TidyWhoseHandOutThrows(),
+                new TidyLowersTheSlotByWhatWasTaken());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -443,8 +444,9 @@ final class OneMoveChecks {
 
         @Override
         public String claim() {
-            return "A named plank handed over to a pack whose write and whose undo throw the very same exception"
-                    + " object: what goes out is the undo's failure, with that object as its cause and as the undo's"
+            return "A coal and a stick handed over for torches to a pack whose second write, and every write after"
+                    + " it, throws the very same exception object: the coal was written and the undo has it to put"
+                    + " back, so what goes out is the undo's failure, with that object as its cause and as the undo's"
                     + " throw, not the plain error";
         }
 
@@ -452,17 +454,16 @@ final class OneMoveChecks {
         Outcome run(Arena arena) {
             boolean[] armed = {false};
             int[] writes = {0};
-            CompanionPack pack = throwingPack(armed, writes, 1, true);
-            pack.getInventory().setItem(0, new ItemStack(Material.OAK_PLANKS));
+            CompanionPack pack = throwingPack(armed, writes, 2, true);
             Stock ownerCarries = new Stock();
-            ownerCarries.add("oak_planks", 1);
+            ownerCarries.add("coal", 1);
+            ownerCarries.add("stick", 1);
             RequestMenu menu = RequestMenu.of("Ranger", pack, ownerCarries, RecipeBook.ofServer());
             Inventory tradeSlots = Bukkit.createInventory(null, 9);
-            ItemStack plank = new ItemStack(Material.OAK_PLANKS);
-            plank.editMeta(meta -> meta.customName(Component.text(NAME)));
-            tradeSlots.setItem(0, plank);
+            tradeSlots.setItem(0, new ItemStack(Material.COAL));
+            tradeSlots.setItem(1, new ItemStack(Material.STICK));
             armed[0] = true;
-            boolean failed = undoFailed(() -> menu.handOver(Material.STICK, tradeSlots, pack));
+            boolean failed = undoFailed(() -> menu.handOver(Material.TORCH, tradeSlots, pack));
             armed[0] = false;
             return verdict(failed, Checks.fmt("the undo's failure went out, with the one object: %b (writes %d)",
                     failed, writes[0]));
@@ -576,7 +577,10 @@ final class OneMoveChecks {
             pack.getInventory().setItem(37, new ItemStack(Material.OAK_LOG, 4));
             List<ItemStack> handedOut = new ArrayList<>();
             armed[0] = true;
-            boolean threw = threw(() -> pack.tidy(handedOut::add));
+            boolean threw = threw(() -> pack.tidy(piece -> {
+                handedOut.add(piece);
+                return null;
+            }));
             armed[0] = false;
             int out = handedOut.stream().filter(piece -> piece.getType() == Material.SNOWBALL)
                     .mapToInt(ItemStack::getAmount).sum();
@@ -602,8 +606,8 @@ final class OneMoveChecks {
         public String claim() {
             return "The tidying of the next tick (PackScreens.tidyNow) with 8 snowballs that fit nowhere: for an owner"
                     + " with a full inventory and a refused drop, and for a viewer who is not a player, the companion"
-                    + " keeps all 8 and is dressed once; where nobody can keep them they stay in the slot they lay in,"
-                    + " the error goes out and the body is dressed all the same";
+                    + " keeps all 8 and is dressed once; where nobody can keep them they stay in the slot they lay in"
+                    + " and the body is dressed all the same";
         }
 
         private static CompanionPack packWithSnowballs() {
@@ -631,19 +635,79 @@ final class OneMoveChecks {
             CompanionPack two = packWithSnowballs();
             PackScreens.tidyNow(two, two.number(), null, line -> { }, keptWithNoViewer::add, () -> dressed[0]++);
             CompanionPack three = packWithSnowballs();
-            boolean threw = threw(() -> PackScreens.tidyNow(three, three.number(), null, line -> { }, piece -> {
+            PackScreens.tidyNow(three, three.number(), null, line -> { }, piece -> {
                 throw new IllegalStateException(STAGED);
-            }, () -> dressed[0]++));
+            }, () -> dressed[0]++);
             HandlerList.unregisterAll(refusal);
             boolean pass = keptByPlayer.size() == 1 && keptByPlayer.getFirst().getAmount() == 8
-                    && keptWithNoViewer.size() == 1 && keptWithNoViewer.getFirst().getAmount() == 8 && threw
+                    && keptWithNoViewer.size() == 1 && keptWithNoViewer.getFirst().getAmount() == 8
                     && three.getInventory().getItem(36).getType() == Material.SNOWBALL
                     && three.getInventory().getItem(36).getAmount() == 8 && dressed[0] == 3
                     && CompanionPack.isMarker(one.getInventory().getItem(36))
                     && CompanionPack.isMarker(two.getInventory().getItem(36));
-            return verdict(pass, Checks.fmt("kept for a player %s; kept with no viewer %s; the error went out: %b;"
-                    + " the slot where nobody could keep it %s; dressed %d times (wanted 3)", keptByPlayer,
-                    keptWithNoViewer, threw, three.getInventory().getItem(36), dressed[0]));
+            return verdict(pass, Checks.fmt("kept for a player %s; kept with no viewer %s; the slot where nobody"
+                    + " could keep it %s; dressed %d times (wanted 3)", keptByPlayer, keptWithNoViewer,
+                    three.getInventory().getItem(36), dressed[0]));
+        }
+    }
+
+    private static final class TidyWhoseHandOutThrows extends OnceCheck {
+        @Override
+        public String id() {
+            return "tidy_puts_the_piece_back_in_its_slot_when_the_hand_out_throws";
+        }
+
+        @Override
+        public String claim() {
+            return "8 snowballs with room for 3 in the helmet slot and a hand-out that throws: the error goes out and"
+                    + " the 5 are in the slot again, so that 3 are in the pack and 5 in the slot, 8 in all";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            fillStorage(pack.getInventory());
+            pack.getInventory().setItem(0, new ItemStack(Material.SNOWBALL, 13));
+            pack.getInventory().setItem(36, new ItemStack(Material.SNOWBALL, 8));
+            boolean threw = threw(() -> pack.tidy(piece -> {
+                throw new IllegalStateException(STAGED);
+            }));
+            int inSlot = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS + 6, Material.SNOWBALL)
+                    - amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.SNOWBALL);
+            int carried = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.SNOWBALL);
+            return verdict(threw && inSlot == 5 && carried == 16, Checks.fmt("the error went out: %b; snowballs in the"
+                    + " worn slots %d (wanted 5), in the carried slots %d (wanted 16)", threw, inSlot, carried));
+        }
+    }
+
+    private static final class TidyLowersTheSlotByWhatWasTaken extends OnceCheck {
+        @Override
+        public String id() {
+            return "tidy_leaves_in_the_slot_what_the_hand_out_says_nobody_took";
+        }
+
+        @Override
+        public String claim() {
+            return "8 snowballs with room for 3 in the helmet slot and a hand-out that takes 2 of the 5 and returns 3:"
+                    + " 3 are in the slot, 16 in the carried slots and 2 were taken: 21 in all, none twice";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            CompanionPack pack = new CompanionPack("Ranger");
+            fillStorage(pack.getInventory());
+            pack.getInventory().setItem(0, new ItemStack(Material.SNOWBALL, 13));
+            pack.getInventory().setItem(36, new ItemStack(Material.SNOWBALL, 8));
+            int[] taken = {0};
+            pack.tidy(piece -> {
+                taken[0] = 2;
+                return piece.asQuantity(piece.getAmount() - 2);
+            });
+            int inSlot = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS + 6, Material.SNOWBALL)
+                    - amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.SNOWBALL);
+            int carried = amountOf(pack.getInventory(), CompanionPack.STORAGE_SLOTS, Material.SNOWBALL);
+            return verdict(inSlot == 3 && carried == 16 && taken[0] == 2, Checks.fmt("in the helmet slot %d (wanted 3),"
+                    + " in the carried slots %d (wanted 16), taken %d (wanted 2)", inSlot, carried, taken[0]));
         }
     }
 }

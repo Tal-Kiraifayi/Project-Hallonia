@@ -199,16 +199,22 @@ final class CompanionPack implements InventoryHolder {
      */
     List<ItemStack> tidy() {
         List<ItemStack> homeless = new ArrayList<>();
-        tidy(homeless::add);
+        tidy(piece -> {
+            homeless.add(piece);
+            return null;
+        });
         return homeless;
     }
 
     /**
      * As {@link #tidy()}, but what found no room in the pack is handed to {@code handOut} at once, before the next
-     * piece is touched. Until then it stays in the slot it lay in, and it is taken out of it only after
-     * {@code handOut} returned: a throw by it, or by the next piece, loses nothing.
+     * piece is touched, in one order and with one owner of the answer: the slot is lowered first (nothing is in two
+     * places from then on), {@code handOut} gives the piece on and returns the part that nobody took, and that part,
+     * if any, is written back into the slot. {@code handOut} states what it did by its return: if it throws, nothing
+     * was given on, and the piece is put back into its slot ({@link GiveBack}; if that fails too the
+     * {@link GiveBack.UndoFailed} goes out and the state is unknown). A throw of the next piece loses nothing.
      */
-    void tidy(Consumer<ItemStack> handOut) {
+    void tidy(UnaryOperator<ItemStack> handOut) {
         if (handedOver) {
             return;
         }
@@ -239,8 +245,15 @@ final class CompanionPack implements InventoryHolder {
                 inventory.setItem(worn.index, left[0] > 0 ? item.asQuantity(left[0]) : null);
             }, store.snapshot());
             if (left[0] > 0) {
-                handOut.accept(item.asQuantity(left[0]));
-                inventory.setItem(worn.index, null);
+                ItemStack rest = item.asQuantity(left[0]);
+                ItemStack[] stays = {null};
+                GiveBack.runChecked(() -> {
+                    inventory.setItem(worn.index, null);
+                    stays[0] = handOut.apply(rest);
+                }, () -> inventory.setItem(worn.index, rest));
+                if (stays[0] != null && !stays[0].getType().isAir()) {
+                    inventory.setItem(worn.index, stays[0]);
+                }
             }
         }
         markEmptySlots();
