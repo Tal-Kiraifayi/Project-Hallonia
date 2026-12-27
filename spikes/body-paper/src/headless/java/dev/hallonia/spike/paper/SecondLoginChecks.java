@@ -306,7 +306,7 @@ final class SecondLoginChecks {
         @Override
         public String claim() {
             return "A second login on the file from before a failed save: the same companion with the pack that file"
-                    + " has, worn at once, and the owner told so; a job goes on, and one whose planks are gone ends"
+                    + " has, worn at once, and the owner told so; a job goes on, and one whose wood is gone ends"
                     + " with its line";
         }
 
@@ -314,14 +314,17 @@ final class SecondLoginChecks {
         List<Step> script() {
             Map<Integer, ItemStack> own = JoinChecks.aPackOfItsOwn();
             Map<Integer, ItemStack> ownAndPlanks = withPlanksAndSticks(own);
+            // No logs either: the job makes its own planks from those.
+            Map<Integer, ItemStack> ownWithoutWood = new TreeMap<>(own);
+            ownWithoutWood.values().removeIf(stack -> stack.getType() == Material.OAK_LOG);
             Map<Integer, ItemStack> newer = withPlanksAndSticks(JoinChecks.theKit());
             return oneAfterTheOther(
                     onTheOlder("a record with the planks", ownAndPlanks, newer),
                     List.of(until(this::hasCrafted)),
-                    onTheOlder("a record without the planks", own, newer),
+                    onTheOlder("a record without wood", ownWithoutWood, newer),
                     List.of(until(() -> player.told().stream().anyMatch(line -> line.startsWith(NOT_MADE))),
                             () -> {
-                                expectPack("after the job that ended", own);
+                                expectPack("after the job that ended", ownWithoutWood);
                                 expectNothingGivenOut("after the job that ended");
                                 return whatCame();
                             }));
