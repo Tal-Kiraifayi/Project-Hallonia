@@ -57,6 +57,7 @@ final class SleepPlaceChecks {
                 new NotInWater("sleep_not_in_shallow_water", false),
                 new NotInWater("sleep_not_in_deep_water", true),
                 new WayRoundLeavesTheLeash(),
+                new PostNotWalkedToOutsideTheLeash(),
                 new NewBodyStartsAfresh(),
                 new NotABedClosesNothing(),
                 new FightReopensNothing(),
@@ -543,6 +544,95 @@ final class SleepPlaceChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("timed out; asleep first at tick " + upAt + ", in bed again at " + againAt + "; "
                     + firstNight + "; log: " + log());
+        }
+    }
+
+    /**
+     * The only empty bed is walled in more than 16 blocks from its owner. The leash yields to the walk to bed, so the
+     * companion goes out past it and finds no way (issue 464, known issue HAL-DEF-27). What its owner sees must then
+     * be right: it comes back inside the leash first, and only then goes to stand guard at a post by the bed, awake;
+     * it never sets off for a post from outside the leash, tries the bed once, and does not leave the sleep and take
+     * it up again on the post. Written to fail on the code before, which chose the post and walked towards it on the
+     * tick the round ended, outside the leash.
+     */
+    private static final class PostNotWalkedToOutsideTheLeash extends ScriptedCompanionCheck {
+        private static final int OWNER_STANDS_DX = -12;
+        private static final int OWNER_STANDS_DZ = -4;
+        private static final int WATCHED_ON_GUARD = 30;
+        private Block ownerBed;
+        private Block emptyBed;
+        private double farthest;
+        private double whenItSetOffForAPost = -1.0;
+        private boolean everMarked;
+        private int guardFrom = -1;
+        private boolean stoodStill = true;
+        private Location guardAt;
+
+        @Override
+        public String id() {
+            return "sleep_guard_post_not_walked_to_outside_the_leash";
+        }
+
+        @Override
+        public String claim() {
+            return "When the only empty bed is walled in more than 16 blocks from its owner, the demo companion goes "
+                    + "out to it once, finds no way, comes back inside the leash, and only then sets off for a post "
+                    + "and stands guard there, awake, without leaving the sleep again";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = bed(arena, -14, 1, OWNER_STANDS_DZ, true);
+            emptyBed = bed(arena, 10, 1, 0, false);
+            wallRound(arena, 8, -2, 13, 2);
+            startCompanion(arena, OWNER_STANDS_DX, OWNER_STANDS_DZ);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_TO_BED_AT) {
+                owner.lieIn(ownerBed);
+            }
+            double away = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            farthest = Math.max(farthest, away);
+            everMarked |= isMarked(emptyBed);
+            if (whenItSetOffForAPost < 0.0 && timesSaid(TO_THE_POST) > 0) {
+                whenItSetOffForAPost = away;
+            }
+            if (guardFrom < 0 && timesSaid(ON_GUARD) > 0) {
+                guardFrom = tick;
+                guardAt = body().getLocation();
+            }
+            if (guardFrom < 0) {
+                return null;
+            }
+            stoodStill &= isSamePlace(body().getLocation(), guardAt);
+            if (tick < guardFrom + WATCHED_ON_GUARD) {
+                return null;
+            }
+            boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
+            boolean wentOut = farthest > WorkArea.LEASH;
+            boolean setOffInside = whenItSetOffForAPost >= 0.0 && whenItSetOffForAPost <= WorkArea.LEASH;
+            String detail = Checks.fmt("it went out to %.2f blocks from its owner, the leash %.0f; it set off for the "
+                    + "bed %d time(s), 1 asked; it said it goes to stand guard at %.2f blocks from its owner; on "
+                    + "guard from tick %d at a post by the owner's bed: %b; it stood there for %d ticks: %b; "
+                    + "it said \"on guard\" %d time(s), 1 asked; the bed was marked: %b; log: %s", farthest,
+                    WorkArea.LEASH, timesSaid(SET_OFF_FOR_A_BED), whenItSetOffForAPost, guardFrom, atAPost,
+                    WATCHED_ON_GUARD, stoodStill, timesSaid(ON_GUARD), everMarked, log());
+            return verdict(wentOut && setOffInside && timesSaid(SET_OFF_FOR_A_BED) == 1 && atAPost && stoodStill
+                    && timesSaid(ON_GUARD) == 1 && !everMarked, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("timed out; it went out to " + farthest + " blocks, the leash " + WorkArea.LEASH
+                    + "; it said it goes to stand guard at " + whenItSetOffForAPost + " blocks from its owner; on "
+                    + "guard from tick " + guardFrom + "; log: " + log());
         }
     }
 
