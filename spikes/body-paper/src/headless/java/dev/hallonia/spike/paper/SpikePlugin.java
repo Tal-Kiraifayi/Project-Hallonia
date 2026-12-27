@@ -126,6 +126,11 @@ public final class SpikePlugin extends JavaPlugin {
             startServerTime(Integer.parseInt(serverTimeJob));
             return;
         }
+        String searchCostJob = System.getProperty(SearchCostRun.JOB_PROPERTY, "");
+        if (!searchCostJob.isEmpty()) {
+            startSearchCost(Integer.parseInt(searchCostJob));
+            return;
+        }
         startAiLoop();
         refuseUnheldBodies();
         giveBedsBack();
@@ -147,6 +152,13 @@ public final class SpikePlugin extends JavaPlugin {
                 getPluginMeta().getVersion(), job,
                 Boolean.getBoolean(ServerTimeRun.SCENES_PROPERTY), Boolean.getBoolean(ServerTimeRun.REHEARSAL_PROPERTY));
         Bukkit.getPluginManager().registerEvents(run, this);
+        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
+    }
+
+    /** The search-cost measurement (-PsearchCost=job): no body, no AI loop, one search at a time on the main thread. */
+    private void startSearchCost(int job) {
+        SearchCostRun run = new SearchCostRun(getLogger(), Bukkit.getWorlds().getFirst(), getPluginMeta().getVersion(),
+                job, Boolean.getBoolean(SearchCostRun.COUNT_PROPERTY));
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 
