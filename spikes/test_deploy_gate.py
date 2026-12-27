@@ -1248,7 +1248,7 @@ class RedeployScriptTest(unittest.TestCase):
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(self.installed_jar(), b"new jar\n")
-        self.assertRegex(done.stderr, r"restore failed: neither .+ nor .+ is the jar installed before")
+        self.assertRegex(done.stderr, r"restore failed: neither .+ nor .+ could be shown to be the jar installed before")
         self.assertNotIn("kept whole", done.stderr)
         self.assertNotIn("was put back", done.stderr)
 

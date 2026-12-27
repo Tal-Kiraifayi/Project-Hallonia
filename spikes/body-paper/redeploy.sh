@@ -108,7 +108,7 @@ restore_prior_jar() {
     if [ -f "$BACKUP_JAR" ] && [ "$(sha_of "$BACKUP_JAR")" = "$PRIOR_SHA" ]; then
       echo "restore failed: the jar installed before is kept whole at $BACKUP_JAR; it is not the one installed" >&2
     else
-      echo "restore failed: neither $INSTALLED_JAR nor $BACKUP_JAR is the jar installed before; check both by hand" >&2
+      echo "restore failed: neither $INSTALLED_JAR nor $BACKUP_JAR could be shown to be the jar installed before; check both by hand" >&2
     fi
     return 1
   fi
