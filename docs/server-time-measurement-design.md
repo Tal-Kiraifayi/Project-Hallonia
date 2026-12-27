@@ -326,7 +326,7 @@ between the sides; the verdict stays.
 changes only workflow files, and the workflow pins the measured commit; its own tree is not the measured tree), measuring head `8a91e0d6` of pull request #444: 12 jobs, every scene valid in 12 of 12, no fault. The
 rehearsal before it was run 52081992488. Machine: GitHub's `ubuntu-latest`.
 The judge's figures are copied below. Each is an interval over the twelve jobs (an estimate of the median job in a
-staged scene, not a maximum and not ordinary play), in ms; marks: typical 2.5, slow 5, search 25).
+staged scene, not a maximum and not ordinary play), in ms; marks: typical 2.5, slow 5, search 25.
 
 | Scene | Typical tick | Slow tick | Search tick | Valid jobs | Mark | Within or over |
 |---|---|---|---|---|---|---|
@@ -352,7 +352,8 @@ the highest upper end among them is 0.7035 ms (Fighting, slow tick) against 5 ms
   profile was taken.
 - **What "over" means** (section 4, "Over in any scene"): a flag to look closer, not 96% sure on its own, since one of
   many comparisons can be over by chance. Profiling with spark comes next, to show where the time goes, and then the
-  mend; nothing is mended yet (issue to be opened by the PO, row HAL-DEF-24 in [known-issues.md](known-issues.md)). Record 11 is not judged by this run.
+  mend; nothing is mended yet (issue [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458), row HAL-DEF-24 in
+  [known-issues.md](known-issues.md)). Record 11 is not judged by this run.
 - **Not shown by this run:** that the other scenes would stay within with a search in the same tick; how often 25
   companions search together in play; NeoForge (step 3); slower machines.
 - **Order effects, shown beside the verdict:** the split by order of blocks and by position is of the typical tick only; the
