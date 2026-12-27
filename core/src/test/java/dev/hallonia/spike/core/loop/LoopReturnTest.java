@@ -62,10 +62,39 @@ class LoopReturnTest {
         companionHere(KEY);
         putAway(KEY, 7);
         at(T0.plusSeconds(300));
+        loop.heardFrom();
         loop.waitForEvent();
         assertEquals(List.of(), game.broughtBack, "carried out on the main thread's second, not in the call");
         loop.askWhetherToReturn();
         assertEquals(List.of(KEY + "#7"), game.broughtBack);
+    }
+
+    /** The wait call that follows its arrival moves the time on but asks for nothing: the state may have changed. */
+    @Test
+    void aWaitToolRunningAfterItsArrivalAsksForNothingAfterARenumbering() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        loop.heardFrom();
+        loop.companionPutAway(KEY, 2);
+        loop.waitForEvent();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(KEY + "#1"), game.broughtBack, "only the arrival's request, of the old number");
+    }
+
+    @Test
+    void aWaitToolRunningAfterAnArrivalWhileLeavingAsksForNothingOnceTheyArePutAway() {
+        companionHere(KEY);
+        at(T0);
+        loop.waitForEvent();
+        at(T0.plus(GONE_AFTER));
+        loop.askWhetherGone(game.now);
+        at(T0.plus(LEAVE_AFTER));
+        assertEquals(Optional.of(KEY), loop.askWhetherToLeave());
+        loop.heardFrom();
+        loop.companionPutAway(KEY, 1);
+        loop.waitForEvent();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(), game.broughtBack, "no message came after they were put away");
     }
 
     @Test

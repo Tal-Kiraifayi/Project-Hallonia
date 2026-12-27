@@ -507,7 +507,8 @@ public final class Loop {
             openWaits++;
             Instant arrived = game.now();
             lastWaitArrived = arrived;
-            heard();
+            // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.
+            lastContactNanos = contactNanos.getAsLong();
             if (!attached) {
                 attached = true;
                 toLeave = null;
@@ -675,7 +676,9 @@ public final class Loop {
      * With the lock held. A contact asks for a return only if exactly one companion is put away at this moment (not
      * leaving: that one asks for nothing, the next contact does), and the request names that owner and the number of
      * that putting away as they are now. It names nobody else: the endpoint has no token (decision record 7), so with
-     * several put away a contact brings back none. The request is carried out by {@link #askWhetherToReturn}.
+     * several put away a contact brings back none. The request is carried out by {@link #askWhetherToReturn}. Only
+     * the protocol's one notice of an arrival, {@link #heardFrom}, calls this: a tool that runs afterwards, such as a
+     * wait call, moves the time on but asks for nothing, as the state may have changed since the arrival.
      */
     private void heard() {
         lastContactNanos = contactNanos.getAsLong();
