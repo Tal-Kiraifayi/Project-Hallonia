@@ -506,6 +506,16 @@ class CompanionSessionPortsTest {
                 () -> assertEquals("Ann, third", listener.owner.login().name, "the login in the seat"));
     }
 
+    @Test
+    void aLogThatThrowsAtASecondLoginDoesNotStopItsLastStep() {
+        CompanionSession<Login, Member> asking = askingAtASecondLogin(
+                () -> new MemberMaker.GoneOn(Optional.empty(), () -> lines.add("last")));
+        asking.joined(ID, login("Ann"));
+        logThrows = true;
+        assertThrows(IllegalStateException.class, () -> asking.joined(ID, login("Ann again")));
+        assertEquals("last", lines.getLast(), lines.toString());
+    }
+
     /** Fails if the seat is taken after the listener was told: the old login then stays in it. */
     @Test
     void aSecondLoginWhoseListenerAndLogThrowStillHasTheSeat() {

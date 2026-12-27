@@ -153,7 +153,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /**
      * The maker is asked first, contained as a join is ({@link MemberMaker#goesOn}): a throw there takes the companion
      * out, no place is kept, and the new login is told as after a join that threw. Otherwise the companion is kept
-     * ({@link #keep}); from then on nothing here takes it out, whatever throws.
+     * ({@link #keep}); from then on nothing here takes it out, whatever throws, and a throw of the welcome or the log
+     * does not keep the maker's last step from being done.
      */
     private void goesOn(UUID id, Seated<O, M> companion, O newLogin) {
         List<MemberMaker.GoneOn> came = new ArrayList<>(1);
@@ -163,10 +164,17 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             tell(newLogin, whyNobodyCame(trouble.get()));
             return;
         }
-        keep(id, companion, newLogin);
-        came.getFirst().ownerLine().ifPresent(line -> tell(newLogin, line));
         try {
-            came.getFirst().afterwards().run();
+            keep(id, companion, newLogin);
+            came.getFirst().ownerLine().ifPresent(line -> tell(newLogin, line));
+        } finally {
+            lastStepOf(came.getFirst());
+        }
+    }
+
+    private void lastStepOf(MemberMaker.GoneOn secondLogin) {
+        try {
+            secondLogin.afterwards().run();
         } catch (RuntimeException threw) {
             report("the last step of a second login threw; the companion goes on", threw);
         }
