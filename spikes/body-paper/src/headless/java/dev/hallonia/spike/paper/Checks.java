@@ -92,6 +92,7 @@ final class Checks {
         checks.addAll(SecondLoginChecks.all());
         checks.addAll(FreezeChecks.all());
         checks.addAll(StandstillChecks.all());
+        checks.addAll(LeftOutPieceChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         return checks;
     }
