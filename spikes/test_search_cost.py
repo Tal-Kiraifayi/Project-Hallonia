@@ -269,6 +269,30 @@ class NonSpeedLossTests(unittest.TestCase):
         self.assertEqual(verdict(files), sc.INVALID)
 
 
+class AbsoluteTimeTests(unittest.TestCase):
+    def usable(self, with_ns_by_job):
+        out = []
+        for job, with_ns in enumerate(with_ns_by_job, start=1):
+            f = sc.parse(time_text(job, {('no_way', 1): with_ns / 1000.0}))
+            out.append(f)
+        return out
+
+    def test_two_together_under_when_twice_the_upper_end_is_at_most_25_ms(self):
+        files = self.usable([6e6] * 12)  # 6 ms each: twice 12 ms
+        values, bounds, twice, answer = sc.absolute_failed_search(files)
+        self.assertEqual((bounds, twice, answer), ((6.0, 6.0), 12.0, 'under'))
+
+    def test_two_together_over_when_twice_the_lower_end_is_above_25_ms(self):
+        self.assertEqual(sc.absolute_failed_search(self.usable([13e6] * 12))[3], 'over')
+
+    def test_two_together_inconclusive_when_the_interval_straddles(self):
+        files = self.usable([5e6] * 6 + [20e6] * 6)  # interval 5 to 20: twice the upper end 40, twice the lower 10
+        self.assertEqual(sc.absolute_failed_search(files)[3], 'inconclusive')
+
+    def test_it_decides_nothing_in_the_verdict(self):
+        self.assertEqual(verdict(all_files({('no_way', 1): 0.5})), sc.KEEP)
+
+
 class ReportTests(unittest.TestCase):
     def write(self, texts):
         folder = tempfile.mkdtemp()
@@ -285,6 +309,7 @@ class ReportTests(unittest.TestCase):
     def test_the_report_of_good_files_says_keep_and_shows_the_raw_times(self):
         text, _ = sc.report(self.write(self.good_texts()))
         self.assertIn('Verdict: keep', text)
+        self.assertIn('two together: under 25 ms', text)
         self.assertIn('one search 500 ns with, 1000 ns without', text)
 
     def test_the_exit_status_is_1_for_invalid_and_0_for_keep(self):

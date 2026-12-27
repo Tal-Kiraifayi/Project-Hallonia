@@ -17,6 +17,9 @@ Value and interval
 - Kept: the failed search ("no_way", one at a time) is faster and every place, at both batch sizes, is not more than 5%
   slower. Dropped: "no_way" is not faster, or any place fails. Anything else: inconclusive, with no second helping:
   a new run is the owner's call. The raw times (median ns for one search, both sides) are reported beside the ratios.
+  Also, for section 6 of docs/search-cost-design.md and deciding nothing here: the median time of one "no_way" search
+  with the memory in each job, its interval across the jobs, twice the upper end, and "two together: under / over
+  25 ms / inconclusive".
 
 What makes a verdict at all (checked before any value is looked at)
 - FAULT: any route or number of cells that differs between the two sides, or from the untimed reference, in any
@@ -280,6 +283,22 @@ def raw_times(usable):
     return out
 
 
+TOGETHER_MARK_MS = 25.0
+
+
+def absolute_failed_search(usable):
+    """For section 6 of the design: each job's median time in ms of one "no_way" search with the memory, the interval
+    of it across the jobs, twice its upper end, and whether two together are under or over 25 ms or inconclusive.
+    Decides nothing in the verdict. None if there is no interval."""
+    values = [st.median([s.with_ns / 1e6 for s in f.rows if (s.place, s.batch) == FAILED_SEARCH]) for f in usable]
+    bounds = st.interval(values)
+    if bounds is None:
+        return None
+    low, high = bounds
+    answer = 'under' if 2 * high <= TOGETHER_MARK_MS else 'over' if 2 * low > TOGETHER_MARK_MS else 'inconclusive'
+    return values, bounds, 2 * high, answer
+
+
 def report(paths):
     parsed = [parse(pathlib.Path(p).read_text(encoding='utf-8')) for p in paths]
     verdict, table, lines, usable = judge(parsed)
@@ -292,6 +311,15 @@ def report(paths):
         shown_raw = '' if times is None else f'; one search {times[0]:.0f} ns with, {times[1]:.0f} ns without'
         out.append(f'  {place} x{batch}: {len(values)} jobs, ratio with/without {shown}; {faster}; 5% rule {slower}'
                    f'{shown_raw}')
+    absolute = absolute_failed_search(usable)
+    if absolute:
+        values, (low, high), twice, answer = absolute
+        out.append('No way, one search with the memory, median of each job (ms): '
+                   + ', '.join(f'{v:.3f}' for v in values))
+        out.append(f'  interval {low:.3f} to {high:.3f} ms; twice the upper end {twice:.3f} ms; '
+                   f'two together: {answer} {TOGETHER_MARK_MS:.0f} ms' if answer != 'inconclusive'
+                   else f'  interval {low:.3f} to {high:.3f} ms; twice the upper end {twice:.3f} ms; '
+                   f'two together: inconclusive')
     for f in (f for f in parsed if f.mode == 'count' and f.rows):
         out.append('Questions to the world (standing, room, across; cells), with / without:')
         for place in PLACES:
