@@ -112,6 +112,11 @@ final class FreezeChecks {
                     ofTry.ifPresentOrElse(tried::add, () -> writesOfNoTry++);
                     return thrower.build(record, ofTry);
                 }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    return thrower.buildOverWhatCannotBeRead(first);
+                }
             };
         }
 
@@ -965,6 +970,11 @@ final class FreezeChecks {
                         }
                         built.set().run();
                     });
+                }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    return inner.buildOverWhatCannotBeRead(first);
                 }
             };
         }

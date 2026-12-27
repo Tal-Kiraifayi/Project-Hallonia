@@ -458,8 +458,8 @@ final class SecondLoginChecks {
         @Override
         public String claim() {
             return "Diamonds put into the pack, or taken out of it, after the save the second login's file is from; the"
-                    + " same with no record in that file and with one it cannot read: they are there once, and so after"
-                    + " a good save, a quit and a join";
+                    + " same with no record in that file and with one it cannot read (the companion then has an empty"
+                    + " pack and no kit): they are there once, and so after a good save, a quit and a join";
         }
 
         @Override
@@ -473,14 +473,14 @@ final class SecondLoginChecks {
                     counted("no record", true, () -> stored.remove(self().getPersistentDataContainer()),
                             JoinChecks.theKit()),
                     counted("a record it cannot read", true,
-                            () -> withFormat(self().getPersistentDataContainer(), NEWER), null),
+                            () -> withFormat(self().getPersistentDataContainer(), NEWER), Map.of()),
                     List.of(() -> verdict("three diamonds each time")));
         }
 
         /**
          * @param into the diamonds go from the inventory into the pack after the save; else out of it
          * @param toTheContainer done to the container just before that save
-         * @param after what the second login's companion has; null if nobody is to come
+         * @param after what the second login's companion has
          */
         private List<Step> counted(String when, boolean into, Runnable toTheContainer, Map<Integer, ItemStack> after) {
             return oneAfterTheOther(
@@ -507,13 +507,8 @@ final class SecondLoginChecks {
         }
 
         private void isOnce(String when, boolean withTheOwner, Map<Integer, ItemStack> after) {
-            if (after == null) {
-                expectNobody(when);
-                expect(reading().kind() == Reading.Kind.UNREADABLE, when + ": the record is " + reading().kind());
-            } else {
-                expectPack(when, after);
-                expectRecord(when, after);
-            }
+            expectPack(when, after);
+            expectRecord(when, after);
             Map<Material, Integer> outside = withTheOwner ? Map.of(X.getType(), X.getAmount()) : Map.of();
             expect(outside.equals(inInventory(self())) && onTheGround().isEmpty(), when + ": the owner has "
                     + inInventory(self()) + ", and should have " + outside + "; on the ground is " + onTheGround());
@@ -849,45 +844,42 @@ final class SecondLoginChecks {
     }
 
     /**
-     * A second login whose record cannot be read, with a body that will not go: the companion is in no session, and yet
-     * stands there with its pack. A request screen of theirs takes nothing: the coal and the stick stay the owner's.
+     * A second login whose read throws, with a body that will not go: the companion is in no session, and yet stands
+     * there with its pack. A request screen of theirs takes nothing: the coal and the stick stay the owner's. (A record
+     * that cannot be read is no longer the way to this: the companion comes, with an empty pack.)
      */
     private static final class HandOverStaysWithTheOwner extends SecondLoginCheck {
-        private byte[] unreadable;
-
         HandOverStaysWithTheOwner() {
             super(58);
         }
 
         @Override
         public String id() {
-            return "second_login_that_cannot_be_read_takes_nothing_in";
+            return "second_login_that_threw_takes_nothing_in";
         }
 
         @Override
         public String claim() {
-            return "While the companion waits for a second login, and after one whose record cannot be read, with their"
-                    + " body still there: the pack takes nothing in, and a hand-over's coal and stick stay with the"
-                    + " owner";
+            return "While the companion waits for a second login, and after one whose read threw, with their body"
+                    + " still there: the pack takes nothing in, and a hand-over's coal and stick stay with the owner";
         }
 
         @Override
         List<Step> script() {
-            String told = JoinLines.cannotReadWhatTheyCarry(DemoMode.COMPANION_NAME);
+            String told = JoinLines.couldNotJoin(DemoMode.COMPANION_NAME);
             return oneAfterTheOther(
                     List.of(until(this::hasABody), doIt(() -> {
                         packIs(Map.of());
                         expect(whyNot(companion) == null, "staging: the pack takes nothing in to begin with");
                         demo.recordNow(login.id());
-                        withFormat(self().getPersistentDataContainer(), NEWER);
-                        unreadable = saved();
                     })),
                     secondLogin(() -> {
                         expect(whyNot(waited) != null, "the pack takes something in while its companion waits");
-                        putBack(unreadable);
+                        nowThrowsAt(Throwing.READING, false);
                         bodiesStay = true;
                     }, () -> {
                         bodiesStay = false;
+                        expectItThrew("the second login");
                         expectNobody("the second login");
                         expect(player.told().contains(told), "the owner was told " + player.told());
                     }),

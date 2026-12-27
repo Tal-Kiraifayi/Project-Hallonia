@@ -3,6 +3,7 @@ package dev.hallonia.spike.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -82,6 +83,37 @@ class CompanionRecordTest {
         assertEquals(Reading.Kind.MISSING, Reading.missing().kind());
         assertEquals(Reading.Kind.EMPTY, CompanionRecord.read(empty).kind());
         assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(newer).kind());
+    }
+
+    @Test
+    void anUnreadableRecordNamesItsCauseAndTheFormatItCarries() {
+        MapRecordStore newer = new MapRecordStore();
+        newer.putInteger("format", CompanionRecord.FORMAT + 1);
+        MapRecordStore noFormat = new MapRecordStore();
+        noFormat.putBytes("slots", SWORD);
+        MapRecordStore zero = new MapRecordStore();
+        zero.putInteger("format", 0);
+        MapRecordStore badRow = new MapRecordStore();
+        sample(List.of()).write(badRow);
+        badRow.putBytes("slots", SWORD);
+        Reading ofNewer = CompanionRecord.read(newer);
+        assertEquals(Reading.Cause.NEWER_FORMAT, ofNewer.cause());
+        assertEquals(Integer.valueOf(CompanionRecord.FORMAT + 1), ofNewer.formatFound());
+        assertEquals(Reading.Cause.NOT_OUR_SHAPE, CompanionRecord.read(noFormat).cause());
+        assertNull(CompanionRecord.read(noFormat).formatFound());
+        assertEquals(Reading.Cause.NOT_OUR_SHAPE, CompanionRecord.read(zero).cause(), "below 1 is no newer format");
+        assertEquals(Integer.valueOf(0), CompanionRecord.read(zero).formatFound());
+        assertEquals(Reading.Cause.NOT_OUR_SHAPE, CompanionRecord.read(badRow).cause());
+        assertEquals(Integer.valueOf(CompanionRecord.FORMAT), CompanionRecord.read(badRow).formatFound());
+    }
+
+    @Test
+    void theEmptyPackOfAPackThatCannotBeReadHasNoItemAndFullFoodAndHealth() {
+        CompanionRecord empty = CompanionRecord.emptyPack();
+        assertFalse(empty.hasItems());
+        assertEquals(HungerRules.MAX_FOOD, empty.food());
+        assertEquals(HungerRules.START_SATURATION, empty.saturation());
+        assertTrue(empty.health().isEmpty(), "absent: full");
     }
 
     @Test

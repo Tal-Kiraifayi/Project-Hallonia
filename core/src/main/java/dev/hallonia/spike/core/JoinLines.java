@@ -82,11 +82,31 @@ public final class JoinLines {
     }
 
     /**
-     * What an owner is told whose companion's record cannot be read, so that nobody comes in this login: "I can't read
-     * what Ranger carries, so they stay away. Nothing of it is lost." The wording is Proposed.
+     * What an owner is told whose companion's saved pack cannot be read; the companion came all the same, with an empty
+     * pack. One text for each known cause: "Ranger's saved pack can't be read: it was saved by a newer version of the
+     * server. That isn't supported, so they came with an empty pack." The wording is Proposed.
      */
-    public static String cannotReadWhatTheyCarry(String name) {
-        return "I can't read what " + name + " carries, so they stay away. Nothing of it is lost.";
+    public static String cannotReadWhatTheyCarry(String name, Reading.Cause cause) {
+        String why = switch (cause) {
+            case NEWER_FORMAT -> "it was saved by a newer version of the server";
+            case NOT_OUR_SHAPE -> "it is not in a form this version of the server knows";
+        };
+        return name + "'s saved pack can't be read: " + why
+                + ". That isn't supported, so they came with an empty pack.";
+    }
+
+    /**
+     * The one log line of a saved pack that cannot be read, once for each login: the reason code, the format found and
+     * the format known, the owner, and where the old bytes are.
+     *
+     * @param owner the owner as other lines of the log name them
+     * @param oldBytes where the old bytes are now, in words
+     */
+    public static String unreadablePackForTheLog(Reading reading, String owner, String oldBytes) {
+        return "the saved pack of " + owner + " cannot be read, and the companion came with an empty pack and no kit:"
+                + " reason " + reading.cause().code() + ", format found "
+                + (reading.formatFound() == null ? "none" : reading.formatFound()) + ", format known "
+                + CompanionRecord.FORMAT + "; the old bytes are " + oldBytes;
     }
 
     /**

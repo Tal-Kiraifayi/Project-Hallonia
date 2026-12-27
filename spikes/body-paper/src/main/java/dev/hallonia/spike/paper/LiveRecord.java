@@ -116,7 +116,7 @@ final class LiveRecord implements OwnerRecord {
         this.keeper = new RecordKeeper<>(container, log, ItemStack::equals);
         PlayerRecord shadow = new PlayerRecord(PlayerRecord.TRIAL);
         this.join = new RecordAtJoin<>(keeper, decode,
-                () -> shadow.remove(login.getPersistentDataContainer()), log);
+                () -> shadow.remove(login.getPersistentDataContainer()), log, "owner " + login.getUniqueId());
         this.tries = triesOf(login, looks, seams.tries());
     }
 
@@ -142,6 +142,11 @@ final class LiveRecord implements OwnerRecord {
             @Override
             public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
                 return stored.build(player.getPersistentDataContainer(), record, door.bound(), markOf(ofTry));
+            }
+
+            @Override
+            public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                return stored.buildOverWhatCannotBeRead(player.getPersistentDataContainer(), first, door.bound());
             }
         };
     }
@@ -192,8 +197,8 @@ final class LiveRecord implements OwnerRecord {
                 return settledPackOf(inMemory);
             }
         });
-        return asItWas ? MemberMaker.GoneOn.asItWas()
-                : new MemberMaker.GoneOn(Optional.of(JoinLines.asAtTheLastSave(maker.name())), inMemory::dress);
+        return asItWas ? MemberMaker.GoneOn.asItWas() : new MemberMaker.GoneOn(Optional.of(
+                join.takeTheOwnerLine().orElseGet(() -> JoinLines.asAtTheLastSave(maker.name()))), inMemory::dress);
     }
 
     /** What this login's quit leaves for the next one: {@link RecordKeeper#imageOfTheQuit}. */
@@ -233,6 +238,7 @@ final class LiveRecord implements OwnerRecord {
             tries.takeTheAnswer();
             WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
             tellsOfWhatIsInNoRecord(outcome, companion);
+            tellsOfThePackThatCouldNotBeRead(companion);
             tries.beginIfDue(() -> settledPackOf(companion));
             return outcome;
         } finally {
@@ -251,6 +257,19 @@ final class LiveRecord implements OwnerRecord {
             notice.toTell(standstill()).ifPresent(companion::tellOwner);
         } catch (RuntimeException untold) {
             log.once("untold standstill", "the owner could not be told that their companion stands still: " + untold);
+        }
+    }
+
+    /**
+     * At the first tick of a login that came with an empty pack because its record could not be read: after the join
+     * has surely come, once. A second login is told after its welcome instead, and has nothing left here.
+     */
+    private void tellsOfThePackThatCouldNotBeRead(DemoCompanion companion) {
+        try {
+            join.takeTheOwnerLine().ifPresent(companion::tellOwner);
+        } catch (RuntimeException untold) {
+            log.once("untold unreadable",
+                    "the owner could not be told that their saved pack cannot be read: " + untold);
         }
     }
 

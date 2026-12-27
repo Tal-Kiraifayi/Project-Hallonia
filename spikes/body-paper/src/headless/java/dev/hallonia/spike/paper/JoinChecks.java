@@ -56,7 +56,9 @@ final class JoinChecks {
 
     static List<Check> all() {
         return List.of(new BringsTheCompanionAsItWent(), new KitIsGivenOnce(), new AfterTheCompanionDied(),
-                new AfterItWasPutAway(), new WithARecordItCannotRead(), new ThatThrowsAtEachStep(),
+                new AfterItWasPutAway(), new AnUnreadablePackComesEmpty(), new TheOwnerIsToldOfAnUnreadablePack(),
+                new TheLogHasOneLineOfAnUnreadablePack(), new TheOldBytesAreSetAside(), new WhatIsGivenAfterIsKept(),
+                new ThatThrowsAtEachStep(),
                 new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin());
     }
 
@@ -330,6 +332,16 @@ final class JoinChecks {
                         throwsAt(Throwing.THE_FIRST_SET_AFTER_IT_TOOK);
                     });
                 }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    RecordKeeper.SetAside aside = usual.buildOverWhatCannotBeRead(first);
+                    return new RecordKeeper.SetAside(new RecordKeeper.Built(aside.built().written(), () -> {
+                        throwsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK);
+                        aside.built().set().run();
+                        throwsAt(Throwing.THE_FIRST_SET_AFTER_IT_TOOK);
+                    }), aside.oldBytes());
+                }
             };
         }
 
@@ -556,58 +568,243 @@ final class JoinChecks {
     }
 
     /**
-     * A record in the form of a newer version: nobody comes, the owner is told in one line, and the bytes are as they
-     * were after that login's quit. Once it can be read again the companion is as they went. Fails on a write over it.
+     * A pack that cannot be read never keeps the companion away (the owner's ruling of 2026-12-27, section 10.2). Each
+     * of the five checks below plants, at a quit, a record of a newer format and then one not of our shape, lets the
+     * owner join, and demands one thing of the join: the companion comes with an empty pack and no kit; the owner is
+     * told once, in the words of the cause; the log has its one line; the old bytes are set aside under a key of
+     * their own and stay; and what the owner gives from now on is there at the next login. All five share this script;
+     * each reads the answer it names and nothing else.
      */
-    private static final class WithARecordItCannotRead extends JoinCheck {
-        private PersistentDataContainer asWritten;
+    abstract static class OfAPackThatCannotBeRead extends JoinCheck {
+        /** The key of the old bytes, as the page names it. */
+        static final String ASIDE = "hallonia:companion_unreadable";
 
-        WithARecordItCannotRead() {
-            super(47);
+        /** A cause the page names, how it is planted, and the words it has for the owner and for the log. */
+        enum Cause {
+            NEWER_FORMAT("it was saved by a newer version of the server", "newer-format", "99"),
+            NOT_OUR_SHAPE("it is not in a form this version of the server knows", "not-our-shape", "none");
+
+            final String whyForTheOwner;
+            final String code;
+            final String formatFound;
+
+            Cause(String whyForTheOwner, String code, String formatFound) {
+                this.whyForTheOwner = whyForTheOwner;
+                this.code = code;
+                this.formatFound = formatFound;
+            }
+
+            String ownerLine() {
+                return DemoMode.COMPANION_NAME + "'s saved pack can't be read: " + whyForTheOwner
+                        + ". That isn't supported, so they came with an empty pack.";
+            }
+        }
+
+        static final Map<Integer, ItemStack> GIVEN = new TreeMap<>(Map.of(3, named(Material.DIAMOND_SWORD,
+                "given after"), 11, new ItemStack(Material.COBBLESTONE, 12)));
+        private final String id;
+        private final String claim;
+        PersistentDataContainer planted;
+        /** How many lines the log had when this cause was planted. */
+        int linesBefore;
+
+        OfAPackThatCannotBeRead(int number, String id, String claim) {
+            super(number);
+            this.id = id;
+            this.claim = claim;
         }
 
         @Override
-        public String id() {
-            return "join_with_a_record_it_cannot_read";
+        public final String id() {
+            return id;
         }
 
         @Override
-        public String claim() {
-            return "A record of a newer form: nobody comes, the owner is told once that nothing is lost, and after a"
-                    + " quit the file's record is as it was; readable again, the companion is as they went";
+        public final String claim() {
+            return claim;
+        }
+
+        /** In the call of the join, before any tick. */
+        void atTheJoin(Cause cause) {
+        }
+
+        /** Three ticks on: the owner has been told what they are to be. */
+        void afterTheTicks(Cause cause) {
+        }
+
+        /** In the call of the join after the owner gave the companion something. */
+        void atTheSecondJoin(Cause cause) {
+        }
+
+        void afterTheSecondTicks(Cause cause) {
         }
 
         @Override
-        List<Step> script() {
-            Map<Integer, ItemStack> own = aPackOfItsOwn();
-            String told = JoinLines.cannotReadWhatTheyCarry(DemoMode.COMPANION_NAME);
+        final List<Step> script() {
+            return oneAfterTheOther(forThe(Cause.NEWER_FORMAT), forThe(Cause.NOT_OUR_SHAPE), List.of(this::whatCame));
+        }
+
+        private List<Step> forThe(Cause cause) {
             return oneAfterTheOther(
-                    List.of(doIt(() -> {
-                        expect(player.told().contains(JoinLines.welcome(DemoMode.COMPANION_NAME,
-                                CompanionCommand.HELP)), "the check does not hear what this player is told: "
-                                + player.told());
-                        packIs(own);
-                        atTheQuit(container -> asWritten = withFormat(container, NEWER));
+                    List.of(until(this::hasABody), doIt(() -> {
+                        packIs(aPackOfItsOwn());
+                        linesBefore = lines.size();
+                        atTheQuit(container -> planted = plant(container, cause));
                     })),
                     again(() -> {
-                        expectNobody("the join");
                         atTheQuit(container -> { });
+                        atTheJoin(cause);
                     }),
-                    List.of(ticks(3), doIt(() -> {
-                        // Other players' joins and quits, of the checks beside this one, are told here too.
-                        expect(player.told().stream().filter(told::equals).count() == 1 && !player.told()
-                                .contains(JoinLines.couldNotJoin(DemoMode.COMPANION_NAME)),
-                                "the owner was told " + player.told());
-                        logOut();
-                    }), until(() -> !isOn()), doIt(() -> {
-                        PersistentDataContainer inFile = recordIn(fromItsFile().getPersistentDataContainer());
-                        expect(asWritten.equals(inFile), "the record in the file is not as it was");
-                        logIn();
-                        expectNobody("the second join");
-                        atTheQuit(container -> withFormat(container, CompanionRecord.FORMAT));
-                    })),
-                    again(() -> expectPack("readable again", own)),
-                    List.of(this::whatCame));
+                    List.of(ticks(3), doIt(() -> afterTheTicks(cause)), until(this::hasABody),
+                            doIt(() -> packIs(GIVEN))),
+                    again(() -> atTheSecondJoin(cause)),
+                    List.of(ticks(3), doIt(() -> afterTheSecondTicks(cause))));
+        }
+
+        /** What a quit leaves in the container: the record the demo wrote, then this on top of it. */
+        private PersistentDataContainer plant(PersistentDataContainer container, Cause cause) {
+            if (cause == Cause.NEWER_FORMAT) {
+                return withFormat(container, NEWER);
+            }
+            PersistentDataContainer junk = container.getAdapterContext().newPersistentDataContainer();
+            junk.set(new NamespacedKey("hallonia", "slots"), PersistentDataType.BYTE_ARRAY, new byte[] {1, 2, 3});
+            container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, junk);
+            return junk;
+        }
+
+        // ---- what the checks look at ----
+
+        final List<String> logLinesOfThePack() {
+            return lines.subList(linesBefore, lines.size()).stream()
+                    .filter(line -> line.contains("cannot be read")).toList();
+        }
+
+        final long toldOf(Cause cause) {
+            return player.told().stream().filter(cause.ownerLine()::equals).count();
+        }
+
+        final void expectTheOldBytes(String when, PersistentDataContainer holder) {
+            PersistentDataContainer aside = holder.has(stored.asideKey(), PersistentDataType.TAG_CONTAINER)
+                    ? holder.get(stored.asideKey(), PersistentDataType.TAG_CONTAINER) : null;
+            expect(planted.equals(aside), when + ": the old bytes are not under " + stored.asideKey() + ", but "
+                    + aside);
+        }
+
+        final void expectTheHeardWelcome(String when) {
+            expect(player.told().contains(JoinLines.welcome(DemoMode.COMPANION_NAME, CompanionCommand.HELP)),
+                    when + ": the check does not hear what this player is told: " + player.told());
+        }
+    }
+
+    /** The companion comes, with an empty pack and no kit, full food and health, and the new pack is the record. */
+    private static final class AnUnreadablePackComesEmpty extends OfAPackThatCannotBeRead {
+        AnUnreadablePackComesEmpty() {
+            super(47, "join_with_a_pack_it_cannot_read_comes_with_nothing", "A record of a newer format, and one not of"
+                    + " our shape: the companion comes all the same, with an empty pack and no kit, full food and"
+                    + " health, and its record is that empty pack");
+        }
+
+        @Override
+        void atTheJoin(Cause cause) {
+            String when = "the join, " + cause;
+            expect(companion != null, when + ": nobody came");
+            expectPack(when, Map.of());
+            expectState(when, 20, FULL_HEALTH);
+            expectRecord(when, Map.of());
+        }
+
+        @Override
+        void afterTheTicks(Cause cause) {
+            expect(companion != null && hasABody(), cause + ": no companion with a body after three ticks");
+            expect(!player.told().contains(JoinLines.couldNotJoin(DemoMode.COMPANION_NAME)), cause
+                    + ": the owner was told that the join threw");
+        }
+    }
+
+    /** The owner is told once, in one line, in the words of the cause; the next login is told nothing of it. */
+    private static final class TheOwnerIsToldOfAnUnreadablePack extends OfAPackThatCannotBeRead {
+        TheOwnerIsToldOfAnUnreadablePack() {
+            super(83, "join_with_a_pack_it_cannot_read_tells_the_owner_once", "A record of a newer format, and one not"
+                    + " of our shape: the owner is told once, in plain words that name the cause and say that it is"
+                    + " not supported, and the next login is told nothing of it");
+        }
+
+        @Override
+        void afterTheTicks(Cause cause) {
+            expectTheHeardWelcome(cause.toString());
+            expect(toldOf(cause) == 1, cause + ": the owner was told " + toldOf(cause) + " times: " + player.told());
+        }
+
+        @Override
+        void afterTheSecondTicks(Cause cause) {
+            expectTheHeardWelcome(cause + ", the next login");
+            expect(toldOf(cause) == 0, cause + ", the next login: the owner was told again: " + player.told());
+        }
+    }
+
+    /** One line in the log for each login, with the reason code, both formats, the owner and where the bytes are. */
+    private static final class TheLogHasOneLineOfAnUnreadablePack extends OfAPackThatCannotBeRead {
+        TheLogHasOneLineOfAnUnreadablePack() {
+            super(84, "join_with_a_pack_it_cannot_read_logs_one_line", "A record of a newer format, and one not of our"
+                    + " shape: the log has one line for that login, with the reason code, the format found and the"
+                    + " one known, the owner's id and where the old bytes are; the next login adds none");
+        }
+
+        @Override
+        void afterTheTicks(Cause cause) {
+            List<String> found = logLinesOfThePack();
+            expect(found.size() == 1, cause + ": the log has " + found.size() + " lines of it: " + found);
+            String line = found.isEmpty() ? "" : found.getFirst();
+            for (String part : List.of("owner " + login.id(), "reason " + cause.code, "format found "
+                    + cause.formatFound + ",", "format known " + CompanionRecord.FORMAT + ";", ASIDE)) {
+                expect(line.contains(part), cause + ": the line lacks '" + part + "': " + line);
+            }
+        }
+
+        @Override
+        void afterTheSecondTicks(Cause cause) {
+            expect(logLinesOfThePack().size() == 1, cause + ", the next login: the log has "
+                    + logLinesOfThePack().size() + " lines of it: " + logLinesOfThePack());
+        }
+    }
+
+    /** The old bytes are under a key of their own, as they were, and no login after changes or reads them. */
+    private static final class TheOldBytesAreSetAside extends OfAPackThatCannotBeRead {
+        TheOldBytesAreSetAside() {
+            super(85, "join_with_a_pack_it_cannot_read_sets_the_old_bytes_aside", "A record of a newer format, and one"
+                    + " not of our shape: the old bytes are in the player's data under a key of their own, byte for"
+                    + " byte, at the join and in the file after the next quit");
+        }
+
+        @Override
+        void atTheJoin(Cause cause) {
+            expectTheOldBytes("the join, " + cause, self().getPersistentDataContainer());
+        }
+
+        @Override
+        void atTheSecondJoin(Cause cause) {
+            expectTheOldBytes("the file, " + cause, fromItsFile().getPersistentDataContainer());
+            expectTheOldBytes("the next login, " + cause, self().getPersistentDataContainer());
+        }
+    }
+
+    /** What the owner gives from now on is not lost at each log-out: the next login has it. */
+    private static final class WhatIsGivenAfterIsKept extends OfAPackThatCannotBeRead {
+        WhatIsGivenAfterIsKept() {
+            super(86, "join_with_a_pack_it_cannot_read_keeps_what_is_given_after", "A record of a newer format, and one"
+                    + " not of our shape: what the owner gives the companion after it came is in the record at the"
+                    + " next quit and is the pack at the next login");
+        }
+
+        @Override
+        void atTheSecondJoin(Cause cause) {
+            String when = "the next login, " + cause;
+            expect(companion != null, when + ": nobody came");
+            expectPack(when, GIVEN);
+            expectRecord(when, GIVEN);
+            PlayerRecord.Items inFile = PlayerRecord.Items.of(stored.read(fromItsFile().getPersistentDataContainer())
+                    .record());
+            expect(GIVEN.equals(inFile.slots()), when + ": the file's record holds " + inFile.slots());
         }
     }
 

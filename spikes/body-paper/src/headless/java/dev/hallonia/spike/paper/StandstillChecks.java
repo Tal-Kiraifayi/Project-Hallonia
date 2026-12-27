@@ -101,6 +101,11 @@ final class StandstillChecks {
                         built.set().run();
                     });
                 }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    return counted.buildOverWhatCannotBeRead(first);
+                }
             };
         }
 

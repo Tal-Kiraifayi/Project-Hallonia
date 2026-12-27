@@ -37,9 +37,16 @@ final class PlayerRecord {
     static final NamespacedKey TRIAL = new NamespacedKey("hallonia", "companion_trial");
 
     private final NamespacedKey key;
+    /** Where the bytes of a record that could not be read are set aside: the key's own name, then this ending. */
+    private final NamespacedKey asideKey;
 
     PlayerRecord(NamespacedKey key) {
         this.key = key;
+        this.asideKey = new NamespacedKey(key.getNamespace(), key.getKey() + "_unreadable");
+    }
+
+    NamespacedKey asideKey() {
+        return asideKey;
     }
 
     NamespacedKey key() {
@@ -91,6 +98,43 @@ final class PlayerRecord {
         CompanionRecord.Written written = there ? record.replace(store, bound, ofTry)
                 : record.write(store, bound, ofTry);
         return new RecordKeeper.Built(written, () -> owner.set(key, PersistentDataType.TAG_CONTAINER, inside));
+    }
+
+    /**
+     * The first record, built aside, over one that cannot be read. Its set puts the new record under the key first, so
+     * that the container is never left with no record, and then the old bytes under {@link #asideKey}, replacing any
+     * that were set aside before. If the old value is no container, or the second step throws, the old bytes are
+     * dropped, and the answer says so.
+     *
+     * @platform.paper set-aside: A nested container is copied whole under another key of ours in the player's own
+     *     PersistentDataContainer (PersistentDataContainer#get and #set with TAG_CONTAINER), which the game saves with
+     *     the inventory. Tested by the record checks that plant a newer and a malformed record.
+     * @platform.neoforge set-aside: A second player attachment, or the old tag in the same one. Not built.
+     */
+    RecordKeeper.SetAside buildOverWhatCannotBeRead(PersistentDataContainer owner, CompanionRecord first,
+                                                    long bound) {
+        PersistentDataContainer inside = owner.getAdapterContext().newPersistentDataContainer();
+        CompanionRecord.Written written = first.write(new Store(inside), bound, Optional.empty());
+        PersistentDataContainer old = owner.has(key, PersistentDataType.TAG_CONTAINER)
+                ? owner.get(key, PersistentDataType.TAG_CONTAINER) : null;
+        String[] oldBytes = {"dropped"};
+        Runnable set = () -> {
+            owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
+            oldBytes[0] = setAside(owner, old);
+        };
+        return new RecordKeeper.SetAside(new RecordKeeper.Built(written, set), () -> oldBytes[0]);
+    }
+
+    private String setAside(PersistentDataContainer owner, PersistentDataContainer old) {
+        if (old == null) {
+            return "dropped: the key held something that is not a container";
+        }
+        try {
+            owner.set(asideKey, PersistentDataType.TAG_CONTAINER, old);
+            return "set aside under " + asideKey + " in the player's data, unread";
+        } catch (RuntimeException threw) {
+            return "dropped: setting them aside threw " + threw;
+        }
     }
 
     private PersistentDataContainer copyOfWhatIsThere(PersistentDataContainer owner) {

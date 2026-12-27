@@ -59,6 +59,11 @@ class LeftOutAtTheQuitTest {
                 }
             });
         }
+
+        @Override
+        public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+            throw new UnsupportedOperationException("no record that cannot be read here");
+        }
     };
 
     private static CompanionRecord record(String... slots) {

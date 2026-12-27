@@ -127,6 +127,15 @@ public final class CompanionRecord {
         return health;
     }
 
+    /**
+     * What a companion has whose saved pack could not be read: no item, full food, the starting saturation, full
+     * health. It is no kit: the record that could not be read is the proof that the kit was given once.
+     */
+    public static CompanionRecord emptyPack() {
+        return new CompanionRecord(Map.of(), List.of(), List.of(), HungerRules.MAX_FOOD,
+                HungerRules.START_SATURATION, OptionalDouble.empty());
+    }
+
     public boolean hasItems() {
         return !slots.isEmpty() || !beside.isEmpty() || !unread.isEmpty();
     }
@@ -364,11 +373,19 @@ public final class CompanionRecord {
     /** Reads a store that holds a record's keys; "missing" is the caller's answer, for no store at all. */
     public static Reading read(RecordStore store) {
         Integer format = store.integer(FORMAT_KEY);
+        Reading reading = readOfFormat(store, format);
+        return reading.kind() == Reading.Kind.UNREADABLE ? reading.withFormat(format) : reading;
+    }
+
+    private static Reading readOfFormat(RecordStore store, Integer format) {
         if (format == null) {
             return Reading.unreadable("no format number");
         }
-        if (format > FORMAT || format < 1) {
-            return Reading.unreadable("format " + format + ", this version reads up to " + FORMAT);
+        if (format > FORMAT) {
+            return Reading.newer("format " + format + ", this version reads up to " + FORMAT, format);
+        }
+        if (format < 1) {
+            return Reading.unreadable("format " + format + ", this version reads from 1 up to " + FORMAT);
         }
         Map<Integer, byte[]> slots = new TreeMap<>();
         List<RecordStore> slotRows = rows(store, SLOTS);

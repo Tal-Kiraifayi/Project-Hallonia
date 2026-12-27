@@ -30,7 +30,10 @@ class RecordAtJoinTest {
 
     /** The container of one owner, which outlives a login: what it holds, null for no record. */
     private CompanionRecord held;
-    private boolean unreadable;
+    /** What the container holds that cannot be read; null: nothing of the kind. */
+    private Reading cannotBeRead;
+    /** What was set aside when the first record went over one that cannot be read; null: nothing. */
+    private Reading setAside;
     private boolean readThrows;
     private boolean setThrowsBefore;
     private boolean setThrowsAfter;
@@ -83,15 +86,27 @@ class RecordAtJoinTest {
                 if (readThrows) {
                     throw new IllegalStateException("read");
                 }
-                return unreadable ? Reading.unreadable("newer") : held == null ? Reading.missing() : Reading.of(held);
+                return cannotBeRead != null ? cannotBeRead
+                        : held == null ? Reading.missing() : Reading.of(held);
             }
 
             @Override
             public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
                 return new RecordKeeper.Built(new CompanionRecord.Written(List.of(), 0L, true), () -> set(record));
             }
+
+            @Override
+            public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                Reading old = cannotBeRead;
+                CompanionRecord.Written written = new CompanionRecord.Written(List.of(), 0L, true);
+                return new RecordKeeper.SetAside(new RecordKeeper.Built(written, () -> {
+                    set(first);
+                    setAside = old;
+                    cannotBeRead = null;
+                }), () -> "set aside under a key of its own");
+            }
         }, log, String::equals);
-        return new RecordAtJoin<>(keeper, raw -> decode.apply(raw), this::deleteShadow, log);
+        return new RecordAtJoin<>(keeper, raw -> decode.apply(raw), this::deleteShadow, log, "owner 42");
     }
 
     private void set(CompanionRecord record) {
@@ -161,16 +176,97 @@ class RecordAtJoinTest {
                 () -> assertEquals(0, sets, "records set"));
     }
 
+    private static final Reading NEWER = Reading.newer("format 99, this version reads up to 1", 99);
+    private static final Reading NOT_OURS = Reading.unreadable("no format number");
+
+    /** The ruling of 2026-12-27: a pack error never keeps the companion away. No kit: a record is there. */
     @Test
-    void aRecordThatCannotBeReadMakesNobodyAndIsLeftAsItIs() {
-        unreadable = true;
-        StaysAway away = assertThrows(StaysAway.class, () -> login().make("Wren", maker));
+    void aRecordThatCannotBeReadComesWithAnEmptyPackAndNoKitAndTheFirstRecordSetOverIt() {
+        cannotBeRead = NEWER;
+        assertEquals("as it went {} food 20", login().make("Wren", maker));
         assertAll(
-                () -> assertEquals(JoinLines.cannotReadWhatTheyCarry("Wren"), away.ownerLine()),
-                () -> assertNull(maker.asked, "the maker was asked"),
+                () -> assertEquals(State.NEW, maker.asked, "the keeper as the pack is made"),
+                () -> assertEquals(State.OPEN, keeper.state()),
+                () -> assertEquals(KIT, held, "the record of the pack the maker reports is set"),
+                () -> assertSame(NEWER, setAside, "the old bytes were set aside by the same set"),
+                () -> assertEquals(1, sets, "records set"),
+                () -> assertEquals(1, deleted, "shadows deleted"));
+    }
+
+    @Test
+    void theOwnerAndTheLogAreToldOfANewerFormatOnceInTheWordsOfItsCause() {
+        cannotBeRead = NEWER;
+        RecordAtJoin<String, String> join = login();
+        join.make("Wren", maker);
+        assertAll(
+                () -> assertEquals(Optional.of("Wren's saved pack can't be read: it was saved by a newer version of"
+                        + " the server. That isn't supported, so they came with an empty pack."),
+                        join.takeTheOwnerLine()),
+                () -> assertEquals(Optional.empty(), join.takeTheOwnerLine(), "once"),
+                () -> assertEquals(List.of("the saved pack of owner 42 cannot be read, and the companion came with an"
+                        + " empty pack and no kit: reason newer-format, format found 99, format known 1; the old bytes"
+                        + " are set aside under a key of its own"), said));
+    }
+
+    @Test
+    void aRecordNotOfOurShapeIsToldInItsOwnWordsWithNoFormatFound() {
+        cannotBeRead = NOT_OURS;
+        RecordAtJoin<String, String> join = login();
+        join.make("Wren", maker);
+        assertAll(
+                () -> assertEquals(Optional.of("Wren's saved pack can't be read: it is not in a form this version of"
+                        + " the server knows. That isn't supported, so they came with an empty pack."),
+                        join.takeTheOwnerLine()),
+                () -> assertEquals(1, said.size()),
+                () -> assertTrue(said.getFirst().contains("reason not-our-shape, format found none, format known 1;"),
+                        said.getFirst()));
+    }
+
+    @Test
+    void noOneIsToldOfAPackThatWasReadOrMissing() {
+        held = STAGED;
+        RecordAtJoin<String, String> join = login();
+        join.make("Wren", maker);
+        assertAll(() -> assertEquals(Optional.empty(), join.takeTheOwnerLine()), () -> assertEquals(List.of(), said));
+    }
+
+    @Test
+    void theNextLoginAfterARecordThatCannotBeReadReadsTheNewPackAndIsToldNothing() {
+        cannotBeRead = NEWER;
+        login().make("Wren", maker);
+        keeper.quit(pack(STAGED));
+        RecordAtJoin<String, String> next = login();
+        assertEquals("as it went {3=ruby, 7=bread} food 7", next.make("Wren", maker));
+        assertAll(() -> assertEquals(Optional.empty(), next.takeTheOwnerLine()), () -> assertEquals(1, said.size()));
+    }
+
+    /** All or nothing: nothing is set over it before the maker has made the companion, and a throw leaves it so. */
+    @Test
+    void aMakerThatThrowsOverARecordThatCannotBeReadLeavesItAsItIsAndTellsNobody() {
+        cannotBeRead = NEWER;
+        maker.throwing = true;
+        RecordAtJoin<String, String> join = login();
+        assertThrows(IllegalStateException.class, () -> join.make("Wren", maker));
+        join.nobodyCame();
+        assertAll(
                 () -> assertEquals(State.CLOSED, keeper.state()),
+                () -> assertSame(NEWER, cannotBeRead),
+                () -> assertNull(setAside),
                 () -> assertEquals(0, sets, "records set"),
-                () -> assertEquals(0, deleted, "shadows deleted"));
+                () -> assertEquals(Optional.empty(), join.takeTheOwnerLine()),
+                () -> assertEquals(List.of(), said));
+    }
+
+    @Test
+    void aFirstRecordOverARecordThatCannotBeReadThatThrowsLeavesItAsItIsAndTheNextLoginReadsAgain() {
+        cannotBeRead = NEWER;
+        setThrowsBefore = true;
+        assertThrows(IllegalStateException.class, () -> login().make("Wren", maker));
+        assertAll(() -> assertSame(NEWER, cannotBeRead), () -> assertNull(setAside), () -> assertEquals(State.CLOSED,
+                keeper.state()));
+        setThrowsBefore = false;
+        assertEquals("as it went {} food 20", login().make("Wren", maker));
+        assertSame(NEWER, setAside);
     }
 
     /** Never taken for a record that is missing: no kit, nothing written, and the next login reads again. */
@@ -316,18 +412,23 @@ class RecordAtJoinTest {
                 () -> assertEquals(State.OPEN, keeper.state()));
     }
 
+    /** The memory takes the place of what it had with an empty pack, as for a record that says so; no kit. */
     @Test
-    void aSecondLoginOnARecordThatCannotBeReadLeavesTheMemoryUnusedAndTheRecordAsItIs() {
+    void aSecondLoginOnARecordThatCannotBeReadHasAnEmptyPackAndTheFirstRecordSetOverIt() {
         held = STAGED;
-        unreadable = true;
-        StaysAway away = assertThrows(StaysAway.class,
-                () -> login().goesOn("Wren", Optional.of(STAGED), inMemory));
+        cannotBeRead = NEWER;
+        RecordAtJoin<String, String> join = login();
+        assertFalse(join.goesOn("Wren", Optional.of(STAGED), inMemory));
         assertAll(
-                () -> assertEquals(JoinLines.cannotReadWhatTheyCarry("Wren"), away.ownerLine()),
-                () -> assertNull(inMemory.asked, "the companion was asked"),
-                () -> assertEquals(State.CLOSED, keeper.state()),
-                () -> assertEquals(0, sets, "records set"),
-                () -> assertEquals(0, deleted, "shadows deleted"));
+                () -> assertEquals("as it went {} food 20", inMemory.has),
+                () -> assertEquals(State.NEW, inMemory.asked, "the keeper as the pack is made"),
+                () -> assertEquals(State.OPEN, keeper.state()),
+                () -> assertEquals(KIT, held),
+                () -> assertSame(NEWER, setAside),
+                () -> assertEquals(Optional.of("Wren's saved pack can't be read: it was saved by a newer version of"
+                        + " the server. That isn't supported, so they came with an empty pack."),
+                        join.takeTheOwnerLine()),
+                () -> assertEquals(1, said.size()));
     }
 
     @Test

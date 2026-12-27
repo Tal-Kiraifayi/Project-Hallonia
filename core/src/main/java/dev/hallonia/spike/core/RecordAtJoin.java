@@ -7,7 +7,9 @@ import java.util.function.Function;
  * What one login's stored record comes to as its owner joins, all or nothing (the stored-record page of bug #434,
  * section 10.2, steps 1 to 5; step 6, the seat, the body and the welcome, is the session's). A throw at any step goes
  * on to the caller, and nobody is made; {@link #nobodyCame} is then to be called. A throw is never taken for a record
- * that is missing.
+ * that is missing. A record that cannot be read is no throw and keeps no companion away: it comes with an empty pack
+ * and no kit (the record is the proof that the kit was given), the old bytes are set aside or dropped, the new pack is
+ * saved as usual from then on, and the owner and the log are told why ({@link #takeTheOwnerLine}).
  *
  * @param <I> the platform's item
  * @param <M> the companion, as the platform makes it
@@ -51,32 +53,36 @@ public final class RecordAtJoin<I, M> {
     private final Function<byte[], Optional<I>> decode;
     private final Runnable deleteShadow;
     private final BoundedLog log;
+    private final String owner;
+    /** What the owner is still to be told of a pack that could not be read; empty once it is taken. */
+    private Optional<String> ownerLine = Optional.empty();
 
     /**
      * @param keeper this login's own, not read yet
      * @param decode as {@link Restored#of} asks it
      * @param deleteShadow deletes the record's shadow of the version before, unread
+     * @param owner the owner as other lines of the log name them, for the line of a pack that cannot be read
      */
     public RecordAtJoin(RecordKeeper<I> keeper, Function<byte[], Optional<I>> decode, Runnable deleteShadow,
-                        BoundedLog log) {
+                        BoundedLog log, String owner) {
         this.keeper = keeper;
         this.decode = decode;
         this.deleteShadow = deleteShadow;
         this.log = log;
+        this.owner = owner;
     }
 
     /**
      * The companion of a login that has none in memory.
      *
      * @param name the companion's, for the line its owner is told if the record cannot be read
-     * @throws StaysAway if the record cannot be read: nothing is written over it in this login
      */
     public M make(String name, Maker<I, M> maker) {
         Reading reading = keeper.read();
         M made = switch (reading.kind()) {
             case MISSING -> withTheFirstRecord(maker);
             case EMPTY, FOUND -> asItWent(reading.record(), maker);
-            case UNREADABLE -> throw cannotBeRead(name, reading);
+            case UNREADABLE -> withAnEmptyPack(name, reading, maker);
         };
         forgetTheShadow();
         return made;
@@ -86,6 +92,29 @@ public final class RecordAtJoin<I, M> {
         M made = maker.withItsKit();
         keeper.openWithFirst(maker.packOf(made));
         return made;
+    }
+
+    /** No kit: a record is there, and it is the proof that the kit was given. The old bytes are set aside. */
+    private M withAnEmptyPack(String name, Reading reading, Maker<I, M> maker) {
+        CompanionRecord empty = CompanionRecord.emptyPack();
+        M made = maker.asItWent(Restored.of(empty, decode), empty);
+        sayWhy(name, reading, keeper.openOverWhatCannotBeRead(maker.packOf(made)));
+        return made;
+    }
+
+    private void sayWhy(String name, Reading reading, String oldBytes) {
+        ownerLine = Optional.of(JoinLines.cannotReadWhatTheyCarry(name, reading.cause()));
+        log.once(reading.cause().code(), JoinLines.unreadablePackForTheLog(reading, owner, oldBytes));
+    }
+
+    /**
+     * What the owner is told of a pack that could not be read, once, if this login's join met one; the join tells it
+     * once it has surely come. Empty after that.
+     */
+    public Optional<String> takeTheOwnerLine() {
+        Optional<String> line = ownerLine;
+        ownerLine = Optional.empty();
+        return line;
     }
 
     private M asItWent(CompanionRecord record, Maker<I, M> maker) {
@@ -99,14 +128,14 @@ public final class RecordAtJoin<I, M> {
     /**
      * A second login while the companion is in memory (section 10.2, the second table, steps 1 to 5). If the container
      * holds what the first login's quit left, the pack in memory goes on. Otherwise the container has the word, and the
-     * companion is made as it says, or gets the first record and one kit if there is none. A throw goes on to the
-     * caller, who then ends the companion with nothing handed out; {@link #nobodyCame} is to be called.
+     * companion is made as it says, or gets the first record and one kit if there is none; if the record cannot be
+     * read, it has an empty pack and no kit, and the first record is set over it. A throw goes on to the caller, who
+     * then ends the companion with nothing handed out; {@link #nobodyCame} is to be called.
      *
      * @param name the companion's, for the line its owner is told if the record cannot be read
      * @param image what the container held as the first login's quit was done; empty if its last write threw, or if it
      *     never came
      * @return true if the companion in memory goes on as it was
-     * @throws StaysAway if the record cannot be read: nothing is written over it in this login
      */
     public boolean goesOn(String name, Optional<CompanionRecord> image, InMemory<I> inMemory) {
         Reading reading = keeper.read();
@@ -117,7 +146,12 @@ public final class RecordAtJoin<I, M> {
                 yield false;
             }
             case EMPTY, FOUND -> asTheQuitLeftIt(reading.record(), image) || becomes(reading.record(), inMemory);
-            case UNREADABLE -> throw cannotBeRead(name, reading);
+            case UNREADABLE -> {
+                CompanionRecord empty = CompanionRecord.emptyPack();
+                inMemory.becomes(Restored.of(empty, decode), empty);
+                sayWhy(name, reading, keeper.openOverWhatCannotBeRead(inMemory.packNow()));
+                yield false;
+            }
         };
         forgetTheShadow();
         return asItWas;
@@ -139,11 +173,6 @@ public final class RecordAtJoin<I, M> {
         // The point of no return, as at a first join: only now may anything be written.
         keeper.open(items);
         return false;
-    }
-
-    private static StaysAway cannotBeRead(String name, Reading reading) {
-        return new StaysAway(JoinLines.cannotReadWhatTheyCarry(name),
-                "the companion's record cannot be read, and is left as it is: " + reading.reason());
     }
 
     /** The join made nobody, at whichever step: the keeper closes, and nothing is written in this login. */

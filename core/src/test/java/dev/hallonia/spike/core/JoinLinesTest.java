@@ -92,9 +92,25 @@ class JoinLinesTest {
 
     /** The line of the stored-record page, section 10.3, for a record that cannot be read. */
     @Test
-    void theLineOfARecordThatCannotBeReadReadsInFull() {
-        assertEquals("I can't read what Ranger carries, so they stay away. Nothing of it is lost.",
-                JoinLines.cannotReadWhatTheyCarry("Ranger"));
+    void theLinesOfAPackThatCannotBeReadReadInFullForEachCause() {
+        assertEquals("Ranger's saved pack can't be read: it was saved by a newer version of the server. That isn't"
+                + " supported, so they came with an empty pack.",
+                JoinLines.cannotReadWhatTheyCarry("Ranger", Reading.Cause.NEWER_FORMAT));
+        assertEquals("Ranger's saved pack can't be read: it is not in a form this version of the server knows. That"
+                + " isn't supported, so they came with an empty pack.",
+                JoinLines.cannotReadWhatTheyCarry("Ranger", Reading.Cause.NOT_OUR_SHAPE));
+    }
+
+    @Test
+    void theLogLineNamesTheReasonCodeBothFormatsTheOwnerAndWhereTheOldBytesAre() {
+        assertEquals("the saved pack of owner 7 cannot be read, and the companion came with an empty pack and no kit:"
+                + " reason newer-format, format found 99, format known " + CompanionRecord.FORMAT
+                + "; the old bytes are set aside under k",
+                JoinLines.unreadablePackForTheLog(Reading.newer("format 99", 99), "owner 7", "set aside under k"));
+        assertEquals("the saved pack of owner 7 cannot be read, and the companion came with an empty pack and no kit:"
+                + " reason not-our-shape, format found none, format known " + CompanionRecord.FORMAT
+                + "; the old bytes are dropped",
+                JoinLines.unreadablePackForTheLog(Reading.unreadable("no format number"), "owner 7", "dropped"));
     }
 
     @Test

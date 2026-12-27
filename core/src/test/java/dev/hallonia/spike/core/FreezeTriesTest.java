@@ -74,6 +74,11 @@ class FreezeTriesTest {
                 container = next;
             });
         }
+
+        @Override
+        public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+            throw new UnsupportedOperationException("no record that cannot be read here");
+        }
     }
 
     private void save() {

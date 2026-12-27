@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,7 +47,7 @@ class RecordKeeperTest {
     private static final class PlayersContainer implements RecordKeeper.Container {
         private static final Runnable NOTHING = () -> { };
 
-        final MapRecordStore store = new MapRecordStore();
+        MapRecordStore store = new MapRecordStore();
         boolean there;
         boolean readThrows;
         Throwing writes = Throwing.NEVER;
@@ -87,6 +88,31 @@ class RecordKeeperTest {
             }
             CompanionRecord.Written written = record.write(new MapRecordStore());
             return new RecordKeeper.Built(written, () -> set(record, ofTry));
+        }
+
+        /** The format number of the record that cannot be read, once it is set aside; null: none is. */
+        Integer setAside;
+
+        @Override
+        public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+            asked++;
+            numbers.add(OptionalInt.empty());
+            if (writes == Throwing.IN_THE_BUILDING) {
+                throw new IllegalStateException("not built");
+            }
+            Integer old = store.integer("format");
+            CompanionRecord.Written written = first.write(new MapRecordStore());
+            return new RecordKeeper.SetAside(new RecordKeeper.Built(written, () -> {
+                MapRecordStore unreadable = store;
+                store = new MapRecordStore();
+                try {
+                    set(first, OptionalInt.empty());
+                } catch (RuntimeException | Error threw) {
+                    store = unreadable;
+                    throw threw;
+                }
+                setAside = old;
+            }), () -> "aside, format " + old);
         }
 
         private void set(CompanionRecord record, OptionalInt ofTry) {
@@ -135,6 +161,14 @@ class RecordKeeperTest {
             void happen(RecordKeeper<String> keeper, PlayersContainer container) {
                 container.holdsANewerRecord();
                 keeper.read();
+            }
+        },
+        UNREADABLE_AND_THE_FIRST_SET_OVER_IT {
+            @Override
+            void happen(RecordKeeper<String> keeper, PlayersContainer container) {
+                container.holdsANewerRecord();
+                keeper.read();
+                keeper.openOverWhatCannotBeRead(now(KIT));
             }
         },
         MISSING_AND_THE_FIRST_SET {
@@ -297,11 +331,12 @@ class RecordKeeperTest {
         return Restored.of(record, raw -> Optional.of(new String(raw, StandardCharsets.UTF_8)));
     }
 
-    // The table: every state with every event, 48 pairs. "asked" is how often the container is asked to write.
+    // The table: every state with every event, 52 pairs. "asked" is how often the container is asked to write.
 
     @ParameterizedTest(name = "{0} and {1}: {2}, asked to write {3} times")
     @CsvSource(textBlock = """
-            NEW,    UNREADABLE,                CLOSED,  0
+            NEW,    UNREADABLE,                NEW,     0
+            NEW,    UNREADABLE_AND_THE_FIRST_SET_OVER_IT, OPEN, 1
             NEW,    MISSING_AND_THE_FIRST_SET, OPEN,    1
             NEW,    FOUND_AND_THE_PACK_WHOLE,  OPEN,    0
             NEW,    FOUND_AS_THE_QUIT_LEFT_IT, OPEN,    0
@@ -314,6 +349,7 @@ class RecordKeeperTest {
             NEW,    THE_MARK_NOT_FOUND,        NEW,     0
             NEW,    QUIT_OR_STOP,              CLOSED,  0
             OPEN,   UNREADABLE,                REFUSED, 0
+            OPEN,   UNREADABLE_AND_THE_FIRST_SET_OVER_IT, REFUSED, 0
             OPEN,   MISSING_AND_THE_FIRST_SET, REFUSED, 0
             OPEN,   FOUND_AND_THE_PACK_WHOLE,  REFUSED, 0
             OPEN,   FOUND_AS_THE_QUIT_LEFT_IT, REFUSED, 0
@@ -326,6 +362,7 @@ class RecordKeeperTest {
             OPEN,   THE_MARK_NOT_FOUND,        OPEN,    0
             OPEN,   QUIT_OR_STOP,              CLOSED,  1
             FROZEN, UNREADABLE,                REFUSED, 0
+            FROZEN, UNREADABLE_AND_THE_FIRST_SET_OVER_IT, REFUSED, 0
             FROZEN, MISSING_AND_THE_FIRST_SET, REFUSED, 0
             FROZEN, FOUND_AND_THE_PACK_WHOLE,  REFUSED, 0
             FROZEN, FOUND_AS_THE_QUIT_LEFT_IT, REFUSED, 0
@@ -338,6 +375,7 @@ class RecordKeeperTest {
             FROZEN, THE_MARK_NOT_FOUND,        FROZEN,  1
             FROZEN, QUIT_OR_STOP,              CLOSED,  1
             CLOSED, UNREADABLE,                REFUSED, 0
+            CLOSED, UNREADABLE_AND_THE_FIRST_SET_OVER_IT, REFUSED, 0
             CLOSED, MISSING_AND_THE_FIRST_SET, REFUSED, 0
             CLOSED, FOUND_AND_THE_PACK_WHOLE,  REFUSED, 0
             CLOSED, FOUND_AS_THE_QUIT_LEFT_IT, REFUSED, 0
@@ -375,6 +413,7 @@ class RecordKeeperTest {
         assertThrows(IllegalStateException.class, () -> keeper.openWithFirst(now(KIT)));
         assertThrows(IllegalStateException.class, () -> keeper.open(restored(KIT)));
         assertThrows(IllegalStateException.class, keeper::openOnThePackInMemory);
+        assertThrows(IllegalStateException.class, () -> keeper.openOverWhatCannotBeRead(now(KIT)));
         assertEquals(state, keeper.state());
         assertEquals(0, container.asked);
     }
@@ -427,16 +466,48 @@ class RecordKeeperTest {
     }
 
     @Test
-    void aRecordThatCannotBeReadIsNeverWrittenOverInThisLogin() {
+    void aRecordThatCannotBeReadLeavesTheKeeperNewAndWritesNothing() {
         container.holdsANewerRecord();
         RecordKeeper<String> keeper = login();
-        assertEquals(Reading.Kind.UNREADABLE, keeper.read().kind());
-        assertEquals(State.CLOSED, keeper.state());
-        assertThrows(IllegalStateException.class, () -> keeper.openWithFirst(now(KIT)));
-        assertEquals(Result.NOTHING, keeper.compareAndWrite(now(KIT)));
-        assertEquals(Result.NOTHING, keeper.quit(now(KIT)));
+        Reading reading = keeper.read();
+        assertEquals(Reading.Kind.UNREADABLE, reading.kind());
+        assertEquals(Reading.Cause.NEWER_FORMAT, reading.cause());
+        assertEquals(Integer.valueOf(NEWER_FORMAT), reading.formatFound());
+        assertEquals(State.NEW, keeper.state());
+        assertThrows(IllegalStateException.class, () -> keeper.openWithFirst(now(KIT)), "it is no missing record");
+        assertThrows(IllegalStateException.class, () -> keeper.open(restored(KIT)));
+        assertEquals(Result.NOTHING, keeper.quit(now(KIT)), "a keeper that never opened writes nothing");
         assertEquals(0, container.asked);
         assertEquals(NEWER_FORMAT, container.store.integer("format"));
+    }
+
+    @Test
+    void aRecordThatCannotBeReadIsReplacedByTheFirstRecordWithTheOldBytesAside() {
+        container.holdsANewerRecord();
+        RecordKeeper<String> keeper = login();
+        keeper.read();
+        assertEquals("aside, format " + NEWER_FORMAT, keeper.openOverWhatCannotBeRead(now(KIT)));
+        assertEquals(State.OPEN, keeper.state());
+        assertEquals(KIT, container.held());
+        assertEquals(Integer.valueOf(NEWER_FORMAT), container.setAside);
+        assertEquals(1, container.asked);
+        assertEquals(Result.UNCHANGED, keeper.compareAndWrite(now(KIT)), "the first record is the base");
+        assertEquals(Result.WRITTEN, keeper.compareAndWrite(now(CHANGED)), "from then on it is saved as usual");
+        assertEquals(CHANGED, container.held());
+        assertEquals(2, container.asked);
+    }
+
+    @Test
+    void aFirstRecordSetOverWhatCannotBeReadThatThrowsClosesTheKeeper() {
+        container.holdsANewerRecord();
+        container.writes = Throwing.BEFORE_IT_TOOK;
+        RecordKeeper<String> keeper = login();
+        keeper.read();
+        assertThrows(IllegalStateException.class, () -> keeper.openOverWhatCannotBeRead(now(KIT)));
+        assertEquals(State.CLOSED, keeper.state());
+        assertEquals(NEWER_FORMAT, container.store.integer("format"), "nothing was written over it");
+        assertNull(container.setAside);
+        assertEquals(Result.NOTHING, keeper.quit(now(KIT)));
     }
 
     @Test

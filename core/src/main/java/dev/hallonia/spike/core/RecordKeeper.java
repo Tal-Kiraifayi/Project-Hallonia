@@ -24,7 +24,9 @@ import java.util.function.Supplier;
  *   <tr><th>From</th><th>Event</th><th>To</th></tr>
  *   <tr><td>NEW</td><td>no record, and the first one set; or one found, empty or not, and the pack whole</td>
  *       <td>OPEN</td></tr>
- *   <tr><td>NEW</td><td>a record that cannot be read, or any throw, the first write's too</td><td>CLOSED</td></tr>
+ *   <tr><td>NEW</td><td>a record that cannot be read, and the first one set over it with the old bytes aside
+ *       ({@link #openOverWhatCannotBeRead})</td><td>OPEN</td></tr>
+ *   <tr><td>NEW</td><td>any throw, the first write's too</td><td>CLOSED</td></tr>
  *   <tr><td>OPEN</td><td>a write throws</td><td>FROZEN</td></tr>
  *   <tr><td>OPEN</td><td>the join throws after the opening: nothing is written</td><td>CLOSED</td></tr>
  *   <tr><td>FROZEN</td><td>a good write, a save, and that try's mark found in the file</td><td>OPEN</td></tr>
@@ -87,6 +89,23 @@ public final class RecordKeeper<I> {
          *     that is no try
          */
         Built build(CompanionRecord record, OptionalInt ofTry);
+
+        /**
+         * Builds the first record aside where a record that cannot be read is. Nothing is set yet. Its set puts the new
+         * record under the key first, so that no throw leaves the container with no record and a second kit at the next
+         * login; then it sets the old bytes aside, or drops them if that cannot be done, and the answer of
+         * {@link SetAside#oldBytes} says which.
+         */
+        SetAside buildOverWhatCannotBeRead(CompanionRecord first);
+    }
+
+    /**
+     * A first record built aside over one that cannot be read.
+     *
+     * @param built as for {@link Container#build}
+     * @param oldBytes where the old bytes are once {@code built.set()} has run, in words for the log
+     */
+    public record SetAside(Built built, Supplier<String> oldBytes) {
     }
 
     /**
@@ -183,16 +202,35 @@ public final class RecordKeeper<I> {
     }
 
     /**
-     * Reads this login's container, once. A record that cannot be read closes the keeper, and so does a throw, which
-     * goes on to the caller: no companion in this login, and nothing written over what is there.
+     * Reads this login's container, once. A throw closes the keeper and goes on to the caller: no companion in this
+     * login, and nothing written over what is there. A record that cannot be read does not close it: the keeper is
+     * opened by {@link #openOverWhatCannotBeRead}, or closed by the join that threw.
      */
     public Reading read() {
         return alone(state == State.NEW && reading == null, "read its container", () -> closingOnAThrow(() -> {
             reading = container.read();
-            if (reading.kind() == Reading.Kind.UNREADABLE) {
-                close();
-            }
             return reading;
+        }));
+    }
+
+    /**
+     * Opens on a login whose record cannot be read: the first record is set over it, with the old bytes aside, in the
+     * one set of the container. The base is that first record. A throw closes the keeper and goes on to the caller,
+     * whether or not the container took the record; if it took it, the next login reads that record.
+     *
+     * @return where the old bytes are now, in words for the log
+     */
+    public String openOverWhatCannotBeRead(Pack<I> first) {
+        boolean cannotBeRead = state == State.NEW && reading != null && reading.kind() == Reading.Kind.UNREADABLE;
+        return alone(cannotBeRead, "set a first record over one it cannot read", () -> closingOnAThrow(() -> {
+            List<Supplier<String>> oldBytes = new ArrayList<>(1);
+            writeBuilt(first, whole -> {
+                SetAside aside = container.buildOverWhatCannotBeRead(whole);
+                oldBytes.add(aside.oldBytes());
+                return aside.built();
+            });
+            state = State.OPEN;
+            return oldBytes.getFirst().get();
         }));
     }
 
@@ -445,8 +483,12 @@ public final class RecordKeeper<I> {
      * after a set that threw the container may hold a record that is neither.
      */
     private Result writeWhole(Pack<I> pack, OptionalInt ofTry) {
+        return writeBuilt(pack, whole -> container.build(whole, ofTry));
+    }
+
+    private Result writeBuilt(Pack<I> pack, Function<CompanionRecord, Built> build) {
         CompanionRecord whole = pack.asRecord().withUnread(stillUnread);
-        Built built = container.build(whole, ofTry);
+        Built built = build.apply(whole);
         List<CompanionRecord.LeftOut> tooBig = built.written().leftOut();
         CompanionRecord held = whole.without(tooBig);
         List<I> leavesOut = pack.allButStored(tooBig);
