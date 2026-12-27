@@ -66,6 +66,23 @@ There the pack is already as the click left it, and no save can come between. So
   The cursor itself is in no file (P5). A save in that tick has it once, in the pack, or in that rare case nowhere;
   one after our tick has it nowhere. Each way from the cursor into a file or the world is one of the three events: an
   inventory slot, a drop, the closing of the window.
+
+  *The limit this leaves, found by run 57 and named in step 3 (not decided here).* What P13 predicts is "no changed slot
+  of the owner's inventory", not "no event": the pack's own slots raise nothing of ours, and our click and drag
+  handlers see a click or a drag before the game carries it out. So a stack put from the cursor into the pack by a
+  move that changes no slot of the owner's (a put-down, a drag inside the pack) is in no record until the tidying a
+  tick later, and a save after the packet and before that leaves it in no file at all, with the cursor empty. That is
+  not the mid-click save below: it needs no other plugin. In step 3 only the shadow is behind, and nothing reads it;
+  `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` is a known failure, and
+  `record_pack_internal_move_trace_is_as_step_3_predicts` states the trace, so that step 4 cannot start with the gap
+  open. Step 4 chooses one of three: do the move from the cursor into the pack entirely under our control with a
+  synchronous write before returning, refuse that move, or prove a later callback that runs before any save. A cursor
+  restored into the pack is no longer a cursor exception.
+
+  *Step 4 also has to test, as call sites (unproved in step 3):* `Pickup.take` (the door before `addItem`),
+  `SmeltErrand.collect` (the door before the result moves), `SmeltErrand.runOutOfFuel` (the give-back),
+  `SmeltErrand.takeBackOneToBurn` (the one fuel input) and `RequestMenu.handOver` (the batch), each with a stack the
+  door refuses, a stack that merges and one that splits, on the tree that has #452.
 - *The off-hand key:* the one slot this window does not show, so the game announces nothing. Our click handler makes
   this exchange whole itself, cancels the game's, and writes. Our two other moves there (a click on a marker, a
   shift-click that puts something on) write at their end too.

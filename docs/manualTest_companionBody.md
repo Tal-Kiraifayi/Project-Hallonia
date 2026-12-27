@@ -270,7 +270,7 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 | SLP-06 | On hold it stays up | `/companion hold`, then sleep | It stays standing where it is | | Not run | | New in 1a2a877. Server side: the headless check `demo_hold_stays_awake` passes on 7e4e5b3. |
 | SLP-07 | The night still passes | Sleep through to morning with Ranger asleep | Morning comes as it does without a companion | D-10 | Not run | | New in 1a2a877. The game counts players only (read from the game code). |
 | SLP-08 | No clear floor | Put your bed in a nook with a wall on both long sides, no other bed within 30 blocks; sleep | It stays awake and stands guard as near your bed as it can get | D-10, owner 2026-12-26 | Not run | | New in 1a2a877. Changed with issue 417: it lay where it stood. |
-| SLP-09 | Called while it sleeps | With Ranger asleep in a second bed and you still in yours, `/companion come` | Ranger is up beside you, not lying in the air, and the bed it left can be used; then it walks back and lies down again | D-10 | Not run | | New with issue 44. Server side: the headless check `sleep_called_while_asleep_gives_the_bed_back` (Hypothesis: not run yet). |
+| SLP-09 | Called while it sleeps | With Ranger asleep in a second bed and you still in yours, `/companion come` | Ranger is up beside you, not lying in the air, and the bed it left can be used; then it walks back and lies down again | D-10 | Not run | | New with issue 44. Server side: the headless check `sleep_called_while_asleep_gives_the_bed_back` (Tested in GitHub run 52035258958 on 3509c2e6). |
 
 ### Difficulty
 

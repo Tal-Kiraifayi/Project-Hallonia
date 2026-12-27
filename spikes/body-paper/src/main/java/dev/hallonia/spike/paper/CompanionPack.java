@@ -157,6 +157,11 @@ final class CompanionPack implements InventoryHolder {
         return door.refusal(incoming, displaced, Door.Move.CLICK);
     }
 
+    /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
+    String refusalForShiftIn(ItemStack incoming) {
+        return refusalForHandOver(java.util.Collections.singletonList(incoming));
+    }
+
     /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */
     String refusalForHandOver(List<ItemStack> incoming) {
         return door.refusal(incoming, java.util.Collections.nCopies(incoming.size(), null), Door.Move.HAND_OVER);

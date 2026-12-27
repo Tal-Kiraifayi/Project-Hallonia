@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -67,22 +68,37 @@ final class PackScreens implements Listener {
             event.setCancelled(true);
             return;
         }
+        tidyNextTick(pack, event.getWhoClicked());
+    }
+
+    /**
+     * What a click does by itself to the worn row, done at HIGHEST, the last priority at which a handler may change
+     * anything, and only if nobody before it cancelled the click: a marker never moves, and clicking one with an item
+     * in hand puts that item there, if it belongs there; shift-clicking something wearable puts it straight on, as for
+     * a player. MONITOR is for watching only, so the change is not left to it; the door is asked again here, with the
+     * values as they are now, since a handler since NORMAL may have changed the cursor. A handler after this one at
+     * HIGHEST is the one case left open. Our own change of two places is written at once, not left to the tick.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPackClickLast(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+            return;
+        }
+        boolean inPack = event.getClickedInventory() == event.getInventory();
+        ItemStack clicked = event.getCurrentItem();
         if (inPack && CompanionPack.isMarker(clicked)) {
-            // A marker never moves. Clicking one with an item in hand puts that item there, if it belongs there.
             event.setCancelled(true);
             ItemStack held = event.getCursor();
-            if (held != null && !held.getType().isAir() && pack.wear(event.getSlot(), held.clone())) {
+            if (held != null && !held.getType().isAir() && !refusesWhatComesIn(event, pack, true)
+                    && pack.wear(event.getSlot(), held.clone())) {
                 event.getWhoClicked().setItemOnCursor(null);
-                // Our own change of two places: the record is written at once, not left to the tick.
                 companions.recordNow(event.getWhoClicked().getUniqueId());
             }
         } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
-            // As for a player: shift-clicking something wearable puts it straight on.
             event.setCancelled(true);
             event.setCurrentItem(null);
             companions.recordNow(event.getWhoClicked().getUniqueId());
         }
-        tidyNextTick(pack, event.getWhoClicked());
     }
 
     /**
@@ -113,8 +129,14 @@ final class PackScreens implements Listener {
                 }
             }
             case MOVE_TO_OTHER_INVENTORY -> {
-                if (!inPack) {
-                    incoming = event.getCurrentItem();
+                if (!inPack && !Items.isNothing(event.getCurrentItem())) {
+                    // A shift-click is added as the pack's own add does it: one that merges adds no row.
+                    String why = pack.refusalForShiftIn(event.getCurrentItem());
+                    if (why == null) {
+                        return false;
+                    }
+                    tellWhy(event.getWhoClicked(), why);
+                    return true;
                 }
             }
             default -> {
