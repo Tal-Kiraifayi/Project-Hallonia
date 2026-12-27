@@ -981,6 +981,8 @@ classDiagram
 
 Notice that the pack is turned into a `Stock` (plain ids and counts) before any rule sees it, so the rules in core never touch a Bukkit item.
 
+Every move of an item between two places goes through the core's `GiveBack`, with a `PutBack` that holds each place the move writes to as it was (`ItemPlaces` makes them from slots, a cursor or a ground item). A throw puts every place back on its own; if one cannot be put back, `GiveBack.UndoFailed` says so and what was moved is not offered again by itself.
+
 Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../core/src/main/java/dev/hallonia/spike/core/RequestList.java).
 
 ### 2.6 Crafting and smelting

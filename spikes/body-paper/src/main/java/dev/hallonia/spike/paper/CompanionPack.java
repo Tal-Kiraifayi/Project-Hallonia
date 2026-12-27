@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
@@ -194,69 +195,62 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /**
-     * Puts the worn row right after a click: a piece in the wrong worn slot moves to its own slot, or into the
-     * pack, and empty worn slots get their marker back. Returns what did not fit anywhere.
+     * Puts the worn row right after a click: a piece in the wrong worn slot moves to its own armour slot if that is
+     * free, else into the carried slots, never into another worn or held slot, and empty worn slots get their marker
+     * back. What finds no room stays in the slot it lies in. Each piece moves on its own ({@link GiveBack}): one that
+     * throws is where it was, and those after it are not touched.
+     *
+     * @return the worn slots that still hold a piece which does not belong there, for {@link #handOut}
      */
-    List<ItemStack> tidy() {
-        List<ItemStack> homeless = new ArrayList<>();
-        tidy(piece -> {
-            homeless.add(piece);
-            return null;
-        });
-        return homeless;
-    }
-
-    /**
-     * As {@link #tidy()}, but what found no room in the pack is handed to {@code handOut} at once, before the next
-     * piece is touched, in one order and with one owner of the answer: the slot is lowered first (nothing is in two
-     * places from then on), {@code handOut} gives the piece on and returns the part that nobody took, and that part,
-     * if any, is written back into the slot. {@code handOut} states what it did by its return: if it throws, nothing
-     * was given on, and the piece is put back into its slot ({@link GiveBack}; if that fails too the
-     * {@link GiveBack.UndoFailed} goes out and the state is unknown). A throw of the next piece loses nothing.
-     */
-    void tidy(UnaryOperator<ItemStack> handOut) {
+    List<Integer> tidy() {
+        List<Integer> stayed = new ArrayList<>();
         if (handedOver) {
-            return;
+            return stayed;
         }
         for (Worn worn : Worn.values()) {
             ItemStack item = inventory.getItem(worn.index);
             if (item == null || isMarker(item) || worn.accepts(item)) {
                 continue;
             }
-            // The home first, then the old place, so that a throw leaves the piece in one place. A home is its own
-            // armour slot if that is free, else a carried slot: never the worn slot that is being emptied.
-            Worn home = freeArmourSlotFor(item);
-            if (home != null) {
-                ItemStack there = inventory.getItem(home.index);
-                GiveBack.runChecked(() -> {
-                    inventory.setItem(home.index, item);
-                    inventory.setItem(worn.index, null);
-                }, () -> {
-                    inventory.setItem(home.index, there);
-                    inventory.setItem(worn.index, item);
-                });
-                continue;
-            }
-            PackStore store = PackStore.of(this);
             int[] left = {item.getAmount()};
-            GiveBack.runChecked(() -> {
-                left[0] = store.add(item.clone());
-                // What the pack did not take stays in its slot until it has been handed on.
-                inventory.setItem(worn.index, left[0] > 0 ? item.asQuantity(left[0]) : null);
-            }, store.snapshot());
+            GiveBack.run(() -> left[0] = moveHome(worn, item.clone()), asItIs());
             if (left[0] > 0) {
-                ItemStack rest = item.asQuantity(left[0]);
-                ItemStack[] stays = {null};
-                GiveBack.runChecked(() -> {
-                    inventory.setItem(worn.index, null);
-                    stays[0] = handOut.apply(rest);
-                }, () -> inventory.setItem(worn.index, rest));
-                if (stays[0] != null && !stays[0].getType().isAir()) {
-                    inventory.setItem(worn.index, stays[0]);
-                }
+                stayed.add(worn.index);
             }
         }
         markEmptySlots();
+        return stayed;
+    }
+
+    /** How many of the piece found no home and are still in its slot. */
+    private int moveHome(Worn worn, ItemStack item) {
+        Worn home = freeArmourSlotFor(item);
+        int left = 0;
+        if (home != null) {
+            inventory.setItem(home.index, item);
+        } else {
+            left = PackStore.of(this).add(item);
+        }
+        if (left < item.getAmount()) {
+            inventory.setItem(worn.index, left == 0 ? emptyMarker(worn) : item.asQuantity(left));
+        }
+        return left;
+    }
+
+    /**
+     * Takes what lies in this worn slot out of the pack and hands it to {@code to}, whose it is from then on, to give on
+     * or to keep; {@code to} does not throw ({@link GiveToOwner}). If the slot throws as it is emptied, the piece is in
+     * it still and {@code to} is not asked.
+     */
+    void handOut(int wornSlot, Consumer<ItemStack> to) {
+        ItemStack piece = inventory.getItem(wornSlot).clone();
+        GiveBack.run(() -> inventory.setItem(wornSlot, emptyMarker(Worn.at(wornSlot))), asItIs());
+        to.accept(piece);
+    }
+
+    /** What puts every carried and worn slot back as it is now: the undo of a move into, out of or within this pack. */
+    PutBack asItIs() {
+        return ItemPlaces.slots("the pack", inventory, CARRIED_SLOTS.size());
     }
 
     /** Where what a companion wore or held went when the kit came: the worst place, if it went to several. */
@@ -345,7 +339,7 @@ final class CompanionPack implements InventoryHolder {
         PackStore store = PackStore.of(this);
         int[] noRoom = {old.getAmount()};
         try {
-            GiveBack.runChecked(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
+            GiveBack.run(() -> noRoom[0] = store.add(old.clone()), store.snapshot());
         } catch (GiveBack.UndoFailed unknown) {
             // The undo threw as well: what the pack holds is not known, so offer it nowhere else and stop.
             new TickParts().run(() -> say.accept("the pack threw while taking " + old + " and could not be put"
@@ -451,12 +445,17 @@ final class CompanionPack implements InventoryHolder {
         return item == null || isMarker(item);
     }
 
-    private void markEmptySlots() {
+    /** Gives every empty worn slot its marker, as when the tool in the hand broke. Moves nothing. */
+    void markEmptySlots() {
         for (Worn worn : Worn.values()) {
             if (inventory.getItem(worn.index) == null) {
-                inventory.setItem(worn.index, marker(Material.LIGHT_GRAY_STAINED_GLASS_PANE, worn.label + " (empty)"));
+                inventory.setItem(worn.index, emptyMarker(worn));
             }
         }
+    }
+
+    private static ItemStack emptyMarker(Worn worn) {
+        return marker(Material.LIGHT_GRAY_STAINED_GLASS_PANE, worn.label + " (empty)");
     }
 
     private static ItemStack marker(Material material, String name) {

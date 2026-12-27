@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
@@ -200,6 +201,14 @@ final class SmeltErrand implements Errand {
         return true;
     }
 
+    /** What puts the pack's and the furnace's slots back as they are now. */
+    private static PutBack asTheyAre(FurnaceInventory slots, PackStore store) {
+        return store.snapshot().and(new PutBack(List.of(
+                ItemPlaces.place("the furnace's input", slots::getSmelting, slots::setSmelting),
+                ItemPlaces.place("the furnace's fuel", slots::getFuel, slots::setFuel),
+                ItemPlaces.place("the furnace's result", slots::getResult, slots::setResult))));
+    }
+
     private boolean isInUse(FurnaceInventory slots) {
         ItemStack cooking = slots.getSmelting();
         ItemStack done = slots.getResult();
@@ -218,7 +227,7 @@ final class SmeltErrand implements Errand {
         GiveBack.run(() -> {
             noRoomFor[0] = store.add(done.clone());
             slots.setResult(noRoomFor[0] == 0 ? null : done.asQuantity(noRoomFor[0]));
-        }, store.snapshot());
+        }, asTheyAre(slots, store));
         smelted += made - noRoomFor[0];
         worker.body().swingMainHand();
         return noRoomFor[0] == 0;
@@ -243,7 +252,7 @@ final class SmeltErrand implements Errand {
         GiveBack.run(() -> {
             store.take(fuel, 1);
             slots.setFuel(new ItemStack(fuel));
-        }, store.snapshot());
+        }, asTheyAre(slots, store));
         fuelUsed.add(Items.id(fuel));
         worker.say().accept("fuel: 1 " + Items.id(fuel));
         worker.body().swingMainHand();
@@ -262,7 +271,7 @@ final class SmeltErrand implements Errand {
             if (room[0]) {
                 slots.setSmelting(left == 0 ? null : cooking.asQuantity(left));
             }
-        }, store.snapshot());
+        }, asTheyAre(slots, store));
         return room[0];
     }
 
@@ -301,7 +310,7 @@ final class SmeltErrand implements Errand {
             if (moved[0] > 0) {
                 slots.setSmelting(new ItemStack(type, already + moved[0]));
             }
-        }, store.snapshot());
+        }, asTheyAre(slots, store));
         if (moved[0] == 0) {
             return;
         }
@@ -323,7 +332,7 @@ final class SmeltErrand implements Errand {
             GiveBack.run(() -> {
                 int noRoomFor = store.add(uncooked.clone());
                 slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
-            }, store.snapshot());
+            }, asTheyAre(slots, store));
         }
         return refuse(worker, Ending.NO_FUEL,
                 "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");

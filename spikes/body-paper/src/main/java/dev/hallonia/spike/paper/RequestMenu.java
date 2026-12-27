@@ -150,14 +150,10 @@ final class RequestMenu {
         if (!roomForTheErrand.test(errand)) {
             return new HandOver.RefusedAndTold();
         }
-        Runnable packBack = store.snapshot();
-        Runnable slotsBack = snapshotOf(tradeSlots);
-        // All parts or none: a throw puts the pack and the trade slots back as they were, so that no part is in both
-        // places and none is in neither.
-        GiveBack.runChecked(() -> parts.forEach(part -> move(part, tradeSlots, store)), () -> {
-            packBack.run();
-            slotsBack.run();
-        });
+        // All parts or none: a throw puts the pack and the trade slots back as they were, each slot on its own, so that
+        // no part is in both places and none is in neither.
+        GiveBack.run(() -> parts.forEach(part -> move(part, tradeSlots, store)), store.snapshot()
+                .and(ItemPlaces.slots("the trade screen", tradeSlots, RequestList.HAND_OVER_SLOTS)));
         return new HandOver.Accepted(errand);
     }
 
@@ -189,20 +185,6 @@ final class RequestMenu {
         ItemStack inSlot = tradeSlots.getItem(part.slot());
         int stays = inSlot.getAmount() - part.items().getAmount();
         tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));
-    }
-
-    /** The trade slots as they are now (copies), and what puts exactly those back. */
-    private static Runnable snapshotOf(Inventory tradeSlots) {
-        ItemStack[] before = new ItemStack[RequestList.HAND_OVER_SLOTS];
-        for (int slot = 0; slot < before.length; slot++) {
-            ItemStack item = tradeSlots.getItem(slot);
-            before[slot] = Items.isNothing(item) ? null : item.clone();
-        }
-        return () -> {
-            for (int slot = 0; slot < before.length; slot++) {
-                tradeSlots.setItem(slot, before[slot] == null ? null : before[slot].clone());
-            }
-        };
     }
 
     private RequestList.Offer offerOf(Material result) {

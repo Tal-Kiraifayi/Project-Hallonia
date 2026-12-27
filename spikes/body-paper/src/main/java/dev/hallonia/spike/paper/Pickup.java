@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.PutBack;
+import dev.hallonia.spike.core.TickParts;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,7 +44,7 @@ import org.bukkit.util.BoundingBox;
  *     LivingEntity#playPickupItemAnimation(item, count) for
  *     the fly-to-the-body animation, then the item entity is removed or shrunk. Tested for the pack and the
  *     item entity; the animation is untested, no client has looked. The animation needs the item entity still
- *     there, so the order stays; the removal is in a finally, so an animation that throws leaves the item in the
+ *     there, so the order stays; an animation that throws is let out after the removal, so it leaves the item in the
  *     pack only, not on the ground as well. Read in the code and staged with a stand-in body; never seen in play.
  *     No EntityPickupItemEvent is raised: not built.
  * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
@@ -59,6 +62,8 @@ final class Pickup {
     private static final double LYING_ABOVE = 2.0;
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
+    /** Items on the ground whose move threw and could not be undone: not taken again. */
+    private final Set<UUID> inDoubt = new HashSet<>();
 
     /** Call every tick the companion is free to pick things up. */
     void tick(Worker worker) {
@@ -127,34 +132,53 @@ final class Pickup {
         return room >= amount;
     }
 
+    /** One that a move left in doubt stays there, for a player to take: nobody knows what of it is in the pack. */
     private void take(Worker worker, Item item) {
-        if (!isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
+        if (inDoubt.contains(item.getUniqueId()) || !isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
             return;
         }
-        ItemStack lying = item.getItemStack();
-        // The home first, in the carried slots only: never a worn or held stack. A throw while it is written is undone.
+        ItemStack lying = item.getItemStack().clone();
+        try {
+            take(worker, item, lying);
+        } catch (GiveBack.UndoFailed unknown) {
+            inDoubt.add(item.getUniqueId());
+            new TickParts().run(() -> worker.say().accept("it is not known how much of " + lying + " on the ground is in"
+                    + " the pack as well; what lies there is left: " + unknown));
+            throw unknown;
+        }
+    }
+
+    /** {@code lying} is a copy of what lies there: the entity's own stack is changed by {@code setItemStack} only. */
+    private void take(Worker worker, Item item, ItemStack lying) {
+        // The home first, in the carried slots only: never a worn or held stack.
         PackStore store = PackStore.of(worker.pack());
-        Runnable packBack = store.snapshot();
+        PutBack undo = store.snapshot().and(new PutBack(List.of(ItemPlaces.place("the item on the ground",
+                () -> item.isDead() ? null : item.getItemStack(), item::setItemStack))));
         int[] left = {lying.getAmount()};
-        GiveBack.runChecked(() -> left[0] = store.add(lying.clone()), packBack);
+        GiveBack.run(() -> left[0] = store.add(lying), undo);
         int picked = lying.getAmount() - left[0];
         if (picked == 0) {
             return;
         }
-        try {
-            worker.body().playPickupItemAnimation(item, picked);
-        } finally {
-            // Then the old place; if that throws, what the pack took goes back, so that the item is not in both.
-            GiveBack.runChecked(() -> {
-                if (left[0] == 0) {
-                    item.remove();
-                } else {
-                    lying.setAmount(left[0]);
-                    item.setItemStack(lying);
-                }
-            }, packBack);
-            taken.merge(lying.getType(), picked, Integer::sum);
-        }
+        TickParts late = new TickParts();
+        late.run(() -> worker.body().playPickupItemAnimation(item, picked));
+        // Then the old place. An item that is gone cannot be put back, so a throw is read back before any undo.
+        GiveBack.run(() -> GiveBack.write(() -> leaveOnGround(item, lying, left[0]),
+                () -> amountOnGround(item) == left[0], late), undo);
+        taken.merge(lying.getType(), picked, Integer::sum);
+        late.finish();
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
+    }
+
+    private static void leaveOnGround(Item item, ItemStack lying, int left) {
+        if (left == 0) {
+            item.remove();
+        } else {
+            item.setItemStack(lying.asQuantity(left));
+        }
+    }
+
+    private static int amountOnGround(Item item) {
+        return item.isDead() ? 0 : item.getItemStack().getAmount();
     }
 }

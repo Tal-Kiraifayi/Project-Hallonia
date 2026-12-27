@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,37 +43,21 @@ final class PackStore {
         return new PackStore(scratch, slots);
     }
 
-    /**
-     * Remembers every slot as it is now (copies) and returns what puts exactly those slots back, names and all.
-     * A slot that has not changed since is not written.
-     */
-    Runnable snapshot() {
-        ItemStack[] before = new ItemStack[slots];
-        for (int slot = 0; slot < slots; slot++) {
-            ItemStack item = inventory.getItem(slot);
-            before[slot] = Items.isNothing(item) ? null : item.clone();
-        }
-        return () -> {
-            for (int slot = 0; slot < slots; slot++) {
-                ItemStack now = inventory.getItem(slot);
-                boolean unchanged = Items.isNothing(before[slot]) ? Items.isNothing(now)
-                        : !Items.isNothing(now) && now.equals(before[slot]);
-                if (!unchanged) {
-                    inventory.setItem(slot, before[slot] == null ? null : before[slot].clone());
-                }
-            }
-        };
+    /** What puts exactly these slots back as they are now, names and all, each slot on its own. */
+    PutBack snapshot() {
+        return ItemPlaces.slots("the inventory", inventory, slots);
     }
 
     /**
      * {@link Inventory#addItem} for one item, whole or not at all: what found no room, or, if it throws, a throw with
-     * every slot as it was, so that an item the caller then still has is not in the inventory as well.
+     * every slot as it was, so that an item the caller then still has is not in the inventory as well. If the slots
+     * could not be put back, {@link GiveBack.UndoFailed}: how much of it is in is not known.
      *
      * @param slots how many slots, from the first, the inventory may add to
      */
     static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
-        GiveBack.runChecked(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
+        GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
                 new PackStore(inventory, slots).snapshot());
         return noRoom;
     }

@@ -63,6 +63,8 @@ final class Meal {
     private ItemStack food;
     /** What was left of a meal and nobody took as its companion left by itself; see {@link #keepUntilThereIsRoom}. */
     private final List<ItemStack> keptForThePack = new ArrayList<>();
+    /** See {@link #setAsideInDoubt}. */
+    private final List<ItemStack> inDoubt = new ArrayList<>();
 
     Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
@@ -117,18 +119,54 @@ final class Meal {
         return List.copyOf(keptForThePack);
     }
 
+    /**
+     * For a piece an inventory threw at and could not undo: part of it may be in there, so it is offered to nothing
+     * again by itself, and the log has it with its amount. It is held as long as the pack is: through a death and a
+     * leave, by the companion that takes this one's place, and lost with the pack at a log-out or a stop.
+     */
+    void setAsideInDoubt(ItemStack piece) {
+        inDoubt.add(piece);
+    }
+
+    List<ItemStack> inDoubt() {
+        return List.copyOf(inDoubt);
+    }
+
     /** What the companion whose place this one's takes still kept. */
     void takeOver(Meal old) {
+        inDoubt.addAll(old.inDoubt);
+        old.inDoubt.clear();
         keptForThePack.addAll(old.keptForThePack);
         old.keptForThePack.clear();
     }
 
     private void putInThePackWhatWasKept() {
-        // One at a time, each off the list as soon as it is in: a throw at a later one must not put it in again.
+        // One at a time, each off the list as it goes in: a throw at a later one must not put it in again.
         for (int left = keptForThePack.size(); left > 0; left--) {
-            Collection<ItemStack> noRoom = pack.takeIn(keptForThePack.getFirst());
-            keptForThePack.removeFirst();
-            keptForThePack.addAll(noRoom);
+            ItemStack piece = keptForThePack.removeFirst();
+            try {
+                keptForThePack.addAll(intoThePack(piece));
+            } catch (GiveBack.UndoFailed unknown) {
+                throw unknown;
+            } catch (RuntimeException nothingWentIn) {
+                keptForThePack.addFirst(piece);
+                throw nothingWentIn;
+            }
+        }
+    }
+
+    /**
+     * What found no room in the pack. If it throws, nothing went in, but for a {@link GiveBack.UndoFailed}: then the
+     * piece is set aside, and the caller offers it nowhere else.
+     */
+    private Collection<ItemStack> intoThePack(ItemStack piece) {
+        try {
+            return pack.takeIn(piece);
+        } catch (GiveBack.UndoFailed unknown) {
+            setAsideInDoubt(piece);
+            new TickParts().run(() -> say.accept("the pack threw while taking " + piece + " and could not be put back;"
+                    + " it was given nowhere else: " + unknown));
+            throw unknown;
         }
     }
 
@@ -163,7 +201,7 @@ final class Meal {
         if (choice == null) {
             choice = pack.firstFood(item -> !isMedicine(item) && wantsFood(body, item));
         }
-        if (choice == null || !pack.getInventory().removeItem(choice.clone()).isEmpty()) {
+        if (choice == null || !takenFromThePack(choice)) {
             return;
         }
         food = choice;
@@ -178,6 +216,13 @@ final class Meal {
             throw notStarted;
         }
         say.accept("eating " + name(food));
+    }
+
+    /** False if the pack did not have it; if it throws, the pack has it still. */
+    private boolean takenFromThePack(ItemStack piece) {
+        boolean[] taken = {false};
+        GiveBack.run(() -> taken[0] = pack.getInventory().removeItem(piece.clone()).isEmpty(), pack.asItIs());
+        return taken[0];
     }
 
     /** A food a player may eat on a full food level, and that gives status effects: a golden apple. */
@@ -298,11 +343,8 @@ final class Meal {
         ItemStack item = remainder.clone();
         Collection<ItemStack> leftOver;
         try {
-            leftOver = pack.takeIn(item);
+            leftOver = intoThePack(item);
         } catch (GiveBack.UndoFailed unknown) {
-            // The pack threw and so did its undo: what it holds is not known, so the piece is offered nowhere else.
-            say.accept("the pack threw while taking " + item + " and could not be put back; it was given nowhere"
-                    + " else: " + unknown);
             throw unknown;
         } catch (RuntimeException packThrew) {
             try {

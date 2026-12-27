@@ -526,9 +526,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * It begins to leave by itself: its pack takes no click from now on, and whatever is put off to a later tick for
      * its screens is dropped ({@link CompanionPack#number}); then its screens are closed and the tidying that a click
-     * or the closing would have put off is done now. With a full pack a misplaced piece stays in the slot it lies in,
-     * the one slot that tidying has just emptied; should any ever fit nowhere, it goes to its owner
-     * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click.
+     * or the closing would have put off is done now. A misplaced piece that finds no room stays in the slot it lies in,
+     * and is there when it comes back. A screen that does not close stops nothing: it takes no click.
      */
     @Override
     public void startsToLeave() {
@@ -536,13 +535,29 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         saidWhatWouldNotStop = false;
         owesTheBackLine = false;
         closeScreens(requestScreens);
-        TickParts parts = new TickParts();
-        // A throw of the hand-out is not swallowed here: it reaches the tidying, which puts the piece back in its slot.
-        parts.run(() -> pack.tidy(homeless -> {
-            GiveToOwner.give(owner, homeless, this::say).refused().forEach(meal::keepUntilThereIsRoom);
-            return null;
-        }));
-        parts.finish();
+        pack.tidy();
+    }
+
+    /**
+     * What a click in its pack put off by a tick: the worn row is put right, and what found no room is given to
+     * {@code viewer}, who put it there, else to the ground at their feet, else kept beside the pack; with no viewer to
+     * give to (null) it stays in its slot. Then it is dressed from the pack, also if something threw. Under another
+     * number than the pack's own nothing is done: the companion was replaced or has left in between, also if it is back
+     * ({@link CompanionPack#number}).
+     */
+    void tidyPackFor(Owner viewer, int queuedUnder) {
+        if (pack.number() != queuedUnder) {
+            return;
+        }
+        try {
+            List<Integer> noRoom = pack.tidy();
+            if (viewer != null) {
+                noRoom.forEach(slot -> pack.handOut(slot,
+                        piece -> keepWhatNobodyTook(GiveToOwner.give(viewer, piece, this::say))));
+            }
+        } finally {
+            dress();
+        }
     }
 
     /**
@@ -643,18 +658,23 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {
         GiveToOwner.Given given = GiveToOwner.give(owner, left, this::say);
-        given.refused().forEach(meal::keepUntilThereIsRoom);
+        keepWhatNobodyTook(given);
         owner.tell(PutAwayLines.mealWent(name, given.place()));
     }
 
-    /** Keeps a piece that nobody took beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
-    void keepUntilThereIsRoom(ItemStack piece) {
-        meal.keepUntilThereIsRoom(piece);
+    /** Beside its pack, until there is room; what may be with the owner as well is not offered to the pack again. */
+    private void keepWhatNobodyTook(GiveToOwner.Given given) {
+        given.refused().forEach(given.unknown() ? meal::setAsideInDoubt : meal::keepUntilThereIsRoom);
     }
 
     /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
     List<ItemStack> keptForThePack() {
         return meal.keptForThePack();
+    }
+
+    /** What it holds and nobody can say is not elsewhere as well: see {@link Meal#setAsideInDoubt}. */
+    List<ItemStack> inDoubt() {
+        return meal.inDoubt();
     }
 
     /**

@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.PutBack;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
@@ -64,14 +66,12 @@ final class PackScreens implements Listener {
         if (inPack && CompanionPack.isMarker(clicked)) {
             // A marker never moves. Clicking one with an item in hand puts that item there, if it belongs there.
             event.setCancelled(true);
-            ItemStack held = event.getCursor();
-            if (held != null && !held.getType().isAir() && pack.wear(event.getSlot(), held.clone())) {
-                event.getWhoClicked().setItemOnCursor(null);
-            }
-        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
+            putOn(pack, held -> pack.wear(event.getSlot(), held), ItemPlaces.place("the cursor", event::getCursor,
+                    event.getWhoClicked()::setItemOnCursor));
+        } else if (!inPack && event.isShiftClick() && putOn(pack, pack::wearIfFree,
+                ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem))) {
             // As for a player: shift-clicking something wearable puts it straight on.
             event.setCancelled(true);
-            event.setCurrentItem(null);
         }
         tidyNextTick(pack, event.getWhoClicked());
     }
@@ -95,72 +95,34 @@ final class PackScreens implements Listener {
     }
 
     /**
-     * What fits nowhere in the pack goes to the person who put it there, else to the ground at their feet
-     * ({@link GiveToOwner}). What nobody takes, as when another plugin refuses the drop, is handed to {@code keep}: the
-     * companion that has this pack keeps it ({@link DemoCompanion#keepUntilThereIsRoom}), so that it is not lost.
-     * Returns what could not be kept either, or null: that part stays in its slot.
+     * Puts on what lies in {@code from}, if {@code wear} takes it, and empties {@code from}: both or neither, so that a
+     * throw does not leave the piece in both. False if there was nothing to put on or it was not taken.
      */
-    static ItemStack handOut(ItemStack piece, Owner viewer, Consumer<String> log, Consumer<ItemStack> keep) {
-        return kept(GiveToOwner.give(viewer, piece, log).refused(), keep);
-    }
-
-    /**
-     * Hands each refused part to {@code keep}; what cannot be kept (it throws) is the answer, as one stack: it stays in
-     * the slot it lay in. Null if all was kept.
-     */
-    private static ItemStack kept(List<ItemStack> refused, Consumer<ItemStack> keep) {
-        ItemStack stays = null;
-        for (ItemStack part : refused) {
-            try {
-                keep.accept(part);
-            } catch (RuntimeException cannotKeep) {
-                stays = stays == null ? part.clone() : stays.asQuantity(stays.getAmount() + part.getAmount());
+    static boolean putOn(CompanionPack pack, Predicate<ItemStack> wear, PutBack.Place<ItemStack> from) {
+        if (from.before() == null) {
+            return false;
+        }
+        boolean[] worn = {false};
+        GiveBack.run(() -> {
+            worn[0] = wear.test(from.before().clone());
+            if (worn[0]) {
+                from.write().accept(null);
             }
-        }
-        return stays;
+        }, pack.asItIs().and(new PutBack(List.of(from))));
+        return worn[0];
     }
 
     /**
-     * The tidying of one pack, as the next tick does it: a pack whose companion was replaced or has left in between
-     * ({@code number} no longer the one queued under) is not touched. Each piece that fits nowhere in the pack is
-     * handed out before the next is touched: to {@code viewer}, or, with no viewer to give to (not a player), to
-     * {@code keep} at once. What {@code keep} cannot keep stays in its slot. Then {@code dress} runs, also if the
-     * tidying threw: what threw leaves its piece in its slot.
-     */
-    static void tidyNow(CompanionPack pack, int queuedUnder, Owner viewer, Consumer<String> log,
-                        Consumer<ItemStack> keep, Runnable dress) {
-        if (pack.number() != queuedUnder) {
-            return;
-        }
-        try {
-            pack.tidy(piece -> viewer == null ? kept(List.of(piece), keep) : handOut(piece, viewer, log, keep));
-        } finally {
-            dress.run();
-        }
-    }
-
-    /**
-     * Clicks are reported before the items move, so one tick later the worn row is put right and the body
-     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there. A pack whose
-     * companion was replaced in between is not touched, and no body is dressed from it: its tidying finds nothing to
-     * do ({@link CompanionPack#tidy}) and no companion has its pack. Nor is one whose companion has left by itself in
-     * between, also if it is back already: leaving did the tidying itself ({@link CompanionPack#number}).
+     * Clicks are reported before the items move, so one tick later the companion that has the pack then puts the worn
+     * row right and is dressed from it ({@link DemoCompanion#tidyPackFor}). With no companion that has it, as when it
+     * was replaced or its owner logged out in between, nothing is moved.
      */
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
         int queuedUnder = pack.number();
-        Bukkit.getScheduler().runTask(plugin, () -> tidyNow(pack, queuedUnder,
-                viewer instanceof Player player ? new PlayerOwner(player) : null,
-                line -> plugin.getLogger().info(line), piece -> keepWithTheCompanion(pack, piece),
-                () -> companions.all().stream().filter(companion -> companion.pack() == pack)
-                        .forEach(DemoCompanion::dress)));
-    }
-
-    /** The companion that has the pack keeps it; with none, it throws, and the piece stays in the slot it lay in. */
-    private void keepWithTheCompanion(CompanionPack pack, ItemStack piece) {
-        List<DemoCompanion> holders = companions.all().stream().filter(companion -> companion.pack() == pack).toList();
-        if (holders.isEmpty()) {
-            throw new IllegalStateException("no companion has this pack, so " + piece + " stays in the slot it lay in");
-        }
-        holders.forEach(companion -> companion.keepUntilThereIsRoom(piece));
+        Bukkit.getScheduler().runTask(plugin, () -> companions.all().stream()
+                .filter(companion -> companion.pack() == pack)
+                .findFirst()
+                .ifPresent(companion -> companion.tidyPackFor(
+                        viewer instanceof Player player ? new PlayerOwner(player) : null, queuedUnder)));
     }
 }

@@ -136,8 +136,9 @@ final class ItemMoveChecks {
 
         @Override
         public String claim() {
-            return "A furnace slot that throws as it is set, when the companion loads it or takes the result out: the"
-                    + " error goes out and every slot of the pack is as it was, named items included (a named log in"
+            return "A furnace slot that throws as it is set, before or just after the write takes effect, when the"
+                    + " companion loads it or takes the result out: the error goes out, the furnace is as it was and"
+                    + " every slot of the pack is as it was, named items included (a named log in"
                     + " the first slot when it loads, a named charcoal in an earlier slot than the plain when it"
                     + " collects); with a slot that works the same move then does all of it";
         }
@@ -170,23 +171,30 @@ final class ItemMoveChecks {
             Map<String, ItemStack> held = new HashMap<>();
             held.put("result", new ItemStack(Material.CHARCOAL, CHARCOAL));
             List<ItemStack> before = slotsOf(companion);
-            boolean loadThrew = threw(() -> errand.load(worker, slots(held, true), store));
+            boolean loadThrew = threw(() -> errand.load(worker, slots(held, SlotWrite.REFUSED), store));
             boolean loadUndone = slotsOf(companion).equals(before);
-            boolean collectThrew = threw(() -> errand.collect(worker, slots(held, true), store));
+            boolean collectThrew = threw(() -> errand.collect(worker, slots(held, SlotWrite.REFUSED), store));
             boolean collectUndone = slotsOf(companion).equals(before);
-            errand.load(worker, slots(held, false), store);
-            errand.collect(worker, slots(held, false), store);
+            boolean lateThrew = threw(() -> errand.load(worker, slots(held, SlotWrite.DONE_THEN_THROWS), store));
+            boolean lateUndone = slotsOf(companion).equals(before) && held.get("smelting") == null;
+            lateThrew &= threw(() -> errand.collect(worker, slots(held, SlotWrite.DONE_THEN_THROWS), store));
+            lateUndone &= slotsOf(companion).equals(before) && held.get("result") != null
+                    && held.get("result").getAmount() == CHARCOAL;
+            errand.load(worker, slots(held, SlotWrite.WORKS), store);
+            errand.collect(worker, slots(held, SlotWrite.WORKS), store);
             int logsAfter = inPack(companion, "oak_log");
             int charcoalAfter = inPack(companion, "charcoal");
             boolean pass = decided && loadThrew && loadUndone && collectThrew && collectUndone
+                    && lateThrew && lateUndone
                     && logsAfter == 0 && held.get("smelting").getAmount() == LOGS + NAMED
                     && charcoalAfter == CHARCOAL + NAMED && held.get("result") == null;
             return verdict(pass, Checks.fmt("decided %b; a slot that throws on load: error out %b, every pack"
                             + " slot as it was %b; on taking the result: error out %b, every pack slot as it was %b;"
+                            + " a slot that throws once it is set: both errors out %b, pack and furnace as they were %b;"
                             + " then with a working slot: logs in the pack %d, in the slot %s, charcoal in the pack %d"
                             + " (had %d named), result left in the slot %s",
-                    decided, loadThrew, loadUndone, collectThrew, collectUndone, logsAfter, held.get("smelting"),
-                    charcoalAfter, NAMED, held.get("result")));
+                    decided, loadThrew, loadUndone, collectThrew, collectUndone, lateThrew, lateUndone,
+                    logsAfter, held.get("smelting"), charcoalAfter, NAMED, held.get("result")));
         }
 
         private static ItemStack named(Material type) {
@@ -207,17 +215,23 @@ final class ItemMoveChecks {
             return all;
         }
 
-        /** A furnace's slots held in a map; setting the smelting or the result slot throws when told to. */
-        private static FurnaceInventory slots(Map<String, ItemStack> held, boolean throwing) {
+        /** What setting a stand-in furnace's slot does. */
+        private enum SlotWrite { WORKS, REFUSED, DONE_THEN_THROWS }
+
+        /** A furnace's slots held in a map; setting the smelting or the result slot does what it is told to. */
+        private static FurnaceInventory slots(Map<String, ItemStack> held, SlotWrite write) {
             return (FurnaceInventory) Proxy.newProxyInstance(FurnaceInventory.class.getClassLoader(),
                     new Class<?>[] {FurnaceInventory.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "getSmelting" -> held.get("smelting");
                         case "getResult" -> held.get("result");
                         case "setSmelting", "setResult" -> {
-                            if (throwing) {
+                            if (write == SlotWrite.REFUSED) {
                                 throw new IllegalStateException(STAGED);
                             }
                             held.put(method.getName().equals("setResult") ? "result" : "smelting", (ItemStack) args[0]);
+                            if (write == SlotWrite.DONE_THEN_THROWS) {
+                                throw new IllegalStateException(STAGED);
+                            }
                             yield null;
                         }
                         case "equals" -> proxy == args[0];
