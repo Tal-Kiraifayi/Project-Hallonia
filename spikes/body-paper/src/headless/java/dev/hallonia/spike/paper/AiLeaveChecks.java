@@ -201,8 +201,8 @@ final class AiLeaveChecks {
      * ever led is not touched, however much time passes.
      */
     private static final class QuietButConnectedAndNeverLedStay extends LeaveCheck {
-        /** Longer in real time than the wait timer (15 seconds), so a call ending on its timer is no failure here. */
-        private static final long WAIT_ANSWER_LIMIT_SECONDS = 30;
+        /** Longer in real time than the wait timer (30 seconds), so a call ending on its timer is no failure here. */
+        private static final long WAIT_ANSWER_LIMIT_SECONDS = 60;
 
         @Override
         public String id() {
@@ -217,13 +217,13 @@ final class AiLeaveChecks {
         }
 
         /**
-         * The wait timer at 15 seconds, so a wait call stays open through the listening that follows it, and the nudge
+         * The wait timer at 30 seconds of real time, so a wait call stays open through the listening that follows it, and the nudge
          * at 10 minutes, more than the check moves the clock on once an app has attached: at its default a nudge would
          * answer the wait call, and the 300 seconds would not be spent with one open.
          */
         @Override
         String settings() {
-            return "  wait-seconds: 15\n  nudge-minutes: 10\n";
+            return "  wait-seconds: 30\n  nudge-minutes: 10\n";
         }
 
         @Override
@@ -238,7 +238,8 @@ final class AiLeaveChecks {
             untilAWaitIsOpen();
             clock.advance(300);
             quietly();
-            expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open, so this shows nothing of one");
+            expect(own.loop().loop().hasOpenWait(), "the wait call did not stay open (its 30-second real timer ran out in the listening, a slow server),"
+                    + " so this shows nothing of one");
             expect(attached(), "not attached with a wait call open");
             expectCompanionHere("with a wait call open for 300 seconds");
             // The next call takes over while the first is still open, so no moment is without a wait call open: the
@@ -246,7 +247,9 @@ final class AiLeaveChecks {
             // seconds since the last arrival, and the question asked in it would tell "gone" and bring the leaving.
             CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
             Map<String, Object> first = open.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS);
-            expectEqual(Map.of("replaced", true), first, "the wait call open for 300 seconds");
+            expectEqual(Map.of("replaced", true), first, "the wait call open for 300 seconds (any other answer means its"
+                    + " real timer ran out before the next call arrived: for a moment no wait call was open, 300"
+                    + " seconds after the last arrived, and the question asked then tells \"gone\")");
             for (int round = 0; round < 2; round++) {
                 if (round > 0) {
                     next = callInTheBackground("wait_for_event");

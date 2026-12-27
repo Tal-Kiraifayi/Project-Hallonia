@@ -57,6 +57,24 @@ class LoopLeaveTest {
         calls.shutdownNow();
     }
 
+    /**
+     * Until a wait call is open at {@code to}, at most 5 seconds of clock time; a call that has already ended (a fault
+     * in it) is passed on at once, so that a fault cannot hang the suite.
+     */
+    private static void untilOpen(Loop to, Future<?> call) throws Exception {
+        long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!to.hasOpenWait()) {
+            if (call.isDone()) {
+                call.get();
+                throw new AssertionError("the wait call ended before one was seen open");
+            }
+            if (System.nanoTime() > giveUp) {
+                throw new AssertionError("no wait call was open within 5 seconds");
+            }
+            Thread.sleep(5);
+        }
+    }
+
     private void companionHere() {
         game.candidates.add(KEY);
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
@@ -155,9 +173,7 @@ class LoopLeaveTest {
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
         Future<?> open = calls.submit(longWait::waitForEvent);
-        while (!longWait.hasOpenWait()) {
-            Thread.sleep(5);
-        }
+        untilOpen(longWait, open);
         at(T0.plus(Duration.ofHours(10)));
         longWait.askWhetherGone(game.now);
         assertEquals(Optional.empty(), longWait.askWhetherToLeave());
@@ -178,9 +194,7 @@ class LoopLeaveTest {
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
         Future<Map<String, Object>> first = calls.submit(longWait::waitForEvent);
-        while (!longWait.hasOpenWait()) {
-            Thread.sleep(5);
-        }
+        untilOpen(longWait, first);
         at(T0.plusSeconds(300));
         Future<Map<String, Object>> second = calls.submit(longWait::waitForEvent);
         assertEquals(Answers.replaced(), first.get(5, TimeUnit.SECONDS), "the first gives way to the newer call");
@@ -205,9 +219,7 @@ class LoopLeaveTest {
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         at(T0);
         Future<Map<String, Object>> first = calls.submit(longWait::waitForEvent);
-        while (!longWait.hasOpenWait()) {
-            Thread.sleep(5);
-        }
+        untilOpen(longWait, first);
         at(T0.plusSeconds(300));
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("that ends the call")));
         first.get(5, TimeUnit.SECONDS);
