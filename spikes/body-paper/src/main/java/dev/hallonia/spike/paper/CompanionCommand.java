@@ -296,16 +296,22 @@ final class CompanionCommand implements TabExecutor {
                         player.sendMessage(Component.text(KIT_WHILE_EATING.formatted(companion.name())));
                         return Optional.empty();
                     }
-                    List<CompanionPack.Moved> moved = companion.giveKit();
-                    boolean stopped = moved.stream().anyMatch(each -> each.where() == CompanionPack.Where.STOPPED);
-                    // The owner is told first: nothing after it can keep the answer from them.
-                    if (!moved.isEmpty()) {
-                        player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
-                    }
-                    // Stopped: nothing after the stop is changed, so no rations and no dressing.
-                    if (!stopped) {
-                        companion.pack().giveRations();
-                        companion.dress();
+                    try {
+                        List<CompanionPack.Moved> moved = companion.giveKit();
+                        boolean stopped = moved.stream().anyMatch(each -> each.where() == CompanionPack.Where.STOPPED);
+                        // The owner is told first: nothing after it can keep the answer from them.
+                        if (!moved.isEmpty()) {
+                            player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                        }
+                        // Stopped: nothing after the stop is changed, so no rations and no dressing.
+                        if (!stopped) {
+                            companion.pack().giveRations();
+                            companion.dress();
+                        }
+                    } finally {
+                        // A displaced piece can go to the owner outside the tick: the write is not left to it, and a
+                        // kit piece that throws goes on to the caller (section 10.4).
+                        companions.recordNow(player.getUniqueId());
                     }
                 } else {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
@@ -351,13 +357,19 @@ final class CompanionCommand implements TabExecutor {
         player.sendMessage(Component.text(freshReply(fresh.name(), fresh.keptTheMealsLeftovers())));
     }
 
-    private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+    private Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
             player.sendMessage(Component.text(HELP));
             return Optional.empty();
         }
-        return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        try {
+            return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        } finally {
+            // Every command of ours that can change the pack ends with a compare-and-write (section 10.4): hunger give
+            // adds food outside the tick.
+            companions.recordNow(player.getUniqueId());
+        }
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {

@@ -91,7 +91,7 @@ final class CompanionPack implements InventoryHolder {
     @FunctionalInterface
     interface Door {
         /** Where an item comes in: into a named slot by a click, by a job's own add, or by a hand-over's. */
-        enum Move { CLICK, JOB, HAND_OVER }
+        enum Move { CLICK, JOB, HAND_OVER, SHIFT_CLICK }
 
         /**
          * @param incoming what would come in, all of it in one move (a drag or a hand-over has several parts)
@@ -163,7 +163,8 @@ final class CompanionPack implements InventoryHolder {
 
     /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
     String refusalForShiftIn(ItemStack incoming) {
-        return refusalForHandOver(java.util.Collections.singletonList(incoming));
+        return door.refusal(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
+                Door.Move.SHIFT_CLICK);
     }
 
     /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */

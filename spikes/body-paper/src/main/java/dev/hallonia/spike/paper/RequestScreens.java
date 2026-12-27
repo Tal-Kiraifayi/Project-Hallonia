@@ -63,9 +63,12 @@ final class RequestScreens implements Listener {
     private final LoopCompanions loop;
     private final Map<UUID, Screen> open = new HashMap<>();
 
-    RequestScreens(Plugin plugin, LoopCompanions loop) {
+    private final CompanionRoster companions;
+
+    RequestScreens(Plugin plugin, LoopCompanions loop, CompanionRoster companions) {
         this.plugin = plugin;
         this.loop = loop;
+        this.companions = companions;
     }
 
     void open(Player player, DemoCompanion companion) {
@@ -193,21 +196,27 @@ final class RequestScreens implements Listener {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
-        order.get().ifPresent(errand -> {
-            Optional<TypedOrder> taken = companion.take(errand);
-            loop.ownerOrdered(player.getUniqueId(), taken);
-            int orderedUnder = companion.pack().number();
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()) {
-                    return;
-                }
-                player.closeInventory();
-                // A refused smelt has no furnace to show: the companion is not going to use one.
-                if (taken.isPresent() && errand instanceof SmeltErrand) {
-                    showFurnace(player, companion);
-                }
+        try {
+            order.get().ifPresent(errand -> {
+                Optional<TypedOrder> taken = companion.take(errand);
+                loop.ownerOrdered(player.getUniqueId(), taken);
+                int orderedUnder = companion.pack().number();
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()) {
+                        return;
+                    }
+                    player.closeInventory();
+                    // A refused smelt has no furnace to show: the companion is not going to use one.
+                    if (taken.isPresent() && errand instanceof SmeltErrand) {
+                        showFurnace(player, companion);
+                    }
+                });
             });
-        });
+        } finally {
+            // The items leave the request slots now and the screen closes a tick later: a save in between must not
+            // find them nowhere (section 10.4, the rule's list).
+            companions.recordNow(player.getUniqueId());
+        }
     }
 
     /**

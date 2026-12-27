@@ -99,16 +99,20 @@ final class PackScreens implements Listener {
                     companions.recordNow(event.getWhoClicked().getUniqueId());
                 }
             }
-        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearsOnShiftClick(clicked)) {
-            // Asked again with the item as it is now, for the slot it goes to: a handler since NORMAL may have
-            // changed it, and the storage the first question was about is not where it goes.
-            event.setCancelled(true);
+        } else if (!inPack && event.isShiftClick() && !Items.isNothing(clicked)) {
+            // Asked again with the item as it is now, for the way it really goes (section 10.4, rule 1): worn, or into
+            // the storage. A handler since NORMAL may have changed the stack or the slot.
+            boolean wears = pack.wearsOnShiftClick(clicked);
             String why = pack.refusalForShiftClick(clicked);
             if (why != null) {
+                event.setCancelled(true);
                 tellWhy(event.getWhoClicked(), why);
-            } else if (pack.wearIfFree(clicked.clone())) {
-                event.setCurrentItem(null);
-                companions.recordNow(event.getWhoClicked().getUniqueId());
+            } else if (wears) {
+                event.setCancelled(true);
+                if (pack.wearIfFree(clicked.clone())) {
+                    event.setCurrentItem(null);
+                    companions.recordNow(event.getWhoClicked().getUniqueId());
+                }
             }
         }
     }

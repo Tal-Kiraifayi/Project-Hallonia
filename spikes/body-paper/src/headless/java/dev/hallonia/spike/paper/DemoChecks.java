@@ -2801,7 +2801,8 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             join(arena);
-            screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), demo, new RequestScreens(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE));
+            screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), demo,
+                    new RequestScreens(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, demo));
             stranger = arena.mannequin(4, 3);
         }
 

@@ -232,7 +232,7 @@ final class ShadowRecord {
     /**
      * What the record grows by if these stacks are added as the real add does it, tried on a copy: a part that merges
      * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
-     * may reach counts (a job's add reaches all of the window's 45, a hand-over's only the 36 of storage).
+     * may reach counts (a job's add and a shift-click reach all of the window's 45, a hand-over's only the 36).
      */
     private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming, CompanionPack.Door.Move move) {
         Inventory real = companion.pack().getInventory();

@@ -153,7 +153,7 @@ final class DemoMode implements Listener, CompanionRoster {
              CompanionSettings settings, InstantSource clock, Path recordFolder) {
         this.settings = settings;
         this.plugin = plugin;
-        this.requests = new RequestScreens(plugin, loop);
+        this.requests = new RequestScreens(plugin, loop, this);
         this.session = new CompanionSession<>(WORDS, closingScreensFirst(maker), new JoinRule(settings, clock),
                 shadowed(telling(loop)),
                 logOf(plugin), settings.secondLoginWait(), clock);
