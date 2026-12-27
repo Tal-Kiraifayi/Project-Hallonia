@@ -612,6 +612,16 @@ final class Sleep {
         return Optional.empty();
     }
 
+    /** The posts it found no way to, in no order. For the checks. */
+    Set<Cell> closedPosts() {
+        return Set.copyOf(closedPosts);
+    }
+
+    /** True once this bed has failed it, this round or for the night. For the checks. */
+    boolean hasFailed(Block head) {
+        return !beds.isOpen(cellOf(head));
+    }
+
     /** The guard's post as the book of posts holds it, for the checks; null if it has none. */
     Cell guardPost() {
         return marks.posts().postOf(this);

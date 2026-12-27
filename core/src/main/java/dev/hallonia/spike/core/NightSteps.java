@@ -16,8 +16,10 @@ import java.util.function.IntSupplier;
  *       forgets it ({@code WayRound.forget}), which would also cancel the jump that route starts with and make the
  *       same search again on the next tick.</li>
  *   <li>A step that answers {@code false} and searched ends the tick too, and the caller stops the steering, as it
- *       does when the steps run out. What the step changed stays: the next bed or post is chosen on the next tick.
- *       A step that fails a place must have finished its changes before it answers, so that nothing is half done.</li>
+ *       does when the steps run out. What the step changed stays: a failed bed is marked failed and the next bed
+ *       is chosen on the next tick; a failed post is closed and the next post is already chosen and claimed by the
+ *       step itself, only its walk waits for the next tick. A step that fails a place must have finished its
+ *       changes before it answers, so that nothing is half done.</li>
  *   <li>A step that answers {@code false} and did not search goes on to the next step, up to {@code mostSteps}.</li>
  * </ol>
  */

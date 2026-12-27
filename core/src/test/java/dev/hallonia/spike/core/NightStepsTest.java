@@ -166,7 +166,9 @@ class NightStepsTest {
     /**
      * Ysera's reading: a step that searched and said the tick was enough ends it as it always did, with no stop. A
      * successful detour that needs a jump: the route is live after the tick and the first search is not made again.
-     * Catches a rule that stops the steering after every search: the stop forgets the route and its jump.
+     * Catches a rule that stops the steering after every search: the stop forgets the route and its jump. It does
+     * not cover the call in {@code Sleep.tick}: this test plays the caller itself; the server check
+     * {@code sleep_found_way_with_a_jump_keeps_its_route} runs the real {@code Sleep}.
      */
     @Test
     void aSuccessfulDetourWithAJumpKeepsItsRouteAndDoesNotSearchAgain() {
@@ -176,9 +178,10 @@ class NightStepsTest {
         Position leader = at(9.5, 1.0, 0.5);
         round.noteWhereItStands();
         boolean[] stopped = {false};
+        Stride[] first = {null};
 
         boolean enough = NightSteps.take(EIGHT, round::searches, () -> {
-            round.stride(leader, STOP, false);
+            first[0] = round.stride(leader, STOP, false);
             return round.mode() == Mode.ON_ROUTE;
         });
         if (!enough) {
@@ -187,6 +190,8 @@ class NightStepsTest {
         }
 
         assertFalse(stopped[0]);
+        assertEquals(at(0.5, 2.0, 1.5), first[0].aim());
+        assertTrue(first[0].jump());
         assertEquals(1, round.searches());
         assertEquals(Mode.ON_ROUTE, round.mode());
         Stride next = round.stride(leader, STOP, false);
