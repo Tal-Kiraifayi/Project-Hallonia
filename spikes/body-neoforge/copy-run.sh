@@ -45,7 +45,8 @@ fi
 # not mentioned, as it cannot be shown to be ours.
 for old in ./.run-partial.*; do
   if [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/.hallonia-copy-unfinished" ]; then
-    echo "note: $old is an unfinished copy left by an earlier run that was cut off; it is not used and not deleted, remove it yourself" >&2
+    echo "note: $old is an unfinished copy left by an earlier run that was cut off;" \
+         "it is not used and not deleted: remove it yourself" >&2
   fi
 done
 STAGE=$(mktemp -d ./.run-partial.XXXXXX)
