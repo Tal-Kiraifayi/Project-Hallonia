@@ -756,8 +756,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * has to end.
      *
      * @platform.paper second-login-swap: The slots of the companion's own inventory are set one by one
-     *     (Inventory#setItem), each looked at after; its body stands meanwhile in what it wore. Hypothesis: the
-     *     second_login_ checks have not run on a server yet.
+     *     (Inventory#setItem), each looked at after; its body stands meanwhile in what it wore. Tested in
+     *     a local full run at ff9f3a9c (2026-12-27): the 11 second_login_ checks pass.
      * @platform.neoforge second-login-swap: Not built.
      */
     void becomes(Restored<ItemStack> items, CompanionRecord record, PackHandOver.PackWrite write,

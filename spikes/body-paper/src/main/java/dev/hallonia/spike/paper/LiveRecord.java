@@ -45,7 +45,7 @@ import org.bukkit.inventory.ItemStack;
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
  *     as the shadow. Only the checks' demos have it. Tested in local full runs on 2026-12-27: the join_ checks.
- *     Hypothesis: the second_login_ checks and those of a freeze have not run on a server yet.
+ *     The second_login_ checks (11), the write_that_ and freeze_ checks (6) pass in the same run (ff9f3a9c).
  * @platform.neoforge live-record: A player attachment with a serializer and copyOnDeath, read as the player logs in.
  *     Not built.
  */
@@ -230,7 +230,8 @@ final class LiveRecord implements OwnerRecord {
      *
      * @platform.paper freeze-tries: From the demo's own task, once a tick, whatever the companion does; a try saves the
      *     player with Player#saveData, which writes the inventory and the container in one file. Hypothesis: the
-     *     freeze's checks have not run on a server yet.
+     *     freeze's checks pass in a local full run at ff9f3a9c (2026-12-27): write_that_throws_freezes,
+     *     freeze_try_after_each_change.
      * @platform.neoforge freeze-tries: PlayerList's saving of one player, from the server's tick event. Not built.
      */
     @Override
@@ -328,7 +329,8 @@ final class LiveRecord implements OwnerRecord {
      * @platform.paper quit-hand-over: In the PlayerQuitEvent handler or at the plugin's stop, before the game saves
      *     the player: a piece goes into the player's inventory (Inventory#addItem) or to their feet. After a write
      *     that threw, the player's PersistentDataContainer is read back once before that. Hypothesis: the left_out_
-     *     checks and second_login_after_a_quit_that_threw_hands_over_once have not run on a server yet.
+     *     checks and second_login_after_a_quit_that_threw_hands_over_once pass in a local full run at
+     *     ff9f3a9c (2026-12-27).
      * @platform.neoforge quit-hand-over: Not built.
      */
     @Override
