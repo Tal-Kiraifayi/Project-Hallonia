@@ -500,11 +500,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * Schedules the errand against the job in hand ({@link Workload#schedule}) and nothing more: unlike {@link #take},
      * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table
-     * did not weigh it. With items in doubt every errand is refused, its owner told why. The loop contract has no
-     * outcome that is true of that: {@code refused_backlog_full} stands here until the owner has decided (issue 450).
+     * did not weigh it. With items in doubt every errand is refused, its owner told why, with the outcome
+     * {@code refused_items_in_doubt}, which is true of that; a full backlog stays {@code refused_backlog_full} (loop
+     * contract, section 3; the owner, 2026-12-27, issue 450).
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
-        return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL))
+        return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_ITEMS_IN_DOUBT))
                 : work.schedule(newErrand);
     }
 

@@ -298,12 +298,14 @@ final class CompanionPack implements InventoryHolder {
      *
      * <p>Order, per slot: the home is found and filled first, then the kit piece is set over the old item. A throw
      * while the pack is being filled is undone from a snapshot, so the item is in its slot only. The one step after
-     * the home is the write of the kit piece: if it throws, the old item is in its slot and at its home, doubled
-     * rather than lost, which is the side to err on; the slots before it are done, those after are untouched, and the
-     * throw goes on to the caller. A server's own throw there, or one of {@code remove()} after a refused drop, is not
-     * guarded. A write that throws and whose undo throws too leaves items in doubt ({@link ItemMoves}): the command
-     * stops at that slot, gives the piece nowhere else, leaves it in its slot, and logs what it had moved; the slots
-     * after it are untouched, and the caller asks {@link ItemMoves#inDoubt}.
+     * the home is the write of the kit piece, a direct write outside {@link ItemMoves}: if the setter throws before it
+     * took effect, the old item is in its slot and at its home, doubled rather than lost, which is the side to err on;
+     * if it throws after, the kit piece is there and the old item at its home, each in one place. The slots before it
+     * are done, those after are untouched, and the throw goes on to the caller. A server's own throw there, or one of
+     * {@code remove()} after a refused drop, is not guarded. A write that throws and whose undo throws too leaves items
+     * in doubt ({@link ItemMoves}): the command stops at that slot, gives the piece nowhere else, and logs what it had
+     * moved. The slot keeps what the pack did not take (all of it, with a full pack; see {@link #findHome}); the
+     * slots after it are untouched, and the caller asks {@link ItemMoves#inDoubt}.
      *
      * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
      */
@@ -372,6 +374,12 @@ final class CompanionPack implements InventoryHolder {
         try {
             given = GiveToOwner.give(owner, left, moves, say);
         } catch (GiveBack.UndoFailed inDoubt) {
+            // A direct write outside ItemMoves, made when items are already in doubt, to finish this slot: the pack
+            // took part of the item (8 less 3 stored leaves 5), so the slot gets what the pack did not take, and the
+            // 3 are not in both places. What the owner's side did with the 5 is unknown: that doubt is what the line
+            // to the owner is about. If this setter throws before it took effect, the slot still holds all 8 and the
+            // 3 stored are in both places; after, nothing more is doubled. Either way the throw leaves findHome, and
+            // the moved list, the 3 among it, is lost to the log.
             inventory.setItem(worn.index, left);
             return moved;
         }
@@ -386,6 +394,8 @@ final class CompanionPack implements InventoryHolder {
         }
         if (refused > 0) {
             ItemStack stays = left.asQuantity(refused);
+            // A direct write outside ItemMoves: the slot gets what nobody took. If the setter throws before it took
+            // effect, the slot holds all of the item and what the pack, the owner or the ground took is doubled.
             inventory.setItem(worn.index, stays);
             moved.add(new Moved(stays, Where.KEPT, worn.label));
         }

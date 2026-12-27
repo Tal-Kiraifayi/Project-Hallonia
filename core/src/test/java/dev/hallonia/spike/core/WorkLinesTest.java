@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Expectations: the owner's decision of 2026-12-26 ("Yes, like gather"), the wording of the lines beside these, and for
- * items in doubt the wording proposed with issue 450, not yet approved by the owner.
+ * items in doubt the wording of issue 450, Confirmed by the owner on 2026-12-27 ("Yes, finish (Recommended)").
  */
 class WorkLinesTest {
     @Test
