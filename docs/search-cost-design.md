@@ -3,7 +3,8 @@
 - **Status:** Proposed. Nothing here is built. Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
-  server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24). The mark is 25 ms, a server tick
+  server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
+  [known-issues.md](known-issues.md)). The mark is 25 ms, a server tick
   50 ms.
 - **Labels:** **Verified** is read in the source or page named, **Tested** seen in a run, **Hypothesis** neither. Code
   read on `main`, `8f93e39c`. Limits without a source are own numbers.
@@ -99,9 +100,14 @@ The game's pet searches about every 10 ticks (`FollowOwnerGoal`), an attacker af
 
 ## 5. Slice 2: the night, one companion
 
-**The cure, in `Sleep.tick`:** a step that made a search is the last of its tick. The steering stops, as today when the
-eight steps run out, and the next bed or post is chosen on the next tick. `FollowSteering#searches` already counts. The
-loop's rule moves to a small core class, to be unit-tested. No server-wide queue.
+**The cure, in `Sleep.tick`,** after each step:
+
+1. If `isEnoughForThisTick` returns true, the tick ends as today, even if the step searched. A way just found keeps its
+   route and its jump.
+2. Only if it returns false and the step searched (`FollowSteering#searches` rose), the steering stops and the tick ends.
+   The next bed or post is chosen on the next tick.
+
+The rule moves to a small core class, to be unit-tested. No queue.
 
 - **Enough for one companion:** at most 2,000 cells in any tick. Not for several whose owners go to bed together.
 - **A player notices** at most 5 ticks, a quarter of a second.
@@ -110,6 +116,8 @@ loop's rule moves to a small core class, to be unit-tested. No server-wide queue
 
 - Unit, with the real `WayRound`: a wall cuts two beds and four posts off from a large floor. One search a tick, six
   ticks, each place tried once. (The loop goes on; a place skipped.)
+- A detour found that needs a jump: the route still lives, the jump is made, the first search isn't repeated. (An
+  unconditional stop.)
 - Unit: a step without a search doesn't end the tick. (Every step costs a tick.)
 - Headless, one companion: four beds and four posts shut off. The searches in each tick are the proof, time is shown
   beside. (`Sleep` not using the rule.) By the code this scene makes five in one tick today; six needs a third bed it
