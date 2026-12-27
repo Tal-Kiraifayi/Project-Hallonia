@@ -1,10 +1,11 @@
 package dev.hallonia.spike;
 
+import static dev.hallonia.spike.CheckAnswers.fmt;
+
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.WallWalk;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.decoration.Mannequin;
