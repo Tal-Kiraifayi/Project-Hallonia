@@ -2,17 +2,21 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
+import dev.hallonia.spike.core.Restored;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Makes the demo's companions for the session: a new one with its starting kit, one that takes the place of a
- * companion whose tick kept throwing ({@link CompanionReplacement}), and one made by {@code /companion fresh}, with the
- * old one's pack ({@link DemoCompanion#keepsThePackOf}): the last two with no kit.
+ * companion whose tick kept throwing ({@link CompanionReplacement}), one made by {@code /companion fresh}, with the
+ * old one's pack ({@link DemoCompanion#keepsThePackOf}), and one as its owner's stored record has it
+ * ({@link #makeAsItWent}): the last three with no kit.
  */
 final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
     private final HeldBodies held;
@@ -34,10 +38,10 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
     }
 
     /**
-     * As above, for the checks that make a fresh companion's body their own way and write the new pack their own way,
-     * so that they take the same road a player's {@code /companion fresh} takes.
+     * As above, for the checks that make a new companion's body their own way and write a staged pack their own way, so
+     * that they take the same road a player's {@code /companion fresh} or join takes.
      *
-     * @param making how a fresh companion's body is made from the usual way
+     * @param making how the body of a new, a fresh or a returning companion is made from the usual way
      * @param write how a slot is put into the new pack
      * @param look how a slot of the new pack is looked at after it was written
      */
@@ -55,7 +59,22 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
 
     @Override
     public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-        return new DemoCompanion(held, beds, name, new SeatedOwner(seat), events);
+        return new DemoCompanion(held, beds, name, new SeatedOwner(seat), events, making);
+    }
+
+    /**
+     * A companion as it was when its owner left, from their stored record, with no body yet. It throws if any slot is
+     * not surely as the record has it; what was made is then thrown away, and nothing of it was told or given.
+     */
+    DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items, CompanionRecord record) {
+        DemoCompanion next = DemoCompanion.keepingThePack(held, beds, name, new SeatedOwner(seat), events, making);
+        next.isAsItWent(items, record, write, look);
+        return next;
+    }
+
+    /** The name every companion made here is given. */
+    String name() {
+        return name;
     }
 
     @Override

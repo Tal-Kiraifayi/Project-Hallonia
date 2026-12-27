@@ -78,6 +78,14 @@ public final class JoinLines {
                 + " once more.";
     }
 
+    /**
+     * What an owner is told whose companion's record cannot be read, so that nobody comes in this login: "I can't read
+     * what Ranger carries, so they stay away. Nothing of it is lost." The wording is Proposed.
+     */
+    public static String cannotReadWhatTheyCarry(String name) {
+        return "I can't read what " + name + " carries, so they stay away. Nothing of it is lost.";
+    }
+
     /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */
     public static String joining(JoinRule.Aim aim) {
         return "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' ');

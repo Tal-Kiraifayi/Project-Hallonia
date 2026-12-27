@@ -90,6 +90,13 @@ class JoinLinesTest {
                 + " more.", JoinLines.couldNotJoin("Ranger"));
     }
 
+    /** The line of the stored-record page, section 10.3, for a record that cannot be read. */
+    @Test
+    void theLineOfARecordThatCannotBeReadReadsInFull() {
+        assertEquals("I can't read what Ranger carries, so they stay away. Nothing of it is lost.",
+                JoinLines.cannotReadWhatTheyCarry("Ranger"));
+    }
+
     /** Each answer of the rule reads as its own words. */
     @Test
     void theJoiningLineReadsForEachAim() {

@@ -38,8 +38,14 @@ final class ShadowRecords implements OwnerRecords {
     }
 
     @Override
-    public void begins(Player login) {
+    public boolean begins(Player login, Optional<DemoCompanion> inMemory) {
         shadows.computeIfAbsent(login.getUniqueId(), id -> new ShadowRecord(this::say, through, bound));
+        return true;
+    }
+
+    @Override
+    public void nobodyCame(UUID ownerId) {
+        // A shadow with no companion is never written.
     }
 
     @Override
@@ -50,7 +56,7 @@ final class ShadowRecords implements OwnerRecords {
     @Override
     public void ends(UUID ownerId) {
         ShadowRecord shadow = shadows.remove(ownerId);
-        if (shadow == null) {
+        if (shadow == null || shadow.cost().checks() == 0) {
             return;
         }
         try {

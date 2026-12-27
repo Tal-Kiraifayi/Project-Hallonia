@@ -1,0 +1,95 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.BoundedLog;
+import dev.hallonia.spike.core.MemberMaker;
+import dev.hallonia.spike.core.OwnerSeat;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * {@link RecordUse#LIVE}: the one {@link LiveRecord}, and so the one keeper, of each owner's login, from its join to
+ * its quit. It belongs to the login and not to the companion: a fresh one, or one that takes another's place, goes on
+ * with it.
+ */
+final class LiveRecords implements OwnerRecords {
+    private final Plugin plugin;
+    private final Map<UUID, LiveRecord> records = new HashMap<>();
+    private final BoundedLog log = new BoundedLog(this::say, LiveRecord.LOG_LINES);
+    private LiveRecord.Seams seams = LiveRecord.Seams.NONE;
+
+    LiveRecords(Plugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /** For the checks, before an owner joins. */
+    void seams(LiveRecord.Seams newSeams) {
+        seams = newSeams;
+    }
+
+    /** The maker, but a companion made for a login comes as the stored record of that login has it. */
+    MemberMaker<PlayerOwner, DemoCompanion> readBefore(CompanionMaker maker) {
+        return new MemberMaker<>() {
+            @Override
+            public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
+                return records.get(seat.login().player().getUniqueId()).makes(maker, seat);
+            }
+
+            @Override
+            public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
+                                                                      DemoCompanion old) {
+                return maker.makeInPlaceOf(seat, old);
+            }
+
+            @Override
+            public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
+                return maker.makeFresh(seat, old);
+            }
+
+            @Override
+            public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
+                return maker.stage(next, old);
+            }
+        };
+    }
+
+    @Override
+    public boolean begins(Player login, Optional<DemoCompanion> inMemory) {
+        LiveRecord before = records.get(login.getUniqueId());
+        if (before != null && before.isOf(login)) {
+            return false;
+        }
+        LiveRecord record = new LiveRecord(login, seams, this::say);
+        records.put(login.getUniqueId(), record);
+        inMemory.ifPresent(record::goesOnWith);
+        return true;
+    }
+
+    @Override
+    public void nobodyCame(UUID ownerId) {
+        records.get(ownerId).nobodyCame();
+    }
+
+    @Override
+    public Optional<OwnerRecord> of(UUID ownerId) {
+        return Optional.ofNullable(records.get(ownerId));
+    }
+
+    @Override
+    public void ends(UUID ownerId) {
+        records.remove(ownerId);
+    }
+
+    @Override
+    public BoundedLog log() {
+        return log;
+    }
+
+    private void say(String line) {
+        seams.lines().accept(line);
+        plugin.getLogger().warning("SPIKE|record|live|" + line);
+    }
+}

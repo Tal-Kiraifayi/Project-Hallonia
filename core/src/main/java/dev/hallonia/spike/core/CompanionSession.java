@@ -131,16 +131,21 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * An owner has joined: the join rule is asked with what is kept for them, its answer is logged, the companion is
      * put in the session and made to arrive at the rule's places, the kept standing among them, then the listener is
      * told of them and the owner the welcome line. In that order, so that a throw during the arrival leaves the
-     * companion where the containment takes it out; the owner whose join threw is then told so. For an owner whose
-     * companion is still here, none of that: see {@link #keep}.
+     * companion where the containment takes it out; the owner whose join threw is then told so, in the maker's own
+     * words if it made nobody on purpose ({@link StaysAway}). For an owner whose companion is still here, none of
+     * that: see {@link #keep}.
      */
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
         if (stillHere != null) {
             keep(id, stillHere, owner);
-        } else if (!contain(id, "joining", () -> join(id, owner))) {
-            tell(owner, JoinLines.couldNotJoin(words.name()));
+        } else {
+            contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> tell(owner, whyNobodyCame(trouble)));
         }
+    }
+
+    private String whyNobodyCame(RuntimeException trouble) {
+        return trouble instanceof StaysAway away ? away.ownerLine() : JoinLines.couldNotJoin(words.name());
     }
 
     /**
@@ -542,15 +547,15 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
     }
 
-    /** True if the work ran through; false if it threw, which is logged and takes that companion out. */
-    private boolean contain(UUID id, String doing, Runnable work) {
+    /** Empty if the work ran through; else what it threw, which is logged and takes that companion out. */
+    private Optional<RuntimeException> contain(UUID id, String doing, Runnable work) {
         try {
             work.run();
-            return true;
+            return Optional.empty();
         } catch (RuntimeException trouble) {
             report(doing + " threw; the companion is taken out", trouble);
             takeOut(id, SessionListener.Ended.LEFT);
-            return false;
+            return Optional.of(trouble);
         }
     }
 

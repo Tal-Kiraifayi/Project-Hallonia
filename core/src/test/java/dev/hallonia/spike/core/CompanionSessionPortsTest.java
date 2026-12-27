@@ -135,6 +135,20 @@ class CompanionSessionPortsTest {
                 () -> assertTrue(join.contains("removed"), join.toString()));
     }
 
+    /** The stored-record page, section 10.3: the owner is told the maker's own line, and that one alone. */
+    @Test
+    void aJoinWhoseMakerMakesNobodyOnPurposeTellsTheOwnerTheMakersLineAndLogsOnce() {
+        MemberMaker<Login, Member> noOne = owner -> {
+            throw new StaysAway("They stay away.", "the record cannot be read");
+        };
+        List<String> join = linesOf(() -> sessionMadeBy(noOne, LIMIT).joined(ID, login("Ann")));
+        assertAll(
+                () -> assertEquals(List.of("Ann hears: They stay away."),
+                        join.stream().filter(line -> line.contains("hears")).toList()),
+                () -> assertEquals(1, join.stream().filter(line -> line.contains("joining threw")).count(),
+                        join.toString()));
+    }
+
     @Test
     void aJoinWhoseWelcomeThrewTellsTheListenerTheyLeft() {
         Login ann = login("Ann");

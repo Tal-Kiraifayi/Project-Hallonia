@@ -5,12 +5,14 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.RecordKeeper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -21,8 +23,19 @@ import org.bukkit.inventory.ItemStack;
  * draft, so that they are not made again.
  */
 final class PackDraft {
-    /** The pack as a record would hold it, and the places of the pieces whose bytes cannot be made. */
-    record Draft(CompanionRecord record, List<String> withoutBytes) {
+    /**
+     * The pack as a record would hold it.
+     *
+     * @param withoutBytes the places of the pieces whose bytes cannot be made, in words
+     * @param piecesWithoutBytes copies of those pieces
+     * @param pieceAt a copy of the piece at a place of the record
+     */
+    record Draft(CompanionRecord record, List<String> withoutBytes, List<ItemStack> piecesWithoutBytes,
+                 Function<CompanionRecord.LeftOut, ItemStack> pieceAt) {
+        /** @param settled as {@link RecordKeeper.Pack} has it: no click, drag or other move is under way */
+        RecordKeeper.Pack<ItemStack> asPack(boolean settled) {
+            return new RecordKeeper.Pack<>(record, piecesWithoutBytes, pieceAt, settled);
+        }
     }
 
     private ChangedSlots<ItemStack> changes = ItemBytes.changes();
@@ -120,13 +133,23 @@ final class PackDraft {
         ChangedSlots.Result slots = changes.update(carried);
         ChangedSlots.Result beside = besideChanges.update(besideNow);
         List<String> without = new ArrayList<>();
-        slots.failed().forEach(slot -> without.add("slot " + slot));
-        beside.failed().forEach(index -> without.add("beside " + index));
+        List<ItemStack> pieces = new ArrayList<>();
+        slots.failed().forEach(slot -> {
+            without.add("slot " + slot);
+            pieces.add(carried.get(slot).clone());
+        });
+        beside.failed().forEach(index -> {
+            without.add("beside " + index);
+            pieces.add(besideNow.get(index).clone());
+        });
+        // The record's own list beside the pack leaves out those without bytes, so its places are counted anew.
+        List<ItemStack> besideInTheRecord = beside.slots().keySet().stream().map(besideNow::get).toList();
         boolean dead = companion.presence() == Presence.DEAD;
         int food = dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel();
         double saturation = dead ? HungerRules.START_SATURATION : companion.hunger().saturation();
         OptionalDouble health = dead ? OptionalDouble.empty() : companion.healthToStore();
         return new Draft(new CompanionRecord(slots.slots(), new ArrayList<>(beside.slots().values()), List.of(), food,
-                saturation, health), without);
+                saturation, health), without, pieces, place -> (place.besideIndex() < 0 ? carried.get(place.slot())
+                : besideInTheRecord.get(place.besideIndex())).clone());
     }
 }

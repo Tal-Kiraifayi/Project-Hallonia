@@ -223,6 +223,15 @@ public final class CompanionRecord {
     }
 
     /**
+     * What a store holds beside our keys: what a newer version keeps there, as {@link #counted} asks it.
+     *
+     * @throws RuntimeException if it cannot be measured
+     */
+    public static long outsideOf(RecordStore store) {
+        return store.bytesOutside(KNOWN_KEYS);
+    }
+
+    /**
      * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item, our keys
      * and the framing of each row, and {@code outside}, what a newer version keeps beside them.
      */

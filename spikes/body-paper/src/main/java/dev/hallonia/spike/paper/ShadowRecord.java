@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.Reading;
+import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordShadow;
 import java.util.List;
 import java.util.function.Consumer;
@@ -47,7 +48,7 @@ final class ShadowRecord implements OwnerRecord {
     ShadowRecord(Consumer<String> sink, UnaryOperator<RecordShadow.Target> through, long bound) {
         this.sink = sink;
         this.through = through;
-        this.door = new PackDoor(pack, bound);
+        this.door = new PackDoor(pack, bound, () -> RecordBound.Kept.NOTHING);
     }
 
     /** Contained: whatever throws is logged, and play goes on. */
@@ -61,6 +62,16 @@ final class ShadowRecord implements OwnerRecord {
             say("record-shadow-entry", "the record's shadow's work threw; play goes on: " + threw);
             return false;
         }
+    }
+
+    @Override
+    public boolean writeSettled(Player player, DemoCompanion companion) {
+        return write(player, companion);
+    }
+
+    @Override
+    public boolean writeLast(Player player, DemoCompanion companion) {
+        return write(player, companion);
     }
 
     @Override
@@ -145,21 +156,13 @@ final class ShadowRecord implements OwnerRecord {
         try {
             String why = door.refusal(companion, incoming, displaced, move);
             if (why != null && move == CompanionPack.Door.Move.JOB && login != null) {
-                tellOnce(why);
+                door.tellOnce(login, why, untold -> say("record-shadow-tell",
+                        "the owner could not be told why an item was not taken in: " + untold));
             }
             return why;
         } catch (RuntimeException threw) {
             say("record-shadow-door", "the record's shadow's door threw; the item is let in as before: " + threw);
             return null;
-        }
-    }
-
-    private void tellOnce(String why) {
-        try {
-            door.tellOnce(login, why);
-        } catch (RuntimeException unsent) {
-            // The refusal stands whether or not the owner could be told.
-            say("record-shadow-tell", "the owner could not be told why an item was not taken in: " + unsent);
         }
     }
 

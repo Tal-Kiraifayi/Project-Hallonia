@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -13,16 +15,20 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * The door of a companion's pack (section 5 of the stored-record page): the item must be made into bytes, and a move
- * that makes the record larger must leave the whole under the bound. It judges the pack in memory and the item.
+ * that makes the record larger must leave the whole under the bound. It judges the pack in memory, the item and what
+ * the record keeps beside them (section 10.4, the door's rule 2).
  */
 final class PackDoor {
     private final PackDraft pack;
+    private final Supplier<RecordBound.Kept> kept;
     private final Set<String> told = new HashSet<>();
     private volatile long bound;
 
-    PackDoor(PackDraft pack, long bound) {
+    /** @param kept what the record holds that is not the companion's to use, asked at each move */
+    PackDoor(PackDraft pack, long bound, Supplier<RecordBound.Kept> kept) {
         this.pack = pack;
         this.bound = bound;
+        this.kept = kept;
     }
 
     long bound() {
@@ -57,17 +63,27 @@ final class PackDoor {
         } catch (RuntimeException cannot) {
             return first + " cannot be saved, so it is not taken in.";
         }
-        return RecordBound.doorTakes(before, before + delta, true, bound) ? null
-                : first + " is too heavy to keep safely in the pack, so it is not taken in.";
+        return switch (RecordBound.doorAnswers(before, before + delta, kept.get(), bound)) {
+            case TAKES -> null;
+            case TOO_HEAVY -> first + " is too heavy to keep safely in the pack, so it is not taken in.";
+            case KEPT_FILLS_IT -> companion.name()
+                    + " still keeps things this server can't read, so there is no room for this.";
+        };
     }
 
     /**
-     * A click's refusal is told by its caller each time; a job's is told here, once for each line. A login who cannot
-     * be told throws, and the refusal stands all the same.
+     * A click's refusal is told by its caller each time; a job's is told here, once for each line. The refusal stands
+     * whether or not the owner could be told.
+     *
+     * @param untold what is done with the throw of a login who cannot be told
      */
-    void tellOnce(Player login, String line) {
+    void tellOnce(Player login, String line, Consumer<RuntimeException> untold) {
         if (told.add(line)) {
-            login.sendMessage(Component.text(line));
+            try {
+                login.sendMessage(Component.text(line));
+            } catch (RuntimeException threw) {
+                untold.accept(threw);
+            }
         }
     }
 

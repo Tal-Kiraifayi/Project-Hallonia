@@ -42,6 +42,26 @@ class HungerTest {
         return hunger.exhaustion();
     }
 
+    // ---- as it was, from a stored record ----
+
+    @Test
+    void aRestoredHungerIsAsItWasAlsoWithMoreSaturationThanFood() {
+        Hunger hunger = new Hunger();
+        hunger.exhaust(3.0F);
+        hunger.restore(7, 11.5);
+        assertEquals(7, hunger.foodLevel());
+        assertEquals(11.5F, hunger.saturation(), 0.0F, "peaceful fills it up over the food level");
+        assertEquals(0.0F, hunger.exhaustion(), 0.0F, "not stored");
+    }
+
+    @Test
+    void aRestoredHungerIsNeverOutsideThePlayersRange() {
+        Hunger hunger = new Hunger();
+        hunger.restore(99, -1.0);
+        assertEquals(20, hunger.foodLevel());
+        assertEquals(0.0F, hunger.saturation(), 0.0F);
+    }
+
     // ---- starts as a player ----
 
     @Test

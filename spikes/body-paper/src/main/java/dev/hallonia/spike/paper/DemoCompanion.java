@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
@@ -14,6 +15,7 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.PutAwayLines;
+import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.SessionMember;
 import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
@@ -287,8 +289,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * For an owner who has just joined: they appear at the first of {@code tries} with ground to stand on, the places
      * the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
-     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if that is kept. They are a
-     * new companion, with their starting kit; only the place is remembered.
+     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if that is kept. In play
+     * they are a new companion, with their starting kit, and only the place is remembered; with a live record
+     * ({@link RecordUse}) they are as they went.
      */
     @Override
     public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
@@ -675,6 +678,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return OptionalDouble.of(body.getHealth());
         }
         return presence.keptHealth();
+    }
+
+    /**
+     * For a new companion with no body and no kit: it is as the stored record has it (the record's page, section 10.2,
+     * step 2), its pack, what lies beside that, its food, saturation and health. Nothing is told, given or put into the
+     * world, and a throw means that this companion is thrown away.
+     */
+    void isAsItWent(Restored<ItemStack> items, CompanionRecord record, PackHandOver.PackWrite write,
+                    PackHandOver.PackLook look) {
+        PackHandOver.restore(items.slots(), pack, write, look);
+        items.beside().forEach(meal::keepUntilThereIsRoom);
+        hunger.restore(record.food(), record.saturation());
+        hungerUpkeep.restored();
+        record.health().ifPresent(presence::firstBodyStartsAt);
     }
 
     /**

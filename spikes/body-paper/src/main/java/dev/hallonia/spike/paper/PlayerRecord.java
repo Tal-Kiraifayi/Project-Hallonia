@@ -3,15 +3,15 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordStore;
+import dev.hallonia.spike.core.Restored;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -20,8 +20,8 @@ import org.bukkit.persistence.PersistentDataType;
 /**
  * Reads and writes a companion's record in a player's own persistent data container, which the game saves in the
  * player's file beside the inventory. The key is a parameter: step 2 of the fix for #434 built the form; step 3 writes
- * a shadow under {@link #TRIAL} ({@link ShadowRecord}), and a later step the real record under {@link #KEY}. Nothing
- * in play comes from either.
+ * a shadow under {@link #TRIAL} ({@link ShadowRecord}), from which nothing in play comes, and step 4 the real record
+ * under {@link #KEY} ({@link LiveRecord}), which only the checks' demos have until the switch ({@link RecordUse}).
  *
  * @platform.paper stored-record: One container under a key of ours in the player's PersistentDataContainer; the game
  *     saves it with the inventory, and keeps keys nobody knows. Tested only by the record checks, on a container of
@@ -68,51 +68,49 @@ final class PlayerRecord {
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
     CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record, long bound) {
+        RecordKeeper.Built built = build(owner, record, bound);
+        built.set().run();
+        return built.written();
+    }
+
+    /** {@link #write(PersistentDataContainer, CompanionRecord, long)} in its two steps: nothing is set yet. */
+    RecordKeeper.Built build(PersistentDataContainer owner, CompanionRecord record, long bound) {
         boolean there = owner.has(key);
-        PersistentDataContainer inside;
-        if (!there) {
-            inside = owner.getAdapterContext().newPersistentDataContainer();
-        } else if (owner.has(key, PersistentDataType.TAG_CONTAINER)) {
-            inside = owner.get(key, PersistentDataType.TAG_CONTAINER);
-        } else {
-            throw new IllegalStateException("the key holds something that is not a container");
-        }
+        PersistentDataContainer inside = there ? copyOfWhatIsThere(owner)
+                : owner.getAdapterContext().newPersistentDataContainer();
         Store store = new Store(inside);
         // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
         // newer version, is refused and left as it is, never taken for a new one.
         CompanionRecord.Written written = there ? record.replace(store, bound) : record.write(store, bound);
-        owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
-        return written;
+        return new RecordKeeper.Built(written, () -> owner.set(key, PersistentDataType.TAG_CONTAINER, inside));
+    }
+
+    private PersistentDataContainer copyOfWhatIsThere(PersistentDataContainer owner) {
+        if (!owner.has(key, PersistentDataType.TAG_CONTAINER)) {
+            throw new IllegalStateException("the key holds something that is not a container");
+        }
+        return owner.get(key, PersistentDataType.TAG_CONTAINER);
     }
 
     /**
-     * A record's items as the game's stacks. Bytes this server cannot read stay in {@code unread}, with their slot,
-     * to be written back as they were; those that were unread before are tried again, and a readable one goes to
-     * its slot, or to {@code beside} if the slot is taken.
+     * What a newer version keeps inside the container beside our keys, in bytes; 0 with no container.
+     *
+     * @throws RuntimeException if it cannot be measured
      */
+    long bytesOutside(PersistentDataContainer owner) {
+        return owner.has(key) ? CompanionRecord.outsideOf(new Store(copyOfWhatIsThere(owner))) : 0L;
+    }
+
+    /** Takes the key out, whatever it holds, unread. */
+    void remove(PersistentDataContainer owner) {
+        owner.remove(key);
+    }
+
+    /** For the checks: a record's items as the game's stacks, by the rule a join restores them by ({@link Restored}). */
     record Items(Map<Integer, ItemStack> slots, List<ItemStack> beside, List<CompanionRecord.Unread> unread) {
         static Items of(CompanionRecord record) {
-            Map<Integer, ItemStack> slots = new TreeMap<>();
-            List<ItemStack> beside = new ArrayList<>();
-            List<CompanionRecord.Unread> unread = new ArrayList<>();
-            record.slots().forEach((number, bytes) -> ItemBytes.read(bytes).ifPresentOrElse(
-                    item -> slots.put(number, item),
-                    () -> unread.add(new CompanionRecord.Unread(number, bytes))));
-            for (byte[] bytes : record.beside()) {
-                ItemBytes.read(bytes).ifPresentOrElse(beside::add,
-                        () -> unread.add(new CompanionRecord.Unread(CompanionRecord.BESIDE, bytes)));
-            }
-            for (CompanionRecord.Unread was : record.unread()) {
-                ItemStack item = ItemBytes.read(was.bytes()).orElse(null);
-                if (item == null) {
-                    unread.add(was);
-                } else if (was.slot() != CompanionRecord.BESIDE && !slots.containsKey(was.slot())) {
-                    slots.put(was.slot(), item);
-                } else {
-                    beside.add(item);
-                }
-            }
-            return new Items(slots, beside, unread);
+            Restored<ItemStack> restored = Restored.of(record, ItemBytes::read);
+            return new Items(restored.slots(), restored.beside(), restored.unread());
         }
     }
 

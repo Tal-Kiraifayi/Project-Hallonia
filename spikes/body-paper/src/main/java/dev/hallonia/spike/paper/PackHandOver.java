@@ -2,6 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.PackStage;
 import dev.hallonia.spike.core.SlotHandOver;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
@@ -74,6 +77,28 @@ final class PackHandOver {
                 slot -> look.at(to, slot),
                 ItemStack::equals,
                 log));
+    }
+
+    /**
+     * A join: the items of the stored record, each at its slot, are put into {@code to}, a new pack nobody can see or
+     * reach yet, by the same rule as {@link #stage}: until every slot is surely there, the record has the word.
+     *
+     * @throws IllegalStateException if any slot is not surely in the pack
+     */
+    static void restore(Map<Integer, ItemStack> items, CompanionPack to, PackWrite write, PackLook look) {
+        List<String> why = new ArrayList<>();
+        boolean whole = PackStage.fill(List.copyOf(items.keySet()), new PackStage.Ports<>(
+                items::get,
+                ItemStack::isEmpty,
+                CompanionPack::isMarker,
+                ItemStack::clone,
+                (item, slot) -> write.put(to, slot, item),
+                slot -> look.at(to, slot),
+                ItemStack::equals,
+                why::add));
+        if (!whole) {
+            throw new IllegalStateException("the pack is not surely as the record has it: " + String.join("; ", why));
+        }
     }
 
     /**

@@ -11,8 +11,7 @@ import java.util.function.Function;
 /**
  * What a stored record comes to when a pack is restored from it (the stored-record page of bug #434, sections 5 and
  * 10.2): each item once, in its slot, beside the pack, or still as bytes nobody here can read. It places and never
- * adds, so a second restore of the same record is the same pack. Hypothesis: nobody calls it yet; the Paper adapter
- * has the same rule in its {@code PlayerRecord.Items} until a join reads the record.
+ * adds, so a second restore of the same record is the same pack.
  *
  * <p>Only {@link #of} makes one, so a piece is in it either as an item or as unread bytes, never as both, and
  * {@link RecordKeeper#open} can be given no other unread pieces than those of the pack that was made with them. A

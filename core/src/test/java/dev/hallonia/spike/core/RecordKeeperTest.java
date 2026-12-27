@@ -529,6 +529,19 @@ class RecordKeeperTest {
         assertEquals(Result.UNCHANGED, again.quit(now(both)));
     }
 
+    /** What the door's rule 2 counts beside the pack (section 10.4). */
+    @Test
+    void theKeeperSaysWhatItCarriesOnUnread() {
+        CompanionRecord.Unread ruby = new CompanionRecord.Unread(3, bytes("ruby"));
+        container.holds(KIT.withUnread(List.of(ruby)));
+        RecordKeeper<String> keeper = login();
+        assertEquals(List.of(), keeper.stillUnread(), "before the opening");
+        CompanionRecord found = keeper.read().record();
+        keeper.open(Restored.of(found, raw -> Optional.of(new String(raw, StandardCharsets.UTF_8))
+                .filter(item -> !item.equals("ruby"))));
+        assertEquals(List.of(ruby), keeper.stillUnread());
+    }
+
     @Test
     void anItemThatCannotBeReadAnyMoreKeepsItsBytesInTheRecord() {
         container.holds(pack(Map.of(0, "sword", 3, "ruby")));

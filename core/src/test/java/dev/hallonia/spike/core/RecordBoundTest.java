@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.RecordBound.DoorAnswer;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -59,5 +61,40 @@ class RecordBoundTest {
     void aMoveFromOverTheBoundToStillOverButSmallerIsAllowed() {
         assertTrue(RecordBound.doorTakes(BOUND + 500, BOUND + 100, true, BOUND));
         assertFalse(RecordBound.doorTakes(BOUND + 500, BOUND + 501, true, BOUND));
+    }
+
+    // Section 10.4, the door's rule 2: the whole live record, with what cannot be read and what a newer version keeps.
+
+    @Test
+    void whatIsKeptCountsAsRowsAndWhatANewerVersionKeepsAsItIsMeasured() {
+        RecordBound.Kept kept = RecordBound.Kept.of(List.of(new CompanionRecord.Unread(3, new byte[100]),
+                new CompanionRecord.Unread(CompanionRecord.BESIDE, new byte[50])), () -> 7L);
+        assertEquals(new RecordBound.Kept(96 + 100 + 96 + 50 + 7, true), kept);
+    }
+
+    @Test
+    void whatCannotBeMeasuredIsSaidAndIsNoProofOfRoom() {
+        RecordBound.Kept kept = RecordBound.Kept.of(List.of(new CompanionRecord.Unread(3, new byte[100])), () -> {
+            throw new IllegalStateException("cannot be measured");
+        });
+        assertEquals(new RecordBound.Kept(96 + 100, false), kept);
+        assertEquals(DoorAnswer.KEPT_FILLS_IT, RecordBound.doorAnswers(10, 11, kept, BOUND));
+        assertEquals(DoorAnswer.TAKES, RecordBound.doorAnswers(10, 10, kept, BOUND), "as large as before");
+        assertEquals(DoorAnswer.TAKES, RecordBound.doorAnswers(10, 9, kept, BOUND), "smaller");
+    }
+
+    @Test
+    void theDoorSaysWhetherTheItemIsTooHeavyOrTheKeptPartFillsTheRecord() {
+        RecordBound.Kept kept = new RecordBound.Kept(500, true);
+        assertEquals(DoorAnswer.TAKES, RecordBound.doorAnswers(1_000, BOUND - 500, kept, BOUND), "the exact bound");
+        assertEquals(DoorAnswer.KEPT_FILLS_IT, RecordBound.doorAnswers(1_000, BOUND - 499, kept, BOUND));
+        assertEquals(DoorAnswer.KEPT_FILLS_IT, RecordBound.doorAnswers(1_000, BOUND, kept, BOUND));
+        assertEquals(DoorAnswer.TOO_HEAVY, RecordBound.doorAnswers(1_000, BOUND + 1, kept, BOUND));
+    }
+
+    @Test
+    void withNothingKeptTheDoorAnswersAsForThePackAlone() {
+        assertEquals(DoorAnswer.TAKES, RecordBound.doorAnswers(1_000, BOUND, RecordBound.Kept.NOTHING, BOUND));
+        assertEquals(DoorAnswer.TOO_HEAVY, RecordBound.doorAnswers(1_000, BOUND + 1, RecordBound.Kept.NOTHING, BOUND));
     }
 }
