@@ -52,7 +52,8 @@ final class PackScenes {
         // c. a drag inside the pack only
         scenes.add(new Scene("c. a drag inside the pack only", nothing, logs, twoSlots, null, null));
         // d. a drag over the pack and the owner's inventory
-        scenes.add(new Scene("d. a mixed drag", nothing, logs, () -> drag(1, ShadowRecordChecks.HOTBAR_RAW), null, null));
+        scenes.add(new Scene("d. a mixed drag", nothing, logs, () -> drag(1, ShadowRecordChecks.HOTBAR_RAW), null,
+                null));
         // f. a number key swap: our own exchange, written by us; whether the game then announces the hotbar slot
         // too is in the trace, and not demanded
         scenes.add(new Scene("f. a number key swap", () -> {

@@ -261,7 +261,7 @@ final class StandstillChecks {
             player.clickNow(COAL_SLOT, EMPTY_HOTBAR_SLOT, "SWAP");
             ItemStack coal = packInventory().getItem(COAL_SLOT);
             expect(coal != null && coal.getType() == Material.COAL && coal.getAmount() == 5
-                    && self().getInventory().getItem(EMPTY_HOTBAR_SLOT) == null, when + ": the coal left a frozen pack");
+                    && self().getInventory().getItem(EMPTY_HOTBAR_SLOT) == null, when + ": the coal left the pack");
         }
 
         final List<PackScenes.Scene> scenesBut(Set<String> leftOut) {
@@ -531,8 +531,8 @@ final class StandstillChecks {
 
         @Override
         public String claim() {
-            return "A companion whose record is frozen does no step of its job, picks up nothing, strikes no zombie that"
-                    + " is after it and does not follow; the job is kept, and after the lift it fights, picks up, ends"
+            return "A companion whose record is frozen does no step of its job, picks up nothing, strikes no zombie"
+                    + " that is after it and does not follow; the job is kept, and after the lift it fights, picks up, ends"
                     + " the job and follows";
         }
 
@@ -561,8 +561,8 @@ final class StandstillChecks {
                         expect(job.ticks == ticksBefore, "the job went on for " + (job.ticks - ticksBefore) + " ticks");
                         expect(companion.workload().inHand().filter(job::equals).isPresent(), "the job was not kept");
                         expect(onTheGround().equals(Map.of(Material.COAL, 5)), "on the ground is " + onTheGround());
-                        expect(zombie.getHealth() == unhurt && companion.opponent() == null, "it fought: the zombie has "
-                                + zombie.getHealth() + " of " + unhurt);
+                        expect(zombie.getHealth() == unhurt && companion.opponent() == null,
+                                "it fought: the zombie has " + zombie.getHealth() + " of " + unhurt);
                         double moved = FollowSteering.horizontalDistance(stood, companion.body().getLocation());
                         expect(moved < STOOD_STILL, "it moved " + moved + " blocks");
                     })),
@@ -733,7 +733,8 @@ final class StandstillChecks {
     private static final class RefusesWhatIsAsked extends StandstillCheck {
         private static final List<List<String>> WORDS = List.of(List.of("follow"), List.of("hold"), List.of("resume"),
                 List.of("gather", "wood"), List.of("craft", "stick"), List.of("smelt", "charcoal"), List.of("drop"),
-                List.of("come"), List.of("trade"), List.of("kit"), List.of("fresh"), List.of("hunger", "give", "bread"));
+                List.of("come"), List.of("trade"), List.of("kit"), List.of("fresh"),
+                List.of("hunger", "give", "bread"));
         private final PicksUpCoal job = new PicksUpCoal();
         private Map<Integer, ItemStack> pack = Map.of();
         private DemoCompanion before;
