@@ -57,6 +57,8 @@ final class RealPlayer {
     /** In chunks: enough to stand on a floor, and little for the server to load. */
     private static final int SIGHT = 2;
     private static final long CLIENT_THREAD_MILLIS = 5000;
+    /** In ticks; the server's rate is an int. */
+    private static final long LONGER_THAN_ANY_RATE = 1L << 32;
 
     private final Object handle;
     private final Object channel;
@@ -102,10 +104,13 @@ final class RealPlayer {
     }
 
     /**
-     * The lines of chat the server has sent to this login, oldest first, as they lie in the connection's own memory.
-     * Hypothesis: read by the join_ checks for the first time.
+     * The lines of chat the server has sent to this login, oldest first, as they lie in the connection's own memory,
+     * those of this very call too: during its tick the server holds back the flush of each connection, and until then
+     * a line is written and not yet among the sent ones. Read in the classes of 26.3 build 273
+     * (MinecraftServer#tickChildren, Connection#send); one run showed lines missing without the flush here.
      */
     List<String> told() {
+        Inside.call(channel, "flush");
         List<String> lines = new ArrayList<>();
         for (Object packet : (Iterable<?>) Inside.call(channel, "outboundMessages")) {
             if (packet.getClass().getSimpleName().equals("ClientboundSystemChatPacket")) {
@@ -139,6 +144,12 @@ final class RealPlayer {
      */
     void clickNow(int slot, int button, String input) {
         Inside.call(Inside.read(handle, "connection"), "handleContainerClick", clickPacket(slot, button, input));
+    }
+
+    /** A line of the trade screen that is open chosen, handled at once as {@link #clickNow} does it. */
+    void chooseNow(int line) {
+        Inside.call(Inside.read(handle, "connection"), "handleSelectTrade",
+                Inside.make("net.minecraft.network.protocol.game.ServerboundSelectTradePacket", line));
     }
 
     private Object clickPacket(int slot, int button, String input) {
@@ -179,13 +190,20 @@ final class RealPlayer {
         Inside.call(playerList(), "disconnectAllPlayersWithProfile", profileOf(login));
     }
 
-    /** Sets after how many ticks the server saves a player by itself. Returns what it was, to be put back. */
-    static int savePlayersEvery(int ticks) {
-        Object config = Inside.call(Inside.type("io.papermc.paper.configuration.GlobalConfiguration"), "get");
-        Object autoSave = Inside.read(config, "playerAutoSave");
-        int before = (int) Inside.read(autoSave, "rate");
-        Inside.write(autoSave, "rate", ticks);
-        return before;
+    /**
+     * The server's own autosave takes this player at the end of this tick, and no other one before its time. The rate
+     * itself is every player's, and the checks run side by side: with it set to 1, saves fell into scenes of other
+     * checks that stage a save that does nothing. Read in the classes of 26.3 build 273: after the scheduler's and the
+     * worlds' part of a tick, PlayerList#saveAll saves each player whose own lastSave is at least the rate ago, and
+     * PlayerList#save sets that to the tick it is.
+     */
+    void isDueForItsAutosave() {
+        Inside.write(handle, "lastSave", Bukkit.getCurrentTick() - LONGER_THAN_ANY_RATE);
+    }
+
+    /** Whether no autosave has taken it since {@link #isDueForItsAutosave}. */
+    boolean isStillDueForItsAutosave() {
+        return Bukkit.getCurrentTick() - (long) Inside.read(handle, "lastSave") >= LONGER_THAN_ANY_RATE;
     }
 
     /**

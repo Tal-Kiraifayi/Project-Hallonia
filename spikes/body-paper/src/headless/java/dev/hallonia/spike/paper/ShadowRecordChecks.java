@@ -618,7 +618,6 @@ final class ShadowRecordChecks {
         @Override
         List<Step> script() {
             List<String> saw = new ArrayList<>();
-            int[] every = new int[1];
             return List.of(
                     prepare(),
                     until(this::shadowIsPack),
@@ -628,15 +627,13 @@ final class ShadowRecordChecks {
                         self().saveData();
                         saw.add(judged("a save at once"));
                     }),
-                    doIt(() -> {
-                        every[0] = RealPlayer.savePlayersEvery(1);
-                        ending.onEnd(() -> RealPlayer.savePlayersEvery(every[0]));
-                    }),
+                    doIt(this::isAutosavedEachTick),
                     prepare(),
                     until(this::shadowIsPack),
                     doIt(() -> player.click(0, 0, "QUICK_MOVE")),
                     ticks(3),
                     () -> {
+                        expect(autosavesMissed() == 0, "not staged: no autosave at " + autosavesMissed() + " ticks");
                         saw.add(judged("the game's save"));
                         return verdict(String.join("; ", saw));
                     });
@@ -839,12 +836,10 @@ final class ShadowRecordChecks {
                                     new Immediate(() -> self().closeInventory())),
                             List.of("p0=- cur=BREADx3", "cur=-")));
             List<Step> steps = new ArrayList<>();
-            int[] every = new int[1];
-            steps.add(doIt(() -> {
-                every[0] = RealPlayer.savePlayersEvery(1);
-                ending.onEnd(() -> RealPlayer.savePlayersEvery(every[0]));
-            }));
+            steps.add(doIt(this::isAutosavedEachTick));
             scenarios.forEach(scenario -> steps.addAll(stepsFor(scenario)));
+            steps.add(doIt(() -> expect(autosavesMissed() == 0, "not staged: no autosave at " + autosavesMissed()
+                    + " ticks")));
             steps.add(() -> verdict(scenarios.size() + " scenarios, each read at the packet's end and by the game"));
             return steps;
         }

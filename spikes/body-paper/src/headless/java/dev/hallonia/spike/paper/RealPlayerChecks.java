@@ -38,6 +38,7 @@ import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * What the game itself does with a player's file, inventory and container, on which a companion's stored record is to
@@ -190,6 +191,7 @@ final class RealPlayerChecks {
         final RealPlayer.Login login;
         EndFloor floor;
         RealPlayer player;
+        private int autosavesMissed;
 
         RealPlayerCheck(int number) {
             this(number, RealPlayer.Login.of("HalloniaCheck" + number));
@@ -271,6 +273,26 @@ final class RealPlayerChecks {
 
         final Player self() {
             return player.asPlayer();
+        }
+
+        /**
+         * From now on, and to the check's end, the server's own autosave takes this check's player at the end of each
+         * tick, and nobody else's ({@link RealPlayer#isDueForItsAutosave}).
+         */
+        final void isAutosavedEachTick() {
+            player.isDueForItsAutosave();
+            BukkitTask each = Bukkit.getScheduler().runTaskTimer(plugin(), () -> {
+                if (isOn()) {
+                    autosavesMissed += player.isStillDueForItsAutosave() ? 1 : 0;
+                    player.isDueForItsAutosave();
+                }
+            }, 1L, 1L);
+            ending.onEnd(each::cancel);
+        }
+
+        /** At how many ticks since {@link #isAutosavedEachTick} the server saved this player not. */
+        final int autosavesMissed() {
+            return autosavesMissed;
         }
 
         final boolean isOn() {
@@ -387,9 +409,9 @@ final class RealPlayerChecks {
     }
 
     /**
-     * Players are saved every tick. Each tick the check writes the tick into the container, so the file says at the end
-     * of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy"; that
-     * task first reads the file, which must be of the tick before and still hold what was stored before the click.
+     * The player is saved every tick. Each tick the check writes the tick into the container, so the file says at the
+     * end of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy";
+     * that task first reads the file, which must be of the tick before and still hold what was stored before the click.
      *
      * <p>Only the autosave is measured. A quit, or the kick of a second login, between the click and its task also
      * saves the player, and that is not tried here.
@@ -418,14 +440,13 @@ final class RealPlayerChecks {
 
         @Override
         public String claim() {
-            return "A task that a click's handler queues has run before the next autosave of the player, with players "
+            return "A task that a click's handler queues has run before the next autosave of the player, who is "
                     + "saved every tick; a quit or a second login's kick before the task runs is not tried";
         }
 
         @Override
         void joined() {
-            int before = RealPlayer.savePlayersEvery(1);
-            ending.onEnd(() -> RealPlayer.savePlayersEvery(before));
+            isAutosavedEachTick();
             self().getInventory().setItem(0, new ItemStack(Material.DIAMOND));
             store(self(), CLEAN);
         }
