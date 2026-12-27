@@ -127,21 +127,30 @@ in that tick counts as such a move. Nothing later adds to it, since nothing goes
 until saving works, and what was being moved at that moment can be there twice or be gone if the owner logs out or the
 server stops before then.
 
+*What only changed in that tick* (a tool's wear, a craft) goes back to the record's form: less worn, the ingredients
+in place of the product. Nothing is missing, but the change is undone. The ruling speaks of what was moved, not of
+this: Proposed.
+
 ### A piece whose bytes can't be made
 
 No door takes one in (section 5), so it can only become one inside the pack. No write throws and nothing freezes: the
 record is written without it. **The rule: its owner may always take it out, nobody puts it in, and it is not lost in
 silence.**
 
-- The click that takes it out and puts nothing in is let through, in a frozen pack too: it is in no record, so it
-  can't be there twice. The other clicks go on as usual, or are refused while the pack is frozen.
+- The click that takes it out is let through: it is in no record, so it can't be there twice. Every other click goes
+  on as usual.
+- *In a frozen pack* one click alone is let through: the one that picks up the whole stack with an empty cursor. Half
+  of it is refused, since what stayed behind could have bytes again, would be in no record and would not be handed
+  over. From the cursor it goes into the inventory as the window closes.
 - The owner is told once, by its name (Proposed): "I can't save this: (name). Please take it out before you log out."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes the piece
   out of the pack in memory and hands it to the owner before the game's save, after a frozen pack's last try too: into
   the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids that drop, it is gone, or
   stays in memory at a second login. The log names it each time.
-- *One limit, while the pack is frozen:* if the record still holds an earlier form of it, it is neither let out nor
-  handed over, or it would be there twice. That is the moment the owner's ruling covers.
+- *One limit, while the pack is frozen:* a piece that became so in the tick in which the write failed is neither let
+  out nor handed over, since the record still holds what it was before, and it would be there twice. It is told by the
+  base: only a piece remembered there as left out by the last good write, the same item and amount, in whichever slot,
+  is in no record for sure; any other counts as held. It goes back to the earlier form, as above (Proposed).
 - **What no place can promise:** the game saves the inventory and the ground with the same item codec. What that
   refuses, the game leaves out, or keeps in part, with a line in its log (P14). So handed over, it fares as any such
   item of a player's own; only taking it out and using it up in time is sure. The owner's ruling above is about a
@@ -192,19 +201,24 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 - **What the record can't hold is not taken in.** From outside, items come by four doors: the pack window (cursor,
   shift-click, number key, off-hand key, drag), the request screen's hand-over, a pick-up, and the furnace of a
   smelting job, which the owner can fill too (`SmeltErrand.collect` and `runOutOfFuel`). At each the item is turned
-  into bytes first. If that fails, or the record with it would pass 1,048,576 bytes (`RecordBound.BYTES`, Proposed;
-  everything counts: items, `beside`, `unread`, keys, rows and what a newer version added), the door says no: the
-  click is cancelled, the hand-over refused, the drop left lying, the piece left in the furnace, and the owner is
-  told. For a job it is the "no room" it knows already. The item stays where it was, so a log-out finds it there. Only
-  boxes full of written books and the like come near.
+  into bytes first. If that fails, or the companion's own items with it would pass 1,048,576 bytes
+  (`RecordBound.BYTES`, Proposed; `slots` and `beside` with our keys and rows count, content we only keep does not,
+  below), the door says no: the click is cancelled, the hand-over refused, the drop left lying, the piece left in the
+  furnace, and the owner is told. For a job it is the "no room" it knows already. The item stays where it was, so a
+  log-out finds it there. Only boxes full of written books and the like come near.
 - **Inside, nothing is refused and nothing is cut.** What the companion makes, wear, and items that grow in an update
   may pass the doors' bound: the writer's own is 8 MiB, half of what the game refuses.
-- **The writer's cut is a last net, not a rule.** As built (#440), `write` stores what fits, `slots` and `beside`
-  ranked together, the heaviest left out first, and returns what it left out; it refuses only what `read` refuses. It
-  cuts at `RecordBound.BYTES`; step 3 gives it its bound as a parameter. If it ever leaves something out, or is still
-  over: the item stays in the pack, the log and the owner are told once for each change of the pack, and nothing is
-  tried in a loop. At a log-out it is handed to the owner, as a piece without bytes is (section 3); no way to get
-  there is known.
+- **Content we only keep never pushes an item out and never shuts a door.** That is `unread` and what a newer version
+  added. The bound is for the items' own size. What a newer version added is measured as the game serializes it; what
+  can't be measured counts as nothing. If the whole is too big because of kept content, the items are written, the
+  content stays as it is, and the log says so once a login. No player's file is lost by it: the game's limit is for
+  one byte array (P8), not for the sum. #440 builds it so for a newer version's content; `unread` it still counts,
+  which step 3 changes.
+- **The writer's cut is a last net, not a rule.** `write` stores what fits, `slots` and `beside` ranked together, the
+  heaviest left out first, and returns what it left out; it refuses only what `read` refuses. As built (#440) it cuts
+  at `RecordBound.BYTES`; step 3 gives it its bound as a parameter. Only the items' own size can lead to a cut. Then
+  the item stays in the pack, the log and the owner are told once for each change of the pack, nothing is tried in a
+  loop, and at a log-out it is handed to the owner, as a piece without bytes is (section 3).
 - **A Reading, ours:** that a stack too heavy for the record is not taken in follows from "nothing vanishes"; the
   owner was not asked about it.
 - **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
@@ -218,9 +232,9 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 
 **The sentence to prove.** In what any save writes, inventory and record together, an item is never twice; and it is
 there once, unless it was on the cursor or in the request slots in that tick (then once in the record last written, or
-not at all). Three exceptions, all in section 3: saves made inside another plugin's handler of the same event, the
-moves of the tick in which a write threw, and a piece whose bytes can't be made, which the game can't save whole
-either. Any other item that a click did not move is always there.
+not at all). Three exceptions, all in section 3: saves made inside another plugin's handler of the same event, what
+moved or changed in the tick in which a write threw, and a piece whose bytes can't be made, which the game can't save
+whole either. Any other item that a click did not move is always there.
 
 ### The steps, one pull request each
 
@@ -235,14 +249,14 @@ is not shown.
 nobody calls it.
 
 **Step 3. A shadow of the record is written; nobody ever reads it but the checks.** Needs 1 and 2. All writes of
-section 3 under the key `hallonia:companion_trial`, the base, the doors of section 5, and two changes to step 2's
-code: the bound as a parameter of `CompanionRecord.write` and `PlayerRecord.write`, and a question for the doors, how
-many bytes the container would hold with this item too, counted as `write` counts (today only inside `write`, over
-`PlayerRecord`'s private `Store`). No later version takes a shadow for a record: at this step a second login still
-goes on from memory, so after a failed save the shadow can hold what the inventory holds too. **No freeze at this
-step:** nobody plays from a shadow, so a write that throws is logged once and tried again next tick, and the companion
-goes on. A player notices one thing: a stack that is too heavy for the record, or whose bytes can't be made, is not
-taken.
+section 3 under the key `hallonia:companion_trial`, the base, the doors of section 5, and three changes to step 2's
+code: the bound as a parameter of `CompanionRecord.write` and `PlayerRecord.write`, `unread` out of the count, and a
+question for the doors, how many bytes the companion's own items would take with this item too, counted as `write`
+counts (today only inside `write`, over `PlayerRecord`'s private `Store`). No later version takes a shadow for a
+record: at this step a second login still goes on from memory, so after a failed save the shadow can hold what the
+inventory holds too. **No freeze at this step:** nobody plays from a shadow, so a write that throws is logged once and
+tried again next tick, and the companion goes on. A player notices one thing: a stack that is too heavy for the
+record, or whose bytes can't be made, is not taken.
 
 - First, what step 1 did not show of P1 and P6: `record_click_then_quit_in_the_same_tick`, a click, then a quit, and a
   kick, before the queued tidying has run: each item once, and the tidying does nothing after.
@@ -264,8 +278,11 @@ taken.
 - `record_while_leaving_and_put_away`: a full pack, a meal, a body that will not go at first. Fails on a record from
   before the leave.
 - `record_too_heavy_is_not_taken`: a box of written books by the window and a pick-up, a log with a heavy text by the
-  hand-over and the furnace: it stays where it was, the owner is told once. Fails on a file over the bound, on a door
+  hand-over and the furnace: it stays where it was, the owner is told once. Fails on items over the bound, on a door
   left open.
+- `record_kept_content_shuts_no_door`: `unread` and a newer version's key, each over the bound: a pick-up and a click
+  go in, every item is in the record, the kept content is unchanged, one line logged. Fails on a door shut, on an item
+  left out.
 - Unit tests of the base: a write that throws, then a good one; wear changed in place; a new login. Fails on a base
   that moved on without a write. And of the last net: something left out is told once, and causes no write until the
   pack changes.
@@ -300,14 +317,15 @@ the fix.
   a pick-up, a tidying, `fresh`, a death and return, a leave and `come`: pack, inventory and ground stay as they are;
   one line said, one logged. A good write lifts it. Fails on any item that moves.
 - `piece_without_bytes_goes_to_its_owner`: the check makes one in the pack (an amount of 100, say): told once by name,
-  no freeze; another stack goes in and out; it comes out by a click, in a frozen pack too, and is refused back in.
-  Left in until the quit, both kinds, with room and with a full inventory: all of it once in the inventory or on the
-  ground as the quit handler ends, not in the record and not in the pack in memory. Fails on a click refused, on a
-  piece in neither or in two.
+  no freeze; another stack goes in and out; it comes out by a click and is refused back in. In a frozen pack: the
+  whole stack comes out, half of it is refused, and one that became so in the tick of the throw stays. Left in until
+  the quit, both kinds, with room and with a full inventory: all of it once in the inventory or on the ground as the
+  quit handler ends, not in the record and not in the pack in memory. Fails on a click refused, on a piece in neither
+  or in two.
 - `join_after_a_write_that_threw`: a shift-click out and one in, a number-key swap, a pick-up. Thrown once: a good
   write, a quit, a join: all once. Thrown until the quit: the last good record beside the new inventory: the stack
-  moved out twice, the one moved in missing, both at once for a number-key swap, all else once. The same at a second
-  login. Fails on any other count.
+  moved out twice, the one moved in missing, both at once for a number-key swap, all else once; a tool worn and a
+  craft made in that tick are back in their earlier form. The same at a second login. Fails on any other count.
 - `fresh_then_join_keeps_the_pack`. Fails on a kit, or on the old pack beside the new.
 
 **Step 5. A stop and a kill, before any release that holds step 4.** Needs 4. A start check beside
@@ -359,7 +377,7 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P5. The player's file holds inventory, ender chest and worn things, not the cursor or a trade slot | `Player.addAdditionalSaveData` | Step 1's check, not yet run as it is now |
 | P6. A respawn and a return from the End reuse the player object; nothing there clears the container | `PlayerList.respawn`, `ServerPlayer.reset` | Tested, run 37: two deaths, and the return from the End to a place in the End. With a change of world: step 3 |
 | P7. A mannequin's death drops no equipment, and its loot table is empty. A data pack or a plugin can add drops | `LivingEntity.dropEquipment` (empty, not overridden), `mannequin.json` | No |
-| P8. A byte array of 16,777,216 bytes or more is refused on reading; the file is backed up, `.dat_old` is tried, else the player is new. A file is written beside the old one, forced to disk, then swapped | `ByteArrayTag`, `PlayerDataStorage`, `NbtIo` | No |
+| P8. A byte array of 16,777,216 bytes or more is refused on reading; the file is backed up, `.dat_old` is tried, else the player is new. The file as a whole is read without a limit on its size (`NbtAccounter.unlimitedHeap`). A file is written beside the old one, forced to disk, then swapped | `ByteArrayTag`, `PlayerDataStorage`, `NbtIo` | No |
 | P9. The game's own mock player works on Paper outside the game's test server | `GameTestHelper` | Tested, run 37 |
 | P10. The container is written by the same call and into the same file as the inventory (`BukkitValues`); keys nobody knows are kept | `Entity.saveWithoutId`, `CraftEntity`, `CraftPersistentDataContainer` | Tested, run 37: one file. Unknown keys: no |
 | P11. A second login: kick event with its cause, then the quit and the save; the new login waits until the old one is out of the world and reads the file after that | `ServerCommonPacketListenerImpl`, `ServerLoginPacketListenerImpl`, `PrepareSpawnTask` | Tested, run 37, but for the waiting: person case 3 |
