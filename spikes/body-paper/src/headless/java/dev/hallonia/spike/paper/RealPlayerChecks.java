@@ -1,0 +1,696 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.GameRules;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Merchant;
+import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * What the game itself does with a player's file, inventory and container, on which a companion's stored record is to
+ * rest (issue #434): shown with a {@link RealPlayer} and nothing of the plugin's own. No companion is made for it: a
+ * checks run does not start the demo, whose join handler makes them, so a failure here is the game's and not ours.
+ *
+ * <p>Each player stands on a small floor of its own in the End, 600 blocks from its middle. The other checks are all
+ * in the first world, where some count the players or need that no mob spawns; the dragon's fight is nearer the middle.
+ */
+final class RealPlayerChecks {
+    private static final NamespacedKey KEY = new NamespacedKey("hallonia_spike", "real_player_check");
+    private static final String NOTHING = "nothing";
+
+    private RealPlayerChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new FileHoldsBoth(), new QuitHandlerWrites(), new ClickIsTidied(), new HeldIsInNoFile(),
+                new ContainerOutlives(), new SecondLogin());
+    }
+
+    private static SpikePlugin plugin() {
+        return JavaPlugin.getPlugin(SpikePlugin.class);
+    }
+
+    private static void store(Player player, String value) {
+        player.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, value);
+    }
+
+    private static String storedIn(Player player) {
+        return player.getPersistentDataContainer().getOrDefault(KEY, PersistentDataType.STRING, NOTHING);
+    }
+
+    private static int count(Inventory inventory, Material kind) {
+        int found = 0;
+        for (ItemStack stack : inventory.getContents()) {
+            found += stack != null && stack.getType() == kind ? stack.getAmount() : 0;
+        }
+        return found;
+    }
+
+    /** A stone floor over the void of the End, its chunk held until {@link #clear}. */
+    private static final class EndFloor {
+        private static final int FROM_THE_MIDDLE = 600;
+        private static final int APART = 64;
+        private static final int HEIGHT = 70;
+        private static final int HALF = 4;
+        /** From the floor's middle: past its edge, and far short of the next floor. */
+        private static final double AROUND = 12.0;
+        private final PutBack putBack = new PutBack();
+        private final Location middle;
+        private final CompletableFuture<Chunk> loading;
+        private boolean held;
+
+        EndFloor(int number) {
+            World end = Bukkit.getWorlds().stream()
+                    .filter(world -> world.getEnvironment() == World.Environment.THE_END).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("cannot stage: the server has no End"));
+            middle = new Location(end, FROM_THE_MIDDLE + 0.5, HEIGHT, number * APART + 8.5);
+            loading = end.getChunkAtAsync(chunkX(), chunkZ());
+        }
+
+        boolean isLoaded() {
+            return loading.isDone();
+        }
+
+        void build() {
+            world().addPluginChunkTicket(chunkX(), chunkZ(), plugin());
+            held = true;
+            Block under = middle.getBlock().getRelative(0, -1, 0);
+            for (int dx = -HALF; dx < HALF; dx++) {
+                for (int dz = -HALF; dz < HALF; dz++) {
+                    putBack.record(under.getRelative(dx, 0, dz)).setType(Material.STONE);
+                }
+            }
+        }
+
+        World world() {
+            return middle.getWorld();
+        }
+
+        Location middle() {
+            return middle.clone();
+        }
+
+        List<Item> itemsLying() {
+            return List.copyOf(world().getNearbyEntitiesByType(Item.class, middle, AROUND));
+        }
+
+        void clear() {
+            if (!held) {
+                return;
+            }
+            try {
+                itemsLying().forEach(Item::remove);
+                putBack.putBack();
+            } finally {
+                world().removePluginChunkTicket(chunkX(), chunkZ(), plugin());
+                held = false;
+            }
+        }
+
+        private int chunkX() {
+            return middle.getBlockX() >> 4;
+        }
+
+        private int chunkZ() {
+            return middle.getBlockZ() >> 4;
+        }
+    }
+
+    /**
+     * One player on its floor. However the check ends, by an outcome, its timeout or a throw, the player goes off the
+     * server and its files, floor and drops go with it; anything of the player still there then fails the check.
+     */
+    private abstract static class RealPlayerCheck implements Check, Listener {
+        /** A cap, not a wait: 20 seconds, short of the 30 after which the server drops a client that never answers. */
+        private static final int WITHIN = 400;
+        final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
+        private final int number;
+        final RealPlayer.Login login;
+        EndFloor floor;
+        RealPlayer player;
+
+        RealPlayerCheck(int number) {
+            this.number = number;
+            login = RealPlayer.Login.of("HalloniaCheck" + number);
+        }
+
+        /** Once, in the tick the player joined. */
+        void joined() {
+        }
+
+        /** Every tick after that; null to go on. */
+        abstract Outcome play();
+
+        /** Where the scene stands, for a check that ran out of time. */
+        abstract String standing();
+
+        @Override
+        public final int timeoutTicks() {
+            return WITHIN;
+        }
+
+        @Override
+        public final void start(Arena arena) {
+            ending.onEnd(() -> HandlerList.unregisterAll(this));
+            ending.onEnd(() -> RealPlayer.takeAway(login));
+            ending.onEnd(() -> {
+                if (floor != null) {
+                    floor.clear();
+                }
+            });
+            ending.guardedStart(() -> {
+                RealPlayer.takeAway(login);
+                floor = new EndFloor(number);
+            });
+        }
+
+        @Override
+        public final Outcome tick(Arena arena, int tick) {
+            return endedClean(this::step);
+        }
+
+        @Override
+        public final Outcome onTimeout(Arena arena) {
+            return endedClean(() -> Outcome.fail("timed out: "
+                    + (player == null ? "the floor's chunk did not load" : standing())));
+        }
+
+        private Outcome step() {
+            if (player != null) {
+                return play();
+            }
+            if (floor.isLoaded()) {
+                floor.build();
+                Checks.listen(this);
+                player = RealPlayer.join(login, floor.middle());
+                joined();
+            }
+            return null;
+        }
+
+        private Outcome endedClean(Supplier<Outcome> step) {
+            Outcome outcome = ending.guarded(step);
+            if (outcome == null) {
+                return null;
+            }
+            List<String> left = RealPlayer.leftOf(login);
+            return left.isEmpty() ? outcome : Outcome.fail("left behind: " + left + "; " + outcome.detail());
+        }
+
+        final Player self() {
+            return player.asPlayer();
+        }
+
+        final boolean isOn() {
+            return Bukkit.getPlayer(login.id()) != null;
+        }
+
+        final boolean isMine(Player other) {
+            return other.getUniqueId().equals(login.id());
+        }
+
+        final Optional<Player> fromFile() {
+            return RealPlayer.readFromFile(login, floor.world());
+        }
+
+        final Player fromItsFile() {
+            return fromFile().orElseThrow(() -> new IllegalStateException("the player has no file"));
+        }
+
+        static Outcome judged(boolean asClaimed, String seen) {
+            return new Outcome(asClaimed, seen);
+        }
+    }
+
+    private static final class FileHoldsBoth extends RealPlayerCheck {
+        private static final String VALUE = "kept";
+        private static final int DIAMONDS = 3;
+
+        FileHoldsBoth() {
+            super(0);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_file_holds_container_and_inventory";
+        }
+
+        @Override
+        public String claim() {
+            return "A player's container and inventory are in one file: both set and saved, a second player of the same"
+                    + " id reads both back";
+        }
+
+        @Override
+        Outcome play() {
+            store(self(), VALUE);
+            self().getInventory().addItem(new ItemStack(Material.DIAMOND, DIAMONDS));
+            self().saveData();
+            Player second = fromItsFile();
+            int diamonds = count(second.getInventory(), Material.DIAMOND);
+            return judged(second != self() && storedIn(second).equals(VALUE) && diamonds == DIAMONDS,
+                    "a second player read \"" + storedIn(second) + "\" (" + VALUE + ") and " + diamonds + " diamonds ("
+                            + DIAMONDS + ") from the file");
+        }
+
+        @Override
+        String standing() {
+            return "it never judged";
+        }
+    }
+
+    private static final class QuitHandlerWrites extends RealPlayerCheck {
+        private static final String BEFORE = "before";
+        private static final String AT_THE_QUIT = "at the quit";
+        private final List<String> quits = new ArrayList<>();
+        private boolean hungUp;
+
+        QuitHandlerWrites() {
+            super(1);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_quit_handler_writes_into_the_last_save";
+        }
+
+        @Override
+        public String claim() {
+            return "What a handler of the quit event writes into the player's container is in the player's file";
+        }
+
+        @EventHandler
+        public void onQuit(PlayerQuitEvent event) {
+            if (isMine(event.getPlayer())) {
+                quits.add(event.getReason() + ", connected " + event.getPlayer().isConnected());
+                store(event.getPlayer(), AT_THE_QUIT);
+            }
+        }
+
+        @Override
+        Outcome play() {
+            if (!hungUp) {
+                store(self(), BEFORE);
+                self().saveData();
+                player.hangUp();
+                hungUp = true;
+                return null;
+            }
+            if (isOn()) {
+                return null;
+            }
+            String inFile = storedIn(fromItsFile());
+            return judged(quits.size() == 1 && inFile.equals(AT_THE_QUIT),
+                    "quit events " + quits + " (one); the file holds \"" + inFile + "\" (" + AT_THE_QUIT + ")");
+        }
+
+        @Override
+        String standing() {
+            return "the client hung up, the player is still on; quit events " + quits;
+        }
+    }
+
+    /**
+     * Players are saved every tick. Each tick the check writes the tick into the container, so the file says at the end
+     * of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy"; that
+     * task first reads the file, which must be of the tick before and still hold what was stored before the click.
+     */
+    private static final class ClickIsTidied extends RealPlayerCheck {
+        private static final NamespacedKey WRITTEN = new NamespacedKey("hallonia_spike", "real_player_check_tick");
+        private static final String CLEAN = "clean";
+        private static final String UNTIDY = "untidy";
+        private static final String TIDY = "tidy";
+        /** The first slot of the hotbar, in the player's own screen. */
+        private static final int HOTBAR_FIRST = 36;
+        private int sentAt = -1;
+        private int clickedAt = -1;
+        private int tidiedAt = -1;
+        private String inFileAtTheTask = NOTHING;
+        private int fileOfTickAtTheTask = -1;
+
+        ClickIsTidied() {
+            super(2);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_click_is_tidied_before_the_game_saves";
+        }
+
+        @Override
+        public String claim() {
+            return "A task that a click's handler queues has run before the game next saves the player, with players "
+                    + "saved every tick";
+        }
+
+        @Override
+        void joined() {
+            int before = RealPlayer.savePlayersEvery(1);
+            ending.onEnd(() -> RealPlayer.savePlayersEvery(before));
+            self().getInventory().setItem(0, new ItemStack(Material.DIAMOND));
+            store(self(), CLEAN);
+        }
+
+        @EventHandler
+        public void onClick(InventoryClickEvent event) {
+            if (isMine((Player) event.getWhoClicked())) {
+                event.setCancelled(true);
+                clickedAt = Bukkit.getCurrentTick();
+                store(self(), UNTIDY);
+                Bukkit.getScheduler().runTask(plugin(), this::tidy);
+            }
+        }
+
+        private void tidy() {
+            Player saved = fromItsFile();
+            inFileAtTheTask = storedIn(saved);
+            fileOfTickAtTheTask = writtenAt(saved);
+            tidiedAt = Bukkit.getCurrentTick();
+            store(self(), TIDY);
+        }
+
+        private static int writtenAt(Player saved) {
+            return saved.getPersistentDataContainer().getOrDefault(WRITTEN, PersistentDataType.INTEGER, -1);
+        }
+
+        @Override
+        Outcome play() {
+            int now = Bukkit.getCurrentTick();
+            self().getPersistentDataContainer().set(WRITTEN, PersistentDataType.INTEGER, now);
+            if (sentAt < 0) {
+                clickOnceSavedEveryTick(now);
+                return null;
+            }
+            if (tidiedAt < 0 || tidiedAt == now) {
+                return null;
+            }
+            String after = storedIn(fromItsFile());
+            return judged(inFileAtTheTask.equals(CLEAN) && fileOfTickAtTheTask == tidiedAt - 1 && after.equals(TIDY),
+                    standing() + "; the next save held \"" + after + "\" (" + TIDY + ")");
+        }
+
+        private void clickOnceSavedEveryTick(int now) {
+            if (fromFile().map(ClickIsTidied::writtenAt).orElse(-1) == now - 1) {
+                player.click(HOTBAR_FIRST);
+                sentAt = now;
+            }
+        }
+
+        @Override
+        String standing() {
+            return "click sent in tick " + sentAt + ", handled in " + clickedAt + ", its task ran in " + tidiedAt
+                    + "; the file was then of tick " + fileOfTickAtTheTask + " (the one before) and held \""
+                    + inFileAtTheTask + "\" (" + CLEAN + ")";
+        }
+    }
+
+    private static final class HeldIsInNoFile extends RealPlayerCheck {
+        private static final ItemStack ON_THE_CURSOR = new ItemStack(Material.DIAMOND, 3);
+        private static final ItemStack FIRST_PAID = new ItemStack(Material.EMERALD, 5);
+        private static final ItemStack SECOND_PAID = new ItemStack(Material.GOLD_INGOT, 7);
+        private static final List<ItemStack> HELD = List.of(ON_THE_CURSOR, FIRST_PAID, SECOND_PAID);
+        /** In the inventory, so that a file that holds it is known to have been written. */
+        private static final ItemStack CARRIED = new ItemStack(Material.BREAD, 2);
+        private List<String> whileHeld;
+
+        HeldIsInNoFile() {
+            super(3);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_cursor_and_trade_slots_are_in_no_file";
+        }
+
+        @Override
+        public String claim() {
+            return "What is on the cursor and in a trade's two slots is in no save of the player, and at the quit each "
+                    + "lies on the ground once";
+        }
+
+        @Override
+        Outcome play() {
+            if (whileHeld == null) {
+                return holdSaveAndHangUp();
+            }
+            if (isOn()) {
+                return null;
+            }
+            List<String> afterTheQuit = inTheFile();
+            List<String> lying = floor.itemsLying().stream().map(item -> told(item.getItemStack())).sorted().toList();
+            List<String> onceEach = HELD.stream().map(HeldIsInNoFile::told).sorted().toList();
+            List<String> carriedOnly = List.of(told(CARRIED));
+            return judged(whileHeld.equals(carriedOnly) && afterTheQuit.equals(carriedOnly) && lying.equals(onceEach),
+                    "in the file while held " + whileHeld + ", after the quit " + afterTheQuit + " (both " + carriedOnly
+                            + "); on the ground " + lying + " (" + onceEach + ")");
+        }
+
+        private Outcome holdSaveAndHangUp() {
+            self().getInventory().addItem(CARRIED.clone());
+            Merchant merchant = Bukkit.createMerchant();
+            MerchantRecipe trade = new MerchantRecipe(new ItemStack(Material.STICK), 1);
+            trade.addIngredient(new ItemStack(Material.PAPER));
+            merchant.setRecipes(List.of(trade));
+            if (self().openMerchant(merchant, true) == null) {
+                return Outcome.fail("cannot stage: the trade screen did not open");
+            }
+            Inventory slots = self().getOpenInventory().getTopInventory();
+            slots.setItem(0, FIRST_PAID.clone());
+            slots.setItem(1, SECOND_PAID.clone());
+            self().setItemOnCursor(ON_THE_CURSOR.clone());
+            if (!ON_THE_CURSOR.equals(self().getItemOnCursor()) || !FIRST_PAID.equals(slots.getItem(0))
+                    || !SECOND_PAID.equals(slots.getItem(1))) {
+                return Outcome.fail("cannot stage: held are " + self().getItemOnCursor() + ", " + slots.getItem(0)
+                        + " and " + slots.getItem(1));
+            }
+            self().saveData();
+            whileHeld = inTheFile();
+            player.hangUp();
+            return null;
+        }
+
+        /** Every stack that a second player gets from the file, wherever the player had it. */
+        private List<String> inTheFile() {
+            Player saved = fromItsFile();
+            List<String> found = new ArrayList<>();
+            addStacks(found, saved.getInventory().getContents());
+            addStacks(found, saved.getEnderChest().getContents());
+            addStacks(found, saved.getItemOnCursor());
+            return found;
+        }
+
+        private static void addStacks(List<String> found, ItemStack... stacks) {
+            for (ItemStack stack : stacks) {
+                if (stack != null && !stack.isEmpty()) {
+                    found.add(told(stack));
+                }
+            }
+        }
+
+        private static String told(ItemStack stack) {
+            return stack.getAmount() + " " + stack.getType();
+        }
+
+        @Override
+        String standing() {
+            return "the client hung up with the screen open, the player is still on; in the file " + whileHeld;
+        }
+    }
+
+    /** One player goes away and comes back three times; what is in its container is stored once, before the first. */
+    private static final class ContainerOutlives extends RealPlayerCheck {
+        private static final String VALUE = "kept";
+        private static final int BREAD = 2;
+
+        /** Each way, the reason the game gives as the player comes back, and the bread it then has. */
+        private enum Way {
+            DEATH_THAT_DROPS("DEATH", 0),
+            DEATH_THAT_KEEPS("DEATH", BREAD),
+            THE_END("END_PORTAL", BREAD);
+
+            private final String reason;
+            private final int breadLeft;
+
+            Way(String reason, int breadLeft) {
+                this.reason = reason;
+                this.breadLeft = breadLeft;
+            }
+        }
+
+        private final List<String> reasons = new ArrayList<>();
+        private final List<String> seen = new ArrayList<>();
+        private boolean asClaimed = true;
+        private int next;
+
+        ContainerOutlives() {
+            super(4);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_container_outlives_death_and_the_end";
+        }
+
+        @Override
+        public String claim() {
+            return "A player's container is as it was after a death with keepInventory off, one with it on, and the "
+                    + "way back from the End";
+        }
+
+        @Override
+        void joined() {
+            World end = floor.world();
+            Boolean before = end.getGameRuleValue(GameRules.KEEP_INVENTORY);
+            ending.onEnd(() -> end.setGameRule(GameRules.KEEP_INVENTORY, before));
+            self().setRespawnLocation(floor.middle(), true);
+            store(self(), VALUE);
+            goAway(Way.values()[0]);
+        }
+
+        @EventHandler
+        public void onRespawn(PlayerRespawnEvent event) {
+            if (isMine(event.getPlayer())) {
+                reasons.add(event.getRespawnReason().name());
+            }
+        }
+
+        private void goAway(Way way) {
+            floor.itemsLying().forEach(Item::remove);
+            self().getInventory().clear();
+            self().getInventory().addItem(new ItemStack(Material.BREAD, BREAD));
+            if (way == Way.THE_END) {
+                player.leaveTheEnd();
+            } else {
+                floor.world().setGameRule(GameRules.KEEP_INVENTORY, way == Way.DEATH_THAT_KEEPS);
+                self().setHealth(0.0);
+            }
+            player.askToRespawn();
+        }
+
+        @Override
+        Outcome play() {
+            if (reasons.size() <= next) {
+                return null;
+            }
+            judgeBackFrom(Way.values()[next]);
+            next++;
+            if (next < Way.values().length) {
+                goAway(Way.values()[next]);
+                return null;
+            }
+            backNow().saveData();
+            String inFile = storedIn(fromItsFile());
+            return judged(asClaimed && inFile.equals(VALUE),
+                    String.join("; ", seen) + "; then in the file \"" + inFile + "\" (" + VALUE + ")");
+        }
+
+        /** Asked of the server, in case a player who comes back is another object. */
+        private Player backNow() {
+            Player back = Bukkit.getPlayer(login.id());
+            if (back == null) {
+                throw new IllegalStateException("back, but not on the server");
+            }
+            return back;
+        }
+
+        private void judgeBackFrom(Way way) {
+            Player back = backNow();
+            String reason = reasons.get(next);
+            int bread = count(back.getInventory(), Material.BREAD);
+            asClaimed &= !back.isDead() && back.getWorld().equals(floor.world()) && reason.equals(way.reason)
+                    && bread == way.breadLeft && storedIn(back).equals(VALUE);
+            seen.add(way + ": back by " + reason + " (" + way.reason + ") in " + back.getWorld().getName() + " with "
+                    + bread + " bread (" + way.breadLeft + ") and \"" + storedIn(back) + "\" (" + VALUE + ")"
+                    + (back.isDead() ? ", dead" : ""));
+        }
+
+        @Override
+        String standing() {
+            return "not back from " + Way.values()[Math.min(next, Way.values().length - 1)] + "; before that " + seen;
+        }
+    }
+
+    private static final class SecondLogin extends RealPlayerCheck {
+        private static final String BEFORE = "before";
+        private static final String AT_THE_QUIT = "at the quit";
+        private final List<String> events = new ArrayList<>();
+        private boolean asked;
+
+        SecondLogin() {
+            super(5);
+        }
+
+        @Override
+        public String id() {
+            return "real_player_second_login_kicks_quits_and_saves_first";
+        }
+
+        @Override
+        public String claim() {
+            return "A second login of the same player kicks the first, who quits and is saved, and then the second "
+                    + "reads that file; that the login waits for this is not shown here";
+        }
+
+        @EventHandler
+        public void onKick(PlayerKickEvent event) {
+            if (isMine(event.getPlayer())) {
+                events.add("kick " + event.getCause());
+            }
+        }
+
+        @EventHandler
+        public void onQuit(PlayerQuitEvent event) {
+            if (isMine(event.getPlayer())) {
+                events.add("quit " + event.getReason());
+                store(event.getPlayer(), AT_THE_QUIT);
+            }
+        }
+
+        @Override
+        Outcome play() {
+            if (!asked) {
+                store(self(), BEFORE);
+                self().saveData();
+                RealPlayer.beginSecondLogin(login);
+                asked = true;
+                return null;
+            }
+            if (isOn()) {
+                return null;
+            }
+            List<String> expected = List.of("kick DUPLICATE_LOGIN", "quit KICKED");
+            Player second = RealPlayer.join(login, floor.middle()).asPlayer();
+            return judged(events.equals(expected) && second != self() && storedIn(second).equals(AT_THE_QUIT),
+                    "events " + events + " (" + expected + "); the second player joined with \"" + storedIn(second)
+                            + "\" (" + AT_THE_QUIT + ")");
+        }
+
+        @Override
+        String standing() {
+            return "the first player is still on; events " + events;
+        }
+    }
+}
