@@ -200,6 +200,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         } else if (body != null && !body.isDead() && remakes.stayedATick()) {
             say.accept(STAYS_AGAIN_LINE);
         }
+        // Only a body that was undressed before this tick is dressed again in it, as the death's return is: the tick
+        // that makes the body has had its one try.
+        B toDressAgain = undressed;
         if (body == null && mayTryForABody()) {
             tryForABody();
         }
@@ -211,7 +214,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             deathReturn.tick();
             return false;
         }
-        if (undressed == body) {
+        if (toDressAgain == body && undressed == body) {
             dressAgain();
         }
         return true;
@@ -237,18 +240,29 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
     }
 
-    /** One more try at dressing a body that could not be dressed at a return. The log has said so already. */
+    /**
+     * One more try at dressing a body that could not be dressed as it was made. The log has said so for that throw; a
+     * try that throws for another cause is logged once, and so is giving up after {@link #DRESSING_TRIES} tries.
+     */
     private void dressAgain() {
         if (!changes.mayDressAgain(body)) {
             return;
         }
         dressingTriesLeft--;
-        boolean isOver = new TickParts().ask(() -> {
+        try {
             changes.dress(body);
-            return true;
-        }, dressingTriesLeft == 0);
-        if (isOver) {
             undressed = null;
+            stepsThatThrew.clear();
+        } catch (RuntimeException threw) {
+            if (stepsThatThrew.isNew(threw)) {
+                new TickParts().run(() -> say.accept("dressing it again threw: " + threw));
+            }
+            if (dressingTriesLeft == 0) {
+                undressed = null;
+                new TickParts().run(() -> say.accept("giving up dressing the new body after " + DRESSING_TRIES
+                        + " tries"));
+                stepsThatThrew.clear();
+            }
         }
     }
 
@@ -601,15 +615,20 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * The way the companion gets a body, but for {@link #remakeInPlace}: any body it had before is taken out of the
      * world first, so it never has
      * two (the return after death reaches this, while the companion still refers to its dead body). Every making of a
-     * body goes this one way (issue 442): the first body, the return after a death, the return when the AI app talks
-     * again, and {@code /companion come}. Each step is on its own: a body a former making could not take out goes
-     * first; the health, the dressing and the log are each contained, a throw in one logged (each cause once, a few
-     * at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade}) must not
-     * fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health kept from
-     * an unload is kept for the next try, and the throw goes on to the caller, who tries again ({@link #tryForABody},
-     * {@link Resurrection#tick}). If the new body does not go out either, it goes before another is made, so that
-     * there is never more than one (issue 432). A dressing that threw is tried again on each of the companion's next
-     * {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link BodyChanges#mayDressAgain}).
+     * body goes through this one making (issue 442): the first body and a fresh companion's, the return after a death,
+     * the return when the AI app talks again, and {@code /companion come}. Only the companion's own tick paces and
+     * counts its tries ({@link #tryForABody}: the contact's return and a come after a putting away); the first body
+     * that throws ends the join, and the session takes the companion out; a fresh one stays seated, and its own next
+     * tick tries; a come typed by its owner is asked again by the owner. A tick whose throw reaches the
+     * caller has no {@link #tellIfTooFarAway} that tick. Each step is on its own: a body a former making could not
+     * take out goes first; the health, the dressing and the log are each contained, a throw in one logged (each cause
+     * once, a few at most, {@link ThrownCauses}), never raised; the companion's binding ({@link BodyChanges#bodyMade})
+     * must not fail: if it throws, the new body is taken out again, the companion keeps the body it had, the health
+     * kept from an unload is kept for the next try, and the throw goes on to the caller, who tries again ({@link
+     * #tryForABody}, {@link Resurrection#tick}). If the new body does not go out either, it goes before another is
+     * made, so that there is never more than one (issue 432). A dressing that threw is tried again on each of the
+     * companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link
+     * BodyChanges#mayDressAgain}).
      *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the
      * tick the companion found it gone, never more than the new body's maximum, however it comes: its area loaded
@@ -649,7 +668,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         });
         contained("the new body stands, but logging it", () -> say.accept("body spawned"));
         makingsThatThrew.clear();
-        stepsThatThrew.clear();
+        if (undressed == null) {
+            // A body that could not be dressed keeps what its steps threw, so that its retries do not log it again.
+            stepsThatThrew.clear();
+        }
     }
 
     /** The rest of the companion is told of the new body, which is then dressed. */
