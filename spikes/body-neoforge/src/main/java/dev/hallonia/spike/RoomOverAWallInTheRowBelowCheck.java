@@ -22,9 +22,11 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * <p>The scene: the wall in the cell (1, 0) of the floor row; a body from the middle of (0, 0) to the middle of (2, 1).
  * The issue's own scene, a diagonal step of one cell, crosses the post's corner by only 0.05 each way, which a body can
- * slide past without stepping; the same slant over two cells is the same question with the post clearly in the way: at
- * the middle of the column the body's box (0.3 each side) spans x 1.2 to 1.8 and z 0.45 to 1.05 of the post's x 1.25 to
- * 1.75 and z 0.25 to 0.75, an overlap of 0.5 along x and 0.3 along z. The rule: the sweep's answer must equal what
+ * slide past without stepping; the same slant over two cells is the same question with the post clearly in the way.
+ * The body's box (0.3 each side) first meets the post's x 1.25 to 1.75, z 0.25 to 0.75 with its middle at x 0.95,
+ * overlapping it by 0.325 along z there, and leaves it at x 1.6. At the column's middle, (1.5, 1.0), the box spans
+ * x 1.2 to 1.8 and z 0.7 to 1.3: an overlap of 0.5 along x and 0.05 along z.
+ * The rule: the sweep's answer must equal what
  * the body can do. The sweep is asked, then a mannequin is walked the same way, and whether it came to the middle of
  * the end cell, in how many ticks, and the highest its feet rose, is read. "Room" with the body stopped, and "no room"
  * with the body across, both fail, the text naming both answers and where the body stopped.
