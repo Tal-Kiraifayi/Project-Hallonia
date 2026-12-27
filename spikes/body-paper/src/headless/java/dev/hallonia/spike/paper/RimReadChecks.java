@@ -507,8 +507,10 @@ final class RimReadChecks {
      * <p>The errand is given once the server ticks the body, seen by its age going up, and not before tick 5. Its chunk
      * lies beyond the arena's nine, so the wait before the check says nothing of it ({@link Arena#isTicking}), and a
      * body not ticked does not move while the walk's allowance runs out ({@link WalkToSpot}; known issue HAL-CHK-25). A
-     * body not ticked within 600 ticks, a cap and not a wait, fails the check as "cannot stage". Every detail says how
-     * long the order waited, the body's age and its chunk's load level then, and the ticks from the order to the trunk.
+     * body whose age is not seen to go up on ticks 5 to 600, a cap and not a wait, fails the check as "cannot stage".
+     * Every detail says how long the order waited, the body's age and its chunk's load level then, and the ticks from
+     * the order to the trunk. So an order given to a body that is not ticked, which can time out in play too, is not
+     * shown here (issue 469).
      *
      * <p>The scene is staged only if, at the let-go, a break is running: the errand says its hand is busy
      * ({@code GatherWood.isHandBusy}) and it has broken nothing yet, so the hand holds a block and is not resting after
@@ -656,9 +658,9 @@ final class RimReadChecks {
                 chunkAtOrder = bodysChunk(arena);
                 return null;
             }
-            return tick < TICKED_WITHIN ? null : finish(Checks.fmt("cannot stage: the server did not tick the body"
-                    + " within %d ticks: a body %b, its age %d, its chunk %s", TICKED_WITHIN, body() != null, age,
-                    bodysChunk(arena)));
+            return tick < TICKED_WITHIN ? null : finish(Checks.fmt("cannot stage: no age increase of the body seen"
+                    + " on ticks %d to %d: a body %b, its age %d, its chunk %s", START_AT, TICKED_WITHIN,
+                    body() != null, age, bodysChunk(arena)));
         }
 
         /** How far the body's chunk is loaded; asking loads nothing. */
