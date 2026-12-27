@@ -177,16 +177,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /**
-     * The owner's companion, if any, is replaced by a new one, made beside the owner: the old one ended and removed,
-     * then the new one put in the session, arrived and told of. No join rule is asked, and what is kept for the owner
-     * stays as it is. A throw goes to the caller. One from the old companion as it is removed leaves it in the session,
-     * its end told; one from the maker leaves the owner with no companion, so that their next join makes one; and one
-     * from the new one's arrival leaves the new one in the session, not told of.
+     * The owner's companion, if any, is replaced by a new one, made beside the owner. The new one is made first, while
+     * the old one is still here ({@link MemberMaker#makeFresh}): a throw there changes nothing. Then the old one's end is
+     * told and it is removed: a throw there goes to the caller and leaves the old one in the session, nothing handed
+     * over. Then, and only then, the new one is put in the session, what the old one held is handed over
+     * ({@link MemberMaker#handOver}, a throw logged), and it arrives and is told of. No join rule is asked, and what is
+     * kept for the owner stays as it is. One from the new one's arrival leaves it in the session, not told of. The old
+     * one may have been leaving by itself or put away: that mark ends with it.
      *
      * @return the new companion
      */
     public M fresh(UUID id, O owner) {
         Seated<O, M> old = companions.get(id);
+        OwnerSeat<O> seat = new OwnerSeat<>(owner);
+        M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
         if (old != null) {
             tellEnded(id, SessionListener.Ended.FRESH);
             old.member().remove();
@@ -195,7 +199,15 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         waiting.remove(id);
         away.remove(id);
         guard.forget(id);
-        Seated<O, M> companion = seat(id, owner);
+        Seated<O, M> companion = new Seated<>(made, seat);
+        companions.put(id, companion);
+        if (old != null) {
+            try {
+                maker.handOver(made, old.member());
+            } catch (RuntimeException trouble) {
+                report("handing over to the new companion threw; it goes on as it is", trouble);
+            }
+        }
         companion.member().arriveBesideOwner();
         tellMade(id, companion, SessionListener.Made.FRESH);
         say("made fresh");

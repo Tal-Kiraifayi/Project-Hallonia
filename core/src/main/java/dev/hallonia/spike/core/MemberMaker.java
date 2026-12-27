@@ -27,4 +27,25 @@ public interface MemberMaker<O extends Owner, M extends SessionMember> {
     default Optional<Replacement<M>> makeInPlaceOf(OwnerSeat<O> owner, M old) {
         return Optional.empty();
     }
+
+    /**
+     * A new companion for {@code /companion fresh}, made while {@code old} is still in the world, and nothing of
+     * either's moved: a throw here changes nothing, the old one stays as it is. Whatever else must end for the old one
+     * before its body goes (a meal in its hand, its screens) ends here, each step on its own. By default a plain new
+     * companion ({@link #make}), which keeps nothing of the old one.
+     *
+     * @param owner the seat the new one sits in
+     * @return the new companion, with no body yet
+     */
+    default M makeFresh(OwnerSeat<O> owner, M old) {
+        return make(owner);
+    }
+
+    /**
+     * Called once the old companion is out of the world and the new one is in the session, before the new one's body is
+     * made: what the old one holds that is the owner's goes to the new one, so that nothing is lost or doubled. It must
+     * not throw (a throw is logged and the new one goes on as it is). By default nothing is handed over.
+     */
+    default void handOver(M next, M old) {
+    }
 }

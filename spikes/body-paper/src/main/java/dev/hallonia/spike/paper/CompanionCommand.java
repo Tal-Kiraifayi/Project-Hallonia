@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -65,14 +66,34 @@ final class CompanionCommand implements TabExecutor {
             + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
             + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you: what"
-            + " was in their pack is gone. Also: "
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
+            + " full health and food; their pack and what they wear stay theirs, and no new kit is given. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+
+    /** What a player who is not an operator is told, with the companion's name. */
+    static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
 
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
-        return name + " is as new: their starting kit, 8 bread and nothing else."
-                + " What was in their pack is gone.";
+        return freshReply(name, 0, 0);
+    }
+
+    /**
+     * As {@link #freshReply(String)}, and what the new pack did not take (the wording is Proposed): "Ranger is as new:
+     * full health and food, a new body beside you. Their pack, what they wear and what they hold are theirs still, and
+     * there is no new kit." If something was dropped, " Some of it is on the ground beside you." If something could not
+     * be saved, " Not everything they carried could be saved."
+     */
+    static String freshReply(String name, int dropped, int lost) {
+        StringBuilder line = new StringBuilder(name + " is as new: full health and food, a new body beside you."
+                + " Their pack, what they wear and what they hold are theirs still, and there is no new kit.");
+        if (dropped > 0) {
+            line.append(" Some of it is on the ground beside you.");
+        }
+        if (lost > 0) {
+            line.append(" Not everything they carried could be saved.");
+        }
+        return line.toString();
     }
 
     private final CompanionRoster companions;
@@ -142,7 +163,8 @@ final class CompanionCommand implements TabExecutor {
     }
 
     /**
-     * For a companion that has left by itself (contract N15), whatever the word: while it still tries to leave, one
+     * For a companion that has left by itself (contract N15), whatever the word but {@code fresh} once it is put away:
+     * while it still tries to leave, one
      * line that says so; once it is put away, {@code come} brings it back and every other word is answered with one
      * line. Brought back, it appears by its own tick, which tells its owner, or tells them that there is no ground; a
      * dead one answers {@code come} as any dead one does. False for a companion that is here.
@@ -151,7 +173,8 @@ final class CompanionCommand implements TabExecutor {
         UUID ownerId = player.getUniqueId();
         if (companions.isLeaving(ownerId)) {
             player.sendMessage(Component.text(OwnerLine.STILL_LEAVING.text(companion.name())));
-        } else if (!companions.isPutAway(ownerId)) {
+        } else if (!companions.isPutAway(ownerId) || word.equals("fresh")) {
+            // Fresh brings the one that left, as new, with its pack: it is not answered with the line of one who left.
             return false;
         } else if (!word.equals("come") || !companions.bringBack(ownerId)) {
             player.sendMessage(Component.text(OwnerLine.HAS_LEFT.text(companion.name())));
@@ -245,16 +268,19 @@ final class CompanionCommand implements TabExecutor {
     }
 
     /**
-     * A test command, like mob: it throws away what the companion carries, so it takes an operator. The refusal names the
-     * companion in hand; the reply names the fresh one.
+     * A test command, like mob, so it takes an operator. The companion is made as new, full health and food, beside its
+     * owner, but keeps its pack, what it wears and what it holds, and gets no new kit (owner, 2026-12-26, "Keep the pack,
+     * no new kit"). The refusal names the companion in hand; the reply names the fresh one.
      */
     private void makeFresh(Player player, DemoCompanion companion) {
         if (!player.isOp()) {
-            player.sendMessage(Component.text("Only an operator can make " + companion.name() + " fresh: what is in their pack would be gone."));
+            player.sendMessage(Component.text(OPERATOR_ONLY_FRESH.formatted(companion.name())));
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);
-        player.sendMessage(Component.text(freshReply(fresh.name())));
+        // A hand-over that did not run to its end is not known to be safe: counted as one stack lost.
+        SlotHandOver.Result kept = fresh.handedOver().orElse(new SlotHandOver.Result(0, 1));
+        player.sendMessage(Component.text(freshReply(fresh.name(), kept.dropped(), kept.lost())));
     }
 
     private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {

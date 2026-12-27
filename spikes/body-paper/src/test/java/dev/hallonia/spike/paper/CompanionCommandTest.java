@@ -1,15 +1,43 @@
 package dev.hallonia.spike.paper;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 /** The command's own lines that name the companion, written out in full. */
 class CompanionCommandTest {
+    private static final String KEPT = "Wren is as new: full health and food, a new body beside you."
+            + " Their pack, what they wear and what they hold are theirs still, and there is no new kit.";
+
     /** The line after {@code /companion fresh} names the fresh companion by the name it is given, whatever it is. */
     @Test
     void theFreshReplyCarriesTheNameGiven() {
-        assertEquals("Wren is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone.",
-                CompanionCommand.freshReply("Wren"));
+        assertEquals(KEPT, CompanionCommand.freshReply("Wren"));
+    }
+
+    /** What the new pack did not take is told, as a replacement tells it: dropped beside the owner, or not saved. */
+    @Test
+    void theFreshReplySaysWhatWasDroppedAndWhatWasNotSaved() {
+        assertAll(
+                () -> assertEquals(KEPT, CompanionCommand.freshReply("Wren", 0, 0)),
+                () -> assertEquals(KEPT + " Some of it is on the ground beside you.",
+                        CompanionCommand.freshReply("Wren", 2, 0)),
+                () -> assertEquals(KEPT + " Not everything they carried could be saved.",
+                        CompanionCommand.freshReply("Wren", 0, 1)),
+                () -> assertEquals(KEPT + " Some of it is on the ground beside you."
+                                + " Not everything they carried could be saved.",
+                        CompanionCommand.freshReply("Wren", 1, 1)));
+    }
+
+    /** The help no longer says the pack is gone, and does not promise a kit. */
+    @Test
+    void theHelpSaysFreshKeepsThePackAndGivesNoKit() {
+        assertAll(
+                () -> assertTrue(CompanionCommand.HELP.contains("their pack and what they wear stay theirs, and no new kit"),
+                        CompanionCommand.HELP),
+                () -> assertFalse(CompanionCommand.HELP.contains("was in their pack is gone"), CompanionCommand.HELP));
     }
 }

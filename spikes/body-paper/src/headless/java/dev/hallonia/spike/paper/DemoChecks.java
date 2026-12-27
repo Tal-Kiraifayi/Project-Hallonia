@@ -2567,7 +2567,8 @@ final class DemoChecks {
 
     /**
      * {@code /companion fresh} on a companion that has been given things, hurt, made hungry, put on hold and
-     * sent on an errand: the errand ends as a new order ends it, and the companion is as a join makes it.
+     * sent on an errand: the errand ends as a new order ends it, and the companion is new but for what it carries: its
+     * pack and what it wears are kept, and no second kit is given (the owner, 2026-12-26: "Keep the pack, no new kit").
      */
     private static final class MadeFresh extends DemoWithStandInPlayer {
         private static final int FRESH_AT = 10;
@@ -2632,9 +2633,10 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "/companion fresh, from an operator only, ends the companion's errand and leaves it as a join does: its"
-                    + " kit worn and held, 8 bread and nothing else in its pack, full health, food 20 with a new companion's"
-                    + " saturation, following, on the ground beside its owner; the owner is told what was lost";
+            return "/companion fresh, from an operator only, ends the companion's errand and keeps its pack: the kit"
+                    + " worn and held once, 8 bread, the 64 cobblestone and 3 diamonds it was given, full health, food 20"
+                    + " with a new companion's saturation, following, on the ground beside its owner; the owner is told"
+                    + " that the pack is theirs still and that there is no new kit";
         }
 
         @Override
@@ -2670,7 +2672,7 @@ final class DemoChecks {
                 player.asPlayer().setOp(false);
                 run("fresh");
                 expect(demo.of(player.id()) == old
-                                && lastHeard().equals("Only an operator can make Ranger fresh: what is in their pack would be gone."),
+                                && lastHeard().equals("Only an operator can make Ranger fresh: it is a test command."),
                         "fresh obeyed a player who is not an operator");
                 player.asPlayer().setOp(true);
                 JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(capture);
@@ -2703,7 +2705,7 @@ final class DemoChecks {
             expect(ended >= 0 && fresh > ended, "the log did not say the errand ended and then made fresh: " + logged);
             expect(packContents(companion).equals(Map.of(Material.IRON_HELMET, 1, Material.IRON_CHESTPLATE, 1,
                             Material.IRON_LEGGINGS, 1, Material.IRON_BOOTS, 1, Material.IRON_SWORD, 1, Material.SHIELD, 1,
-                            Material.BREAD, 8)),
+                            Material.BREAD, 8, Material.COBBLESTONE, 64, Material.DIAMOND, 3)),
                     "the pack holds " + packContents(companion));
             expect(worn(companion).equals(Map.of(EquipmentSlot.HEAD, Material.IRON_HELMET, EquipmentSlot.CHEST,
                             Material.IRON_CHESTPLATE, EquipmentSlot.LEGS, Material.IRON_LEGGINGS, EquipmentSlot.FEET,
@@ -2717,7 +2719,7 @@ final class DemoChecks {
             expect(companion.order() == Stance.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
-            expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
+            expect(lastHeard().equals(PutAwayChecks.FRESH_LINE),
                     "the owner heard " + lastHeard());
         }
 

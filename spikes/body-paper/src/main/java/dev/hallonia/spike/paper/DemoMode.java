@@ -191,6 +191,19 @@ final class DemoMode implements Listener, CompanionRoster {
                 next.ifPresent(made -> made.member().askedThrough(requests));
                 return next;
             }
+
+            @Override
+            public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
+                old.closeScreens(requests);
+                DemoCompanion next = maker.makeFresh(seat, old);
+                next.askedThrough(requests);
+                return next;
+            }
+
+            @Override
+            public void handOver(DemoCompanion next, DemoCompanion old) {
+                maker.handOver(next, old);
+            }
         };
     }
 
@@ -433,7 +446,10 @@ final class DemoMode implements Listener, CompanionRoster {
         return number.isPresent() && session.comeBack(ownerId, number.getAsLong());
     }
 
-    /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
+    /**
+     * The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner, with the
+     * old one's pack, worn and held items, and no new kit ({@link CompanionSession#fresh}).
+     */
     @Override
     public DemoCompanion makeFresh(Player owner) {
         return session.fresh(owner.getUniqueId(), new PlayerOwner(owner));
