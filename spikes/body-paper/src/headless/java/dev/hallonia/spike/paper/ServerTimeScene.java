@@ -1,0 +1,581 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Cow;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+
+/**
+ * One scene of the server-time measurement, step 2 (design, section 3): how 25 companions are put to work, built anew for
+ * each block. A scene only sets up and observes; the run times {@code companion.tick()} and writes the file, and
+ * {@code spikes/server_time_scenes.py} judges whether the scene was what it claims. Every number here that the design
+ * does not give is an own number and a Hypothesis until the scene has run.
+ *
+ * <p>Each tick, on both sides, the run calls {@link #before} (outside the clock: the script of what comes from outside),
+ * then ticks the companions on the side "with", then {@link #after} (outside the clock: observing, putting health back).
+ *
+ * @platform.paper scene-mobs: Cows are made still with LivingEntity#setAI(false); a zombie is sent after its companion
+ *     with Mob#setTarget. Hypothesis: nothing of this has run.
+ * @platform.neoforge scene-mobs: Mob#setNoAi(true) and Mob#setTarget. Not built.
+ * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR, not cancelled; the damager is taken to be the
+ *     direct entity of the damage source, the body or the zombie. Hypothesis: nothing of this has run.
+ * @platform.neoforge blow-count: LivingDamageEvent.Post, whose source names the attacker. Not built.
+ */
+abstract class ServerTimeScene {
+    static final int GROUP = 25;
+    static final String[] NAMES = {"crowd", "following", "fighting", "noway"};
+    /** The columns after the common ones: companions with all cows near, zombies alive, companions with no way, cells. */
+    static final int EXTRAS = 4;
+    static final float FACING = Arena.FACING_PLUS_X;
+    /** The floor of "No way": 48 by 48 blocks, the nine forced chunks of arena 0, as offsets from the arena's middle. */
+    private static final int WIDE_FROM = -24;
+    private static final int WIDE_TO = 23;
+    private static final int WIDE_HEIGHT = 8;
+    private static final Pattern CELLS = Pattern.compile("looking at (\\d+) cells");
+
+    protected Arena arena;
+    protected StandInOwner owner;
+    protected List<DemoCompanion> companions = List.of();
+    protected final double[] walked = new double[GROUP];
+    protected final int[] catchUps = new int[GROUP];
+    protected final int[] landed = new int[GROUP];
+    protected final int[] taken = new int[GROUP];
+    private double ownerDx;
+    private double ownerDz;
+    protected double ownerWalked;
+    private final List<String> faults = new ArrayList<>();
+
+    static ServerTimeScene named(String name) {
+        return switch (name) {
+            case "crowd" -> new Crowd();
+            case "following" -> new Following();
+            case "fighting" -> new Fighting();
+            case "noway" -> new NoWay();
+            case "rest" -> new Rest();
+            default -> throw new IllegalArgumentException("no scene " + name);
+        };
+    }
+
+    abstract String name();
+
+    /** Ticks to settle before the first measured one. */
+    int settleTicks() {
+        return 100;
+    }
+
+    /** True if the scene builds the wide floor, which the next scene must clear. */
+    boolean wide() {
+        return false;
+    }
+
+    /** Builds the blocks anew; {@code wasWide} says the floor before was the wide one. */
+    void build(Arena toBuild, boolean wasWide) {
+        if (wasWide) {
+            clearWide(toBuild);
+        }
+        toBuild.build();
+    }
+
+    /** The owner's first place, which also fixes {@link #cell}. */
+    double[] ownerStart() {
+        return new double[] {0, 0};
+    }
+
+    /** Where companion {@code cell} (0 to 24) stands at the start, as offsets from the arena's middle. */
+    double[] cell(int cell) {
+        double[] owner = ownerStart();
+        return new double[] {owner[0] + cell % 5 - 2, owner[1] + cell / 5 - 2};
+    }
+
+    final StandInOwner makeOwner(Arena inArena) {
+        arena = inArena;
+        double[] start = ownerStart();
+        ownerDx = start[0];
+        ownerDz = start[1];
+        owner = new StandInOwner(inArena.at(start[0], start[1], FACING));
+        return owner;
+    }
+
+    /** After the companions exist: what else belongs to the scene (mobs, counters). */
+    void populate(List<DemoCompanion> made) {
+        companions = made;
+    }
+
+    void before(int age) {
+    }
+
+    void after(int age) {
+    }
+
+    /** The measured ticks begin: counters start from here. */
+    void measuring(int age) {
+        ownerWalked = 0;
+    }
+
+    /** Companions with all cows near, zombies alive, companions with no way, cells looked at, for this tick. */
+    int[] extras() {
+        return new int[EXTRAS];
+    }
+
+    /** Whether the notes of a block name the 25 companions one by one. */
+    boolean perCompanion() {
+        return false;
+    }
+
+    void onDamage(EntityDamageByEntityEvent event) {
+    }
+
+    /** Faults found in setting the scene up; the run adds them to the block's. */
+    final List<String> faults() {
+        return faults;
+    }
+
+    protected final void fault(String text) {
+        faults.add(text);
+    }
+
+    /** The lines of a block's notes, without the leading marker: the judge reads them. */
+    List<String> notes(int block) {
+        List<String> lines = new ArrayList<>();
+        if (perCompanion()) {
+            for (int i = 0; i < GROUP; i++) {
+                lines.add(String.format(Locale.ROOT, "# member\t%s\t%d\t%d\t%.3f\t%d\t%d\t%d", name(), block, i + 1,
+                        walked[i], catchUps[i], landed[i], taken[i]));
+            }
+        }
+        return lines;
+    }
+
+    protected final void moveOwner(double dx, double dz) {
+        ownerWalked += Math.hypot(dx - ownerDx, dz - ownerDz);
+        ownerDx = dx;
+        ownerDz = dz;
+        owner.moveTo(arena.at(dx, dz, FACING));
+    }
+
+    protected static void restore(LivingEntity entity) {
+        AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
+        if (!entity.isDead() && max != null && entity.getHealth() < max.getValue()) {
+            entity.setHealth(max.getValue());
+        }
+    }
+
+    private static void clearWide(Arena toClear) {
+        for (int dx = WIDE_FROM; dx <= WIDE_TO; dx++) {
+            for (int dz = WIDE_FROM; dz <= WIDE_TO; dz++) {
+                for (int dy = 0; dy <= WIDE_HEIGHT; dy++) {
+                    toClear.block(dx, dy, dz, Material.AIR);
+                }
+            }
+        }
+    }
+
+    // ---- at rest: also the scene of the clock test ----
+
+    /** They stand by their owner; nothing else. */
+    static class Rest extends ServerTimeScene {
+        @Override
+        String name() {
+            return "rest";
+        }
+    }
+
+    // ---- crowd ----
+
+    /**
+     * At rest, 20 cows with their AI off, all within 10 blocks of every companion: the companions are within 2.83 blocks
+     * of the owner and the cows on a circle of 4.5 blocks round it, so no companion is further than 7.33 from a cow.
+     */
+    static final class Crowd extends Rest {
+        static final int COWS = 20;
+        static final double RADIUS = 4.5;
+        static final double NEAR = 10.0;
+        private final List<Cow> cows = new ArrayList<>();
+
+        @Override
+        String name() {
+            return "crowd";
+        }
+
+        @Override
+        void populate(List<DemoCompanion> made) {
+            super.populate(made);
+            for (int i = 0; i < COWS; i++) {
+                double angle = 2 * Math.PI * i / COWS;
+                Cow cow = arena.mob(Cow.class, RADIUS * Math.cos(angle), RADIUS * Math.sin(angle));
+                cow.setAI(false);
+                cows.add(cow);
+            }
+        }
+
+        @Override
+        int[] extras() {
+            List<Location> where = new ArrayList<>();
+            boolean allThere = true;
+            for (Cow cow : cows) {
+                allThere &= cow.isValid();
+                where.add(cow.getLocation());
+            }
+            int near = 0;
+            for (DemoCompanion companion : companions) {
+                Mannequin body = companion.body();
+                if (body == null || !allThere) {
+                    continue;
+                }
+                Location here = body.getLocation();
+                boolean all = where.size() == COWS;
+                for (Location cow : where) {
+                    all &= cow.distanceSquared(here) <= NEAR * NEAR;
+                }
+                if (all) {
+                    near++;
+                }
+            }
+            return new int[] {near, 0, 0, 0};
+        }
+    }
+
+    // ---- following ----
+
+    /**
+     * Their owner walks a loop round a wall: a stone wall 9 long and 3 high between two sides of the loop, which is 16 by
+     * 6 blocks. The owner walks a player's pace and stands 60 ticks at each corner, so a companion can catch up.
+     */
+    static final class Following extends Rest {
+        static final double[][] CORNERS = {{-8, -3}, {8, -3}, {8, 3}, {-8, 3}};
+        static final int PAUSE = 60;
+        /** Own numbers, from the design's 4 blocks at which following starts and 3 at which it stops. */
+        static final double FAR = 4.0;
+        static final double NEAR = 3.0;
+        private final OwnerLoop loop = new OwnerLoop(CORNERS,
+                FollowProofChecks.walkingPlayerStep(Material.STONE.getSlipperiness()), PAUSE);
+        private final boolean[] far = new boolean[GROUP];
+        private final Location[] last = new Location[GROUP];
+
+        @Override
+        String name() {
+            return "following";
+        }
+
+        @Override
+        void build(Arena toBuild, boolean wasWide) {
+            super.build(toBuild, wasWide);
+            for (int dx = -4; dx <= 4; dx++) {
+                for (int dy = 1; dy <= 3; dy++) {
+                    toBuild.block(dx, dy, 0, Material.STONE);
+                }
+            }
+        }
+
+        @Override
+        double[] ownerStart() {
+            return CORNERS[0].clone();
+        }
+
+        @Override
+        boolean perCompanion() {
+            return true;
+        }
+
+        @Override
+        void before(int age) {
+            int tick = age - settleTicks();
+            if (tick >= 1) {
+                double[] at = loop.at(tick);
+                moveOwner(at[0], at[1]);
+            }
+        }
+
+        @Override
+        void measuring(int age) {
+            super.measuring(age);
+            for (int i = 0; i < GROUP; i++) {
+                walked[i] = 0;
+                catchUps[i] = 0;
+                far[i] = false;
+                last[i] = null;
+            }
+        }
+
+        @Override
+        void after(int age) {
+            Location ownerAt = owner.location();
+            for (int i = 0; i < companions.size(); i++) {
+                Mannequin body = companions.get(i).body();
+                if (body == null) {
+                    continue;
+                }
+                Location here = body.getLocation();
+                FollowSteering steering = companions.get(i).steering();
+                if (last[i] != null && steering != null && steering.isWalking()) {
+                    walked[i] += FollowSteering.horizontalDistance(last[i], here);
+                }
+                last[i] = here;
+                double gap = FollowSteering.horizontalDistance(here, ownerAt);
+                if (gap > FAR) {
+                    far[i] = true;
+                } else if (far[i] && gap <= NEAR) {
+                    far[i] = false;
+                    catchUps[i]++;
+                }
+            }
+        }
+
+        @Override
+        List<String> notes(int block) {
+            List<String> lines = super.notes(block);
+            lines.add(String.format(Locale.ROOT, "# owner\t%s\t%d\t%.3f", name(), block, ownerWalked));
+            return lines;
+        }
+    }
+
+    // ---- fighting ----
+
+    /**
+     * One zombie for each companion, in a block of cells 6 blocks to the owner's +X side, each sent after its own companion
+     * with Mob#setTarget (the plugin's hunting goal would send them all after the nearest). All health is put back after
+     * every tick, on both sides, outside the clock. The arena is roofed, so no zombie burns.
+     */
+    static final class Fighting extends Rest {
+        static final int SIDE = 6;
+        private final List<Zombie> zombies = new ArrayList<>();
+
+        @Override
+        String name() {
+            return "fighting";
+        }
+
+        @Override
+        boolean perCompanion() {
+            return true;
+        }
+
+        @Override
+        void populate(List<DemoCompanion> made) {
+            super.populate(made);
+            for (int i = 0; i < GROUP; i++) {
+                double[] at = cell(i);
+                zombies.add(arena.mob(Zombie.class, at[0] + SIDE, at[1]));
+            }
+            send();
+        }
+
+        private void send() {
+            for (int i = 0; i < zombies.size(); i++) {
+                Mannequin body = companions.get(i).body();
+                Zombie zombie = zombies.get(i);
+                if (body != null && zombie.isValid() && !body.equals(zombie.getTarget())) {
+                    zombie.setTarget(body);
+                }
+            }
+        }
+
+        @Override
+        void measuring(int age) {
+            super.measuring(age);
+            for (int i = 0; i < GROUP; i++) {
+                landed[i] = 0;
+                taken[i] = 0;
+            }
+        }
+
+        @Override
+        void after(int age) {
+            for (DemoCompanion companion : companions) {
+                Mannequin body = companion.body();
+                if (body != null) {
+                    restore(body);
+                }
+            }
+            for (Zombie zombie : zombies) {
+                if (zombie.isValid()) {
+                    restore(zombie);
+                }
+            }
+            send();
+        }
+
+        @Override
+        int[] extras() {
+            int alive = 0;
+            for (Zombie zombie : zombies) {
+                if (zombie.isValid() && !zombie.isDead()) {
+                    alive++;
+                }
+            }
+            return new int[] {0, alive, 0, 0};
+        }
+
+        @Override
+        void onDamage(EntityDamageByEntityEvent event) {
+            Entity hit = event.getEntity();
+            Entity by = event.getDamager();
+            for (int i = 0; i < companions.size(); i++) {
+                Mannequin body = companions.get(i).body();
+                if (body == null) {
+                    continue;
+                }
+                if (by.getUniqueId().equals(body.getUniqueId()) && hit instanceof Zombie) {
+                    landed[i]++;
+                } else if (hit.getUniqueId().equals(body.getUniqueId()) && by instanceof Zombie) {
+                    taken[i]++;
+                }
+            }
+        }
+    }
+
+    // ---- no way ----
+
+    /**
+     * Their owner is walled in: a 48 by 48 level floor, a closed box 13 by 11 outside with walls 3 high in the middle,
+     * and the owner on one of two places in it, 3 blocks apart (design, section 3: own numbers). The 25 stand 5 by 5 before
+     * the short side at +X, at most 14 blocks from both places. At settle tick 100 the owner goes to the second place;
+     * from measured tick 1 and every 100 ticks after, to the other.
+     */
+    static final class NoWay extends Rest {
+        static final double[] PLACE_A = {-1.5, 0};
+        static final double[] PLACE_B = {1.5, 0};
+        static final double[] GROUP_AT = {10, 0};
+        static final int SETTLE = 300;
+        static final int MOVE_AT = 100;
+        static final int EVERY = 100;
+        private final int[] searchesSeen = new int[GROUP];
+        private final int[] lastSearchAge = new int[GROUP];
+        private int lastAge;
+        private int cells;
+        private int searching;
+        private int stuck;
+        private String pre = "";
+
+        @Override
+        String name() {
+            return "noway";
+        }
+
+        @Override
+        int settleTicks() {
+            return SETTLE;
+        }
+
+        @Override
+        boolean wide() {
+            return true;
+        }
+
+        @Override
+        void build(Arena toBuild, boolean wasWide) {
+            for (int dx = WIDE_FROM; dx <= WIDE_TO; dx++) {
+                for (int dz = WIDE_FROM; dz <= WIDE_TO; dz++) {
+                    toBuild.block(dx, 0, dz, Material.STONE);
+                    for (int dy = 1; dy <= WIDE_HEIGHT; dy++) {
+                        toBuild.block(dx, dy, dz, Material.AIR);
+                    }
+                }
+            }
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -5; dz <= 5; dz++) {
+                    boolean wall = Math.abs(dx) == 6 || Math.abs(dz) == 5;
+                    if (wall) {
+                        for (int dy = 1; dy <= 3; dy++) {
+                            toBuild.block(dx, dy, dz, Material.STONE);
+                        }
+                    }
+                }
+            }
+        }
+
+        @Override
+        double[] ownerStart() {
+            return PLACE_A.clone();
+        }
+
+        @Override
+        double[] cell(int cell) {
+            return new double[] {GROUP_AT[0] + cell % 5 - 2, GROUP_AT[1] + cell / 5 - 2};
+        }
+
+        @Override
+        void populate(List<DemoCompanion> made) {
+            super.populate(made);
+            for (int i = 0; i < GROUP; i++) {
+                FollowSteering steering = made.get(i).steering();
+                searchesSeen[i] = steering == null ? 0 : steering.searches();
+                lastSearchAge[i] = 0;
+            }
+        }
+
+        @Override
+        void before(int age) {
+            if (age == MOVE_AT) {
+                moveOwner(PLACE_B[0], PLACE_B[1]);
+            }
+            int tick = age - SETTLE;
+            if (tick >= 1 && (tick - 1) % EVERY == 0) {
+                double[] to = ((tick - 1) / EVERY) % 2 == 0 ? PLACE_A : PLACE_B;
+                moveOwner(to[0], to[1]);
+            }
+        }
+
+        @Override
+        void after(int age) {
+            lastAge = age;
+            cells = 0;
+            searching = 0;
+            stuck = 0;
+            for (int i = 0; i < companions.size(); i++) {
+                FollowSteering steering = companions.get(i).steering();
+                if (steering == null) {
+                    continue;
+                }
+                if (steering.hasNoWay() || steering.isLeftBehind()) {
+                    stuck++;
+                }
+                int searches = steering.searches();
+                if (searches > searchesSeen[i]) {
+                    searching++;
+                    lastSearchAge[i] = age;
+                    Matcher looked = CELLS.matcher(steering.reason());
+                    if (looked.find()) {
+                        cells += Integer.parseInt(looked.group(1));
+                    }
+                }
+                searchesSeen[i] = searches;
+            }
+        }
+
+        /** Before measured tick 1: all say no way or none nearer, and the last search is this many ticks old at least. */
+        @Override
+        void measuring(int age) {
+            super.measuring(age);
+            int oldest = Integer.MAX_VALUE;
+            for (int i = 0; i < GROUP; i++) {
+                oldest = Math.min(oldest, age - lastSearchAge[i]);
+            }
+            pre = stuck + "\t" + oldest;
+        }
+
+        @Override
+        int[] extras() {
+            return new int[] {0, 0, stuck, cells};
+        }
+
+        @Override
+        List<String> notes(int block) {
+            List<String> lines = super.notes(block);
+            lines.add(String.format(Locale.ROOT, "# owner\t%s\t%d\t%.3f", name(), block, ownerWalked));
+            lines.add("# pre\t" + name() + "\t" + block + "\t" + pre);
+            return lines;
+        }
+    }
+}

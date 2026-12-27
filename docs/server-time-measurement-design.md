@@ -220,7 +220,53 @@ garbage collection so far. A slow time never makes the run fail.
   the drift with and without its sign; what the server used without us; every start. A job: 16 minutes (Tested, 30b).
 - **Tests of the script:** each row of section 4's table, each kind of lost job, all ranks, a missing tick.
 
-**Step 2** adds the other four scenes to the same run, at 25, in blocks of 1,200 ticks.
+**Step 2** adds the other four scenes to the same run, at 25, in blocks of 1,200 ticks: section 5a below.
+
+## 5a. Step 2, built in pull request (Hypothesis: nothing of it has run)
+
+**Evidence:** everything below is **Hypothesis**; compiled and unit-tested by CI only. The four scenes of section 3 that
+step 1 did not run (Crowd, Following, Fighting, No way), at 25 companions, on Paper, in blocks of 1,200 ticks. Marks,
+budget, verdict rules and thresholds are those of sections 2 to 4, unchanged.
+
+| What | Where |
+|---|---|
+| The run, extended: `-PserverTime=<job> -PserverTimeScenes` writes `server-time-scenes.tsv` | `ServerTimeRun.java`, `build.gradle.kts` |
+| The scenes: set up and observe only | `ServerTimeScene.java` (Crowd, Following, Fighting, NoWay, Rest) |
+| The owner's loop, pure arithmetic | `OwnerLoop.java`, test `OwnerLoopTest.java` |
+| The judge: validity of each scene, values, intervals, verdict | `spikes/server_time_scenes.py`, tests `spikes/test_server_time_scenes.py` |
+
+**Rehearsal:** `-PserverTimeRehearsal` (with the scenes) runs one "with" and one "without" block of each scene, 800 ticks
+of warm-up, and the clock test. `server_time_scenes.py --rehearsal <file>` judges it: no verdict, exit status 1 if any
+block was not what it claims.
+
+**A job takes** 6,000 ticks of warm-up, 200 of clock test, 12 blocks of 1,300 and 4 of 1,500: 27,800 ticks, about 23
+minutes at 20 a second, and about 26 with the server's start. The step 1 limit of 30 minutes is too close, so the
+workflows pass `-PcheckRunLimitMinutes=40`. A job the limit ends is "perhaps too slow", with no verdict (section 4).
+
+**How each scene proves it is what it claims** (the judge reads the file; a block that fails is invalid, not quiet):
+
+| Scene | Layout (own numbers) | Judged, on both sides | Judged, side "with" only |
+|---|---|---|---|
+| Crowd | 20 cows, AI off, on a circle of 4.5 blocks round the owner | Every tick: all 25 have all 20 cows within 10 blocks, no target; at rest | |
+| Following | Wall 9 by 3; owner loops 16 by 6 at a player's pace, 60 ticks at each corner | Owner walked 20 blocks or more | Each companion walked 20 or more and caught up (beyond 4, then within 3) at least once |
+| Fighting | 25 zombies 6 blocks to the +X side, each sent at its own companion; health put back each tick | Every tick: 25 zombies stand | Each lands 5 or more and takes 5 or more blows (damage events) |
+| No way | 48 by 48 floor, box 13 by 11, places 3 apart at -1.5 and +1.5, group 5 by 5 at 8 to 12 | Owner moved 12 times 3 blocks | Before tick 1: 25 with no way, last search 40 ticks old or more; every tick 25 with no way or none nearer; 25 search in the 24 ticks, none in the other 1,176 |
+
+Every scene also needs all 25 bodies to grow one tick older in every tick. The cells a search looks at are written
+(read from the steering's own reason text) and shown against the calculated 1,800 to
+2,000; outside it is flagged, not judged.
+
+**Questions the design leaves open** (recommendations; none is decided here):
+1. *At rest at 25* is judged on the typical tick only (step 1). Recommend adding it to step 2's jobs for the slow tick
+   (5,200 ticks, 4.3 minutes) only if the owner wants "all five scenes" literally.
+2. *Overall verdict when scenes differ.* Recommend: within only if every mark of every scene is; no verdict if any
+   mark has none, else over if any is over, else inconclusive; every scene's own line is always printed.
+3. *"Takes a blow"* is a damage event not cancelled, a blocked one included (the shield). Recommend keeping it.
+4. *What validates a "without" block:* bodies aged, the scene's mobs standing, the owner's script run. Blows, walks and
+   searches follow from our ticks and are asked of "with" only.
+5. *Cells looked at* exist only in the steering's reason text; recommend a read-only getter in core, a separate decision.
+6. *Scene order:* each job starts one scene further on, as the counts did in step 1.
+
 
 ## 6. What no result here can tell
 

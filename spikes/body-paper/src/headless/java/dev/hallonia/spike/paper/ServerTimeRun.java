@@ -29,7 +29,9 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 
 /**
  * Step 1 of the server-time measurement (design of pull request #429, section 5): companions at rest, on Paper. One job
@@ -46,7 +48,13 @@ import org.bukkit.event.Listener;
  */
 final class ServerTimeRun implements Listener {
     static final String JOB_PROPERTY = "hallonia.spike.serverTime";
-    private static final Path RESULTS = Path.of("server-time.tsv");
+    /** Asks for step 2: the scenes of {@link ServerTimeScene}, not the counts of step 1. */
+    static final String SCENES_PROPERTY = "hallonia.spike.serverTimeScenes";
+    /** With the scenes: one block of each side for each scene, to see that they are what they claim; no verdict. */
+    static final String REHEARSAL_PROPERTY = "hallonia.spike.serverTimeRehearsal";
+    private static final Path RESULTS_STEP_1 = Path.of("server-time.tsv");
+    private static final Path RESULTS_STEP_2 = Path.of("server-time-scenes.tsv");
+    private static final int REHEARSAL_WARM_UP_TICKS = 800;
     private static final int[] COUNTS = {1, 25, 50, 100};
     private static final int GROUP = 25;
     private static final int ARENAS = 4;
@@ -72,6 +80,11 @@ final class ServerTimeRun implements Listener {
     private final BedMarks beds;
     private final String commit;
     private final int job;
+    private final boolean scenes;
+    private final boolean rehearsal;
+    private final Path results;
+    private ServerTimeScene scene;
+    private boolean wide;
     private final List<Arena> arenas = new ArrayList<>();
     /** Whole tick, in ms, by the server's own tick number, from the end event. */
     private final Map<Integer, Double> wholeTicks = new HashMap<>();
@@ -91,13 +104,17 @@ final class ServerTimeRun implements Listener {
     private int serverTickNumber;
     private final List<String> blockFaults = new ArrayList<>();
 
-    ServerTimeRun(Logger logger, World world, HeldBodies held, BedMarks beds, String commit, int job) {
+    ServerTimeRun(Logger logger, World world, HeldBodies held, BedMarks beds, String commit, int job, boolean scenes,
+                  boolean rehearsal) {
         this.logger = logger;
         this.world = world;
         this.held = held;
         this.beds = beds;
         this.commit = commit;
         this.job = job;
+        this.scenes = scenes;
+        this.rehearsal = scenes && rehearsal;
+        this.results = scenes ? RESULTS_STEP_2 : RESULTS_STEP_1;
         makePlan();
     }
 
@@ -106,7 +123,8 @@ final class ServerTimeRun implements Listener {
     private enum Kind { CLOCK, WARM_UP, BLOCK }
 
     /** One stretch of ticks with one count and one side. {@code settle} ticks come first and are not measured. */
-    private record Segment(Kind kind, int count, boolean with, int block, int settle, int measured) {
+    private record Segment(Kind kind, int count, boolean with, int block, int settle, int measured,
+                           ServerTimeScene scene) {
     }
 
     /** Job 1 starts at 1 companion, job 2 at 25, and so on: each job one count further on. */
@@ -133,18 +151,54 @@ final class ServerTimeRun implements Listener {
     }
 
     private void makePlan() {
+        if (scenes) {
+            makeScenePlan();
+            return;
+        }
         int perPair = WARM_UP_TICKS / (COUNTS.length * 2);
         for (int count : countsInOrder()) {
-            plan.add(new Segment(Kind.WARM_UP, count, true, 0, 0, perPair));
-            plan.add(new Segment(Kind.WARM_UP, count, false, 0, 0, perPair));
+            plan.add(new Segment(Kind.WARM_UP, count, true, 0, 0, perPair, null));
+            plan.add(new Segment(Kind.WARM_UP, count, false, 0, 0, perPair, null));
         }
         // After the warm-up, so the server is not still warming up; ticks that wait and ticks that do not alternate.
-        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS));
+        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS, null));
         for (int count : countsInOrder()) {
             String[] sides = sides();
             for (int block = 1; block <= sides.length; block++) {
                 plan.add(new Segment(Kind.BLOCK, count, sides[block - 1].equals("with"), block, SETTLE_TICKS,
-                        BLOCK_TICKS));
+                        BLOCK_TICKS, null));
+            }
+        }
+    }
+
+    /** The scenes in this job's order: each job starts one scene further on (the same rotation as the counts). */
+    private String[] scenesInOrder() {
+        String[] rotated = new String[ServerTimeScene.NAMES.length];
+        for (int i = 0; i < rotated.length; i++) {
+            rotated[i] = ServerTimeScene.NAMES[(job - 1 + i) % rotated.length];
+        }
+        return rotated;
+    }
+
+    /**
+     * Step 2: the warm-up through every scene and both sides (750 ticks each, 6,000 in all), the clock test, then four
+     * blocks of 1,200 ticks for each scene, each after its settling ticks. A rehearsal has one block of each side for
+     * each scene (with, then without) and a short warm-up, and no verdict.
+     */
+    private void makeScenePlan() {
+        String[] names = scenesInOrder();
+        int perPair = rehearsal ? REHEARSAL_WARM_UP_TICKS / (names.length * 2) : WARM_UP_TICKS / (names.length * 2);
+        for (String name : names) {
+            plan.add(new Segment(Kind.WARM_UP, GROUP, true, 0, 0, perPair, ServerTimeScene.named(name)));
+            plan.add(new Segment(Kind.WARM_UP, GROUP, false, 0, 0, perPair, ServerTimeScene.named(name)));
+        }
+        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS, ServerTimeScene.named("rest")));
+        String[] sides = rehearsal ? new String[] {"with", "without"} : sides();
+        for (String name : names) {
+            for (int block = 1; block <= sides.length; block++) {
+                ServerTimeScene made = ServerTimeScene.named(name);
+                plan.add(new Segment(Kind.BLOCK, GROUP, sides[block - 1].equals("with"), block, made.settleTicks(),
+                        ServerTimeScene.MEASURED, made));
             }
         }
     }
@@ -181,6 +235,14 @@ final class ServerTimeRun implements Listener {
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
         wholeTicks.put(event.getTickNumber(), event.getTickDuration());
+    }
+
+    /** The blows of the scene "Fighting", counted for each pair; MONITOR and not cancelled, so only blows that happened. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        if (scene != null) {
+            scene.onDamage(event);
+        }
     }
 
     /** Called by the scheduler task, once a tick. */
@@ -221,7 +283,13 @@ final class ServerTimeRun implements Listener {
             }
         }
         if (age <= segment.settle()) {
+            if (scene != null) {
+                scene.before(age);
+            }
             tickAll(segment);
+            if (scene != null) {
+                scene.after(age);
+            }
             if (age == segment.settle()) {
                 startMeasuring();
             }
@@ -244,7 +312,7 @@ final class ServerTimeRun implements Listener {
             world.setStorm(false);
             world.setThundering(false);
             world.setTime(NOON);
-            for (int i = 0; i < ARENAS; i++) {
+            for (int i = 0; i < (scenes ? 1 : ARENAS); i++) {
                 Arena arena = new Arena(world, i, held, beds);
                 arena.forceChunks(true);
                 arena.build();
@@ -290,6 +358,10 @@ final class ServerTimeRun implements Listener {
     private void begin(Segment segment) {
         blockFaults.clear();
         members.clear();
+        if (scenes) {
+            beginScene(segment);
+            return;
+        }
         int groups = Math.max(1, segment.count() / GROUP);
         int inGroup = Math.min(GROUP, segment.count());
         for (int g = 0; g < groups; g++) {
@@ -302,6 +374,42 @@ final class ServerTimeRun implements Listener {
         verifyCells(segment);
     }
 
+    /** One group of 25 in arena 0, in the scene's own place; the scene builds its blocks and its mobs anew. */
+    private void beginScene(Segment segment) {
+        scene = segment.scene();
+        Arena arena = arenas.get(0);
+        scene.build(arena, wide);
+        wide = scene.wide();
+        StandInOwner owner = scene.makeOwner(arena);
+        for (int c = 0; c < GROUP; c++) {
+            members.add(makeMember(arena, owner, c, segment));
+        }
+        verifyCells(segment);
+        List<DemoCompanion> made = new ArrayList<>();
+        for (Member member : members) {
+            made.add(member.companion);
+        }
+        scene.populate(made);
+        for (String fault : scene.faults()) {
+            blockFaults.add(kind(segment) + "\t" + fault);
+        }
+    }
+
+    /** The kind of a block's fault line: which block of which count (step 1) or scene (step 2), as the judge reads it. */
+    private String kind(Segment segment) {
+        return scenes ? "scene " + segment.scene().name() + " " + segment.block()
+                : "body " + segment.count() + " " + segment.block();
+    }
+
+    /** Where a companion starts, as offsets from the arena's middle. */
+    private double[] startOf(Segment segment, int cell) {
+        if (segment.scene() != null) {
+            return segment.scene().cell(cell);
+        }
+        int[] offset = cellOffsets(cell, segment.count());
+        return new double[] {offset[0], offset[1]};
+    }
+
     private Member makeMember(Arena arena, StandInOwner owner, int cell, Segment segment) {
         Member[] holder = new Member[1];
         DemoCompanion companion = ScriptedCompanionCheck.makeCompanion(owner, line -> {
@@ -312,11 +420,11 @@ final class ServerTimeRun implements Listener {
         Member member = new Member(companion, arena, cell);
         holder[0] = member;
         Mannequin body = companion.body();
-        int[] offset = cellOffsets(cell, segment.count());
+        double[] offset = startOf(segment, cell);
         boolean put = body != null && companion.steering() != null
                 && companion.steering().putAt(arena.at(offset[0], offset[1], Arena.FACING_PLUS_X));
         if (!put) {
-            blockFaults.add("body " + segment.count() + " " + segment.block() + "\tputAt did not succeed");
+            blockFaults.add(kind(segment) + "\tputAt did not succeed");
         } else {
             member.bodyId = body.getUniqueId();
             member.ticksLived = body.getTicksLived();
@@ -332,13 +440,13 @@ final class ServerTimeRun implements Listener {
             if (body == null) {
                 continue;
             }
-            int[] offset = cellOffsets(member.cell, segment.count());
+            double[] offset = startOf(segment, member.cell);
             Location expected = member.arena.at(offset[0], offset[1], 0.0F);
             Location actual = body.getLocation();
             boolean inCell = actual.getBlockX() == expected.getBlockX() && actual.getBlockZ() == expected.getBlockZ();
             String key = actual.getBlockX() + "," + actual.getBlockZ();
             if (!inCell || !seen.computeIfAbsent(member.arena, a -> new HashSet<>()).add(key)) {
-                blockFaults.add("body " + segment.count() + " " + segment.block() + "\tnot in its intended cell: "
+                blockFaults.add(kind(segment) + "\tnot in its intended cell: "
                         + key + " for cell " + member.cell);
             }
         }
@@ -351,7 +459,7 @@ final class ServerTimeRun implements Listener {
                 try {
                     member.companion.tick();
                 } catch (RuntimeException thrown) {
-                    blockFaults.add("body " + segment.count() + " " + segment.block() + "\ttick threw while settling "
+                    blockFaults.add(kind(segment) + "\ttick threw while settling "
                             + thrown);
                 }
             }
@@ -359,6 +467,9 @@ final class ServerTimeRun implements Listener {
     }
 
     private void startMeasuring() {
+        if (scene != null) {
+            scene.measuring(age);
+        }
         for (Member member : members) {
             member.said = 0;
             DemoCompanion companion = member.companion;
@@ -373,13 +484,16 @@ final class ServerTimeRun implements Listener {
 
     /** One row of a block, held in memory. */
     private record Tick(int serverTick, int tick, long ownNanos, int aged, int opponent, int walking, int searched,
-                        int searching, int said, long gcMillis) {
+                        int searching, int said, long gcMillis, int[] extras) {
     }
 
     private final List<Tick> ticks = new ArrayList<>();
 
     private void measure(Segment segment) {
         int serverTick = serverTickNumber;
+        if (scene != null) {
+            scene.before(age);
+        }
         long start = System.nanoTime();
         if (segment.kind() == Kind.CLOCK) {
             if (waitsInTick(age)) {
@@ -390,11 +504,14 @@ final class ServerTimeRun implements Listener {
                 try {
                     member.companion.tick();
                 } catch (RuntimeException thrown) {
-                    blockFaults.add("body " + segment.count() + " " + segment.block() + "\ttick threw " + thrown);
+                    blockFaults.add(kind(segment) + "\ttick threw " + thrown);
                 }
             }
         }
         long own = System.nanoTime() - start;
+        if (scene != null) {
+            scene.after(age);
+        }
         if (segment.kind() == Kind.WARM_UP) {
             return;
         }
@@ -447,7 +564,8 @@ final class ServerTimeRun implements Listener {
         for (GarbageCollectorMXBean collector : collectors) {
             gc += Math.max(0, collector.getCollectionTime());
         }
-        return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc);
+        int[] extras = scene == null ? new int[0] : scene.extras();
+        return new Tick(serverTick, tick, ownNanos, aged, opponent, walking, searched, searching, said, gc, extras);
     }
 
     // ---- the end of a segment ----
@@ -458,7 +576,7 @@ final class ServerTimeRun implements Listener {
         List<String> faults = new ArrayList<>(blockFaults);
         int count = segment.count();
         if (world.getTime() != NOON) {
-            faults.add("body " + count + " " + segment.block() + "\tthe time of day moved: " + world.getTime());
+            faults.add(kind(segment) + "\tthe time of day moved: " + world.getTime());
         }
         // The companions stay until the next segment begins: taking them away is not in a measured tick.
         if (segment.kind() == Kind.CLOCK) {
@@ -466,7 +584,9 @@ final class ServerTimeRun implements Listener {
         } else if (segment.kind() == Kind.BLOCK) {
             String side = segment.with() ? "with" : "without";
             int block = segment.block();
-            pending = () -> writeBlock(count, block, side, measured, faults);
+            String label = scenes ? segment.scene().name() : String.valueOf(count);
+            List<String> notes = scenes ? segment.scene().notes(block) : List.of();
+            pending = () -> writeBlock(label, block, side, measured, faults, notes);
         }
         segmentIndex++;
         age = 0;
@@ -483,6 +603,9 @@ final class ServerTimeRun implements Listener {
             member.companion.remove();
         }
         members.clear();
+        if (scenes && !arenas.isEmpty()) {
+            arenas.get(0).cleanup();
+        }
     }
 
     private void drain() {
@@ -579,7 +702,8 @@ final class ServerTimeRun implements Listener {
         return median(waits, false) - median(pauses, false);
     }
 
-    private void writeBlock(int count, int block, String side, List<Tick> run, List<String> faults) {
+    private void writeBlock(String label, int block, String side, List<Tick> run, List<String> faults,
+                            List<String> notes) {
         StringBuilder text = new StringBuilder();
         for (String fault : faults) {
             String[] parts = fault.split("\t", 2);
@@ -588,12 +712,19 @@ final class ServerTimeRun implements Listener {
         }
         for (Tick tick : run) {
             Double whole = wholeTicks.remove(tick.serverTick());
-            text.append(job).append('\t').append(count).append('\t').append(block).append('\t').append(side)
+            text.append(job).append('\t').append(label).append('\t').append(block).append('\t').append(side)
                     .append('\t').append(tick.tick()).append('\t').append(tick.ownNanos()).append('\t')
                     .append(whole == null ? "" : String.format(Locale.ROOT, "%.6f", whole)).append('\t')
                     .append(tick.aged()).append('\t').append(tick.opponent()).append('\t').append(tick.walking())
                     .append('\t').append(tick.searched()).append('\t').append(tick.searching()).append('\t')
-                    .append(tick.said()).append('\t').append(tick.gcMillis()).append('\n');
+                    .append(tick.said()).append('\t').append(tick.gcMillis());
+            for (int extra : tick.extras()) {
+                text.append('\t').append(extra);
+            }
+            text.append('\n');
+        }
+        for (String note : notes) {
+            text.append(note).append('\n');
         }
         append(text.toString());
         dropUpTo(run);
@@ -616,23 +747,33 @@ final class ServerTimeRun implements Listener {
         head.append("# java\t").append(System.getProperty("java.version")).append('\n');
         head.append("# heap\t").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append(" MB max\n");
         head.append("# clock cost ns\t").append(clockCostNanos()).append('\n');
-        head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
-        for (int count : COUNTS) {
-            head.append("# crowd\t").append(count).append('\t').append(Math.max(1, count / GROUP)).append('\t')
-                    .append(Math.min(GROUP, count)).append('\n');
+        if (scenes) {
+            head.append("# step\t2\n");
+            head.append("# rehearsal\t").append(rehearsal).append('\n');
+            head.append("# scenes\t").append(String.join(",", scenesInOrder())).append('\n');
+            head.append("# block order\t").append(String.join(",", rehearsal ? new String[] {"with", "without"} : sides()))
+                    .append('\n');
+            head.append("job\tscene\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\t")
+                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\n");
+        } else {
+            head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
+            for (int count : COUNTS) {
+                head.append("# crowd\t").append(count).append('\t').append(Math.max(1, count / GROUP)).append('\t')
+                        .append(Math.min(GROUP, count)).append('\n');
+            }
+            head.append(String.format(Locale.ROOT,
+                    "# distance\tarenas %.0f blocks apart; every companion within %.2f blocks of its owner, in the owner's"
+                            + " cell or the 5 by 5 cells round it\n",
+                    arenas.get(1).x(0) - arenas.get(0).x(0), Math.hypot(2, 2)));
+            head.append("# block order\t").append(String.join(",", sides())).append('\n');
+            head.append("job\tcount\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\tsearching\t")
+                    .append("said\tgc_ms\n");
         }
-        head.append(String.format(Locale.ROOT,
-                "# distance\tarenas %.0f blocks apart; every companion within %.2f blocks of its owner, in the owner's"
-                        + " cell or the 5 by 5 cells round it\n",
-                arenas.get(1).x(0) - arenas.get(0).x(0), Math.hypot(2, 2)));
-        head.append("# block order\t").append(String.join(",", sides())).append('\n');
-        head.append("job\tcount\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\tsearching\t")
-                .append("said\tgc_ms\n");
         try {
-            Files.writeString(RESULTS, head.toString());
+            Files.writeString(results, head.toString());
         } catch (IOException e) {
             writeFailed = true;
-            logger.log(Level.SEVERE, "could not write " + RESULTS, e);
+            logger.log(Level.SEVERE, "could not write " + results, e);
         }
     }
 
@@ -654,10 +795,10 @@ final class ServerTimeRun implements Listener {
 
     private void append(String text) {
         try {
-            Files.writeString(RESULTS, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            Files.writeString(results, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
             writeFailed = true;
-            logger.log(Level.SEVERE, "could not write " + RESULTS, e);
+            logger.log(Level.SEVERE, "could not write " + results, e);
         }
     }
 
