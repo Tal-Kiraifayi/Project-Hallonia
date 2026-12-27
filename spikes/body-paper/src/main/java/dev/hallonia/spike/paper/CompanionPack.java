@@ -258,9 +258,9 @@ final class CompanionPack implements InventoryHolder {
             for (Worn worn : Worn.values()) {
                 ItemStack old = inventory.getItem(worn.index);
                 if (!Items.isNothing(old) && !isMarker(old)) {
-                    Where where = findHome(worn, old.clone(), owner, say);
-                    moved.add(new Moved(old.clone(), where, worn.label));
-                    if (where == Where.KEPT) {
+                    List<Moved> homes = findHome(worn, old.clone(), owner, say);
+                    moved.addAll(homes);
+                    if (homes.stream().anyMatch(each -> each.where() == Where.KEPT)) {
                         continue;
                     }
                 }
@@ -284,11 +284,12 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /**
-     * Gives the item a home outside the six slots and returns where it is. The item stays in its slot as well until the
-     * caller overwrites it; one that nobody took is left there and the answer is KEPT, with a part that the pack took
-     * taken out of the slot's count, so that nothing is doubled.
+     * Gives the item a home outside the six slots and says where each part of it is: what the pack took, what the owner
+     * or the ground took, and what nobody took. What nobody took is put back in the slot, exactly that amount, so that
+     * what was moved is not also in the slot; the answer then has a KEPT part, and the caller sets no kit piece there.
+     * The item stays in its slot as well, until the caller overwrites it, when nobody refused any of it.
      */
-    private Where findHome(Worn worn, ItemStack old, Owner owner, Consumer<String> say) {
+    private List<Moved> findHome(Worn worn, ItemStack old, Owner owner, Consumer<String> say) {
         PackStore store = PackStore.of(this);
         int[] noRoom = {old.getAmount()};
         try {
@@ -296,16 +297,28 @@ final class CompanionPack implements InventoryHolder {
         } catch (RuntimeException packThrew) {
             noRoom[0] = old.getAmount();
         }
+        List<Moved> moved = new ArrayList<>();
+        int inPack = old.getAmount() - noRoom[0];
+        if (inPack > 0) {
+            moved.add(new Moved(old.asQuantity(inPack), Where.PACK, worn.label));
+        }
         if (noRoom[0] == 0) {
-            return Where.PACK;
+            return moved;
         }
         ItemStack left = old.asQuantity(noRoom[0]);
         GiveToOwner.Given given = GiveToOwner.give(owner, left, say);
-        if (!given.refused().isEmpty()) {
-            inventory.setItem(worn.index, left);
-            return Where.KEPT;
+        int refused = given.refused().stream().mapToInt(ItemStack::getAmount).sum();
+        int placed = left.getAmount() - refused;
+        if (placed > 0) {
+            // A refused drop is the whole remainder, so what was placed beside it went into the owner's inventory.
+            moved.add(new Moved(left.asQuantity(placed), refused > 0 ? Where.INVENTORY : whereOf(given), worn.label));
         }
-        return whereOf(given);
+        if (refused > 0) {
+            ItemStack stays = left.asQuantity(refused);
+            inventory.setItem(worn.index, stays);
+            moved.add(new Moved(stays, Where.KEPT, worn.label));
+        }
+        return moved;
     }
 
     private static Where whereOf(GiveToOwner.Given given) {

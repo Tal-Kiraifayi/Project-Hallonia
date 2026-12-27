@@ -272,6 +272,15 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 | SLP-08 | No clear floor | Put your bed in a nook with a wall on both long sides, no other bed within 30 blocks; sleep | It stays awake and stands guard as near your bed as it can get | D-10, owner 2026-12-26 | Not run | | New in 1a2a877. Changed with issue 417: it lay where it stood. |
 | SLP-09 | Called while it sleeps | With Ranger asleep in a second bed and you still in yours, `/companion come` | Ranger is up beside you, not lying in the air, and the bed it left can be used; then it walks back and lies down again | D-10 | Not run | | New with issue 44. Server side: the headless check `sleep_called_while_asleep_gives_the_bed_back` (Hypothesis: not run yet). |
 
+### The kit command
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| KIT-01 | Worn and held pieces go to the pack | As an operator, put a diamond chestplate on Ranger through their pack screen and a stack of snowballs in their main hand, leave the pack rows with free slots, `/companion kit` | The iron kit is worn; the chestplate and snowballs are in the pack rows, none lost; the line names each piece and says "in their pack" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_a_free_slot_of_the_pack` (Hypothesis: not run yet). |
+| KIT-02 | With a full pack they go to you | As KIT-01 with every pack slot full and room in your inventory | The kit is worn; the old pieces are in your inventory; the line says "in your inventory" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_the_owner_when_the_pack_is_full` (Hypothesis). |
+| KIT-03 | With both full they lie beside you | As KIT-01 with the pack and your inventory full | The kit is worn; the old pieces lie on the ground beside you, not where Ranger stands; the line says "on the ground beside you" | Issue 441 | Not run | | Server side: `kit_keeps_what_is_worn_and_gives_it_to_the_ground_when_the_owner_is_full_too` (Hypothesis). |
+| KIT-04 | Nothing takes a piece | As KIT-02 with a plugin that refuses dropped items (or the world full of item entities), and room for only part of a stack | What fits is with you, the rest stays in Ranger's slot, that slot gets no kit piece, and the line says which piece is not on and where each part is | Issue 441 | Not run | | Server side: `kit_with_a_part_taken_and_the_drop_refused_keeps_the_rest_in_the_slot` (Hypothesis). |
+
 ### Difficulty
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
