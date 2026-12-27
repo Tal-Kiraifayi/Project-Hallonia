@@ -22,10 +22,10 @@ import java.util.function.LongSupplier;
  * closed, just before it gives its result). A late task writes only into its own, abandoned {@code Look}, which nobody
  * reads again: that is how a late FOUND is dropped.
  *
- * <p><b>A look that is over or past its time</b> opens nothing, and an open stream ends at its next read. The task alone
- * closes the stream it opened. A read or an opening that hangs in the system is not freed by that: its thread is held
- * until the system lets go, and as long every later look is NOT_FOUND. One thread is the most that a file nobody can
- * read may hold.
+ * <p><b>A look that is over or past its time</b> opens nothing, and an open stream ends at its next read. The task
+ * alone closes the stream it opened. A read or an opening that hangs in the system is not freed by that: its thread is
+ * held until the system lets go, and as long every later look is NOT_FOUND. One thread is the most that a file nobody
+ * can read may hold.
  */
 public final class MarkLook {
     /** The time a look may take: 10 seconds. */
