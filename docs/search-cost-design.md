@@ -1,6 +1,7 @@
 # What a search for a way costs, and how to bound it
 
-- **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); section 6 is asked. Issue
+- **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); slice 3 is built to the owner's ruling
+  (section 6), not yet run on a server. Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -47,7 +48,7 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 | Way, standard name | Source | For us |
 |---|---|---|
 | Remember answers: memoisation, a caching Proxy (GoF) | [1], 17.10, is close; the game's `WalkNodeEvaluator` does it | **Slice 1** |
-| Limit searches in a tick: admission control, FIFO queue | [1], 17.11.1: a queue for short ones, one for long | Slices 2 (no queue), 3 |
+| Limit searches in a tick: admission control, FIFO queue | [1], 17.11.1: a queue for short ones, one for long | Slice 2 (no queue), slice 3 (five a tick) |
 | See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | Later: 99 cells in the scene, not 1,989 |
 | A budget of cells a tick: time slicing | Unity: 100 nodes a frame by default [2] | Later: answers can be stale |
 | Fewer cells | The game: 256 for a usual mob (`PathNavigation`) | No: longer ways are lost |
@@ -128,36 +129,69 @@ today; only its walk waits. The rule moves to a small core class. No queue.
 
 ## 6. Slice 3: turns across companions
 
-**Only if** owners get several companions, or slice 1's measurement asks: twice the upper end for one failed search is
-over 25 ms. **Asked (Tested, section 4):** the upper end is 12.695 ms, twice it 25.390 ms, over 25 ms by that rule, though the
-range is inconclusive (a projection, not two searches measured together). Slice 3 is to be decided with that.
+**Built (Hypothesis until a server has run it; unit tests Tested in the build):** `WayTurns` in core, asked in
+`WayRound`; issue [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 
-Rules, with tests in brackets:
+**The owner's ruling, 2026-12-27:** "I think you need to do a middle-of-the-road solution here. If it's a small group,
+say 5 or less, they all at once should go. But when you get above 5, then you can do a sort of round-robin procking
+where 1 and then 2 and then 3 and then 4 and then 5 across all 5 groups in that instant."
 
-- A search may start while those finished on this tick looked at fewer than 250 cells; each is charged before the next
-  is let in. So at most 2,249. (Short searches compete.)
-- **Ask before anything is remembered.** `WayRound.java:291-331` notes the blocked step and raises `stuckRoutes`, then
-  searches. A stuck step is charged once, when the turn comes. (Refused more often than the stuck limit: no "no way".)
-- **Waiting is a mode of its own:** not `NO_WAY`, not `BEHIND`, and `walking` stays true, so `Sleep` and `NoWayNotice`
-  read "on its way". (A waiting bed stays open; no notice.)
-- It walks on while its route has cells left, else it stands. (A leg towards a far owner ends.)
-- **One ticket for each companion,** oldest first, spent on service, dropped when walk, body or order changes; the next
-  goal joins the tail. (Body replaced; order changed.)
-- Tickets and cells go by the server's tick, never a world's time. (Daylight stopped.)
-- **First in line absent:** it may still call later in this tick, so the others are refused. A ticket not renewed on the
-  tick before lapses, so one tick is lost. (Callers in reverse order; first in line gone.)
-- `TreeDrops` doesn't count waiting ticks in a drop's 80. (The last in line still gets its 80.)
+**Read as:** 5 or fewer waiting searches in a tick all start in that tick. With more, the waiting ones are dealt into
+five groups in the order they asked, and the groups take turns: each tick starts one search from each group that has
+one, so at most five start in a tick, and nobody is passed over (first asked, first served within a group; no
+starvation when new ones keep asking). 25 are through in five ticks, a quarter of a second. Dealing into five groups and
+taking one from each group a tick is the same as one first-in first-out queue that lets five through a tick, so the
+code is that queue (`WayTurns.MOST_AT_ONCE`, 5). This replaces the earlier proposal of this section (a charge of
+cells, tickets with a mode of their own, a limit of 250 cells), which the ruling did not ask for.
 
-**Two delays:** to a first turn, 24 ticks (1.2 seconds) for 25 at once. To finish with four posts each, 100 turns, about
-5 seconds, without the scans. No bounds: all must ask on every tick.
+Rules, with tests in brackets (`WayTurnsTest`, `WayRoundTest`, section T):
 
-**Its measurement needs new rules, fixed before any data:**
+- **One queue, five a tick** (1, 5, 6, 25 and 26 waiting: 5 start at once, the sixth the next tick, 25 in five ticks,
+  26 in six, in the order of asking).
+- **A body asks on each tick it wants a search; its place is kept while it does.** Asking twice keeps one place
+  (twice on one tick: one place). A place not asked for on the tick before lapses, so one that left or no longer needs
+  its search holds one place for one tick more at most; `forget`, `put` and `leftBehind` free it at once. A body
+  replaced has a new `WayRound`, so the old place lapses.
+- **New ones go behind those waiting** (five new ones every tick don't starve the one waiting).
+- **Only the server's tick counts,** never a world's time (as `SearchTurns`).
+- **Ask before anything is remembered.** A stuck route is charged to `stuckRoutes` and `StuckSteps` once, when its turn
+  comes (ten refused ticks after three stuck routes make the fourth, not the fifth).
+- **A turn is asked only where a search would start:** with its middle where it cannot stand it walks back, which costs
+  no search, and no turn.
+- **Between two searches it does what it does today:** on a route (it moved, or stuck on a cell) it walks on while the
+  route has cells left; with no route, or at the end of a leg, it stands. `mode()` stays what it was, so nothing reads
+  the wait as "no way" or "behind", and `FollowSteering.isWaitingForATurn` says it (a flag, not a mode of its own: the
+  smallest change that keeps every reader of `mode()` as it was).
 
-- All 1,200 ticks stay in the typical tick's paired median, with the mean and the 99th percentile beside it.
-- The slow tick without search ticks is a separate figure, with the number left out.
-- For each companion and round: due, let in, finished, result, cells. Due comes from the owner's move and its own wait,
-  not from when it was served. 25 answers a round, no extras; a missed deadline is a failure.
-- Each round's sum and longest tick are shown, never as meeting the old mark, which was for "all at once".
+**The limits a wait must not use up** (each named, with what the wait does to it):
+
+| Limit | Where | What the wait does |
+|---|---|---|
+| 40 ticks on a cell, then stuck | `RECHECK_TICKS`, `ticksOnLeg` | Refused tick not counted; asks again next tick |
+| 5 stuck routes in a row, then "no way" | `WayRound.MOST_STUCK_ROUTES` | Counted once, when the search is let in |
+| A step left out for 200 ticks | `StuckSteps` | Noted when the search is let in, not at the refusal |
+| Wait after a search that found nothing (40 to 400) | `SearchBackoff` | Not advanced: only a search that ran moves it |
+| 40 ticks walking back | `WayRound.walkingBack`, `ticksOnLeg` | The refused tick is not counted |
+| A drop's 80 ticks | `TreeDrops.COLLECT_BUDGET`, `dropTicks` | A tick on the way round that waited is not counted |
+| The night walk (bed, post) | `Sleep`, by the steering's answers | None says "no way" while it waits; no tick limit |
+| `closeIn` and the errands' straight walks | `FollowSteering`, `Approach` | They don't search: no turn asked |
+
+**Nothing changes for one companion:** with no one ahead of it, it is let in on the tick it asks; the existing unit
+tests, which use a round with no limit, and the existing server checks, which have one companion, are unchanged.
+
+**Delays:** 25 at once: the last starts 4 ticks after the first (0.2 s). 26: 5 ticks. A crowd at night with up to six
+searches each is five a tick, so about eight ticks for the first search of each of 40; no bound is promised while all
+ask on every tick.
+
+**Not changed by this slice:** a failed search still costs 8.7 to 12.7 ms (slice 1); five a tick is up to about 64 ms
+in a tick (Hypothesis: 5 times the upper end), above the mark of 25 ms. The owner's ruling sets five; the mark and the
+five are not both met by one rule if each search costs 9 to 13 ms. Which mark holds is still the question of section 8.
+
+**Measurement** still needs the rules fixed before data (paired medians over all 1,200 ticks with the mean and the
+99th percentile; the slow tick shown apart; for each companion and round: due, let in, finished; a missed deadline is a
+failure; each round's sum and longest tick shown, never as meeting the old mark, which was for "all at once").
+The server check `follow_six_asking_together_five_start_the_sixth_next_tick` shows six asking together: five on the
+first tick, the sixth on the next. Not run yet (Hypothesis).
 
 ## 7. Standards alignment and risks
 
@@ -165,15 +199,16 @@ Rules, with tests in brackets:
 |---|---|
 | `RememberedTerrain` | Memoisation; Proxy (GoF). Adopt |
 | One search a tick in `Sleep` | Rate limit. Adopt |
-| Turns | Admission control; FIFO queue. Adapt: one queue, as short searches share a tick |
+| Turns (`WayTurns`) | Admission control; FIFO queue; round-robin scheduling with a per-tick budget. Adapt: one queue of bodies, five a tick (the owner's ruling) |
 | Measurement | The server-time method. Adopt; slice 3 adapts (section 6) |
 
-**Risks:** short searches may get slower; an answer used after a death or new order (slice 3: tickets).
+**Risks:** short searches may get slower (they queue behind long ones; no length is looked at); a place held for one tick
+by a body that stopped asking.
 
 ## 8. Questions for the owner
 
-None for slices 1 and 2. With slice 3: may the last wait about a second for its way, and a crowd at night about
-five? And which mark holds once searches are spread?
+None for slices 1 and 2. Slice 3 is decided by the owner's ruling (section 6). Left: which mark holds once searches
+are spread, 25 ms a tick or five searches a tick?
 
 ## Sources, read on 2026-12-27
 

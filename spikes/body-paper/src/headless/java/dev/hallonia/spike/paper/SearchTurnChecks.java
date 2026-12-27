@@ -1,0 +1,132 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.WayTurns;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Mannequin;
+
+/**
+ * Turns for the search for a way across companions (issue 458, slice 3; docs/search-cost-design.md, section 6; core
+ * {@link WayTurns}). Six companions, each fenced in on its own with its leader out of reach of every way, all following
+ * on the same server ticks, with turns of their own for the check (the server's tick, as the plugin's).
+ */
+final class SearchTurnChecks {
+    private SearchTurnChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new SixAskTogether());
+    }
+
+    /**
+     * Six fenced in, each asking for a search on the tick it can first stand: five start on that tick and the sixth on
+     * the next, none is passed over, and the sixth, while it waits, is not "without a way". The pens are conjured by
+     * command on the arena's floor, 4 blocks apart; the leaders are places 5 blocks beyond each pen. Not run on a
+     * server by this change: what is claimed here is from the unit tests of {@link WayTurns}, and this check is how
+     * the platform code is to be seen to ask them.
+     */
+    private static final class SixAskTogether implements Check {
+        private static final int COMPANIONS = 6;
+        private static final int PEN_SPACING = 4;
+        private static final int FIRST_PEN_DX = -10;
+        private static final int LEADER_DZ = 5;
+        /** Long enough to see the first round of searches and the second one, after a wait of 40 ticks. */
+        private static final int WATCH_TICKS_AFTER_FIRST = 50;
+        private final List<Mannequin> bodies = new ArrayList<>();
+        private final List<FollowSteering> steerings = new ArrayList<>();
+        private final List<Location> leaders = new ArrayList<>();
+        private final List<Integer> madeOnTick = new ArrayList<>();
+        private int firstSearchTick = -1;
+        private int mostInATick;
+        private boolean waitingCalledNoWay;
+        private boolean sawAWaiter;
+        private final int[] firstSearch = new int[COMPANIONS];
+
+        @Override
+        public String id() {
+            return "follow_six_asking_together_five_start_the_sixth_next_tick";
+        }
+
+        @Override
+        public String claim() {
+            return "Six companions, each fenced in with its owner out of reach, all asking for a search on the same tick: "
+                    + "five start on it and the sixth on the next, none starts later than that and none is passed over, "
+                    + "no tick has more than five, and the one that waits is not told or taken as having no way";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            WayTurns turns = new WayTurns(Bukkit::getCurrentTick);
+            for (int i = 0; i < COMPANIONS; i++) {
+                int dx = FIRST_PEN_DX + i * PEN_SPACING;
+                for (int fx = -1; fx <= 1; fx++) {
+                    for (int fz = -1; fz <= 1; fz++) {
+                        if (fx != 0 || fz != 0) {
+                            arena.block(dx + fx, 1, fz, Material.OAK_FENCE);
+                        }
+                    }
+                }
+                Mannequin body = arena.mannequin(dx, 0);
+                bodies.add(body);
+                steerings.add(new FollowSteering(body, () -> true, turns));
+                leaders.add(arena.at(dx, LEADER_DZ, 90.0F));
+                firstSearch[i] = -1;
+            }
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            int made = 0;
+            for (int i = 0; i < COMPANIONS; i++) {
+                FollowSteering steering = steerings.get(i);
+                int before = steering.searches();
+                steering.tick(leaders.get(i));
+                int now = steering.searches() - before;
+                made += now;
+                if (now > 0 && firstSearch[i] < 0) {
+                    firstSearch[i] = tick;
+                }
+                if (steering.isWaitingForATurn()) {
+                    sawAWaiter = true;
+                    waitingCalledNoWay |= steering.hasNoWay() || steering.isLeftBehind();
+                }
+            }
+            madeOnTick.add(made);
+            mostInATick = Math.max(mostInATick, made);
+            if (firstSearchTick < 0 && made > 0) {
+                firstSearchTick = tick;
+            }
+            if (firstSearchTick < 0 || tick < firstSearchTick + WATCH_TICKS_AFTER_FIRST) {
+                return null;
+            }
+            int asFirst = madeOnTick.get(firstSearchTick);
+            int asNext = madeOnTick.get(firstSearchTick + 1);
+            boolean eachSearchedOnTime = true;
+            for (int i = 0; i < COMPANIONS; i++) {
+                int expected = firstSearchTick + (i < WayTurns.MOST_AT_ONCE ? 0 : 1);
+                eachSearchedOnTime &= firstSearch[i] == expected;
+            }
+            String detail = Checks.fmt("first search on tick %d: %d on it, %d on the next; most in one tick: %d; first "
+                    + "search of each (tick): %s; a waiter seen: %b; a waiter taken as without a way: %b",
+                    firstSearchTick, asFirst, asNext, mostInATick, java.util.Arrays.toString(firstSearch), sawAWaiter,
+                    waitingCalledNoWay);
+            boolean pass = asFirst == WayTurns.MOST_AT_ONCE && asNext == 1 && mostInATick <= WayTurns.MOST_AT_ONCE
+                    && eachSearchedOnTime && sawAWaiter && !waitingCalledNoWay;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out; first search of each (tick): %s; most in one tick: %d",
+                    java.util.Arrays.toString(firstSearch), mostInATick));
+        }
+    }
+}

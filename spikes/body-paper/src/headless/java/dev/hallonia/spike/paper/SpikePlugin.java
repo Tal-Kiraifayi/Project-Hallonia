@@ -25,6 +25,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @platform.paper scan-turn: Bukkit#getCurrentTick, the server's own tick for all worlds, gives the turns at the scan
  *     for a bed (core SearchTurns); a world's time can stand still. Unit tested in core, with a tick the test sets.
  * @platform.neoforge scan-turn: MinecraftServer.getTickCount(). Not built.
+ * @platform.paper way-turn: Bukkit#getCurrentTick again, one number for all worlds, gives the turns at the search for a
+ *     way (core WayTurns, from the same BedMarks): five start on a tick. Unit tested in core, with a tick the test
+ *     sets; the server check follow_six_asking_together_five_start_the_sixth_next_tick has not been run (Hypothesis).
+ * @platform.neoforge way-turn: MinecraftServer.getTickCount(). Not built.
  */
 public final class SpikePlugin extends JavaPlugin {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";

@@ -96,6 +96,8 @@ final class Checks {
         checks.addAll(ShadowRecordChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());
+        // Last but one: a check's arena is by its place in this list; the last is kept for #471.
+        checks.addAll(SearchTurnChecks.all());
         // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).
         checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
         return checks;

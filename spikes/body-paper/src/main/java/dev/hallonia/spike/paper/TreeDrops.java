@@ -222,6 +222,9 @@ final class TreeDrops {
             hands.start(worker, perch, false);
         } else {
             walkTo(worker, drop);
+            if (goingRound && worker.steering().isWaitingForATurn()) {
+                dropTicks--;
+            }
         }
         return true;
     }

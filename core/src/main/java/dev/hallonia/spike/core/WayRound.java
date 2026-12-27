@@ -105,6 +105,7 @@ public final class WayRound {
     private final WalkingBody body;
     private final Ground ground;
     private final LongSupplier gameTime;
+    private final WayTurns turns;
     private final StuckSteps stuckSteps = new StuckSteps();
     private final SearchBackoff backoff = new SearchBackoff();
     private final LastStanding lastStanding = new LastStanding();
@@ -128,12 +129,29 @@ public final class WayRound {
     private boolean outOfReach;
     /** True if its last search found no way with every step open to it, none left out as one it was stuck on. */
     private boolean foundNoneAtAll;
+    /** True if its last stride wanted a search and it was not its turn ({@link WayTurns}). */
+    private boolean waitingForATurn;
 
-    /** {@code gameTime} is the game's time, in ticks, of the world the body is in. */
+    /** {@code gameTime} is the game's time, in ticks, of the world the body is in. Searches are not limited. */
     public WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
+        this(body, ground, gameTime, WayTurns.unlimited());
+    }
+
+    /** As above, and a search starts only on this body's turn among those of the server ({@link WayTurns}). */
+    public WayRound(WalkingBody body, Ground ground, LongSupplier gameTime, WayTurns turns) {
         this.body = body;
         this.ground = ground;
         this.gameTime = gameTime;
+        this.turns = turns;
+    }
+
+    /**
+     * True while its last stride wanted a search and it was not its turn: it stood, or walked on its route, as it does
+     * between two searches. That is no failed search, uses up no limit of tries or time, and is no mode of its own:
+     * {@link #mode()} stays what it was, so nothing reads it as "no way" or "behind".
+     */
+    public boolean isWaitingForATurn() {
+        return waitingForATurn;
     }
 
     public Mode mode() {
@@ -193,6 +211,8 @@ public final class WayRound {
         lastStuck = null;
         searchedFor = null;
         outOfReach = false;
+        waitingForATurn = false;
+        turns.leave(this);
     }
 
     /** Its leader is out of every reach (another world, or further than it can be kept moving): it stands. */
@@ -201,6 +221,8 @@ public final class WayRound {
         legs = List.of();
         outOfReach = true;
         foundNoneAtAll = false;
+        waitingForATurn = false;
+        turns.leave(this);
         reason = why;
     }
 
@@ -209,6 +231,7 @@ public final class WayRound {
         if (outOfReach) {
             forget();
         }
+        waitingForATurn = false;
         return switch (mode) {
             case STRAIGHT -> onTerrain(terrain -> straight(terrain, leader, stopDistance, blocked));
             case ON_ROUTE -> alongRoute(leader, stopDistance, blocked);
@@ -278,7 +301,10 @@ public final class WayRound {
 
     private Stride alongRoute(Position leader, double stopDistance, boolean blocked) {
         if (hasMoved(leader)) {
-            return searchAgain(leader, stopDistance);
+            Optional<Stride> looked = searchInTurn(leader, stopDistance);
+            if (looked.isPresent()) {
+                return looked.get();
+            }
         }
         Position here = at();
         while (nextLeg < legs.size() && isAt(legs.get(nextLeg), here)) {
@@ -289,7 +315,11 @@ public final class WayRound {
             return endOfRoute(leader, stopDistance);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
-            return searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
+            Optional<Stride> looked = searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
+            if (looked.isPresent()) {
+                return looked.get();
+            }
+            ticksOnLeg--;
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
     }
@@ -320,16 +350,27 @@ public final class WayRound {
      * Stuck on a step: it is left out of the searches for a while, and a route that keeps doing this is given up,
      * once it stands where a body can stand.
      */
-    private Stride searchAfterStuck(Step stuckOn, Position leader, double stopDistance) {
+    private Optional<Stride> searchAfterStuck(Step stuckOn, Position leader, double stopDistance) {
+        Optional<Terrain> terrain = terrain();
+        if (terrain.isEmpty()) {
+            return Optional.of(Stride.stand());
+        }
+        Optional<Cell> here = standingCell(terrain.get());
+        boolean givesUp = here.isPresent() && stuckRoutes + 1 >= MOST_STUCK_ROUTES;
+        // Asked before anything is noted or counted: a stuck route is charged once, when its turn comes.
+        if (here.isPresent() && !givesUp && !turns.take(this)) {
+            waitingForATurn = true;
+            return Optional.empty();
+        }
         stuckSteps.remember(at().world(), stuckOn, gameTime.getAsLong());
         lastStuck = stuckOn;
-        return onTerrain(terrain -> {
-            Optional<Cell> here = standingCell(terrain);
-            if (++stuckRoutes >= MOST_STUCK_ROUTES && here.isPresent()) {
-                return noWay(String.format(Locale.ROOT, "stuck on %d routes in a row", stuckRoutes), here.get(), true);
-            }
-            return search(terrain, leader, stopDistance);
-        });
+        stuckRoutes++;
+        if (givesUp) {
+            return Optional.of(noWay(String.format(Locale.ROOT, "stuck on %d routes in a row", stuckRoutes),
+                    here.get(), true));
+        }
+        return Optional.of(here.isPresent() ? searchFrom(terrain.get(), here.get(), leader, stopDistance)
+                : search(terrain.get(), leader, stopDistance));
     }
 
     private Stride strideOnto(Leg leg, Position here, boolean blocked) {
@@ -357,13 +398,40 @@ public final class WayRound {
      * with nowhere to land within a safe drop, it waits to land.
      */
     private Stride search(Terrain terrain, Position leader, double stopDistance) {
-        foundNoneAtAll = false;
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
+            foundNoneAtAll = false;
             return isInTheAir() ? Stride.stand() : walkBack(terrain);
         }
+        if (!turns.take(this)) {
+            waitingForATurn = true;
+            return Stride.stand();
+        }
+        return searchFrom(terrain, here.get(), leader, stopDistance);
+    }
+
+    /**
+     * A search now, or empty when one would start and it is not this body's turn ({@link WayTurns}): the caller then
+     * does what it does between two searches.
+     */
+    private Optional<Stride> searchInTurn(Position leader, double stopDistance) {
+        Optional<Terrain> terrain = terrain();
+        if (terrain.isEmpty()) {
+            return Optional.of(Stride.stand());
+        }
+        Optional<Cell> here = standingCell(terrain.get());
+        if (here.isPresent() && !turns.take(this)) {
+            waitingForATurn = true;
+            return Optional.empty();
+        }
+        return Optional.of(here.isPresent() ? searchFrom(terrain.get(), here.get(), leader, stopDistance)
+                : search(terrain.get(), leader, stopDistance));
+    }
+
+    /** The search itself, from the cell it stands in, its turn taken. */
+    private Stride searchFrom(Terrain terrain, Cell start, Position leader, double stopDistance) {
+        foundNoneAtAll = false;
         searches++;
-        Cell start = here.get();
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
         Set<Step> leftOut = stuckSteps.leftOutAt(at().world(), gameTime.getAsLong());
         Route route = WayFinder.find(terrain, start,
@@ -396,6 +464,15 @@ public final class WayRound {
         return strideOnto(legs.get(0), at(), false);
     }
 
+    /** A search; if it is not its turn the 40 ticks are not used up: the wait is no time spent walking back. */
+    private Stride searchOrWait(Terrain terrain, Position leader, double stopDistance) {
+        Stride stride = search(terrain, leader, stopDistance);
+        if (waitingForATurn) {
+            ticksOnLeg--;
+        }
+        return stride;
+    }
+
     /**
      * Its middle is where it cannot stand: it walks back to the middle of the last cell it stood in, one leg and no
      * search; with none remembered, or that cell no longer one to stand in, to the nearest standing place it can get
@@ -425,7 +502,7 @@ public final class WayRound {
             return search(terrain, leader, stopDistance);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
-            return stands ? search(terrain, leader, stopDistance)
+            return stands ? searchOrWait(terrain, leader, stopDistance)
                     : noWay(String.format(Locale.ROOT, "not back where it can stand after %d ticks", RECHECK_TICKS),
                             middleCell(), false);
         }

@@ -35,16 +35,24 @@ public final class BedMarks {
     private final GuardPosts posts = new GuardPosts();
     /** Who may scan the beds' range on this tick: one companion. */
     private final SearchTurns scans;
+    /** Who may start a search for a way on this tick: five at most, in the order they asked. */
+    private final WayTurns wayTurns;
 
     /** {@code serverTick} answers with the number of the server's tick now, for the turns at the scan. */
     public BedMarks(MarkedBeds beds, IntSupplier serverTick) {
         this.beds = beds;
         this.scans = new SearchTurns(serverTick);
+        this.wayTurns = new WayTurns(serverTick);
     }
 
     /** The turns at the scan of the beds' range. */
     public SearchTurns scans() {
         return scans;
+    }
+
+    /** The turns at the search for a way, for every companion of the server ({@link WayTurns}). */
+    public WayTurns wayTurns() {
+        return wayTurns;
     }
 
     /** The posts where companions stand guard by their owners' beds. */
