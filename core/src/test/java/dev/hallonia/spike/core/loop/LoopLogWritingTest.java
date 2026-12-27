@@ -166,13 +166,12 @@ class LoopLogWritingTest {
                 () -> onClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("its line stalls the log"))));
         try {
             assertTrue(inTheLog.await(REAL_SECONDS, TimeUnit.SECONDS), "the log was never reached");
+            long before = clock.slices();
             Future<Map<String, Object>> stop = calls.submit(onClock::stop);
-            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(REAL_SECONDS);
-            while (!stop.isDone() && System.nanoTime() < giveUp) {
-                clock.advance(Duration.ofSeconds(1));
-                Thread.sleep(1);
-            }
-            assertEquals(Map.of("stopped", true), stop.get(1, TimeUnit.SECONDS));
+            clock.awaitSlices(before + 3);
+            assertFalse(stop.isDone(), "the stop ended with the time frozen, with a line still being written");
+            clock.advance(Duration.ofSeconds(2));
+            assertEquals(Map.of("stopped", true), stop.get(REAL_SECONDS, TimeUnit.SECONDS));
             assertEquals(1, game.warnings.size(), game.warnings.toString());
             assertTrue(game.warnings.getFirst().contains("lines are still waiting"), game.warnings.getFirst());
         } finally {

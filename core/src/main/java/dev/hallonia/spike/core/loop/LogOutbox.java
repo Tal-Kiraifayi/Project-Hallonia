@@ -1,6 +1,8 @@
 package dev.hallonia.spike.core.loop;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -8,7 +10,8 @@ import java.util.function.Consumer;
 
 /**
  * Where the loop's decision-log lines wait between being made, with the loop's lock held, and being written, with it
- * let go (TD-17). Lines are {@link #gather gathered} in the order the lock gave them, and {@link #write} hands them to
+ * let go (TD-17). Lines are {@link #gather staged} as made and {@link #publish published} as the lock is let go, in the
+ * order the lock gave them, and {@link #write} hands them to
  * the log in that order, one thread at a time, whichever thread makes them: a thread that finds another writing leaves
  * its lines to that one, which does not stop until none is left. So a log that is slow holds up only the thread
  * writing, never the lock and never the others' answers. A line the log cannot take is lost, never silently: one
@@ -16,6 +19,8 @@ import java.util.function.Consumer;
  * must not leave its lines to another: it waits, for a limit, until none is left.
  */
 final class LogOutbox {
+    /** Lines made by the holder of the loop's lock, not yet published; touched only with that lock held. */
+    private final List<LogLine> staged = new ArrayList<>();
     private final Queue<LogLine> gathered = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean writing = new AtomicBoolean();
     private final Object idle = new Object();
@@ -29,9 +34,32 @@ final class LogOutbox {
         this.warn = warn;
     }
 
-    /** Takes a line to be written after the lock is let go; call with the lock held, so the lines keep its order. */
+    /**
+     * Takes a line made with the loop's lock held. It is staged: it joins the lines to be written only at {@link
+     * #publish}, which the lock does as it is let go, still holding it, so that the lines are published in the order
+     * the lock gave them and no writer takes a line before the call that made it has let go.
+     */
     void gather(LogLine line) {
-        gathered.add(line);
+        staged.add(line);
+    }
+
+    /** True if the lock holder has lines made and not yet published. Call with the lock held. */
+    boolean hasStaged() {
+        return !staged.isEmpty();
+    }
+
+    /**
+     * Publishes the lines the lock holder staged, in the order made. Call with the lock held, as it is let go for good.
+     *
+     * @return true if there were lines: the caller that made them is then the one to {@link #write}
+     */
+    boolean publish() {
+        if (staged.isEmpty()) {
+            return false;
+        }
+        gathered.addAll(staged);
+        staged.clear();
+        return true;
     }
 
     boolean hasLines() {

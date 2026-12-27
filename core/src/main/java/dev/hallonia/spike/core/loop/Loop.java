@@ -48,6 +48,8 @@ public final class Loop {
     private final LogOutbox outbox;
     private final ReentrantLock lock;
     private final Condition changed;
+    /** Counts the signals sent on {@link #changed}: a wait tells a real one from a time-out or a spurious wake. */
+    private long signals;
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
     private long companionsMade;
     private long latestWait;
@@ -126,7 +128,7 @@ public final class Loop {
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
         this.outbox = new LogOutbox(game::log, game::warn);
-        this.lock = new LetGoLock(outbox::write);
+        this.lock = new LetGoLock(outbox::publish, outbox::write);
         this.changed = lock.newCondition();
         this.handOff = new HandOff(game, handOffLimit, clock);
         this.handOffLimit = handOffLimit;
@@ -167,7 +169,7 @@ public final class Loop {
             String id = String.valueOf(companionsMade);
             companions.put(key, new TrackedCompanion(key, id, queueLength));
             outbox.gather(DecisionLines.companionMade(now, key, why));
-            changed.signalAll();
+            signalChange();
             return id;
         } finally {
             lock.unlock();
@@ -181,7 +183,7 @@ public final class Loop {
     public void companionIsBack() {
         lock.lock();
         try {
-            changed.signalAll();
+            signalChange();
         } finally {
             lock.unlock();
         }
@@ -201,7 +203,7 @@ public final class Loop {
             TrackedCompanion companion = companions.get(key);
             if (companion != null) {
                 companion.setPutAway(number);
-                changed.signalAll();
+                signalChange();
             }
         } finally {
             lock.unlock();
@@ -226,7 +228,7 @@ public final class Loop {
             companion.setHere();
             returnRequests.removeIf(request -> request.key().equals(key));
             companion.setNoticeDue(true);
-            changed.signalAll();
+            signalChange();
         } finally {
             lock.unlock();
         }
@@ -258,7 +260,7 @@ public final class Loop {
                         queue(made, new EventDetail.Returned(), NOBODY);
                     }
                 });
-                changed.signalAll();
+                signalChange();
             } finally {
                 lock.unlock();
             }
@@ -296,7 +298,7 @@ public final class Loop {
         lock.lock();
         try {
             TrackedCompanion ended = companions.remove(key);
-            changed.signalAll();
+            signalChange();
             if (ended == null) {
                 return List.of();
             }
@@ -423,7 +425,7 @@ public final class Loop {
             // Made, whether queued or merged into a queued one: the interval starts again (the Epic 0 design, S0.2.3).
             nudgeFrom = now;
         }
-        changed.signalAll();
+        signalChange();
         return Optional.of(change);
     }
 
@@ -479,7 +481,7 @@ public final class Loop {
             }
             companion.raiseVersion();
             List<QueuedEvent> dropped = byTheAi ? companion.queue().afterAiOrder() : companion.queue().afterTypedOrder();
-            changed.signalAll();
+            signalChange();
             return dropped;
         } finally {
             lock.unlock();
@@ -506,7 +508,7 @@ public final class Loop {
                 nudgeFrom = arrived;
                 outbox.gather(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
-            changed.signalAll();
+            signalChange();
             try {
                 return waitAs(ticket);
             } finally {
@@ -1018,7 +1020,7 @@ public final class Loop {
             if (left <= 0L) {
                 return timerRanOut();
             }
-            if (!linesWritten && outbox.hasLines() && lock.getHoldCount() == 1) {
+            if (!linesWritten && outbox.hasStaged() && lock.getHoldCount() == 1) {
                 // Lines this call made before it waits are written now, not when the wait ends: the lock is let go,
                 // which writes them, and the state is read again before the wait begins, so no change is missed.
                 linesWritten = true;
@@ -1132,16 +1134,25 @@ public final class Loop {
         if (deadline - clock.nanos() <= 0L || Thread.currentThread().isInterrupted()) {
             return Optional.of(Answers.refused(Answers.SERVER_BUSY));
         }
-        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (clock.nanos() - triedAt), deadline - clock.nanos());
-        if (untilTheNextTry > 0L) {
+        long seen = signals;
+        while (true) {
+            long untilTheNextTry =
+                    Math.min(handOffLimit.toNanos() - (clock.nanos() - triedAt), deadline - clock.nanos());
+            if (untilTheNextTry <= 0L) {
+                return Optional.empty();
+            }
             try {
                 changed.awaitNanos(clock.waitSlice(untilTheNextTry));
             } catch (InterruptedException stopping) {
                 Thread.currentThread().interrupt();
                 return Optional.of(Answers.refused(Answers.SERVER_BUSY));
             }
+            if (signals != seen) {
+                // A real signal: the queue changed, or a newer wait call arrived. Look again now.
+                return Optional.empty();
+            }
+            // The end of one slice, or a spurious wake, is no leave to try again: only the time that is left says.
         }
-        return Optional.empty();
     }
 
     /** Contract, section 1: refused with more than one candidate, but only when the timer runs out, so no fast loop. */
@@ -1152,6 +1163,12 @@ public final class Loop {
             case 1 -> Answers.nothingYet(Answers.HERE);
             default -> Answers.refused(Answers.MORE_THAN_ONE_COMPANION);
         };
+    }
+
+    /** With the lock held: something a waiting call looks at has changed. */
+    private void signalChange() {
+        signals++;
+        changed.signalAll();
     }
 
     /** With the lock held: the game's candidates the loop knows, but for one who has left by themselves. */

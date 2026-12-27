@@ -31,8 +31,11 @@ class LogOutboxTest {
     void linesAreWrittenInTheOrderGatheredAndNotBefore() {
         LogOutbox outbox = new LogOutbox(line -> written.add(line.companion()), warnings::add);
         outbox.gather(line("a"));
+        outbox.publish();
         outbox.gather(line("b"));
+        outbox.publish();
         outbox.gather(line("c"));
+        outbox.publish();
         assertEquals(List.of(), written, "written before the lock was let go");
         assertTrue(outbox.hasLines());
         outbox.write();
@@ -49,8 +52,11 @@ class LogOutboxTest {
             written.add(line.companion());
         }, warnings::add);
         outbox.gather(line("a"));
+        outbox.publish();
         outbox.gather(line("bad"));
+        outbox.publish();
         outbox.gather(line("c"));
+        outbox.publish();
         outbox.write();
         assertEquals(List.of("a", "c"), written);
         assertFalse(outbox.hasLines());
@@ -66,6 +72,7 @@ class LogOutboxTest {
         }, warnings::add);
         for (int i = 0; i < 5; i++) {
             outbox.gather(line("n" + i));
+            outbox.publish();
         }
         outbox.write();
         assertEquals(1, warnings.size(), warnings.toString());
@@ -79,6 +86,7 @@ class LogOutboxTest {
             throw new IllegalStateException("no warning either");
         });
         outbox.gather(line("a"));
+        outbox.publish();
         outbox.write();
         assertFalse(outbox.hasLines());
     }
@@ -100,6 +108,7 @@ class LogOutboxTest {
             written.add(line.companion());
         }, warnings::add);
         outbox.gather(line("slow"));
+        outbox.publish();
         Thread writer = new Thread(outbox::write, "log-outbox-test-writer");
         writer.setDaemon(true);
         writer.start();
@@ -107,15 +116,15 @@ class LogOutboxTest {
         try {
             assertTrue(writing.await(REAL_SECONDS, TimeUnit.SECONDS), "the writer never began");
             outbox.gather(line("gone"));
+        outbox.publish();
             Thread flusher = new Thread(() -> outbox.flush(clock, java.time.Duration.ofSeconds(2)),
                     "log-outbox-test-flush");
             flusher.setDaemon(true);
             flusher.start();
-            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(REAL_SECONDS);
-            while (flusher.isAlive() && System.nanoTime() < giveUp) {
-                clock.advance(java.time.Duration.ofSeconds(1));
-                Thread.sleep(1);
-            }
+            clock.awaitSlices(3);
+            assertTrue(flusher.isAlive(), "the flush ended with the time frozen");
+            clock.advance(java.time.Duration.ofSeconds(2));
+            flusher.join(TimeUnit.SECONDS.toMillis(REAL_SECONDS));
             assertFalse(flusher.isAlive(), "the flush did not end when the clock passed its limit");
             assertEquals(1, warnings.size(), warnings.toString());
             assertTrue(warnings.getFirst().contains("1 lines are still waiting"), warnings.getFirst());
@@ -130,6 +139,7 @@ class LogOutboxTest {
     void flushReturnsAtOnceWhenNothingIsLeft() {
         LogOutbox outbox = new LogOutbox(line -> written.add(line.companion()), warnings::add);
         outbox.gather(line("a"));
+        outbox.publish();
         outbox.flush(new FakeLoopClock(), java.time.Duration.ofSeconds(2));
         assertEquals(List.of("a"), written);
         assertEquals(List.of(), warnings);
@@ -151,12 +161,14 @@ class LogOutboxTest {
             }
         }, warnings::add);
         outbox.gather(line("slow"));
+        outbox.publish();
         Thread first = new Thread(outbox::write, "log-outbox-test-writer");
         first.setDaemon(true);
         first.start();
         try {
             assertTrue(writing.await(REAL_SECONDS, TimeUnit.SECONDS), "the writer never began");
             outbox.gather(line("later"));
+        outbox.publish();
             Thread second = new Thread(outbox::write, "log-outbox-test-other");
             second.setDaemon(true);
             second.start();
@@ -168,5 +180,43 @@ class LogOutboxTest {
         }
         first.join(TimeUnit.SECONDS.toMillis(REAL_SECONDS));
         assertEquals(List.of("slow", "later"), written);
+    }
+
+    /**
+     * A line staged by a call that has not let go of the lock is not written, not even by a writer that is draining:
+     * the writer takes it only once its call has published it as the lock is let go.
+     */
+    @Test
+    void aLineIsNotWrittenBeforeTheCallThatMadeItHasLetGo() throws Exception {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        LogOutbox outbox = new LogOutbox(line -> {
+            written.add(line.companion());
+            if (line.companion().equals("first")) {
+                writing.countDown();
+                try {
+                    release.await(REAL_SECONDS, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }, warnings::add);
+        outbox.gather(line("first"));
+        outbox.publish();
+        Thread writer = new Thread(outbox::write, "log-outbox-test-writer");
+        writer.setDaemon(true);
+        writer.start();
+        try {
+            assertTrue(writing.await(REAL_SECONDS, TimeUnit.SECONDS), "the writer never began");
+            outbox.gather(line("second"));
+            assertTrue(outbox.hasStaged());
+        } finally {
+            release.countDown();
+        }
+        writer.join(TimeUnit.SECONDS.toMillis(REAL_SECONDS));
+        assertEquals(List.of("first"), written, "a line was written before its call let go of the lock");
+        assertTrue(outbox.publish());
+        outbox.write();
+        assertEquals(List.of("first", "second"), written);
     }
 }
