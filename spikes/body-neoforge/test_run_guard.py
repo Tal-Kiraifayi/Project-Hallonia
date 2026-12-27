@@ -66,6 +66,10 @@ class BuildFileTest(unittest.TestCase):
     def test_the_finalizer_is_the_guarded_restore_after_a_run(self):
         self.assertIn("finalizedBy(restoreNameFilesAfterRun)", build_text())
 
+    def test_the_finalizer_started_alone_has_its_own_keep_first(self):
+        """Else it takes a killed run's token for its own and throws newer name files away."""
+        self.assertRegex(build_text(), r"restoreNameFilesAfterRun\.configure \{\s*dependsOn\(keepNameFiles\)\s*\}")
+
     def test_a_dependency_line_commented_out_does_not_count(self):
         self.assertEqual(strip_comments('a // dependsOn(requireCheckServer)\nb /* dependsOn(x)\n y */ c'), "a \nb  c")
 
@@ -77,7 +81,7 @@ class BuildFileTest(unittest.TestCase):
         self.assertNotIn("serverWithBuiltJar", guarded.group(1))
         self.assertNotIn("client", guarded.group(1).lower())
 
-    def test_the_guard_runs_before_the_name_files_are_kept_and_the_run_is_judged(self):
+    def test_the_guard_is_declared_above_the_tasks_that_wait_for_it(self):
         text = build_text()
         self.assertLess(text.index('"requireCheckServer"'), text.index('val keepNameFiles'))
 

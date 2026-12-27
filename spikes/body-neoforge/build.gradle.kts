@@ -171,9 +171,9 @@ tasks.named("runChecks") {
 // NeoForge's login handler usernamecache.json in run/. name_files.py keeps each aside before the run, inside run/
 // itself (run/.hallonia-name-files-kept/), and puts it back after the run in a finalizer, so also when the run fails or hits
 // its time limit; a file that was absent is deleted again. A copy found at the start comes from a killed run: the files
-// then present are first kept in its replaced/ folder, with one line saying so, and it is put back before the next
+// then present are first kept in its replaced-N/ folder, with one line saying so, and it is put back before the next
 // checks run and before a play start. It lives in the folder it was taken from, so it can never be put into another
-// one, and with no folder there is nothing to do. Bytes are copied, never read. What a play start writes is never
+// one; a missing folder is refused. Bytes are copied, never read. What a play start writes is never
 // kept or put back. Not needed for the start from the built jar: its run-from-jar/ is made fresh and removed whole.
 val runFolder = layout.projectDirectory.dir("run").asFile
 
@@ -211,6 +211,9 @@ val restoreNameFilesAfterRun = nameFilesTask("restoreNameFilesAfterRun",
     "Puts back the two name files the checks run's server wrote over, and removes the kept copy.", "restore-after-run",
     tokenFile)
 
+// A killed run leaves its token in both places. Started by name after it, the finalizer would take that run for its own and
+// throw newer files away; with its own keep first, that keep puts them aside.
+restoreNameFilesAfterRun.configure { dependsOn(keepNameFiles) }
 tasks.named("runChecks") {
     dependsOn(keepNameFiles)
     finalizedBy(restoreNameFilesAfterRun)

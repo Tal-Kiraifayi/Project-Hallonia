@@ -1,7 +1,7 @@
 """Keeps the two name files of a check server's run folder aside during a checks run, and puts them back (TD-25).
 
 The checks run makes the game write usercache.json and usernamecache.json in run/. The copy lives INSIDE the run folder
-it was taken from, in KEPT: a replaced folder has no copy, no folder means nothing to do (never created). Every call
+it was taken from, in KEPT: a replaced folder has no copy, a missing one is refused and never made. Every call
 asks check_server.py's rule first (marked, no town/). Bytes are copied or moved, never read.
 
     python name_files.py keep <run folder> <token file>               recover pending work, keep the files aside
@@ -16,7 +16,8 @@ because it cannot tell a killed run from a live one: per name it archives the pr
 <name>.restoring, then os.replace), and moves the kept file itself to replaced-N/<name>.kept (the marker as <name>.absent). The original
 stays in replaced-N; a kill between two steps loses no byte, a retry may make one more folder. Only the
 finalizer of the run that kept the files (the token keep wrote, in KEPT and in the token file under build/) moves them
-back, its server having ended. Staging names of ours: <name>.keeping and <name>.restoring; nothing else is deleted.
+back, its server having ended. A killed run leaves both tokens, so the caller makes a keep of its own come first, always
+(the build file's dependsOn). Staging names of ours: <name>.keeping and <name>.restoring; nothing else is deleted.
 """
 
 import os

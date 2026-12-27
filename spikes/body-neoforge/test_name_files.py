@@ -109,6 +109,16 @@ class NormalRunTest(RunFolderCase):
                 self.assertTrue({"saved", "newer", "newer2"} <= self.everywhere())
 
 
+class FinalizerStartedAloneTest(RunFolderCase):
+    def test_after_a_killed_run_its_own_keep_comes_first_and_the_newer_files_stay(self):
+        """What Gradle runs for restoreNameFilesAfterRun by name: keep, then the finalizer (test_run_guard.py)."""
+        self.killed_run()
+        self.keep()
+        self.assertEqual(self.finalize().returncode, 0)
+        self.assertEqual(self.text(USER), "saved")
+        self.assertTrue({"saved", "newer", "newer2"} <= self.everywhere())
+
+
 class OutsideTheScopeTest(RunFolderCase):
     """Not the supported use (one run at a time in a run folder): a second command while the server is still up. What
     these tests show is only that the original X stays readable in replaced-N; the newer files may still be lost."""
@@ -195,7 +205,7 @@ class StopPointTest(RunFolderCase):
                 self.killed_run()
                 self.assertEqual(self.steps(action, self.run_folder, *self.extra(action), stop=stop), (stop, True))
                 self.assertEqual(call(action, self.run_folder, *self.extra(action)).returncode, 0)
-                self.assertEqual(self.text(USER), "saved" if action != "keep" else self.text(USER))
+                self.assertEqual(self.text(USER), "saved")
                 wanted = {"saved"} if finalizing else {"saved", "newer", "newer2"}
                 self.assertTrue(wanted <= self.everywhere())
         StopPointTest.tried[label] = total
@@ -238,7 +248,7 @@ class OtherFolderTest(RunFolderCase):
         self.assertEqual(call("restore-after-run", other, self.token).returncode, 0)
         self.assertEqual((other / USER).read_text(encoding="utf-8"), "newer, in another folder")
 
-    def test_no_folder_means_nothing_to_do_and_none_is_made(self):
+    def test_no_folder_is_refused_and_none_is_made(self):
         missing = Path(self._tmp.name) / "no-run"
         for args in (["keep", self.token], ["restore"], ["restore-after-run", self.token]):
             done = call(args[0], missing, *args[1:])
