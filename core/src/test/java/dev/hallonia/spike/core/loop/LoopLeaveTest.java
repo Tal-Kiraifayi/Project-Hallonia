@@ -212,6 +212,77 @@ class LoopLeaveTest {
         assertEquals(List.of(GONE_LINE, GONE_LINE), game.told);
     }
 
+    /**
+     * A stop that comes once the AI is gone by silence ends the count that silence began: the companion keeps the last
+     * order (N10). The app that waits again after that and falls silent is counted afresh.
+     */
+    @Test
+    void aStopAfterTheAiHasGoneBySilenceEndsTheCountToo() {
+        companionHere();
+        waitCallAt(T0);
+        assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
+        Instant stopped = T0.plusSeconds(150);
+        at(stopped);
+        assertEquals(Answers.stopped(), loop.stop());
+        assertEquals(Optional.empty(), secondAt(stopped.plus(LEAVE_AFTER)), "200 seconds after the stop");
+        assertEquals(Optional.empty(), secondAt(stopped.plus(Duration.ofHours(10))));
+        assertEquals(List.of(), game.leftPlay);
+        assertEquals(List.of(GONE_LINE), game.told, "gone once");
+        Instant waited = stopped.plus(Duration.ofHours(11));
+        waitCallAt(waited);
+        assertEquals(Optional.empty(), secondAt(waited.plus(GONE_AFTER)));
+        assertEquals(Optional.of(KEY), secondAt(waited.plus(LEAVE_AFTER)));
+    }
+
+    /** The AI drove them from its first wait call, also when the owner goes for a second login within that second. */
+    @Test
+    void aSecondLoginBeforeTheFirstLookAfterTheAttachDoesNotHideWhomTheAiDrove() {
+        companionHere();
+        waitCallAt(T0);
+        game.candidates.remove(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
+        assertFalse(loop.isAttached());
+        game.candidates.add(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plusSeconds(160)));
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
+    }
+
+    /** As above, for a companion made once the AI had attached: the event delivered for them says whom it drives. */
+    @Test
+    void aSecondLoginBeforeTheFirstLookAfterADeliveryDoesNotHideWhomTheAiDrove() {
+        waitCallAt(T0);
+        companionHere();
+        loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold")));
+        assertTrue(loop.waitForEvent().containsKey("event"), "the event was not delivered");
+        game.candidates.remove(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
+        assertFalse(loop.isAttached());
+        game.candidates.add(KEY);
+        assertEquals(Optional.empty(), secondAt(T0.plusSeconds(160)));
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
+    }
+
+    /** One {@code come} is one version: the return raises it, and the line of the typed word says that version. */
+    @Test
+    void theTypedComeThatBroughtThemBackIsLoggedWithTheVersionTheReturnRaisedAndRaisesNoOther() {
+        companionHere();
+        waitCallAt(T0);
+        secondAt(T0.plus(GONE_AFTER));
+        assertEquals(Optional.of(KEY), secondAt(T0.plus(LEAVE_AFTER)));
+        loop.companionCameBack(KEY);
+        assertEquals(1L, loop.version(KEY));
+        loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("asked once they are back")));
+        int queued = loop.queued(KEY).size();
+        loop.typedReturn(KEY, TypedOrder.of("come", Outcome.DONE));
+        LogLine line = game.logged.getLast();
+        assertEquals(LogLine.Kind.ORDER_TYPED, line.kind());
+        assertEquals(Map.of("word", "come", "outcome", "done", "version", 1L), line.fields());
+        assertEquals(1L, loop.version(KEY), "raised a second time");
+        assertEquals(queued, loop.queued(KEY).size(), "a queued event was dropped");
+        loop.typedReturn("nobody", TypedOrder.of("come", Outcome.DONE));
+        assertEquals(line, game.logged.getLast(), "a line for a companion the loop does not know");
+    }
+
     /** The leave time below the gone time: "gone" comes later, and only then does the companion leave. */
     @Test
     void whenLeaveAfterIsBelowGoneAfterNothingLeavesBeforeGone() {

@@ -148,9 +148,13 @@ furnaces and on the ground round every place either of them was: none may be los
   `put_away_in_a_meal_with_an_inventory_that_throws`: the same with an owner who takes nothing in, with nobody who
   takes it, and with an inventory that takes it and throws. Fails on an item let go of before something else has
   it, or given twice.
+- `put_away_in_a_meal_with_the_drop_refused_and_a_log_that_throws`: nobody takes it, and the log throws as it is told
+  so. Fails on a piece that is lost because of what is only said of it.
 - `put_away_misplaced_piece_with_a_full_pack_stays_in_the_pack`: fails on a piece tidied away into nothing.
 - `put_away_mid_craft_drops_the_job_and_keeps_the_items`, `put_away_mid_smelt_leaves_the_furnace_as_it_is`: no
   job is left once put away, and none goes on after `come`. Fails on a T1 that does not drop the work.
+- `put_away_job_that_will_not_be_put_down_is_dropped_too`: the job in hand throws as it is put down, and one waits:
+  put away at the first try, no job, and none goes on after `come`. Fails on a job put down before it is out of hand.
 - `put_away_living_body_after_a_return_that_threw`: fails on a removal that trusts the return's own count and
   leaves a living body behind.
 - `put_away_request_screen_left_open_takes_nothing`: fails on a click taken on a screen that did not close.
@@ -161,7 +165,8 @@ furnaces and on the ground round every place either of them was: none may be los
   than that part; `come`: the dead line and no body, then the body on the tick the rest of the count ends. Fails
   on a `come` that makes a body at once, a count begun again, a count that ran while away.
 - `put_away_old_order_is_refused_after_come`: an event delivered before the leave and not answered; its answer,
-  sent after `come`, is refused as stale and nothing is done. Fails on a version not raised. The order inside T2
+  sent after `come`, is refused as stale and nothing is done; the version is one higher, and the decision log has the
+  `come` once, with it. Fails on a version not raised, or raised twice. The order inside T2
   is a unit test: a callback that sees the companion offered again reads the version there, already raised.
 - `put_away_with_no_ground_is_tried_again`: `come` with no ground beside the owner: no body, one companion, no "is
   back"; the ground comes: one body, by the arrival's usual pacing, and the line. Fails on a second companion, on

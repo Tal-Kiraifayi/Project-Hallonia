@@ -158,7 +158,7 @@ final class CompanionCommand implements TabExecutor {
         } else if (companion.isDeadOrReturning()) {
             companion.comeToOwner();
         } else {
-            noteTypedOrder(player, Optional.of(TypedOrder.of(word, Outcome.DONE)));
+            loop.broughtBackBy(ownerId, TypedOrder.of(word, Outcome.DONE));
         }
         return true;
     }

@@ -408,9 +408,9 @@ final class DemoMode implements Listener, CompanionRoster {
      *
      * @return false if this owner has no companion
      * @platform.paper ai-leave: Its screens are closed by HumanEntity#closeInventory on each viewer; its body goes by
-     *     Entity#remove and counts as gone once Entity#isValid is false. Hypothesis: the put_away_ checks and
-     *     loop_ai_app_closed_companion_leaves_after_the_count have not run on a server yet; what the player's own
-     *     client shows is a manual case.
+     *     Entity#remove and counts as gone once Entity#isValid is false. Tested headless on 5b9a205e by the put_away_
+     *     checks and loop_ai_app_closed_companion_leaves_after_the_count; what the player's own client shows is a
+     *     manual case.
      */
     boolean leaveFor(UUID ownerId) {
         return session.putAway(ownerId, new PutAwayLines(OwnerLine.STILL_LEAVING.text(COMPANION_NAME),

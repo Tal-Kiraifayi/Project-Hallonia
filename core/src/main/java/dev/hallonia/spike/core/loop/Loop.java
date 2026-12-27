@@ -71,8 +71,10 @@ public final class Loop {
      */
     private TrackedCompanion toLeave;
     /**
-     * The one candidate last seen since the AI attached, looked at once a second: whom it drives, or drove before their
-     * owner went for a second login, when nobody is a candidate. Null if there was none yet, or more than one.
+     * The one candidate last seen since the AI attached: whom it drives, or drove before their owner went for a second
+     * login, when nobody is a candidate. Noted as it attaches, at each event delivered and once a second, so that an
+     * owner who goes for a second login between two of the seconds changes nothing. Null if there was none yet, or more
+     * than one.
      */
     private TrackedCompanion lastDriven;
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
@@ -387,6 +389,23 @@ public final class Loop {
         }
     }
 
+    /**
+     * The owner typed {@code come} for a companion who had left by themselves, and that brought them back. Its {@code
+     * order_typed} line, with the version as the return has raised it: call after {@link #companionCameBack}. It raises
+     * nothing itself, so that one {@code come} is one version (contract, section 6).
+     */
+    public void typedReturn(String key, TypedOrder order) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion != null) {
+                game.log(DecisionLines.orderTyped(game.now(), key, order, companion.version()));
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Raises the version and does to queued events what section 6 says; returns those it dropped. Writes no line. */
     private List<QueuedEvent> raiseVersion(String key, boolean byTheAi) {
         lock.lock();
@@ -419,6 +438,7 @@ public final class Loop {
                 attached = true;
                 toLeave = null;
                 lastDriven = null;
+                noteWhoIsDriven(candidates());
                 nudgeFrom = arrived;
                 game.log(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
@@ -436,14 +456,16 @@ public final class Loop {
     /**
      * {@code stop} (contract, section 1): marks an attached AI gone at once (section 4), and answers {@code stopped}.
      * The companion stays and keeps their last order (N10). Called when no AI is attached, gone or never attached,
-     * it answers the same and nothing else happens. A wait call open meanwhile is left alone: it answers as its timer
-     * says, and does not attach the AI again. What going away tells the owner is told on the main server thread, at the
-     * next {@link #askWhetherGone}.
+     * it answers the same, and the count of leaving ends if one runs (N15): an AI gone by silence that stops after all
+     * leaves the companion here. Nothing else happens. A wait call open meanwhile is left alone: it answers as its
+     * timer says, and does not attach the AI again. What going away tells the owner is told on the main server thread,
+     * at the next {@link #askWhetherGone}.
      */
     public Map<String, Object> stop() {
         lock.lock();
         try {
             heard();
+            toLeave = null;
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());
             }
@@ -917,6 +939,7 @@ public final class Loop {
     private Map<String, Object> handedOut(TrackedCompanion companion, QueuedEvent queued, QueuedEvent asDelivered) {
         companion.queue().remove(queued);
         companion.noteDelivered(asDelivered);
+        lastDriven = companion;
         Instant now = game.now();
         nudgeFrom = now;
         game.log(DecisionLines.eventSent(now, companion.key(), asDelivered, asDelivered != queued));
