@@ -44,14 +44,14 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 
 ## Only a check server's run folder
 
-Hallonia's own rule (known issues TD-24 and TD-25), the Paper spike's, in one place: [check_server.py](../body-paper/check_server.py), which decides by names alone and opens no file. Before anything of a run writes in `run/`, the task `requireCheckServer` asks it. It refuses, with one line that names the folder, when:
+Hallonia's own rule (known issues TD-24 and TD-25), the Paper spike's, in one place: [check_server.py](../body-paper/check_server.py), which only tests that the marker file exists and that no `town/` is there; it opens no file. Before anything of a run writes in `run/`, the task `requireCheckServer` asks it. It refuses, with one line that names the folder, when:
 
 - `run/` is not a folder, or has no empty `.hallonia-check-server` in it. To mark a folder you know is a check server's: create that empty file in it (`copy-run.sh` marks the folders it makes). Never mark a server people play on or test with.
 - `run/` holds `town/`, the copy of a played world, even when it is marked.
 
-Guarded, each waiting for `requireCheckServer` (also under `--continue`): `runChecks` (so `headlessChecks`), `runServer`, `runServerModOff`, their `prepare...Run` tasks, and `keepNameFiles` and `restoreNameFiles`, which write the name files in `run/`. Not guarded: `runServerWithBuiltJar` (so `startFromBuiltJar`), which writes only in `run-from-jar/`, a folder `copy-run.sh` makes new, marks and removes after; and a client run, a developer's own game folder, which the spike does not have and which this rule does not ask about. A client run added later is not guarded unless it is listed in `build.gradle.kts`.
+Guarded, each waiting for `requireCheckServer` (also under `--continue`): `runChecks` (so `headlessChecks`), `runServer`, `runServerModOff`, their `prepare...Run` tasks, and `keepNameFiles`, which writes the name files in `run/`. `restoreNameFiles` is not guarded: it writes only what a guarded run kept aside, so it also works after a killed run in a folder that lost its mark. The interpreter is `python`, or `-Ppython=<interpreter>` as in the Paper spike. Not guarded: `runServerWithBuiltJar` (so `startFromBuiltJar`), which writes only in `run-from-jar/`, a folder `copy-run.sh` makes new, marks and removes after; and a client run, a developer's own game folder, which the spike does not have and which this rule does not ask about. A client run added later is not guarded unless it is listed in `build.gradle.kts`.
 
-Tested: `python3 test_run_guard.py` (CI) reads the build file and runs the rule on real folders; it failed on the build file from before the guard. Hypothesis: a Gradle run refuses an unmarked `run/` before it writes, as Paper's does; no Gradle ran on this change, so CI's NeoForge checks, which need the marker, are the first run.
+Tested: `python3 test_run_guard.py` (CI) reads the build file and runs the rule on real folders; it failed on the build file from before the guard. Hypothesis: a Gradle run refuses an unmarked `run/` before it writes, as Paper's does; no Gradle ran on this change. CI runs only `./gradlew build`, which never reaches the guard, so CI does not need the marker; the server runs on GitHub do: one `touch run/.hallonia-check-server` in their setup.
 
 ## Converting a copy of a world Paper opened
 

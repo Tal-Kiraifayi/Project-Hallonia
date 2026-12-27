@@ -180,13 +180,16 @@ val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
 
 // Hallonia's own rule (TD-24, TD-25): a run writes only in a check server's folder, one marked as such and holding no
 // played world's copy. The rule is Paper's, in one place: ../body-paper/check_server.py, which decides by names alone.
-// Guarded: the three runs that write in run/ (server, serverModOff, checks), and the two tasks that keep and put back
-// the name files there, before the run's own preparation can write. Not guarded: serverWithBuiltJar, which writes only
+// Guarded: the three runs that write in run/ (server, serverModOff, checks), and the task that keeps the name
+// files there (the one that puts them back only restores what a guarded run kept), before the run's own preparation can write. Not guarded: serverWithBuiltJar, which writes only
 // in run-from-jar/, a folder copy-run.sh makes new and marks, and removes after; a client run (a developer's own game
 // folder) is not named here and is not asked: this spike has none.
+// The interpreter the run's Python scripts are started with: python, or -Ppython=<interpreter> where there is none by
+// that name, as in ../body-paper/build.gradle.kts.
+val python = providers.gradleProperty("python").getOrElse("python")
 val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
     description = "Fails, saying why, unless run/ is a check server's folder."
-    commandLine("python", file("../body-paper/check_server.py"), runFolder)
+    commandLine(python, file("../body-paper/check_server.py"), runFolder)
 }
 listOf("server", "serverModOff", "checks").forEach { run ->
     val name = run.replaceFirstChar { it.uppercase() }
@@ -234,8 +237,9 @@ val keepNameFiles = tasks.register("keepNameFiles") {
 }
 
 val restoreNameFiles = tasks.register("restoreNameFiles") {
+    // Not guarded: it writes only where an earlier, guarded run kept a copy aside, so after a killed run it must also
+    // work in a folder whose mark was taken away.
     description = "Puts back the two name files the checks run's server wrote over, and removes the kept copies."
-    dependsOn(requireCheckServer)
     doLast { putNameFilesBack() }
 }
 
@@ -251,7 +255,7 @@ tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
     dependsOn("runChecks")
-    commandLine("python", file("../check_results.py"), results, file("expected-results.tsv"))
+    commandLine(python, file("../check_results.py"), results, file("expected-results.tsv"))
 }
 
 // ---- the start from the built jar (the shared core story, criterion 6) ----
@@ -320,7 +324,7 @@ tasks.register<Exec>("startFromBuiltJar") {
     group = "verification"
     description = "Starts a server that loads the mod from the built jar alone, runs every check and judges the results."
     dependsOn("runServerWithBuiltJar", removeJarRunFolder)
-    commandLine("python", file("../check_results.py"), jarStartResults.get().asFile, file("expected-results.tsv"))
+    commandLine(python, file("../check_results.py"), jarStartResults.get().asFile, file("expected-results.tsv"))
 }
 
 // ---- the run's own limit (TD-31) ----

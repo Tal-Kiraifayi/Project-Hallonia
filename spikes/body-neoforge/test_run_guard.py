@@ -2,7 +2,8 @@
 
 No Gradle runs here (a build needs the game's toolchain). The build file is read as text, and the one rule it calls,
 ../body-paper/check_server.py, is run on real folders. BUILD_FILE names another build file to read (to see these tests
-fail on the one from before the guard).
+fail on the one from before the guard). The text is read with comments removed, and text order is not execution order:
+what runs first is Gradle's task graph, which only a Gradle run shows.
 """
 
 import os
@@ -22,8 +23,14 @@ MARKER = ".hallonia-check-server"
 GUARDED_RUNS = ("server", "serverModOff", "checks")
 
 
+def strip_comments(text):
+    """The build file without // and /* */ comments, so a line commented out does not count."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
 def build_text():
-    return BUILD.read_text(encoding="utf-8")
+    return strip_comments(BUILD.read_text(encoding="utf-8"))
 
 
 def run_check_server(folder):
@@ -35,7 +42,7 @@ class BuildFileTest(unittest.TestCase):
     def test_the_guard_task_runs_paper_s_script_on_the_run_folder_and_no_copy_of_it(self):
         text = build_text()
         self.assertRegex(text, r'tasks\.register<Exec>\("requireCheckServer"\)')
-        self.assertRegex(text, r'commandLine\("python", file\("\.\./body-paper/check_server\.py"\), runFolder\)')
+        self.assertRegex(text, r'commandLine\(python, file\("\.\./body-paper/check_server\.py"\), runFolder\)')
         self.assertFalse((HERE / "check_server.py").exists(), "one rule in one place: no second copy")
 
     def test_each_guarded_run_and_its_preparation_wait_for_the_guard(self):
@@ -46,10 +53,18 @@ class BuildFileTest(unittest.TestCase):
 
     def test_the_tasks_that_write_the_name_files_in_run_wait_for_the_guard(self):
         text = build_text()
-        for task in ("keepNameFiles", "restoreNameFiles"):
-            body = re.search(r'val %s = tasks\.register\("%s"\) \{(.*?)\n    doLast' % (task, task), text, re.S)
-            self.assertIsNotNone(body, task)
-            self.assertIn("dependsOn(requireCheckServer)", body.group(1), task)
+        body = re.search(r'val keepNameFiles = tasks\.register\("keepNameFiles"\) \{(.*?)\n    doLast', text, re.S)
+        self.assertIsNotNone(body)
+        self.assertIn("dependsOn(requireCheckServer)", body.group(1))
+
+    def test_putting_the_name_files_back_is_not_guarded(self):
+        body = re.search(r'val restoreNameFiles = tasks\.register\("restoreNameFiles"\) \{(.*?)\n    doLast',
+                         build_text(), re.S)
+        self.assertIsNotNone(body)
+        self.assertNotIn("requireCheckServer", body.group(1))
+
+    def test_a_dependency_line_commented_out_does_not_count(self):
+        self.assertEqual(strip_comments('a // dependsOn(requireCheckServer)\nb /* dependsOn(x)\n y */ c'), "a \nb  c")
 
     def test_a_client_run_and_the_built_jar_run_are_not_asked(self):
         text = build_text()
