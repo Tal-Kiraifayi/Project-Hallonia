@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,16 +17,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * M10 (issue 126): every duration the loop counts, the wait timer, the hand-off limit and the retry interval (loop
  * contract, sections 1 and 6), runs on the one {@link LoopClock} the loop is given. The tests move a {@link
  * FakeLoopClock} and sleep nowhere: they wait for the clock's slices (it counts them), and a hand-off the main thread
  * never answers records the timeout it was asked to wait, so a call that bypassed the clock fails for certain.
+ * No test here can hang: each has a real limit.
  */
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class LoopClockTest {
     private static final String KEY = "owner-a";
     private static final long REAL_SECONDS = 10;
+    private static final Duration WATCHDOG = Duration.ofSeconds(REAL_SECONDS);
     /** The hand-off limit, and so the interval between two tries to refresh an event ({@link HandOff#LIMIT}). */
     private static final long RETRY_NANOS = HandOff.LIMIT.toNanos();
 
@@ -193,5 +199,44 @@ class LoopClockTest {
         waiter.interrupt();
         waiter.join(TimeUnit.SECONDS.toMillis(REAL_SECONDS));
         assertEquals(Map.of("refused", "server_busy"), answer.get());
+    }
+
+    // ---- a clock nobody moves, on which time passes only in the waits, as the headless checks' clock ----
+
+    private Loop onAClockThatOnlyWaitsMove() {
+        LoopSettings defaults = LoopSettings.DEFAULTS;
+        return new Loop(game, 16, Duration.ofMillis(60), Duration.ofMillis(20), defaults.nudgeInterval(),
+                defaults.goneAfter(), defaults.leaveAfter(), new SteppedLoopClock());
+    }
+
+    @Test
+    void onAClockNobodyMovesAnEmptyWaitCallEndsOnItsTimer() {
+        Loop stepped = onAClockThatOnlyWaitsMove();
+        game.candidates.add(KEY);
+        stepped.companionMade(KEY, DecisionLines.Made.JOINED);
+        assertEquals(Answers.nothingYet(Answers.HERE),
+                assertTimeoutPreemptively(WATCHDOG, stepped::waitForEvent, "the wait never ended"));
+    }
+
+    @Test
+    void onAClockNobodyMovesAHandOffTheMainThreadNeverAnswersEndsAtItsLimit() {
+        Loop stepped = onAClockThatOnlyWaitsMove();
+        game.candidates.add(KEY);
+        stepped.companionMade(KEY, DecisionLines.Made.JOINED);
+        game.mainThreadBusy = true;
+        assertEquals(Map.of("refused", "server_busy"),
+                assertTimeoutPreemptively(WATCHDOG, stepped::getStatus, "the hand-off never ended"));
+    }
+
+    @Test
+    void onAClockNobodyMovesAWaitCallWhoseHandOffsAreRefusedEndsOnItsTimer() {
+        Loop stepped = onAClockThatOnlyWaitsMove();
+        game.candidates.add(KEY);
+        stepped.companionMade(KEY, DecisionLines.Made.JOINED);
+        stepped.raise(KEY, new EventDetail.Request(PersonText.byOwner("made stale before the wait")));
+        stepped.aiOrderRaisedVersion(KEY);
+        game.schedulingFails = true;
+        assertEquals(Map.of("refused", "server_busy"),
+                assertTimeoutPreemptively(WATCHDOG, stepped::waitForEvent, "the retries never ended"));
     }
 }

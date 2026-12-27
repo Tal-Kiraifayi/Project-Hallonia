@@ -101,8 +101,8 @@ final class AiLoop {
     }
 
     /**
-     * As above, with the clock the count of leaving runs on ({@link System#nanoTime}'s contract), so that a
-     * jump of the wall clock cannot make a companion leave early; a check moves its own forward with its clock.
+     * As above, with the clock every duration the loop counts runs on, its waits and the count of leaving
+     * ({@link LoopClock}), so that a jump of the wall clock cannot make a companion leave early; a check gives its own.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock,
                          LoopClock monotonic) {

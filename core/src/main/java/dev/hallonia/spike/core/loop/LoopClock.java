@@ -15,6 +15,9 @@ public interface LoopClock {
      * clock's time may block before it looks at the clock again. The system clock runs with real time, so it waits
      * for the whole time; a clock a test moves answers short slices, so that a wait ends soon after the clock was
      * moved past it.
+     *
+     * <p>A clock that does not run with real time and that nobody moves during a wait must let its time pass here, or
+     * the wait never ends: a wait ends by this clock alone.
      */
     default long waitSlice(long remainingNanos) {
         return remainingNanos;
