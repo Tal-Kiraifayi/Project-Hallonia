@@ -1,11 +1,10 @@
-# Not counted: two Paper starts for #437, slice 1b, after its review (2026-12-26). Each fault takes one rule out; the check named with it
-# must fail for that. Start a: (1) Loop.heard: a contact makes no request, so the AI app's talking brings nobody back.
-# Start b: (2) Loop.heard: with several put away the first is brought back, though a contact names nobody. (3) Loop.companionCameBack:
-# the AI app is not told of the return.
-# (1) and (3) both break the check of a return as it went and of the two same-tick checks, so they are in different starts; (2) only
-# the check of two put away. A request made while the companion is still leaving cannot be shown by a server check: the session
-# refuses a return that is not put away, so that guard (Loop.heard counts only the put away) is proved by the unit test
-# LoopReturnTest.aContactWhileLeavingMakesNoRequestEvenForAGameThatAlwaysBringsBack. The same holds for a request not used up.
+# Not counted: one Paper start for #424, slice 1a, after its late review (2026-12-26). The faults of runs 31 to 33 are not repeated.
+# Each fault takes one rule out; the check named with it must fail for that. Start a:
+# (1) GiveToOwner: the log's failure is not contained, so the piece nobody took is lost with it.
+# (2) CurrentErrand.endEarly: the job in hand is let go of only after it was put down, so one that throws stays in hand.
+# (3) CompanionCommand: the come that brings one back goes the way of any typed order, so it raises the version a second time.
+# The three are in one start: each is shown by one check, and none of the three touches another's. The waiting jobs of (2), the stop
+# after silence and the second login before the first look are proved by unit tests (WorkloadTest, LoopLeaveTest).
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -16,40 +15,37 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-DROP_REFUSED = "put_away_in_a_meal_with_the_drop_refused"
-OWNER_THROWS = "put_away_in_a_meal_with_an_inventory_that_throws"
-PACK_THROWS = "meal_kept_piece_is_in_one_place_though_the_pack_throws_half_way"
-LEFT_OPEN = "put_away_request_screen_left_open_takes_nothing"
+LOG_THROWS = "put_away_in_a_meal_with_the_drop_refused_and_a_log_that_throws"
+STUBBORN_JOB = "put_away_job_that_will_not_be_put_down_is_dropped_too"
+OLD_ORDER = "put_away_old_order_is_refused_after_come"
 
-LOOP = CORE + "loop/Loop.java"
-BACK = "back_when_ai_app_talks_comes_back_as_it_went"
-LEAVING = "back_when_ai_app_talks_while_still_leaving_brings_nothing"
-TWO = "back_when_ai_app_talks_with_two_put_away_brings_none"
-COME_FIRST = "back_when_ai_app_talks_same_tick_come_then_contact_is_one_body"
-CONTACT_FIRST = "back_when_ai_app_talks_same_tick_contact_then_come_is_one_body"
-
-NO_REQUEST = (LOOP, "        if (putAway.size() == 1) {", "        if (false && putAway.size() == 1) {")
-FIRST_OF_SEVERAL = (LOOP, "        if (putAway.size() == 1) {", "        if (!putAway.isEmpty()) {")
-NOT_TOLD = (LOOP, "            taken.ifPresent(made -> queue(made, new EventDetail.Returned(), NOBODY));\n", "")
+LOG_NOT_CONTAINED = (PAPER + "GiveToOwner.java",
+                     "                new TickParts().run(() ->\n"
+                     "                        say.accept(\"could not drop \" + left + \" beside their owner; they keep it: \""
+                     " + notTaken));\n",
+                     "                say.accept(\"could not drop \" + left + \" beside their owner; they keep it: \""
+                     " + notTaken);\n")
+LET_GO_OF_LAST = (PAPER + "CurrentErrand.java",
+                  "        hold(null);\n"
+                  "        ended.pause(worker);\n"
+                  "        say.accept(\"errand ended early: \" + ended.name());\n",
+                  "        ended.pause(worker);\n"
+                  "        say.accept(\"errand ended early: \" + ended.name());\n"
+                  "        hold(null);\n")
+RAISED_TWICE = (PAPER + "CompanionCommand.java",
+                "            loop.broughtBackBy(ownerId, TypedOrder.of(word, Outcome.DONE));\n",
+                "            noteTypedOrder(player, Optional.of(TypedOrder.of(word, Outcome.DONE)));\n")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: a start has several faults; any other change is listed in the report. Expected there: in start b the
-# check of a contact first (3), which also needs the AI app told.
+# "only" is not set: the start has several faults; any other change is listed in the report. None is expected.
 STARTS = {
-    "a": {"edits": [NO_REQUEST],
-          "proofs": [("#437 (1) a contact makes no request: no return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (1) no request: not brought back once put away", LEAVING, "FAIL",
-                      r"the next contact did not bring it back"),
-                     ("#437 (1) no request: the contact's request returns nothing", CONTACT_FIRST, "FAIL",
-                      r"the contact's request did not return it")]},
-    "b": {"edits": [FIRST_OF_SEVERAL, NOT_TOLD],
-          "proofs": [("#437 (2) the first of two put away is brought back", TWO, "FAIL",
-                      r"a contact brought one of them back"),
-                     ("#437 (3) the AI app is not told after a return as it went", BACK, "FAIL",
-                      r"three wait calls after the leave brought no event"),
-                     ("#437 (3) the AI app is not told after come and a contact", COME_FIRST, "FAIL",
-                      r"the AI app was not told")]},
+    "a": {"edits": [LOG_NOT_CONTAINED, LET_GO_OF_LAST, RAISED_TWICE],
+          "proofs": [("#424 (1) a piece is lost as the log throws", LOG_THROWS, "FAIL",
+                      r"^wrong: .*stews kept by the companion: 0, not 1"),
+                     ("#424 (2) a job that will not be put down stays in hand", STUBBORN_JOB, "FAIL",
+                      r"^wrong: .*a job once put away"),
+                     ("#424 (3) one come raises the version twice", OLD_ORDER, "FAIL",
+                      r"the version after one come, the event's being 1: 3, not 2")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}

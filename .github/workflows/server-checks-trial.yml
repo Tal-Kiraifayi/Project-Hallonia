@@ -13,11 +13,11 @@ permissions:
   contents: read
 
 env:
-  # #437, slice 1b (the AI app's contact brings a put-away companion back), on #424 and main with #425: 456 checks. Five passes of Paper and five of
+  # #424, slice 1a as mended after its late review, on main with #425: 453 checks. Five passes of Paper and five of
   # NeoForge, on a machine of its own each.
-  BASELINE: ee902daedd3d60d60d5ca20e9ab642acbf20f13c
+  BASELINE: 0584afb338851398717d56e818803194b34dbe07
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: ee902daedd3d60d60d5ca20e9ab642acbf20f13c
+  RELOAD_COMMIT: 0584afb338851398717d56e818803194b34dbe07
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
