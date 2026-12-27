@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
@@ -9,14 +11,19 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -25,8 +32,17 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantInventory;
@@ -43,6 +59,8 @@ import org.bukkit.inventory.MerchantInventory;
 final class SecondLoginChecks {
     private static final int HELMET = JoinChecks.HELMET;
     private static final Material PICKAXE = Material.WOODEN_PICKAXE;
+    private static final Material COAL = Material.COAL;
+    private static final Material STICK = Material.STICK;
 
     private SecondLoginChecks() {
     }
@@ -50,7 +68,8 @@ final class SecondLoginChecks {
     static List<Check> all() {
         return List.of(new AfterAGoodSave(), new AfterAFailedSave(), new CountsOne(), new ThatThrowsAtEachStep(),
                 new ThirdLoginAloneWrites(), new DoubledJoinEvent(), new HandOverStaysWithTheOwner(),
-                new AfterAQuitThatThrew());
+                new AfterAQuitThatThrew(), new MealWithNoRoom(), new ErrorAtTheQuit(), new EventsOfAnOldLogin(),
+                new FrozenRecord());
     }
 
     /** A companion that waits for a second login of its owner. */
@@ -155,6 +174,56 @@ final class SecondLoginChecks {
             } catch (IOException unwritten) {
                 throw new UncheckedIOException(unwritten);
             }
+        }
+
+        /** Everything the record of this player holds, in a slot or beside. */
+        final Map<Material, Integer> inTheRecordOf(Player owner) {
+            PlayerRecord.Items held = PlayerRecord.Items.of(recordOf(owner));
+            List<ItemStack> all = new ArrayList<>(held.slots().values());
+            all.addAll(held.beside());
+            return ShadowRecordChecks.tally(all);
+        }
+
+        final CompanionRecord recordOf(Player owner) {
+            return stored.read(owner.getPersistentDataContainer()).record();
+        }
+
+        // ---- the request screen ----
+
+        /**
+         * The owner's coal and stick put on this companion's request screen, and the click that hands them over.
+         *
+         * @param beforeTheClick once the two lie on the screen
+         * @param look asked in the call of the click, the screen still open
+         */
+        final List<Step> handOver(Supplier<DemoCompanion> to, Runnable beforeTheClick, Runnable look) {
+            return List.of(doIt(() -> {
+                self().getInventory().setItem(0, new ItemStack(COAL));
+                self().getInventory().setItem(1, new ItemStack(STICK));
+                demo.requests().open(self(), to.get());
+            }), until(() -> self().getOpenInventory().getTopInventory() instanceof MerchantInventory), doIt(() -> {
+                Inventory trade = self().getOpenInventory().getTopInventory();
+                self().getInventory().clear();
+                trade.setItem(0, new ItemStack(COAL));
+                trade.setItem(1, new ItemStack(STICK));
+                beforeTheClick.run();
+                player.clickNow(2, 0, "PICKUP");
+                look.run();
+            }));
+        }
+
+        /** Closes the screen: the coal and the stick are the owner's, once, and this companion has neither. */
+        final void expectNotHandedOver(DemoCompanion asked) {
+            self().closeInventory();
+            expect(whyNot(asked) != null, "the pack takes something in");
+            Inventory theirs = asked.pack().getInventory();
+            expect(!theirs.contains(COAL) && !theirs.contains(STICK), "the hand-over went into the pack");
+            expect(ShadowRecordChecks.plus(inInventory(self()), onTheGround()).equals(Map.of(COAL, 1, STICK, 1)),
+                    "the owner has " + inInventory(self()) + ", on the ground is " + onTheGround());
+        }
+
+        static String whyNot(DemoCompanion asked) {
+            return asked.pack().refusalForHandOver(List.of(new ItemStack(COAL)));
         }
 
         // ---- the body ----
@@ -292,6 +361,8 @@ final class SecondLoginChecks {
     /** The record has the word: the body wears what it says, and a job goes on with what the pack holds then. */
     private static final class AfterAFailedSave extends WithACraft {
         private static final String NOT_MADE = DemoMode.COMPANION_NAME + " cannot craft wooden_pickaxe: ";
+        private static final int OLDER_FOOD = 15;
+        private static final float OLDER_SATURATION = 2.0F;
         private byte[] older;
 
         AfterAFailedSave() {
@@ -305,9 +376,9 @@ final class SecondLoginChecks {
 
         @Override
         public String claim() {
-            return "A second login on the file from before a failed save: the same companion with the pack that file"
-                    + " has, worn at once, and the owner told so; a job goes on, and one whose wood is gone ends"
-                    + " with its line";
+            return "A second login on the file from before a failed save: the same companion with the pack, the food"
+                    + " and the saturation that file has, worn at once, and the owner told so; a job goes on, and one"
+                    + " whose wood is gone ends with its line";
         }
 
         @Override
@@ -334,8 +405,10 @@ final class SecondLoginChecks {
             return oneAfterTheOther(
                     List.of(until(this::hasABody), doIt(() -> {
                         packIs(old);
+                        companion.hunger().set(OLDER_FOOD, OLDER_SATURATION);
                         older = savedAsItIs();
                         packIs(newer);
+                        companion.hunger().set(OLDER_FOOD + 3, OLDER_SATURATION + 2.0F);
                         companion.dress();
                         startsToCraft();
                     })),
@@ -344,6 +417,9 @@ final class SecondLoginChecks {
                         expectPack(when, old);
                         expectRecord(when, old);
                         expectWears(when, old.get(HELMET));
+                        expect(companion == null || companion.hunger().foodLevel() == OLDER_FOOD
+                                && companion.hunger().saturation() == OLDER_SATURATION, when
+                                + ": not the food and saturation of the file");
                         expectToldOfTheLastSave(when, true);
                     }),
                     List.of(() -> companion == null ? verdict("nobody came") : null));
@@ -434,10 +510,11 @@ final class SecondLoginChecks {
     }
 
     /**
-     * Section 10.2, the second table: a throw before the keeper is open ends the companion, with nothing given out and
-     * nothing written; one after it leaves the companion of the record, who goes on. Everything the companion had since
-     * the file's save is out of the world with it, also a piece beside the pack and one in its hand; a login later the
-     * pack is the file's either way.
+     * Section 10.2, the second table: a throw before the keeper is open ends the companion, with nothing given
+     * out and nothing written, but for a first {@code set} that took and then threw: that record, the kit, is
+     * there and stays the word. A throw once it is open leaves the companion of the record, who goes on.
+     * Everything the companion had since the file's save is out of the world with it, also a piece beside the
+     * pack and one in its hand; a login later the pack is the file's either way.
      */
     private static final class ThatThrowsAtEachStep extends SecondLoginCheck {
         private byte[] older;
@@ -455,8 +532,9 @@ final class SecondLoginChecks {
         public String claim() {
             return "A second login on an older file that throws as it reads, decodes, stages a late slot, swaps it, or"
                     + " sets a first record, also with an Error and with a body that will not go: nobody stays, nothing"
-                    + " is given out or written; one that throws at the welcome or the dressing, or after a meal whose"
-                    + " end threw, goes on as the file has it; so does the third login";
+                    + " is given out, and nothing is written but a first record that took, which is the kit; one that"
+                    + " throws at the welcome or the dressing, or after a meal whose end threw, goes on as the file has"
+                    + " it; so does the third login";
         }
 
         @Override
@@ -532,6 +610,13 @@ final class SecondLoginChecks {
                     }, () -> {
                         expectItThrew(when);
                         expectNobody(when);
+                        // Looked at now: the third login gives a kit where the record is lost, too.
+                        if (step == Throwing.THE_FIRST_SET_AFTER_IT_TOOK) {
+                            expectRecord(when, kit);
+                        } else {
+                            expect(reading().kind() == Reading.Kind.MISSING, when + ": the record is "
+                                    + reading().kind());
+                        }
                         expectNothingGivenOut(when);
                     }),
                     thirdLogin(when, kit));
@@ -623,7 +708,9 @@ final class SecondLoginChecks {
 
     /**
      * Section 10.8, row 3: a first login's save fails, a second one loads the old file, a third one replaces it; then
-     * the quits of the first two come once more, in the reverse order. Only the third login's record is written.
+     * the quits of the first two come once more, in the reverse order. Only the third login's record is written. The
+     * first login's kick and quit come late in the gap before the third, too, when nobody's record is there; and its
+     * kick once more before the third login's own quit, which is an ordinary one all the same.
      */
     private static final class ThirdLoginAloneWrites extends SecondLoginCheck {
         private byte[] older;
@@ -645,7 +732,8 @@ final class SecondLoginChecks {
         public String claim() {
             return "After two second logins, the first on an older file, late quits of the first two players change"
                     + " nothing: the companion stays, their containers are as they were, and the third login's record"
-                    + " follows the pack and is what the next login brings";
+                    + " follows the pack and is what the next login brings; nor does a late kick and quit while the"
+                    + " companion waits, and a late kick does not make the third login's quit one that is waited for";
         }
 
         @Override
@@ -669,7 +757,11 @@ final class SecondLoginChecks {
                         packIs(ofTheSecond);
                     }),
                     List.of(ticks(1)),
-                    secondLogin(() -> { }, () -> {
+                    secondLogin(() -> {
+                        demo.onKick(aSecondLoginsKickOf(first));
+                        demo.onQuit(new PlayerQuitEvent(first, Component.empty()));
+                        expect(demo.of(login.id()) == waited, "a late quit in the gap ended the wait");
+                    }, () -> {
                         expectTheSameCompanion("the third login");
                         expectPack("the third login", ofTheSecond);
                         expect(first != second && second != self(), "staging: the players are not three");
@@ -686,13 +778,18 @@ final class SecondLoginChecks {
                                 expect(inTheFirst.equals(recordOf(first)), "the first login's record was written");
                                 expect(inTheSecond.equals(recordOf(second)), "the second login's record was written");
                                 expectRecord("the third login, 2 ticks on", ofTheThird);
+                                demo.onKick(aSecondLoginsKickOf(first));
                             })),
-                    again(() -> expectPack("the login after", ofTheThird)),
+                    again(() -> {
+                        expectPack("the login after", ofTheThird);
+                        expect(companion != waited, "the companion waited after an ordinary quit");
+                    }),
                     List.of(this::whatCame));
         }
 
-        private CompanionRecord recordOf(Player of) {
-            return stored.read(of.getPersistentDataContainer()).record();
+        private static PlayerKickEvent aSecondLoginsKickOf(Player kicked) {
+            return new PlayerKickEvent(kicked, Component.empty(), Component.empty(),
+                    PlayerKickEvent.Cause.DUPLICATE_LOGIN);
         }
     }
 
@@ -764,8 +861,6 @@ final class SecondLoginChecks {
 
         @Override
         List<Step> script() {
-            Material coal = Material.COAL;
-            Material stick = Material.STICK;
             String told = JoinLines.cannotReadWhatTheyCarry(DemoMode.COMPANION_NAME);
             return oneAfterTheOther(
                     List.of(until(this::hasABody), doIt(() -> {
@@ -784,33 +879,8 @@ final class SecondLoginChecks {
                         expectNobody("the second login");
                         expect(player.told().contains(told), "the owner was told " + player.told());
                     }),
-                    List.of(doIt(() -> {
-                        self().getInventory().setItem(0, new ItemStack(coal));
-                        self().getInventory().setItem(1, new ItemStack(stick));
-                        demo.requests().open(self(), waited);
-                    }), until(() -> self().getOpenInventory().getTopInventory() instanceof MerchantInventory),
-                            doIt(() -> {
-                                Inventory trade = self().getOpenInventory().getTopInventory();
-                                self().getInventory().clear();
-                                trade.setItem(0, new ItemStack(coal));
-                                trade.setItem(1, new ItemStack(stick));
-                                player.clickNow(2, 0, "PICKUP");
-                                self().closeInventory();
-                                expect(whyNot(waited) != null, "the pack of a companion that is gone takes something");
-                                Inventory theirs = waited.pack().getInventory();
-                                expect(!theirs.contains(coal) && !theirs.contains(stick),
-                                        "the hand-over went into the pack");
-                                expect(ShadowRecordChecks.plus(inInventory(self()), onTheGround())
-                                                .equals(Map.of(coal, 1, stick, 1)),
-                                        "the owner has " + inInventory(self()) + ", on the ground is "
-                                                + onTheGround());
-                            }),
-                            ticks(2),
-                            () -> verdict("the coal and the stick with their owner")));
-        }
-
-        private static String whyNot(DemoCompanion asked) {
-            return asked.pack().refusalForHandOver(List.of(new ItemStack(Material.COAL)));
+                    handOver(() -> waited, () -> { }, () -> expectNotHandedOver(waited)),
+                    List.of(ticks(2), () -> verdict("the coal and the stick with their owner")));
         }
     }
 
@@ -904,6 +974,260 @@ final class SecondLoginChecks {
         private void expectOwnerHas(String when, Map<Material, Integer> items) {
             expect(items.equals(inInventory(self())) && onTheGround().isEmpty(), when + ": the owner has "
                     + inInventory(self()) + ", on the ground is " + onTheGround() + ", and should have " + items);
+        }
+    }
+
+    /**
+     * The quit's record has the bread beside the pack, still in the companion's hand, as looking for the body threw
+     * before that write. The meal ends after it, with no room in the pack: the bread is kept beside it, and not laid
+     * on the ground, where it would be a second one.
+     */
+    private static final class MealWithNoRoom extends SecondLoginCheck {
+        private static final Material BREAD = Material.BREAD;
+        private Duration ahead = Duration.ZERO;
+
+        MealWithNoRoom() {
+            super(60);
+        }
+
+        @Override
+        public String id() {
+            return "second_login_during_a_meal_with_a_full_pack_counts_one";
+        }
+
+        @Override
+        public String claim() {
+            return "A quit for a second login during a meal, the pack full since and the meal not ended before the last"
+                    + " write: one bread, beside the pack and in the record, none on the ground; one at the second"
+                    + " login, and one at a login after the wait ran out";
+        }
+
+        @Override
+        InstantSource clock() {
+            return () -> Instant.now().plus(ahead);
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(
+                    eatsWithAFullPack("the second login"),
+                    secondLogin(() -> expectOneBesideThePack("the wait"), () -> {
+                        expectTheSameCompanion("the second login");
+                        expectOne("the second login");
+                    }),
+                    eatsWithAFullPack("the wait that runs out"),
+                    List.of(doIt(() -> RealPlayer.beginSecondLogin(login)),
+                            until(() -> !isOn()),
+                            doIt(() -> {
+                                expectOneBesideThePack("the wait that runs out");
+                                ahead = Duration.ofSeconds(CompanionSettings.DEFAULTS.secondLoginWaitSeconds() + 1L);
+                            }),
+                            until(() -> demo.of(login.id()) == null),
+                            doIt(() -> {
+                                logIn();
+                                expectOne("the login after the wait");
+                            }),
+                            this::whatCame));
+        }
+
+        private List<Step> eatsWithAFullPack(String when) {
+            return oneAfterTheOther(
+                    asANewPlayer(() -> { }, () -> expect(companion != null, when + ": nobody came to begin with")),
+                    List.of(() -> companion == null ? verdict("not staged") : null,
+                            until(this::hasABody),
+                            doIt(() -> {
+                                packIs(Map.of(0, new ItemStack(BREAD)));
+                                companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
+                            }),
+                            until(() -> companion.isEating()),
+                            doIt(() -> {
+                                for (int slot = 0; slot < HELMET; slot++) {
+                                    setSlot(slot, new ItemStack(Material.STONE, 64));
+                                }
+                                beforeTheQuit(() -> {
+                                    nowThrowsAt(Throwing.THE_END_OF_A_MEAL, false);
+                                    nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
+                                });
+                            })));
+        }
+
+        /** The player is off, and the companion waits. */
+        private void expectOneBesideThePack(String when) {
+            expectItThrew(when);
+            Player file = fromItsFile();
+            Map<Material, Integer> recorded = inTheRecordOf(file);
+            expect(ShadowRecordChecks.tally(beside()).equals(Map.of(BREAD, 1)), when + ": beside the pack is "
+                    + beside());
+            expect(recorded.getOrDefault(BREAD, 0) == 1, when + ": the file's record holds " + recorded);
+            expect(inInventory(file).isEmpty() && onTheGround().isEmpty(), when + ": the owner has "
+                    + inInventory(file) + ", on the ground is " + onTheGround());
+        }
+
+        private void expectOne(String when) {
+            if (companion == null) {
+                wrong.add(when + ": nobody came");
+                return;
+            }
+            expect(everything().getOrDefault(BREAD, 0) == 1, when + ": in the pack and beside it is " + inPack()
+                    + ", the owner has " + inInventory(self()) + ", on the ground is " + onTheGround());
+        }
+    }
+
+    /** What a drag only began is not in the last record, though the settling before that write throws an Error. */
+    private static final class ErrorAtTheQuit extends SecondLoginCheck {
+        private static final int SLOT = 5;
+        private static final ItemStack DRAGGED = new ItemStack(Material.DIAMOND, 3);
+
+        ErrorAtTheQuit() {
+            super(61);
+        }
+
+        @Override
+        public String id() {
+            return "quit_with_an_error_ends_the_move_before_the_last_write";
+        }
+
+        @Override
+        public String claim() {
+            return "A quit with a drag under way whose settling throws an Error: the file's record has the pack without"
+                    + " what the drag would have put there, and the companion waits and goes on";
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> own = JoinChecks.aPackOfItsOwn();
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> {
+                        packIs(own);
+                        beforeTheQuit(() -> {
+                            demo.dragUnderWay(login.id(), new DragImage<>(Set.of(SLOT), Map.of(),
+                                    Map.of(SLOT, DRAGGED), ItemStack::equals));
+                            expect(inTheRecordOf(self()).containsKey(DRAGGED.getType()),
+                                    "staging: the drag under way is not in the record");
+                            nowThrowsAt(Throwing.THE_END_OF_A_MEAL, true);
+                            nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
+                        });
+                    })),
+                    secondLogin(() -> {
+                        expectItThrew("the quit");
+                        PlayerRecord.Items held = PlayerRecord.Items.of(recordOf(fromItsFile()));
+                        expect(own.equals(held.slots()) && held.beside().isEmpty(), "the file's record holds " + held);
+                    }, () -> {
+                        expectTheSameCompanion("the second login");
+                        expectPack("the second login", own);
+                    }),
+                    List.of(this::whatCame));
+        }
+    }
+
+    /** Events that name the first login's player after the second has joined, and those of the second beside them. */
+    private static final class EventsOfAnOldLogin extends SecondLoginCheck {
+        private static final Material ON_THE_CURSOR = Material.DIAMOND;
+        private Player first;
+
+        EventsOfAnOldLogin() {
+            super(62);
+        }
+
+        @Override
+        public String id() {
+            return "old_login_ends_no_move_and_closes_no_screen";
+        }
+
+        @Override
+        public String claim() {
+            return "After a second login, events of the first player: a click ends no move of the present one, whose"
+                    + " own click does, outside the pack too; a closed request screen leaves the present one's, which"
+                    + " hands its coal and stick over; a right-click on the body opens nothing";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> {
+                        first = self();
+                        packIs(Map.of());
+                    })),
+                    secondLogin(() -> { }, () -> {
+                        expectTheSameCompanion("the second login");
+                        expect(first != self(), "staging: the players are not two");
+                    }),
+                    List.of(() -> companion == null ? verdict("nobody came") : null, until(this::hasABody),
+                            doIt(this::clicks), doIt(this::rightClicks)),
+                    handOver(() -> companion, () -> demo.requests().onClose(new InventoryCloseEvent(
+                            PutAwayChecks.screenOf(first, self().getOpenInventory().getTopInventory()))), () -> {
+                                Inventory theirs = companion.pack().getInventory();
+                                expect(theirs.contains(COAL) && theirs.contains(STICK),
+                                        "the present login's screen handed nothing over: the pack has " + inPack());
+                                self().closeInventory();
+                            }),
+                    List.of(() -> verdict("one move, one screen, both the present login's")));
+        }
+
+        private void clicks() {
+            PackRecordEvents events = windowListener(PackRecordEvents.class);
+            self().setItemOnCursor(new ItemStack(ON_THE_CURSOR, 3));
+            demo.moveUnderWay(login.id());
+            events.onClickBegins(clickOf(first, packInventory()));
+            expect(inTheRecordOf(self()).getOrDefault(ON_THE_CURSOR, 0) == 3,
+                    "the first login's click ended the move: the record holds " + inTheRecordOf(self()));
+            events.onClickBegins(clickOf(self(), self().getInventory()));
+            expect(!inTheRecordOf(self()).containsKey(ON_THE_CURSOR), "the present login's click did not end its move");
+            self().setItemOnCursor(null);
+        }
+
+        private void rightClicks() {
+            PlayerInteractEntityEvent click =
+                    new PlayerInteractEntityEvent(first, companion.body(), EquipmentSlot.HAND);
+            windowListener(PackScreens.class).onRightClick(click);
+            expect(!click.isCancelled(), "the first login's right-click was taken for the owner's");
+        }
+
+        private <L extends Listener> L windowListener(Class<L> kind) {
+            return demo.windowListeners().stream().filter(kind::isInstance).map(kind::cast).findFirst().orElseThrow();
+        }
+
+        private static InventoryClickEvent clickOf(Player who, Inventory top) {
+            return new InventoryClickEvent(PutAwayChecks.screenOf(who, top), InventoryType.SlotType.CONTAINER, 0,
+                    ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        }
+    }
+
+    /** A present login whose record is frozen, as a write threw: nothing would be recorded, so nothing comes in. */
+    private static final class FrozenRecord extends SecondLoginCheck {
+        FrozenRecord() {
+            super(63);
+        }
+
+        @Override
+        public String id() {
+            return "frozen_record_takes_no_hand_over_in";
+        }
+
+        @Override
+        public String claim() {
+            return "After a write that threw, the owner still on: a hand-over's coal and stick stay with the owner, and"
+                    + " the next write is skipped";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> {
+                        packIs(Map.of());
+                        demo.recordNow(login.id());
+                        expect(whyNot(companion) == null, "staging: the pack takes nothing in to begin with");
+                        nowThrowsAt(Throwing.THE_FIRST_SET_BEFORE_IT_TOOK, false);
+                        setSlot(3, new ItemStack(Material.EMERALD, 2));
+                        demo.recordNow(login.id());
+                        expectItThrew("the write");
+                    })),
+                    handOver(() -> companion, () -> { }, () -> expectNotHandedOver(companion)),
+                    List.of(doIt(() -> {
+                        WriteOutcome next = demo.moveUnderWay(login.id());
+                        expect(next == WriteOutcome.SKIPPED, "the next write was " + next);
+                        demo.moveEnded(login.id());
+                    }), () -> verdict("the coal and the stick with their owner")));
         }
     }
 }

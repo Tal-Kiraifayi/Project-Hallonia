@@ -37,7 +37,7 @@ import org.bukkit.persistence.PersistentDataType;
  * gave.
  *
  * <p>A join and what the demo does at it are one call, so a check looks at the companion before its first tick.
- * Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * Tested in four local full runs on 2026-12-27 at 4a31f1be. What makes each check fail is named in the README.
  */
 final class JoinChecks {
     static final int HELMET = 36;
@@ -104,10 +104,15 @@ final class JoinChecks {
             CompanionMaker maker = new CompanionMaker(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME,
                     event -> { }, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
-                    InstantSource.system(), CheckRecordFolders.fresh(), RecordUse.LIVE);
+                    clock(), CheckRecordFolders.fresh(), RecordUse.LIVE);
             made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add),
                     this::beforeTheWelcome);
             return made;
+        }
+
+        /** The time the demo goes by, for a wait to run out. */
+        InstantSource clock() {
+            return InstantSource.system();
         }
 
         /** The five places where a check can make a join throw, or not read an item; in play they change nothing. */
