@@ -1,8 +1,8 @@
-# Not counted: two Paper starts for #417 (#425), faults for the owner's second answer on the night (2026-12-26).
-# Start a: (1) Sleep.tryAnother: one bed that failed ends the round, as before. (2) Sleep.findsABedOnALook: a guard never looks
-# again. (3) Posture.ask: the sleeping pose may be asked for.
-# Start b: (4) Sleep.goodBedFor: a monster near the companion no longer keeps it from a bed. (5) Sleep.tick: asleep, it no longer
-# asks if its bed is there. (3) and (5) fail the same check, each at its own tick, so they are in two starts.
+# Not counted: two Paper starts for #417 (#425), faults for the last round on the night (2026-12-26).
+# Start a: (1) MonsterClearance: a monster counts 10 blocks up or down again. (2) Sleep.findsABedOnALook: a guard gives up for
+# good after one look in vain. (3) Sleep.choosePost: it says each time that it goes to stand guard.
+# Start b: (4) MonsterClearance: a monster counts only 3 blocks up or down. (5) Sleep.walkToBed: a walk that got stuck closes the
+# bed for the night. (1) and (4) are opposites, and (3) and (5) fail the same check, so they are in two starts.
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -11,36 +11,33 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-SECOND_BED = "sleep_second_bed_after_one_out_of_reach"
+EIGHT_BELOW = "sleep_goes_to_bed_over_a_monster_8_blocks_below"
+FOUR_BELOW = "sleep_stands_guard_over_a_monster_4_blocks_below"
 MONSTER_GONE = "sleep_goes_to_bed_once_the_monster_has_gone"
-MONSTER_AT_THE_BED = "sleep_goes_on_guard_when_a_monster_is_near_it_at_the_bed"
-MONSTER_STAYS = "sleep_stays_on_guard_while_the_monster_stays"
-ONLY_IN_A_BED = "sleep_only_ever_in_a_bed"
-BROKEN = "sleep_bed_broken_under_it"
+STUCK = "sleep_tries_a_bed_again_after_it_got_stuck"
 SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
-ONE_BED_ENDS_THE_ROUND = (SLEEP, "if (beds.isRoundOver()) {", "if (true || beds.isRoundOver()) {")
-NEVER_LOOKS_AGAIN = (SLEEP, "if (ticksOnGuard < NightBeds.LOOK_AGAIN_AFTER || !marks.scans().take()) {",
-                     "if (true || ticksOnGuard < NightBeds.LOOK_AGAIN_AFTER || !marks.scans().take()) {")
-SLEEPING_MAY_BE_ASKED = ("../../core/src/main/java/dev/hallonia/spike/core/Posture.java",
-                         "if (canBeAsked(pose)) {", "if (true || canBeAsked(pose)) {")
-NO_LOOK_ROUND_ITSELF = (SLEEP, "if (isMonsterNear(here)) {", "if (false && isMonsterNear(here)) {")
-SLEEPS_WITHOUT_ITS_BED = (SLEEP, "if (isAsleep() && (!marks.stands(marked) || !isWithin(body, lyingAt, LIES_WITHIN))) {",
-                          "if (isAsleep() && !isWithin(body, lyingAt, LIES_WITHIN)) {")
+CLEARANCE = "../../core/src/main/java/dev/hallonia/spike/core/MonsterClearance.java"
+HEIGHT = "UP_OR_DOWN_FROM_A_BED = 5.0;"
+TEN_UP_OR_DOWN = (CLEARANCE, HEIGHT, "UP_OR_DOWN_FROM_A_BED = 10.0;")
+THREE_UP_OR_DOWN = (CLEARANCE, HEIGHT, "UP_OR_DOWN_FROM_A_BED = 3.0;")
+LOOKS_IN_VAIN_ONCE = (SLEEP, "        if (bed == null) {\n            return false;\n        }\n        roundOver = false;",
+                      "        if (bed == null) {\n            ticksOnGuard = Integer.MIN_VALUE;\n            return false;\n"
+                      "        }\n        roundOver = false;")
+SAYS_IT_EACH_TIME = (SLEEP, "if (!saidItStandsGuard) {", "if (true || !saidItStandsGuard) {")
+STUCK_CLOSES_THE_BED = (SLEEP, "if (walk == Walk.STUCK || (walk == Walk.ARRIVED", "if ((walk == Walk.ARRIVED")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start b:
-# sleep_goes_to_bed_once_the_monster_has_gone, which then sets off too early, and sleep_bed_replaced_and_slept_in_is_left_to_the_sleeper.
+# "only" is not set: a start has several faults; any other change is listed in the report. Expected there in start a:
+# sleep_stands_guard_over_a_monster_4_blocks_below, whose second half needs both the height and a second look.
 STARTS = {
-    "a": {"edits": [ONE_BED_ENDS_THE_ROUND, NEVER_LOOKS_AGAIN, SLEEPING_MAY_BE_ASKED],
-          "proofs": [("#417 (1) one failed bed closes all", SECOND_BED, "FAIL", r"^it went on guard with a free bed in reach"),
-                     ("#417 (2) never looks again", MONSTER_GONE, "FAIL", r"^on guard at tick \d+; asleep: false"),
-                     ("#417 (2) never tries the bed again", MONSTER_AT_THE_BED, "FAIL", r"the monster gone, it never lay down"),
-                     ("#417 (3) the sleeping pose for the asking", ONLY_IN_A_BED, "FAIL",
-                      r"^at tick 10 it has the sleeping pose and lies in no bed")]},
-    "b": {"edits": [NO_LOOK_ROUND_ITSELF, SLEEPS_WITHOUT_ITS_BED],
-          "proofs": [("#417 (4) to bed with a monster near it", MONSTER_STAYS, "FAIL", r"^it set off for a bed at tick"),
-                     ("#417 (5) sleeps on where its bed was", ONLY_IN_A_BED, "FAIL", r"was broken at tick [1-9]\d*;"),
-                     ("#417 (5) not up when its bed is broken", BROKEN, "FAIL", r"up on the next tick: false")]},
+    "a": {"edits": [TEN_UP_OR_DOWN, LOOKS_IN_VAIN_ONCE, SAYS_IT_EACH_TIME],
+          "proofs": [("#417 (1) a monster in a cave keeps it up", EIGHT_BELOW, "FAIL", r"^it went to stand guard at tick \d+"),
+                     ("#417 (2) gives up after a look in vain", MONSTER_GONE, "FAIL", r"^on guard at tick \d+; asleep: false"),
+                     ("#417 (3) says it each time", STUCK, "FAIL", r"it said [2-9] time\(s\) that it was going to stand guard")]},
+    "b": {"edits": [THREE_UP_OR_DOWN, STUCK_CLOSES_THE_BED],
+          "proofs": [("#417 (4) to bed over a monster 4 below", FOUR_BELOW, "FAIL", r"^it set off for the bed by tick \d+"),
+                     ("#417 (5) stuck once, closed for the night", STUCK, "FAIL",
+                      r"^held from tick \d+, gave the walk up at tick [1-9]\d*;.*it never lay down in it")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
