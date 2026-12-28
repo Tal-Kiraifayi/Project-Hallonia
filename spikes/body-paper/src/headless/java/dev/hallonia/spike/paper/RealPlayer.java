@@ -105,6 +105,12 @@ final class RealPlayer {
     /**
      * Switches Paper's wall-clock rule off for the meal a body is eating: the game's {@code eatStartTime} is set to -1,
      * and the game's own count of ticks still ends the meal. A new use of the item sets it again.
+     *
+     * @platform.paper meal-wall-clock-off: Paper's LivingEntity#updateUsingItem ends a meal early by the wall clock
+     *     only while its field eatStartTime is not -1, so the checks set it to -1, through the server's own classes,
+     *     at the look that sees the meal in use. Read in the Paper 26.3 jar with javap.
+     * @platform.neoforge meal-wall-clock-off: Nothing to switch off: NeoForge has no wall-clock rule for a meal (see
+     *     meal-wall-clock), so no check needs this, and the field does not exist there. Read from code.
      */
     static void withNoWallClockOnTheMeal(Mannequin body) {
         Inside.write(Inside.call(body, "getHandle"), "eatStartTime", -1L);
