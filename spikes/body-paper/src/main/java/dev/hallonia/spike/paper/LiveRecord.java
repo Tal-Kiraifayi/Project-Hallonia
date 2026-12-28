@@ -334,7 +334,7 @@ final class LiveRecord implements OwnerRecord {
      *     the player: a piece goes into the player's inventory (Inventory#addItem) or to their feet. After a write
      *     that threw, the player's PersistentDataContainer is read back once before that. Tested in a local full run at
      *     ff9f3a9c (2026-12-27): the left_out_ checks and second_login_after_a_quit_that_threw_hands_over_once pass.
-     *     With items in doubt nothing goes, and the log says what is lost: Hypothesis, its check is new and not run.
+     *     With items in doubt nothing goes, and the log says what is lost: Tested in GitHub run 116 at 161f8364.
      * @platform.neoforge quit-hand-over: Not built.
      */
     @Override

@@ -28,8 +28,8 @@ import org.bukkit.inventory.meta.BundleMeta;
  *
  * <p>The door refuses such a piece from outside, but with items in doubt it is not asked ({@link WithItemsInDoubt}). In
  * every other check it becomes one inside the pack: the item codec takes amounts from 1 to 99, and a stack that lies in
- * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's tests have it. Nothing here has
- * run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's tests have it. The
+ * README names what each check has been run on, and what makes it fail.
  */
 final class LeftOutPieceChecks {
     private static final Material BONE = Material.BONE;
