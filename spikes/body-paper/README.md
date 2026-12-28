@@ -359,8 +359,9 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-700 checks; 696 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). Seven
-are new: five on floors 156 to 160 and two at the end of the list
+700 checks; 696 are expected to pass, and the other 4 are known gaps (Tested at eb227f4e, before main's #497 was
+joined: one local run on Windows, 2026-12-28, 696 of 700, only the 4 known gaps failed; Hypothesis with it). Seven are
+new: five on floors 156 to 160 and two at the end of the list
 ([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)). The first three of them, with
 the 693 before them, ran at 6de8d39c (Tested: one local run on Windows, 2026-12-28, 692 of 696, only the 4 known gaps
 failed); at a23d9356, the same without the mend of HAL-DEF-30, exactly those three failed as well.
@@ -959,19 +960,20 @@ and the file must then hold something it did not hold before the call. Two ticks
 and two more ticks on that is in the file too. In the first three the companion eats its only stew with its pack full,
 so that the stew goes to the owner; without the mend of [HAL-DEF-30](../../docs/known-issues.md) all three fail (Tested:
 local runs at a23d9356 and 6de8d39c, before the later change was added). The fourth, the fifth and the last are of an
-Error, and fail without the mend of [HAL-DEF-31](../../docs/known-issues.md) (Hypothesis: read in the code). The last
-two are in `PutAwayChecks` and `OneMoveChecks`, at the end of the list of all checks, so that no other check's arena
-moves. Over the live record only; nothing reads the shadow back.
+Error, and fail without the mend of [HAL-DEF-31](../../docs/known-issues.md) (Tested: local runs at 86f971c8, where
+exactly these three failed besides the known gaps, and at eb227f4e, where all seven passed). The last two are
+in `PutAwayChecks` and `OneMoveChecks`, at the end of the list of all checks, so that no other check's arena moves. Over
+the live record only; nothing reads the shadow back.
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
-| `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | PASS in one local run on Windows at 6de8d39c (Tested) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as before HAL-DEF-30 |
-| `fresh_in_a_meal_whose_new_body_throws_is_in_the_record` | PASS in one local run on Windows at 6de8d39c (Tested) | The same, and the new companion's body can't be made: the new companion has the pack, and the record is that pack. | The same |
-| `leave_in_a_meal_whose_log_throws_is_in_the_record` | PASS in one local run on Windows at 6de8d39c (Tested) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as before HAL-DEF-30 |
-| `fresh_whose_old_pack_will_not_clear_keeps_what_was_beside_it` | Hypothesis (changed, not run in this form) | `/companion fresh` with a stew kept beside the full pack and 3 diamonds just put into it, and an Error as the retired pack is cleared: it reaches the caller, the new companion stands there with the pack and the stew beside it, the old pack moves nothing any more, and the file has the diamonds and the stew once each. | `DemoCompanion.keepsThePackOf` that clears the old pack before the stew goes over; `CompanionSession.fresh` that tells nobody of the new companion after an Error; both as before HAL-DEF-31 |
-| `fresh_in_a_meal_whose_old_pack_will_not_clear_is_in_the_record` | Hypothesis (new, not run) | The same Error with the companion in the middle of the stew: the stew goes to its owner and is in the file once, with the owner; the file of before the call has it beside the pack, so it would be there twice at a join. | `CompanionSession.fresh` that tells nobody of the new companion after an Error, as before HAL-DEF-31 |
-| `come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack` | PASS in one local run on Windows at d7c07ad6 (Tested); the change before the next tick is new since, Hypothesis | `/companion come` in a stew, the pack full, as the companion's area has just unloaded: the stew is kept beside the pack, nothing lies on the ground, and the record has it once in that call, with no write of its own; the next tick writes what changed in the pack since. | A drop that takes an item in a chunk below full for one that came into the world |
-| `giving_to_the_owner_whose_undo_and_notice_throw_says_the_undo_failed_and_drops_nothing` | Hypothesis (new, not run) | 5 snowballs for an owner with room for 2, whose inventory takes them, throws, and can't be put back, and an Error from whoever is told: the undo's failure goes out with that Error beside it, 2 are with the owner, none on the ground. | `ItemMoves.run` that lets the notice's Error out in place of the undo's failure |
+| `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | PASS in one local run on Windows at eb227f4e (Tested) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as before HAL-DEF-30 |
+| `fresh_in_a_meal_whose_new_body_throws_is_in_the_record` | PASS in one local run on Windows at eb227f4e (Tested) | The same, and the new companion's body can't be made: the new companion has the pack, and the record is that pack. | The same |
+| `leave_in_a_meal_whose_log_throws_is_in_the_record` | PASS in one local run on Windows at eb227f4e (Tested) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as before HAL-DEF-30 |
+| `fresh_whose_old_pack_will_not_clear_keeps_what_was_beside_it` | PASS in one local run on Windows at eb227f4e (Tested) | `/companion fresh` with a stew kept beside the full pack and 3 diamonds just put into it, and an Error as the retired pack is cleared: it reaches the caller, the new companion stands there with the pack and the stew beside it, the old pack moves nothing any more, and the file has the diamonds and the stew once each. | `DemoCompanion.keepsThePackOf` that clears the old pack before the stew goes over; `CompanionSession.fresh` that tells nobody of the new companion after an Error; both as before HAL-DEF-31 |
+| `fresh_in_a_meal_whose_old_pack_will_not_clear_is_in_the_record` | PASS in one local run on Windows at eb227f4e (Tested) | The same Error with the companion in the middle of the stew: the stew goes to its owner and is in the file once, with the owner; the file of before the call has it beside the pack, so it would be there twice at a join. | `CompanionSession.fresh` that tells nobody of the new companion after an Error, as before HAL-DEF-31 |
+| `come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack` | PASS in one local run on Windows at eb227f4e (Tested) | `/companion come` in a stew, the pack full, as the companion's area has just unloaded: the stew is kept beside the pack, nothing lies on the ground, and the record has it once in that call, with no write of its own; the next tick writes what changed in the pack since. | A drop that takes an item in a chunk below full for one that came into the world |
+| `giving_to_the_owner_whose_undo_and_notice_throw_says_the_undo_failed_and_drops_nothing` | PASS in one local run on Windows at eb227f4e (Tested) | 5 snowballs for an owner with room for 2, whose inventory takes them, throws, and can't be put back, and an Error from whoever is told: the undo's failure goes out with that Error beside it, 2 are with the owner, none on the ground. | `ItemMoves.run` that lets the notice's Error out in place of the undo's failure |
 
 ### Files from before, and the record off and on again
 
