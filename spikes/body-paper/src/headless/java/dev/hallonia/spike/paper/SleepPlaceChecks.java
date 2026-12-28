@@ -965,6 +965,7 @@ final class SleepPlaceChecks {
         private int breadAtStart;
         private int lyingDownAt = -1;
         private boolean wasEating;
+        private final MealWatch meal = new MealWatch();
 
         @Override
         public String id() {
@@ -1001,6 +1002,7 @@ final class SleepPlaceChecks {
                 if (timesSaid("eating bread") == 0) {
                     return null;
                 }
+                meal.seenToBegin(companion);
                 lyingDownAt = tick;
                 wasEating = timesSaid("eating bread") == 1 && body().hasActiveItem() && bread() == breadAtStart - 1;
                 owner.lieIn(ownerBed);

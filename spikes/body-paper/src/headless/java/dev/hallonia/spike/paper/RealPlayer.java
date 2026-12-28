@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 
 /**
@@ -97,6 +98,14 @@ final class RealPlayer {
             load(second, file);
             return bukkit(second);
         });
+    }
+
+    /**
+     * Switches Paper's wall-clock rule off for the meal a body is eating: the game's {@code eatStartTime} is set to -1,
+     * and the game's own count of ticks still ends the meal. A new use of the item sets it again.
+     */
+    static void withNoWallClockOnTheMeal(Mannequin body) {
+        Inside.write(Inside.call(body, "getHandle"), "eatStartTime", -1L);
     }
 
     Player asPlayer() {
