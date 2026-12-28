@@ -483,40 +483,49 @@ The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from
 
 ## 7. Updating, and going back
 
-**No change of version is promised to keep a pack. Empty the companion's pack before updating to step 4 and before
-going back; the words and steps below say so.**
+**No change of version is promised to keep a pack. Empty the companion's pack before this update and before going back;
+the words and steps below say so.**
 
-**The release note for the update to step 4,** for the players:
+"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records
+in the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
+version says `SPIKE|demo|records|in use: LIVE`.
+
+**The announcement, for the players:**
 
 > From this version on your companion keeps their pack, what they wear and hold, their health and their hunger when you
 > log out and when the server stops. **What they carry at the update itself is lost, this one time.** If you are online
 > before the update: call your companion back with `/companion come` if they are put away, take what you want to keep
 > out of their pack and off their body, and log out. If you are not online there is nothing to do. At your first login
-> after the update your companion comes with a starting kit; after that no second kit comes.
+> after the update your companion comes with a starting kit, if the server has no pack saved in the new way for you yet;
+> if it has one, from a test of the new version, they come with that pack and no kit. After that no second kit comes.
 
 **For the operator, in this order:**
 
 1. Before anything is restarted, pause every automatic or habitual redeploy, so that none brings the update before the
-   packs are empty.
+   packs are empty. Check that the server saves its players: in `spigot.yml`, `disable-saving` under `players` must be
+   `false`. If it is `true`, don't update: a server that doesn't save its players is not supported.
 2. Announce the update with the words above. Only the packs of players who are online can be lost: the version before
    keeps no pack once its owner has logged out.
 3. Wait until those players have emptied their companions' packs and logged out. A companion that is put away must be
    brought back with `/companion come` first, or its pack can't be opened.
 4. Stop the server with `stop`. Keep a backup of the world **and** the player files, both of that one moment.
-5. Update and start. The log says `SPIKE|demo|records|in use: LIVE`. No setting switches it off.
+5. Install the new version and start the server. The log says `SPIKE|demo|records|in use: LIVE`. No setting switches it
+   off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
 
 What to know with it:
 
-- *Player saving must be on.* With `players.disable-saving` nothing is kept: a kit comes at every login of a player
-  whose file has no record, and an old pack can come back from one that has. Not supported.
-- *The kit comes only if the player's file has no live record.* A pack from a test build with the live record on the
-  same world returns, and no kit. A record that is broken as a whole gives an empty pack and no kit; its old bytes are
-  set aside in the player's file. Single items that can't be read are kept, and the others come (section 10.3).
+- *Why the server must save its players.* With `players.disable-saving` on, the game writes no player file any more but
+  still reads the old one at each login. So a player without a saved pack in that file gets a kit at every login, and
+  one with a saved pack gets that old pack back each time.
+- *The kit comes only if the player's file has no saved pack of the new kind.* A pack saved by a test of the new version
+  on the same world returns, and no kit. A saved pack that can't be read as a whole gives an empty pack and no kit; the
+  server tries to set its old bytes aside in the player's file, and the log says what became of them (section 10.3).
+  Single items that can't be read are kept, and the others come.
 - *Don't go back to rescue an old pack.* The older version had it in memory only, so it isn't there.
 - *Going back to an older version is not supported.* If it is done all the same, have the packs emptied first then too:
   the older version can't reach what is in them. And empty the companion's pack again before this version returns: the
-  live record's pack comes back as it was, what was put in the pack meanwhile is lost, and what was taken out of a kit
-  meanwhile stays with its owner.
+  pack this version had saved comes back as it was, what was put in the pack meanwhile is lost, and what was taken out
+  of a kit meanwhile stays with its owner.
 
 **Why this one loss, and why nothing is doubled.** The version before keeps the pack in memory only, so its last stop
 drops it, as every stop before it did. It also wrote a shadow of the pack into the player's file, under
@@ -529,11 +538,12 @@ never joins again keeps it in their file, and it does nothing.
 
 What happens otherwise:
 
-- **Updating to step 4,** from any version before it: what companions carry at that stop is lost, as at every stop
-  until then, also that of a player who is online; a shadow is not read. An owner with no record gets one kit at the
-  next join, and never again. One who has a record already, from a test build with the live record on that same world,
-  gets that pack and no kit. Tested with files of both kinds, run 115: `old_file_with_no_companion_gets_one_kit`,
-  `old_file_left_by_the_shadow_gets_one_kit`. `/companion kit`, an operator's command (#436), still gives one.
+- **Updating to this version,** the first with step 4, from any version before it: what companions carry at that stop is
+  lost, as at every stop until then, also that of a player who is online; a shadow is not read. An owner with no record
+  gets one kit at the next join, and never again. One who has a record already, from a test build with the live record
+  on that same world, gets that pack and no kit. Tested with files of both kinds, run 115:
+  `old_file_with_no_companion_gets_one_kit`, `old_file_left_by_the_shadow_gets_one_kit`. `/companion kit`, an operator's
+  command (#436), still gives one.
 - **Going back to a version before step 4:** the record stays unread in the player's file (P10), out of reach.
   Companions are new at each join, as before the fix, and each such login gives another kit, which the owner can keep.
   When step 4 returns, the record has the word again: the pack is as it was when step 4 was taken out, nothing in it
@@ -734,7 +744,7 @@ Section 3 holds, with these changes:
 | Any | Quit, stop | `CLOSED`, for good |
 
 - **Confirmed by a mark, no longer by the file's time** (replaces section 3's rule; [decision
-  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed). Each try writes the mended record with a
+  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed). Each try writes the mended record with a
   mark, 16 random bytes of the login and the number of the try (`SavedMark`), saves the player, and a task beside the
   server's thread walks the player's `.dat` for that mark (`MarkLook`, read as a stream). Found at its place, of the
   right type, the file read to its end: the freeze is lifted. Anything else, also a late answer, leaves it frozen. The
@@ -770,7 +780,7 @@ the pack first.
 | A write that throws | Fail-stop | Adopt | No work on a state that can't be saved |
 | A record that can't be read | Dead-letter: set aside, work goes on | Adapt | The owner's ruling (10.1): the companion comes. One key of ours in place of a queue: it holds the latest only (10.3), and nothing reads it |
 | The mark | Read-after-write verification | Adopt | The game's save returns nothing |
-| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed; its check is Tested (10.5); look again with each game version |
+| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed; its check is Tested (10.5); look again with each game version |
 
 ### 10.8 Still Hypothesis
 
@@ -811,7 +821,7 @@ The start checks do, from outside.
 | Check | With the switch |
 |---|---|
 | `live_start_option_is_ignored_on_another_world` | Its expectation turned round: `LIVE` in use, not `SHADOW` |
-| `demo_start_takes_back_rights_left_from_a_stop` | One demand more: started without the option, as a player's server is, the plugin says `LIVE` and the start check's driver does not answer. Hypothesis until its own run |
+| `demo_start_takes_back_rights_left_from_a_stop` | One demand more: started without the option, as a player's server is, the plugin says `LIVE`, and no answer of the start check's driver is seen within 3 seconds of a line typed for it. Hypothesis until its own run |
 | The three stop and kill rows | The same demands; they fail as unproved if the plugin says `SHADOW` |
 | Checks that compare the two changed lines: `items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once` and the others with `OneMoveChecks.IN_DOUBT_LINE`, `demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait`, the `put_away_`, `loop_ai_app_` and AI return checks with `PutAwayChecks.LEFT_LINE` | The new words |
 | `old_file_left_by_the_shadow_gets_one_kit`, `old_file_of_the_first_shadow_build_gets_one_kit` | The same demands; they are now the update itself |
@@ -868,13 +878,14 @@ switch's line.
 | One player's older file put back by itself | "Yes, like the game (Recommended)": [LIM-21](known-issues.md) |
 | The two lines that said the pack is lost | "Yes, both (Recommended)": the words above |
 | The new lines `WorkLines.packNotSaved`, `WorkLines.cannotSave` and `JoinLines.cannotReadSomeOfWhatTheyCarry` | "Yes, keep them (Recommended)": word for word as they are |
-| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), as built: the pack is kept in the player's save file, at most 1,048,576 bytes (1 MiB) for the whole record, half of what a client's reader allows (P15); a heavier stack is refused with "... is too heavy to keep safely in the pack, so it is not taken in." and stays where it was (sections 5 and 10.5) | "Yes, keep it (Recommended)" |
+| The pack is kept in the player's save file, at most 1 MiB for each pack (1,048,576 bytes for the whole record, half of what a client's reader allows, P15); a heavier stack is refused with "... is too heavy to keep safely in the pack, so it is not taken in." and stays where it was (section 5) | "Yes, keep it (Recommended)" |
 | The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
 
 **The owner still decides:**
 
 | What | Proposed |
 |---|---|
+| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read for the mark (10.5). Not asked yet: a question of its own beside the switch | Confirm it, as built |
 | The switch itself | After the steps below |
 
 Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
@@ -888,11 +899,11 @@ is not taken in." and "...'s pack can't be saved right now, so nothing is taken 
    over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
    `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c;
    merged).
-2. The owner's answers to all rows above but the switch itself: done, 2026-12-28.
+2. The owner's answers: given on 2026-12-28 to the rows under "has decided". Decision 12 and the switch itself are open.
 3. The switch's run and one full run on Windows, on its own commit, and the owner's word on it. It is merged only if its
    run shows all of the list below.
-4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back), the pause of
-   redeploys first: what the companions of players who are online carry at that stop is lost.
+4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back) in their
+   order, the pause of redeploys first: what the companions of players who are online carry at that stop is lost.
 5. SES-16, SES-22, SES-27 and SES-28 (the update itself) played. SES-28 needs an account whose companion has never been
    on the live record in that copy of the world.
 6. After that, the shadow taken out, which closes #478.
