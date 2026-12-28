@@ -10,9 +10,8 @@ demo's record of rights given and on the server's operator list. Then it reads b
 because the plugin's own stop takes rights back too. CASES below are the two starts and what each must show.
 
 Neither start is given the start option of stop_kill_check.py, as a player's server has none. The ordinary one gets far
-enough to show what that means: it must say that the live record is in use, and no answer of the start check's driver
-(StartCheckDriver) may be seen within SILENCE seconds of a line typed for it. That is all it shows of the driver: a
-later answer is not looked for. stop_kill_check.py always gives the option, so it can't show either.
+enough to show what that means: it must say that the live record is in use, and the start check's driver
+(StartCheckDriver) must not answer. stop_kill_check.py always gives the option, so it can't show either.
 
 Each start adds one row to the checks' results file, in the runner's own form, and the judge counts it. Nothing is
 decided here: a start that fails adds a FAIL row, and a script that breaks adds none, so the total is short and the
@@ -433,8 +432,7 @@ class DemoServer:
 
 
 def driver_answers(running):
-    """Whether an answer of the start check's driver is seen within SILENCE seconds of a line typed for it into the
-    console of a server that is up. A later answer is not looked for."""
+    """Whether the start check's driver answers a line typed for it into the console of a server that is up."""
     since = len(running.lines)
     running.send(f"startcheck join {uuid.uuid4()}")
     return running.wait_for(lambda line: DRIVER_ANSWERS in line, since, SILENCE) is not None

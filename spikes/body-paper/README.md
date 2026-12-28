@@ -922,9 +922,10 @@ for the plugin's own demo and for the demos of these checks, `SHADOW` only in ch
 reads the record under `hallonia:companion` before the companion is made, all or nothing (the core's
 [RecordAtJoin](../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java)): with no record a new companion with
 the kit, recorded in the same call; with one, empty or not, the companion as they went and no kit; with one that cannot
-be read, the companion all the same, with an empty pack and no kit, the first record over it with the old bytes set
+be read, the companion all the same, with an empty pack and no kit, the first record over it, a try to set the old bytes
 aside under `hallonia:companion_unreadable`, and one line to the owner and one to the log (Tested at a064e740, five
-checks); with a throw, nobody in that login and nothing written over it. Every write of that login goes through its one
+checks); with a throw, nobody in that login, and nothing written over it if the throw came while the record was read,
+decoded or built aside (after a later one the first record can stand). Every write of that login goes through its one
 `RecordKeeper`, which `LiveRecords` holds by the owner's id. The pack's door then counts the bytes nobody here can read
 and what a newer version keeps; the core's unit tests show that, no server check does. A second login while the
 companion is in memory is [the next section](#a-second-login-that-compares-the-record), and a write that throws [the one
