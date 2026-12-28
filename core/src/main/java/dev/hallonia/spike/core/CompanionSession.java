@@ -331,7 +331,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void left(UUID id) {
         pendingLogin.remove(id);
-        if (!contain(id, "leaving", () -> leave(id))) {
+        if (contain(id, "leaving", () -> leave(id)).isPresent()) {
             kept.remove(id);
         }
     }
