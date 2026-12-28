@@ -387,7 +387,7 @@ final class DemoChecks {
         @Override
         DemoMode demoOver(Path recordFolder) {
             return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, LoopCompanions.NONE,
-                    CompanionSettings.DEFAULTS, () -> now, recordFolder);
+                    CompanionSettings.DEFAULTS, () -> now, recordFolder, CheckDemoRecord.DEFAULT);
         }
 
         @Override
@@ -1316,7 +1316,7 @@ final class DemoChecks {
             return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
                     LoopCompanions.NONE,
                     yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder,
-                    RecordUse.SHADOW);
+                    CheckDemoRecord.DEFAULT);
         }
 
         @Override
@@ -1405,7 +1405,7 @@ final class DemoChecks {
         @Override
         DemoMode demoOver(Path recordFolder) {
             return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, LoopCompanions.NONE,
-                    new CompanionSettings(1), () -> now, recordFolder);
+                    new CompanionSettings(1), () -> now, recordFolder, CheckDemoRecord.DEFAULT);
         }
 
         @Override
@@ -2337,7 +2337,8 @@ final class DemoChecks {
          * defaults and the system clock, unless the check has its own.
          */
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, recordFolder);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, recordFolder,
+                    CheckDemoRecord.DEFAULT);
         }
 
         /**

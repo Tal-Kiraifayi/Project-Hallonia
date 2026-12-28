@@ -589,7 +589,9 @@ New, 2026-12-27:
   rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 31 `live_`
   checks of `ShadowRecordChecks` run the same rules over the live record (#490); the 32nd, the health twin
   `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with`, is in `BodyCountChecks`. `live_record_write_time`
-  covers only part of its shadow rule: it counts writes, not looks. Those that take the default demo run on the shadow.
+  covers only part of its shadow rule: it counts writes, not looks. Those that take
+  the default demo run on the live record since #495; three classes that give their own maker stay on the shadow until
+  their follow-up, step 1 of the order.
 
 ### 10.3 Reading at a join
 
@@ -745,7 +747,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 
 | What | State |
 |---|---|
-| The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. Open until a commit for main does |
+| Three classes of checks give their own maker and run on the shadow | The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed). `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` never took it: they give their own maker and still run on the shadow. Open before the switch |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The mark's two checks on Windows with today's code (10.8) | Passed in a local run on Windows, 2026-12-28, at 10858a52 (one pass); GitHub's machines are Linux. To be repeated on the switch's own commit, step 3 of the order |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
@@ -778,15 +780,17 @@ switch's line.
 
 **The order.**
 
-1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). Left of this step: the
-   checks' default demo over the live record.
+1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). Left of this step: the three
+   classes that give their own maker (`PutAwayChecks`, `SessionTroubleChecks`, `BackWhenAiTalksChecks`) over the live
+   record. The checks' default demo is over it in #495 (Tested, GitHub run 123).
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
 4. Before a server is updated to it, every owner empties their companion's pack, those who are online too: what
    companions carry at that stop is lost (section 7). The release note says so.
 5. SES-16, SES-22 and SES-27 played.
-6. After that, the shadow taken out, which closes #478. Many check demos default to it.
+6. After that, the shadow taken out, which closes #478. The three classes of step 1 leave it before
+   the switch.
 
 **The switch's run must show:**
 

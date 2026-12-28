@@ -325,7 +325,8 @@ final class ShadowRecordChecks {
                         LiveRecord.TrySeams.NONE), () -> { });
                 return live;
             }
-            DemoMode made = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
+            DemoMode made = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh(),
+                    RecordUse.SHADOW);
             made.shadowSeams(through(), bound(), lines::add);
             return made;
         }

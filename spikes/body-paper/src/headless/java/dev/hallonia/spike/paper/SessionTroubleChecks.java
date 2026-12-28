@@ -102,7 +102,7 @@ final class SessionTroubleChecks {
             this.arena = arena;
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             plugin.getLogger().addHandler(capture);
-            demo = new DemoMode(plugin, makers(), loop(), settings(), clock(),
+            demo = DemoMode.onTheShadowWithAnyMaker(plugin, makers(), loop(), settings(), clock(),
                     CheckRecordFolders.fresh());
             begin();
         }

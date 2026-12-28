@@ -122,9 +122,12 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The seat each companion sits in: the login in it is the player a record is written to, never one kept before. */
     private final Map<UUID, OwnerSeat<PlayerOwner>> seats = new HashMap<>();
 
-    /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
-    DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, Path recordFolder) {
-        this(plugin, held, beds, LoopCompanions.NONE, recordFolder);
+    /**
+     * A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. Which way
+     * it uses the owners' records ({@link RecordUse}) is always said by the caller; there is no default.
+     */
+    DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, Path recordFolder, RecordUse use) {
+        this(plugin, held, beds, LoopCompanions.NONE, recordFolder, use);
     }
 
     /**
@@ -133,16 +136,16 @@ final class DemoMode implements Listener, CompanionRoster {
      * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
      * would take back each other's rights.
      */
-    DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, Path recordFolder) {
-        this(plugin, held, beds, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
+    DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, Path recordFolder, RecordUse use) {
+        this(plugin, held, beds, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder, use);
     }
 
     /**
      * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
      */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, CompanionSettings settings,
-             InstantSource clock, Path recordFolder) {
-        this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, RecordUse.SHADOW);
+             InstantSource clock, Path recordFolder, RecordUse use) {
+        this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, use);
     }
 
     /** As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. */
@@ -151,10 +154,15 @@ final class DemoMode implements Listener, CompanionRoster {
         this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker));
     }
 
-    /** With any maker of its companions, and the shadow: a check gives one whose companions throw. */
-    DemoMode(Plugin plugin, MemberMaker<PlayerOwner, DemoCompanion> maker, LoopCompanions loop,
-             CompanionSettings settings, InstantSource clock, Path recordFolder) {
-        this(plugin, loop, settings, clock, recordFolder, new Way(new ShadowRecords(plugin), maker));
+    /**
+     * With any maker of its companions, over the shadow, by its name: a check gives one whose companions throw. The
+     * live record reads through {@link CompanionMaker} itself ({@link LiveRecords#readBefore}), so a maker of another
+     * kind has no live way yet.
+     */
+    static DemoMode onTheShadowWithAnyMaker(Plugin plugin, MemberMaker<PlayerOwner, DemoCompanion> maker,
+                                            LoopCompanions loop, CompanionSettings settings, InstantSource clock,
+                                            Path recordFolder) {
+        return new DemoMode(plugin, loop, settings, clock, recordFolder, new Way(new ShadowRecords(plugin), maker));
     }
 
     private DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock,

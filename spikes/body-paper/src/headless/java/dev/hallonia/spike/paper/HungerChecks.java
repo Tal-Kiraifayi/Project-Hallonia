@@ -1355,7 +1355,7 @@ final class HungerChecks {
             startCompanion(arena, OWNER_DX, 0);
             packNoFood();
             demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
-                    CheckRecordFolders.fresh());
+                    CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
             typed = AiOrderChecks.TypedScene.joined(arena, demo, StandInPlayer.NAME, TYPED_DZ);
         }
 

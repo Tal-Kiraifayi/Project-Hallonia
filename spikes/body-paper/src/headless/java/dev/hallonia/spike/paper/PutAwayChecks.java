@@ -238,8 +238,8 @@ final class PutAwayChecks {
             ending.guardedStart(() -> {
                 itemsBefore = new HashSet<>(arena.world.getEntitiesByClass(Item.class).stream()
                         .map(Entity::getUniqueId).toList());
-                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker(), loop(),
-                        CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh());
+                demo = DemoMode.onTheShadowWithAnyMaker(JavaPlugin.getPlugin(SpikePlugin.class), maker(),
+                        loop(), CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh());
                 ending.onEnd(() -> {
                     takingOut = TakingOut.GOES;
                     demo.removeAll();

@@ -13,6 +13,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * How many bodies a companion has once its area has unloaded and loaded again: one, its own. Every mannequin on the
@@ -57,9 +58,14 @@ final class BodyCountChecks {
                 new NewCompanionAtFullHealth(true, RecordUse.SHADOW));
     }
 
-    /** The one whose rule is another where a join reads the record; it has an arena, so it comes last of all checks. */
+    /**
+     * The two over the checks' default record ({@link CheckDemoRecord}), which is the live one. The join's rule is
+     * another there; the demo is not asked for the live record by name, so that this check also catches a default
+     * gone back to the shadow. They have an arena, so they come last of all checks.
+     */
     static List<Check> live() {
-        return List.of(new NewCompanionAtFullHealth(true, RecordUse.LIVE));
+        return List.of(new NewCompanionAtFullHealth(true, RecordUse.LIVE),
+                new NewCompanionAtFullHealth(false, RecordUse.LIVE));
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -922,8 +928,10 @@ final class BodyCountChecks {
      * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
      * and loads again; a new companion is as a join makes it).
      *
-     * <p>Over a live record a join brings the companion as they went, with the same health (the stored-record page,
+     * <p>Over the live record a join brings the companion as they went, with the same health (the stored-record page,
      * sections 1, 2 and 10.3): that first body has what the last one had as it went, which the companion kept.
+     * {@code /companion fresh} reads no record (10.3), so over the live record too its first body has full health.
+     * The shadow's two run over the shadow, which they ask for by name; the live ones take the checks' default demo.
      */
     private static final class NewCompanionAtFullHealth extends DemoChecks.DemoWithStandInPlayer {
         private static final int COME_AT = 5;
@@ -953,25 +961,27 @@ final class BodyCountChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return on == RecordUse.LIVE ? ShadowRecordChecks.liveDemo(arena.held, arena.beds, recordFolder)
-                    : super.demoOver(recordFolder);
+            return on == RecordUse.LIVE ? super.demoOver(recordFolder)
+                    : new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, recordFolder,
+                    RecordUse.SHADOW);
         }
 
         @Override
         public String id() {
+            String rule = byJoining ? "join_after_a_hurt_body_went_has_" : "fresh_after_a_hurt_body_went_has_";
             if (on == RecordUse.LIVE) {
-                return "live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with";
+                return "live_demo_" + rule + (byJoining ? "the_health_it_went_with" : "full_health");
             }
-            return byJoining ? "demo_join_after_a_hurt_body_went_has_full_health"
-                    : "demo_fresh_after_a_hurt_body_went_has_full_health";
+            return "shadow_demo_" + rule + "full_health";
         }
 
         @Override
         public String claim() {
             return (byJoining ? "Its owner leaving and joining again" : "/companion fresh") + " after the demo companion's hurt"
                     + " body went with its area, the new companion's first body has "
-                    + (on == RecordUse.LIVE ? "the health that body went with, over the live record"
-                    : "full health, 20");
+                    + (on == RecordUse.SHADOW ? "full health, 20, over the shadow"
+                    : byJoining ? "the health that body went with, over the live record"
+                    : "full health, 20, over the live record");
         }
 
         @Override
@@ -1054,7 +1064,7 @@ final class BodyCountChecks {
                     floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
             expect(companion != before, "the companion was not replaced");
             expect(wentHealth > 0.0 && wentHealth < FULL_HEALTH, Checks.fmt("its body went with health %.1f, not hurt", wentHealth));
-            double due = on == RecordUse.LIVE ? wentHealth : FULL_HEALTH;
+            double due = on == RecordUse.LIVE && byJoining ? wentHealth : FULL_HEALTH;
             expect(madeWith == due, Checks.fmt("the new companion's first body has %.1f, and should have %.1f",
                     madeWith, due));
             expect(!byJoining || madeFromWhereItStood > 16.0, Checks.fmt("joining again, their first body was made %.1f"
