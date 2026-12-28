@@ -362,7 +362,7 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 689 checks; 685 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
 GitHub run 120, on 1bcec7ea, where it was joined with #490 and #492). The newest of those is of an item of the record
 that can't be read (`join_an_unreadable_item_is_kept_and_told`, floor number 150;
-[Files from before](#files-from-before-and-the-record-off-and-on-again)).
+[Files from before](#files-from-before-and-the-record-off-and-on-again)).
 The branch of #493 has 692 checks, 688 expected: its three new ones, floors 153 to 155
 (`request_screen_hand_over_refused_is_whole_in_the_live_record` and its two kin), have not run (Hypothesis).
 
