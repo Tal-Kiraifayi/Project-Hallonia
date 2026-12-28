@@ -49,7 +49,7 @@ final class JoinChecks {
     private static final int OFF_HAND = 41;
     /** Below what heals and above what starves, so that neither changes the health. */
     static final int HUNGRY = 7;
-    private static final double HURT = 11.0;
+    static final double HURT = 11.0;
     private static final double FULL_HEALTH = 20.0;
 
     private JoinChecks() {
@@ -171,10 +171,19 @@ final class JoinChecks {
             CompanionMaker maker = new CompanionMaker(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME,
                     event -> { }, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
-                    clock(), CheckRecordFolders.fresh(), RecordUse.LIVE);
-            made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add,
-                    tries()), this::beforeTheWelcome);
+                    clock(), CheckRecordFolders.fresh(), use());
+            if (use() == RecordUse.SHADOW) {
+                made.shadowSeams(through(), bound(), lines::add);
+            } else {
+                made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add,
+                        tries()), this::beforeTheWelcome);
+            }
             return made;
+        }
+
+        /** How the next demo put at work uses its owners' records: live, but for a check that switches it. */
+        RecordUse use() {
+            return RecordUse.LIVE;
         }
 
         /** The time the demo goes by, for a wait to run out. */
