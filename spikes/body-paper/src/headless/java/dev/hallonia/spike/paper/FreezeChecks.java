@@ -888,8 +888,7 @@ final class FreezeChecks {
                         packIs(Map.of(0, new ItemStack(Material.BREAD)));
                         companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
                     }),
-                    until(() -> companion.isEating()),
-                    doIt(() -> {
+                    whenAMealIsUnderWay(() -> {
                         demo.recordNow(login.id());
                         expect(inTheRecordOf(self()).equals(ONE_BREAD), "not staged: the record holds "
                                 + inTheRecordOf(self()));
@@ -898,7 +897,9 @@ final class FreezeChecks {
                                 setSlot(slot, new ItemStack(Material.STONE, 64));
                             }
                         });
-                        expect(companion.mealInHand() != null, "not staged: the meal is over before the quit");
+                        expect(companion.mealInHand() != null && companion.body() != null
+                                && companion.body().hasActiveItem(), "not staged: the meal is over before the quit ("
+                                + aboutTheMeal() + ")");
                         writtenBefore = writesOfNoTry;
                         logOut();
                     }),

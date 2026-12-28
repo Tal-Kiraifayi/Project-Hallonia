@@ -759,8 +759,8 @@ final class StandstillChecks {
                         packIs(Map.of(0, new ItemStack(Material.BREAD, BREAD)));
                         companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
                     }),
-                    until(() -> companion.isEating()),
-                    doIt(() -> freezesBy("the string put in", () -> setSlot(5, new ItemStack(Material.STRING)))),
+                    whenAMealIsUnderWay(() -> freezesBy("the string put in",
+                            () -> setSlot(5, new ItemStack(Material.STRING)))),
                     ticks(2),
                     doIt(() -> expectItIsBesideThePack("at once")),
                     ticks(STANDS),
@@ -783,7 +783,7 @@ final class StandstillChecks {
         }
 
         private void expectItIsBesideThePack(String when) {
-            expect(!companion.isEating(), when + ": it eats");
+            expect(!companion.isEating(), when + ": it eats (" + aboutTheMeal() + ")");
             expect(ShadowRecordChecks.tally(beside()).equals(Map.of(Material.BREAD, 1)), when + ": beside the pack is "
                     + beside());
             expect(inPack().getOrDefault(Material.BREAD, 0) == BREAD && onTheGround().isEmpty()

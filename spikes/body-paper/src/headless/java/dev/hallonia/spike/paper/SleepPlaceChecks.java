@@ -1009,6 +1009,12 @@ final class SleepPlaceChecks {
             if (!said.contains(TO_THE_POST)) {
                 return null; // It waits for its turn at the scan.
             }
+            if (timesSaid("ate") != 0) {
+                // Paper ends a meal by the wall clock when the server falls behind: the scene was not staged.
+                return verdict(false, "not staged: the bread was eaten before the scan took its turn, so the meal"
+                        + " did not outlast the wait for it, at tick " + tick + ", eaten in the pack " + bread()
+                        + " of " + breadAtStart + "; log: " + log());
+            }
             boolean ended = timesSaid("stopped eating") == 1 && !body().hasActiveItem();
             boolean nothingLost = bread() == breadAtStart && timesSaid("ate") == 0;
             String detail = Checks.fmt("it was eating when its owner lay down at tick %d, with the bread in its hand "
