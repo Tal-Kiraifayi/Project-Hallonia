@@ -582,7 +582,6 @@ final class OldFileChecks {
     private static final class AnUnreadableItemIsKeptAndTold extends OldFileCheck {
         private static final int NEWER_SLOT = 5;
         private static final String NEWER_ID = "minecraft:string";
-        private static final String WARNING = "that could not be read";
         private final byte[] newer = itemOf(THIS_VERSION + 100_000, NEWER_ID, 3);
         private long warnedBefore;
 
@@ -611,7 +610,8 @@ final class OldFileChecks {
         }
 
         private long warnings() {
-            return lines.stream().filter(line -> line.contains(WARNING)).count();
+            String words = JoinLines.unreadItemsForTheLog(1, "owner " + self().getUniqueId());
+            return lines.stream().filter(words::equals).count();
         }
 
         /** After the welcome, the owner was told the line this many times; the log has this many warnings more. */

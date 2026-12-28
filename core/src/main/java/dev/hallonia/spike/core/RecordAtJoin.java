@@ -120,7 +120,11 @@ public final class RecordAtJoin<I, M> {
         return line;
     }
 
-    /** The same line, kept: it is cleared by {@link #ownerLineTold} once the send has succeeded. */
+    /**
+     * The same line, kept: it is cleared by {@link #ownerLineTold} once the send has succeeded. It is also the line of
+     * items that could not be read, at a first login and at a second one; the caller tries it on a tick and again if
+     * it throws, so an owner who quits at once may not see it. The log's line stands in any case.
+     */
     public Optional<String> ownerLine() {
         return ownerLine.or(() -> unreadLine);
     }
