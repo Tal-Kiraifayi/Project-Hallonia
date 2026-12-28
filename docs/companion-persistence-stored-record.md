@@ -751,7 +751,7 @@ Section 3 holds, with these changes:
   API can't read the file of a player who is online (P19), so a small reader of our own does. Tested by
   `write_that_threw_is_lifted_by_the_mark` and, for a save beside an open look,
   `save_replaces_the_file_while_a_look_has_it_open`: on Linux in run 116, on Windows 11 in one local full run at
-  ff9f3a9c (2026-12-27) and again in a local run on Windows, 2026-12-28, at 10858a52.
+  ff9f3a9c (2026-12-27) and again in local runs on Windows, 2026-12-28, at 10858a52 and 37a291e2.
 - **The ten seconds** (`MarkLook.LIMIT_NANOS`) bound how long an answer is accepted, not how long the system may hang.
   An opening or a read that hangs keeps its thread, one of two for all players (`LookThreads`), until the system lets
   go; until then every later look of that login finds nothing, and the pack stays frozen.
@@ -786,7 +786,7 @@ the pack first.
 
 | Claim | How to check it |
 |---|---|
-| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | Tested: they passed again in the local full run on Windows at 7772e7e7, 2026-12-28 (one pass) |
+| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | Tested: they passed again in local full runs on Windows, 2026-12-28, at 7772e7e7 and at 37a291e2, the switch with main joined (one pass each) |
 | The writes of a click under way cost nothing a player feels | `record_write_time` with the cursor counted in |
 | What a stack too big for a client's reader does (P15) | Not checked |
 | The first-written lines are what a player reads well | SES-22 to SES-26 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
@@ -796,10 +796,11 @@ the pack first.
 **What it is.** One line in `SpikePlugin`: the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
-**State of slice 9:** built. Tested in one local full run on Windows, 2026-12-28, at 7772e7e7: 696 of 700, only the
-known gaps failed. What came after that commit (one demand more of the ordinary demo start, below, and main joined with the
-last changes of #496) is Hypothesis until its own run. It is merged only with the run listed at the end of this section
-and the owner's word on it.
+**State of slice 9:** built, and Tested at 37a291e2, 2026-12-28: GitHub run
+[127](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52377913414), five of five
+full Paper passes with 696 of 700, and one local full run on Windows with 696 of 700; only the four known gaps failed.
+NeoForge in run 127: 82 of 84 in five of five, only its two known gaps failed. Only Markdown was changed after that
+commit. It is merged only with the owner's word on it; the sessions by hand (SES-28 and the others) are open.
 Changed with the line:
 
 - *The lines a player reads.* The line for items in doubt ends "Logging out and back in ends it too, and keeps the pack
@@ -821,7 +822,7 @@ The start checks do, from outside.
 | Check | With the switch |
 |---|---|
 | `live_start_option_is_ignored_on_another_world` | Its expectation turned round: `LIVE` in use, not `SHADOW` |
-| `demo_start_takes_back_rights_left_from_a_stop` | One demand more: started without the option, as a player's server is, the plugin says `LIVE`, and no answer of the start check's driver is seen within 3 seconds of a line typed for it. Hypothesis until its own run |
+| `demo_start_takes_back_rights_left_from_a_stop` | One demand more: started without the option, as a player's server is, the plugin says `LIVE`, and no answer of the start check's driver is seen within 3 seconds of a line typed for it. Tested, run 127; a demo left on the shadow fails it (Tested, one local run at 2949aa0e). That it fails when a driver does answer is shown by its unit test alone |
 | The three stop and kill rows | The same demands; they fail as unproved if the plugin says `SHADOW` |
 | Checks that compare the two changed lines: `items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once` and the others with `OneMoveChecks.IN_DOUBT_LINE`, `demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait`, the `put_away_`, `loop_ai_app_` and AI return checks with `PutAwayChecks.LEFT_LINE` | The new words |
 | `old_file_left_by_the_shadow_gets_one_kit`, `old_file_of_the_first_shadow_build_gets_one_kit` | The same demands; they are now the update itself |
@@ -854,7 +855,7 @@ The number of checks stays as it was: no row came or went.
 |---|---|
 | The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496 (Tested: one local run on Windows, 2026-12-28, at 6de8d39c, 692 of 696, only the known gaps failed). The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed) |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
-| The mark's two checks on Windows with today's code (10.8) | Passed in local runs on Windows, 2026-12-28, at 10858a52 and at the switch, 7772e7e7 (one pass each); GitHub's machines are Linux |
+| The mark's two checks on Windows with today's code (10.8) | Passed in local runs on Windows, 2026-12-28, at 10858a52, and at the switch, 7772e7e7 and 37a291e2 (one pass each); GitHub's machines are Linux |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
 
@@ -900,15 +901,17 @@ is not taken in." and "...'s pack can't be saved right now, so nothing is taken 
    `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c;
    merged).
 2. The owner's answers: given on 2026-12-28 to the rows under "has decided". Decision 12 and the switch itself are open.
-3. The switch's run and one full run on Windows, on its own commit, and the owner's word on it. It is merged only if its
-   run shows all of the list below.
+3. The switch's run and one full run on Windows, on its own commit: done at 37a291e2, 2026-12-28, and they show all of
+   the list below. The owner's word on it: open. It is merged only with that.
 4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back) in their
    order, the pause of redeploys first: what the companions of players who are online carry at that stop is lost.
 5. SES-16, SES-22, SES-27 and SES-28 (the update itself) played. SES-28 needs an account whose companion has never been
    on the live record in that copy of the world.
 6. After that, the shadow taken out, which closes #478.
 
-**The switch's run must show:**
+**The switch's run must show,** and did (Tested: 1 and 2 in run 127 and the local run at 37a291e2; 3 in one local run on
+Windows at 2949aa0e, that commit with `SHADOW` planted and not pushed: 691 of 700, and besides the known gaps exactly
+these five rows failed):
 
 1. Five full Paper passes, only the known gaps failing. The checks of old files and of off and on again are among them.
 2. The plugin's own start line saying `in use: LIVE`: in the start check's world with the option and without it, and in
