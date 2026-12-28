@@ -75,8 +75,10 @@ final class DoubtChecks {
         }
 
         private void expectOnceInTheFile(String name, Map<Material, Integer> all, Map<Material, Integer> file) {
-            ShadowRecordChecks.conservation(all, file,
-                    ShadowRecordChecks.plus(onTheCursorButMarkers(), onTheGround()))
+            // What lies on the ground is out of the file; only what is on the cursor may be in it or not.
+            Map<Material, Integer> notOnTheGround = ShadowRecordChecks.plus(onTheCursorButMarkers(),
+                    ShadowRecordChecks.plus(inPack(), inInventory(self())));
+            ShadowRecordChecks.conservation(notOnTheGround, file, onTheCursorButMarkers())
                     .forEach(line -> wrong.add(name + ", in the file: " + line));
             expect(inPlay().equals(all), name + ": in play is " + inPlay() + ", and should be " + all);
             traces.add(name + ": " + file);
@@ -121,8 +123,9 @@ final class DoubtChecks {
 
     /**
      * Each move that the game makes over the pack's window with items in doubt, then the owner saved in that same call:
-     * each item is once in the file, record and inventory together. Only what is on the cursor or on the ground may be
-     * missing from it. The owner has nothing else that a move could change, so that no other write hides a missing one.
+     * each item is once in the file, record and inventory together. Only what is on the cursor may be missing from it,
+     * and what was dropped is on the ground and not in it. The off-hand key is refused and moves nothing. The owner has
+     * nothing else that a move could change, so that no other write hides a missing one.
      */
     private static final class MoveIsInTheFileAtOnce extends DoubtCheck {
         /**
@@ -156,8 +159,9 @@ final class DoubtChecks {
         public String claim() {
             return "Items in doubt, a live record, and the owner saved in the call of the click: after the off-hand key"
                     + " (both places full, either one empty), a number key, a shift-click out and in, a put-down, a"
-                    + " swap with the cursor, a pick-up, a double-click, a drag and a drop each item is once in the"
-                    + " file, or on the cursor or the ground; an off-hand key that moves nothing tells the owner so";
+                    + " swap with the cursor, a pick-up, a double-click and a drag each item is once in the file, or"
+                    + " on the cursor; after a drop the 3 bread are on the ground and none is in the file; the"
+                    + " off-hand key changes no slot and the owner is told the line on items in doubt, once";
         }
 
         private List<Move> moves() {
@@ -187,9 +191,7 @@ final class DoubtChecks {
                     new Move("a drag in the pack", new Before(null, null, null, LOGS), () -> drags(1, 2), THE_LOGS,
                             NOTHING),
                     new Move("a drag over both", new Before(null, null, null, LOGS),
-                            () -> drags(1, ShadowRecordChecks.HOTBAR_RAW), HALF_THE_LOGS, HALF_THE_LOGS),
-                    new Move("a drop", new Before(BREAD, null, null, null),
-                            () -> player.clickNow(PACK_SLOT, 1, "THROW"), NOTHING, NOTHING));
+                            () -> drags(1, ShadowRecordChecks.HOTBAR_RAW), HALF_THE_LOGS, HALF_THE_LOGS));
         }
 
         @Override
@@ -199,24 +201,28 @@ final class DoubtChecks {
             whole.addAll(offHandKey("the off-hand key in", new Before(null, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key out", new Before(BREAD, null, null, null)));
             moves().forEach(move -> whole.addAll(isMade(move)));
+            whole.addAll(isDropped());
             whole.add(() -> verdict(String.join(" | ", traces)));
             return whole;
         }
 
-        /** Whether the key moves anything is not judged: only that the file is right, and that a refusal is told. */
+        /** Over a live record this key is refused, with the line that stands for items in doubt everywhere. */
         private List<Step> offHandKey(String name, Before before) {
-            return staged(name, before, () -> {
-                Map<Integer, ItemStack> packBefore = copyOfThePack();
-                ItemStack handBefore = self().getInventory().getItemInOffHand().clone();
-                int toldBefore = player.told().size();
+            return staged(name, before, () -> expectRefused(name, companion.itemsInDoubtLine(), () -> {
                 List<ClickType> heard = clicksHeardDuring(
                         () -> player.clickNow(PACK_SLOT, OFF_HAND_BUTTON, "SWAP"));
                 expect(heard.equals(List.of(ClickType.SWAP_OFFHAND)), name + ": not staged, the clicks heard were "
                         + heard);
-                boolean moved = !packBefore.equals(carried())
-                        || !handBefore.equals(self().getInventory().getItemInOffHand());
-                expect(moved || player.told().size() > toldBefore, name
-                        + ": nothing moved, and the owner was not told");
+            }));
+        }
+
+        /** The whole stack thrown out of the pack; that none of it is in the file is judged with the save. */
+        private List<Step> isDropped() {
+            return staged("a drop", new Before(BREAD, null, null, null), () -> {
+                player.clickNow(PACK_SLOT, 1, "THROW");
+                expect(onTheGround().equals(THE_BREAD) && carried().isEmpty() && inInventory(self()).isEmpty(),
+                        "a drop: on the ground is " + onTheGround() + " of " + THE_BREAD + ", the pack holds "
+                                + carried() + ", the owner " + inInventory(self()));
             });
         }
 
