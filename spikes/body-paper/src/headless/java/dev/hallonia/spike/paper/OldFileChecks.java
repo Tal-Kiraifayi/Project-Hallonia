@@ -32,7 +32,7 @@ import org.bukkit.persistence.PersistentDataType;
  * by the game for a player of the check's own, with that in it, but for the one of an older game version, which is
  * written byte by byte ({@link NbtRecipe}). Names and ids are made up.
  *
- * <p>Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * <p>Which run showed them, and what makes each check fail, is in the README.
  */
 final class OldFileChecks {
     /** Something another plugin keeps in the player's data. */
