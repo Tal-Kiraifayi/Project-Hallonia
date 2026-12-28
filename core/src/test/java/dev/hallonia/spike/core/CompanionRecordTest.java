@@ -37,6 +37,30 @@ class CompanionRecordTest {
         assertEquals(written, reading.record());
     }
 
+    /** Key by key and by its literal names, as the first build wrote it (483f4ce6): files with it are out there. */
+    @Test
+    void aRecordAsTheFirstBuildWroteItIsRead() {
+        MapRecordStore store = new MapRecordStore();
+        RecordStore inSlot = store.child();
+        inSlot.putInteger("slot", 41);
+        inSlot.putBytes("item", SWORD);
+        RecordStore besideThePack = store.child();
+        besideThePack.putBytes("item", new byte[] {7});
+        RecordStore notRead = store.child();
+        notRead.putInteger("slot", 5);
+        notRead.putBytes("bytes", NEWER);
+        store.putInteger("format", 1);
+        store.putList("slots", List.of(inSlot));
+        store.putList("beside", List.of(besideThePack));
+        store.putList("unread", List.of(notRead));
+        store.putInteger("food", 17);
+        store.putDecimal("saturation", 3.5);
+        store.putDecimal("health", 11.5);
+        assertEquals(new CompanionRecord(Map.of(41, SWORD), List.of(new byte[] {7}),
+                List.of(new CompanionRecord.Unread(5, NEWER)), 17, 3.5, OptionalDouble.of(11.5)),
+                CompanionRecord.read(store).record());
+    }
+
     @Test
     void healthLeftOutIsAbsentAndComesBackAbsent() {
         MapRecordStore store = new MapRecordStore();

@@ -105,6 +105,8 @@ final class Checks {
         checks.addAll(SearchTurnChecks.all());
         // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).
         checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
+        // After even that one: they use no arena, only floors of their own in the End, so no arena moves.
+        checks.addAll(OldFileChecks.all());
         return checks;
     }
 
