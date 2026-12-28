@@ -57,7 +57,8 @@ import org.bukkit.inventory.PlayerInventory;
  * @platform.neoforge pack-key-exchange: Not built.
  * @platform.paper key-in-doubt: With items in doubt a number key's exchange is the game's own: it announces the hotbar
  *     slot with PlayerInventorySlotChangeEvent, and the record is written there. It announces no change of the off
- *     hand, so over a live record SWAP_OFFHAND is cancelled then. Hypothesis: read, not run.
+ *     hand, so over a live record SWAP_OFFHAND is cancelled then. Tested in GitHub run 115 at b1199cac (2026-12-27):
+ *     record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done passes.
  * @platform.neoforge key-in-doubt: Not built.
  */
 final class PackRecordEvents implements Listener {
