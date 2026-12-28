@@ -1,5 +1,5 @@
-# Not counted: the starts with planted faults for #485 (a worker's moves keep every item once) at de88f7c260c50276dcd90c01d1e1d7d1b0505268.
-# Each start holds one fault that the checks named beside it must see.
+# Not counted: the starts with planted faults for #486 (a small repair and checks before the switch) at 6b14c12356608f4eb215787c285e4fee7f5d5876.
+# Each start holds one fault that the check named beside it must see.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -22,69 +22,44 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # a: Fault a2, Pickup's door line taken out: shows in 'refused: the paper does not lie where it lay'
-    '485a': {
+    # a: Planted fault a2: the ask outlives a death; never pushed
+    '486a': {
         'run': 1,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/Pickup.java',
-             '        if (worker.pack().refusalForAJob(lying) != null) {\n            // The stored record\'s door (section 5 of its page): the "no room" a job knows; it stays lying.\n            return;\n        }\n',
+            ('src/main/java/dev/hallonia/spike/paper/DemoCompanion.java',
+             '            asksToBeReplaced = false;\n',
              ''),
         ],
-        'proofs': [("Fault a2, Pickup's door line taken out: shows in 'refused: the paper does not lie where it lay'",
-                    'record_pickup_by_the_worker', 'FAIL', r'')],
+        'proofs': [('Planted fault a2: the ask outlives a death; never pushed',
+                    'frozen_companion_that_asked_to_be_replaced_and_died_is_not_replaced', 'FAIL', r'')],
     },
-    # b: Fault b2, collect's door line taken out: shows in 'refused: the result is ..., not what it was'
-    '485b': {
+    # b: Planted fault b2: a live record writes for any login; never pushed
+    '486b': {
         'run': 2,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
-             '        if (worker.pack().refusalForAJob(done) != null) {\n            // The stored record\'s door: the "no room" this job knows. The piece stays in the furnace.\n            return false;\n        }\n',
-             ''),
+            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
+             '        if (!isOf(player)) {\n',
+             '        if (false && !isOf(player)) {\n'),
         ],
-        'proofs': [("Fault b2, collect's door line taken out: shows in 'refused: the result is ..., not what it was'",
-                    'record_furnace_result_by_the_worker', 'FAIL', r'')],
+        'proofs': [('Planted fault b2: a live record writes for any login; never pushed',
+                    'record_of_a_wrong_login_is_skipped', 'FAIL', r'')],
     },
-    # c: Fault c2, the refused log is lost: shows in 'refused: the input is ..., not what it was' and the count
-    '485c': {
+    # c: Planted fault c2: a settled look builds for a big pack though nothing changed; never pushed
+    '486c': {
         'run': 3,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
-             "            // The stored record's door: this piece comes into the pack again, so it is asked like any other.\n",
-             '            slots.setSmelting(null);\n'),
+            ('../../core/src/main/java/dev/hallonia/spike/core/RecordKeeper.java',
+             '        if (pack.asRecord() == lookedAt && base == lookedBase && stillUnread == lookedUnread) {\n',
+             '        if (!pack.settled() && pack.asRecord() == lookedAt && base == lookedBase && stillUnread == lookedUnread) {\n'),
+            ('../../core/src/main/java/dev/hallonia/spike/core/RecordKeeper.java',
+             '            if (!base.equals(whole.without(tooBig))) {\n',
+             '            if (!base.equals(whole.without(tooBig)) || pack.settled() && whole.size() > 300_000) {\n'),
         ],
-        'proofs': [("Fault c2, the refused log is lost: shows in 'refused: the input is ..., not what it was' and the count",
-                    'record_furnace_one_back_to_burn', 'FAIL', r'')],
-    },
-    # d: Fault d2, runOutOfFuel's refusal clause taken out: shows in 'refused: the input is ..., not what it was'
-    '485d': {
-        'run': 4,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
-             '        if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {\n',
-             '        if (!Items.isNothing(uncooked)) {\n'),
-        ],
-        'proofs': [("Fault d2, runOutOfFuel's refusal clause taken out: shows in 'refused: the input is ..., not what it was'",
-                    'record_furnace_rest_comes_back', 'FAIL', r'')],
-    },
-    # e: Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'
-    '485e': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackDoor.java',
-             '        if (told.add(line)) {\n',
-             '        if (told.add(line) || told.contains(line)) {\n'),
-        ],
-        'proofs': [("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
-                    'record_pickup_by_the_worker', 'FAIL', r''),
-                   ("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
-                    'record_furnace_result_by_the_worker', 'FAIL', r''),
-                   ("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
-                    'record_furnace_one_back_to_burn', 'FAIL', r'')],
+        'proofs': [('Planted fault c2: a settled look builds for a big pack though nothing changed; never pushed',
+                    'record_idle_look_near_the_bound_time_and_bytes', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
