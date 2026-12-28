@@ -666,8 +666,7 @@ final class SecondLoginChecks {
                                 setSlot(0, new ItemStack(Material.BREAD, 8));
                                 companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
                             }),
-                            until(() -> companion.isEating()),
-                            doIt(() -> beforeTheQuit(() -> {
+                            whenAMealIsUnderWay(() -> beforeTheQuit(() -> {
                                 nowThrowsAt(Throwing.THE_END_OF_A_MEAL, error);
                                 nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
                             }))),
@@ -1132,8 +1131,7 @@ final class SecondLoginChecks {
                                 packIs(Map.of(0, new ItemStack(BREAD)));
                                 companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
                             }),
-                            until(() -> companion.isEating()),
-                            doIt(() -> {
+                            whenAMealIsUnderWay(() -> {
                                 for (int slot = 0; slot < HELMET; slot++) {
                                     setSlot(slot, new ItemStack(Material.STONE, 64));
                                 }

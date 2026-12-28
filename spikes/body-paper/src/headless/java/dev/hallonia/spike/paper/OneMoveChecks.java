@@ -1393,6 +1393,7 @@ final class OneMoveChecks {
         private static final int HUNGRY = 6;
         private static final int LOOK_AFTER = 40;
         private int doubtAt = -1;
+        private final MealWatch meal = new MealWatch();
 
         @Override
         public String id() {
@@ -1424,7 +1425,7 @@ final class OneMoveChecks {
                 companion.hunger().set(HUNGRY, 0.0F);
             }
             if (doubtAt < 0) {
-                if (tick > WORK_AT && companion.isEating()) {
+                if (tick > WORK_AT && meal.underWay(companion)) {
                     putInDoubt(companion.pack());
                     doubtAt = tick;
                 }
@@ -1440,8 +1441,9 @@ final class OneMoveChecks {
             boolean pass = !companion.isEating() && !body().hasActiveItem() && inPack == 7 && kept == 1 && lying == 0
                     && food <= HUNGRY;
             return verdict(pass, Checks.fmt("eating %b, an item in use %b; bread in the pack %d (wanted 7), kept beside"
-                    + " it %d (wanted 1), on the ground %d (wanted 0); food %d (wanted at most 6)",
-                    companion.isEating(), body().hasActiveItem(), inPack, kept, lying, food));
+                    + " it %d (wanted 1), on the ground %d (wanted 0); food %d (wanted at most 6); %s",
+                    companion.isEating(), body().hasActiveItem(), inPack, kept, lying, food,
+                    meal.detail(companion)));
         }
     }
 

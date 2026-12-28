@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -138,6 +139,7 @@ final class ShadowRecordChecks {
         /** What the plugin's stop does to the demo at work, once. */
         Runnable stopTheDemo;
         DemoCompanion companion;
+        private final MealWatch meal = new MealWatch();
         private List<Step> steps;
         private int at;
 
@@ -240,6 +242,25 @@ final class ShadowRecordChecks {
 
         static Step until(BooleanSupplier holds) {
             return () -> holds.getAsBoolean() ? null : WAIT;
+        }
+
+        /**
+         * Waits until a meal is under way by the game's count (the piece in hand and the body using it), then does
+         * the action in that same call: a meal the clock ends in between can't be missed by the action.
+         */
+        final Step whenAMealIsUnderWay(Runnable action) {
+            return () -> {
+                if (!meal.underWay(companion)) {
+                    return WAIT;
+                }
+                action.run();
+                return null;
+            };
+        }
+
+        /** What the game said of the meal, for the detail of a check that still fails. */
+        final String aboutTheMeal() {
+            return meal.detail(companion);
         }
 
         static Step ticks(int count) {
@@ -1039,6 +1060,23 @@ final class ShadowRecordChecks {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
             AtomicReference<Boolean> overAtTheBaseline = new AtomicReference<>(false);
             AtomicReference<Integer> foodAtTheBaseline = new AtomicReference<>(0);
+            AtomicBoolean taken = new AtomicBoolean(false);
+            Runnable baseline = () -> {
+                if (taken.getAndSet(true)) {
+                    return;
+                }
+                total.set(everything());
+                // The meal's state is taken at the baseline's moment. One over by then is already out of the
+                // baseline, and the claim of a meal under way was not staged: the check says so, and credits
+                // nothing. Only a meal that ends after it can be credited, below.
+                overAtTheBaseline.set(companion.body() == null || !companion.body().hasActiveItem());
+                foodAtTheBaseline.set(companion.hunger().foodLevel());
+                if (afterItsTick) {
+                    player.hangUpAfterItsTick();
+                } else {
+                    player.hangUp();
+                }
+            };
             return List.of(
                     doIt(() -> {
                         clearScene();
@@ -1050,22 +1088,17 @@ final class ShadowRecordChecks {
                         companion.hunger().set(8, 0.0F);
                         self().openInventory(packInventory());
                     }),
-                    until(() -> companion.mealInHand() != null),
-                    doIt(() -> player.click(1, 0, "PICKUP")),
-                    until(() -> !Items.isNothing(self().getItemOnCursor())),
-                    doIt(() -> {
-                        total.set(everything());
-                        // The meal's state is taken at the baseline's moment. One over by then is already out of the
-                        // baseline, and the claim of a meal under way was not staged: the check says so, and credits
-                        // nothing. Only a meal that ends after it can be credited, below.
-                        overAtTheBaseline.set(companion.body() == null || !companion.body().hasActiveItem());
-                        foodAtTheBaseline.set(companion.hunger().foodLevel());
-                        if (afterItsTick) {
-                            player.hangUpAfterItsTick();
-                        } else {
-                            player.hangUp();
+                    // The click and, when the stack is on the cursor at once, the baseline are one call with the sight
+                    // of the meal: a meal the clock ends in between is not missed. If the cursor shows a tick later,
+                    // the baseline is taken then.
+                    whenAMealIsUnderWay(() -> {
+                        player.click(1, 0, "PICKUP");
+                        if (!Items.isNothing(self().getItemOnCursor())) {
+                            baseline.run();
                         }
                     }),
+                    until(() -> taken.get() || !Items.isNothing(self().getItemOnCursor())),
+                    doIt(baseline),
                     until(() -> !isOn()),
                     ticks(3),
                     () -> {
@@ -1080,7 +1113,7 @@ final class ShadowRecordChecks {
                         boolean ate = !overAtTheBaseline.get()
                                 && companion.hunger().foodLevel() > foodAtTheBaseline.get();
                         expect(!overAtTheBaseline.get(), "the meal was over before the baseline: the scene was not"
-                                + " staged as the claim has it, and nothing is credited");
+                                + " staged as the claim has it, and nothing is credited (" + aboutTheMeal() + ")");
                         Map<Material, Integer> eaten = ate ? Map.of(Material.BREAD, 1) : Map.of();
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)),
                                 plus(onTheGround(), eaten)));
@@ -1126,8 +1159,7 @@ final class ShadowRecordChecks {
                         setSlot(36, new ItemStack(Material.IRON_SWORD));
                         companion.hunger().set(8, 0.0F);
                     }),
-                    until(() -> companion.mealInHand() != null),
-                    doIt(() -> {
+                    whenAMealIsUnderWay(() -> {
                         total.set(everything());
                         boolean began = demo.leaveFor(login.id());
                         expect(began, "the companion did not begin to leave");
@@ -1139,7 +1171,7 @@ final class ShadowRecordChecks {
                     () -> {
                         wrong.addAll(conservation(total.get(), savedNow(), onTheGround()));
                         expect(shadowIsPack(), "the shadow is not the pack once it is put away");
-                        return verdict("put away; in the file " + savedInFile());
+                        return verdict("put away; in the file " + savedInFile() + "; " + aboutTheMeal());
                     });
         }
     }
