@@ -802,8 +802,11 @@ stop (`SPIKE|record|shadow|cost`), and shown by `record_write_time`.
 
 Before the plugin's own demo has a live record, what the shadow's checks prove is to be proved over it too. All 32
 passed in the five full Paper passes of GitHub run 119 on 440f21c1, and in that run's second starts each failed with
-every fault its row named then. Two kinds of fault were made after it: the two at `MONITOR`, in three rows, were caught in
-GitHub run 120 on 1bcec7ea, and that of `live_record_at_a_quit` in GitHub run 121 on cf8912ba. Each `live_` check is the shadow's
+every fault its row named then, except `live_record_at_a_quit`, which does not see `LiveRecord.writeLast` left out (its
+row says why). Faults made after that run: the two at `MONITOR`, in three rows, were caught in GitHub run 120 on
+1bcec7ea, and the one `live_record_at_a_quit` names now in GitHub run 121 on cf8912ba.
+
+Each `live_` check is the shadow's
 script over a demo whose records are `LIVE`, chosen in one place (`ShadowRecordChecks.ShadowCheck`), on a floor of its
 own: 109 to 141 of the 192, the shadow's number and 99 more. The shadow's own checks passed in the same five passes.
 When the shadow goes, so does the one line in `Checks.all` that adds them;
