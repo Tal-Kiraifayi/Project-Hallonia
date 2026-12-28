@@ -376,9 +376,9 @@ class LeftOutAtTheQuitTest {
                         List.of("36 bones", "b", "c")), said));
     }
 
-    /** LIM-20: the first piece leaves items in doubt; the two after it are not given, and are said to be lost. */
+    /** LIM-20: the first piece leaves items in doubt; the two after it are not given, and the log says so. */
     @Test
-    void whatIsLeftOnceItemsAreInDoubtIsNotGivenAndSaidToBeLost() {
+    void whatIsLeftOnceItemsAreInDoubtIsNotGivenAndSaidSo() {
         List<String> gives = new ArrayList<>();
         Map<String, List<String>> said = new TreeMap<>();
         LeftOutAtTheQuit.handOver(new LeftOutAtTheQuit.Answer<>(List.of("a", "b", "c"), List.of(), ""),
@@ -390,8 +390,9 @@ class LeftOutAtTheQuitTest {
                 () -> assertEquals(List.of("a"), gives),
                 () -> assertEquals(Map.of(
                         "in no record, and not surely taken by the owner or the ground", List.of("a"),
-                        "not handed back, and lost when this companion ends: items are in doubt, so nothing is moved,"
-                                + " and no record can hold them. This is not supported (known limit LIM-20)",
+                        "not handed back, and lost if it is still here when this companion ends: items are in doubt, so"
+                                + " nothing is moved, and no record can hold it. This is not supported (known limit"
+                                + " LIM-20)",
                         List.of("b", "c")), said));
     }
 

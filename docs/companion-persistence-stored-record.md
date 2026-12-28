@@ -125,8 +125,9 @@ There the pack is already as the click left it, and no save can come between. So
   shadow. The door is not asked then for any way in, and a pack over the bound loses nothing by it: it is still written
   whole and only reported (section 5). A stack that no record can hold at all is a known limit,
   [LIM-20](known-issues.md): it is left out, the owner is warned that it can't be handed back, and as nothing is moved
-  in doubt the companion's end loses it, at an ordinary log-out too, with a line in the log (`LeftOutAtTheQuit`). No
-  real item is known that this meets: the game's own file uses the same codec. Hypothesis: read, not run.
+  in doubt it is lost if it is still in the pack when that companion ends, as at an ordinary log-out, with a line in
+  the log (`LeftOutAtTheQuit`). No real item is known that this meets: the game's own file uses the same codec.
+  Hypothesis: read, not run.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
@@ -237,9 +238,10 @@ both are of the same moment. The game does so with the inventory itself, and the
 
 ### A piece whose bytes can't be made
 
-No door takes one in (section 5), so it can only become one inside the pack, or come in while items are in doubt, when
-no door is asked. No write throws and nothing freezes: the record is written without it. **The rule: its owner may take
-it out as soon as a good write has left it out, nobody puts it in, and it is not lost in silence.**
+No door takes one in (section 5), so it can only become one inside the pack. The one exception: while items are in
+doubt no door is asked, and the owner can put one in (LIM-20). No write throws and nothing freezes: the record is
+written without it. **The rule: its owner may take it out as soon as a good write has left it out; nobody puts it in,
+but for that exception; and it is not lost in silence.**
 
 - *First out of the record, then out of the pack.* It may go only once a good write has left it out, or the record
   would still hold what it was before, and it would be there twice. The base tells: a piece remembered there as left
@@ -251,9 +253,10 @@ it out as soon as a good write has left it out, nobody puts it in, and it is not
   would be in no record and would not be handed over. From the cursor it goes into the inventory as the window closes.
   A piece that became so in the tick in which the write failed stays, and goes back to its earlier form, as above
   (Proposed).
-- The owner is told once, by its name (Proposed): "I can't save this: (name). Please take it out before you log out."
-  With items in doubt, also of one told of before (Proposed): "I can't save this: (name). Something went wrong as I
-  moved items, so I can't hand it back when you log out, and it will be lost. Please take it out now."
+- The owner is told once per name, again when more of it are left out or doubt begins (Proposed): "I can't save this:
+  (name). Please take it out before you log out." While items are in doubt the line is (Proposed): "I can't save this:
+  (name). Something went wrong as I moved items, so I can't hand it back when you log out, and you can lose it if it is
+  still in my pack then. Please take it out now."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes each piece
   remembered as left out from the pack in memory and hands it to the owner before the game's save, after a frozen
   pack's last try too: into the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids

@@ -946,10 +946,11 @@ in doubt, when the door is not asked.
 
 The owner is told of it once, by its name, at the first settled write that leaves it out (Proposed: "I can't save this:
 bone. Please take it out before you log out."), and of a further one later; when is the core's
-[OmissionNotice](../../core/src/main/java/dev/hallonia/spike/core/OmissionNotice.java). While the companion stands still
-or is put away nothing can be taken out of the pack, so the line comes after that. With items in doubt the line warns
-of the loss, also for a piece told of before (Proposed: "I can't save this: bone. Something went wrong as I moved items,
-so I can't hand it back when you log out, and it will be lost. Please take it out now.").
+[OmissionNotice](../../core/src/main/java/dev/hallonia/spike/core/OmissionNotice.java). While the companion stands
+still or is put away nothing can be taken out of the pack, so the line comes after that. With items in doubt the line
+warns of the loss, also for a piece told of before (Proposed: "I can't save this: bone. Something went wrong as I moved
+items, so I can't hand it back when you log out, and you can lose it if it is still in my pack then. Please take it out
+now.").
 
 At the last write, at a quit or the plugin's stop and before the game saves the player, it goes to the owner: into the
 inventory, else to the ground at their feet. Only the call that closed the record hands anything over, by one list: after
@@ -959,9 +960,9 @@ stays with the companion in memory and is named in the log; it is not tried agai
 wait for a second login, it is gone with them. Nothing is handed over if the pack can't be drawn up.
 
 With items in doubt nothing is handed over either: a known limit, [LIM-20](../../docs/known-issues.md). The piece stays
-where it is and is lost when that companion ends, and the log says so, for example: "at the last write, not handed back,
-and lost when this companion ends: items are in doubt, so nothing is moved, and no record can hold them. This is not
-supported (known limit LIM-20): [100 bone]".
+where it is: a second login in time finds it there, else it is lost when that companion ends. The log says so, for
+example: "at the last write, not handed back, and lost if it is still here when this companion ends: items are in
+doubt, so nothing is moved, and no record can hold it. This is not supported (known limit LIM-20): [100 bone]".
 
 Limits: the ground keeps a stack only as long as the game can save it, which a stack over 99 can't be; and a server that
 is killed hands nothing over. A piece too big for one array (16 MiB) is shown by the core's tests only.
@@ -979,7 +980,7 @@ run of its own. What only a client shows is the case SES-24 in the
 | `left_out_piece_is_gone_from_the_pack_at_a_second_login` | Hypothesis (new, not run) | 100 bones in a slot and 100 beside the pack at the first login's quit: the file has 200 with the owner. The second login finds the same companion with neither, no line about the last save, and so does the login after. | `DemoCompanion.givesUp` that leaves the piece beside the pack |
 | `left_out_piece_goes_to_the_owner_at_the_stop` | Hypothesis (new, not run) | 100 bones in a slot as the demo stops, its owner on: the owner has them as the stop returns, the file saved then has them once, and after a start and a join the companion comes without them. The stop is the demo's own, not a server's. | `DemoMode.removeAll` that ends the records without their last write |
 | `left_out_piece_is_told_of_once` | Hypothesis (new, not run) | The line once over ticks and a changed amount, again for a second stack, and again for that one gone and back. Not for string that comes while the record is frozen, written without it but found in no file, nor for leather while the companion is put away: once each after the lift and the return. | `OmissionNotice.toTell` that keeps nothing as told; `LiveRecord.tellsOfWhatIsInNoRecord` that stops only for a write that threw |
-| `left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so` | Hypothesis (new, not run) | The known limit LIM-20. Items in doubt. A bundle with 100 bones in it shift-clicked into the pack; on a player of its own, 100 bones in a slot, which came through no door. The owner is told once, with the warning that it can't be handed back. An ordinary quit, no second login: in the quit's own event none is with the owner or on the ground, and one line in the log names the stack and its amount, says that it is lost, why, and that this is not supported. At the next join a companion comes with what the record holds, and items are not in doubt. | the log's line for such a stack left out; `LiveRecord.tellsOfWhatIsInNoRecord` that never says that items are in doubt |
+| `left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so` | Hypothesis (new, not run) | The known limit LIM-20. Items in doubt. A bundle with 100 bones in it shift-clicked into the pack; on a player of its own, 100 bones in a slot, which came through no door. The owner is told once, with the warning that it can't be handed back. An ordinary quit, no second login: in the quit's own event none is with the owner or on the ground, and one line in the log names the stack and its amount, and says that it is not handed back, when it is lost, why, and that this is not supported. At the next join a companion comes with what the record holds, and items are not in doubt. | the log's line for such a stack left out; `LiveRecord.tellsOfWhatIsInNoRecord` that never says that items are in doubt |
 | `record_pack_internal_move_trace_is_as_step_3_predicts` | PASS on main (three local runs on 2026-12-27 at 9e36c948); not run on the joined code (Hypothesis there) | The same cases, with the callbacks of the owner's slots and the writes counted apart: none for a move that changes no owner slot. | `PackRecordEvents` without its write |
 
 ### A worker's moves are kept
@@ -995,7 +996,7 @@ Step 4 of #434, the call sites that step 3 left unproved (section 10.7 of the st
 
 ### Items in doubt over a live record
 
-Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw and so did its undo) are not a record that is frozen: the companion doesn't stand still, its record is still written, and since our own code makes no move then, the game's own clicks go on. The doubt lasts until `/companion fresh` or the companion's end, not until the next tidying. What a save at the end of the click's packet holds rests on a write of ours before the move, or on an event the game fires after it (fact P13). The game says nothing of a change of the off hand. The door is not asked then for any way into the pack (`CompanionPack.askTheDoor`), and a pack over the record's bound loses nothing by it: it is still written whole, and only reported. A stack that no record can hold at all is a known limit, [LIM-20](../../docs/known-issues.md): it is left out of the record and the owner is warned, but while the doubt lasts nothing is given back to them, so the companion's end loses it, at an ordinary log-out too, and the log says so ([A piece that is in no record](#a-piece-that-is-in-no-record)). Read in the code (Hypothesis), not run:
+Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw and so did its undo) are not a record that is frozen: the companion doesn't stand still, its record is still written, and since our own code makes no move then, the game's own clicks go on. The doubt lasts until `/companion fresh` or the companion's end, not until the next tidying. What a save at the end of the click's packet holds rests on a write of ours before the move, or on an event the game fires after it (fact P13). The game says nothing of a change of the off hand. The door is not asked then for any way into the pack (`CompanionPack.askTheDoor`), and a pack over the record's bound loses nothing by it: it is still written whole, and only reported. A stack that no record can hold at all is a known limit, [LIM-20](../../docs/known-issues.md): it is left out of the record and the owner is warned, but while the doubt lasts nothing is given back to them, so it is lost if it is still in the pack when that companion ends, as at an ordinary log-out, and the log says so ([A piece that is in no record](#a-piece-that-is-in-no-record)). Read in the code (Hypothesis), not run:
 
 | Move with items in doubt | Who moves it | The write of ours that counts | The file at the packet's end |
 |---|---|---|---|

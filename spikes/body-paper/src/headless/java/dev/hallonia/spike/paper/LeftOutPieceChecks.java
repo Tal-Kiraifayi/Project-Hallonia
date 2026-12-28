@@ -564,8 +564,8 @@ final class LeftOutPieceChecks {
         public String claim() {
             return "Items in doubt over a live record: a stack no record can hold is shift-clicked into the pack, or"
                     + " becomes so in it. The owner is told once, with the warning that it can't be handed back. At an"
-                    + " ordinary quit nothing is given or dropped, one line in the log names the stack, says that it is"
-                    + " lost and why, and at the next join a companion comes with what the record holds";
+                    + " ordinary quit nothing is given or dropped, one line in the log names the stack and says that"
+                    + " it is not handed back and why, and at the next join a companion comes with what the record holds";
         }
 
         private static ItemStack bundleWith(int bones) {
@@ -584,12 +584,13 @@ final class LeftOutPieceChecks {
         /** The words are spelled out, so that a line without the warning fails here. */
         private long warnedOf(String name) {
             String line = "I can't save this: " + name + ". Something went wrong as I moved items, so I can't hand it"
-                    + " back when you log out, and it will be lost. Please take it out now.";
+                    + " back when you log out, and you can lose it if it is still in my pack then. Please take it out"
+                    + " now.";
             return player.told().stream().filter(line::equals).count();
         }
 
         private long saidLost(String amountAndName) {
-            return lines.stream().filter(line -> line.contains("lost when this companion ends")
+            return lines.stream().filter(line -> line.contains("lost if it is still here when")
                     && line.contains("items are in doubt") && line.contains("no record can hold")
                     && line.contains("not supported") && line.contains("[" + amountAndName + "]")).count();
         }

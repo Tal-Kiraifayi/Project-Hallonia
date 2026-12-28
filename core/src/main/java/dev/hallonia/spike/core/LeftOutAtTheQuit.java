@@ -29,12 +29,13 @@ import java.util.function.Supplier;
  * </ul>
  * What is not proven is kept back and never handed out: a piece is rather gone than there twice.
  *
- * <p>With items in doubt ({@link ItemMoves}) nothing is handed out either, and what goes is lost with its companion: a
- * known limit, LIM-20 in docs/known-issues.md.
+ * <p>With items in doubt ({@link ItemMoves}) nothing is handed out either, and what is still in the pack when its
+ * companion ends is lost: a known limit, LIM-20 in docs/known-issues.md.
  */
 public final class LeftOutAtTheQuit {
-    private static final String LOST_IN_DOUBT = "not handed back, and lost when this companion ends: items are in"
-            + " doubt, so nothing is moved, and no record can hold them. This is not supported (known limit LIM-20)";
+    private static final String LOST_IN_DOUBT = "not handed back, and lost if it is still here when this companion"
+            + " ends: items are in doubt, so nothing is moved, and no record can hold it. This is not supported (known"
+            + " limit LIM-20)";
 
     /**
      * What is to be done with the pieces.
@@ -107,7 +108,7 @@ public final class LeftOutAtTheQuit {
      * throws, an Error too, keeps none of the others back, and no line another; the first throw goes on after all that.
      *
      * @param inDoubt whether items are in doubt, asked before each piece, since the one before may have left them so:
-     *     then the piece stays where it is, and is said to be lost
+     *     then the piece stays where it is, and the log says when it is lost
      * @param gives gives a piece to its owner; answers what of it was not surely taken
      * @param say told what is the matter with some pieces, and those pieces; not called if there are none
      */

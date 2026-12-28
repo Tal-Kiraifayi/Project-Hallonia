@@ -72,6 +72,6 @@ public final class WorkLines {
     /** As {@link #cannotSave}, with items in doubt: nothing is moved then, not at a log-out. The words are Proposed. */
     public static String cannotSaveOrHandBack(String item) {
         return "I can't save this: " + item + ". Something went wrong as I moved items, so I can't hand it back when"
-                + " you log out, and it will be lost. Please take it out now.";
+                + " you log out, and you can lose it if it is still in my pack then. Please take it out now.";
     }
 }

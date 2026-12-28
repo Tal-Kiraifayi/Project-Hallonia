@@ -51,7 +51,8 @@ class WorkLinesTest {
     void aPieceThatCannotBeSavedIsNamedWithWhatToDo() {
         assertEquals("I can't save this: bone. Please take it out before you log out.", WorkLines.cannotSave("bone"));
         assertEquals("I can't save this: bone. Something went wrong as I moved items, so I can't hand it back when you"
-                + " log out, and it will be lost. Please take it out now.", WorkLines.cannotSaveOrHandBack("bone"));
+                + " log out, and you can lose it if it is still in my pack then. Please take it out now.",
+                WorkLines.cannotSaveOrHandBack("bone"));
     }
 
     @Test
