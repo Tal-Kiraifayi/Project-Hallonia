@@ -142,7 +142,7 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, CompanionSettings settings,
              InstantSource clock, Path recordFolder) {
-        this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, RecordUse.SHADOW);
+        this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, RecordUse.LIVE);
     }
 
     /** As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. */

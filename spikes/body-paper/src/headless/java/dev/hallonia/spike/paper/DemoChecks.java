@@ -1316,7 +1316,7 @@ final class DemoChecks {
             return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
                     LoopCompanions.NONE,
                     yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder,
-                    RecordUse.SHADOW);
+                    RecordUse.LIVE);
         }
 
         @Override
