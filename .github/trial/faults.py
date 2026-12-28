@@ -1,4 +1,4 @@
-# Not counted: a staged 1.7 s pause in a meal, without (a) and with (b) the mend of #497, at f9f64a4623112907d7c4c65554ace2cd2caa8ad7.
+# Not counted: nothing is staged in this run; the staged pairs of #497 ran on the development PC.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
