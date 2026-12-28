@@ -864,7 +864,7 @@ class CompanionSessionTest {
      * which keeps nothing and forgets the first visit's place too (issue 454), the next join has no kept place.
      */
     @Test
-    void aSecondJoinLeavesWhatWasKept() {
+    void aSecondJoinLeavesWhatWasKeptAndALeaveThatThrowsThenForgetsIt() {
         CompanionSession<Owner, SessionCompanion<ToggledBody>> toggled = toggledSession(new ArrayList<>());
         UUID id = idOf("second join and the kept place");
         visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
@@ -897,7 +897,8 @@ class CompanionSessionTest {
 
     /**
      * A throw while the last place is read on leaving, on the second visit: it is the leaving's trouble, the companion
-     * is taken out, nothing from that visit is kept and the first visit's place is forgotten (issue 454); the other owner is untouched.
+     * is taken out, nothing from that visit is kept and the first visit's place is forgotten (issue 454); the other owner is
+     * untouched.
      */
     @Test
     void aThrowWhileTheLastPlaceIsReadKeepsNothingFromThatVisit() {
@@ -982,7 +983,8 @@ class CompanionSessionTest {
 
     /**
      * On the second visit the body throws as it is taken out on leaving: the take-out's line is logged once, nothing
-     * from that visit is kept, the first visit's place is forgotten too (issue 454), and the next join has no kept place.
+     * from that visit is kept, the first visit's place is forgotten too (issue 454), and the next join has no kept
+     * place.
      */
     @Test
     void aLeaveWhoseBodyThrowsAsItIsTakenOutKeepsNothingFromThatVisit() {
