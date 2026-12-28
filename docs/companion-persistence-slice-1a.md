@@ -8,7 +8,8 @@
 - **The owner, 2026-12-26:** the pack is "Kept for its return (Recommended)"; it returns by "AI app or command
   (Recommended)". This slice builds the command; the AI app's contact is slice 1b (the design, section 6).
 - **What it does not do:** the job in hand and the waiting jobs are dropped. A log-out, a server stop or a crash
-  while the companion is put away loses the pack, as LIM-5 does today, until the stored record is built.
+  while the companion is put away loses the pack until the stored record is live (#434): since then the next join
+  brings the companion with it.
 - **Why a transition of its own:** the owner's leave (`DemoCompanion.remove`) ends no meal, so a piece is outside
   the pack; it keeps no health; and `BodyPresence.remove` leaves the `body` field set, which the next tick would
   read as a body gone with its area (`lostWithItsChunk`: old place, health written over, the wrong lines).
@@ -86,8 +87,8 @@ tried again each tick while it is leaving, and nothing is done twice.
    the companion (`guard.forget`), as on every way out. The loop is told by a telling of its own
    (`SessionListener`, beside `waits`), keeps the companion as known and not a candidate, and does not hear that
    it ended. The owner is told, once: it has left with its pack, `/companion come` brings it back, its job was
-   dropped, and logging out before it is back loses what it carries (HAL-DEF-16 asks for that warning; the last
-   part goes once the stored record is built).
+   dropped. (Until the stored record was live it also said that logging out before it is back loses what it carries,
+   as HAL-DEF-16 asks.)
 
 **If step 4 fails on the first try:** one trouble line in the log and one line to the owner, once: it is trying
 to leave and does nothing meanwhile. `come` answers the same line, however often. A quit or the stop while it is
