@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -16,8 +17,9 @@ import org.bukkit.inventory.ItemStack;
  * A call of ours outside the tick that gives the owner an item and then throws, over the live record. The page's rule
  * (docs/companion-persistence-stored-record.md, sections 3 and 6): such a call writes the record at its end, so that
  * what any save writes, the owner's inventory and the record together, holds each item once. A throw is no exception
- * from it. In each check the item is the companion's meal, which finds its pack full and goes to its owner; the save is
- * taken in the call of the throw, before a tick can write.
+ * from it. In all but one the item is the companion's meal, which finds its pack full and goes to its owner; in that
+ * one it stays beside the pack. The save is taken in the call of the throw, before a tick can write, and what it is to
+ * hold is not what the file held before the call: a write that was left out shows.
  */
 final class WriteAfterAThrowChecks {
     private WriteAfterAThrowChecks() {
@@ -25,7 +27,7 @@ final class WriteAfterAThrowChecks {
 
     static List<Check> all() {
         return List.of(new FreshWhoseOldBodyWillNotGo(), new FreshWhoseNewBodyThrows(), new LeaveWhoseLogThrows(),
-                new FreshWhoseOldPackWillNotClear());
+                new FreshWhoseOldPackWillNotClear(), new FreshInAMealWhoseOldPackWillNotClear());
     }
 
     /** A player with a full pack and one stew that is not in it, over the live record. */
@@ -38,6 +40,10 @@ final class WriteAfterAThrowChecks {
 
         /** Makes the call throw, makes it, and says what is wrong with the scene it left; the fault ends with it. */
         abstract void callThatThrows();
+
+        /** For a call that changes nothing the file has: else the file of before it would do for the one after. */
+        void changeWhatTheFileDoesNotHaveYet() {
+        }
 
         /** How a slot of a new pack is written, and one of a retired pack cleared. */
         PackHandOver.PackWrite write() {
@@ -72,10 +78,31 @@ final class WriteAfterAThrowChecks {
             demo.recordNow(login.id());
             expect(stewsIn(inShadow(self())) == 1 && stewsIn(inInventory(self())) == 0,
                     "not staged: the record does not have the stew beside the pack, or its owner has one");
+            changeWhatTheFileDoesNotHaveYet();
             total = everything();
             callThatThrows();
             companion = demo.of(login.id());
             expectEachItemOnce("as the call threw");
+        }
+
+        /**
+         * Two ticks on, still so. Then something changes in the pack, and two more ticks on the file has it: the file
+         * can hold that only if the companion there now is one the record is written from.
+         */
+        final List<Step> stillWrittenAfterwards() {
+            return List.of(
+                    ticks(2),
+                    doIt(() -> {
+                        expectEachItemOnce("two ticks on");
+                        setSlot(1, new ItemStack(Material.EMERALD, 5));
+                        total = everything();
+                    }),
+                    ticks(2),
+                    doIt(() -> {
+                        expectEachItemOnce("two ticks after a change in the pack");
+                        expect(savedInFile().getOrDefault(Material.EMERALD, 0) == 5,
+                                "what went into the pack later is not in the file");
+                    }));
         }
 
         final void expectEachItemOnce(String when) {
@@ -113,7 +140,7 @@ final class WriteAfterAThrowChecks {
 
         @Override
         final List<Step> script() {
-            return List.of(
+            List<Step> steps = new ArrayList<>(List.of(
                     until(() -> companion.body() != null && companion.body().isValid()),
                     doIt(() -> {
                         fillThePack();
@@ -124,12 +151,10 @@ final class WriteAfterAThrowChecks {
                         setSlot(0, new ItemStack(Material.COBBLESTONE, 64));
                         callAndSave();
                         expect(stewsIn(inInventory(self())) == 1, "not staged: the stew did not go to its owner");
-                    }),
-                    ticks(2),
-                    () -> {
-                        expectEachItemOnce("two ticks on");
-                        return verdict("the stew once in the file, with its owner; in the file " + savedInFile());
-                    });
+                    })));
+            steps.addAll(stillWrittenAfterwards());
+            steps.add(() -> verdict("the stew once in the file, with its owner; in the file " + savedInFile()));
+            return steps;
         }
     }
 
@@ -262,9 +287,42 @@ final class WriteAfterAThrowChecks {
         }
     }
 
-    private static final class FreshWhoseOldPackWillNotClear extends WithAFullPack {
-        private boolean clearingFails;
+    /** Clears no slot of a retired pack while it is told so: an Error comes instead. Every other write is play's. */
+    private static final class ClearingThatFails implements PackHandOver.PackWrite {
+        private final String error;
+        private boolean on;
         private int failed;
+
+        ClearingThatFails(String error) {
+            this.error = error;
+        }
+
+        @Override
+        public void put(CompanionPack pack, int slot, ItemStack item) {
+            if (on && item == null) {
+                failed++;
+                throw new AssertionError(error);
+            }
+            PackHandOver.PLAIN.put(pack, slot, item);
+        }
+
+        /** What must hold once {@code fresh}, during which nothing is cleared, has thrown the Error to its caller. */
+        void during(WithAFullPack check, Runnable fresh) {
+            DemoCompanion old = check.companion;
+            on = true;
+            check.expectTheThrow(fresh);
+            on = false;
+            DemoCompanion now = check.demo.of(check.login.id());
+            check.expect(failed > 0, "not staged: no slot of the old pack was cleared");
+            check.expect(now != null && now != old, "there is no new companion");
+            check.expect(now != null && now.body() != null && now.body().isValid(), "the new companion has no body");
+            check.expect(old.pack().takesNothing(), "the old pack was not marked as handed over");
+        }
+    }
+
+    /** With no meal: the stew was beside the pack already, and an owner's change to the pack is not in the file yet. */
+    private static final class FreshWhoseOldPackWillNotClear extends WithAFullPack {
+        private final ClearingThatFails clearing = new ClearingThatFails(id());
 
         FreshWhoseOldPackWillNotClear() {
             super(60);
@@ -277,37 +335,32 @@ final class WriteAfterAThrowChecks {
 
         @Override
         public String claim() {
-            return "/companion fresh with a stew kept beside the full pack, and an Error as the retired pack is cleared:"
-                    + " the Error reaches the caller, the new companion has the pack and the stew beside it, the old"
-                    + " pack moves nothing any more; a save in the same call and one two ticks on hold each item once,"
-                    + " the record being the new pack";
+            return "/companion fresh with a stew kept beside the full pack and 3 diamonds just put into it, and an"
+                    + " Error as the retired pack is cleared: the Error reaches the caller, the new companion stands"
+                    + " there with the pack and the stew beside it, the old pack moves nothing any more; a save in the"
+                    + " same call has the diamonds and the stew once each, the record being the new pack, and what goes"
+                    + " into the pack later is in the file too";
         }
 
         @Override
         PackHandOver.PackWrite write() {
-            return (pack, slot, item) -> {
-                if (clearingFails && item == null) {
-                    failed++;
-                    throw new AssertionError(id());
-                }
-                PackHandOver.PLAIN.put(pack, slot, item);
-            };
+            return clearing;
+        }
+
+        @Override
+        void changeWhatTheFileDoesNotHaveYet() {
+            setSlot(0, new ItemStack(Material.DIAMOND, 3));
+            expect(!inShadow(self()).containsKey(Material.DIAMOND), "not staged: the record has the diamonds already");
         }
 
         @Override
         void callThatThrows() {
-            DemoCompanion old = companion;
-            clearingFails = true;
-            expectTheThrow(this::typeFresh);
-            clearingFails = false;
-            expect(failed > 0, "not staged: no slot of the old pack was cleared");
-            expect(demo.of(login.id()) != null && demo.of(login.id()) != old, "there is no new companion");
-            expect(old.pack().takesNothing(), "the old pack was not marked as handed over");
+            clearing.during(this, this::typeFresh);
         }
 
         @Override
         List<Step> script() {
-            return List.of(
+            List<Step> steps = new ArrayList<>(List.of(
                     until(() -> companion.body() != null && companion.body().isValid()),
                     doIt(() -> {
                         fillThePack();
@@ -315,12 +368,42 @@ final class WriteAfterAThrowChecks {
                         callAndSave();
                         expect(companion.keptForThePack().equals(List.of(new ItemStack(Material.MUSHROOM_STEW))),
                                 "beside the new pack: " + companion.keptForThePack());
-                    }),
-                    ticks(2),
-                    () -> {
-                        expectEachItemOnce("two ticks on");
-                        return verdict("the stew once in the file, beside the new pack; in the file " + savedInFile());
-                    });
+                    })));
+            steps.addAll(stillWrittenAfterwards());
+            steps.add(() -> verdict("the stew once in the file, beside the new pack; in the file " + savedInFile()));
+            return steps;
+        }
+    }
+
+    /** The same Error with the stew on its way to the owner: the file of before the call has it beside the pack. */
+    private static final class FreshInAMealWhoseOldPackWillNotClear extends InAMealWithAFullPack {
+        private final ClearingThatFails clearing = new ClearingThatFails(id());
+
+        FreshInAMealWhoseOldPackWillNotClear() {
+            super(61);
+        }
+
+        @Override
+        public String id() {
+            return "fresh_in_a_meal_whose_old_pack_will_not_clear_is_in_the_record";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion fresh in the middle of a stew, the pack full, and an Error as the retired pack is"
+                    + " cleared: the stew goes to its owner, the Error reaches the caller and the new companion stands"
+                    + " there with the pack; a save in the same call and one two ticks on hold each item once, the"
+                    + " record being the new pack, and what goes into the pack later is in the file too";
+        }
+
+        @Override
+        PackHandOver.PackWrite write() {
+            return clearing;
+        }
+
+        @Override
+        void callThatThrows() {
+            clearing.during(this, this::typeFresh);
         }
     }
 }

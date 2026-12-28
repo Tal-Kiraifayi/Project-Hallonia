@@ -119,6 +119,7 @@ final class Checks {
         checks.addAll(WriteAfterAThrowChecks.all());
         // Two arenas of their own, after every other.
         checks.addAll(PutAwayChecks.last());
+        checks.addAll(OneMoveChecks.last());
         return checks;
     }
 

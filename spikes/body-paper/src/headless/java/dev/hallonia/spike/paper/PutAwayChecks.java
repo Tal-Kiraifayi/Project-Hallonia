@@ -144,8 +144,7 @@ final class PutAwayChecks {
 
     /** Apart, for the end of the list of all checks: a check's arena is by its place there. */
     static List<Check> last() {
-        return List.of(new InAMealWithAFullPack(WhoTakesIt.GROUND_AS_THE_INVENTORY_FAILS),
-                new ComeOverItsUnloadedAreaInAMeal());
+        return List.of(new ComeOverItsUnloadedAreaInAMeal());
     }
 
     static ItemStack named() {
@@ -420,7 +419,8 @@ final class PutAwayChecks {
         /**
          * To be asked right after a call of the demo that writes the record at its end, before the check changes the
          * pack: what the game would save for the owner in that moment is the pack as it is (the stored-record page,
-         * section 3, the write moments).
+         * section 3, the write moments). Where the call changed nothing in the pack this says only that the record is
+         * not wrong; that such a call writes is shown by the checks whose meal ends in it.
          */
         final void expectTheRecordIsThePack(String when) {
             StoredPack.differenceFrom(companion, player).ifPresent(difference -> wrong.add(when + ": " + difference));
@@ -2015,10 +2015,6 @@ final class PutAwayChecks {
         GROUND_AS_THE_INVENTORY_THROWS("put_away_in_a_meal_with_an_inventory_that_throws", MEAL_TO_GROUND,
                 "at the feet of its owner, whose inventory throws just after it took the stew in, and not in the"
                         + " inventory as well"),
-        /** As the one above, with an Error. */
-        GROUND_AS_THE_INVENTORY_FAILS("put_away_in_a_meal_with_an_inventory_that_throws_an_error", MEAL_TO_GROUND,
-                "at the feet of its owner, whose inventory throws an Error just after it took the stew in, and not in"
-                        + " the inventory as well"),
         /** The owner's inventory is full, and another plugin refuses every item dropped. */
         NOBODY("put_away_in_a_meal_with_the_drop_refused", MEAL_KEPT,
                 "kept by the companion, as its owner's inventory is full and another plugin refuses the drop; back"
@@ -2040,8 +2036,7 @@ final class PutAwayChecks {
         }
 
         boolean isTheGround() {
-            return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS
-                    || this == GROUND_AS_THE_INVENTORY_FAILS;
+            return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS;
         }
 
         boolean isNobody() {
@@ -2121,8 +2116,6 @@ final class PutAwayChecks {
                 player.die();
             } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS) {
                 player.throwOnceItHasTakenIn();
-            } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_FAILS) {
-                player.failOnceItHasTakenIn();
             } else if (who.isNobody()) {
                 player.fillUp();
             }
@@ -2211,8 +2204,8 @@ final class PutAwayChecks {
         public String claim() {
             return "/companion come in the middle of a stew, the pack full, as the companion's area has just unloaded"
                     + " and before its own tick: what is left of the meal is kept beside the pack, none of it lies on"
-                    + " the ground or is with the owner, and the record has the stew once, in that call and after the next"
-                    + " tick";
+                    + " the ground or is with the owner, the record still has the stew once in that call, and the next"
+                    + " tick writes what changed in the pack since";
         }
 
         @Override
@@ -2237,6 +2230,7 @@ final class PutAwayChecks {
         Outcome play(int tick) {
             if (calledAt >= 0) {
                 expectTheRecordIsThePack("after the next tick");
+                expectEqual(5, StoredPack.count(player, Material.EMERALD), "emeralds in the record");
                 seen.add("let go at tick " + letGoAt + ", called at tick " + calledAt);
                 return finish();
             }
@@ -2265,6 +2259,8 @@ final class PutAwayChecks {
                     "with the owner");
             expectEqual(1, StoredPack.count(player, Material.MUSHROOM_STEW) + StoredPack.count(player, Material.BOWL),
                     "in the record as come returns");
+            // Come writes nothing, so the record above is the one of before. This is what the next tick has to write.
+            pack().setItem(1, new ItemStack(Material.EMERALD, 5));
             calledAt = tick;
             ticking = true;
             return null;

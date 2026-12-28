@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -97,6 +98,11 @@ final class OneMoveChecks {
                 new MarkerClickInDoubt(), new MealInHandAsTheDoubtComes(), new ResumeBeforeTheNextTick(),
                 new GiveToOwnerInDoubt(), new DoubtAsItLeaves(), new DoubtOfADeadOne(), new DoorWithItemsInDoubt(),
                 new DoorThenMoveThenRecord(), new OffHandKeyThatThrows());
+    }
+
+    /** Apart, for the end of the list of all checks: a check's arena is by its place there. */
+    static List<Check> last() {
+        return List.of(new GiveToOwnerWhoseUndoAndNoticeThrow());
     }
 
     /** One object for a write that throws and for its undo that throws too. */
@@ -1505,6 +1511,49 @@ final class OneMoveChecks {
                     && given.place() == PutAwayLines.Place.KEPT, Checks.fmt("with the owner %d, on the ground %d, given"
                     + " back %d (wanted 3), said to be in the inventory %d, the place %s", withOwner, lying, back,
                     given.inInventory(), given.place()));
+        }
+    }
+
+    /** Issue 434, a review's finding: the notice's Error went out in place of the undo's failure, as if undone. */
+    private static final class GiveToOwnerWhoseUndoAndNoticeThrow extends OnceWithACompanion {
+        @Override
+        public String id() {
+            return "giving_to_the_owner_whose_undo_and_notice_throw_says_the_undo_failed_and_drops_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "5 snowballs to give to an owner with room for 2, whose inventory takes them, throws, and throws as"
+                    + " it is put back, and an Error from whoever is told of it: the undo's failure goes out with that"
+                    + " Error beside it, items are in doubt, 2 are with the owner and none lies on the ground";
+        }
+
+        @Override
+        Outcome run(Arena arena) {
+            Inventory carried = withRoomForSnowballs(2);
+            boolean[] armed = {true};
+            owner.carries(thatCannotBePutBack(carried, armed));
+            AssertionError unheard = new AssertionError(STAGED);
+            ItemMoves moves = new ItemMoves();
+            moves.whenInDoubt(line -> {
+                throw unheard;
+            });
+            Throwable thrown = null;
+            try {
+                GiveToOwner.give(owner, new ItemStack(Material.SNOWBALL, 5), moves, said::add);
+            } catch (RuntimeException | AssertionError out) {
+                thrown = out;
+            }
+            armed[0] = false;
+            int withOwner = amountOf(carried, CompanionPack.STORAGE_SLOTS, Material.SNOWBALL) - 14;
+            int lying = amountIn(arena.world.getNearbyEntitiesByType(Item.class, owner.location(), 6.0).stream()
+                    .map(Item::getItemStack).toList(), Material.SNOWBALL);
+            boolean undoFailed = thrown instanceof GiveBack.UndoFailed
+                    && List.of(thrown.getSuppressed()).contains(unheard);
+            return verdict(undoFailed && moves.inDoubt() && withOwner == 2 && lying == 0, Checks.fmt("the undo's"
+                    + " failure went out with the Error beside it: %b (thrown %s); in doubt %b; with the owner %d"
+                    + " (wanted 2), on the ground %d (wanted 0)", undoFailed, thrown, moves.inDoubt(), withOwner,
+                    lying));
         }
     }
 
