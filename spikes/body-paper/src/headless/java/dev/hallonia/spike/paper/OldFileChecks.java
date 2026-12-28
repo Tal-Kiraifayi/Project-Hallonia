@@ -43,6 +43,10 @@ final class OldFileChecks {
     private static final int THIS_VERSION = 5023;
     private static final int FED = 20;
     private static final double WHOLE = 20.0;
+    /** What {@link #aRecord} holds beside its rows: not hungry enough to heal, and hurt. */
+    private static final int FOOD = 17;
+    private static final double SATURATION = 3.5;
+    private static final double HEALTH = 11.5;
 
     private OldFileChecks() {
     }
@@ -90,9 +94,9 @@ final class OldFileChecks {
         inside.set(ours("slots"), PersistentDataType.TAG_CONTAINER_ARRAY, rows);
         inside.set(ours("beside"), PersistentDataType.TAG_CONTAINER_ARRAY, none);
         inside.set(ours("unread"), PersistentDataType.TAG_CONTAINER_ARRAY, none);
-        inside.set(ours("food"), PersistentDataType.INTEGER, 17);
-        inside.set(ours("saturation"), PersistentDataType.DOUBLE, 3.5);
-        inside.set(ours("health"), PersistentDataType.DOUBLE, 11.5);
+        inside.set(ours("food"), PersistentDataType.INTEGER, FOOD);
+        inside.set(ours("saturation"), PersistentDataType.DOUBLE, SATURATION);
+        inside.set(ours("health"), PersistentDataType.DOUBLE, HEALTH);
         return inside;
     }
 
@@ -205,9 +209,11 @@ final class OldFileChecks {
             return List.of(() -> companion == null ? verdict("nobody came") : null, until(this::hasABody));
         }
 
+        /** The player's own as it was, and nothing given out beside it: none on the ground, none on the cursor. */
         final void expectTheirOwn(String when) {
             Own now = Own.of(self());
             expect(now.equals(theirs), when + ": the player's own is " + now + ", and should be " + theirs);
+            expect(onTheGround().isEmpty() && onTheCursor().isEmpty(), when + ": " + whatIsLoose());
         }
 
         /** The kit and its record, no shadow, and the player's own as it was. */
@@ -290,6 +296,10 @@ final class OldFileChecks {
      * is deleted unread, so its form is of no matter. Fails if one that cannot be read stays or keeps the kit away.
      */
     private static final class OfTheFirstShadowBuild extends OldFileCheck {
+        /** Written out here: the constant of today would follow a rename, and the files out there would not. */
+        private static final NamespacedKey SHADOWS_KEY = new NamespacedKey("hallonia", "companion_trial");
+        private static final Map<Integer, ItemStack> DIAMONDS = Map.of(5, new ItemStack(Material.DIAMOND, 3));
+
         OfTheFirstShadowBuild() {
             super(98, "old_file_of_the_first_shadow_build_gets_one_kit", "A player's file with the shadow as the first"
                     + " build that had one wrote it, and one with a shadow of no form we know: each time the companion"
@@ -299,20 +309,28 @@ final class OldFileChecks {
 
         @Override
         List<Step> script() {
-            Map<Integer, ItemStack> diamonds = Map.of(5, new ItemStack(Material.DIAMOND, 3));
             return oneAfterTheOther(
-                    aFileWith("the first build's", container -> container.set(PlayerRecord.TRIAL,
+                    aFileWith("the first build's", container -> container.set(SHADOWS_KEY,
                                     PersistentDataType.TAG_CONTAINER, aRecord(container, 1,
                                             row(container, 5, itemOf(THIS_VERSION, "minecraft:diamond", 3)))),
-                            file -> shadowItems(file) != null && diamonds.equals(shadowItems(file).slots()),
-                            () -> expectOneKit("the first build's")),
-                    again(() -> expectOneKit("the first build's, the next login")),
-                    aFileWith("of no form", container -> container.set(PlayerRecord.TRIAL, PersistentDataType.STRING,
+                            OfTheFirstShadowBuild::hasTheDiamonds, () -> expectOneKitAndNoShadow("the first build's")),
+                    again(() -> expectOneKitAndNoShadow("the first build's, the next login")),
+                    aFileWith("of no form", container -> container.set(SHADOWS_KEY, PersistentDataType.STRING,
                                     "no container"),
-                            file -> trial.read(file.getPersistentDataContainer()).kind() == Reading.Kind.UNREADABLE,
-                            () -> expectOneKit("of no form")),
-                    again(() -> expectOneKit("of no form, the next login")),
+                            file -> file.getPersistentDataContainer().has(SHADOWS_KEY, PersistentDataType.STRING),
+                            () -> expectOneKitAndNoShadow("of no form")),
+                    again(() -> expectOneKitAndNoShadow("of no form, the next login")),
                     List.of(this::whatCame));
+        }
+
+        private static boolean hasTheDiamonds(Player file) {
+            Reading shadow = new PlayerRecord(SHADOWS_KEY).read(file.getPersistentDataContainer());
+            return shadow.record() != null && DIAMONDS.equals(PlayerRecord.Items.of(shadow.record()).slots());
+        }
+
+        private void expectOneKitAndNoShadow(String when) {
+            expectOneKit(when);
+            expect(!has(self(), SHADOWS_KEY), when + ": there is still something under " + SHADOWS_KEY);
         }
     }
 
@@ -320,8 +338,9 @@ final class OldFileChecks {
      * A whole file in the form of Minecraft 1.20.4, written from a recipe: an item then had a {@code Count} byte and a
      * {@code tag}, and the turtle's scute another id. No build of ours ran on a version that old: it is here because
      * only an upgrade can make these items of these bytes. One item has the present form and the number before this
-     * version's, and one an id that nobody knows. Fails if an older item is not read, or if the unknown one's bytes are
-     * changed or lost.
+     * version's, and one an id that nobody knows. The versions are mixed on purpose, one of each kind in one file: it
+     * is no capture of a file that a server once wrote, and no server wrote such a mix. Fails if an older item is not
+     * read, or if the unknown one's bytes are changed or lost.
      */
     private static final class OfAnOlderGameVersion extends OldFileCheck {
         /** Minecraft 1.20.4. */
@@ -404,8 +423,9 @@ final class OldFileChecks {
                     cameWithABody(),
                     again(() -> {
                         expectUpgraded("the next login");
-                        expectKept("the file", stored.read(fromItsFile().getPersistentDataContainer()), upgraded(),
-                                GONE_SLOT, gone);
+                        Reading file = stored.read(fromItsFile().getPersistentDataContainer());
+                        expectKept("the file", file, upgraded(), GONE_SLOT, gone);
+                        expectAnUnreadRow(this, "the file", file, GONE_SLOT, gone);
                     }),
                     List.of(this::whatCame));
         }
@@ -415,7 +435,10 @@ final class OldFileChecks {
         }
     }
 
-    /** The record has these items in its slots, and as unread these bytes alone, with their slot. */
+    /**
+     * A join would make these items of the record, each in its slot, and find these bytes alone unreadable, with their
+     * slot. In which list of the record they lie it does not say: {@link #expectAnUnreadRow} does.
+     */
     private static void expectItemsAndUnread(OldFileCheck check, String when, Reading read,
                                              Map<Integer, ItemStack> items, int slot, byte[] bytes) {
         if (read.record() == null) {
@@ -427,6 +450,21 @@ final class OldFileChecks {
                 + held.slots() + " and beside " + held.beside() + ", and should hold " + items);
         check.expect(held.unread().equals(List.of(new CompanionRecord.Unread(slot, bytes))), when
                 + ": the unread rows are not the bytes as they were, but " + held.unread().size() + " rows");
+    }
+
+    /**
+     * The record was written again since it was planted: the bytes have moved from {@code slots}, where the file had
+     * them, to the one row of {@code unread} (section 5).
+     */
+    private static void expectAnUnreadRow(OldFileCheck check, String when, Reading read, int slot, byte[] bytes) {
+        if (read.record() == null) {
+            check.expect(false, when + ": the record is " + read.kind() + ", " + read.reason());
+            return;
+        }
+        check.expect(read.record().unread().equals(List.of(new CompanionRecord.Unread(slot, bytes)))
+                && !read.record().slots().containsKey(slot), when + ": the record has "
+                + read.record().unread().size() + " rows of unread bytes (1), and in its slots are "
+                + read.record().slots().keySet());
     }
 
     /**
@@ -481,8 +519,9 @@ final class OldFileChecks {
         WithPartsOfANewerVersion() {
             super(101, "old_file_with_parts_of_a_newer_version_keeps_them", "A player's file with a record of the"
                     + " format we know, in it a key we don't know and an item of a newer game version: the companion"
-                    + " comes with the rest and no kit; the key and the item's bytes are kept as they were, also after"
-                    + " the pack has changed and at the next login; what the player has of their own is as it was");
+                    + " comes with the other items, hungry and hurt as the record says, and no kit; the key and the"
+                    + " item's bytes are kept as they were, also after the pack has changed and at the next login;"
+                    + " what the player has of their own is as it was");
         }
 
         private void plant(PersistentDataContainer container) {
@@ -513,6 +552,7 @@ final class OldFileChecks {
             return oneAfterTheOther(
                     aFileWith("the first join", this::plant, this::isStaged, () -> {
                         expectPack("the first join", came);
+                        expectState("the first join", FOOD, HEALTH);
                         expectKept("the first join", self(), came);
                         expectTheirOwn("the first join");
                     }),
@@ -521,7 +561,10 @@ final class OldFileChecks {
                     again(() -> {
                         expectPack("the next login", changed);
                         expectKept("the next login", self(), changed);
-                        expectKept("the file", fromItsFile(), changed);
+                        Player file = fromItsFile();
+                        expectKept("the file", file, changed);
+                        expectAnUnreadRow(this, "the file", stored.read(file.getPersistentDataContainer()),
+                                NEWER_SLOT, newer);
                         expectTheirOwn("the next login");
                     }),
                     List.of(this::whatCame));
@@ -530,10 +573,11 @@ final class OldFileChecks {
 
     /**
      * Which old bytes are kept, and which are gone for good (section 5, "set aside once"): one backup, the latest. A
-     * second record that cannot be read takes the place of the first one's bytes, which are then nowhere; a value that
-     * is no container cannot be set aside and is dropped, and the backup of before stays. The log says each. That a
-     * throw while they are set aside drops them too is not shown: nothing between this and the game can be made to
-     * throw there. Fails if the page's rule or the log's word for it changes.
+     * second record that cannot be read takes the place of the first one's bytes; a value that is no container can't be
+     * set aside and is dropped, and the backup of before stays. The log says each. What is shown of the first one's
+     * bytes is that no container at the top of the player's plugin data is equal to them any more, not that no part of
+     * them is anywhere in the file. That a throw while they are set aside drops them too is not shown: nothing between
+     * this and the game can be made to throw there. Fails if the page's rule or the log's word for it changes.
      */
     private static final class SetAsideTwice extends OldFileCheck {
         private PersistentDataContainer first;
@@ -542,9 +586,10 @@ final class OldFileChecks {
 
         SetAsideTwice() {
             super(102, "old_file_set_aside_twice_keeps_the_latest", "A second record that cannot be read, at a later"
-                    + " login: its bytes are set aside in place of the first one's, which are then nowhere in the"
-                    + " player's data; one that is no container is dropped and the backup before it stays; the log says"
-                    + " each, and each time the companion comes with an empty pack and no kit");
+                    + " login: its bytes are set aside in place of the first one's, and no container at the top of the"
+                    + " player's plugin data is equal to those any more; one that is no container is dropped and the"
+                    + " backup before it stays; the log says each, and each time the companion comes with an empty pack"
+                    + " and no kit");
         }
 
         private PersistentDataContainer plant(PersistentDataContainer container, int format, String item) {
@@ -562,7 +607,8 @@ final class OldFileChecks {
                     + "', and says " + said);
         }
 
-        private boolean isAnywhere(PersistentDataContainer old, Player player) {
+        /** Whether a container under any key at the top of the player's plugin data is equal to this one. */
+        private boolean isUnderAnyKey(PersistentDataContainer old, Player player) {
             PersistentDataContainer container = player.getPersistentDataContainer();
             return container.getKeys().stream().anyMatch(key -> container.has(key, PersistentDataType.TAG_CONTAINER)
                     && old.equals(container.get(key, PersistentDataType.TAG_CONTAINER)));
@@ -594,7 +640,8 @@ final class OldFileChecks {
                                     && first.equals(setAsideIn(file)), "the second", () -> {
                                 expectNothingInThePack("the second");
                                 expectSetAside("the second", second, self());
-                                expect(!isAnywhere(first, self()), "the second: the first one's bytes are still there");
+                                expect(!isUnderAnyKey(first, self()), "the second: the first one's bytes are still"
+                                        + " under a key");
                                 expectTheLogSays("the second", "replacing an earlier one set aside");
                             }),
                     againWith(container -> container.set(PlayerRecord.KEY, PersistentDataType.STRING, "no container"),
