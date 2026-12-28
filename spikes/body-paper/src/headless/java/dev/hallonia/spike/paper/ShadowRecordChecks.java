@@ -82,6 +82,18 @@ final class ShadowRecordChecks {
         return found;
     }
 
+    /** Every slot that holds something, copied; of a player's own inventory the off hand (40) and what is worn too. */
+    static Map<Integer, ItemStack> filledSlots(Inventory inventory) {
+        Map<Integer, ItemStack> found = new TreeMap<>();
+        ItemStack[] contents = inventory.getContents();
+        for (int slot = 0; slot < contents.length; slot++) {
+            if (!Items.isNothing(contents[slot])) {
+                found.put(slot, contents[slot].clone());
+            }
+        }
+        return found;
+    }
+
     static Map<Material, Integer> plus(Map<Material, Integer> one, Map<Material, Integer> other) {
         Map<Material, Integer> sum = new TreeMap<>(one);
         other.forEach((kind, amount) -> sum.merge(kind, amount, Integer::sum));
@@ -399,7 +411,7 @@ final class ShadowRecordChecks {
             self().saveData();
             Player file = fromItsFile();
             PlayerRecord.Items items = shadowItems(file);
-            return new Sides(ownersSlots(file), items == null ? Map.of() : items.slots(),
+            return new Sides(filledSlots(file.getInventory()), items == null ? Map.of() : items.slots(),
                     items == null ? List.of() : items.beside());
         }
 
@@ -407,19 +419,7 @@ final class ShadowRecordChecks {
         final Sides sidesInPlay() {
             Map<Integer, ItemStack> pack = new TreeMap<>();
             carried().forEach((slot, item) -> pack.put(slot, item.clone()));
-            return new Sides(ownersSlots(self()), pack, beside());
-        }
-
-        /** Every slot of an owner's inventory that holds something, the off hand (40) and what is worn too. */
-        private static Map<Integer, ItemStack> ownersSlots(Player owner) {
-            Map<Integer, ItemStack> found = new TreeMap<>();
-            ItemStack[] contents = owner.getInventory().getContents();
-            for (int slot = 0; slot < contents.length; slot++) {
-                if (!Items.isNothing(contents[slot])) {
-                    found.put(slot, contents[slot].clone());
-                }
-            }
-            return found;
+            return new Sides(filledSlots(self().getInventory()), pack, beside());
         }
 
         /** Each side against what it should be; a sum over both would not see a stack on the wrong side. */
