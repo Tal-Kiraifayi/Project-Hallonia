@@ -188,7 +188,10 @@ final class RealPlayerChecks {
      * server and its files, floor and drops go with it; anything of the player still there then fails the check.
      */
     abstract static class RealPlayerCheck implements Check, Listener {
-        /** A cap, not a wait: 20 seconds, short of the 30 after which the server drops a client that never answers. */
+        /**
+         * A cap, not a wait, in ticks: 20 seconds on a server that keeps up, and 42 were seen on one that did not. So
+         * the run's server waits 300 seconds, not 30, for a client that never answers (build.gradle.kts).
+         */
         private static final int WITHIN = 400;
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private final int number;

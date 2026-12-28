@@ -35,7 +35,9 @@ import org.bukkit.entity.Player;
  * <p>It is made in the steps of the game's {@code GameTestHelper#makeMockServerPlayerInLevel}, with three differences:
  * it has a login of its own, so that a second one can be the same player; it reads its file first, as a login does;
  * and the server ticks its connection, so that a client that goes away is noticed where the server notices one. It
- * answers no keep-alive, so the server takes it off after about 30 seconds.
+ * answers no keep-alive, so a server takes it off after about 31 seconds of real time by default; the checks' own run
+ * starts its server with a limit of 300 (build.gradle.kts). Once it is off, the game drops each click unheard
+ * (ServerPlayer#isImmobile, asked first in handleContainerClick; read in the jar of 26.3 build 273).
  *
  * <p>The API has none of this, so the server's own classes are reached by name ({@link Inside}). Check sources only.
  *
