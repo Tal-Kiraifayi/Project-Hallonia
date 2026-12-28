@@ -227,7 +227,7 @@ final class ShadowRecordChecks {
         @Override
         String standing() {
             return "step " + at + " of " + (steps == null ? 0 : steps.size()) + "; the meal: "
-                    + (steps == null ? "none yet" : aboutTheMeal()) + "; wrong so far " + wrong
+                    + (companion == null ? "no companion yet" : aboutTheMeal()) + "; wrong so far " + wrong
                     + "; the shadow's lines " + lines;
         }
 
