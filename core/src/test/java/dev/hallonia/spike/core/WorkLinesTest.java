@@ -60,8 +60,8 @@ class WorkLinesTest {
         assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren has stopped"
                 + " work and moves no more items; they still follow and fight. Take what you need from their pack. If"
                 + " you are an operator, /companion fresh ends this and keeps the pack, once it says \"Wren is as"
-                + " new\". Your leaving ends it too and loses the pack; after a second login, once the server stops"
-                + " waiting for you (45 seconds).",
+                + " new\". Logging out and back in ends it too, and keeps the pack as it was last saved; after a second"
+                + " login, once the server stops waiting for you (45 seconds).",
                 WorkLines.itemsInDoubt("Wren", InDoubt.HERE, Duration.ofSeconds(45)));
     }
 
@@ -69,9 +69,9 @@ class WorkLinesTest {
     void ofADeadOneItPromisesNoFollowingAndNoFighting() {
         assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren is dead, and"
                 + " moves no more items when they are back. Take what you need from their pack. If you are an operator,"
-                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Your leaving"
-                + " ends it too and loses the pack; after a second login, once the server stops waiting for you (120"
-                + " seconds).",
+                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Logging out"
+                + " and back in ends it too, and keeps the pack as it was last saved; after a second login, once the"
+                + " server stops waiting for you (120 seconds).",
                 WorkLines.itemsInDoubt("Wren", InDoubt.DEAD, Duration.ofSeconds(120)));
     }
 
@@ -79,9 +79,9 @@ class WorkLinesTest {
     void asTheyLeaveItPromisesNoFollowingAndNoPackToTakeFrom() {
         assertEquals("Something went wrong as Wren moved items, so some may be missing or doubled. Wren is leaving with"
                 + " what is in their pack, and moves no items when they are back either. If you are an operator,"
-                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Your leaving"
-                + " ends it too and loses the pack; after a second login, once the server stops waiting for you (1"
-                + " second).",
+                + " /companion fresh ends this and keeps the pack, once it says \"Wren is as new\". Logging out"
+                + " and back in ends it too, and keeps the pack as it was last saved; after a second login, once the"
+                + " server stops waiting for you (1 second).",
                 WorkLines.itemsInDoubt("Wren", InDoubt.LEAVING, Duration.ofSeconds(1)));
     }
 
@@ -89,7 +89,8 @@ class WorkLinesTest {
     void withNoWaitForASecondLoginItNamesNone() {
         for (InDoubt who : InDoubt.values()) {
             String line = WorkLines.itemsInDoubt("Wren", who, Duration.ZERO);
-            assertTrue(line.endsWith(" Your leaving ends it too and loses the pack."), line);
+            assertTrue(line.endsWith(" Logging out and back in ends it too, and keeps the pack as it was last saved."),
+                    line);
         }
     }
 

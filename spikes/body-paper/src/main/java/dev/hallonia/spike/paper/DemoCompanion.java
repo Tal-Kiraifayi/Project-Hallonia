@@ -327,8 +327,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * For an owner who has just joined: they appear at the first of {@code tries} with ground to stand on, the places
      * the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
      * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if that is kept. In play
-     * they are a new companion, with their starting kit, and only the place is remembered; with a live record
-     * ({@link RecordUse}) they are as they went.
+     * they are as they went, by the live record ({@link RecordUse}), and have the starting kit only at an owner's first
+     * join; over the shadow, which only checks ask for, they are a new companion with the kit each time.
      */
     @Override
     public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {

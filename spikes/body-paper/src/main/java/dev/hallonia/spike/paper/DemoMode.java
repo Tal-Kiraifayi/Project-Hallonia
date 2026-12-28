@@ -203,7 +203,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
      * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
      * the operator rights it gives in {@code recordFolder}; its owners' records in the way {@code use} says
-     * ({@link RecordUse}): the shadow, unless the start check's option made it live ({@link SpikePlugin}).
+     * ({@link RecordUse}): live for the plugin's own demo ({@link SpikePlugin}).
      */
     static DemoMode withSettingsFile(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop,
                                      Configuration settingsFile, Consumer<String> log, InstantSource clock,

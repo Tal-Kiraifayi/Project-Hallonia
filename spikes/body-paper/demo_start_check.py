@@ -9,6 +9,10 @@ Before each start it leaves what a hard stop leaves, created directly: one playe
 demo's record of rights given and on the server's operator list. Then it reads both again while the server is still up,
 because the plugin's own stop takes rights back too. CASES below are the two starts and what each must show.
 
+Neither start is given the start option of stop_kill_check.py, as a player's server has none. The ordinary one gets far
+enough to show what that means: it must say that the live record is in use, and the start check's driver
+(StartCheckDriver) must not answer. stop_kill_check.py always gives the option, so it can't show either.
+
 Each start adds one row to the checks' results file, in the runner's own form, and the judge counts it. Nothing is
 decided here: a start that fails adds a FAIL row, and a script that breaks adds none, so the total is short and the
 judge says FAILED. A results file that is missing, or is not one, is left as it is for the judge to refuse.
@@ -71,6 +75,11 @@ OVERFLOWED = "StackOverflowError"
 DEMO_IS_READY = "SPIKE|demo|ready"
 # The rule's own line (VisitOperatorRights), for the one right left. At a stop it ends "as the plugin stops" instead.
 TAKEN_BACK_AT_START = "SPIKE|demo|operators|1 operator right given for a visit taken back at start"
+LIVE_IN_USE = "SPIKE|demo|records|in use: LIVE"
+# How every answer of the start check's driver begins (StartCheckDriver: LINE), and how long to listen, in seconds, for
+# one that must not come.
+DRIVER_ANSWERS = "SPIKE|startcheck|"
+SILENCE = 3
 
 # The loop is off in both, so neither start opens the AI loop's port.
 ORDINARY_SETTINGS = "ai-loop:\n  enabled: false\n"
@@ -95,7 +104,8 @@ CASES = (
          SELF_REFERRING_SETTINGS, True),
     Case("demo_start_takes_back_rights_left_from_a_stop",
          "An operator right left from a stop is taken back by the plugin's ordinary start in demo mode: the right is"
-         " off the record and the operator list, and the demo is ready",
+         " off the record and the operator list, and the demo is ready; started without the start check's option, it"
+         " is on the live record and the start check's driver is not there",
          ORDINARY_SETTINGS, False),
 )
 
@@ -109,16 +119,18 @@ class Limits:
 
 @dataclass(frozen=True)
 class Facts:
-    """What one start showed. The last three are None when the server was never up, because nothing was read then."""
+    """What one start showed. The last four are None when the server was never up, because nothing was read then."""
     up: bool
     failed_on_settings: bool
     failed: bool
     ready: bool
     said_taken_back: bool
     ended_by_stop: bool
+    live_in_use: bool
     in_record: bool | None = None
     on_list: bool | None = None
     operators: int | None = None
+    driver_answered: bool | None = None
 
 
 class NotPutBack(Exception):
@@ -172,6 +184,10 @@ def problems(case, facts):
         found.append("the plugin's start failed")
     if not case.breaks_the_start and not facts.ready:
         found.append("the demo was not ready")
+    if not case.breaks_the_start and not facts.live_in_use:
+        found.append("the demo did not say that it uses the live record")
+    if facts.driver_answered:
+        found.append("the start check's driver answered: it is there without its option")
     if not facts.ended_by_stop:
         found.append("the server did not end by its stop command")
     return found
@@ -189,7 +205,9 @@ def row(case, facts):
             f" file: {yes_or_no(facts.failed_on_settings)}; the demo ready: {yes_or_no(facts.ready)}; the start said it took"
             f" the right back: {yes_or_no(facts.said_taken_back)}; the right left,"
             f" in the record: {yes_or_no(facts.in_record)}, on the operator list: {yes_or_no(facts.on_list)} (operators on"
-            f" it: {'not read' if facts.operators is None else facts.operators}); the server started here is gone,"
+            f" it: {'not read' if facts.operators is None else facts.operators}); the live record in use:"
+            f" {yes_or_no(facts.live_in_use)}; the start check's driver answered: {yes_or_no(facts.driver_answered)};"
+            f" the server started here is gone,"
             f" {ending}; the files changed are put back")
     detail = "; ".join(found) + ". Seen: " + seen if found else seen
     return results_row(case, not found, detail)
@@ -413,12 +431,20 @@ class DemoServer:
             self._process.stdin.close()
 
 
+def driver_answers(running):
+    """Whether the start check's driver answers a line typed for it into the console of a server that is up."""
+    since = len(running.lines)
+    running.send(f"startcheck join {uuid.uuid4()}")
+    return running.wait_for(lambda line: DRIVER_ANSWERS in line, since, SILENCE) is not None
+
+
 def observe(case, command, server, output, limits):
-    """Leaves a right, starts the server, reads what is left of the right while it is up, and stops the server."""
+    """Leaves a right, starts the server, reads what is left of the right while it is up, asks for the driver, and
+    stops the server."""
     player = uuid.uuid4()
     (server / SETTINGS).write_text(case.settings, encoding="utf-8", newline="\n")
     leave_a_right(server, player)
-    in_record = on_list = operators = None
+    in_record = on_list = operators = driver_answered = None
     with DemoServer(command, server, output) as running:
         up = running.wait_until_up(limits.start)
         if up:
@@ -426,12 +452,14 @@ def observe(case, command, server, output, limits):
             operators = len(listed)
             on_list = any(entry.get("uuid") == str(player) for entry in listed)
             in_record = is_in_record(server, player)
+            driver_answered = driver_answers(running)
         ended_by_stop = running.stop(limits.stop)
     failed = any(ENABLING_FAILED in line for line in running.lines)
     said_taken_back = any(TAKEN_BACK_AT_START in line for line in running.lines)
     return Facts(up=up, failed=failed, failed_on_settings=failed and any(OVERFLOWED in line for line in running.lines),
                  ready=any(DEMO_IS_READY in line for line in running.lines), said_taken_back=said_taken_back,
-                 ended_by_stop=ended_by_stop, in_record=in_record, on_list=on_list, operators=operators)
+                 ended_by_stop=ended_by_stop, live_in_use=any(LIVE_IN_USE in line for line in running.lines),
+                 in_record=in_record, on_list=on_list, operators=operators, driver_answered=driver_answered)
 
 
 def check(case, command, server, output, limits=Limits()):

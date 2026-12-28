@@ -100,7 +100,7 @@ From the design and the loop contract:
 - **A request answered `NO_CHANGE`:** the owner is told one line, "Ranger heard you and carries on as before." (contract, N14). Other orders say nothing at the moment a request is typed; the first sign is the companion acting, or the line the order's outcome gives (contract, section 3).
 - **One start of the loop lasts the hour.** The sub-agent ends after 300 turns, about 1.9 to 2.1 hours at the hour's pace (the package's README, "How long one start lasts"). When it ends by itself, the app says so in one line.
 - **The companion at login:** the companion appears within 16 blocks of the owner when the owner joins. A companion left more than 16 blocks away, or for 30 minutes or more, appears beside the owner at the next join, not where they stood (the design, section 8, decision 38: at login within 1 chunk, which is 16 blocks; the kept place is used only within those 16 blocks and for less than the expiry, by default 30 minutes away).
-- **The first minutes:** the companion of a join is a new one, with the starting kit. Their pack, work in hand, backlog and health from before are not kept when the owner leaves or the server stops ([`known-issues.md`](known-issues.md), LIM-5).
+- **The first minutes:** the companion of a join comes with the pack, health and hunger they went with; an owner's first companion has the starting kit. Work in hand and backlog from before are not kept when the owner leaves or the server stops ([`known-issues.md`](known-issues.md), LIM-5).
 
 ## Where it stands
 
@@ -117,7 +117,7 @@ Allow about 15 minutes, before the owner sits down, for the fresh copy of the pl
 
 **Check 1 comes first: the allow rule must be in the owner's own settings. Without it, the hour is not started.**
 
-- The owner stays logged in from check 4 to the hour. A rejoin makes a new companion (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
+- The owner stays logged in from check 4 to the hour. A rejoin makes a new companion for the loop, with the pack of the one before but not their work (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
 - The repository is checked out at the commit the server runs, since the scripts are that commit's.
 
 | # | Check | How, and what should be seen | Seen |
@@ -328,7 +328,7 @@ From earlier play and the evaluation. None is a pass line.
 - Nothing is said in chat at the moment a request is typed with an AI attached; the first sign is the companion acting, or the line of the order. Did that feel broken?
 - One request colouring the next: in the evaluation one run carried a count from one request into the next. The loop is one session with many requests.
 - `/companion trade` opens the request screen from any distance (see `known-issues.md`).
-- A companion's pack, work in hand, backlog and health are not kept across the owner's leaving or a server stop (known issues, LIM-5). One that left because the app was closed is kept until then.
+- A companion's work in hand and backlog are not kept across the owner's leaving or a server stop (known issues, LIM-5); their pack, health and hunger are.
 - A player who types `/companion fresh` loses their companion's AI until they start it again. This is how the contract has it; it goes to the gate as an observation.
 
 ## The cases of the orders plan

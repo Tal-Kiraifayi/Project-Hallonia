@@ -33,14 +33,14 @@ public enum OwnerLine {
     /**
      * Owner ruling of 2026-12-25, for the AI app closed mid-play and no other case: told once, when the companion has
      * left because their AI was gone and has not come back, and is put away with their pack ("Kept for its return
-     * (Recommended)", 2026-12-26). It says what is lost: the job, and the pack at a log-out before they are back
-     * (contract W5; Proposed, the words are ours).
+     * (Recommended)", 2026-12-26). It says what is lost, the job; the pack is not, at a log-out either, since the
+     * plugin's own record is live (contract W5; Confirmed: the owner, 2026-12-28, "Yes, both (Recommended)").
      */
     AI_NOT_BACK {
         @Override
         public String text(String companionName) {
             return companionName + " has left with their pack: their AI has not come back. /companion come brings them"
-                    + " back. Their job was dropped, and if you log out before they are back, what they carry is lost.";
+                    + " back. Their job was dropped.";
         }
     },
     /**

@@ -747,8 +747,7 @@ final class SessionTroubleChecks {
 
     /**
      * What ends items in doubt, with a wait that is not the default, so that a typed number in the line would show. The
-     * doubt ends with the companion; the pack is in the record and comes with the next one. That the line says the pack
-     * is lost is untrue over the live record and is mended with the switch (the stored-record page, section 11).
+     * doubt ends with the companion; the pack is in the record and comes with the next one, as the line says.
      */
     private static final class SecondLoginKeepsTheDoubt extends Trouble {
         private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
@@ -756,8 +755,8 @@ final class SessionTroubleChecks {
         private static final String IN_DOUBT_LINE = "Something went wrong as Ranger moved items, so some may be missing"
                 + " or doubled. Ranger has stopped work and moves no more items; they still follow and fight. Take what"
                 + " you need from their pack. If you are an operator, /companion fresh ends this and keeps the pack,"
-                + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second"
-                + " login, once the server stops waiting for you (45 seconds).";
+                + " once it says \"Ranger is as new\". Logging out and back in ends it too, and keeps the pack as it"
+                + " was last saved; after a second login, once the server stops waiting for you (45 seconds).";
         private Instant now = START;
 
         @Override

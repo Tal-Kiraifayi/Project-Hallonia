@@ -57,10 +57,10 @@ final class OneMoveChecks {
 
     private static final String IN_DOUBT_START =
             "Something went wrong as Ranger moved items, so some may be missing or doubled. Ranger ";
-    /** With the 120 seconds a second login has by default. */
+    /** With the 120 seconds a second login has by default. The words on logging out: the owner, 2026-12-28. */
     private static final String IN_DOUBT_END = " If you are an operator, /companion fresh ends this and keeps the pack,"
-            + " once it says \"Ranger is as new\". Your leaving ends it too and loses the pack; after a second login,"
-            + " once the server stops waiting for you (120 seconds).";
+            + " once it says \"Ranger is as new\". Logging out and back in ends it too, and keeps the pack as it was"
+            + " last saved; after a second login, once the server stops waiting for you (120 seconds).";
     /** The owner's line with items in doubt (Confirmed, 2026-12-27, issue 450). */
     static final String IN_DOUBT_LINE = IN_DOUBT_START + "has stopped work and moves no more items; they still follow"
             + " and fight. Take what you need from their pack." + IN_DOUBT_END;

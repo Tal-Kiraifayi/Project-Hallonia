@@ -10,9 +10,9 @@ import java.util.function.LongSupplier;
  *   <li>{@link #ARRAY_LIMIT}: the game refuses a byte array of 16 MiB on reading, and then the player's whole file is
  *       unreadable. This is the only limit the file has, and it is for one array: an item whose own bytes reach it can
  *       not be stored and is left out by the writer. No readable item is ever left out for the sum.
- *   <li>{@link #BYTES}: the bound for the sum (Proposed). It is no cut: a write over it is whole and says by how much
- *       it is over ({@link CompanionRecord.Written#stillOver}); the doors of a pack take nothing in that would make the
- *       record larger while it is over ({@link #doorTakes}).
+ *   <li>{@link #BYTES}: the bound for the sum, 1 MiB (Confirmed: the owner, 2026-12-28). It is no
+ *       cut: a write over it is whole and says by how much it is over ({@link CompanionRecord.Written#stillOver}); the
+ *       doors of a pack take nothing in that would make the record larger while it is over ({@link #doorTakes}).
  * </ul>
  */
 public final class RecordBound {

@@ -21,7 +21,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Before the companion's stored pack is switched on for players (#434): what a join with live records
+ * The switch of the companion's stored pack for players (#434): what a join with live records
  * ({@link RecordUse#LIVE}) makes of a player's file from before, and what comes of the pack if the record is switched
  * off and on again. What each check demands is the stored-record page's rule (sections 5, 7 and 10.2), not what a run
  * gave: the companion comes, with one kit or with none, nothing is there twice, nothing of the player's own changes,
@@ -29,9 +29,9 @@ import org.bukkit.persistence.PersistentDataType;
  *
  * <p>What earlier builds left in a file, by the history of {@link PlayerRecord}: those before 49e33f3a nothing at all;
  * those since then the shadow under {@code hallonia:companion_trial}, format 1, its keys the same to this day; and
- * {@code hallonia:companion} only in the checks' own demos and the start check's world. So the files here are written
- * by the game for a player of the check's own, with that in it, but for the one of an older game version, which is
- * written byte by byte ({@link NbtRecipe}). Names and ids are made up.
+ * {@code hallonia:companion}, until the switch, only in the checks' own demos and the start check's world. So the files
+ * here are written by the game for a player of the check's own, with that in it, but for the one of an older game
+ * version, which is written byte by byte ({@link NbtRecipe}). Names and ids are made up.
  *
  * <p>Which run showed them, and what makes each check fail, is in the README.
  */
@@ -264,15 +264,16 @@ final class OldFileChecks {
     }
 
     /**
-     * What every player's file is today: the plugin ran with the shadow, by its own handlers, and the companion carried
-     * something. That is lost, as at every log-out until now (section 7). Fails on a shadow taken for a record.
+     * What a player's file is at the switch to the live record: the plugin ran with the shadow, by its own handlers,
+     * and the companion carried something. That is lost, as at every log-out before the switch (section 7). Fails on a
+     * shadow taken for a record.
      */
     private static final class LeftByTheShadow extends OldFileCheck {
         LeftByTheShadow() {
-            super(97, "old_file_left_by_the_shadow_gets_one_kit", "A player's file as the plugin leaves it today, with"
-                    + " the shadow of what the companion carried: the first join with live records brings one kit and"
-                    + " nothing of the shadow, which is gone; so does the next login, and what the player has of their"
-                    + " own is as it was");
+            super(97, "old_file_left_by_the_shadow_gets_one_kit", "A player's file as the plugin left it before the"
+                    + " live record, with the shadow of what the companion carried: the first join with live records"
+                    + " brings one kit and nothing of the shadow, which is gone; so does the next login, and what the"
+                    + " player has of their own is as it was");
         }
 
         @Override

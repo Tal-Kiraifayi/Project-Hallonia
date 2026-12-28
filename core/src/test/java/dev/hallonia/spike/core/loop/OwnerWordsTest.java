@@ -33,11 +33,11 @@ class OwnerWordsTest {
         assertEquals("Scout heard you and carries on as before.", OwnerLine.HEARD_YOU.text("Scout"));
     }
 
-    /** What the owner must know as their companion leaves: that the pack is kept, how it comes back, what is lost. */
+    /** What the owner must know as their companion leaves: that the pack is kept, how they come back, what is lost. */
     @Test
     void theLineOfACompanionWhoLeavesBecauseTheAppWasClosed() {
         assertEquals("Ranger has left with their pack: their AI has not come back. /companion come brings them back."
-                + " Their job was dropped, and if you log out before they are back, what they carry is lost.",
+                + " Their job was dropped.",
                 OwnerLine.AI_NOT_BACK.text("Ranger"));
     }
 

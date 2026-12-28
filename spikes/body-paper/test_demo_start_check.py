@@ -25,9 +25,11 @@ import demo_start_check as start_check  # noqa: E402
 BROKEN, ORDINARY = start_check.CASES
 PASSING = {
     BROKEN: start_check.Facts(up=True, failed=True, failed_on_settings=True, ready=False,
-                              said_taken_back=True, ended_by_stop=True, in_record=False, on_list=False, operators=0),
+                              said_taken_back=True, ended_by_stop=True, live_in_use=False, in_record=False,
+                              on_list=False, operators=0, driver_answered=False),
     ORDINARY: start_check.Facts(up=True, failed=False, failed_on_settings=False, ready=True,
-                                said_taken_back=True, ended_by_stop=True, in_record=False, on_list=False, operators=0),
+                                said_taken_back=True, ended_by_stop=True, live_in_use=True, in_record=False,
+                                on_list=False, operators=0, driver_answered=False),
 }
 HEADER = "id\tresult\tclaim\tdetail\n"
 
@@ -61,10 +63,13 @@ if "*itself" in settings:
 else:
     if how == "settings first":
         take_back("at start")
+    say("[HalloniaBodySpike] SPIKE|demo|records|in use: " + ("SHADOW" if how == "on the shadow" else "LIVE"))
     say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
 if how != "never up":
     say('Done (1.234s)! For help, type "help"')
 for line in sys.stdin:
+    if line.startswith("startcheck ") and how == "driver there":
+        say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
     if line.strip() == "stop" and how != "does not stop":
         take_back("as the plugin stops")
         break
@@ -83,11 +88,13 @@ class JudgingTest(unittest.TestCase):
 
     def test_each_fact_that_is_wrong_fails_the_start_by_itself(self):
         wrong_for_both = {
-            "the server was not up": dict(up=False, in_record=None, on_list=None, operators=None),
+            "the server was not up": dict(up=False, in_record=None, on_list=None, operators=None,
+                                          driver_answered=None),
             "still in the record": dict(in_record=True),
             "still on the operator list": dict(on_list=True, operators=1),
             "did not say that its start took": dict(said_taken_back=False),
             "did not end by its stop command": dict(ended_by_stop=False),
+            "driver answered": dict(driver_answered=True),
         }
         for case, facts in PASSING.items():
             for said, wrong in wrong_for_both.items():
@@ -102,8 +109,9 @@ class JudgingTest(unittest.TestCase):
                 [problem] = start_check.problems(BROKEN, replace(PASSING[BROKEN], **wrong))
                 self.assertIn("proves nothing", problem)
 
-    def test_an_ordinary_start_that_fails_or_is_not_ready_is_no_pass(self):
-        for wrong, said in ((dict(failed=True), "start failed"), (dict(ready=False), "not ready")):
+    def test_an_ordinary_start_that_fails_or_is_not_ready_or_not_on_the_live_record_is_no_pass(self):
+        for wrong, said in ((dict(failed=True), "start failed"), (dict(ready=False), "not ready"),
+                            (dict(live_in_use=False), "did not say that it uses the live record")):
             with self.subTest(wrong=wrong):
                 [problem] = start_check.problems(ORDINARY, replace(PASSING[ORDINARY], **wrong))
                 self.assertIn(said, problem)
@@ -348,6 +356,18 @@ class WholeStartTest(ServerFolderCase):
             with self.subTest(case=case.id):
                 self.assertEqual(self.start(case, "never takes back")[0], "FAIL")
 
+    def test_a_demo_on_the_shadow_fails_the_ordinary_start_alone(self):
+        result, detail = self.start(ORDINARY, "on the shadow")
+        self.assertEqual(result, "FAIL")
+        self.assertTrue(detail.startswith("the demo did not say that it uses the live record. Seen"), detail)
+        self.assertEqual(self.start(BROKEN, "on the shadow")[0], "PASS")
+
+    def test_a_driver_that_is_there_without_the_option_fails_the_start(self):
+        result, detail = self.start(ORDINARY, "driver there")
+        self.assertEqual(result, "FAIL")
+        self.assertTrue(detail.startswith("the start check's driver answered: it is there without its option. Seen"),
+                        detail)
+
     def test_a_right_lost_before_the_plugin_read_it_proves_nothing_and_fails_both_starts(self):
         for case in start_check.CASES:
             with self.subTest(case=case.id):
@@ -436,6 +456,15 @@ class CommandTest(unittest.TestCase):
         for case in start_check.CASES:
             with self.subTest(case=case.id):
                 self.assertTrue(case.settings.startswith("ai-loop:\n  enabled: false\n"))
+
+    def test_the_starts_are_given_no_record_option_and_the_lines_are_the_plugins(self):
+        self.assertFalse([part for part in start_check.demo_command("java", Path("server/paper-1.jar"))
+                          if "records" in part])
+        sources = HERE / "src" / "headless" / "java" / "dev" / "hallonia" / "spike" / "paper"
+        self.assertIn(f'LINE = "{start_check.DRIVER_ANSWERS}"',
+                      (sources / "StartCheckDriver.java").read_text(encoding="utf-8"))
+        self.assertIn(f'"{start_check.LIVE_IN_USE.removesuffix("LIVE")}"',
+                      (sources / "SpikePlugin.java").read_text(encoding="utf-8"))
 
     def test_the_world_is_the_checks_own_and_is_given_on_the_command_line(self):
         command = start_check.demo_command("java", Path("server/paper-1.jar"))

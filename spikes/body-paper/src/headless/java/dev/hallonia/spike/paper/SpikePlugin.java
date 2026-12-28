@@ -19,10 +19,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  * checks build their arenas in the first world and shut the server down, which must never happen to a
  * world by a slip of the keyboard.
  *
- * <p>In demo mode the owners' records are the shadow, unless the start option {@code -Dhallonia.spike.records=live} is
- * given and the server's main world is the start check's own ({@link #START_CHECK_WORLD}): then they are live
- * ({@link RecordUse#LIVE}) and the start check's driver answers the console ({@link StartCheckDriver}). In any other
- * world the option is ignored, with one line. The jar people test holds the checks too, which is why.
+ * <p>In demo mode the owners' records are live ({@link RecordUse#LIVE}), in every world and with no option. The start
+ * option {@code -Dhallonia.spike.records=live} only lets the start check's driver answer the console
+ * ({@link StartCheckDriver}), and only if the server's main world is the start check's own
+ * ({@link #START_CHECK_WORLD}). In any other world it is ignored, with one line. The jar people test holds the checks
+ * too, which is why.
  *
  * <p>In both modes the AI loop's endpoint opens here, with the settings read once from the plugin's settings file, and
  * closes when the plugin stops ({@link AiLoop}).
@@ -205,12 +206,12 @@ public final class SpikePlugin extends JavaPlugin {
         LiveRecordOption option = LiveRecordOption.of(System.getProperty(RECORDS_PROPERTY, ""),
                 Bukkit.getWorlds().getFirst().getName(), START_CHECK_WORLD);
         option.line().ifPresent(line -> getLogger().info("SPIKE|demo|records|" + line));
-        RecordUse use = option.live() ? RecordUse.LIVE : RecordUse.SHADOW;
+        RecordUse use = RecordUse.LIVE;
         demo = DemoMode.withSettingsFile(this, heldBodies, bedMarks, aiLoop.companions(), getConfig(),
                 getLogger()::warning, InstantSource.system(), recordFolder, use);
         demo.start();
         getLogger().info("SPIKE|demo|records|in use: " + use);
-        if (option.live()) {
+        if (option.counts()) {
             Bukkit.getPluginManager().registerEvents(new StartCheckDriver(this, demo), this);
         }
         getCommand("companion").setExecutor(demo.command());

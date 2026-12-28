@@ -1,9 +1,9 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed; only the owner's answers quoted in sections 1, 3 and 10.1 are Confirmed. For bug
-  [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (LIM-5). A page of [the persistence
-  design](companion-persistence-design.md). Step 4 is built behind a start option: section 10 says what it does,
-  section 11 what is open before the switch.
+- **Status:** Proposed; only the owner's answers quoted in sections 1, 3, 5, 10 and 11 are Confirmed. For bug
+  [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (HAL-DEF-21). A page of [the persistence
+  design](companion-persistence-design.md). Step 4 is built and the plugin uses it: section 10 says what it does,
+  section 11 what the switch changed and what is still open. For an operator: "Updating" in section 7.
 - **Read at:** for the design, our code on main at `0c7b289f` with #436, #439 and #440, all merged since; Paper 26.3
   build 273, source commit `f9a98983`, its patches and the classes in its jar. Facts P1 to P19 are in section 8, each
   with what is read and what was run. For sections 10 and 11, main at `cd4428e9`.
@@ -123,13 +123,16 @@ There the pack is already as the click left it, and no save can come between. So
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there (widened in #492, below). Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
   the game exchange the two places a second time, unseen by the record. Limits: it cannot take back what another
-  `MONITOR` handler decided before it, and a lift at `MONITOR` after ours stays open. When to look again: when the
-  shadow becomes the live record. It is not watching; it puts back a decision already made. Standards table: Deviate
-  from the `MONITOR` convention (Paper 26.3, EventPriority), recorded here. Checked by the cases with a lift in
-  `pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted`, which count each lift and each
-  visit of `MONITOR`; the `setCancelled(true)` of `onKeyLeftToTheGame` taken out fails them. Since #492 the same
-  exception holds for any click or drag on a pack that takes nothing or is another player's, for the same reason and
-  with the same limits (`PackScreens.onPackClickSeen`, `onPackDragSeen`); its checks are the three of #473 (section 11).
+  `MONITOR` handler decided before it, and a lift at `MONITOR` after ours stays open. **Decided at the switch,
+  2026-12-28: it stays** (ours, not the owner's word). Two independent reviews of the switch gave the same reason:
+  without it, a cancel lifted later lets the game make the exchange again, unrecorded, and the record now has the word.
+  Its checks run on the live record too (section 11). When to look again: when Paper changes the order of a click's
+  events. It is not watching; it puts back a decision already made. Standards table: Deviate from the `MONITOR`
+  convention (Paper 26.3, EventPriority), recorded here. Checked by the cases with a lift in
+  `pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted`, which count each lift and each visit
+  of `MONITOR`; the `setCancelled(true)` of `onKeyLeftToTheGame` taken out fails them. Since #492 the same exception
+  holds for any click or drag on a pack that takes nothing or is another player's, for the same reason and with the same
+  limits (`PackScreens.onPackClickSeen`, `onPackDragSeen`); its checks are the three of #473 (section 11).
 
   What a number key does for a player, the game's exchange beside ours. The game's column is Hypothesis: from what is
   known of the game, not read in its source for this page.
@@ -142,13 +145,15 @@ There the pack is already as the click left it, and no save can come between. So
   | A marker | Our handler cancelled it before too | The same |
   | A worn slot | The stack goes in; a piece that is not worn there is moved to the storage by our tidying a tick later | The same |
   | A stack too heavy for the record | Our door refused it before too, with its line | The same |
-  | A hotbar stack larger than the slot holds (only a command or another plugin makes one) | As much as fits goes in; the rest stays in the hotbar, or what was in the slot is put elsewhere in the inventory or dropped | **Refused with a line, nothing moves. Proposed: the owner decides** |
+  | A hotbar stack larger than the slot holds (only a command or another plugin makes one) | As much as fits goes in; the rest stays in the hotbar, or what was in the slot is put elsewhere in the inventory or dropped | **Refused with a line, nothing moves. Confirmed: the owner, 2026-12-28, "Yes, refuse (Recommended)"** |
 
   For other plugins the click is now a cancelled one, as the off-hand key's is: one that only watches clicks which were
   not cancelled no longer sees a number key over the pack. A plugin that cancels the click before ours and lifts that at
   `HIGHEST` after ours gets no exchange, where the game made one.
 
 **Another plugin that saves in the middle of a click: Confirmed, the owner, 2026-12-27** ([LIM-17](known-issues.md)).
+The same for one that changes the click after our handlers: Confirmed, the owner, 2026-12-28, "Yes, known limit
+(Recommended)".
 For a player: if another plugin saves you in the very moment you click in the pack window, and the server crashes before
 the next good save, what that click moved can be there twice or be gone. Our handlers of a changed slot and of the
 window's closing are at `LOWEST`, but within one priority Bukkit goes by the order of registering, so another plugin's
@@ -196,8 +201,8 @@ undone and nothing given back.
 - With `players.disable-saving` no save is ever confirmed, and only a new login ends the freeze. The setting is read,
   and the owner is then told so (10.5).
 - The companion stands: no job, fight, meal or pick-up. A meal under way ends, its piece kept beside the pack
-  (`keepUntilThereIsRoom`), where the record has it. It says once (Proposed): "I can't save my pack right now, so I'm
-  standing still until I can."
+  (`keepUntilThereIsRoom`), where the record has it. It says once (Confirmed: the owner, 2026-12-28): "I can't save my
+  pack right now, so I'm standing still until I can."
 - The window and the request screen take no click, whatever is clicked (`PackScreens.takesNoClick`), no tidying runs,
   `GiveToOwner` gives nothing (what it is handed stays with the companion), and `/companion fresh`, `kit` and every
   order are refused.
@@ -241,10 +246,10 @@ exception; and it is not lost in silence.**
   tick in which the write failed, as above.
 - *In a frozen pack* it stays where it is, like everything else. The owner is told of it once the freeze is lifted. A
   piece that became so in the tick in which the write failed goes back to its earlier form, as above (Proposed).
-- The owner is told once per name, again when more of it are left out or doubt begins (Proposed): "I can't save this:
-  (name). Please take it out before you log out." While items are in doubt the line is (Proposed): "I can't save this:
-  (name). Something went wrong as I moved items, so I can't hand it back when you log out, and you can lose it if it is
-  still in my pack then. Please take it out now."
+- The owner is told once per name, again when more of it are left out or doubt begins (Confirmed: the owner,
+  2026-12-28): "I can't save this: (name). Please take it out before you log out." While items are in doubt the line is
+  (Confirmed: the same day): "I can't save this: (name). Something went wrong as I moved items, so I can't hand it back
+  when you log out, and you can lose it if it is still in my pack then. Please take it out now."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes each piece
   remembered as left out from the pack in memory and hands it to the owner before the game's save, after a frozen
   pack's last try too: into the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids
@@ -304,10 +309,12 @@ better the player starts new (P8). The whole player is at stake, not the pack.
   first, and the question is asked of the whole record as it would be afterwards: the pack as it is now, `beside`,
   `unread`, our keys and rows, and what a newer version added under the same key. The live door counts the live record's
   key only: a shadow that could not be deleted is not counted (10.4). The door says no when the bytes can't be made;
-  and, if the move makes the record larger, when the whole would pass 1,048,576 bytes (`RecordBound.BYTES`, Proposed) or
-  while a part can't be measured. The click is then cancelled, the hand-over refused, the drop left lying, the piece
-  left in the furnace, and the owner is told. For a job it is the "no room" it knows already. The item stays where it
-  was, so a log-out finds it there. Only boxes full of written books and the like come near.
+  and, if the move makes the record larger, when the whole would pass 1,048,576 bytes (1 MiB, `RecordBound.BYTES`) or
+  while a part can't be measured. Confirmed: the owner, 2026-12-28, "Yes, keep it (Recommended)", for the bound and for
+  the refusal of a heavier stack with "(item) is too heavy to keep safely in the pack, so it is not taken in.". The
+  click is then cancelled, the hand-over refused, the drop left lying, the piece left in the furnace, and the owner is
+  told. For a job it is the "no room" it knows already. The item stays where it was, so a log-out finds it there. Only
+  boxes full of written books and the like come near.
 - **Why a bound at all.** The disk has none for the sum. But an operator's query of an entity sends the player's whole
   data to the client, whose reader allows 2,097,152 bytes as it charges them (P15). What going over does to a client:
   Hypothesis.
@@ -339,7 +346,7 @@ better the player starts new (P8). The whole player is at stake, not the pack.
 - **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
   as they were at every write, never cut. Each join tries again; once read it goes to its slot, or to `beside` if that
   is taken. At each login the owner is told once, after the welcome, and the log has one warning (#491,
-  `RecordAtJoin.sayOfWhatStaysUnread`; the words are proposed).
+  `RecordAtJoin.sayOfWhatStaysUnread`; the words are Confirmed: the owner, 2026-12-28).
 - **The record as a whole cannot be read** (a newer `format`, or not our shape): the companion comes all the same, with
   an empty pack and no kit. What is kept of the old bytes, and what the owner and the log are told: section 10.3.
 
@@ -409,13 +416,13 @@ whose bytes can't be made, is not taken.
   rest whole. And of a record that is read in over the bound, by its items or by `unread`: written back whole.
 - `record_write_time`: a full pack, one slot changed. It only reports the time; a limit is set from what it shows.
 
-**Step 4. The record goes live: the fix.** Built and merged behind a start option (section 10); the switch is section
-11, which also names the checks below that are not built. Needs 1b (#437), 1c (#436) and 3. Reading at a join, writing
+**Step 4. The record goes live: the fix.** Built (section 10); the switch is section 11, which also names the checks
+below that are not built. Needs 1b (#437), 1c (#436) and 3. Reading at a join, writing
 under `hallonia:companion` and the second login's comparison go in together: with reading alone, a stack put into the
 pack before a failed save would be in the pack in memory and in the inventory from the file, and the next good save
 would keep both. The freeze with its own save and the rule for a piece without bytes (section 3) come with it. The
 shadow is deleted at the first join, before the first live write, and never read. The kit goes only to an owner with no
-record. The warning "if you log out before they are back, what they carry is lost" goes (`OwnerLine.AI_NOT_BACK`,
+record. The warning "if you log out before they are back, what they carry is lost" is gone (`OwnerLine.AI_NOT_BACK`,
 contract W5, AG-05, slice 1a's page), and LIM-5 is rewritten. A player notices the fix.
 
 - `join_brings_the_companion_as_it_went`: named items by slot, worn row, hurt, hungry; no second kit, no bread. Fails
@@ -463,7 +470,7 @@ are put in the pack, then (a) `stop`, with the window open and a stack in hand, 
 (c) killed after a change that no save has seen. The next start: the same id joins and says what it has. Fails on a pack
 that is not of the same moment as the inventory. #434 stays open until a person has seen the cases below.
 
-### What still needs a person: 8 minutes (estimate)
+### What still needs a person: 8 minutes, and 5 for the update (estimates)
 
 What a client draws, and one real second login. On one build, after step 5; cases of [the companion body
 plan](manualTest_companionBody.md):
@@ -472,15 +479,71 @@ plan](manualTest_companionBody.md):
 2. The same after a stop and a start that a session makes (SES-27): 2 minutes.
 3. A second login of the same account from another launcher (SES-16, which is waiting for it anyway): 3 minutes.
 
+The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from before the live record first.
+
 ## 7. Updating, and going back
 
-**No change of version is promised to keep a pack. Empty the companion's pack before updating to step 4 and before
-going back; the release note says so.** What happens otherwise:
+**No change of version is promised to keep a pack. Empty the companion's pack before this update and before going back;
+the words and steps below say so.**
 
-- **Updating to step 4,** from any version before it: what companions carry at that stop is lost, as at every stop
-  until then, also that of a player who is online; a shadow is not read. An owner with no record gets one kit at the
-  next join, and never again. Tested with files of both kinds, run 115: `old_file_with_no_companion_gets_one_kit`,
-  `old_file_left_by_the_shadow_gets_one_kit`. `/companion kit`, an operator's command (#436), still gives one.
+"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records
+in the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
+version says `SPIKE|demo|records|in use: LIVE`.
+
+**The announcement, for the players:**
+
+> From this version on your companion keeps their pack, what they wear and hold, their health and their hunger when you
+> log out and when the server stops. **What they carry at the update itself is lost, this one time.** If you are online
+> before the update: call your companion back with `/companion come` if they are put away, take what you want to keep
+> out of their pack and off their body, and log out. If you are not online there is nothing to do. At your first login
+> after the update your companion comes with a starting kit, if the server has no pack saved in the new way for you yet;
+> if it has one, from a test of the new version, they come with that pack and no kit. After that no second kit comes.
+
+**For the operator, in this order:**
+
+1. Before anything is restarted, pause every automatic or habitual redeploy, so that none brings the update before the
+   packs are empty. Check that the server saves its players: in `spigot.yml`, `disable-saving` under `players` must be
+   `false`. If it is `true`, don't update: a server that doesn't save its players is not supported.
+2. Announce the update with the words above. Only the packs of players who are online can be lost: the version before
+   keeps no pack once its owner has logged out.
+3. Wait until those players have emptied their companions' packs and logged out. A companion that is put away must be
+   brought back with `/companion come` first, or its pack can't be opened.
+4. Stop the server with `stop`. Keep a backup of the world **and** the player files, both of that one moment.
+5. Install the new version and start the server. The log says `SPIKE|demo|records|in use: LIVE`. No setting switches it
+   off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
+
+What to know with it:
+
+- *Why the server must save its players.* With `players.disable-saving` on, the game writes no player file any more but
+  still reads the old one at each login. So a player without a saved pack in that file gets a kit at every login, and
+  one with a saved pack gets that old pack back each time.
+- *The kit comes only if the player's file has no saved pack of the new kind.* A pack saved by a test of the new version
+  on the same world returns, and no kit. A saved pack that can't be read as a whole gives an empty pack and no kit; the
+  server tries to set its old bytes aside in the player's file, and the log says what became of them (section 10.3).
+  Single items that can't be read are kept, and the others come.
+- *Don't go back to rescue an old pack.* The older version had it in memory only, so it isn't there.
+- *Going back to an older version is not supported.* If it is done all the same, have the packs emptied first then too:
+  the older version can't reach what is in them. And empty the companion's pack again before this version returns: the
+  pack this version had saved comes back as it was, what was put in the pack meanwhile is lost, and what was taken out
+  of a kit meanwhile stays with its owner.
+
+**Why this one loss, and why nothing is doubled.** The version before keeps the pack in memory only, so its last stop
+drops it, as every stop before it did. It also wrote a shadow of the pack into the player's file, under
+`hallonia:companion_trial`. The live record has another key, `hallonia:companion`; the join reads that one alone
+(`LiveRecord`, `RecordAtJoin.make`), finds none, gives the kit, sets the first record, and deletes the shadow without
+reading it. No code copies a shadow into a record, so what a player took out before the update can't come back from it.
+The shadow is deleted once the record is set and before the companion arrives in the world. So a join that throws later
+than that has deleted it already, and one that throws earlier leaves it; nothing reads it either way. A player who
+never joins again keeps it in their file, and it does nothing.
+
+What happens otherwise:
+
+- **Updating to this version,** the first with step 4, from any version before it: what companions carry at that stop is
+  lost, as at every stop until then, also that of a player who is online; a shadow is not read. An owner with no record
+  gets one kit at the next join, and never again. One who has a record already, from a test build with the live record
+  on that same world, gets that pack and no kit. Tested with files of both kinds, run 115:
+  `old_file_with_no_companion_gets_one_kit`, `old_file_left_by_the_shadow_gets_one_kit`. `/companion kit`, an operator's
+  command (#436), still gives one.
 - **Going back to a version before step 4:** the record stays unread in the player's file (P10), out of reach.
   Companions are new at each join, as before the fix, and each such login gives another kit, which the owner can keep.
   When step 4 returns, the record has the word again: the pack is as it was when step 4 was taken out, nothing in it
@@ -518,9 +581,9 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P13. A click or a drag in a window a plugin opened: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor; cancelled, the item goes to the inventory, and what finds no room there the game itself loses | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `CraftHumanEntity.openCustomInventory`, `CraftContainer` (its lower slots are the player's own inventory); `LivingEntity.drop` | Step 3 |
 | P14. `set` on a container checks, converts, then does one `HashMap.put`; a nested container read from it is a copy. An item's bytes: the game's item codec (`getOrThrow`; amounts 1 to 99), then compressed NBT. The game's save of the inventory and of an item on the ground uses the same codec: on an error it logs, and stores only the part that could be written, if any | `CraftPersistentDataContainer.set`, `CraftPersistentDataTypeRegistry`, `CraftItemStack.serializeAsBytes`, `MCUtil.serializeTagToBytes`; `Inventory.save`, `ItemEntity.addAdditionalSaveData`, `TagValueOutput` | Step 3; the game's own save: no |
 | P15. An operator's entity query answers with all of the entity's data, a player's container included; the reader of that packet allows 2,097,152 charged bytes, the player's file is read without a limit | `ServerGamePacketListenerImpl.handleEntityTagQuery`, `ClientboundTagQueryPacket`, `FriendlyByteBuf.readNbt`, `NbtAccounter.defaultQuota` | No |
-| P16. A click: every branch that adds to a slot of the window begins with a stack on the cursor, or changes a slot of the owner's, or is the off-hand key. A drag: the cursor is lowered before the event; after it, unless refused, each slot is set to the event's own stack, which fills only empty slots or adds to the same item; refused, the old cursor is put back. Between the event and the move nothing else runs | `AbstractContainerMenu` `doClick`, `broadcastFullState`; Paper's patches of `AbstractContainerMenu` and `ServerGamePacketListenerImpl` | Verified by reading. Played by `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` and `record_pack_internal_move_trace_has_a_write_before_the_move`, on the shadow only; none yet on the live record |
+| P16. A click: every branch that adds to a slot of the window begins with a stack on the cursor, or changes a slot of the owner's, or is the off-hand key. A drag: the cursor is lowered before the event; after it, unless refused, each slot is set to the event's own stack, which fills only empty slots or adds to the same item; refused, the old cursor is put back. Between the event and the move nothing else runs | `AbstractContainerMenu` `doClick`, `broadcastFullState`; Paper's patches of `AbstractContainerMenu` and `ServerGamePacketListenerImpl` | Verified by reading. Played by `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` and `record_pack_internal_move_trace_has_a_write_before_the_move` on the shadow, and by their `live_` twins on the live record (Tested, run 119) |
 | P17. A player's save fires no event, before or after | Paper's patches of `PlayerList` (`save`) and `PlayerDataStorage` (`save`); the API's event names | No |
-| P18. A shift-click from the owner's inventory goes into all 45 slots of the pack's window: first onto equal stacks, then into an empty one | `ChestMenu.quickMoveStack`, `CraftContainer` | `door_asks_where_the_item_goes`, on the shadow only; none yet on the live record |
+| P18. A shift-click from the owner's inventory goes into all 45 slots of the pack's window: first onto equal stacks, then into an empty one | `ChestMenu.quickMoveStack`, `CraftContainer` | `door_asks_where_the_item_goes` on the shadow, `live_door_asks_where_the_item_goes` on the live record (Tested, run 119) |
 | P19. The player's file is one gzip stream. `Server.getOfflinePlayer` gives the online player if there is one, so the API can't read the file while the owner is on | `NbtIo.writeCompressed`; `CraftServer.getOfflinePlayer` | `write_that_threw_is_lifted_by_the_mark` |
 
 **After a killed process** the player's file is the one of the last save that worked: with Paper's default, one is
@@ -546,10 +609,10 @@ protocol for clicks rests on P13, cancelled drops included: `record_after_each_c
 and our own upgrade of the items, since NeoForge runs no data fixers on a mod's data (S6, S8 of the first page). The
 core part of step 2 is shared.
 
-## 10. Step 4: the live record, built and not switched on
+## 10. Step 4: the live record
 
-- **Status:** built and merged (#482) behind the start option `-Dhallonia.spike.records=live`; players still get the
-  shadow. What is left before the switch is section 11. Decisions are Proposed unless 10.1 says Confirmed.
+- **Status:** built and merged (#482); the plugin's own demo uses it since the switch (section 11). Decisions are
+  Proposed unless this section or section 11 says Confirmed.
 - **Evidence:** all checks of the live record (10.2) pass in the five full Paper passes of [run
   116](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52234429826) on 161f8364, where 652 of 656 checks
   pass and the four known gaps fail as listed: Tested. Between that commit and main at `cd4428e9` no code changed but in
@@ -561,7 +624,7 @@ core part of step 2 is shared.
 | Word | Means |
 |---|---|
 | *record* | The container `hallonia:companion` in the owner's own saved data (section 2) |
-| *shadow* | The same under `hallonia:companion_trial`, written since step 3, never read for play |
+| *shadow* | The same under `hallonia:companion_trial`, written by the versions from step 3 to the switch, never read for play. Only checks write it now |
 | *keeper* | `RecordKeeper`: one object for one login, the only writer of the record. States `NEW`, `OPEN`, `FROZEN`, `CLOSED` |
 | *the file* | The player's own file: inventory and record together, always of one moment (P10) |
 
@@ -576,22 +639,28 @@ New, 2026-12-27:
 | The saved pack can't be read | The companion comes all the same, with an error that explains why (10.3), and the case is called not supported ([LIM-18](known-issues.md), with the owner's words) | Yes |
 | Items in doubt | "move no more items" ([LIM-20](known-issues.md)) | Yes |
 
-### 10.2 The option
+### 10.2 Which record is in use
 
-- `RecordUse` is chosen once for a demo, where it is made (`SpikePlugin`): `SHADOW`, or `LIVE`. No player has an option,
-  a command or a setting for it.
-- The plugin's own demo is `LIVE` only if the option is given and the server's main world is the start check's own
-  (`demo-start-check`). In any other world the option is ignored, with one line, because the jar people test holds the
-  checks too.
+- `RecordUse` is chosen once for a demo, where it is made: `LIVE`, or `SHADOW`. Nobody has an option, a command or a
+  setting for it.
+- The plugin's own demo is `LIVE`, in every world (`SpikePlugin.startDemo`, the one place that makes it). `SHADOW` is
+  asked for by name in the checks alone: by the shadow's own (`ShadowRecordChecks`, two in `BodyCountChecks`), and by
+  two of `OldFileChecks` that need a server from before the switch, `old_file_left_by_the_shadow_gets_one_kit` and
+  `record_off_and_on_again_brings_the_pack_once`. Whoever takes the shadow out (#478) must deal with those two as well:
+  they check the update and the way back, not the shadow, and need another way to stage the older version.
+- The start option `-Dhallonia.spike.records=live` no longer chooses the record. It only lets the driver of the stop
+  and kill check (`StartCheckDriver`) answer the console, and only if the server's main world is the start check's own
+  (`demo-start-check`). In any other world it is ignored, with one line, because the jar people test holds the checks
+  too.
 - The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
-  rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 31 `live_`
-  checks of `ShadowRecordChecks` run the same rules over the live record (#490); the 32nd, the health twin
-  `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with`, is in `BodyCountChecks`. `live_record_write_time`
-  covers only part of its shadow rule: it counts writes, not looks. Those that take
-  the default demo run on the live record since #495, and so do the three classes that give their own maker since #496
-  (Tested in one local run, 6de8d39c).
+  rows use the option, for the driver. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for,
+  and 31 `live_` checks of `ShadowRecordChecks` run the same rules over the live record (#490); the 32nd, the health
+  twin `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with`, is in `BodyCountChecks`.
+  `live_record_write_time` covers only part of its shadow rule: it counts writes, not looks. Those that take the default
+  demo run on the live record since #495, and so do the three classes that give their own maker since #496 (Tested in
+  one local run, 6de8d39c).
 
 ### 10.3 Reading at a join
 
@@ -620,8 +689,10 @@ belongs to the login, not to the companion.
   line says which. Tested, run 115 (`old_file_set_aside_twice_keeps_the_latest`), but for that throw, which no check
   stages.
 - **What is said of it.** To the owner: "(name)'s saved pack can't be read: (cause). That isn't supported, so they came
-  with an empty pack." (Proposed wording.) At a join the line is tried from the first tick on, again at the next tick if
-  sending it throws, and once it has not thrown it counts as told; at a second login it is tried once, after the
+  with an empty pack." With the cause "it was saved by a newer version of the server" the words are Confirmed: the
+  owner, 2026-12-28, "Yes, keep them (Recommended)". The other cause's words, "it is not in a form this version of the
+  server knows", were not shown and are Proposed. At a join the line is tried from the first tick on, again at the next
+  tick if sending it throws, and once it has not thrown it counts as told; at a second login it is tried once, after the
   welcome. That the owner has seen it is not sure. The log gets one line for the login: the reason code, the format
   found and the format known, the owner's id and what became of the old bytes.
 - **One item that can't be read:** section 5.
@@ -680,7 +751,7 @@ Section 3 holds, with these changes:
   API can't read the file of a player who is online (P19), so a small reader of our own does. Tested by
   `write_that_threw_is_lifted_by_the_mark` and, for a save beside an open look,
   `save_replaces_the_file_while_a_look_has_it_open`: on Linux in run 116, on Windows 11 in one local full run at
-  ff9f3a9c (2026-12-27) and again in a local run on Windows, 2026-12-28, at 10858a52.
+  ff9f3a9c (2026-12-27) and again in local runs on Windows, 2026-12-28, at 10858a52 and 37a291e2.
 - **The ten seconds** (`MarkLook.LIMIT_NANOS`) bound how long an answer is accepted, not how long the system may hang.
   An opening or a read that hangs keeps its thread, one of two for all players (`LookThreads`), until the system lets
   go; until then every later look of that login finds nothing, and the pack stays frozen.
@@ -715,21 +786,50 @@ the pack first.
 
 | Claim | How to check it |
 |---|---|
-| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | A full run on a Windows server at the switch's commit |
+| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | Tested: they passed again in local full runs on Windows, 2026-12-28, at 7772e7e7 and at 37a291e2, the switch with main joined (one pass each) |
 | The writes of a click under way cost nothing a player feels | `record_write_time` with the cursor counted in |
 | What a stack too big for a client's reader does (P15) | Not checked |
 | The first-written lines are what a player reads well | SES-22 to SES-26 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
 
-## 11. Before the switch
+## 11. The switch
 
-**The switch is one line.** In `SpikePlugin`, `option.live() ? LIVE : SHADOW` becomes `LIVE`. The start check's driver
-(`StartCheckDriver`) hangs on the option, not on the record in use, so the switch brings it into no other world. Changed
-with the line: `stop_kill_check.py` (its other-world row expects `SHADOW`), the option's own text and tests, the two
-untrue lines below, LIM-5, LIM-17, HAL-DEF-21, the loop contract, the hand-test cases AG-03, AG-05, SES-03 ("rejoining
-gives a fresh one") and PCK-16 ("A new Ranger with the kit and none of the old pack"), and a release note. What happens
-to a pack at the switch, and if it is taken back, is in section 7. There is no setting for the way back: it takes a
-build with `SHADOW` on that line, or an older one. To be looked at again with the switch: the re-cancel at `MONITOR`
-(section 3).
+**What it is.** One line in `SpikePlugin`: the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
+memory and a shadow only written; since it the record in the owner's player file is the pack.
+
+**State of slice 9:** built, and Tested at 37a291e2, 2026-12-28: GitHub run
+[127](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52377913414), five of five
+full Paper passes with 696 of 700, and one local full run on Windows with 696 of 700; only the four known gaps failed.
+NeoForge in run 127: 82 of 84 in five of five, only its two known gaps failed. Only Markdown was changed after that
+commit. It is merged only with the owner's word on it; the sessions by hand (SES-28 and the others) are open.
+Changed with the line:
+
+- *The lines a player reads.* The line for items in doubt ends "Logging out and back in ends it too, and keeps the pack
+  as it was last saved.", or, with a wait for a second login, "...; after a second login, once the server stops waiting
+  for you (120 seconds)." (`WorkLines.itemsInDoubt`). A companion that left for its silent AI says "Ranger has left with
+  their pack: their AI has not come back. /companion come brings them back. Their job was dropped."
+  (`OwnerLine.AI_NOT_BACK`). Confirmed: the owner, 2026-12-28, "Yes, both (Recommended)".
+- *The start option* and `stop_kill_check.py`: section 10.2. Its row on another world, which expected the shadow, now
+  expects the live record there with the option ignored: what a player's server says.
+- LIM-5, LIM-17, LIM-19, LIM-21 and HAL-DEF-21, the loop contract, and the hand-test cases that expected a new companion
+  with a kit after a log-out (SES-03, PCK-16, AG-05).
+
+What happens to a pack at the switch, the release note, and what happens if the switch is taken back: section 7. There
+is no setting for the way back: it takes a build with `SHADOW` on that line, or an older one.
+
+**What the checks mean now.** No check inside the server starts the plugin's own demo, so none of them sees the line.
+The start checks do, from outside.
+
+| Check | With the switch |
+|---|---|
+| `live_start_option_is_ignored_on_another_world` | Its expectation turned round: `LIVE` in use, not `SHADOW` |
+| `demo_start_takes_back_rights_left_from_a_stop` | One demand more: started without the option, as a player's server is, the plugin says `LIVE`, and no answer of the start check's driver is seen within 3 seconds of a line typed for it. Tested, run 127; a demo left on the shadow fails it (Tested, one local run at 2949aa0e). That it fails when a driver does answer is shown by its unit test alone |
+| The three stop and kill rows | The same demands; they fail as unproved if the plugin says `SHADOW` |
+| Checks that compare the two changed lines: `items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once` and the others with `OneMoveChecks.IN_DOUBT_LINE`, `demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait`, the `put_away_`, `loop_ai_app_` and AI return checks with `PutAwayChecks.LEFT_LINE` | The new words |
+| `old_file_left_by_the_shadow_gets_one_kit`, `old_file_of_the_first_shadow_build_gets_one_kit` | The same demands; they are now the update itself |
+| `record_off_and_on_again_brings_the_pack_once` | The same; "off" is now only an older build |
+| `ShadowRecordChecks.all()` and the two `shadow_demo_` checks | The same demands, but no player has what they check. They go with the shadow (#478) |
+
+The number of checks stays as it was: no row came or went.
 
 **Done.** Each run had five full Paper passes, all as expected: the four known gaps fail, every other check passes.
 
@@ -755,8 +855,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 |---|---|
 | The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496 (Tested: one local run on Windows, 2026-12-28, at 6de8d39c, 692 of 696, only the known gaps failed). The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed) |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
-| The mark's two checks on Windows with today's code (10.8) | Passed in a local run on Windows, 2026-12-28, at 10858a52 (one pass); GitHub's machines are Linux. To be repeated on the switch's own commit, step 3 of the order |
-| `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
+| The mark's two checks on Windows with today's code (10.8) | Passed in local runs on Windows, 2026-12-28, at 10858a52, and at the switch, 7772e7e7 and 37a291e2 (one pass each); GitHub's machines are Linux |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
 
@@ -767,39 +866,56 @@ on commit 76e5ba9d, never to be merged): the checks' default demo set to `LIVE`.
 evidence for main. 618 of 656 checks pass, the same in five of five Paper passes. Of the other 38, 33 are the entries of
 `ShadowRecordChecks.all()`, which can't run there because they reach into the shadow, and 4 are the known gaps. One
 differs by design: `demo_join_after_a_hurt_body_went_has_full_health` expects full health, and with the record a new
-companion comes with the health it left with. Its expectation changes when the checks' default does, not with the
+companion comes with the health it left with. Its expectation changed with the checks' default (#495), not with the
 switch's line.
 
-**The owner decides:**
+**The owner has decided,** on buttons, 2026-12-28 (Confirmed):
+
+| What | Answer |
+|---|---|
+| Another plugin changes a click, then a save and a crash: an item can be lost or doubled. No check can show it | "Yes, known limit (Recommended)": [LIM-17](known-issues.md) |
+| An oversized hot-bar stack (only a command or another plugin makes one) is refused with a line, and nothing moves | "Yes, refuse (Recommended)": section 3 |
+| A server killed between two saves: an item that moved between the pack and the world is there twice or gone | "Yes, like the game (Recommended)": [LIM-19](known-issues.md) |
+| One player's older file put back by itself | "Yes, like the game (Recommended)": [LIM-21](known-issues.md) |
+| The two lines that said the pack is lost | "Yes, both (Recommended)": the words above |
+| The new lines `WorkLines.packNotSaved`, `WorkLines.cannotSave` and `JoinLines.cannotReadSomeOfWhatTheyCarry` | "Yes, keep them (Recommended)": word for word as they are |
+| The pack is kept in the player's save file, at most 1 MiB for each pack (1,048,576 bytes for the whole record, half of what a client's reader allows, P15); a heavier stack is refused with "... is too heavy to keep safely in the pack, so it is not taken in." and stays where it was (section 5) | "Yes, keep it (Recommended)" |
+| The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
+
+**The owner still decides:**
 
 | What | Proposed |
 |---|---|
-| Another plugin changes a click, then a save and a crash: an item can be lost or doubled. No check can show it | Accept, and widen LIM-17 from a save inside the click to a change of the click |
-| An oversized hot-bar stack (only a command or another plugin makes one) is refused with a line, and nothing moves | Keep the refusal, as built (section 3) |
-| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read for the mark (10.5) | Confirm it, as built |
-| The bound of 1,048,576 bytes for the whole record (section 5) | Keep it: half of what a client's reader allows (P15) |
-| A stack too heavy for the record is refused with a line and stays where it was (section 5, a Reading of ours) | Keep the refusal, as built |
-| A server killed between two saves: an item that moved between the pack and the world is there twice or gone ([LIM-19](known-issues.md)) | Accept as a known limit: the game's own inventory has it too |
-| One player's older file put back by itself ([LIM-21](known-issues.md)) | Accept as a known limit, not supported |
-| The wording of the new lines: `WorkLines`, `PackDoor`, `JoinLines`, and the two untrue lines above | As the classes have them; the two get new words |
+| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read for the mark (10.5). Not asked yet: a question of its own beside the switch | Confirm it, as built |
 | The switch itself | After the steps below |
+
+Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
+`JoinLines.cannotReadWhatTheyCarry` ("it is not in a form this version of the server knows"), and the other lines of
+`PackDoor`: "... still keeps things this server can't read, so there is no room for this.", "... cannot be saved, so it
+is not taken in." and "...'s pack can't be saved right now, so nothing is taken in."
 
 **The order.**
 
 1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). The checks' default demo is
    over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
-   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c).
-2. The owner's answers to all rows above but the last.
-3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
-   merged only if its run shows all of the list below.
-4. Before a server is updated to it, every owner empties their companion's pack, those who are online too: what
-   companions carry at that stop is lost (section 7). The release note says so.
-5. SES-16, SES-22 and SES-27 played.
+   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c;
+   merged).
+2. The owner's answers: given on 2026-12-28 to the rows under "has decided". Decision 12 and the switch itself are open.
+3. The switch's run and one full run on Windows, on its own commit: done at 37a291e2, 2026-12-28, and they show all of
+   the list below. The owner's word on it: open. It is merged only with that.
+4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back) in their
+   order, the pause of redeploys first: what the companions of players who are online carry at that stop is lost.
+5. SES-16, SES-22, SES-27 and SES-28 (the update itself) played. SES-28 needs an account whose companion has never been
+   on the live record in that copy of the world.
 6. After that, the shadow taken out, which closes #478.
 
-**The switch's run must show:**
+**The switch's run must show,** and did (Tested: 1 and 2 in run 127 and the local run at 37a291e2; 3 in one local run on
+Windows at 2949aa0e, that commit with `SHADOW` planted and not pushed: 691 of 700, and besides the known gaps exactly
+these five rows failed):
 
 1. Five full Paper passes, only the known gaps failing. The checks of old files and of off and on again are among them.
-2. The plugin's own start line saying `in use: LIVE`, in the start check's world and in another; the stop and kill rows
-   pass.
-3. A planted `SHADOW` caught there, in that start line. The `join_*` checks do not catch it: they set `LIVE` themselves.
+2. The plugin's own start line saying `in use: LIVE`: in the start check's world with the option and without it, and in
+   another world. The stop and kill rows and both demo start rows pass.
+3. A planted `SHADOW` in `SpikePlugin` caught there, in that start line: all four rows of the stop and kill check fail,
+   and `demo_start_takes_back_rights_left_from_a_stop`, the only one that gets that far without the option.
+   The `join_*` checks do not catch it: they set `LIVE` themselves.

@@ -5,7 +5,8 @@ by its handle where the check says kill. No Minecraft server, no Gradle.
     python test_stop_kill_check.py
 
 The stand-in keeps a player file on disk, as the game does, and obeys the driver's console lines. Its modes are the
-three faults of the plugin that each case must catch, and no other case: the expected values are the page's.
+three faults of the plugin that each case must catch, and no other case, and a plugin left on the shadow, which all
+four must catch: the expected values are the page's.
 """
 
 import contextlib
@@ -40,10 +41,10 @@ def spike(text): say("[HalloniaBodySpike] SPIKE|" + text)
 def tally(d): return ",".join(f"{k}:{v}" for k, v in sorted(d.items())) or "-"
 def add(d, k, n): d[k] = d.get(k, 0) + n
 spike("build|stand-in")
-live = world == "demo-start-check"
-if not live:
+driver = world == "demo-start-check"
+if not driver:
     spike("demo|records|the option is ignored: not the start check's world")
-spike("demo|records|in use: " + ("LIVE" if live else "SHADOW"))
+spike("demo|records|in use: " + ("SHADOW" if mode == "left_on_the_shadow" else "LIVE"))
 say("Done (1.0s)! For help, type \"help\"")
 mem = {"pack": {}, "inv": {}, "cursor": {}}
 record = {}
@@ -72,7 +73,7 @@ for line in sys.stdin:
     if not words: continue
     if words[0] == "stop": stop()
     if words[0] == "save-all": save(); say("Saved the game"); continue
-    if words[0] != "startcheck" or not live: continue
+    if words[0] != "startcheck" or not driver: continue
     step, who = words[1], words[2]
     if step == "join":
         if file_of().exists():
@@ -153,11 +154,11 @@ class Judging(unittest.TestCase):
         self.assertGreaterEqual(len(found), 3)
 
     def test_the_option_case(self):
-        good = check.OptionFacts(up=True, said_ignored=True, shadow_in_use=True, live_in_use=False,
+        good = check.OptionFacts(up=True, said_ignored=True, shadow_in_use=False, live_in_use=True,
                                  driver_answered=False, ended_by_stop=True)
         self.assertEqual([], check.option_problems(good))
-        for bad in (replace(good, said_ignored=False), replace(good, shadow_in_use=False),
-                    replace(good, live_in_use=True), replace(good, driver_answered=True),
+        for bad in (replace(good, said_ignored=False), replace(good, shadow_in_use=True),
+                    replace(good, live_in_use=False), replace(good, driver_answered=True),
                     replace(good, up=False), replace(good, ended_by_stop=False)):
             self.assertTrue(check.option_problems(bad), bad)
 
@@ -205,6 +206,11 @@ class SharedWithThePlugin(unittest.TestCase):
         self.assertTrue(check.LIVE_IN_USE.startswith("SPIKE|demo|records|in use: "))
         self.assertIn("the option is ignored", (HERE.parents[1] / "core" / "src" / "main" / "java" / "dev" / "hallonia"
                       / "spike" / "core" / "LiveRecordOption.java").read_text(encoding="utf-8"))
+
+    def test_the_plugins_own_demo_is_on_the_live_record_whatever_the_option_says(self):
+        plugin = self.source("SpikePlugin.java")
+        self.assertIn("RecordUse use = RecordUse.LIVE;", plugin)
+        self.assertNotIn("RecordUse.SHADOW", plugin)
 
     def test_what_the_driver_puts_in_is_what_the_script_expects(self):
         driver = self.source("StartCheckDriver.java")
@@ -259,6 +265,11 @@ class WholeRuns(unittest.TestCase):
 
     def test_a_record_kept_where_a_kill_does_not_undo_it_fails_the_change_case_only(self):
         self.only(self.run_all("side_record")[0], CHANGE_CASE.id)
+
+    def test_a_plugin_left_on_the_shadow_fails_every_case(self):
+        verdicts, _, _, _ = self.run_all("left_on_the_shadow")
+        self.assertEqual({"FAIL"}, set(verdicts.values()), verdicts)
+        self.assertEqual(4, len(verdicts))
 
     def test_a_folder_that_is_not_a_check_server_is_refused_before_anything_is_started(self):
         with tempfile.TemporaryDirectory() as folder:

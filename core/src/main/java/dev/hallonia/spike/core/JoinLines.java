@@ -84,7 +84,8 @@ public final class JoinLines {
     /**
      * What an owner is told whose companion's saved pack cannot be read; the companion came all the same, with an empty
      * pack. One text for each known cause: "Ranger's saved pack can't be read: it was saved by a newer version of the
-     * server. That isn't supported, so they came with an empty pack." The wording is Proposed.
+     * server. That isn't supported, so they came with an empty pack." Confirmed with that cause: the owner, 2026-12-28,
+     * "Yes, keep them (Recommended)". The words of the cause NOT_OUR_SHAPE were not shown and are Proposed.
      */
     public static String cannotReadWhatTheyCarry(String name, Reading.Cause cause) {
         String why = switch (cause) {
@@ -112,8 +113,8 @@ public final class JoinLines {
     /**
      * What an owner is told when some items of their companion's saved pack cannot be read now, in the companion's own
      * voice; the companion came with the others, and the bytes of these are kept: "I can't read 1 of the things in my
-     * pack, so I'm keeping it safe but can't show it. It may come back when the server has what it was made with." The
-     * wording is Proposed.
+     * pack, so I'm keeping it safe but can't show it. It may come back when the server has what it was made with."
+     * Confirmed: the owner, 2026-12-28, "Yes, keep them (Recommended)".
      *
      * @param count how many items, at least one
      */
@@ -140,7 +141,8 @@ public final class JoinLines {
 
     /**
      * What an owner is told whose second login found another record than the one their first login left, as after a
-     * save that failed: "Ranger's pack is as it was at your last save." The wording is Proposed.
+     * save that failed: "Ranger's pack is as it was at your last save." Confirmed: the owner,
+     * 2026-12-28, "Yes, keep them (Recommended)".
      */
     public static String asAtTheLastSave(String name) {
         return name + "'s pack is as it was at your last save.";
