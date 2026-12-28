@@ -21,8 +21,8 @@ public final class GiveBack {
         private final transient RuntimeException undoThrew;
 
         UndoFailed(RuntimeException moveThrew, RuntimeException undoThrew) {
-            super("a move threw and so did its undo, so it is not known where everything is: " + moveThrew + "; "
-                    + undoThrew, moveThrew);
+            // Neither throw is put into words here: one whose words throw as well would keep this from going out.
+            super("a move threw and so did its undo, so it is not known where everything is", moveThrew);
             this.undoThrew = undoThrew;
             addSuppressed(undoThrew);
         }

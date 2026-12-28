@@ -2,12 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionSettings;
-import dev.hallonia.spike.core.MemberMaker;
-import dev.hallonia.spike.core.OwnerSeat;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -230,22 +227,11 @@ final class BackWhenAiTalksChecks {
         @Override
         void setUp(Arena arena) {
             this.arena = arena;
-            MemberMaker<PlayerOwner, DemoCompanion> maker = new MemberMaker<>() {
-                @Override
-                public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-                    return new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, new SeatedOwner(seat),
-                            eventLog::add, StillLeavingBringsNothing.this::watched);
-                }
-
-                @Override
-                public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
-                                                                          DemoCompanion old) {
-                    return Optional.empty();
-                }
-            };
-            staged = DemoMode.onTheShadowWithAnyMaker(JavaPlugin.getPlugin(SpikePlugin.class), maker,
-                    own.started.companions(), CompanionSettings.DEFAULTS, InstantSource.system(),
-                    CheckRecordFolders.fresh());
+            CompanionMaker maker = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, eventLog::add,
+                    this::watched, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+            staged = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker, own.started.companions(),
+                    CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh(),
+                    CheckDemoRecord.DEFAULT);
             ending.onEnd(() -> {
                 bodiesStay = false;
                 staged.removeAll();

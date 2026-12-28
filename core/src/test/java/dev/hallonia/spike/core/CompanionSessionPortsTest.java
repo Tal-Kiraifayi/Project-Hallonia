@@ -260,6 +260,14 @@ class CompanionSessionPortsTest {
 
     /** What {@code /companion fresh} hands over, as a platform's maker does: the number of each member made is its place. */
     private MemberMaker<Login, Member> keepingMaker(boolean handOverThrows) {
+        return keepingMaker(() -> {
+            if (handOverThrows) {
+                throw new IllegalStateException("hand-over");
+            }
+        });
+    }
+
+    private MemberMaker<Login, Member> keepingMaker(Runnable atTheEndOfTheHandOver) {
         return new MemberMaker<>() {
             @Override
             public Member make(OwnerSeat<Login> owner) {
@@ -277,9 +285,7 @@ class CompanionSessionPortsTest {
             public Optional<Staged> stage(Member next, Member old) {
                 return Optional.of(() -> {
                     lines.add("hands " + (members.indexOf(old) + 1) + " over to " + (members.indexOf(next) + 1));
-                    if (handOverThrows) {
-                        throw new IllegalStateException("hand-over");
-                    }
+                    atTheEndOfTheHandOver.run();
                 });
             }
         };
@@ -613,6 +619,21 @@ class CompanionSessionPortsTest {
                         "made 1 FRESH", "T|Wren|made fresh"), fresh),
                 () -> assertEquals(1, troubles.size(), "troubles logged"),
                 () -> assertSame(members.get(1), keeping.companionOf(ID).orElse(null), "the owner's companion"));
+    }
+
+    /** HAL-DEF-31: with the listener not told, nothing of the new one was written to the record any more. */
+    @Test
+    void madeFreshAHandOverThatThrowsAnErrorStillArrivesAndIsToldOfAndThenTheErrorGoesOn() {
+        AssertionError error = new AssertionError("hand-over");
+        CompanionSession<Login, Member> keeping = sessionMadeBy(keepingMaker(() -> {
+            throw error;
+        }), LIMIT);
+        keeping.joined(ID, login("Ann"));
+        assertEquals(List.of("made 2 while 1 stands", "removed", "ended 1 FRESH", "hands 1 over to 2",
+                        "arrives beside", "made 1 FRESH", "T|Wren|made fresh"),
+                linesOf(() -> assertSame(error, assertThrows(AssertionError.class,
+                        () -> keeping.fresh(ID, login("Ann"))))));
+        assertSame(members.get(1), keeping.companionOf(ID).orElse(null), "the owner's companion");
     }
 
     /** One put away is replaced like any: its mark ends, the loop hears the old one end and the new one made. */

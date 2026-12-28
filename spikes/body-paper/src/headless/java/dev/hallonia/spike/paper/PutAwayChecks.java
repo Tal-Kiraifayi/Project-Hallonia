@@ -7,12 +7,13 @@ import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
-import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -141,6 +142,11 @@ final class PutAwayChecks {
                 new MealCutShortWithTheDropRefused());
     }
 
+    /** Apart, for the end of the list of all checks: a check's arena is by its place there. */
+    static List<Check> last() {
+        return List.of(new ComeOverItsUnloadedAreaInAMeal());
+    }
+
     static ItemStack named() {
         ItemStack item = new ItemStack(Material.DIAMOND, 3);
         item.editMeta(meta -> meta.customName(Component.text("the check's own")));
@@ -238,8 +244,9 @@ final class PutAwayChecks {
             ending.guardedStart(() -> {
                 itemsBefore = new HashSet<>(arena.world.getEntitiesByClass(Item.class).stream()
                         .map(Entity::getUniqueId).toList());
-                demo = DemoMode.onTheShadowWithAnyMaker(JavaPlugin.getPlugin(SpikePlugin.class), maker(),
-                        loop(), CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh());
+                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker(), loop(),
+                        CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh(),
+                        CheckDemoRecord.DEFAULT);
                 ending.onEnd(() -> {
                     takingOut = TakingOut.GOES;
                     demo.removeAll();
@@ -283,12 +290,19 @@ final class PutAwayChecks {
             return 300;
         }
 
-        private MemberMaker<PlayerOwner, DemoCompanion> maker() {
-            // The plugin's own maker for a fresh companion, so that a check takes the road a player's fresh takes.
+        private StoredPackMaker maker() {
+            // The plugin's own maker for a fresh companion and for one the stored record has, so that a check takes the
+            // road a player's fresh or join takes.
             CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
                     Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
                     (pack, slot) -> packLook.at(pack, slot));
-            return new MemberMaker<>() {
+            return new MakerLikePlays(real) {
+                @Override
+                public DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items,
+                                                  CompanionRecord record) {
+                    return real.makeAsItWent(seat, items, record);
+                }
+
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                     return new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, new SeatedOwner(seat),
@@ -399,6 +413,17 @@ final class PutAwayChecks {
         final void leave() {
             countAnew();
             expect(demo.leaveFor(player.id()), "there was nobody to put away");
+            expectTheRecordIsThePack("as it was asked to leave");
+        }
+
+        /**
+         * To be asked right after a call of the demo that writes the record at its end, before the check changes the
+         * pack: what the game would save for the owner in that moment is the pack as it is (the stored-record page,
+         * section 3, the write moments). Where the call changed nothing in the pack this says only that the record is
+         * not wrong; that such a call writes is shown by the checks whose meal ends in it.
+         */
+        final void expectTheRecordIsThePack(String when) {
+            StoredPack.differenceFrom(companion, player).ifPresent(difference -> wrong.add(when + ": " + difference));
         }
 
         final void expectPutAway() {
@@ -514,6 +539,7 @@ final class PutAwayChecks {
             old = companion;
             type("fresh");
             companion = demo.of(player.id());
+            expectTheRecordIsThePack("as fresh was typed");
         }
 
         /** The pack as the owner left it: a named item, no helmet (they took it), a diamond chestplate. */
@@ -525,14 +551,7 @@ final class PutAwayChecks {
 
         /** The carried slots, empty ones and markers left out, each by its number. */
         final Map<Integer, ItemStack> slotsOf(DemoCompanion whose) {
-            Map<Integer, ItemStack> slots = new java.util.TreeMap<>();
-            for (int slot : CompanionPack.CARRIED_SLOTS) {
-                ItemStack item = whose.pack().getInventory().getItem(slot);
-                if (!Items.isNothing(item) && !CompanionPack.isMarker(item)) {
-                    slots.put(slot, item.clone());
-                }
-            }
-            return slots;
+            return StoredPack.carried(whose);
         }
 
         /** One of each kit piece but the helmet and the chestplate, which the owner took out; and the diamond one. */
@@ -879,6 +898,7 @@ final class PutAwayChecks {
                     expect(stageFails ? companion == old : companion != old,
                             stageFails ? "fresh replaced a companion whose pack could not be staged"
                                     : "fresh kept the old companion");
+                    expectTheRecordIsThePack("as fresh was typed");
                 }
                 return null;
             }
@@ -2163,6 +2183,94 @@ final class PutAwayChecks {
         }
     }
 
+    /**
+     * The one meal {@code /companion come} ends: its area has just unloaded, and its own tick has not seen that. The
+     * piece finds no room in the pack. At the companion's feet the world does not take it: an item that comes into a
+     * chunk below full is not valid ({@link PackHandOver#drop} asks that), so it is kept beside the pack and the
+     * record from before the call still holds it once.
+     */
+    private static final class ComeOverItsUnloadedAreaInAMeal extends MealWithAFullPack {
+        private HeldArea area;
+        private GoneWithItsArea watch;
+        private int letGoAt = -1;
+        private int calledAt = -1;
+
+        @Override
+        public String id() {
+            return "come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion come in the middle of a stew, the pack full, as the companion's area has just unloaded"
+                    + " and before its own tick: what is left of the meal is kept beside the pack, none of it lies on"
+                    + " the ground or is with the owner, the record still has the stew once in that call, and the next"
+                    + " tick writes what changed in the pack since";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return HeldArea.UNLOAD_WITHIN + 400;
+        }
+
+        @Override
+        void setUp() {
+            area = HeldArea.besideArena(arena);
+            ending.onEnd(area::putBack);
+            watch = new GoneWithItsArea(area);
+            Location home = player.asPlayer().getLocation();
+            player.moveTo(area.place());
+            type("come");
+            type("hold");
+            player.moveTo(home);
+            expect(companion.body().getLocation().distance(area.place()) < 3.0, "cannot stage: not on the held floor");
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (calledAt >= 0) {
+                expectTheRecordIsThePack("after the next tick");
+                expectEqual(5, StoredPack.count(player, Material.EMERALD), "emeralds in the record");
+                seen.add("let go at tick " + letGoAt + ", called at tick " + calledAt);
+                return finish();
+            }
+            if (letGoAt < 0) {
+                if (isEatingWithAFullPack()) {
+                    demo.recordNow(player.id());
+                    expectEqual(1, StoredPack.count(player, Material.MUSHROOM_STEW),
+                            "cannot stage: stews in the record");
+                    ticking = false;
+                    letGoAt = tick;
+                    watch.letGo(tick);
+                }
+                return null;
+            }
+            watch.look(tick, companion.body());
+            if (!watch.seen()) {
+                return null;
+            }
+            expect(!watch.fullWhenGone() && !companion.body().isDead(), "cannot stage: the body did not go with its"
+                    + " area");
+            type("come");
+            // The game may have ended the meal by the clock before the area went: then it is the bowl that is left.
+            expectEqual(1, left(companion.keptForThePack()), "what is kept beside the pack");
+            expectEqual(0, onTheGround(Material.MUSHROOM_STEW) + onTheGround(Material.BOWL), "on the ground");
+            expectEqual(0, carriedByTheOwner(Material.MUSHROOM_STEW) + carriedByTheOwner(Material.BOWL),
+                    "with the owner");
+            expectEqual(1, StoredPack.count(player, Material.MUSHROOM_STEW) + StoredPack.count(player, Material.BOWL),
+                    "in the record as come returns");
+            // Come writes nothing, so the record above is the one of before. This is what the next tick has to write.
+            pack().setItem(1, new ItemStack(Material.EMERALD, 5));
+            calledAt = tick;
+            ticking = true;
+            return null;
+        }
+
+        private static int left(List<ItemStack> kept) {
+            return count(kept, Material.MUSHROOM_STEW) + count(kept, Material.BOWL);
+        }
+    }
+
     private static final class AfterAMealWithFullPacks extends MealWithAFullPack {
         private int eatingAt = -1;
 
@@ -3160,11 +3268,16 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "Its owner quits while it is put away: nobody is left in the session, the AI loop's side is told it"
-                    + " ended, and there is no body; joining again gives a new companion with one body";
+                    + " ended, and there is no body; joining again gives another companion with one body, no longer put"
+                    + " away, with the pack as it was and no kit";
         }
 
         @Override
         Outcome play(int tick) {
+            // Not a new companion's pack: a kit given at the join would show.
+            pack().setItem(NAMED_SLOT, named());
+            pack().setItem(HELMET_SLOT, null);
+            Map<Integer, ItemStack> before = StoredPack.carried(companion);
             leave();
             expectPutAway();
             quit();
@@ -3173,9 +3286,14 @@ final class PutAwayChecks {
             expectEqual(List.of("made", "isPutAway", "ended"), loopTold, "the loop's side was told");
             expectEqual(0L, livingBodies(), "bodies of theirs alive");
             demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-            expect(demo.of(player.id()) != null && demo.of(player.id()) != companion, "joining gave no new companion");
+            DemoCompanion next = demo.of(player.id());
+            expect(next != null && next != companion, "joining gave no other companion");
+            expect(!demo.isPutAway(player.id()), "still put away after joining again");
             expectEqual(1L, livingBodies(), "bodies alive after joining again");
-            seen.add("ended at the quit; a new one at the next join");
+            if (next != null) {
+                expectEqual(before, StoredPack.carried(next), "the carried slots after joining again");
+            }
+            seen.add("ended at the quit; another one with the same pack at the next join");
             return finish();
         }
     }

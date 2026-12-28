@@ -116,6 +116,10 @@ final class Checks {
         checks.addAll(BodyCountChecks.live());
         // After that one, so that its arena does not move: these use floors of their own in the End, no arena.
         checks.addAll(RequestScreenChecks.all());
+        checks.addAll(WriteAfterAThrowChecks.all());
+        // Two arenas of their own, after every other.
+        checks.addAll(PutAwayChecks.last());
+        checks.addAll(OneMoveChecks.last());
         return checks;
     }
 

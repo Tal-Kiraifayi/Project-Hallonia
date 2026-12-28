@@ -40,7 +40,7 @@ final class LiveRecords implements OwnerRecords {
     }
 
     /** The maker, but a companion made for a login comes as the stored record of that login has it. */
-    MemberMaker<PlayerOwner, DemoCompanion> readBefore(CompanionMaker maker) {
+    MemberMaker<PlayerOwner, DemoCompanion> readBefore(StoredPackMaker maker) {
         return new MemberMaker<>() {
             @Override
             public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {

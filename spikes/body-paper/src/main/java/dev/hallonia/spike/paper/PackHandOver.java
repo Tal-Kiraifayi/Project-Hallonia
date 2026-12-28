@@ -128,14 +128,16 @@ final class PackHandOver {
      * pack is retired. No click or tidying writes to it again, and its items are cleared, each slot on its own, a throw
      * logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
      * a second item anybody can reach (its screens are closed and its companion is out of the session).
+     *
+     * @param write how a slot is cleared, by putting nothing in it; the checks give one that throws
      */
-    static void retire(CompanionPack from, Consumer<String> log) {
+    static void retire(CompanionPack from, Consumer<String> log, PackWrite write) {
         from.handedOver();
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             try {
                 ItemStack item = from.getInventory().getItem(slot);
                 if (item != null && !CompanionPack.isMarker(item)) {
-                    from.getInventory().setItem(slot, null);
+                    write.put(from, slot, null);
                 }
             } catch (RuntimeException notCleared) {
                 try {

@@ -739,14 +739,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * {@code /companion fresh}, after the swap: this companion's pack has the word, the old pack is retired
-     * ({@link PackHandOver#retire}), and what its meal left beside the pack goes over ({@link Meal#takeOver}). Not its
-     * health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always did.
-     * Each part on its own, and nothing throws. Call it once the old body is out of the world.
+     * {@code /companion fresh}, after the swap: this companion's pack has the word, what the old one's meal left beside
+     * its pack goes over ({@link Meal#takeOver}), and the old pack is retired ({@link PackHandOver#retire}). In that
+     * order: an Error as the old pack is cleared goes on to the caller, and the record written then is of what is here.
+     * Not its health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always
+     * did. Each part on its own, and no exception goes out. Call it once the old body is out of the world.
      */
-    void keepsThePackOf(DemoCompanion old) {
+    void keepsThePackOf(DemoCompanion old, PackHandOver.PackWrite write) {
         TickParts parts = new TickParts();
-        parts.run(() -> PackHandOver.retire(old.pack, this::say));
         parts.run(() -> {
             try {
                 meal.takeOver(old.meal);
@@ -755,6 +755,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 throw notTaken;
             }
         });
+        parts.run(() -> PackHandOver.retire(old.pack, this::say, write));
         try {
             parts.finish();
         } catch (RuntimeException failed) {

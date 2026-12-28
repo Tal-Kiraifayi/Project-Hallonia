@@ -265,15 +265,14 @@ final class PackRecordEvents implements Listener {
         SlotExchange.Outcome outcome;
         moving.add(player.getUniqueId());
         try {
-            outcome = SlotExchange.make(new Place(event::getCurrentItem, event::setCurrentItem), inSlot, owners,
-                    ownersItem, PackRecordEvents::isSame);
+            // UNKNOWN, and an Error on the way: as #452 does for a move whose undo threw, items are in doubt, the
+            // companion stops and the owner is told, ahead of the log line. Nothing is written here; the tick writes
+            // what is there.
+            outcome = SlotExchange.make(pack.moves(), "a key's exchange of slot " + event.getSlot() + " of the pack",
+                    new Place(event::getCurrentItem, event::setCurrentItem), inSlot, owners, ownersItem,
+                    PackRecordEvents::isSame);
         } finally {
             moving.remove(player.getUniqueId());
-        }
-        if (outcome == SlotExchange.Outcome.UNKNOWN) {
-            // As #452 does for a move whose undo threw: items are in doubt, the companion stops and the owner is told,
-            // ahead of the log line. Nothing is written here; the tick writes what is there.
-            pack.moves().unknown("a key's exchange of slot " + event.getSlot() + " of the pack");
         }
         if (!pack.moves().inDoubt()) {
             // Also after an exchange that was undone: the pack is then as it was.

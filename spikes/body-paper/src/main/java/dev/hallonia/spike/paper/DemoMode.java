@@ -23,6 +23,7 @@ import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +34,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
@@ -149,20 +151,9 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. */
-    DemoMode(Plugin plugin, CompanionMaker maker, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-             Path recordFolder, RecordUse use) {
+    DemoMode(Plugin plugin, StoredPackMaker maker, LoopCompanions loop, CompanionSettings settings,
+             InstantSource clock, Path recordFolder, RecordUse use) {
         this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker));
-    }
-
-    /**
-     * With any maker of its companions, over the shadow, by its name: a check gives one whose companions throw. The
-     * live record reads through {@link CompanionMaker} itself ({@link LiveRecords#readBefore}), so a maker of another
-     * kind has no live way yet.
-     */
-    static DemoMode onTheShadowWithAnyMaker(Plugin plugin, MemberMaker<PlayerOwner, DemoCompanion> maker,
-                                            LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-                                            Path recordFolder) {
-        return new DemoMode(plugin, loop, settings, clock, recordFolder, new Way(new ShadowRecords(plugin), maker));
     }
 
     private DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
@@ -189,7 +180,7 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** The one place that asks the release toggle. */
-    private static Way wayOf(RecordUse use, Plugin plugin, CompanionMaker maker) {
+    private static Way wayOf(RecordUse use, Plugin plugin, StoredPackMaker maker) {
         return switch (use) {
             case SHADOW -> new Way(new ShadowRecords(plugin), maker);
             case LIVE -> {
@@ -789,11 +780,9 @@ final class DemoMode implements Listener, CompanionRoster {
      *     manual case.
      */
     boolean leaveFor(UUID ownerId) {
-        boolean left = session.putAway(ownerId, new PutAwayLines(OwnerLine.STILL_LEAVING.text(COMPANION_NAME),
-                OwnerLine.AI_NOT_BACK.text(COMPANION_NAME)));
         // Beginning to leave tidies the pack and gives the owner an item, outside the tick.
-        recordNow(ownerId);
-        return left;
+        return recordedAfter(ownerId, () -> session.putAway(ownerId, new PutAwayLines(
+                OwnerLine.STILL_LEAVING.text(COMPANION_NAME), OwnerLine.AI_NOT_BACK.text(COMPANION_NAME))));
     }
 
     @Override
@@ -832,10 +821,22 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     @Override
     public DemoCompanion makeFresh(Player owner) {
-        DemoCompanion fresh = session.fresh(owner.getUniqueId(), new PlayerOwner(owner));
-        // What the new pack did not take was dropped beside the owner, outside the tick.
-        recordNow(owner.getUniqueId());
-        return fresh;
+        // What the pack has no room for, as of a meal cut short, goes to the owner or beside them, outside the tick.
+        return recordedAfter(owner.getUniqueId(),
+                () -> session.fresh(owner.getUniqueId(), new PlayerOwner(owner)));
+    }
+
+    /**
+     * A call that can give the owner an item outside the tick, and then the write of their record, also if the call
+     * threw: what it gave is theirs by then, and a save before the next tick would have it twice. The call's throw goes
+     * on to the caller; one of the write is added to it as suppressed and does not hide it. That is so for an Error of
+     * the write too: after an exception of the call it is only in that exception's suppressed ones, so the caller
+     * catches an exception. With no throw of the call it goes on by itself.
+     */
+    private <T> T recordedAfter(UUID ownerId, Supplier<T> call) {
+        List<T> answer = new ArrayList<>(1);
+        EachTried.all(List.of(() -> answer.add(call.get()), () -> recordNow(ownerId)));
+        return answer.getFirst();
     }
 
     /**

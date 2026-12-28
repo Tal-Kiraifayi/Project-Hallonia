@@ -1,6 +1,10 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.SlotExchange.Outcome;
 import java.util.ArrayList;
@@ -158,5 +162,49 @@ class SlotExchangeTest {
         hotbar.throwBefore.add(2);
         assertEquals(Outcome.UNKNOWN, exchange());
         holds("X", "X");
+    }
+
+    private Outcome exchangeOf(ItemMoves moves) {
+        return SlotExchange.make(moves, "the exchange", pack, "X", hotbar, "Y", Objects::equals);
+    }
+
+    @Test
+    void itemsAreNotInDoubtOnceAnExchangeIsMadeOrUndone() {
+        ItemMoves moves = new ItemMoves();
+        assertEquals(Outcome.EXCHANGED, exchangeOf(moves));
+        assertFalse(moves.inDoubt(), "made");
+        Slot refuses = new Slot("X");
+        refuses.throwBefore.add(1);
+        assertEquals(Outcome.UNDONE,
+                SlotExchange.make(moves, "the exchange", refuses, "X", new Slot("Y"), "Y", Objects::equals));
+        assertFalse(moves.inDoubt(), "undone");
+    }
+
+    @Test
+    void itemsAreInDoubtIfWhereTheyAreIsNotKnown() {
+        ItemMoves moves = new ItemMoves();
+        hotbar.unreadableAfter = 1;
+        assertEquals(Outcome.UNKNOWN, exchangeOf(moves));
+        assertTrue(moves.inDoubt());
+    }
+
+    @Test
+    void anErrorBetweenTheTwoWritesPutsItemsInDoubtAndGoesOn() {
+        ItemMoves moves = new ItemMoves();
+        Error error = new AssertionError("second write");
+        SlotExchange.Place<String> fails = new SlotExchange.Place<>() {
+            @Override
+            public String now() {
+                return "Y";
+            }
+
+            @Override
+            public void put(String item) {
+                throw error;
+            }
+        };
+        assertSame(error, assertThrows(AssertionError.class,
+                () -> SlotExchange.make(moves, "the exchange", pack, "X", fails, "Y", Objects::equals)));
+        assertTrue(moves.inDoubt());
     }
 }

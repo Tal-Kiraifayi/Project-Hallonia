@@ -83,7 +83,7 @@ There the pack is already as the click left it, and no save can come between. So
   | n, o, r. Another plugin swaps the held stack, drops from the off hand in the same click, or moves a dragged piece out after the fill (n and o are untested; r is open). m, the handler after ours at `HIGHEST` and one after our `MONITOR`, is tested only for the first | A stack twice, or one gone, after a crash before the next good save (the open cases of the design) |
   | A drag cancelled by another plugin after our `MONITOR`, and the window closed in the same tick | The pack is written for the drag when it began and again at the close; with the cancel after our MONITOR, a crash in between holds the stack twice (once in the owner's inventory, once in the slots) until the tidying of the next tick |
   | A handler of another plugin that lifts the cancel of a number key or the off-hand key at `MONITOR`, after ours | The plugin has made the exchange and the game then makes it again: both stacks are back where they were, and the record says the opposite until the tick's repair; a crash before the next good save then holds one stack twice and the other not at all. A lift at `HIGHEST` is put back by our handler at `MONITOR` |
-  | A slot that throws, or takes nothing, while the plugin makes a key's exchange, and an undo that fails too, or a place that cannot be read after both writes came back | Only unit tests show it (`SlotExchangeTest`): a server's own slots can't be made to fail there. The outcome is UNKNOWN: a stack can be left twice (X/X or Y/Y) or gone, in play and not only in the file, recorded as it stands and logged with the slot, the key and the owner's id. After two writes without a throw, a place that cannot be read is not written over: no guess. It stops the companion as #452 does for items in doubt (`ItemMoves.unknown`): the owner is told once and nothing more is moved or written by the click; built in the join of the two |
+  | A slot that throws, or takes nothing, while the plugin makes a key's exchange, and an undo that fails too, or a place that cannot be read after both writes came back | Only unit tests show it (`SlotExchangeTest`): a server's own slots can't be made to fail there. The outcome is UNKNOWN: a stack can be left twice (X/X or Y/Y) or gone, in play and not only in the file, recorded as it stands and logged with the slot, the key and the owner's id. After two writes without a throw, a place that cannot be read is not written over: no guess. An Error between the two writes is taken as UNKNOWN too, and goes on. It stops the companion as #452 does for items in doubt (`ItemMoves.unknown`): the owner is told once and nothing more is moved or written by the click; built in the join of the two |
   | A handler of another plugin registered before ours at `HIGHEST` or at `MONITOR` | The order of writes differs; not reached by ordinary clicks |
   | Two owners in one demo, the off-hand exchange of one inside a callback of the other | Before slice 1 one flag held back a second owner's write; now kept per owner, with no check yet |
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
@@ -590,8 +590,8 @@ New, 2026-12-27:
   checks of `ShadowRecordChecks` run the same rules over the live record (#490); the 32nd, the health twin
   `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with`, is in `BodyCountChecks`. `live_record_write_time`
   covers only part of its shadow rule: it counts writes, not looks. Those that take
-  the default demo run on the live record since #495; three classes that give their own maker stay on the shadow until
-  their follow-up, step 1 of the order.
+  the default demo run on the live record since #495, and so do the three classes that give their own maker since #496
+  (Tested in one local run, 6de8d39c).
 
 ### 10.3 Reading at a join
 
@@ -644,8 +644,14 @@ belongs to the login, not to the companion.
   cursor. That click is not under way, so the next write leaves the stack out; if a save takes that write and the server
   crashes before the stack is put down, it is gone, as with a chest (section 1).
 - **A write that is not held** (it throws, or the pack is frozen) cancels the click before the game moves anything.
-- **Other entries write at their end:** a hand-over on the request screen, `/companion kit` and `/companion hunger
-  give`, besides the tick, the tidying, the quit and the stop.
+- **Other entries write at their end:** a hand-over on the request screen, `/companion kit`, `/companion hunger give`,
+  `/companion fresh` and a leaving (`DemoMode.leaveFor`), besides the tick, the tidying, the quit and the stop. Also
+  when they throw (HAL-DEF-30): what they gave the owner by then is the owner's. Such a write must
+  not have less than the last good one had, but for what was given out: an item on its way goes back or is kept after an
+  exception. Items in doubt are the exception to it, and an Error is not supported but where HAL-DEF-31 names it
+  ([LIM-23](known-issues.md)). `/companion come` has no write of its own, as it gives nothing out: it ends a meal only
+  where the area has just unloaded, and what finds no room in the pack there stays beside it (Tested in one local run,
+  d7c07ad6: `come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack`).
 - **The door** (section 5) at the switch: a shift-click is judged again at `HIGHEST` for the way it really goes, worn or
   into the storage, tried on all 45 slots of the window (P18); a job's add reaches the 36 of storage. The bound is asked
   of the whole live record: the pack, `beside`, `unread` and what a newer version keeps there; where a part can't be
@@ -747,7 +753,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 
 | What | State |
 |---|---|
-| Three classes of checks give their own maker and run on the shadow | The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed). `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` never took it: they give their own maker and still run on the shadow. Open before the switch |
+| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496 (Tested: one local run on Windows, 2026-12-28, at 6de8d39c, 692 of 696, only the known gaps failed). The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed) |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The mark's two checks on Windows with today's code (10.8) | Passed in a local run on Windows, 2026-12-28, at 10858a52 (one pass); GitHub's machines are Linux. To be repeated on the switch's own commit, step 3 of the order |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
@@ -780,17 +786,16 @@ switch's line.
 
 **The order.**
 
-1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). Left of this step: the three
-   classes that give their own maker (`PutAwayChecks`, `SessionTroubleChecks`, `BackWhenAiTalksChecks`) over the live
-   record. The checks' default demo is over it in #495 (Tested, GitHub run 123).
+1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). The checks' default demo is
+   over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
+   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c).
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
 4. Before a server is updated to it, every owner empties their companion's pack, those who are online too: what
    companions carry at that stop is lost (section 7). The release note says so.
 5. SES-16, SES-22 and SES-27 played.
-6. After that, the shadow taken out, which closes #478. The three classes of step 1 leave it before
-   the switch.
+6. After that, the shadow taken out, which closes #478.
 
 **The switch's run must show:**
 
