@@ -10,17 +10,22 @@ import org.bukkit.entity.Mannequin;
  */
 final class MealWatch {
     private long seenAtNanos = -1;
+    private boolean underWayAtTheLastLook;
 
-    /** True while the companion holds the piece and its body uses the item; the first time is taken as the start. */
+    /**
+     * True while the companion holds the piece and its body uses the item. The first look that sees it after one that
+     * did not is taken as the meal's start, so a second meal is timed anew.
+     */
     boolean underWay(DemoCompanion companion) {
         boolean underWay = companion.mealInHand() != null && inUse(companion);
-        if (underWay && seenAtNanos < 0) {
+        if (underWay && !underWayAtTheLastLook) {
             seenAtNanos = System.nanoTime();
         }
+        underWayAtTheLastLook = underWay;
         return underWay;
     }
 
-    /** For a failing check's detail: what the body says of the item, and the time since the meal was first seen. */
+    /** For a failing check: what the body says of the item, and the time since the last meal was seen to begin. */
     String detail(DemoCompanion companion) {
         String since = seenAtNanos < 0 ? "no meal seen to begin"
                 : (System.nanoTime() - seenAtNanos) / 1_000_000 + " ms since the meal was seen to begin";

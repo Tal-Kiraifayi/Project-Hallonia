@@ -227,7 +227,7 @@ final class ShadowRecordChecks {
         @Override
         String standing() {
             return "step " + at + " of " + (steps == null ? 0 : steps.size()) + "; the meal: "
-                    + (companion == null ? "no companion yet" : aboutTheMeal()) + "; wrong so far " + wrong
+                    + aboutTheMeal() + "; wrong so far " + wrong
                     + "; the shadow's lines " + lines;
         }
 
@@ -265,7 +265,7 @@ final class ShadowRecordChecks {
 
         /** What the game said of the meal, for the detail of a check that still fails. */
         final String aboutTheMeal() {
-            return meal.detail(companion);
+            return companion == null ? "no companion yet" : meal.detail(companion);
         }
 
         static Step ticks(int count) {
@@ -275,7 +275,8 @@ final class ShadowRecordChecks {
 
         /** A verdict from what was found wrong: the check passes if nothing was. */
         Outcome verdict(String saw) {
-            return wrong.isEmpty() ? Outcome.pass(saw) : Outcome.fail(String.join("; ", wrong) + "; saw " + saw);
+            return wrong.isEmpty() ? Outcome.pass(saw)
+                    : Outcome.fail(String.join("; ", wrong) + "; saw " + saw + "; the meal: " + aboutTheMeal());
         }
 
         void expect(boolean holds, String otherwise) {
