@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
  * is asked here, before any tick or tidying; the game's own player ({@link RealPlayer}) makes the clicks. Items in
  * doubt are not a record that is frozen: that companion stands still and takes no click ({@link StandstillChecks}).
  *
- * <p>Nothing here has run on a server yet (Hypothesis). What makes the check fail is named in the README.
+ * <p>Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
  */
 final class DoubtChecks {
     /** A slot of the pack's storage; the game's shift-click fills the first free one, and that is another. */
@@ -27,7 +27,96 @@ final class DoubtChecks {
     }
 
     static List<Check> all() {
-        return List.of(new MoveIsInTheFileAtOnce());
+        return List.of(new MoveIsInTheFileAtOnce(), new NumberKeyAsksTheDoor());
+    }
+
+    /** A companion with items in doubt over a live record, and the staging of one click after another. */
+    private abstract static class DoubtCheck extends StandstillChecks.StandstillCheck {
+        /**
+         * What lies where before a move; null for nothing.
+         *
+         * @param pack in the pack's slot
+         * @param hotbar in the first slot of the owner's hotbar
+         */
+        record Before(ItemStack pack, ItemStack hotbar, ItemStack offHand, ItemStack cursor) {
+        }
+
+        final List<String> traces = new ArrayList<>();
+
+        DoubtCheck(int number) {
+            super(number);
+        }
+
+        final List<Step> isInDoubt() {
+            return List.of(until(this::hasABody), doIt(() -> OneMoveChecks.putInDoubt(pack())));
+        }
+
+        /** The scene; then, in the one call that sees the record hold the pack, the move, the save and the judging. */
+        final List<Step> staged(String name, Before before, Runnable move) {
+            return List.of(doIt(() -> {
+                clearScene();
+                setSlot(PACK_SLOT, copyOf(before.pack()));
+                self().getInventory().setItem(0, copyOf(before.hotbar()));
+                self().getInventory().setItemInOffHand(copyOf(before.offHand()));
+                self().openInventory(packInventory());
+            }), () -> {
+                if (!recordHolds(carried())) {
+                    return WAIT;
+                }
+                self().setItemOnCursor(copyOf(before.cursor()));
+                expect(pack().moves().inDoubt() && !isFrozen() && showsThePack(), name + ": not staged, in doubt "
+                        + pack().moves().inDoubt() + ", frozen " + isFrozen() + ", the pack's window open "
+                        + showsThePack());
+                Map<Material, Integer> all = inPlay();
+                move.run();
+                expectOnceInTheFile(name, all, savedNowInItsFile());
+                return null;
+            });
+        }
+
+        private void expectOnceInTheFile(String name, Map<Material, Integer> all, Map<Material, Integer> file) {
+            ShadowRecordChecks.conservation(all, file,
+                    ShadowRecordChecks.plus(onTheCursorButMarkers(), onTheGround()))
+                    .forEach(line -> wrong.add(name + ", in the file: " + line));
+            expect(inPlay().equals(all), name + ": in play is " + inPlay() + ", and should be " + all);
+            traces.add(name + ": " + file);
+        }
+
+        final List<ClickType> clicksHeardDuring(Runnable action) {
+            List<ClickType> heard = new ArrayList<>();
+            Interferer probe = new Interferer();
+            probe.beforeOurs = click -> heard.add(click.getClick());
+            hear(probe);
+            try {
+                action.run();
+            } finally {
+                HandlerList.unregisterAll(probe);
+            }
+            return heard;
+        }
+
+        /** Nothing moves by this press, on either side, and the owner is told this line and no other. */
+        final void expectRefused(String name, String line, Runnable press) {
+            Map<Integer, ItemStack> packBefore = copyOfThePack();
+            List<ItemStack> ownersBefore = ownersSlots();
+            int toldBefore = player.told().size();
+            press.run();
+            expect(packBefore.equals(carried()) && ownersBefore.equals(ownersSlots()), name
+                    + ": not refused, the pack holds " + carried() + " of " + packBefore + ", the owner "
+                    + ownersSlots() + " of " + ownersBefore);
+            List<String> told = player.told();
+            List<String> toldNow = told.subList(toldBefore, told.size());
+            expect(toldNow.equals(List.of(line)), name + ": the owner was told " + toldNow + ", not once: " + line);
+        }
+
+        /** Each slot of the owner's inventory, the off hand too, copied; null for an empty one. */
+        private List<ItemStack> ownersSlots() {
+            return Arrays.stream(self().getInventory().getContents()).map(DoubtCheck::copyOf).toList();
+        }
+
+        private static ItemStack copyOf(ItemStack item) {
+            return item == null ? null : item.clone();
+        }
     }
 
     /**
@@ -35,16 +124,7 @@ final class DoubtChecks {
      * each item is once in the file, record and inventory together. Only what is on the cursor or on the ground may be
      * missing from it. The owner has nothing else that a move could change, so that no other write hides a missing one.
      */
-    private static final class MoveIsInTheFileAtOnce extends StandstillChecks.StandstillCheck {
-        /**
-         * What lies where before a move; null for nothing.
-         *
-         * @param pack in the pack's slot
-         * @param hotbar in the first slot of the owner's hotbar
-         */
-        private record Before(ItemStack pack, ItemStack hotbar, ItemStack offHand, ItemStack cursor) {
-        }
-
+    private static final class MoveIsInTheFileAtOnce extends DoubtCheck {
         /**
          * A move that is to be made.
          *
@@ -62,8 +142,6 @@ final class DoubtChecks {
         private static final Map<Material, Integer> THE_BREAD = Map.of(Material.BREAD, 3);
         private static final Map<Material, Integer> THE_LOGS = Map.of(Material.OAK_LOG, 6);
         private static final Map<Material, Integer> HALF_THE_LOGS = Map.of(Material.OAK_LOG, 3);
-
-        private final List<String> traces = new ArrayList<>();
 
         MoveIsInTheFileAtOnce() {
             super(107);
@@ -116,8 +194,7 @@ final class DoubtChecks {
 
         @Override
         List<Step> script() {
-            List<Step> whole = new ArrayList<>(List.of(until(this::hasABody),
-                    doIt(() -> OneMoveChecks.putInDoubt(pack()))));
+            List<Step> whole = new ArrayList<>(isInDoubt());
             whole.addAll(offHandKey("the off-hand key", new Before(BREAD, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key in", new Before(null, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key out", new Before(BREAD, null, null, null)));
@@ -152,53 +229,56 @@ final class DoubtChecks {
                                 + ", the owner " + inInventory(self()) + " of " + move.withTheOwner());
             });
         }
+    }
 
-        /** The scene; then, in the one call that sees the record hold the pack, the move, the save and the judging. */
-        private List<Step> staged(String name, Before before, Runnable move) {
-            return List.of(doIt(() -> {
-                clearScene();
-                setSlot(PACK_SLOT, copyOf(before.pack()));
-                self().getInventory().setItem(0, copyOf(before.hotbar()));
-                self().getInventory().setItemInOffHand(copyOf(before.offHand()));
-                self().openInventory(packInventory());
-            }), () -> {
-                if (!recordHolds(carried())) {
-                    return WAIT;
-                }
-                self().setItemOnCursor(copyOf(before.cursor()));
-                expect(pack().moves().inDoubt() && !isFrozen() && showsThePack(), name + ": not staged, in doubt "
-                        + pack().moves().inDoubt() + ", frozen " + isFrozen() + ", the pack's window open "
-                        + showsThePack());
-                Map<Material, Integer> all = inPlay();
-                move.run();
-                expectOnceInTheFile(name, all, savedNowInItsFile());
-                return null;
-            });
+    /**
+     * A number key in doubt is left to the game, but the door is asked first, as without the doubt: with room for 3,000
+     * bytes more, a paper with 12,000 characters of lore stays in the hotbar, and light logs still go in.
+     */
+    private static final class NumberKeyAsksTheDoor extends DoubtCheck {
+        private static final long ROOM = 3_000L;
+        private final ItemStack heavy = heavy(Material.PAPER, 12_000, 108);
+        private final ItemStack light = new ItemStack(Material.OAK_LOG, 6);
+
+        NumberKeyAsksTheDoor() {
+            super(108);
         }
 
-        private void expectOnceInTheFile(String name, Map<Material, Integer> all, Map<Material, Integer> file) {
-            ShadowRecordChecks.conservation(all, file,
-                    ShadowRecordChecks.plus(onTheCursorButMarkers(), onTheGround()))
-                    .forEach(line -> wrong.add(name + ", in the file: " + line));
-            expect(inPlay().equals(all), name + ": in play is " + inPlay() + ", and should be " + all);
-            traces.add(name + ": " + file);
+        @Override
+        public String id() {
+            return "record_number_key_with_items_in_doubt_asks_the_door_first";
         }
 
-        private List<ClickType> clicksHeardDuring(Runnable action) {
-            List<ClickType> heard = new ArrayList<>();
-            Interferer probe = new Interferer();
-            probe.beforeOurs = click -> heard.add(click.getClick());
-            hear(probe);
-            try {
-                action.run();
-            } finally {
-                HandlerList.unregisterAll(probe);
-            }
-            return heard;
+        @Override
+        public String claim() {
+            return "Items in doubt, a live record with room for 3,000 bytes more, a number key over an empty slot of"
+                    + " the pack: a paper too heavy for the record stays in the hotbar, no slot changes and the owner"
+                    + " is told the door's line once; 6 logs under the same bound go into the pack; after each the"
+                    + " owner's file holds each item once";
         }
 
-        private static ItemStack copyOf(ItemStack item) {
-            return item == null ? null : item.clone();
+        @Override
+        List<Step> script() {
+            List<Step> whole = new ArrayList<>(isInDoubt());
+            whole.addAll(staged("a heavy item", new Before(null, heavy, null, null), () -> {
+                demo.recordBoundTo(login.id(), demo.recordCounted(login.id()) + ROOM);
+                expectRefused("a heavy item", "paper is too heavy to keep safely in the pack, so it is not taken in.",
+                        this::pressesTheKey);
+            }));
+            // The bound stays as it is: what lets the logs in is their weight.
+            whole.addAll(staged("a light item", new Before(null, light, null, null), () -> {
+                pressesTheKey();
+                expect(light.equals(packInventory().getItem(PACK_SLOT)) && inInventory(self()).isEmpty(),
+                        "a light item: it did not go in, the pack holds " + carried() + ", the owner "
+                                + inInventory(self()));
+            }));
+            whole.add(() -> verdict(String.join(" | ", traces)));
+            return whole;
+        }
+
+        private void pressesTheKey() {
+            List<ClickType> heard = clicksHeardDuring(() -> player.clickNow(PACK_SLOT, 0, "SWAP"));
+            expect(heard.equals(List.of(ClickType.NUMBER_KEY)), "not staged, the clicks heard were " + heard);
         }
     }
 }
