@@ -199,6 +199,9 @@ final class RealPlayerChecks {
         EndFloor floor;
         RealPlayer player;
         private int autosavesMissed;
+        /** Why the server took this check's player off, if it did: the cause of its kick. */
+        private String disconnectedFor;
+        private final Listener kickNote = new KickNote();
 
         RealPlayerCheck(int number) {
             this(number, RealPlayer.Login.of("HalloniaCheck" + number));
@@ -238,6 +241,7 @@ final class RealPlayerChecks {
             ending.guardedStart(() -> {
                 RealPlayer.refuseIfTaken(login);
                 ending.onEnd(() -> HandlerList.unregisterAll(this));
+                ending.onEnd(() -> HandlerList.unregisterAll(kickNote));
                 ending.onEnd(() -> RealPlayer.takeAway(login));
                 floor = new EndFloor(number);
                 ending.onEnd(floor::clear);
@@ -262,6 +266,7 @@ final class RealPlayerChecks {
             if (floor.isLoaded()) {
                 floor.build();
                 Checks.listen(this);
+                Checks.listen(kickNote);
                 beforeJoin();
                 player = RealPlayer.join(login, floor.middle());
                 joined();
@@ -275,7 +280,19 @@ final class RealPlayerChecks {
                 return null;
             }
             List<String> left = RealPlayer.leftOf(login);
-            return left.isEmpty() ? outcome : Outcome.fail("left behind: " + left + "; " + outcome.detail());
+            Outcome named = outcome.pass() || disconnectedFor == null ? outcome
+                    : Outcome.fail("the player was disconnected: " + disconnectedFor + "; " + outcome.detail());
+            return left.isEmpty() ? named : Outcome.fail("left behind: " + left + "; " + named.detail());
+        }
+
+        /** Names a kick, so that a failure that follows it is not guessed at. */
+        private final class KickNote implements Listener {
+            @EventHandler
+            public void onKick(PlayerKickEvent event) {
+                if (event.getPlayer().getUniqueId().equals(login.id())) {
+                    disconnectedFor = String.valueOf(event.getCause());
+                }
+            }
         }
 
         final Player self() {
