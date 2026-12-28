@@ -84,19 +84,19 @@ final class RealPlayerChecks {
      * A stone floor over the void of the End, its chunk held until {@link #clear}. The floors stand in rows between the
      * main island and the outer ones, which begin about 1000 blocks from the middle and grow chorus plants: a floor
      * built through one of those lets fruit fall into the scene (seen in one run, with the floors in one long line).
-     * The rows of the first side stand at a positive x, those of the second as far off at a negative one. The numbers
-     * from {@link #FURTHER_FROM} on have one row more on each side, so that those before it keep their places.
+     * The rows of the first side stand at a positive x, those of the second as far off at a negative one; those of the
+     * third and the fourth at a positive and a negative z in the same way, clear of the others, which reach no farther
+     * than 512 blocks along z.
      */
     static final class EndFloor {
         private static final int FROM_THE_MIDDLE = 600;
         private static final int APART = 64;
         /** A row's floors reach from 504 blocks on one side of the axis to 456 on the other. */
         private static final int IN_A_ROW = 16;
-        /** The last floor's far corner is about 890 blocks from the middle, and 945 in the further row. */
+        /** The last floor's far corner is about 890 blocks from the middle. */
         private static final int ROWS = 3;
         private static final int ON_A_SIDE = ROWS * IN_A_ROW;
-        private static final int SIDES = 2;
-        private static final int FURTHER_FROM = SIDES * ON_A_SIDE;
+        private static final int SIDES = 4;
         private static final int HEIGHT = 70;
         private static final int HALF = 4;
         /** From the floor's middle: past its edge, and far short of the next floor. */
@@ -108,17 +108,18 @@ final class RealPlayerChecks {
         private boolean held;
 
         EndFloor(int number) {
-            if (number < 0 || number >= FURTHER_FROM + SIDES * IN_A_ROW) {
+            if (number < 0 || number >= SIDES * ON_A_SIDE) {
                 throw new IllegalArgumentException("floor " + number + " would leave the void between the islands");
             }
             World end = Bukkit.getWorlds().stream()
                     .filter(world -> world.getEnvironment() == World.Environment.THE_END).findFirst()
                     .orElseThrow(() -> new IllegalStateException("cannot stage: the server has no End"));
-            boolean further = number >= FURTHER_FROM;
-            int side = number < ON_A_SIDE || further && number < FURTHER_FROM + IN_A_ROW ? 1 : -1;
-            int row = further ? ROWS : number % ON_A_SIDE / IN_A_ROW;
+            int side = number / ON_A_SIDE;
+            int row = number % ON_A_SIDE / IN_A_ROW;
             int inRow = number % IN_A_ROW - IN_A_ROW / 2;
-            middle = new Location(end, side * (FROM_THE_MIDDLE + row * APART) + 0.5, HEIGHT, inRow * APART + 8.5);
+            double away = (side % 2 == 0 ? 1 : -1) * (FROM_THE_MIDDLE + row * APART) + 0.5;
+            double along = inRow * APART + 8.5;
+            middle = side < 2 ? new Location(end, away, HEIGHT, along) : new Location(end, along, HEIGHT, away);
             loading = end.getChunkAtAsync(chunkX(), chunkZ());
         }
 
