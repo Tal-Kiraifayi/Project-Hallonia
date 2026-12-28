@@ -176,7 +176,7 @@ final class DoubtChecks {
                             () -> player.clickNow(PACK_SLOT, 0, "QUICK_MOVE"), NOTHING, THE_BREAD),
                     new Move("a shift-click in", new Before(null, LOGS, null, null),
                             () -> player.clickNow(ShadowRecordChecks.HOTBAR_RAW, 0, "QUICK_MOVE"), THE_LOGS, NOTHING),
-                    // Without the doubt our own handler would put it on; now the game puts it into the storage.
+                    // Its slot is bare: without the doubt our own handler would put it on; now it goes to the storage.
                     new Move("a shift-click of a helmet", new Before(null, HELMET, null, null),
                             () -> player.clickNow(ShadowRecordChecks.HOTBAR_RAW, 0, "QUICK_MOVE"),
                             Map.of(Material.IRON_HELMET, 1), NOTHING),
@@ -197,6 +197,8 @@ final class DoubtChecks {
         @Override
         List<Step> script() {
             List<Step> whole = new ArrayList<>(isInDoubt());
+            // The kit's own helmet away, or the shift-clicked one would find no free slot to be worn in.
+            whole.add(doIt(() -> setSlot(JoinChecks.HELMET, null)));
             whole.addAll(offHandKey("the off-hand key", new Before(BREAD, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key in", new Before(null, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key out", new Before(BREAD, null, null, null)));
@@ -220,9 +222,10 @@ final class DoubtChecks {
         private List<Step> isDropped() {
             return staged("a drop", new Before(BREAD, null, null, null), () -> {
                 player.clickNow(PACK_SLOT, 1, "THROW");
-                expect(onTheGround().equals(THE_BREAD) && carried().isEmpty() && inInventory(self()).isEmpty(),
-                        "a drop: on the ground is " + onTheGround() + " of " + THE_BREAD + ", the pack holds "
-                                + carried() + ", the owner " + inInventory(self()));
+                Map<Material, Integer> storage = ShadowRecordChecks.tally(Arrays.asList(pack().storage()));
+                expect(onTheGround().equals(THE_BREAD) && storage.isEmpty() && inInventory(self()).isEmpty(),
+                        "a drop: on the ground is " + onTheGround() + " of " + THE_BREAD + ", the storage has "
+                                + storage + ", the owner " + inInventory(self()));
             });
         }
 
