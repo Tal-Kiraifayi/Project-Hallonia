@@ -3,15 +3,17 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordStore;
+import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.core.SavedMark;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Optional;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -20,8 +22,8 @@ import org.bukkit.persistence.PersistentDataType;
 /**
  * Reads and writes a companion's record in a player's own persistent data container, which the game saves in the
  * player's file beside the inventory. The key is a parameter: step 2 of the fix for #434 built the form; step 3 writes
- * a shadow under {@link #TRIAL} ({@link ShadowRecord}), and a later step the real record under {@link #KEY}. Nothing
- * in play comes from either.
+ * a shadow under {@link #TRIAL} ({@link ShadowRecord}), from which nothing in play comes, and step 4 the real record
+ * under {@link #KEY} ({@link LiveRecord}), which a demo has when its {@link RecordUse} is LIVE (the checks' demos, and the plugin's own demo behind the start option).
  *
  * @platform.paper stored-record: One container under a key of ours in the player's PersistentDataContainer; the game
  *     saves it with the inventory, and keeps keys nobody knows. Tested only by the record checks, on a container of
@@ -35,9 +37,16 @@ final class PlayerRecord {
     static final NamespacedKey TRIAL = new NamespacedKey("hallonia", "companion_trial");
 
     private final NamespacedKey key;
+    /** Where the bytes of a record that could not be read are set aside: the key's own name, then this ending. */
+    private final NamespacedKey asideKey;
 
     PlayerRecord(NamespacedKey key) {
         this.key = key;
+        this.asideKey = new NamespacedKey(key.getNamespace(), key.getKey() + "_unreadable");
+    }
+
+    NamespacedKey asideKey() {
+        return asideKey;
     }
 
     NamespacedKey key() {
@@ -68,51 +77,95 @@ final class PlayerRecord {
      * @throws IllegalStateException if what is there cannot be read: nothing is written over it
      */
     CompanionRecord.Written write(PersistentDataContainer owner, CompanionRecord record, long bound) {
-        boolean there = owner.has(key);
-        PersistentDataContainer inside;
-        if (!there) {
-            inside = owner.getAdapterContext().newPersistentDataContainer();
-        } else if (owner.has(key, PersistentDataType.TAG_CONTAINER)) {
-            inside = owner.get(key, PersistentDataType.TAG_CONTAINER);
-        } else {
-            throw new IllegalStateException("the key holds something that is not a container");
-        }
-        Store store = new Store(inside);
-        // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
-        // newer version, is refused and left as it is, never taken for a new one.
-        CompanionRecord.Written written = there ? record.replace(store, bound) : record.write(store, bound);
-        owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
-        return written;
+        RecordKeeper.Built built = build(owner, record, bound, Optional.empty());
+        built.set().run();
+        return built.written();
     }
 
     /**
-     * A record's items as the game's stacks. Bytes this server cannot read stay in {@code unread}, with their slot,
-     * to be written back as they were; those that were unread before are tried again, and a readable one goes to
-     * its slot, or to {@code beside} if the slot is taken.
+     * {@link #write(PersistentDataContainer, CompanionRecord, long)} in its two steps: nothing is set yet.
+     *
+     * @param ofTry the mark of a try to lift a freeze; empty for any other write, which takes out the one before
      */
+    RecordKeeper.Built build(PersistentDataContainer owner, CompanionRecord record, long bound,
+                             Optional<SavedMark> ofTry) {
+        boolean there = owner.has(key);
+        PersistentDataContainer inside = there ? copyOfWhatIsThere(owner)
+                : owner.getAdapterContext().newPersistentDataContainer();
+        Store store = new Store(inside);
+        // A container that is there must read as a record, empty or not: an empty one, or one with only keys of a
+        // newer version, is refused and left as it is, never taken for a new one.
+        CompanionRecord.Written written = there ? record.replace(store, bound, ofTry)
+                : record.write(store, bound, ofTry);
+        return new RecordKeeper.Built(written, () -> owner.set(key, PersistentDataType.TAG_CONTAINER, inside));
+    }
+
+    /**
+     * The first record, built aside, over one that cannot be read. Its set puts the new record under the key first, so
+     * that the container is never left with no record, and then the old bytes under {@link #asideKey}, replacing any
+     * that were set aside before. If the old value is no container, or the second step throws, the old bytes are
+     * dropped, and the answer says so.
+     *
+     * @platform.paper set-aside: A nested container is copied whole under another key of ours in the player's own
+     *     PersistentDataContainer (PersistentDataContainer#get and #set with TAG_CONTAINER), which the game saves with
+     *     the inventory. Tested in one local full run at a064e740 by the join_with_a_pack_it_cannot_read_ checks,
+     *     which plant a newer and a malformed record.
+     * @platform.neoforge set-aside: A second player attachment, or the old tag in the same one. Not built.
+     */
+    RecordKeeper.SetAside buildOverWhatCannotBeRead(PersistentDataContainer owner, CompanionRecord first,
+                                                    long bound) {
+        PersistentDataContainer inside = owner.getAdapterContext().newPersistentDataContainer();
+        CompanionRecord.Written written = first.write(new Store(inside), bound, Optional.empty());
+        PersistentDataContainer old = owner.has(key, PersistentDataType.TAG_CONTAINER)
+                ? owner.get(key, PersistentDataType.TAG_CONTAINER) : null;
+        boolean earlier = owner.has(asideKey);
+        String[] oldBytes = {"dropped"};
+        Runnable set = () -> {
+            owner.set(key, PersistentDataType.TAG_CONTAINER, inside);
+            oldBytes[0] = setAside(owner, old, earlier);
+        };
+        return new RecordKeeper.SetAside(new RecordKeeper.Built(written, set), () -> oldBytes[0]);
+    }
+
+    private String setAside(PersistentDataContainer owner, PersistentDataContainer old, boolean earlier) {
+        if (old == null) {
+            return "dropped: the key held something that is not a container";
+        }
+        try {
+            owner.set(asideKey, PersistentDataType.TAG_CONTAINER, old);
+            return "set aside under " + asideKey + " in the player's data, unread"
+                    + (earlier ? ", replacing an earlier one set aside" : "");
+        } catch (RuntimeException threw) {
+            return "dropped: setting them aside threw " + threw;
+        }
+    }
+
+    private PersistentDataContainer copyOfWhatIsThere(PersistentDataContainer owner) {
+        if (!owner.has(key, PersistentDataType.TAG_CONTAINER)) {
+            throw new IllegalStateException("the key holds something that is not a container");
+        }
+        return owner.get(key, PersistentDataType.TAG_CONTAINER);
+    }
+
+    /**
+     * What a newer version keeps inside the container beside our keys, in bytes; 0 with no container.
+     *
+     * @throws RuntimeException if it cannot be measured
+     */
+    long bytesOutside(PersistentDataContainer owner) {
+        return owner.has(key) ? CompanionRecord.outsideOf(new Store(copyOfWhatIsThere(owner))) : 0L;
+    }
+
+    /** Takes the key out, whatever it holds, unread. */
+    void remove(PersistentDataContainer owner) {
+        owner.remove(key);
+    }
+
+    /** For the checks: a record's items as the game's stacks, by a join's own rule ({@link Restored}). */
     record Items(Map<Integer, ItemStack> slots, List<ItemStack> beside, List<CompanionRecord.Unread> unread) {
         static Items of(CompanionRecord record) {
-            Map<Integer, ItemStack> slots = new TreeMap<>();
-            List<ItemStack> beside = new ArrayList<>();
-            List<CompanionRecord.Unread> unread = new ArrayList<>();
-            record.slots().forEach((number, bytes) -> ItemBytes.read(bytes).ifPresentOrElse(
-                    item -> slots.put(number, item),
-                    () -> unread.add(new CompanionRecord.Unread(number, bytes))));
-            for (byte[] bytes : record.beside()) {
-                ItemBytes.read(bytes).ifPresentOrElse(beside::add,
-                        () -> unread.add(new CompanionRecord.Unread(CompanionRecord.BESIDE, bytes)));
-            }
-            for (CompanionRecord.Unread was : record.unread()) {
-                ItemStack item = ItemBytes.read(was.bytes()).orElse(null);
-                if (item == null) {
-                    unread.add(was);
-                } else if (was.slot() != CompanionRecord.BESIDE && !slots.containsKey(was.slot())) {
-                    slots.put(was.slot(), item);
-                } else {
-                    beside.add(item);
-                }
-            }
-            return new Items(slots, beside, unread);
+            Restored<ItemStack> restored = Restored.of(record, ItemBytes::read);
+            return new Items(restored.slots(), restored.beside(), restored.unread());
         }
     }
 
@@ -205,6 +258,7 @@ final class PlayerRecord {
                 for (String name : ownKeys) {
                     copy(ours, name, PersistentDataType.INTEGER);
                     copy(ours, name, PersistentDataType.DOUBLE);
+                    copy(ours, name, PersistentDataType.BYTE_ARRAY);
                     copy(ours, name, PersistentDataType.TAG_CONTAINER_ARRAY);
                 }
                 return Math.max(0L, (long) box.serializeToBytes().length - ours.serializeToBytes().length);

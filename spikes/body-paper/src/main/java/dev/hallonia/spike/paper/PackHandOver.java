@@ -2,6 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.PackStage;
 import dev.hallonia.spike.core.SlotHandOver;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
@@ -74,6 +78,49 @@ final class PackHandOver {
                 slot -> look.at(to, slot),
                 ItemStack::equals,
                 log));
+    }
+
+    /**
+     * A join: the items of the stored record, each at its slot, are put into {@code to}, a new pack nobody can see or
+     * reach yet, by the same rule as {@link #stage}: until every slot is surely there, the record has the word.
+     *
+     * @throws IllegalStateException if any slot is not surely in the pack
+     */
+    static void restore(Map<Integer, ItemStack> items, CompanionPack to, PackWrite write, PackLook look) {
+        List<String> why = new ArrayList<>();
+        boolean whole = PackStage.fill(List.copyOf(items.keySet()), new PackStage.Ports<>(
+                items::get,
+                ItemStack::isEmpty,
+                CompanionPack::isMarker,
+                ItemStack::clone,
+                (item, slot) -> write.put(to, slot, item),
+                slot -> look.at(to, slot),
+                ItemStack::equals,
+                why::add));
+        if (!whole) {
+            throw new IllegalStateException("the pack is not surely as the record has it: " + String.join("; ", why));
+        }
+    }
+
+    /**
+     * A second login whose record has the word: every slot of {@code to}, the pack its companion has in memory, becomes
+     * what {@code staged} has there, an empty slot and a marker too. What was in it is dropped, and given to nobody.
+     * It is the same pack afterwards, so a job in hand looks into it as before.
+     *
+     * @throws IllegalStateException if a slot is not surely so; the pack may then be half filled, and is of no use
+     */
+    static void replace(CompanionPack staged, CompanionPack to, PackWrite write, PackLook look) {
+        for (int slot : CompanionPack.CARRIED_SLOTS) {
+            ItemStack item = staged.getInventory().getItem(slot);
+            if (item == null) {
+                to.getInventory().setItem(slot, null);
+            } else {
+                write.put(to, slot, item.clone());
+            }
+            if (!Objects.equals(item, look.at(to, slot))) {
+                throw new IllegalStateException("slot " + slot + " of the pack is not surely as the record has it");
+            }
+        }
     }
 
     /**

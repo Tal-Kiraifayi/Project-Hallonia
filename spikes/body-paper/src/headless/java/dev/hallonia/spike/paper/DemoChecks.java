@@ -1315,7 +1315,8 @@ final class DemoChecks {
         DemoMode demoOver(Path recordFolder) {
             return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
                     LoopCompanions.NONE,
-                    yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder);
+                    yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder,
+                    RecordUse.SHADOW);
         }
 
         @Override
@@ -2808,7 +2809,8 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             join(arena);
-            screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), demo, new RequestScreens(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE));
+            screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), demo,
+                    new RequestScreens(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, demo));
             stranger = arena.mannequin(4, 3);
         }
 

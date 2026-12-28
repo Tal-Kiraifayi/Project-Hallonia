@@ -41,11 +41,28 @@ public final class ItemMoves {
             for (Throwable nextPlace : unknown.undoThrew().getSuppressed()) {
                 line.append("; ").append(nextPlace.getMessage());
             }
-            // Whoever is told may throw: that changes nothing. Told once, so not kept: the pack may outlive them.
-            Consumer<String> told = whenInDoubt;
-            whenInDoubt = never -> { };
-            new TickParts().run(() -> told.accept(line.toString()));
+            tell(line.toString());
             throw unknown;
         }
+    }
+
+    /**
+     * A move whose places cannot be read back to what they hold ({@link SlotExchange.Outcome#UNKNOWN}): the same doubt,
+     * with no throw to carry it. Nothing happens if items are in doubt already.
+     */
+    public void unknown(String what) {
+        if (inDoubt) {
+            return;
+        }
+        inDoubt = true;
+        tell("items are in doubt, nothing is moved any more: " + what + " ended with places that do not read back as"
+                + " they were written, so where each item is is not known");
+    }
+
+    private void tell(String line) {
+        // Whoever is told may throw: that changes nothing. Told once, so not kept: the pack may outlive them.
+        Consumer<String> told = whenInDoubt;
+        whenInDoubt = never -> { };
+        new TickParts().run(() -> told.accept(line));
     }
 }

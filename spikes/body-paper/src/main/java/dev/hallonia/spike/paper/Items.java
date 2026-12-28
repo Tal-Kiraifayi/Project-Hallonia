@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Stock;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BundleMeta;
 
 /** Item ids as the planning rules know them ("oak_planks"), and the game's items behind them. */
 final class Items {
@@ -21,6 +22,10 @@ final class Items {
 
     static boolean isNothing(ItemStack item) {
         return item == null || item.isEmpty();
+    }
+
+    static boolean isBundle(ItemStack item) {
+        return item != null && item.getItemMeta() instanceof BundleMeta;
     }
 
     /** Counts a row of slots by item id, skipping empty slots and the pack's slot markers. */

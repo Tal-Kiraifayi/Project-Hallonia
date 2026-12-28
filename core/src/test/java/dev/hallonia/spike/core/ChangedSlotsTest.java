@@ -96,4 +96,88 @@ class ChangedSlotsTest {
         counting.update(Map.of(3, "other"));
         assertEquals(2, tries[0]);
     }
+
+    /** Issue 478: a look at a pack that did not change encodes nothing, however often it is made. */
+    @Test
+    void oneHundredIdleLooksEncodeNothing() {
+        Map<Integer, String> pack = Map.of(0, "sword", 1, "bread", 2, "log");
+        changes.update(pack);
+        encodedItems.clear();
+        for (int tick = 0; tick < 100; tick++) {
+            assertFalse(changes.update(pack).changed());
+        }
+        assertEquals(List.of(), encodedItems);
+    }
+
+    /** Never missed: an item altered in place is no longer equal to the copy kept of it, so the next look sees it. */
+    @Test
+    void anItemAlteredInPlaceIsSeenAtTheNextLook() {
+        List<String> encodedNow = new ArrayList<>();
+        ChangedSlots<StringBuilder> mutable = new ChangedSlots<>(StringBuilder::new,
+                (kept, now) -> kept.toString().contentEquals(now), item -> {
+                    encodedNow.add(item.toString());
+                    return item.toString().getBytes();
+                });
+        StringBuilder sword = new StringBuilder("sword 0");
+        mutable.update(Map.of(0, sword));
+        encodedNow.clear();
+        sword.append(" damaged");
+        ChangedSlots.Result result = mutable.update(Map.of(0, sword));
+        assertTrue(result.changed());
+        assertEquals(List.of("sword 0 damaged"), encodedNow);
+        assertEquals("sword 0 damaged", new String(result.slots().get(0)));
+    }
+
+    /**
+     * The case as it happened: fails if the bytes are removed after the copy (the old way, together with a clean-up
+     * over the copies only). It passes with the clean-up over the bytes' keys taken out alone: that clean-up is
+     * defensive, since no path leaves bytes without a copy once they are removed first (see the test of the order).
+     */
+    @Test
+    void aSlotWhoseNewItemCannotBeEncodedNorCopiedLosesTheOldBytesAtOnce() {
+        ChangedSlots<String> stubborn = new ChangedSlots<>(item -> {
+            if (item.equals("bad")) {
+                throw new IllegalStateException("cannot copy");
+            }
+            return item;
+        }, String::equals, item -> {
+            if (item.equals("bad")) {
+                throw new IllegalArgumentException("cannot encode");
+            }
+            return item.getBytes();
+        });
+        stubborn.update(Map.of(0, "sword", 1, "bread"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> stubborn.update(Map.of(0, "bad", 1, "bread")));
+        ChangedSlots.Result emptied = stubborn.update(Map.of(1, "bread"));
+        assertEquals(java.util.Set.of(1), emptied.slots().keySet(), "sword's bytes are not written again");
+        assertEquals("bread", new String(emptied.slots().get(1)));
+    }
+
+    /**
+     * The order alone: the copy throws once, in the catch. Fails if the bytes are removed after the copy: they are then
+     * still there at the next look, which removes them and counts a removal that was already due.
+     */
+    @Test
+    void theBytesOfASlotWhoseCopyThrowsAreRemovedBeforeTheCopyIsTried() {
+        boolean[] copyThrowsOnce = {true};
+        ChangedSlots<String> once = new ChangedSlots<>(item -> {
+            if (item.equals("bad") && copyThrowsOnce[0]) {
+                copyThrowsOnce[0] = false;
+                throw new IllegalStateException("cannot copy");
+            }
+            return item;
+        }, String::equals, item -> {
+            if (item.equals("bad")) {
+                throw new IllegalArgumentException("cannot encode");
+            }
+            return item.getBytes();
+        });
+        once.update(Map.of(0, "sword", 1, "bread"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> once.update(Map.of(0, "bad", 1, "bread")));
+        ChangedSlots.Result next = once.update(Map.of(0, "bad", 1, "bread"));
+        assertEquals(java.util.Set.of(1), next.slots().keySet(), "the sword's bytes are gone");
+        assertEquals(0, next.removed(), "nothing is removed now: it was done at the throw");
+    }
 }

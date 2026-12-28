@@ -109,11 +109,27 @@ final class Meal {
     }
 
     /**
-     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner: it
-     * is kept here, and goes into the pack on the first tick the companion may eat and the pack has room.
+     * For what was left of a meal as the companion left by itself, with no room in the pack and none for its owner, or
+     * as it stood still: it is kept here, and goes into the pack on the first tick the companion may eat and the pack
+     * has room.
      */
     void keepUntilThereIsRoom(ItemStack left) {
         keptForThePack.add(left);
+    }
+
+    /**
+     * What it has beside the pack from now on. What it had is dropped, a piece in its hand too, and given to nobody:
+     * the stored record has the word, and holds them as they were (a second login, the record's page, section 10.2).
+     */
+    void hasOnly(List<ItemStack> beside) {
+        food = null;
+        keptForThePack.clear();
+        keptForThePack.addAll(beside);
+    }
+
+    /** Takes this very piece out of what is kept beside the pack; false if it is not there. */
+    boolean letsGoOf(ItemStack piece) {
+        return keptForThePack.remove(piece);
     }
 
     List<ItemStack> keptForThePack() {
@@ -156,8 +172,9 @@ final class Meal {
     }
 
     /**
-     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go: what finds no room in the pack, or
-     * the whole of it if the pack throws, is given to {@code noRoom} and not dropped at the companion's feet.
+     * As {@link #interrupt(Mannequin)}, for a companion whose body is about to go, or whose record has had its last
+     * write: what finds no room in the pack, or the whole of it if the pack throws, is given to {@code noRoom} and not
+     * dropped at the companion's feet.
      */
     void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
         if (food == null) {
@@ -311,14 +328,15 @@ final class Meal {
     /**
      * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
      * throws, it goes where {@code noRoom} puts it, by default to the companion's feet. A pack that throws is then
-     * still reported. With items in doubt it is kept beside the pack instead: nothing is moved then.
+     * still reported. While the companion stands still, or with items in doubt, nothing goes into the pack or away from
+     * them, whoever ends the meal: it is kept beside the pack.
      */
     private void keep(ItemStack remainder, Consumer<ItemStack> noRoom) {
         if (remainder == null) {
             return;
         }
         ItemStack item = remainder.clone();
-        if (pack.moves().inDoubt()) {
+        if (pack.standstill().isPresent() || pack.moves().inDoubt()) {
             keepUntilThereIsRoom(item);
             return;
         }

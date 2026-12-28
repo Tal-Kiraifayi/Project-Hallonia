@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
+import dev.hallonia.spike.core.loop.Standstill;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,15 +20,16 @@ import java.util.function.Consumer;
  * "The entry point"; the Epic 0 design's F0.2 limits: "an order reaches the companion only through the same entry point
  * as a typed command"). So every check a typed command meets, the AI's order meets, and both say the same lines.
  *
- * <p>The order of what happens here is the contract's last three checks, then the word: its arguments
+ * <p>The order of what happens here is the contract's last four checks, then the word: its arguments
  * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
- * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then
- * {@link DemoCompanion#order}, {@link DemoCompanion#schedule} or {@link DemoCompanion#resume}, weighing it against the
+ * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then whether it
+ * stands still ({@link Standstill}, whose reason has the outcome), then
+ * {@link DemoCompanion#order}, {@link DemoCompanion#schedule} or {@link DemoCompanion#resume}, which weigh it against the
  * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
  * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
  * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
  * 2026-12-08). The typed command meets the away and arrival checks earlier, as every typed word does, so a typed order
- * reaches these only with a body there; the AI's order meets them here. {@code NO_CHANGE} meets the same three checks
+ * reaches these only with a body there; the AI's order meets them here. {@code NO_CHANGE} meets the same four checks
  * and applies nothing. Call only on the main server thread (G-08).
  */
 final class CompanionOrders {
@@ -58,6 +60,11 @@ final class CompanionOrders {
                 voice.tellOwner(Arrival.waitingLine(voice.name()));
             }
 
+            @Override
+            void standsStill(CompanionVoice voice, Standstill why) {
+                voice.tellOwner(why.line());
+            }
+
             /**
              * The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
              * triage table's answer is not an events-table decision. The owner with no AI driving the companion, as
@@ -81,6 +88,10 @@ final class CompanionOrders {
             void notArrived(CompanionVoice voice) {
             }
 
+            @Override
+            void standsStill(CompanionVoice voice, Standstill why) {
+            }
+
             /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
             @Override
             void cannotWeigh(OrderWord word, Escalate escalate) {
@@ -98,6 +109,9 @@ final class CompanionOrders {
 
         /** Typed, the owner hears the waiting line, with the name of the companion in hand. */
         abstract void notArrived(CompanionVoice voice);
+
+        /** Typed, the owner hears each time why the companion stands still. */
+        abstract void standsStill(CompanionVoice voice, Standstill why);
 
         /** The triage table did not weigh the word. */
         abstract void cannotWeigh(OrderWord word, Escalate escalate);
@@ -133,6 +147,11 @@ final class CompanionOrders {
         if (presence == Presence.NOT_ARRIVED) {
             whenRefused.notArrived(companion);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
+        }
+        Optional<Standstill> still = companion.standstill();
+        if (still.isPresent()) {
+            whenRefused.standsStill(companion, still.get());
+            return outcomeOnly(still.get().refusal());
         }
         Optional<WorkOutcome> done = switch (word) {
             case FOLLOW -> companion.order(Stance.Order.FOLLOW);

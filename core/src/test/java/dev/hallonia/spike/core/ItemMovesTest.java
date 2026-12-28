@@ -85,4 +85,16 @@ class ItemMovesTest {
         assertThrows(GiveBack.UndoFailed.class, this::moveThatCannotBeUndone);
         assertTrue(moves.inDoubt());
     }
+
+    /** A key's exchange that ended UNKNOWN: the same doubt as an undo that threw, told once, nothing moves after. */
+    @Test
+    void anUnknownExchangeLeavesItemsInDoubtAndIsToldOnce() {
+        moves.whenInDoubt(told::add);
+        moves.unknown("a key's exchange of slot 3");
+        moves.unknown("a key's exchange of slot 4");
+        assertTrue(moves.inDoubt());
+        assertEquals(1, told.size());
+        assertTrue(told.getFirst().contains("slot 3"));
+        assertThrows(IllegalStateException.class, () -> moves.run("one more", () -> { }));
+    }
 }

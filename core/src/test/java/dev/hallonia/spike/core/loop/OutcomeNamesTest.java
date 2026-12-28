@@ -23,6 +23,7 @@ class OutcomeNamesTest {
                         "refused_bad_argument",
                         "refused_unloaded",
                         "refused_not_arrived",
+                        "refused_pack_not_saved",
                         "done",
                         "started",
                         "starts_after_unit",

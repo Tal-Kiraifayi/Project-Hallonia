@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
@@ -1270,6 +1271,7 @@ final class OneMoveChecks {
             return (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                     new Class<?>[] {CompanionRoster.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "all" -> List.of();
+                        case "ownsPack" -> Boolean.TRUE;
                         case "recordNow" -> {
                             recorded.run();
                             yield null;
@@ -1905,13 +1907,19 @@ final class OneMoveChecks {
 
         @Override
         public String claim() {
-            return "The off-hand key over 3 bread in the pack with 2 torches in the off hand, which takes the bread and"
-                    + " then throws: the error goes out, the click is cancelled, both are where they were, and that is"
-                    + " recorded once; if the off hand cannot be put back either, items are in doubt and nothing more"
-                    + " is recorded; the key pressed again is left to the game: not cancelled, nothing moved by us";
+            return "The off-hand key over 3 bread in the pack with 2 torches in the off hand. First, the off hand cannot"
+                    + " be written (the write throws before it takes): the click is cancelled, both are where they"
+                    + " were, and that is recorded once. Then the off hand is emptied and the write throws, and every"
+                    + " later write is refused: the pack's slot is given back and items are in doubt, and nothing more"
+                    + " is recorded. In both no error goes out of the handler (SlotExchange answers UNDONE or"
+                    + " UNKNOWN). Both keys pressed again are left to the game, by both of our handlers: not"
+                    + " cancelled, nothing moved by us";
         }
 
-        /** The player with this off hand; the two are run before and after each write to it. */
+        /**
+         * The player with this off hand, which is also hotbar slot 0; the two are run before and after each write to
+         * it.
+         */
         private static Player withOffHand(StandInPlayer player, ItemStack[] offHand, Runnable beforeWrite,
                                           Runnable afterWrite) {
             PlayerInventory carried = standIn(PlayerInventory.class, player.asPlayer().getInventory(), Map.of(
@@ -1921,12 +1929,28 @@ final class OneMoveChecks {
                         offHand[0] = (ItemStack) args[0];
                         afterWrite.run();
                         return null;
+                    },
+                    "getItem", args -> offHand[0],
+                    "setItem", args -> {
+                        beforeWrite.run();
+                        offHand[0] = (ItemStack) args[1];
+                        afterWrite.run();
+                        return null;
                     }));
             return standIn(Player.class, player.asPlayer(), Map.of("getInventory", args -> carried));
         }
 
         @Override
         Outcome run(Arena arena) {
+            List<String> told = new ArrayList<>();
+            boolean offHandKey = oneKey(arena, ClickType.SWAP_OFFHAND, told);
+            boolean numberKey = oneKey(arena, ClickType.NUMBER_KEY, told);
+            return verdict(offHandKey && numberKey, Checks.fmt("off-hand key ok %b, number key ok %b: %s", offHandKey,
+                    numberKey, told));
+        }
+
+        /** One key, on a pack of its own: a write that throws before it takes, then one that empties the hand. */
+        private boolean oneKey(Arena arena, ClickType key, List<String> told) {
             CompanionPack pack = new CompanionPack("Ranger");
             Inventory above = pack.getInventory();
             above.setItem(0, new ItemStack(Material.BREAD, 3));
@@ -1936,16 +1960,20 @@ final class OneMoveChecks {
             int[] writes = {0};
             StandInPlayer standIn = new StandInPlayer(arena.at(-6.0, 0, Arena.FACING_PLUS_X));
             Player player = withOffHand(standIn, offHand, () -> {
+                // Before the write takes: the first press's write throws and nothing is written. In the second, every
+                // write after the first is refused too.
                 if (staysDown[0] && ++writes[0] > 1) {
                     throw SAME;
                 }
-            }, () -> {
-                if (staysDown[0]) {
-                    throw SAME;
-                }
-                if (throwsOnce[0]) {
+                if (!staysDown[0] && throwsOnce[0]) {
                     throwsOnce[0] = false;
                     throw new IllegalStateException(STAGED);
+                }
+            }, () -> {
+                if (staysDown[0]) {
+                    // After the first write of the second press: the hand is emptied, then the write throws.
+                    offHand[0] = null;
+                    throw SAME;
                 }
             });
             InventoryView view = standIn(InventoryView.class, ShiftClickWhoseSlotThrows.view(standIn, above,
@@ -1953,27 +1981,64 @@ final class OneMoveChecks {
                     Map.of("getPlayer", args -> player));
             List<String> recorded = new ArrayList<>();
             PackRecordEvents events = new PackRecordEvents(ShiftClickWhoseSlotThrows.nobody(
-                    () -> recorded.add(places(above, offHand))));
-            Supplier<InventoryClickEvent> key = () -> new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 0,
-                    ClickType.SWAP_OFFHAND, InventoryAction.HOTBAR_SWAP);
+                    () -> recorded.add(places(above, offHand))), new BoundedLog(line -> { }, 10));
+            Supplier<InventoryClickEvent> press = () -> new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER,
+                    0, key, InventoryAction.HOTBAR_SWAP, 0);
+            Consumer<InventoryClickEvent> atHighest = event -> {
+                if (key == ClickType.SWAP_OFFHAND) {
+                    events.onOffHandKey(event);
+                } else {
+                    events.onNumberKey(event);
+                }
+            };
             String asItWas = places(above, offHand);
-            InventoryClickEvent undone = key.get();
-            boolean threw = threw(() -> events.onOffHandKey(undone));
-            boolean back = threw && undone.isCancelled() && !pack.moves().inDoubt()
+            // The exchange catches what the places throw: it answers UNDONE or UNKNOWN, and no error goes out.
+            InventoryClickEvent undone = press.get();
+            RuntimeException outAtFirst = thrownBy(() -> atHighest.accept(undone));
+            boolean back = outAtFirst == null && undone.isCancelled() && !pack.moves().inDoubt()
                     && recorded.equals(List.of(asItWas)) && places(above, offHand).equals(asItWas);
             staysDown[0] = true;
-            boolean undoFailed = undoFailed(() -> events.onOffHandKey(key.get()));
-            boolean doubt = undoFailed && pack.moves().inDoubt() && recorded.size() == 1;
+            InventoryClickEvent unknown = press.get();
+            RuntimeException outAtSecond = thrownBy(() -> atHighest.accept(unknown));
+            boolean doubt = outAtSecond == null && pack.moves().inDoubt() && recorded.size() == 1
+                    && unknown.isCancelled();
             staysDown[0] = false;
             String inDoubt = places(above, offHand);
-            InventoryClickEvent again = key.get();
-            RuntimeException thrown = thrownBy(() -> events.onOffHandKey(again));
+            // A handler after ours lifts the cancel of that very press: MONITOR cancels it again, so the game does not
+            // exchange the two places a second time.
+            unknown.setCancelled(false);
+            events.onKeyLeftToTheGame(unknown);
+            boolean once = unknown.isCancelled() && places(above, offHand).equals(inDoubt);
+            // The next press, with the doubt already there, is left to the game by both of our handlers.
+            InventoryClickEvent again = press.get();
+            RuntimeException thrown = thrownBy(() -> {
+                atHighest.accept(again);
+                events.onKeyLeftToTheGame(again);
+            });
             boolean left = thrown == null && !again.isCancelled() && places(above, offHand).equals(inDoubt)
                     && recorded.size() == 1;
-            return verdict(back && doubt && left, Checks.fmt("undone and recorded as it was: %b (the error went out"
-                    + " %b); the undo failed %b, in doubt and not recorded: %b; the key again, left to the game: %b"
-                    + " (thrown %s); recorded %s, at the end %s", back, threw, undoFailed, doubt, left, thrown,
-                    recorded, places(above, offHand)));
+            // A lift over a marker, and over a pack that takes nothing, is cancelled again, also in doubt.
+            int markerSlot = -1;
+            for (int slot = 0; slot < above.getSize() && markerSlot < 0; slot++) {
+                markerSlot = CompanionPack.isMarker(above.getItem(slot)) ? slot : -1;
+            }
+            InventoryClickEvent overMarker = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER,
+                    Math.max(markerSlot, 0), key, InventoryAction.HOTBAR_SWAP, 0);
+            atHighest.accept(overMarker);
+            overMarker.setCancelled(false);
+            events.onKeyLeftToTheGame(overMarker);
+            pack.startsToLeave();
+            InventoryClickEvent overShut = press.get();
+            atHighest.accept(overShut);
+            overShut.setCancelled(false);
+            events.onKeyLeftToTheGame(overShut);
+            boolean cancelled = markerSlot >= 0 && overMarker.isCancelled() && overShut.isCancelled();
+            told.add(Checks.fmt("%s: undone and recorded as it was %b (thrown %s); the hand emptied, undo refused,"
+                    + " in doubt and not recorded %b (thrown %s); lifted again, cancelled once %b; next press left to"
+                    + " the game %b (thrown %s); lifted over a marker (slot %d) and a shut pack, cancelled %b;"
+                    + " recorded %s", key, back, outAtFirst, doubt, outAtSecond, once, left, thrown, markerSlot,
+                    cancelled, recorded));
+            return back && doubt && once && left && cancelled;
         }
 
         private static String places(Inventory above, ItemStack[] offHand) {

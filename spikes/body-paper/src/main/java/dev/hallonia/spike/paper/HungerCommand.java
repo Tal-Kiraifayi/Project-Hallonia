@@ -91,10 +91,17 @@ final class HungerCommand implements Subcommand {
         if (material == null || !material.isItem() || !new ItemStack(material).hasData(DataComponentTypes.FOOD) || count < 1) {
             throw new IllegalArgumentException("That is not a food item, or not a count of 1 or more.");
         }
+        ItemStack food = new ItemStack(material, count);
+        // Asked as the pack's own add is (section 10.4): new food comes in only if the record can hold it. Not told by
+        // the door: the answer is the line the owner reads.
+        String why = companion.pack().refusalForShiftIn(food);
+        if (why != null) {
+            return why;
+        }
         if (companion.pack().moves().inDoubt()) {
             return companion.itemsInDoubtLine();
         }
-        int given = count - companion.pack().takeIn(new ItemStack(material, count)).stream()
+        int given = count - companion.pack().takeIn(food).stream()
                 .mapToInt(ItemStack::getAmount).sum();
         return gaveLine(companion.name(), given, Items.id(material));
     }

@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.DragImage;
 import java.util.Collection;
 import java.util.UUID;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /** What the demo's listeners and command need to know about the companions, and nothing more. */
 interface CompanionRoster {
@@ -34,7 +36,38 @@ interface CompanionRoster {
 
     /**
      * Writes the owner's companion's record now, outside the tick: after a tidying, after a click that moved something
-     * in the pack's window, as the window closes. Contained: it throws nothing.
+     * in the pack's window, as the window closes. It says what came of it. An exception is contained, and answered
+     * with {@link WriteOutcome#FAILED}; an Error goes on to the caller.
      */
-    void recordNow(UUID ownerId);
+    WriteOutcome recordNow(UUID ownerId);
+
+    /**
+     * True if this very player, not only one of this id, is the owner's login that is on the server now. Asked of an
+     * event's own player before what is kept by the owner's id is touched for it.
+     */
+    boolean isThePresentLogin(org.bukkit.entity.HumanEntity who);
+
+    /**
+     * True if this very player, not only one of this id, is the login that the pack's companion belongs to now: the
+     * event's own player is compared with the seat's, so that a view another plugin opened for someone else is no one's.
+     */
+    boolean ownsPack(org.bukkit.entity.HumanEntity who, CompanionPack pack);
+
+    /**
+     * A click that can put the cursor into the pack is under way (section 10.4): from now every write counts the cursor
+     * beside the pack, until {@link #moveEnded}. Writes now, and says what came of it.
+     */
+    WriteOutcome moveUnderWay(UUID ownerId);
+
+    /** As {@link #moveUnderWay}, for a drag into the pack: the writes have the pack as the drag will leave it. */
+    WriteOutcome dragUnderWay(UUID ownerId, DragImage<ItemStack> image);
+
+    /** Whether a move may go on after the write before it came to this ({@link OwnerRecords#letsMoveOn}). */
+    boolean letsMoveOn(WriteOutcome before);
+
+    /** The end of a click under way only, if there is one: a drag's image is left, it ends itself. */
+    void clickEnded(UUID ownerId);
+
+    /** The end of the move under way, if any: the pack is read after the move and written without the cursor. */
+    void moveEnded(UUID ownerId);
 }

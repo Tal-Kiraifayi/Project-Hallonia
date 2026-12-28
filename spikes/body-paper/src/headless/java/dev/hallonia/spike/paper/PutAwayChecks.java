@@ -2537,9 +2537,14 @@ final class PutAwayChecks {
 
     /** The open pack screen of a stand-in: whose it is and the pack. */
     private static InventoryView packScreen(StandInPlayer player, Inventory pack) {
+        return screenOf(player.asPlayer(), pack);
+    }
+
+    /** A screen whose upper part is this inventory, as an event tells whose it is. */
+    static InventoryView screenOf(HumanEntity who, Inventory pack) {
         return (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
                 new Class<?>[] {InventoryView.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "getPlayer" -> player.asPlayer();
+                    case "getPlayer" -> who;
                     case "getTopInventory", "getInventory" -> pack;
                     case "convertSlot" -> args[0];
                     case "getItem" -> pack.getItem((Integer) args[0]);

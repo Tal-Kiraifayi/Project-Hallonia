@@ -7,6 +7,9 @@ public final class JoinLines {
     /** The log line of a join that finds the owner's companion still in the session, and keeps them. */
     static final String STILL_HERE = "joining: their companion is still here";
 
+    /** The log line of a second login whose record has the word: what the companion had in memory since is dropped. */
+    static final String PUT_BACK = "joining: their companion is put back to what the stored record holds";
+
     private JoinLines() {
     }
 
@@ -76,6 +79,42 @@ public final class JoinLines {
     public static String couldNotJoin(String name) {
         return name + " could not join you because of a problem on the server. Leave and join again to try"
                 + " once more.";
+    }
+
+    /**
+     * What an owner is told whose companion's saved pack cannot be read; the companion came all the same, with an empty
+     * pack. One text for each known cause: "Ranger's saved pack can't be read: it was saved by a newer version of the
+     * server. That isn't supported, so they came with an empty pack." The wording is Proposed.
+     */
+    public static String cannotReadWhatTheyCarry(String name, Reading.Cause cause) {
+        String why = switch (cause) {
+            case NEWER_FORMAT -> "it was saved by a newer version of the server";
+            case NOT_OUR_SHAPE -> "it is not in a form this version of the server knows";
+        };
+        return name + "'s saved pack can't be read: " + why
+                + ". That isn't supported, so they came with an empty pack.";
+    }
+
+    /**
+     * The one log line of a saved pack that cannot be read, once for each login: the reason code, the format found and
+     * the format known, the owner, and where the old bytes are.
+     *
+     * @param owner the owner as other lines of the log name them
+     * @param oldBytes where the old bytes are now, in words
+     */
+    public static String unreadablePackForTheLog(Reading reading, String owner, String oldBytes) {
+        return "the saved pack of " + owner + " cannot be read, and the companion came with an empty pack and no kit:"
+                + " reason " + reading.cause().code() + ", format found "
+                + (reading.formatFound() == null ? "none" : reading.formatFound()) + ", format known "
+                + CompanionRecord.FORMAT + "; the old bytes are " + oldBytes;
+    }
+
+    /**
+     * What an owner is told whose second login found another record than the one their first login left, as after a
+     * save that failed: "Ranger's pack is as it was at your last save." The wording is Proposed.
+     */
+    public static String asAtTheLastSave(String name) {
+        return name + "'s pack is as it was at your last save.";
     }
 
     /** Told once to an owner who logs in while the body their last companion left is still being taken out. */

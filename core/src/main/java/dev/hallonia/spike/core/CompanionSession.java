@@ -30,7 +30,8 @@ import java.util.UUID;
  *
  * <p>A join that finds the owner's companion still in the session keeps them (the owner's decision, 2026-12-17:
  * "Re-bind the existing one"): the same companion, body and all, answers the new login from then on. That is a join no
- * leave came before; after a leave there is no companion to find.
+ * leave came before; after a leave there is no companion to find. The maker is asked first
+ * ({@link MemberMaker#goesOn}): a throw there ends the companion, as a join that threw.
  *
  * <p>A second way out, a leave caused by a second login of the same account ({@link #leftForSecondLogin}), keeps the
  * companion where it stands for up to the limit the session is given, by the clock it is given: the companion is
@@ -154,8 +155,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * An owner has joined: the join rule is asked with what is kept for them, its answer is logged, the companion is
      * put in the session and made to arrive at the rule's places, the kept standing among them, then the listener is
      * told of them and the owner the welcome line. In that order, so that a throw during the arrival leaves the
-     * companion where the containment takes it out; the owner whose join threw is then told so. For an owner whose
-     * companion is still here, none of that: see {@link #keep}.
+     * companion where the containment takes it out; the owner whose join threw is then told so, in the maker's own
+     * words if it made nobody on purpose ({@link StaysAway}). For an owner whose companion is still here, none of
+     * that: see {@link #goesOn}.
      */
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
@@ -170,19 +172,65 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
         pendingLogin.remove(id);
         if (stillHere != null) {
-            keep(id, stillHere, owner);
-        } else if (!contain(id, "joining", () -> join(id, owner))) {
-            tell(owner, JoinLines.couldNotJoin(words.name()));
+            goesOn(id, stillHere, owner);
+        } else {
+            contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> tell(owner, whyNobodyCame(trouble)));
         }
     }
 
     /**
-     * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
-     * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
-     * as they were. Nothing here takes the companion out. One that waited for a second login's owner waits no longer.
-     * One leaving or put away stays that, and the listener, which was not told that it waits, is not told it is back.
+     * True while this owner's login waits for a body of an earlier companion of theirs to be out of the world
+     * ({@link #joined}): it is joined by a later tick, or ends with a leave.
+     */
+    public boolean loginWaits(UUID id) {
+        return pendingLogin.containsKey(id);
+    }
+
+    private String whyNobodyCame(RuntimeException trouble) {
+        return trouble instanceof StaysAway away ? away.ownerLine() : JoinLines.couldNotJoin(words.name());
+    }
+
+    /**
+     * The maker is asked first, contained as a join is ({@link MemberMaker#goesOn}): a throw there takes the companion
+     * out, no place is kept, and the new login is told as after a join that threw. Otherwise the companion is kept
+     * ({@link #keep}); from then on nothing here takes it out, whatever throws, and each step is tried whatever the one
+     * before it threw, so that no log keeps a line from the owner, or the maker's last step from being done.
+     */
+    private void goesOn(UUID id, Seated<O, M> companion, O newLogin) {
+        List<MemberMaker.GoneOn> came = new ArrayList<>(1);
+        Optional<RuntimeException> trouble =
+                contain(id, "joining", () -> came.add(maker.goesOn(newLogin, companion.member())));
+        if (trouble.isPresent()) {
+            tell(newLogin, whyNobodyCame(trouble.get()));
+            return;
+        }
+        MemberMaker.GoneOn secondLogin = came.getFirst();
+        EachTried.all(List.of(
+                () -> keep(id, companion, newLogin),
+                () -> say(JoinLines.STILL_HERE),
+                () -> tell(newLogin, words.welcome().apply(words.name())),
+                () -> secondLogin.ownerLine().ifPresent(line -> say(JoinLines.PUT_BACK)),
+                () -> secondLogin.ownerLine().ifPresent(line -> tell(newLogin, line)),
+                () -> lastStepOf(secondLogin)));
+    }
+
+    private void lastStepOf(MemberMaker.GoneOn secondLogin) {
+        try {
+            secondLogin.afterwards().run();
+        } catch (RuntimeException threw) {
+            report("the last step of a second login threw; the companion goes on", threw);
+        }
+    }
+
+    /**
+     * The companion answers the new login. Nothing else changes: no join rule asked, no body made or moved, what is
+     * kept and the guard's memory of a trouble as they were. Nothing here takes the companion out. One that waited for
+     * a second login's owner waits no longer. One leaving or put away stays that, and the listener, which was not told
+     * that it waits, is not told it is back.
      */
     private void keep(UUID id, Seated<O, M> companion, O newLogin) {
+        // First, so that no throw of a listener or a log leaves the old login in the seat.
+        companion.seat().take(newLogin);
         boolean waited = waiting.remove(id) != null;
         if (waited && toldOf.contains(id) && !away.containsKey(id)) {
             tellListener(() -> listener.isBack(id));
@@ -198,9 +246,6 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                 tellListener(() -> listener.isPutAway(id, renumbered.number()));
             }
         }
-        companion.seat().take(newLogin);
-        say(JoinLines.STILL_HERE);
-        tell(newLogin, words.welcome().apply(words.name()));
     }
 
     private void join(UUID id, O owner) {
@@ -294,7 +339,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void left(UUID id) {
         pendingLogin.remove(id);
-        if (!contain(id, "leaving", () -> leave(id))) {
+        boolean hadOne = companions.containsKey(id);
+        Optional<RuntimeException> trouble;
+        try {
+            trouble = contain(id, "leaving", () -> leave(id));
+        } catch (Error taken) {
+            // The companion is out by then, and the Error goes on to the caller: an earlier visit's place is no
+            // more use than after any other trouble of a leave (issue 454). An owner with no companion keeps what
+            // was kept for them.
+            if (hadOne) {
+                kept.remove(id);
+            }
+            throw taken;
+        }
+        if (trouble.isPresent()) {
             kept.remove(id);
         }
     }
@@ -602,15 +660,31 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
     }
 
-    /** True if the work ran through; false if it threw, which is logged and takes that companion out. */
-    private boolean contain(UUID id, String doing, Runnable work) {
+    /**
+     * Empty if the work ran through; else what it threw, which is logged and takes that companion out, also if the log
+     * throws too. An {@link Error} takes the companion out as well, so that none stays half made and is ticked, and
+     * then goes on to the caller.
+     */
+    private Optional<RuntimeException> contain(UUID id, String doing, Runnable work) {
         try {
             work.run();
-            return true;
+            return Optional.empty();
         } catch (RuntimeException trouble) {
-            report(doing + " threw; the companion is taken out", trouble);
-            takeOut(id, SessionListener.Ended.LEFT);
-            return false;
+            try {
+                report(doing + " threw; the companion is taken out", trouble);
+            } finally {
+                takeOut(id, SessionListener.Ended.LEFT);
+            }
+            return Optional.of(trouble);
+        } catch (Error trouble) {
+            try {
+                takeOut(id, SessionListener.Ended.LEFT);
+            } catch (RuntimeException | Error second) {
+                if (second != trouble) {
+                    trouble.addSuppressed(second);
+                }
+            }
+            throw trouble;
         }
     }
 
@@ -625,8 +699,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     /**
      * The owner's companion, if any, leaves the session and the guard forgets it, always; then the listener is told, if
-     * it was told of them; then their body is taken out of the world, and a throw there is logged and nothing more is
-     * tried.
+     * it was told of them; then their body is taken out of the world, whatever the listener or the log threw, and a
+     * throw there is logged and nothing more is tried.
      *
      * @return false only if the body threw as it was taken out, so a leave keeps nothing from this visit
      */
@@ -635,17 +709,23 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         waiting.remove(id);
         away.remove(id);
         guard.forget(id);
-        tellEnded(id, how);
-        if (companion == null) {
-            return true;
-        }
+        boolean bodyIsOut;
         try {
-            companion.member().remove();
+            tellEnded(id, how);
+        } finally {
+            bodyIsOut = companion == null || takesTheBodyOut(id, companion.member());
+        }
+        return bodyIsOut;
+    }
+
+    private boolean takesTheBodyOut(UUID id, M member) {
+        try {
+            member.remove();
             return true;
         } catch (RuntimeException trouble) {
             // The line is as it was, for the checks that read it; the body is kept and tried again (issue 447).
             report("taking the body out threw; it is kept and taken out again", trouble);
-            keepDebt(id, companion.member());
+            keepDebt(id, member);
             return false;
         }
     }

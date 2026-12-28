@@ -38,6 +38,7 @@ import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * What the game itself does with a player's file, inventory and container, on which a companion's stored record is to
@@ -79,10 +80,21 @@ final class RealPlayerChecks {
         return found;
     }
 
-    /** A stone floor over the void of the End, its chunk held until {@link #clear}. */
+    /**
+     * A stone floor over the void of the End, its chunk held until {@link #clear}. The floors stand in rows between the
+     * main island and the outer ones, which begin about 1000 blocks from the middle and grow chorus plants: a floor
+     * built through one of those lets fruit fall into the scene (seen in one run, with the floors in one long line).
+     * The rows of the first side stand at a positive x, those of the second as far off at a negative one.
+     */
     static final class EndFloor {
         private static final int FROM_THE_MIDDLE = 600;
         private static final int APART = 64;
+        /** A row's floors reach from 504 blocks on one side of the axis to 456 on the other. */
+        private static final int IN_A_ROW = 16;
+        /** The last floor's far corner is about 890 blocks from the middle. */
+        private static final int ROWS = 3;
+        private static final int ON_A_SIDE = ROWS * IN_A_ROW;
+        private static final int SIDES = 2;
         private static final int HEIGHT = 70;
         private static final int HALF = 4;
         /** From the floor's middle: past its edge, and far short of the next floor. */
@@ -94,10 +106,16 @@ final class RealPlayerChecks {
         private boolean held;
 
         EndFloor(int number) {
+            if (number < 0 || number >= SIDES * ON_A_SIDE) {
+                throw new IllegalArgumentException("floor " + number + " would leave the void between the islands");
+            }
             World end = Bukkit.getWorlds().stream()
                     .filter(world -> world.getEnvironment() == World.Environment.THE_END).findFirst()
                     .orElseThrow(() -> new IllegalStateException("cannot stage: the server has no End"));
-            middle = new Location(end, FROM_THE_MIDDLE + 0.5, HEIGHT, number * APART + 8.5);
+            int side = number < ON_A_SIDE ? 1 : -1;
+            int row = number % ON_A_SIDE / IN_A_ROW;
+            int inRow = number % IN_A_ROW - IN_A_ROW / 2;
+            middle = new Location(end, side * (FROM_THE_MIDDLE + row * APART) + 0.5, HEIGHT, inRow * APART + 8.5);
             loading = end.getChunkAtAsync(chunkX(), chunkZ());
         }
 
@@ -173,6 +191,7 @@ final class RealPlayerChecks {
         final RealPlayer.Login login;
         EndFloor floor;
         RealPlayer player;
+        private int autosavesMissed;
 
         RealPlayerCheck(int number) {
             this(number, RealPlayer.Login.of("HalloniaCheck" + number));
@@ -254,6 +273,26 @@ final class RealPlayerChecks {
 
         final Player self() {
             return player.asPlayer();
+        }
+
+        /**
+         * From now on, and to the check's end, the server's own autosave takes this check's player at the end of each
+         * tick, and nobody else's ({@link RealPlayer#isDueForItsAutosave}).
+         */
+        final void isAutosavedEachTick() {
+            player.isDueForItsAutosave();
+            BukkitTask each = Bukkit.getScheduler().runTaskTimer(plugin(), () -> {
+                if (isOn()) {
+                    autosavesMissed += player.isStillDueForItsAutosave() ? 1 : 0;
+                    player.isDueForItsAutosave();
+                }
+            }, 1L, 1L);
+            ending.onEnd(each::cancel);
+        }
+
+        /** At how many ticks since {@link #isAutosavedEachTick} the server saved this player not. */
+        final int autosavesMissed() {
+            return autosavesMissed;
         }
 
         final boolean isOn() {
@@ -370,9 +409,9 @@ final class RealPlayerChecks {
     }
 
     /**
-     * Players are saved every tick. Each tick the check writes the tick into the container, so the file says at the end
-     * of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy"; that
-     * task first reads the file, which must be of the tick before and still hold what was stored before the click.
+     * The player is saved every tick. Each tick the check writes the tick into the container, so the file says at the
+     * end of which tick it was written. The click's handler stores "untidy" and queues the task that stores "tidy";
+     * that task first reads the file, which must be of the tick before and still hold what was stored before the click.
      *
      * <p>Only the autosave is measured. A quit, or the kick of a second login, between the click and its task also
      * saves the player, and that is not tried here.
@@ -401,14 +440,13 @@ final class RealPlayerChecks {
 
         @Override
         public String claim() {
-            return "A task that a click's handler queues has run before the next autosave of the player, with players "
+            return "A task that a click's handler queues has run before the next autosave of the player, who is "
                     + "saved every tick; a quit or a second login's kick before the task runs is not tried";
         }
 
         @Override
         void joined() {
-            int before = RealPlayer.savePlayersEvery(1);
-            ending.onEnd(() -> RealPlayer.savePlayersEvery(before));
+            isAutosavedEachTick();
             self().getInventory().setItem(0, new ItemStack(Material.DIAMOND));
             store(self(), CLEAN);
         }

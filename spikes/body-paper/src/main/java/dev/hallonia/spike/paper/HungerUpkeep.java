@@ -84,6 +84,11 @@ final class HungerUpkeep {
         lastState = old.lastState;
     }
 
+    /** Call when the hunger was set from the stored record: the first tick reports no change that never happened. */
+    void restored() {
+        lastFoodLevel = hunger.foodLevel();
+    }
+
     /** Call when the body's health has dropped: a hit costs what its damage type says (0.1 for most, 0 for a fall). */
     void chargeHit(Mannequin body) {
         EntityDamageEvent hit = body.getLastDamageCause();

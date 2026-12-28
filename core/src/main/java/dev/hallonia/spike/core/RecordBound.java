@@ -1,5 +1,8 @@
 package dev.hallonia.spike.core;
 
+import java.util.List;
+import java.util.function.LongSupplier;
+
 /**
  * The sizes of a stored record. Two numbers, of two kinds:
  *
@@ -16,10 +19,47 @@ public final class RecordBound {
     public static final int BYTES = 1_048_576;
     /** The game's limit for one byte array: 16,777,216 bytes or more is refused on reading (P8 of the page). */
     public static final int ARRAY_LIMIT = 16_777_216;
-    /** What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). */
+    /**
+     * What the container holds besides item bytes: our keys and the list framing (an estimate, rounded up). The 60 bytes
+     * of a mark ({@link SavedMark}) are in it once, whether one is there or not, so that a door admits the same before,
+     * during and after a try to lift a freeze.
+     */
     public static final int FIXED = 512;
     /** What each row of a list holds besides its bytes: key names, the slot number and the framing (an estimate). */
     public static final int PER_ROW = 96;
+
+    /**
+     * What a live record holds beside what the companion has: the bytes nobody here can read, and what a newer version
+     * keeps in the container.
+     *
+     * @param bytes as {@link CompanionRecord#counted} counts them
+     * @param measured false if a part could not be measured; {@code bytes} then leaves it out
+     */
+    public record Kept(long bytes, boolean measured) {
+        public static final Kept NOTHING = new Kept(0L, true);
+
+        /** @param outside measures what a newer version keeps; a throw is "could not be measured" */
+        public static Kept of(List<CompanionRecord.Unread> unread, LongSupplier outside) {
+            long rows = 0L;
+            for (CompanionRecord.Unread each : unread) {
+                rows += rowCost(each.bytes().length);
+            }
+            try {
+                return new Kept(rows + outside.getAsLong(), true);
+            } catch (RuntimeException unmeasured) {
+                return new Kept(rows, false);
+            }
+        }
+    }
+
+    /** What a door says of a move (the page, section 10.4, rule 2). */
+    public enum DoorAnswer {
+        TAKES,
+        /** Too heavy for what the companion has by itself. */
+        TOO_HEAVY,
+        /** It would fit but for what is kept, or a part of that could not be measured. */
+        KEPT_FILLS_IT
+    }
 
     private RecordBound() {
     }
@@ -50,5 +90,18 @@ public final class RecordBound {
             return true;
         }
         return measured && after <= bound;
+    }
+
+    /**
+     * {@link #doorTakes} for the whole record, with what is kept in it counted too, and why not.
+     *
+     * @param before what the companion has takes now, without what is kept
+     * @param after the same after the move
+     */
+    public static DoorAnswer doorAnswers(long before, long after, Kept kept, long bound) {
+        if (doorTakes(before + kept.bytes(), after + kept.bytes(), kept.measured(), bound)) {
+            return DoorAnswer.TAKES;
+        }
+        return doorTakes(before, after, true, bound) ? DoorAnswer.KEPT_FILLS_IT : DoorAnswer.TOO_HEAVY;
     }
 }

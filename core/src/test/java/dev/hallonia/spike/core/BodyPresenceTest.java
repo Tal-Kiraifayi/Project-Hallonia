@@ -179,6 +179,20 @@ class BodyPresenceTest {
         assertEquals(Optional.of(BESIDE_THE_OWNER), presence.lastPlace());
     }
 
+    /** The stored-record page, section 2: hurt as they were when their owner left; that health is used once. */
+    @Test
+    void theFirstBodyStartsAtAStoredHealthAndTheOneAfterADeathAtFullHealth() {
+        BodyPresence<FakeBody> presence = presence();
+        presence.firstBodyStartsAt(11.0);
+        assertEquals(11.0, presence.keptHealth().orElseThrow(), "what a record written before there is a body holds");
+        presence.arrive(Arrival::aimBesideOwner);
+        assertEquals(11.0, made.getFirst().health());
+        made.getFirst().killed();
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        assertTrue(presence.spawnBodyAsAsked());
+        assertTrue(done.contains("body 2 health set to 20.0"), done.toString());
+    }
+
     @Test
     void aBodyGoneWithItsChunkWaitsWhereItStood() {
         BodyPresence<FakeBody> presence = arrived();

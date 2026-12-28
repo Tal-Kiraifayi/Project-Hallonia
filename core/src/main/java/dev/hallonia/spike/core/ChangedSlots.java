@@ -2,7 +2,9 @@ package dev.hallonia.spike.core;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
@@ -71,17 +73,22 @@ public final class ChangedSlots<I> {
                 bytes.put(slot, made);
                 encoded++;
             } catch (RuntimeException cannot) {
+                // First, before anything that can throw: the bytes stored are of an item that is gone, and the file must
+                // lose them, or it holds it twice.
+                boolean had = bytes.remove(slot) != null;
                 seen.remove(slot);
-                failedWith.put(slot, copy.apply(item));
-                failed.add(slot);
-                if (bytes.remove(slot) != null) {
-                    // The bytes stored are of an item that is gone: the file must lose them, or it holds it twice.
+                if (had) {
                     removed++;
                 }
+                failedWith.put(slot, copy.apply(item));
+                failed.add(slot);
             }
         }
         failedWith.keySet().removeIf(slot -> !now.containsKey(slot));
-        for (Integer slot : List.copyOf(seen.keySet())) {
+        // Over the bytes as well as the copies: a slot whose copy was lost with a throw must not keep its bytes.
+        Set<Integer> kept = new HashSet<>(seen.keySet());
+        kept.addAll(bytes.keySet());
+        for (Integer slot : kept) {
             if (!now.containsKey(slot)) {
                 seen.remove(slot);
                 bytes.remove(slot);

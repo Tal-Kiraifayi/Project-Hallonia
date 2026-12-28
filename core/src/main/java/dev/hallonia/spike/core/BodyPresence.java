@@ -106,7 +106,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     private final Arrival arrival;
     private final DeathReturn deathReturn;
     private final TimeAway timeAway = new TimeAway();
-    /** The health its body had when it went with its chunk, for its next body. */
+    /** The health its last body had, when it went with its chunk or its owner left, for its next body. */
     private final KeptHealth keptHealth = new KeptHealth();
     /** The run of suspect losses, and how long the next body waits; in memory only, so a new presence has none. */
     private final RemakeBackoff remakes = new RemakeBackoff();
@@ -148,6 +148,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         this.changes = changes;
         this.arrival = new Arrival(name, owner, ground, say);
         this.deathReturn = deathReturn.apply(this);
+    }
+
+    /**
+     * Before its first body: that one starts at this health, as the companion's last body had it when its owner left
+     * (the stored record's), and not at its greatest.
+     */
+    public void firstBodyStartsAt(double health) {
+        keptHealth.keep(health);
     }
 
     /** The session's gate for the bodies of this owner's earlier companions ({@link #makeBody}). */
@@ -671,11 +679,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * tick the companion found it gone, never more than the new body's maximum, however it comes: its area loaded
      * again, or {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and
      * loads again). That health is used once, then forgotten. Any other body starts at full health, the body's own
-     * greatest: the first body after its owner joins, a fresh companion's, and the return after death, which is at full
-     * health and fed, as a respawned player (the owner, 2026-12-08, on the health of a returned body). The health is
-     * set before the rest of the companion is told of the new body ({@link BodyChanges#bodyMade}), so a watch on its
-     * health does not take it for damage. Its hunger is the companion's and carries over. What is on the body itself
-     * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
+     * greatest: the first body after its owner joins (but for {@link #firstBodyStartsAt}), a fresh companion's, and the
+     * return after death, which is at full health and fed, as a respawned player (the owner, 2026-12-08, on the health
+     * of a returned body). The health is set before the rest of the companion is told of the new body ({@link
+     * BodyChanges#bodyMade}), so a watch on its health does not take it for damage. Its hunger is the companion's and
+     * carries over. What is on the body itself and is not its health, absorption and potion effects, is not kept: the
+     * next body starts without them.
      */
     private void makeBody(Standing place) {
         requireEarlierBodiesOut();

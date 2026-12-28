@@ -170,8 +170,8 @@ final class CompanionCommand implements TabExecutor {
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            noteTypedOrder(player,
-                    companion.comeToOwner() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
+            noteTypedOrder(player, !companion.saysItStandsStill() && companion.comeToOwner()
+                    ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
             return true;
         }
         if (word.equals("ask")) {
@@ -283,7 +283,7 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
-                    if (companion.refusesToMoveItems()) {
+                    if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
                         return Optional.empty();
                     }
                     if (companion.isEating()) {
@@ -293,28 +293,37 @@ final class CompanionCommand implements TabExecutor {
                         player.sendMessage(Component.text(KIT_WHILE_EATING.formatted(companion.name())));
                         return Optional.empty();
                     }
-                    List<CompanionPack.Moved> moved = companion.giveKit();
-                    if (companion.pack().moves().inDoubt()) {
-                        // It stopped half way, and the owner has just been told: no claim, no rations and no dressing.
-                        return Optional.empty();
+                    try {
+                        List<CompanionPack.Moved> moved = companion.giveKit();
+                        if (companion.pack().moves().inDoubt()) {
+                            // It stopped half way, and the owner has just been told: no claim, no rations, no
+                            // dressing, and no write (the finally leaves it to the tick).
+                            return Optional.empty();
+                        }
+                        // The owner is told first: nothing after it can keep the answer from them.
+                        if (!moved.isEmpty()) {
+                            player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                        }
+                        companion.pack().giveRations();
+                        companion.dress();
+                    } finally {
+                        // A displaced piece can go to the owner outside the tick: the write is not left to it, and a
+                        // kit piece that throws goes on to the caller (section 10.4). With items in doubt nothing is
+                        // written here.
+                        if (!companion.pack().moves().inDoubt()) {
+                            companions.recordNow(player.getUniqueId());
+                        }
                     }
-                    // Outside the tick: what was in the slots may be in the owner's inventory now. It throws nothing.
-                    companions.recordNow(player.getUniqueId());
-                    // The owner is told first: nothing after it can keep the answer from them.
-                    if (!moved.isEmpty()) {
-                        player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
-                    }
-                    companion.pack().giveRations();
-                    companion.dress();
                 } else {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
                 }
             }
-            case "pack" -> player.openInventory(companion.pack().getInventory());
+            case "pack" -> companion.showsItsPackTo(player);
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.workload().drop() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
+                return !companion.saysItStandsStill() && companion.workload().drop()
+                        ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
@@ -341,22 +350,34 @@ final class CompanionCommand implements TabExecutor {
             player.sendMessage(Component.text(OPERATOR_ONLY_FRESH.formatted(companion.name())));
             return;
         }
+        if (companion.saysItStandsStill()) {
+            return;
+        }
         DemoCompanion fresh = companions.makeFresh(player);
         if (fresh == companion) {
-            player.sendMessage(Component.text(freshStopped(companion.name())));
+            // The write as its screens were closed may have been the one that threw: then that is the reason.
+            if (!companion.saysItStandsStill()) {
+                player.sendMessage(Component.text(freshStopped(companion.name())));
+            }
             return;
         }
         // The pack is staged, so none of it is lost; leftovers of the meal that did not come over are not known safe.
         player.sendMessage(Component.text(freshReply(fresh.name(), fresh.keptTheMealsLeftovers())));
     }
 
-    private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+    private Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
             player.sendMessage(Component.text(HELP));
             return Optional.empty();
         }
-        return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        try {
+            return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        } finally {
+            // Every command of ours that can change the pack ends with a compare-and-write (section 10.4): hunger give
+            // adds food outside the tick.
+            companions.recordNow(player.getUniqueId());
+        }
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -14,10 +15,15 @@ import java.util.TreeMap;
  *
  * <p>Writing sets the keys it knows and leaves every other key as it is, so a newer version's key survives. Reading
  * is tolerant: a key it does not know is ignored, a missing list is an empty one; but a missing or newer {@code
- * format}, or a row not of our shape, makes the record unreadable, and nothing is then written over it.
+ * format}, or a row not of our shape, makes the record unreadable. The keeper then sets the old bytes aside (if it can) and writes a new record, so a
+ * pack that cannot be read never keeps the companion away.
  *
  * <p>Only the top level keeps keys it does not know. A row of a list is written whole, so a key a newer version adds
  * to a row is lost by an older writer: a new key in a row needs a new {@code format}, which an older version refuses.
+ *
+ * <p>Beside them can stand the mark of a try to lift a freeze ({@link SavedMark}). It is given with a write and is no
+ * part of the record: a write with another mark replaces it, any other write takes it out, and no reading, comparison
+ * or size sees it.
  */
 public final class CompanionRecord {
     /** The format this version writes and the newest it reads. */
@@ -122,6 +128,15 @@ public final class CompanionRecord {
         return health;
     }
 
+    /**
+     * What a companion has whose saved pack could not be read: no item, full food, the starting saturation, full
+     * health. It is no kit: the record that could not be read is the proof that the kit was given once.
+     */
+    public static CompanionRecord emptyPack() {
+        return new CompanionRecord(Map.of(), List.of(), List.of(), HungerRules.MAX_FOOD,
+                HungerRules.START_SATURATION, OptionalDouble.empty());
+    }
+
     public boolean hasItems() {
         return !slots.isEmpty() || !beside.isEmpty() || !unread.isEmpty();
     }
@@ -142,7 +157,8 @@ public final class CompanionRecord {
     }
 
     private static final List<String> KNOWN_KEYS =
-            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH);
+            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH, SavedMark.RANDOM_KEY,
+                    SavedMark.ATTEMPT_KEY);
 
     /**
      * An item the write left out because its bytes cannot be an array of the record ({@link RecordBound#ARRAY_LIMIT}):
@@ -191,10 +207,15 @@ public final class CompanionRecord {
      * @throws IllegalStateException if the store holds one of our keys and cannot be read; nothing is touched
      */
     public Written write(RecordStore store, long bound) {
+        return write(store, bound, Optional.empty());
+    }
+
+    /** {@link #write(RecordStore, long)} with the mark of a try to lift a freeze; empty for any other write. */
+    public Written write(RecordStore store, long bound, Optional<SavedMark> ofTry) {
         if (KNOWN_KEYS.stream().anyMatch(store::has)) {
             refuseIfUnreadable(store);
         }
-        return put(store, bound);
+        return put(store, bound, ofTry);
     }
 
     /** {@link #replace(RecordStore, long)} with the bound of the page, {@link RecordBound#BYTES}. */
@@ -211,8 +232,13 @@ public final class CompanionRecord {
      * @throws IllegalStateException if the store cannot be read; nothing is touched
      */
     public Written replace(RecordStore store, long bound) {
+        return replace(store, bound, Optional.empty());
+    }
+
+    /** {@link #replace(RecordStore, long)} with the mark of a try to lift a freeze; empty for any other write. */
+    public Written replace(RecordStore store, long bound, Optional<SavedMark> ofTry) {
         refuseIfUnreadable(store);
-        return put(store, bound);
+        return put(store, bound, ofTry);
     }
 
     private static void refuseIfUnreadable(RecordStore store) {
@@ -223,8 +249,18 @@ public final class CompanionRecord {
     }
 
     /**
+     * What a store holds beside our keys: what a newer version keeps there, as {@link #counted} asks it.
+     *
+     * @throws RuntimeException if it cannot be measured
+     */
+    public static long outsideOf(RecordStore store) {
+        return store.bytesOutside(KNOWN_KEYS);
+    }
+
+    /**
      * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item, our keys
-     * and the framing of each row, and {@code outside}, what a newer version keeps beside them.
+     * (a mark's too, whether one is there or not) and the framing of each row, and {@code outside}, what a newer
+     * version keeps beside them.
      */
     public long counted(long outside) {
         long rows = (long) slots.size() + beside.size() + unread.size();
@@ -262,24 +298,33 @@ public final class CompanionRecord {
         return new CompanionRecord(slots, beside, carried, food, saturation, health);
     }
 
-    private Written put(RecordStore store, long bound) {
-        List<LeftOut> left = new ArrayList<>();
-        Map<Integer, byte[]> keptSlots = new TreeMap<>(slots);
-        for (Map.Entry<Integer, byte[]> entry : slots.entrySet()) {
-            if (!RecordBound.storable(entry.getValue())) {
-                left.add(new LeftOut(entry.getKey(), -1, keptSlots.remove(entry.getKey())));
+    /** This record in arrays of its own, those of the unread bytes too: no change of this one's reaches it. */
+    public CompanionRecord copy() {
+        return new CompanionRecord(slots, beside,
+                unread.stream().map(each -> new Unread(each.slot(), each.bytes())).toList(), food, saturation, health);
+    }
+
+    /** What a write of this record leaves out, because its bytes cannot be an array of the record. */
+    public List<LeftOut> tooBig() {
+        List<LeftOut> found = new ArrayList<>();
+        slots.forEach((slot, bytes) -> {
+            if (!RecordBound.storable(bytes)) {
+                found.add(new LeftOut(slot, -1, bytes));
             }
-        }
-        List<byte[]> keptBeside = new ArrayList<>();
+        });
         for (int index = 0; index < beside.size(); index++) {
-            if (RecordBound.storable(beside.get(index))) {
-                keptBeside.add(beside.get(index));
-            } else {
-                left.add(new LeftOut(BESIDE, index, beside.get(index)));
+            if (!RecordBound.storable(beside.get(index))) {
+                found.add(new LeftOut(BESIDE, index, beside.get(index)));
             }
         }
-        CompanionRecord kept = new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
+        return found;
+    }
+
+    private Written put(RecordStore store, long bound, Optional<SavedMark> ofTry) {
+        List<LeftOut> left = tooBig();
+        CompanionRecord kept = without(left);
         kept.writeAll(store);
+        ofTry.ifPresentOrElse(mark -> mark.putInto(store), () -> SavedMark.takeOutOf(store));
         // A failure to measure counts as 0 for the report only. It is no proof of room: a later step must not read
         // that 0 as space for new items; Written.measured says it was not measured.
         long outside = 0;
@@ -329,11 +374,19 @@ public final class CompanionRecord {
     /** Reads a store that holds a record's keys; "missing" is the caller's answer, for no store at all. */
     public static Reading read(RecordStore store) {
         Integer format = store.integer(FORMAT_KEY);
+        Reading reading = readOfFormat(store, format);
+        return reading.kind() == Reading.Kind.UNREADABLE ? reading.withFormat(format) : reading;
+    }
+
+    private static Reading readOfFormat(RecordStore store, Integer format) {
         if (format == null) {
             return Reading.unreadable("no format number");
         }
-        if (format > FORMAT || format < 1) {
-            return Reading.unreadable("format " + format + ", this version reads up to " + FORMAT);
+        if (format > FORMAT) {
+            return Reading.newer("format " + format + ", this version reads up to " + FORMAT, format);
+        }
+        if (format < 1) {
+            return Reading.unreadable("format " + format + ", this version reads from 1 up to " + FORMAT);
         }
         Map<Integer, byte[]> slots = new TreeMap<>();
         List<RecordStore> slotRows = rows(store, SLOTS);

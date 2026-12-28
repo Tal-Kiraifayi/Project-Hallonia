@@ -5,14 +5,17 @@ import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.core.loop.Standstill;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
@@ -93,7 +96,7 @@ final class CompanionPack implements InventoryHolder {
     @FunctionalInterface
     interface Door {
         /** Where an item comes in: into a named slot by a click, by a job's own add, or by a hand-over's. */
-        enum Move { CLICK, JOB, HAND_OVER }
+        enum Move { CLICK, JOB, HAND_OVER, SHIFT_CLICK }
 
         /**
          * @param incoming what would come in, all of it in one move (a drag or a hand-over has several parts)
@@ -123,6 +126,7 @@ final class CompanionPack implements InventoryHolder {
     private final ItemMoves moves = new ItemMoves();
     private GaugeReading gaugeShown;
     private Door door = (incoming, displaced, move) -> null;
+    private Supplier<Optional<Standstill>> standstill = Optional::empty;
     /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
     /** True while its companion is leaving by itself or put away: no click moves anything in it. */
@@ -153,9 +157,22 @@ final class CompanionPack implements InventoryHolder {
         return moves;
     }
 
-    /** The door of the stored record's shadow; the demo attaches it to each companion made. */
+    /** The door of the owner's record; the demo attaches it to each companion made. */
     void attach(Door door) {
         this.door = door;
+    }
+
+    /** What says why its companion stands still now, if it does; the demo attaches it with the door. */
+    void standsStillWhile(Supplier<Optional<Standstill>> why) {
+        standstill = why;
+    }
+
+    /**
+     * Why its companion stands still now; empty if it doesn't. The one question for all that then keeps still: the
+     * tick, the clicks, the tidying, what goes to the owner, and every order.
+     */
+    Optional<Standstill> standstill() {
+        return standstill.get();
     }
 
     /**
@@ -179,7 +196,8 @@ final class CompanionPack implements InventoryHolder {
 
     /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
     String refusalForShiftIn(ItemStack incoming) {
-        return refusalForHandOver(java.util.Collections.singletonList(incoming));
+        return askTheDoor(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
+                Door.Move.SHIFT_CLICK);
     }
 
     /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */
@@ -213,6 +231,18 @@ final class CompanionPack implements InventoryHolder {
         List<ItemStack> noRoom = new ArrayList<>();
         moves.run(item + " into the pack", () -> noRoom.addAll(PackStore.addWhole(inventory, SIZE, item)));
         return noRoom;
+    }
+
+    /** Takes out one stack that is this very piece, data and amount too, whichever slot it is in; false if none is. */
+    boolean takeOut(ItemStack piece) {
+        for (int slot : CARRIED_SLOTS) {
+            if (piece.equals(inventory.getItem(slot))) {
+                inventory.setItem(slot, null);
+                markEmptySlots();
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The carried slots only, every row above the worn one. */
@@ -254,6 +284,16 @@ final class CompanionPack implements InventoryHolder {
         return handedOver || shut;
     }
 
+    /** True if nothing goes into it or out of it now: {@link #takesNothing}, or its companion stands still. */
+    boolean movesNothing() {
+        return takesNothing() || standstill().isPresent();
+    }
+
+    /** {@link GiveToOwner#give}; but while its companion stands still nothing is given, and all of it comes back. */
+    GiveToOwner.Given giveToOwner(Owner owner, ItemStack piece, Consumer<String> say) {
+        return standstill().isPresent() ? GiveToOwner.Given.nothingOf(piece) : GiveToOwner.give(owner, piece, moves, say);
+    }
+
     /**
      * What is put off to a later tick for this pack's screens notes this number and does nothing under another: it
      * belongs to a stay that has ended, and must not touch a screen or an item of the next.
@@ -291,13 +331,14 @@ final class CompanionPack implements InventoryHolder {
      * Puts the worn row right after a click: a piece in the wrong worn slot moves to its own armour slot if that is
      * free, else into the carried slots, never into another worn or held slot, and empty worn slots get their marker
      * back. What finds no room stays in the slot it lies in. Each piece moves on its own ({@link ItemMoves}): one that
-     * throws is where it was, and those after it are not touched. With items in doubt nothing is moved.
+     * throws is where it was, and those after it are not touched. With items in doubt, or while its companion stands
+     * still, nothing is moved or tidied; the next click or close after that does it.
      *
      * @return the worn slots that still hold a piece which does not belong there, for {@link #handOut}
      */
     List<Integer> tidy() {
         List<Integer> stayed = new ArrayList<>();
-        if (handedOver || moves.inDoubt()) {
+        if (handedOver || moves.inDoubt() || standstill().isPresent()) {
             return stayed;
         }
         for (Worn worn : Worn.values()) {
@@ -451,7 +492,7 @@ final class CompanionPack implements InventoryHolder {
         ItemStack left = old.asQuantity(noRoom[0]);
         GiveToOwner.Given given;
         try {
-            given = GiveToOwner.give(owner, left, moves, say);
+            given = giveToOwner(owner, left, say);
         } catch (GiveBack.UndoFailed inDoubt) {
             // A direct write outside ItemMoves, made when items are already in doubt, to finish this slot: the pack
             // took part of the item (8 less 3 stored leaves 5), so the slot gets what the pack did not take, and the

@@ -338,10 +338,23 @@ val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
     }
 }
 
+// The stop and the two kills, and the option on another world: servers of their own, ended by their handle. Four rows,
+// added after the demo's two; the same rule about a broken script as above.
+val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
+    description = "Stops one server and kills two, in demo mode with the live record, and adds a row for each case."
+    dependsOn(demoStartCheck)
+    isIgnoreExitValue = true
+    onlyIf { !reloadCheckAlone && serverTimeJob == null }
+    doFirst {
+        commandLine(python, file("stop_kill_check.py"), serverJava.get(), paperJar(), results,
+            layout.buildDirectory.get().asFile)
+    }
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
-    dependsOn(demoStartCheck)
+    dependsOn(stopKillCheck)
     // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
     // and its amendment; ../run_record.py).
     // The reload check's run is judged on its own list and is never put in the run record the deploy gate reads.

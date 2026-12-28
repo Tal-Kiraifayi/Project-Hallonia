@@ -18,12 +18,16 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
@@ -63,13 +67,17 @@ final class RequestScreens implements Listener {
     private final LoopCompanions loop;
     private final Map<UUID, Screen> open = new HashMap<>();
 
-    RequestScreens(Plugin plugin, LoopCompanions loop) {
+    private final CompanionRoster companions;
+
+    RequestScreens(Plugin plugin, LoopCompanions loop, CompanionRoster companions) {
         this.plugin = plugin;
         this.loop = loop;
+        this.companions = companions;
     }
 
+    /** Not while the companion stands still: the owner is told why. */
     void open(Player player, DemoCompanion companion) {
-        if (companion.refusesToMoveItems()) {
+        if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
             return;
         }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
@@ -117,13 +125,27 @@ final class RequestScreens implements Listener {
         parts.finish();
     }
 
+    /** The screen opened for this very player; null for none, and for an older login of the same owner's. */
+    private Screen screenOf(HumanEntity who) {
+        Screen screen = open.get(who.getUniqueId());
+        return screen != null && screen.player() == who ? screen : null;
+    }
+
+    /**
+     * Its companion has left by itself, or the screen is one an older login never closed: the companion serves the
+     * present login by then, whose record an order from here would write. Or the companion stands still.
+     */
+    private boolean ordersNothing(Screen screen) {
+        return screen.companion.pack().movesNothing() || !companions.isThePresentLogin(screen.player());
+    }
+
     @EventHandler
     public void onLineChosen(TradeSelectEvent event) {
-        Screen screen = open.get(event.getWhoClicked().getUniqueId());
+        Screen screen = screenOf(event.getWhoClicked());
         if (screen == null || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (screen.companion.pack().takesNothing()) {
+        if (ordersNothing(screen)) {
             event.setCancelled(true);
             return;
         }
@@ -135,9 +157,8 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onResultClicked(InventoryClickEvent event) {
-        Screen screen = open.get(event.getWhoClicked().getUniqueId());
-        if (screen != null && event.getInventory() instanceof MerchantInventory
-                && screen.companion.pack().takesNothing()) {
+        Screen screen = screenOf(event.getWhoClicked());
+        if (screen != null && event.getInventory() instanceof MerchantInventory && ordersNothing(screen)) {
             event.setCancelled(true);
             return;
         }
@@ -153,6 +174,43 @@ final class RequestScreens implements Listener {
             return;
         }
         ask(player, screen.companion, () -> handedOver(player, screen, chosen, tradeSlots));
+    }
+
+    /** Its slots take no drag either while the companion stands still. */
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /**
+     * Asked again at the last priority at which a handler may change anything, as {@link PackScreens} does: a handler
+     * since NORMAL may have lifted our cancel, and the game would then move the owner's items into the two slots or
+     * make the trade itself, with no order given and no record written. A handler after this one at HIGHEST, or one at
+     * MONITOR, is the case left open.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLineChosenLast(TradeSelectEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /** As {@link #onLineChosenLast}, for a click on any of the screen's slots. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClickLast(InventoryClickEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    /** As {@link #onLineChosenLast}, for a drag. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDragLast(InventoryDragEvent event) {
+        refusesWhileItStandsStill(event);
+    }
+
+    private void refusesWhileItStandsStill(InventoryInteractEvent event) {
+        Screen screen = screenOf(event.getWhoClicked());
+        if (screen != null && event.getInventory() instanceof MerchantInventory
+                && screen.companion.standstill().isPresent()) {
+            event.setCancelled(true);
+        }
     }
 
     /** The owner's items handed over for the line clicked, and its errand; or why not, told to the owner, and nothing. */
@@ -171,7 +229,7 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory() instanceof MerchantInventory) {
+        if (event.getInventory() instanceof MerchantInventory && screenOf(event.getPlayer()) != null) {
             open.remove(event.getPlayer().getUniqueId());
         }
     }
@@ -185,7 +243,8 @@ final class RequestScreens implements Listener {
      * typed ({@link LoopCompanions#ownerOrdered}): taken on, it raises the version and does to queued events what a typed
      * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
      * for the next tick. A hand-over asks first whether the backlog has room ({@link DemoCompanion#roomForAnErrand}),
-     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace.
+     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace,
+     * nor does one whose companion stands still by the next tick.
      * What waits for the next tick is dropped if the companion has left by itself in between, also if it is back
      * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}). So it is with items in
      * doubt: the job is over, and the screen stays as the owner has it.
@@ -197,22 +256,29 @@ final class RequestScreens implements Listener {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
-        order.get().ifPresent(errand -> {
-            Optional<TypedOrder> taken = companion.take(errand);
-            loop.ownerOrdered(player.getUniqueId(), taken);
-            int orderedUnder = companion.pack().number();
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()
-                        || companion.pack().moves().inDoubt()) {
-                    return;
-                }
-                player.closeInventory();
-                // A refused smelt has no furnace to show: the companion is not going to use one.
-                if (taken.isPresent() && errand instanceof SmeltErrand) {
-                    showFurnace(player, companion);
-                }
+        try {
+            order.get().ifPresent(errand -> {
+                Optional<TypedOrder> taken = companion.take(errand);
+                loop.ownerOrdered(player.getUniqueId(), taken);
+                int orderedUnder = companion.pack().number();
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()
+                            || companion.pack().moves().inDoubt()) {
+                        return;
+                    }
+                    player.closeInventory();
+                    // A refused smelt has no furnace to show: the companion is not going to use one. Nor is one that
+                    // stands still by now, also if closing the screen is what began that.
+                    if (taken.isPresent() && errand instanceof SmeltErrand && companion.standstill().isEmpty()) {
+                        showFurnace(player, companion);
+                    }
+                });
             });
-        });
+        } finally {
+            // The items leave the request slots now and the screen closes a tick later: a save in between must not
+            // find them nowhere (section 10.4, the rule's list).
+            companions.recordNow(player.getUniqueId());
+        }
     }
 
     /**

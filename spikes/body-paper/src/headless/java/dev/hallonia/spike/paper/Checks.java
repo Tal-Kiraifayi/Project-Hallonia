@@ -94,6 +94,11 @@ final class Checks {
         checks.addAll(BodyLeftAtALogOutCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(ShadowRecordChecks.all());
+        checks.addAll(JoinChecks.all());
+        checks.addAll(SecondLoginChecks.all());
+        checks.addAll(FreezeChecks.all());
+        checks.addAll(StandstillChecks.all());
+        checks.addAll(LeftOutPieceChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());
         // Last but one: a check's arena is by its place in this list; the last is kept for #471.

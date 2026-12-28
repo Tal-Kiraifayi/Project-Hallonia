@@ -63,6 +63,15 @@ public final class Hunger {
     }
 
     /**
+     * As it was when its owner left, from the stored record: the food level and the saturation, which on peaceful can
+     * be above the food level. Exhaustion and the timers are not stored and start anew.
+     */
+    public void restore(int storedFoodLevel, double storedSaturation) {
+        set(storedFoodLevel, 0.0F);
+        saturation = Math.max(0.0F, (float) storedSaturation);
+    }
+
+    /**
      * Takes over everything of another hunger: food level, saturation, exhaustion and both timers, so that a companion
      * that takes the place of another goes on exactly where the other was, with the same ticks to its next heal.
      * Nothing of the other is changed.

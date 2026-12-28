@@ -22,6 +22,11 @@ public enum Outcome {
      */
     REFUSED_UNLOADED,
     REFUSED_NOT_ARRIVED,
+    /**
+     * The companion stands still because its pack can't be saved ({@link Standstill}). The code and its place in the
+     * order are Proposed.
+     */
+    REFUSED_PACK_NOT_SAVED,
     // ---- each word's own ----
     /** {@code follow} or {@code hold}: the order is set. */
     DONE,
