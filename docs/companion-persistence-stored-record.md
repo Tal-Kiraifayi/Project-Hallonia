@@ -113,7 +113,7 @@ There the pack is already as the click left it, and no save can come between. So
   so the game announces nothing; a hotbar slot is announced only if it differs from before the click. Our click handler
   makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`): both
   stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
-  each is given back what it held (`SlotExchange`, in the core). At `MONITOR` our handler cancels again a key's click
+  each is given back what it held (`SlotExchange`, in the core). Both go through `ItemMoves` (#452) as the off-hand key's did on main: a move that threw and was undone is written as the pack then is, and one that leaves items in doubt is not written by the click. At `MONITOR` our handler cancels again a key's click
   whose cancel was lifted since, so that the game never makes the exchange as well. Our two other moves there (a click
   on a marker, a shift-click that puts something on) write at their end too. A number key whose hotbar button is not 0
   to 8 (-1, which Paper documents even for the off-hand key, or 9 from a constructed event) is cancelled and reads and

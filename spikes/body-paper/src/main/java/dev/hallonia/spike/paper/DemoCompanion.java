@@ -2,16 +2,20 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BedMarks;
+import dev.hallonia.spike.core.WayTurns;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
@@ -22,11 +26,14 @@ import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Locale;
@@ -83,11 +90,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
-    private final CompanionPack pack;
+    /** Its own, but for a replacement of one with items in doubt, which has that one's ({@link #takeOver}). */
+    private CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
-    private final Meal meal;
+    private Meal meal;
     private final Sleep sleep;
+    /** The turns at the search for a way, the server's one for all companions. */
+    private final WayTurns wayTurns;
     /** How their body looks: the skin, the pose, the swing and the dressing. */
     private final Appearance appearance;
     private final Fight fight;
@@ -119,6 +129,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private boolean mealNotTaken;
     /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
     private RequestScreens requestScreens;
+    private Duration secondLoginWait = CompanionSettings.DEFAULTS.secondLoginWait();
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
     private boolean owesTheBackLine;
     /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
@@ -186,13 +197,15 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.trouble = trouble;
         this.pack = new CompanionPack(name);
         this.owner = new RecordingOwner(owner);
+        pack.moves().whenInDoubt(this::itemsAreInDoubt);
         this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.sleep = new Sleep(beds, this::say);
-        this.appearance = new Appearance(this.owner, sleep, pack, this::say);
+        this.wayTurns = beds.wayTurns();
+        this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
                 making.apply(new MannequinMaker(held, name, appearance)), this::say,
                 new BodyChangesHere(), made -> {
@@ -255,12 +268,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Everything of the old companion's that goes to this one, each part on its own: a throw in one is logged and the
-     * rest still go over, the pack first. Its errand and backlog do not.
+     * rest still go over, the pack first. Its errand and backlog do not. With items in doubt no slot is moved: this one
+     * then has the old one's pack itself, and with it the doubt, which may have come only as the old one's meal ended.
      */
     private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
         TickParts parts = new TickParts();
-        parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
-                () -> body().getLocation(), this::say, write));
+        if (old.pack.moves().inDoubt()) {
+            pack = old.pack;
+            meal = new Meal(pack, hunger, this::say, name, owner::tell);
+            handedOver = new SlotHandOver.Result(0, 0);
+        } else {
+            parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
+                    () -> body().getLocation(), this::say, write));
+        }
         parts.run(() -> {
             hunger.takeOver(old.hunger);
             hungerUpkeep.adopted(old.hungerUpkeep);
@@ -274,9 +294,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
     }
 
-    /** The request screens its owner asks it through, which are closed for it as it leaves by itself. */
-    void askedThrough(RequestScreens requests) {
+    /**
+     * The request screens its owner asks it through, which are closed for it as it leaves by itself, and how long it
+     * waits for an owner put out by a second login, which it tells them when items are in doubt.
+     */
+    void askedThrough(RequestScreens requests, Duration wait) {
         requestScreens = requests;
+        secondLoginWait = wait;
     }
 
     /**
@@ -374,6 +398,25 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return pack.giveIronKit(owner, this::say);
     }
 
+    /** A move could be neither done nor undone: logged, and its owner told also if the log throws. */
+    private void itemsAreInDoubt(String whatIsWhere) {
+        new TickParts().run(() -> say(whatIsWhere));
+        refusesToMoveItems();
+    }
+
+    /** True, and its owner is told so, if items are in doubt ({@link ItemMoves}): asked before what would move any. */
+    boolean refusesToMoveItems() {
+        if (pack.moves().inDoubt()) {
+            owner.tell(itemsInDoubtLine());
+        }
+        return pack.moves().inDoubt();
+    }
+
+    String itemsInDoubtLine() {
+        return WorkLines.itemsInDoubt(name, pack.takesNothing() ? WorkLines.InDoubt.LEAVING
+                : isDeadOrReturning() ? WorkLines.InDoubt.DEAD : WorkLines.InDoubt.HERE, secondLoginWait);
+    }
+
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
     FollowSteering steering() {
         return steering;
@@ -404,6 +447,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * ({@link CompanionOrders} says who is told what), but that the plot comes first.
      */
     Optional<WorkOutcome> order(Stance.Order newOrder) {
+        endWorkInDoubt();
         return work.obey(newOrder.word(), () -> stance.obeyed(newOrder));
     }
 
@@ -425,7 +469,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
         // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
-        newErrand.tellWhenChecksPass(name(), this::tellOwner);
+        newErrand.tellWhenChecksPass(name(), line -> owner.tell(OwnerLines.component(line)));
         return takeQuietly(newErrand);
     }
 
@@ -436,12 +480,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * on the main thread, so nothing can end a job or open a second screen between the two.
      */
     boolean roomForAnErrand(Errand errand) {
-        return !saysItStandsStill() && work.roomBeforeMovingFor(errand.orderWord());
+        return !saysItStandsStill() && !refusesToMoveItems() && work.roomBeforeMovingFor(errand.orderWord());
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
     private Optional<TypedOrder> takeQuietly(Errand newErrand) {
-        Optional<WorkOutcome> weighed = work.schedule(newErrand);
+        Optional<WorkOutcome> weighed = schedule(newErrand);
         if (weighed.isEmpty()) {
             escalateUnweighed(newErrand.orderWord(), this::escalated);
         }
@@ -498,11 +542,34 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Schedules the errand against the job in hand ({@link Workload#schedule}) and nothing more: unlike {@link #take},
-     * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table did
-     * not weigh it.
+     * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table
+     * did not weigh it. With items in doubt every errand is refused, its owner told why, with the outcome
+     * {@code refused_items_in_doubt}, which is true of that; a full backlog stays {@code refused_backlog_full} (loop
+     * contract, section 3; the owner, 2026-12-27, issue 450).
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
-        return work.schedule(newErrand);
+        return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_ITEMS_IN_DOUBT))
+                : work.schedule(newErrand);
+    }
+
+    /** The owner's word to go back to what waits. With items in doubt nothing does, and its owner is told why. */
+    WorkOutcome resume() {
+        endWorkInDoubt();
+        return refusesToMoveItems() ? WorkOutcome.of(Outcome.NOTHING_WAITING) : work.resume();
+    }
+
+    /**
+     * With items in doubt the work is over: dropped on every tick, and by what comes before the next one, so that no
+     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing.
+     */
+    void endWorkInDoubt() {
+        if (pack.moves().inDoubt()) {
+            try {
+                work.forgetAll();
+            } catch (RuntimeException wouldNotStop) {
+                new TickParts().run(() -> say("with items in doubt, its work would not stop: " + wouldNotStop));
+            }
+        }
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */
@@ -565,10 +632,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * It begins to leave by itself: its pack takes no click from now on, and whatever is put off to a later tick for
      * its screens is dropped ({@link CompanionPack#number}); then its screens are closed and the tidying that a click
-     * or the closing would have put off is done now. With a full pack a misplaced piece stays in the slot it lies in,
-     * the one slot that tidying has just emptied; should any ever fit nowhere, it goes to its owner
-     * ({@link GiveToOwner}). A screen that does not close stops nothing: it takes no click. While it stands still
-     * nothing is tidied or given, also if closing a screen is what began that.
+     * or the closing would have put off is done now. A misplaced piece that finds no room stays in the slot it lies in,
+     * and is there when it comes back. A screen that does not close stops nothing: it takes no click. While it stands
+     * still nothing is tidied or given, also if closing a screen is what began that.
      */
     @Override
     public void startsToLeave() {
@@ -576,12 +642,28 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         saidWhatWouldNotStop = false;
         owesTheBackLine = false;
         closeScreens(requestScreens);
-        TickParts parts = new TickParts();
-        for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> pack.giveToOwner(owner, homeless, this::say).refused()
-                    .forEach(meal::keepUntilThereIsRoom));
+        pack.tidy();
+    }
+
+    /**
+     * What a click in its pack put off by a tick: the worn row is put right, and what found no room is given to
+     * {@code viewer}, who put it there, else to the ground at their feet, else kept beside the pack; with no viewer to
+     * give to (null) it stays in its slot. Then it is dressed from the pack, also if something threw. Under another
+     * number than the pack's own nothing is done: the companion was replaced or has left in between, also if it is back
+     * ({@link CompanionPack#number}).
+     */
+    void tidyPackFor(Owner viewer, int queuedUnder) {
+        if (pack.number() != queuedUnder) {
+            return;
         }
-        parts.finish();
+        try {
+            List<Integer> noRoom = pack.tidy();
+            if (viewer != null) {
+                noRoom.forEach(slot -> pack.handOut(slot, piece -> giveOrKeep(viewer, piece)));
+            }
+        } finally {
+            dress();
+        }
     }
 
     /**
@@ -681,9 +763,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     private void giveWhatIsLeftOfTheMeal(ItemStack left) {
-        GiveToOwner.Given given = pack.giveToOwner(owner, left, this::say);
+        owner.tell(PutAwayLines.mealWent(name, giveOrKeep(owner, left)));
+    }
+
+    /** Where it went; what nobody took is kept beside its pack, until there is room. */
+    private PutAwayLines.Place giveOrKeep(Owner to, ItemStack piece) {
+        GiveToOwner.Given given = pack.giveToOwner(to, piece, this::say);
         given.refused().forEach(meal::keepUntilThereIsRoom);
-        owner.tell(PutAwayLines.mealWent(name, given.place()));
+        return given.place();
     }
 
     /** What it has beside its pack: see {@link Meal#keepUntilThereIsRoom}. */
@@ -741,10 +828,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (!pack.takeOut(piece) && !meal.letsGoOf(piece)) {
             return List.of(piece);
         }
-        GiveToOwner.Given given = GiveToOwner.give(owner, piece, this::say);
-        if (!given.unknown()) {
-            given.refused().forEach(meal::keepUntilThereIsRoom);
+        GiveToOwner.Given given;
+        try {
+            given = GiveToOwner.give(owner, piece, pack.moves(), this::say);
+        } catch (GiveBack.UndoFailed unknown) {
+            // Whether the owner has it is not known: it is given and kept nowhere else.
+            return List.of(piece);
         }
+        given.refused().forEach(meal::keepUntilThereIsRoom);
         return given.refused();
     }
 
@@ -793,14 +884,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * What its owner's quit and the plugin's stop do before the record is written (section 3 of the page): the pack is
      * tidied now and what fits nowhere goes to the owner, the tidying a click queued is called off, and a meal under
      * way ends, its piece into the pack, else to the owner, else beside the pack. A step that throws is logged once by
-     * the caller and stops nothing.
+     * the caller and stops nothing. With items in doubt nothing is moved: a misplaced piece stays in its slot, the
+     * meal's is kept beside the pack.
      */
     void settlesForTheRecord() {
         TickParts parts = new TickParts();
-        for (ItemStack homeless : pack.tidy()) {
-            parts.run(() -> pack.giveToOwner(owner, homeless, this::say).refused()
-                    .forEach(meal::keepUntilThereIsRoom));
-        }
+        parts.run(() -> pack.tidy().forEach(slot ->
+                parts.run(() -> pack.handOut(slot, piece -> giveOrKeep(owner, piece)))));
         endsWhatIsUnderWay(parts, this::giveWhatIsLeftOfTheMeal);
     }
 
@@ -848,6 +938,31 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> sleep.wake(gone.mannequin()));
         }));
         parts.finish();
+    }
+
+    /**
+     * The body only, once {@link #remove} threw: what ended then does not end twice (issue 447). True only once the
+     * world no longer has it ({@link BodyPresence#takeOutAgain}).
+     *
+     * @platform.paper left-over-body: Entity#remove discards a mannequin in a chunk below full too, and Entity#isValid
+     *     is false once it has gone; the proof is that, with no chunk loaded to look. Read (26.3), not run.
+     * @platform.neoforge left-over-body: the mod's member is the core's SessionCompanion, which asks the same of its
+     *     body's isInTheWorld after Entity#discard. Not built as a check on the mod; read, not run.
+     */
+    @Override
+    public boolean removeBodyAgain() {
+        return presence.takeOutAgain();
+    }
+
+    /**
+     * The session's gate, passed to the presence that makes every body of this companion.
+     *
+     * @platform.paper left-over-body: no server call; the gate only asks the session. Read, not run.
+     * @platform.neoforge left-over-body: the mod's member is the core's SessionCompanion, which passes it on the same.
+     */
+    @Override
+    public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
+        presence.gateBodiesOn(earlierBodiesOut);
     }
 
     /**
@@ -915,7 +1030,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         boolean threw = parts.countedPartThrew();
         parts.run(() -> bodyReset.count(threw));
-        parts.finish();
+        try {
+            parts.finish();
+        } catch (GiveBack.UndoFailed toldAlready) {
+            // Logged, and its owner told (itemsAreInDoubt); what else threw in this tick throws again if it lasts.
+        }
     }
 
     private void tickParts(TickParts parts) {
@@ -941,6 +1060,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             standStill(parts, body, steering);
             return;
         }
+        if (pack.moves().inDoubt()) {
+            // The meal is over, as the work is, and no more is taken on: both do nothing on the ticks after.
+            parts.run(() -> meal.interrupt(body));
+        }
+        endWorkInDoubt();
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
@@ -1089,6 +1213,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return true;
     }
 
+    /** The turns at the search for a way that this companion's steerings use, for the checks. */
+    WayTurns wayTurns() {
+        return wayTurns;
+    }
+
     private void say(String event) {
         events.accept(event);
     }
@@ -1103,7 +1232,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         @Override
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
-            FollowSteering newSteering = new FollowSteering(body, hunger::canSprint);
+            FollowSteering newSteering = new FollowSteering(body, hunger::canSprint, wayTurns);
             Worker newWorker = new Worker(name, body, newSteering, pack, hunger, owner, DemoCompanion.this::say,
                     fullPack);
             hungerUpkeep.forgetMovement();

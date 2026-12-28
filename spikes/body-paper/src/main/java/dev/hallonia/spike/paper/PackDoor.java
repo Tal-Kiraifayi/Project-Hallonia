@@ -58,8 +58,8 @@ final class PackDoor {
         long before = counted(companion);
         long delta;
         try {
-            delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - rowsOf(displaced)
-                    : growthOfAdding(companion, incoming, move);
+            delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - countedRowsOf(displaced)
+                    : growthOfAdding(companion, incoming);
         } catch (RuntimeException cannot) {
             return first + " cannot be saved, so it is not taken in.";
         }
@@ -116,6 +116,19 @@ final class PackDoor {
         return rows;
     }
 
+    /** The rows these stacks have in the record now; one whose bytes cannot be made is not in it, so it has none. */
+    private static long countedRowsOf(List<ItemStack> stacks) {
+        long rows = 0L;
+        for (ItemStack stack : stacks) {
+            try {
+                rows += costOf(stack);
+            } catch (RuntimeException notInTheRecord) {
+                // Its leaving makes no room, and is no reason to refuse what takes its place.
+            }
+        }
+        return rows;
+    }
+
     private static long costOf(ItemStack stack) {
         if (Items.isNothing(stack) || CompanionPack.isMarker(stack)) {
             return 0L;
@@ -126,12 +139,11 @@ final class PackDoor {
     /**
      * What the record grows by if these stacks are added as the real add does it, tried on a copy: a part that merges
      * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
-     * may reach counts (a job's add and a shift-click reach all of the window's 45, a hand-over's only the 36).
+     * may reach counts: the 36 of storage, for a job as for a hand-over ({@link PackStore#add}).
      */
-    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming,
-                                       CompanionPack.Door.Move move) {
+    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming) {
         Inventory real = companion.pack().getInventory();
-        int slots = move == CompanionPack.Door.Move.HAND_OVER ? CompanionPack.STORAGE_SLOTS : real.getSize();
+        int slots = CompanionPack.STORAGE_SLOTS;
         Inventory scratch = Bukkit.createInventory(null, slots);
         for (int slot = 0; slot < slots; slot++) {
             ItemStack item = real.getItem(slot);

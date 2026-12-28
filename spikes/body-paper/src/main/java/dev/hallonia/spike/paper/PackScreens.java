@@ -2,17 +2,21 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.ComesIntoPack;
 import dev.hallonia.spike.core.DragImage;
+import dev.hallonia.spike.core.PutBack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -134,31 +138,23 @@ final class PackScreens implements Listener {
         ItemStack clicked = event.getCurrentItem();
         if (inPack && CompanionPack.isMarker(clicked)) {
             event.setCancelled(true);
-            ItemStack held = event.getCursor();
             // The door is asked about the item that goes to the slot, whatever the click's action was.
-            if (held != null && !held.getType().isAir()) {
-                String why = pack.refusalForWearing(event.getSlot(), held);
-                if (why != null) {
-                    tellWhy(event.getWhoClicked(), why);
-                } else if (pack.wear(event.getSlot(), held.clone())) {
-                    event.getWhoClicked().setItemOnCursor(null);
-                    companions.recordNow(event.getWhoClicked().getUniqueId());
-                }
-            }
+            askThenPutOn(pack, event.getWhoClicked(), held -> pack.refusalForWearing(event.getSlot(), held),
+                    held -> pack.wear(event.getSlot(), held), ItemPlaces.place("the cursor", event::getCursor,
+                            event.getWhoClicked()::setItemOnCursor));
         } else if (!inPack && event.isShiftClick() && !Items.isNothing(clicked)) {
             // Asked again with the item as it is now, for the way it really goes (section 10.4, rule 1): worn, or into
             // the storage. A handler since NORMAL may have changed the stack or the slot.
-            boolean wears = pack.wearsOnShiftClick(clicked);
+            boolean wears = pack.hasFreeSlotFor(clicked);
             String why = pack.refusalForShiftClick(clicked);
             if (why != null) {
                 event.setCancelled(true);
                 tellWhy(event.getWhoClicked(), why);
-            } else if (wears) {
+            } else if (wears && !pack.moves().inDoubt()) {
+                // Cancelled before the move: a move that throws would else leave the game to make it a second time.
                 event.setCancelled(true);
-                if (pack.wearIfFree(clicked.clone())) {
-                    event.setCurrentItem(null);
-                    companions.recordNow(event.getWhoClicked().getUniqueId());
-                }
+                askThenPutOn(pack, event.getWhoClicked(), pack::refusalForShiftClick, pack::wearIfFree,
+                        ItemPlaces.place("the clicked slot", event::getCurrentItem, event::setCurrentItem));
             }
         } else if (refusesWhatComesIn(event, pack, inPack)) {
             event.setCancelled(true);
@@ -168,6 +164,33 @@ final class PackScreens implements Listener {
                 // Section 10.4: from here every write counts the cursor beside the pack, until the move's end.
                 cancelUnlessHeld(event, owner, () -> companions.moveUnderWay(owner));
             }
+        }
+    }
+
+    /**
+     * The door first, then the move with its undo ({@link #putOn}), then the record: also after a move that threw and
+     * was undone, as the pack is then. With items in doubt nothing is written here; the tick writes what is there.
+     */
+    private void askThenPutOn(CompanionPack pack, HumanEntity who, Function<ItemStack, String> refusal,
+                              Predicate<ItemStack> wear, PutBack.Place<ItemStack> from) {
+        if (from.before() == null) {
+            return;
+        }
+        String why = refusal.apply(from.before());
+        if (why != null) {
+            tellWhy(who, why);
+            return;
+        }
+        try {
+            putOn(pack, wear, from);
+        } finally {
+            recordUnlessInDoubt(pack, who);
+        }
+    }
+
+    private void recordUnlessInDoubt(CompanionPack pack, HumanEntity who) {
+        if (!pack.moves().inDoubt()) {
+            companions.recordNow(who.getUniqueId());
         }
     }
 
@@ -323,6 +346,11 @@ final class PackScreens implements Listener {
      * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
+        if (inPack && CompanionPack.isMarker(event.getCurrentItem())) {
+            // Any click on a marker wears what the cursor holds, so onPackClickLast asks the door about that; if the
+            // marker is gone by then, it asks about what the click brings in.
+            return false;
+        }
         // By the click's own type and what the slot and the cursor hold now: the action the event named when it was
         // made is out of date as soon as a handler changes the cursor.
         ItemStack notAskedHere = null;
@@ -398,11 +426,28 @@ final class PackScreens implements Listener {
     }
 
     /**
-     * Clicks are reported before the items move, so one tick later the worn row is put right and the body
-     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there. A pack whose
-     * companion was replaced in between is not touched, and no body is dressed from it: its tidying finds nothing to
-     * do ({@link CompanionPack#tidy}) and no companion has its pack. Nor is one whose companion has left by itself in
-     * between, also if it is back already: leaving did the tidying itself ({@link CompanionPack#number}).
+     * Puts on what lies in {@code from}, if {@code wear} takes it, and empties {@code from}: both or neither, so that a
+     * throw does not leave the piece in both. False if there was nothing to put on, it was not taken, or items are in
+     * doubt: then the window makes no move of its own, and only the game's plain clicks go on.
+     */
+    static boolean putOn(CompanionPack pack, Predicate<ItemStack> wear, PutBack.Place<ItemStack> from) {
+        if (from.before() == null || pack.moves().inDoubt()) {
+            return false;
+        }
+        boolean[] worn = {false};
+        pack.moves().run(from.before() + " from " + from.name() + " to be worn", () -> {
+            worn[0] = wear.test(from.before().clone());
+            if (worn[0]) {
+                from.write().accept(null);
+            }
+        }, pack.asItIs().and(new PutBack(List.of(from))));
+        return worn[0];
+    }
+
+    /**
+     * Clicks are reported before the items move, so one tick later the companion that has the pack then puts the worn
+     * row right and is dressed from it ({@link DemoCompanion#tidyPackFor}). With no companion that has it, as when it
+     * was replaced or its owner logged out in between, nothing is moved. While it stands still nothing is tidied.
      */
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
         int queuedUnder = pack.number();
@@ -410,17 +455,19 @@ final class PackScreens implements Listener {
             if (pack.number() != queuedUnder || !companions.ownsPack(viewer, pack)) {
                 return;
             }
-            for (ItemStack homeless : pack.tidy()) {
-                viewer.getInventory().addItem(homeless).values()
-                        .forEach(dropped -> viewer.getWorld().dropItem(viewer.getLocation(), dropped));
+            try {
+                companions.all().stream()
+                        .filter(companion -> companion.pack() == pack)
+                        .findFirst()
+                        .ifPresent(companion -> companion.tidyPackFor(
+                                viewer instanceof Player player ? new PlayerOwner(player) : null, queuedUnder));
+            } finally {
+                // The tidying may have given the owner an item outside our tick, or moved one in the pack. It is the
+                // end of the move each click queues it for: the pack is read after the move and written without the
+                // cursor.
+                companions.moveEnded(viewer.getUniqueId());
+                recordUnlessInDoubt(pack, viewer);
             }
-            companions.all().stream()
-                    .filter(companion -> companion.pack() == pack)
-                    .forEach(DemoCompanion::dress);
-            // The tidying gave the owner an item outside our tick, and may have moved one in the pack. It is the end of
-            // the move each click queues it for: the pack is read after the move and written without the cursor.
-            companions.moveEnded(viewer.getUniqueId());
-            companions.recordNow(viewer.getUniqueId());
         });
     }
 }

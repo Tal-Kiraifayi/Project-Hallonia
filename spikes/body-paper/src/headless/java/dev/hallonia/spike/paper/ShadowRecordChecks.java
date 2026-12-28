@@ -467,7 +467,8 @@ final class ShadowRecordChecks {
             return "A click that moves an item into a companion's pack, and a quit before the tidying the click queued"
                     + " has run: the file holds each item once, inventory and shadow together, the shadow is the pack"
                     + " as"
-                    + " the quit left it, and the tidying does nothing after";
+                    + " the quit left it, a sword in the helmet slot tidied away before the save, and the tidying does"
+                    + " nothing after";
         }
 
         @Override
@@ -496,6 +497,10 @@ final class ShadowRecordChecks {
                                 "the shadow is not the pack in memory: "
                                         + (shadow == null ? "" : shadow.slots()) + " and "
                                         + carried());
+                        // The queued tidying finds no companion any more, so only the quit's own can have moved it.
+                        ItemStack inHelmetSlot = shadow == null ? null : shadow.slots().get(36);
+                        expect(inHelmetSlot == null || inHelmetSlot.getType() != Material.IRON_SWORD,
+                                "the quit did not tidy: the sword is still in the helmet slot");
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)), Map.of()));
                         return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file));
                     });
@@ -1073,9 +1078,8 @@ final class ShadowRecordChecks {
 
     /**
      * The companion begins to leave by itself with a full pack, a piece in the wrong slot and a meal under way: the
-     * owner
-     * is given what the tidying found no room for, and a save in the same call holds each kind once. Not shown: a body
-     * that will not go at first, which the check cannot make.
+     * piece the tidying finds no room for stays in its slot, and a save in the same call holds each kind once. Not
+     * shown: a body that will not go at first, which the check cannot make.
      */
     private static final class WhileLeavingAndPutAway extends ShadowCheck {
         WhileLeavingAndPutAway() {
@@ -1134,8 +1138,21 @@ final class ShadowRecordChecks {
      * client).
      */
     private static final class TooHeavyIsNotTaken extends ShadowCheck {
+        private static final int HELMET_SLOT = 36;
+        private boolean clearsTheMarker;
+
         TooHeavyIsNotTaken() {
             super(20);
+        }
+
+        /** Another plugin that empties the clicked slot between the pack's two looks at the click. */
+        @EventHandler(priority = EventPriority.HIGH)
+        public void clearTheMarker(InventoryClickEvent event) {
+            if (clearsTheMarker && isMine((Player) event.getWhoClicked())
+                    && CompanionPack.isMarker(event.getCurrentItem())) {
+                clearsTheMarker = false;
+                event.setCurrentItem(null);
+            }
         }
 
         @Override
@@ -1149,7 +1166,8 @@ final class ShadowRecordChecks {
                     + " furnace (the last three through the door a job asks): it stays where it was, and a job's"
                     + " refusal"
                     + " is"
-                    + " told once";
+                    + " told once; one that cannot be saved is not taken in, and what takes its place is; a number key"
+                    + " over a worn marker that another plugin takes away meanwhile is refused too";
         }
 
         @Override
@@ -1180,6 +1198,27 @@ final class ShadowRecordChecks {
                         expect(demo.recordToldByJobs(login.id()) == 1, "a job's refusal was told "
                                 + demo.recordToldByJobs(login.id()) + " times, not once");
                         expect(pack().refusalForAJob(new ItemStack(Material.STICK)) == null, "a light item refused");
+                        // More than the 99 a stack can be saved with: a stand-in for one whose bytes cannot be made.
+                        ItemStack unsavable = new ItemStack(Material.BREAD, 127);
+                        expect(pack().refusalFor(unsavable, null) != null, "an item that cannot be saved was taken");
+                        expect(pack().refusalFor(new ItemStack(Material.STICK), unsavable) == null,
+                                "a light item was refused the place of one that cannot be saved");
+                        return null;
+                    },
+                    doIt(() -> {
+                        bare(HELMET_SLOT);
+                        clearsTheMarker = true;
+                        player.clickNow(HELMET_SLOT, 0, "SWAP");
+                        expect(!clearsTheMarker, "the marker was not taken away, so the case did not run");
+                        expect(heavy.equals(self().getInventory().getItem(0)),
+                                "the heavy item left the hotbar as the marker went");
+                        ItemStack there = packInventory().getItem(HELMET_SLOT);
+                        expect(there == null || there.getType() != Material.PAPER,
+                                "the heavy item went where the marker was");
+                    }),
+                    ticks(3),
+                    () -> {
+                        expect(shadowIsPack(), "the shadow is not the pack at the end");
                         return verdict("the heavy item stayed in the hotbar; refused at the window, the hand-over and"
                                 + " twice for a job, told once");
                     });
@@ -1783,7 +1822,8 @@ final class ShadowRecordChecks {
      * helmet slot is bare, and the bound is set to what the pack takes of the record now plus the row of the helmet
      * ({@link RecordBound#rowCost} of its bytes, the rule of the page's section 5): the helmet that just fits goes
      * on, and with the bound one byte lower it is refused and stays where it was. Both by a shift-click in the owner's
-     * inventory and by a click on the marker with the helmet on the cursor. The bound is set once the window is open
+     * inventory and by a click on the marker with the helmet on the cursor, a number key among them: what is heavy in
+     * the hotbar slot it names goes nowhere, so it refuses nothing. The bound is set once the window is open
      * and the cursor is set after that, as the packet is handled: window, then cursor, then bound, then the packet.
      */
     private static final class WornPieceAtTheExactBound extends ShadowCheck {
@@ -1802,7 +1842,13 @@ final class ShadowRecordChecks {
         public String claim() {
             return "With the storage full and the helmet slot bare, a helmet that makes the record exactly as large as"
                     + " the bound goes on by a shift-click and by a click on the marker; with the bound one byte"
-                    + " lower it is refused by both and stays where it was, and the record is the pack either way";
+                    + " lower it is refused by both and stays where it was, and the record is the pack either way;"
+                    + " a number key over the marker wears the cursor's helmet too, whatever its hotbar slot holds";
+        }
+
+        /** How the helmet gets on. */
+        private enum Way {
+            SHIFT_CLICK, MARKER_CLICK, NUMBER_KEY_ON_THE_MARKER
         }
 
         private Step stageWith(boolean onTheCursor) {
@@ -1820,8 +1866,12 @@ final class ShadowRecordChecks {
         }
 
         /** The click, after the cursor is set (if it is) and the bound is what is asked: one case, one step. */
-        private Step clickCase(String name, boolean onTheCursor, long lessThanItTakes, boolean goesOn) {
+        private Step clickCase(String name, Way way, long lessThanItTakes, boolean goesOn) {
+            boolean onTheCursor = way != Way.SHIFT_CLICK;
             return doIt(() -> {
+                if (way == Way.NUMBER_KEY_ON_THE_MARKER) {
+                    self().getInventory().setItem(1, heavy(Material.PAPER, 12_000, 7));
+                }
                 if (onTheCursor) {
                     self().setItemOnCursor(new ItemStack(Material.IRON_HELMET));
                 }
@@ -1832,10 +1882,10 @@ final class ShadowRecordChecks {
                 boolean markerThere = CompanionPack.isMarker(packInventory().getItem(HELMET_SLOT));
                 long writesBefore = demo.shadowCost(login.id()).writes();
                 Map<Material, Integer> total = everything();
-                if (onTheCursor) {
-                    player.clickNow(HELMET_SLOT, 0, "PICKUP");
-                } else {
-                    player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                switch (way) {
+                    case SHIFT_CLICK -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                    case MARKER_CLICK -> player.clickNow(HELMET_SLOT, 0, "PICKUP");
+                    case NUMBER_KEY_ON_THE_MARKER -> player.clickNow(HELMET_SLOT, 1, "SWAP");
                 }
                 Map<Material, Integer> inFile = savedNow();
                 wrong.addAll(conservation(total, inFile, plus(onTheCursor(), onTheGround())).stream()
@@ -1868,14 +1918,20 @@ final class ShadowRecordChecks {
         @Override
         List<Step> script() {
             return List.of(
-                    stageWith(false), until(this::shadowIsPack), clickCase("shift-click at the bound", false, 0, true),
+                    stageWith(false), until(this::shadowIsPack),
+                    clickCase("shift-click at the bound", Way.SHIFT_CLICK, 0, true),
                     ticks(2),
                     stageWith(false), until(this::shadowIsPack),
-                    clickCase("shift-click one byte over", false, 1, false),
+                    clickCase("shift-click one byte over", Way.SHIFT_CLICK, 1, false),
                     ticks(2),
-                    stageWith(true), until(this::shadowIsPack), clickCase("marker click at the bound", true, 0, true),
+                    stageWith(true), until(this::shadowIsPack),
+                    clickCase("marker click at the bound", Way.MARKER_CLICK, 0, true),
                     ticks(2),
-                    stageWith(true), until(this::shadowIsPack), clickCase("marker click one byte over", true, 1, false),
+                    stageWith(true), until(this::shadowIsPack),
+                    clickCase("marker click one byte over", Way.MARKER_CLICK, 1, false),
+                    ticks(2),
+                    stageWith(true), until(this::shadowIsPack),
+                    clickCase("number key on the marker", Way.NUMBER_KEY_ON_THE_MARKER, 0, true),
                     ticks(2),
                     () -> {
                         expect(shadowIsPack(), "the shadow is not the pack at the end");

@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -159,14 +158,16 @@ class LoopOrderTest {
     @Test
     void anOrderAfterARefusalAtTheEntryPointIsASecondOrder() {
         companionHere(KEY);
-        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_BACKLOG_FULL)) {
+        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_BACKLOG_FULL,
+                Outcome.REFUSED_ITEMS_IN_DOUBT)) {
             game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
             String id = deliveredRequest();
             assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));
             game.entryPoint = FakeGame::passing;
             assertEquals(answer("refused_second_order", 0L), order(id, "hold"), "after " + refusal.wire());
         }
-        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER), game.applied.stream().map(FakeGame.Applied::word).toList());
+        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER, OrderWord.GATHER),
+                game.applied.stream().map(FakeGame.Applied::word).toList());
     }
 
     /** E-05: an order whose event is older than the companion's version is discarded. */
@@ -211,7 +212,7 @@ class LoopOrderTest {
     void theEntryPointsRefusalsPassThroughAndRaiseNoVersion() {
         companionHere(KEY);
         for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_UNLOADED, Outcome.REFUSED_NOT_ARRIVED,
-                Outcome.REFUSED_BACKLOG_FULL)) {
+                Outcome.REFUSED_BACKLOG_FULL, Outcome.REFUSED_ITEMS_IN_DOUBT)) {
             game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
             String id = deliveredRequest();
             assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));
@@ -424,19 +425,7 @@ class LoopOrderTest {
         assertEquals(answer("done", 1L), order(id, "hold"));
     }
 
-    /** The main thread takes the work up only after the 2-second limit: it must not then apply it. */
-    @Test
-    void anOrderTheMainThreadReachesAfterTheLimitIsNotApplied() throws Exception {
-        mainThread = Executors.newSingleThreadExecutor();
-        game.mainThread = mainThread;
-        companionHere(KEY);
-        String id = deliveredRequest();
-        game.onTheMainThreadFirst.set(() -> sleep(HAND_OFF.toMillis() * 3));
-        assertEquals(Map.of("refused", "server_busy"), order(id, "hold"));
-        mainThread.submit(() -> { }).get(5, TimeUnit.SECONDS);
-        assertEquals(List.of(), game.applied, "applied after the answer said server_busy");
-        assertEquals(answer("done", 1L), order(id, "hold"));
-    }
+    // The order the main thread reaches after the limit is in LoopClockTest, on a clock the test moves.
 
     /**
      * The main thread begins the order within the limit, and the order itself outlasts it: the call waits for its end and

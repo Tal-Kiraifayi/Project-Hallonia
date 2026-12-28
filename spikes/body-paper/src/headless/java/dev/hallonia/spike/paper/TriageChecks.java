@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.Location;
@@ -26,6 +27,8 @@ final class TriageChecks {
                 new FollowMidTree(),
                 new FollowMidPlot(false),
                 new FollowMidPlot(true),
+                new OrderMidPlotInDoubt(Stance.Order.FOLLOW, Stance.Order.HOLD),
+                new OrderMidPlotInDoubt(Stance.Order.HOLD, Stance.Order.FOLLOW),
                 new ScheduleWithTidyJob(),
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
@@ -202,7 +205,7 @@ final class TriageChecks {
                 handBeforeResume = inHand();
                 waitingBeforeResume = companion.workload().waitingJobs();
                 busyBeforeResume = companion.workload().hasErrand();
-                companion.workload().resume();
+                companion.resume();
             }
         }
 
@@ -475,7 +478,7 @@ final class TriageChecks {
                 standingAtDrop = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
                 companion.workload().drop();
                 waitingAfterDrop = companion.workload().waitingJobs();
-                companion.workload().resume();
+                companion.resume();
                 companion.workload().tellBacklog();
             }
             if (tick < followAt + VERDICT_AFTER) {
@@ -621,6 +624,114 @@ final class TriageChecks {
     }
 
     /**
+     * Issue 450: a plant is broken and its seed not planted back, a move goes wrong for good, and the owner orders the
+     * other stance before the next tick. There is no plot to finish then, so the order is not put off behind it.
+     */
+    private static final class OrderMidPlotInDoubt extends ScriptedCompanionCheck {
+        private static final int RIPE = 7;
+        private static final int START_AT = 5;
+        private static final int LOOK_AFTER = 40;
+        private static final int SEEDS = 3;
+        private static final String NOTHING_WAITS = "Nothing waits: Ranger has no jobs set aside.";
+        private final Stance.Order from;
+        private final Stance.Order to;
+        private List<Block> plots;
+        private int orderedAt = -1;
+        private boolean midPlot;
+        private String outcome = "none";
+        private boolean obeyedAtOnce;
+        private List<String> told = List.of();
+        private int seedsThen;
+
+        OrderMidPlotInDoubt(Stance.Order from, Stance.Order to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        @Override
+        public String id() {
+            return "triage_" + to.word() + "_mid_plot_with_items_in_doubt_is_obeyed_at_once";
+        }
+
+        @Override
+        public String claim() {
+            return "On " + from.word() + ", a wheat plant broken and its seed not yet planted back, items in doubt, and"
+                    + " " + to.word() + " ordered before the next tick: done at once, with no word of a plot to finish"
+                    + " first; backlog and drop then say that nothing waits; 40 ticks later the order stands, no job is"
+                    + " in hand or waiting, no seed was planted and the seeds in the pack are as many";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            CraftChecks.give(companion, Map.of(Material.WHEAT_SEEDS, SEEDS)); // Wheat can drop none.
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.order(from);
+                companion.start(new HarvestCrops(2));
+            }
+            if (orderedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke wheat"))) {
+                orderedAt = tick;
+                orderInDoubt();
+            }
+            if (orderedAt < 0 || tick < orderedAt + LOOK_AFTER) {
+                return null;
+            }
+            boolean noJob = !companion.workload().hasErrand() && companion.workload().waitingJobs() == 0;
+            int seeds = seedsInPack();
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            tidyUp(arena);
+            boolean pass = midPlot && outcome.equals("DONE") && obeyedAtOnce && companion.order() == to && noJob
+                    && told.equals(List.of(NOTHING_WAITS, NOTHING_WAITS)) && timesSaid("replanted") == 0
+                    && seeds == seedsThen;
+            return verdict(pass, Checks.fmt("mid plot %b; the order's outcome %s, obeyed at once %b, the order now %s;"
+                    + " no job in hand or waiting %b; the owner heard from the order on %s; replanted %d times, seeds"
+                    + " %d then and %d now, wheat ages %s; log: %s", midPlot, outcome, obeyedAtOnce, companion.order(),
+                    noJob, told, timesSaid("replanted"), seedsThen, seeds, ages, log()));
+        }
+
+        private void orderInDoubt() {
+            midPlot = companion.workload().inHand().flatMap(Errand::partDone).filter(Errand.PartDone::seedToPlant)
+                    .isPresent();
+            seedsThen = seedsInPack();
+            OneMoveChecks.putInDoubt(companion.pack());
+            int before = owner.told().size();
+            outcome = companion.order(to).map(done -> done.outcome().name()).orElse("not weighed");
+            obeyedAtOnce = companion.order() == to && !companion.workload().hasErrand();
+            companion.workload().tellBacklog();
+            companion.workload().drop();
+            told = List.copyOf(owner.told().subList(before, owner.told().size()));
+        }
+
+        private int seedsInPack() {
+            return Arrays.stream(companion.pack().getInventory().getStorageContents())
+                    .filter(item -> item != null && item.getType() == Material.WHEAT_SEEDS)
+                    .mapToInt(ItemStack::getAmount).sum();
+        }
+
+        private void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+            GatherChecks.GatherCheck.removeItems(arena);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            tidyUp(arena);
+            return Outcome.fail("no wheat plant was broken within " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /**
      * Its owner walks 20 blocks off on the tick the first log of an oak breaks. The oak is half done, so the job is
      * set aside on the next tick, not dropped, and it follows. It does not go back by itself, even when its owner
      * comes back; resume sends it back, and it fells the rest and replants.
@@ -694,7 +805,7 @@ final class TriageChecks {
             }
             if (tick == leftAt + RESUME_AFTER) {
                 takenUpBeforeResume = timesSaid("errand taken up again");
-                companion.workload().resume();
+                companion.resume();
             }
         }
 

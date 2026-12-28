@@ -28,6 +28,7 @@ class OutcomeNamesTest {
                         "started",
                         "starts_after_unit",
                         "refused_backlog_full",
+                        "refused_items_in_doubt",
                         "resumed",
                         "nothing_waiting",
                         "busy",

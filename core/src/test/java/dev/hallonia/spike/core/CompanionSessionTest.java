@@ -49,7 +49,7 @@ class CompanionSessionTest {
     private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
-    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried: ";
+    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; it is kept and taken out again: ";
     /** The no-ground check's: the waiting line is judged over 45 ticks, and a body is made within 25 of the ground. */
     private static final int WAIT = 45;
     private static final int BODY_WITHIN = 25;
@@ -633,15 +633,14 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(), notThere, "the other's companion, the same body in the world"));
         int madeBefore = bodies.size();
         throwingBodies.joined(thrower, ownerAt(-6));
-        assertEquals(1, bodies.size() - madeBefore,
-                "bodies made by a later join for the thrower's id, its owner sound");
+        assertEquals(0, bodies.size() - madeBefore,
+                "bodies made by a later join for the thrower's id while its first body cannot be removed (issue 447)");
         int linesBefore = lines.size();
         throwingBodies.left(thrower);
         List<String> logged = linesFrom(linesBefore);
         assertAll(
                 () -> assertFalse(throwingBodies.hasCompanion(thrower), "after that leave, a companion"),
-                () -> assertEquals(1, logged.size(), "lines logged by that leave: " + logged),
-                () -> assertTrue(logged.getFirst().startsWith(TAKE_OUT_THREW), "the line of that leave: " + logged));
+                () -> assertEquals(List.of(), logged, "lines logged by a leave with no companion"));
     }
 
     @Test
@@ -873,8 +872,12 @@ class CompanionSessionTest {
         bodyOf(toggled, id).orElseThrow().moveTo(ELSEWHERE);
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
         assertEquals(ELSEWHERE, standingOf(toggled, id), "after the second join, where they stand");
-        bodyOf(toggled, id).orElseThrow().throwWhenTakenOut();
+        ToggledBody stubborn = bodyOf(toggled, id).orElseThrow();
+        stubborn.throwWhenTakenOut();
         toggled.left(id);
+        // Its removal is kept and tried again (issue 447): the join that follows is no join until the body is out.
+        stubborn.takeOutWorksAgain();
+        toggled.tick();
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
         assertEquals(STOOD, standingOf(toggled, id), "the next join, at the first visit's place");
     }
@@ -994,6 +997,8 @@ class CompanionSessionTest {
         int from = lines.size();
         toggled.left(id);
         List<String> leaving = linesFrom(from);
+        second.takeOutWorksAgain();
+        toggled.tick();
         int fromRejoin = lines.size();
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
         assertAll(
@@ -1236,6 +1241,10 @@ class CompanionSessionTest {
 
         void throwWhenTakenOut() {
             throwsOnTakeOut = true;
+        }
+
+        void takeOutWorksAgain() {
+            throwsOnTakeOut = false;
         }
 
         void moveTo(Standing place) {

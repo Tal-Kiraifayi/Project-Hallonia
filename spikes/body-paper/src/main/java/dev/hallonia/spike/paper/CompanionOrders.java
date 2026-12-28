@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
  * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then whether it
  * stands still ({@link Standstill}, whose reason has the outcome), then
- * {@link DemoCompanion#order}, {@link DemoCompanion#schedule} or {@link WorkView#resume}, which weigh it against the
+ * {@link DemoCompanion#order}, {@link DemoCompanion#schedule} or {@link DemoCompanion#resume}, which weigh it against the
  * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
  * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
  * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
@@ -157,7 +157,7 @@ final class CompanionOrders {
             case FOLLOW -> companion.order(Stance.Order.FOLLOW);
             case HOLD -> companion.order(Stance.Order.HOLD);
             case GATHER -> gather(companion, order.get());
-            case RESUME -> Optional.of(companion.workload().resume());
+            case RESUME -> Optional.of(companion.resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))

@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Posture;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.bukkit.entity.Mannequin;
 
 /**
@@ -14,11 +15,11 @@ import org.bukkit.entity.Mannequin;
  * the last one did.
  */
 final class Appearance {
-    private final CompanionPack pack;
+    private final Supplier<CompanionPack> pack;
     private final Posture posture;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
 
-    Appearance(Owner owner, Sleep sleep, CompanionPack pack, Consumer<String> say) {
+    Appearance(Owner owner, Sleep sleep, Supplier<CompanionPack> pack, Consumer<String> say) {
         this.pack = pack;
         this.posture = new Posture(owner, sleep::isAsleep, say);
     }
@@ -78,6 +79,6 @@ final class Appearance {
 
     /** Puts in the body's hands and on the body what the pack says. */
     void dress(Mannequin body) {
-        pack.dress(body);
+        pack.get().dress(body);
     }
 }

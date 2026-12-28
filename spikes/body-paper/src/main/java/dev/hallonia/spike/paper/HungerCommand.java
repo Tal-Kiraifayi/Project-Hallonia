@@ -98,7 +98,10 @@ final class HungerCommand implements Subcommand {
         if (why != null) {
             return why;
         }
-        int given = count - companion.pack().getInventory().addItem(food).values().stream()
+        if (companion.pack().moves().inDoubt()) {
+            return companion.itemsInDoubtLine();
+        }
+        int given = count - companion.pack().takeIn(food).stream()
                 .mapToInt(ItemStack::getAmount).sum();
         return gaveLine(companion.name(), given, Items.id(material));
     }

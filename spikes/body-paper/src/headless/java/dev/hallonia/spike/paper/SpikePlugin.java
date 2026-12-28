@@ -31,6 +31,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  * @platform.paper scan-turn: Bukkit#getCurrentTick, the server's own tick for all worlds, gives the turns at the scan
  *     for a bed (core SearchTurns); a world's time can stand still. Unit tested in core, with a tick the test sets.
  * @platform.neoforge scan-turn: MinecraftServer.getTickCount(). Not built.
+ * @platform.paper way-turn: Bukkit#getCurrentTick again, one number for all worlds, gives the turns at the search for a
+ *     way (core WayTurns, from the same BedMarks): five start on a tick. Unit tested in core, with a tick the test
+ *     sets; the server check follow_six_asking_together_five_start_the_sixth_next_tick passed five of five (Tested,
+ *     run 104).
+ * @platform.neoforge way-turn: MinecraftServer.getTickCount(). Not built.
  * @platform.paper records-option: System.getProperty for the start option and World#getName of the first world, the
  *     main one, for where it counts. Tested in the stop and kill start check, a local run on 2026-12-27.
  * @platform.neoforge records-option: Not built; the mod has no live record yet.
@@ -138,6 +143,11 @@ public final class SpikePlugin extends JavaPlugin {
             startServerTime(Integer.parseInt(serverTimeJob));
             return;
         }
+        String searchCostJob = System.getProperty(SearchCostRun.JOB_PROPERTY, "");
+        if (!searchCostJob.isEmpty()) {
+            startSearchCost(Integer.parseInt(searchCostJob));
+            return;
+        }
         startAiLoop();
         refuseUnheldBodies();
         giveBedsBack();
@@ -156,8 +166,16 @@ public final class SpikePlugin extends JavaPlugin {
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         ServerTimeRun run = new ServerTimeRun(getLogger(), Bukkit.getWorlds().getFirst(), heldBodies, bedMarks,
-                getPluginMeta().getVersion(), job);
+                getPluginMeta().getVersion(), job,
+                Boolean.getBoolean(ServerTimeRun.SCENES_PROPERTY), Boolean.getBoolean(ServerTimeRun.REHEARSAL_PROPERTY));
         Bukkit.getPluginManager().registerEvents(run, this);
+        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
+    }
+
+    /** The search-cost measurement (-PsearchCost=job): no body, no AI loop, one search at a time on the main thread. */
+    private void startSearchCost(int job) {
+        SearchCostRun run = new SearchCostRun(getLogger(), Bukkit.getWorlds().getFirst(), getPluginMeta().getVersion(),
+                job, Boolean.getBoolean(SearchCostRun.COUNT_PROPERTY));
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 

@@ -149,13 +149,23 @@ final class PackHandOver {
 
     /**
      * Throws if the item did not come into the world, as when another plugin refuses it: it would else count as saved.
-     * It is taken out first, so that the next place it is dropped at cannot double it.
+     * It is taken out first, so that the next place it is dropped at cannot double it. A drop that threw and is in the
+     * world all the same is dropped.
      */
     static void drop(Location at, ItemStack item) {
-        Item dropped = at.getWorld().dropItem(at, item.clone());
-        if (!dropped.isValid()) {
-            dropped.remove();
-            throw new IllegalStateException("the dropped item did not come into the world");
+        Item[] made = {null};
+        RuntimeException threw = null;
+        try {
+            at.getWorld().dropItem(at, item.clone(), entity -> made[0] = entity);
+        } catch (RuntimeException dropThrew) {
+            threw = dropThrew;
         }
+        if (made[0] != null && made[0].isValid()) {
+            return;
+        }
+        if (made[0] != null) {
+            made[0].remove();
+        }
+        throw new IllegalStateException("the dropped item did not come into the world", threw);
     }
 }

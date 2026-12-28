@@ -206,7 +206,8 @@ final class PackRecordEvents implements Listener {
      * The door is asked right here, with the two values as they are now, since a handler before this one may have
      * replaced either. Nothing is written while the exchange is made, and each place is written once and read again;
      * UNKNOWN can leave a stack twice or gone, in play and not only in the file
-     * ({@link SlotExchange}); then the record is written with the slots as they really are, whatever came of it.
+     * ({@link SlotExchange}); then items are in doubt ({@link dev.hallonia.spike.core.ItemMoves}): the companion stops
+     * and nothing is written here. With items in doubt before the click the exchange is left to the game.
      *
      * @param refusal what comes into the pack and what it takes out, to why it may not; null if it may
      */
@@ -221,6 +222,10 @@ final class PackRecordEvents implements Listener {
         }
         if (CompanionPack.isMarker(event.getCurrentItem())) {
             // PackScreens' own case: it cancels the click, and puts on what is on the cursor.
+            return;
+        }
+        if (pack.moves().inDoubt()) {
+            // No move of ours then: the game's own exchange goes on, and the next tick writes it.
             return;
         }
         event.setCancelled(true);
@@ -242,16 +247,22 @@ final class PackRecordEvents implements Listener {
         } finally {
             moving.remove(player.getUniqueId());
         }
-        companions.recordNow(player.getUniqueId());
+        if (outcome == SlotExchange.Outcome.UNKNOWN) {
+            // As #452 does for a move whose undo threw: items are in doubt, the companion stops and the owner is told,
+            // ahead of the log line. Nothing is written here; the tick writes what is there.
+            pack.moves().unknown("a key's exchange of slot " + event.getSlot() + " of the pack");
+        }
+        if (!pack.moves().inDoubt()) {
+            // Also after an exchange that was undone: the pack is then as it was.
+            companions.recordNow(player.getUniqueId());
+        }
         if (outcome != SlotExchange.Outcome.EXCHANGED) {
-            // Before this slice is merged, UNKNOWN has to stop the companion here, ahead of recording and logging, as
-            // pull request #452 does for items in doubt.
             // Not which write threw: SlotExchange answers with what the places hold, and says nothing of why.
             log.once("key-exchange-" + player.getUniqueId() + "-" + outcome,
                     "a key's exchange of slot " + event.getSlot() + " of the pack with the " + event.getClick()
                             + " key of owner " + player.getUniqueId() + " ended " + outcome
                             + (outcome == SlotExchange.Outcome.UNKNOWN
-                                    ? ": a stack may be there twice or be gone; recorded as it stands" : ""));
+                                    ? ": a stack may be there twice or be gone; items are in doubt" : ""));
         }
     }
 

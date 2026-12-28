@@ -89,13 +89,6 @@ final class CompanionCommand implements TabExecutor {
     static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
         List<String> notOn = moved.stream().filter(each -> each.where() == CompanionPack.Where.KEPT)
                 .map(CompanionPack.Moved::slot).toList();
-        List<String> stopped = moved.stream().filter(each -> each.where() == CompanionPack.Where.STOPPED)
-                .map(CompanionPack.Moved::slot).toList();
-        if (!stopped.isEmpty()) {
-            return name + " does not have all of the kit on: the command stopped at " + stopped.getFirst()
-                    + " because a write failed and could not be undone, so it is not known where what was there is."
-                    + " Nothing after it was changed. What was in the slots before it: " + movedList(moved) + ".";
-        }
         String start = notOn.isEmpty() ? name + " has the kit on."
                 : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
                 + KIT_PIECE_NOT_PUT_IN;
@@ -282,6 +275,7 @@ final class CompanionCommand implements TabExecutor {
      */
     private Optional<TypedOrder> runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
+        companion.endWorkInDoubt();
         switch (word) {
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
@@ -289,7 +283,7 @@ final class CompanionCommand implements TabExecutor {
             case "kit" -> {
                 // A test command like fresh and mob: a player has the kit once, with their first companion.
                 if (player.isOp()) {
-                    if (companion.saysItStandsStill()) {
+                    if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
                         return Optional.empty();
                     }
                     if (companion.isEating()) {
@@ -301,20 +295,24 @@ final class CompanionCommand implements TabExecutor {
                     }
                     try {
                         List<CompanionPack.Moved> moved = companion.giveKit();
-                        boolean stopped = moved.stream().anyMatch(each -> each.where() == CompanionPack.Where.STOPPED);
+                        if (companion.pack().moves().inDoubt()) {
+                            // It stopped half way, and the owner has just been told: no claim, no rations, no
+                            // dressing, and no write (the finally leaves it to the tick).
+                            return Optional.empty();
+                        }
                         // The owner is told first: nothing after it can keep the answer from them.
                         if (!moved.isEmpty()) {
                             player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
                         }
-                        // Stopped: nothing after the stop is changed, so no rations and no dressing.
-                        if (!stopped) {
-                            companion.pack().giveRations();
-                            companion.dress();
-                        }
+                        companion.pack().giveRations();
+                        companion.dress();
                     } finally {
                         // A displaced piece can go to the owner outside the tick: the write is not left to it, and a
-                        // kit piece that throws goes on to the caller (section 10.4).
-                        companions.recordNow(player.getUniqueId());
+                        // kit piece that throws goes on to the caller (section 10.4). With items in doubt nothing is
+                        // written here.
+                        if (!companion.pack().moves().inDoubt()) {
+                            companions.recordNow(player.getUniqueId());
+                        }
                     }
                 } else {
                     player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));

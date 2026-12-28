@@ -77,7 +77,7 @@ final class RequestScreens implements Listener {
 
     /** Not while the companion stands still: the owner is told why. */
     void open(Player player, DemoCompanion companion) {
-        if (companion.saysItStandsStill()) {
+        if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
             return;
         }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
@@ -246,7 +246,8 @@ final class RequestScreens implements Listener {
      * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace,
      * nor does one whose companion stands still by the next tick.
      * What waits for the next tick is dropped if the companion has left by itself in between, also if it is back
-     * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}).
+     * already: leaving closed the screen and dropped the job ({@link CompanionPack#number}). So it is with items in
+     * doubt: the job is over, and the screen stays as the owner has it.
      *
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
@@ -261,7 +262,8 @@ final class RequestScreens implements Listener {
                 loop.ownerOrdered(player.getUniqueId(), taken);
                 int orderedUnder = companion.pack().number();
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()) {
+                    if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()
+                            || companion.pack().moves().inDoubt()) {
                         return;
                     }
                     player.closeInventory();

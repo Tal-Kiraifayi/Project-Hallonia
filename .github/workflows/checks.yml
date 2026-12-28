@@ -45,6 +45,8 @@ jobs:
           python3 .claude/hooks/test_branch_rewrite_flag.py
           python3 spikes/body-neoforge/test_paper_world_to_vanilla.py
           python3 spikes/body-neoforge/test_prove_paper_world_conversion.py
+          python3 spikes/body-neoforge/test_run_guard.py
+          python3 spikes/body-neoforge/test_name_files.py
           python3 scripts/test_read_server_property.py
           python3 ai/evaluation/test_standin_endpoint.py
           python3 ai/evaluation/test_score.py
@@ -59,6 +61,8 @@ jobs:
           python3 spikes/test_decision_log_measures.py
           python3 spikes/test_loop_tokens.py
           python3 spikes/test_server_time.py
+          python3 spikes/test_server_time_scenes.py
+          python3 spikes/test_search_cost.py
 
       - name: Verified versions, the build files and the README match verified-versions.json
         run: python3 spikes/verified_versions.py .

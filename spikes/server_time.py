@@ -105,6 +105,9 @@ def clock_test_passes(without_wait_ms, with_wait_ms, waited_ms=None):
     wait itself must be 4.9 to 5.5 ms (a busy wait only overshoots; the idle tick's own time is subtracted, so 5.0
     would be luck), and the whole tick longer by it within 0.5 ms. Without it (an older file), the difference must be
     4.5 to 5.5 ms."""
+    readings = (without_wait_ms, with_wait_ms) if waited_ms is None else (without_wait_ms, with_wait_ms, waited_ms)
+    if not all(math.isfinite(r) and r >= 0 for r in readings):
+        return False
     difference = with_wait_ms - without_wait_ms
     if waited_ms is None:
         return CLOCK_LOW_MS - EPS <= difference <= CLOCK_HIGH_MS + EPS

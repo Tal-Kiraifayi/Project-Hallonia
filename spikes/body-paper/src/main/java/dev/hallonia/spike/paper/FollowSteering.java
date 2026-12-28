@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.WalkingBody;
 import dev.hallonia.spike.core.WayRound;
+import dev.hallonia.spike.core.WayTurns;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -95,10 +96,15 @@ final class FollowSteering {
 
     /** {@code maySprint} is asked on every tick the leader is far enough away to sprint after. */
     FollowSteering(Mannequin mannequin, BooleanSupplier maySprint) {
+        this(mannequin, maySprint, WayTurns.unlimited());
+    }
+
+    /** As above; {@code turns} are the server's, shared by every companion's search for a way. */
+    FollowSteering(Mannequin mannequin, BooleanSupplier maySprint, WayTurns turns) {
         this.mannequin = mannequin;
         this.maySprint = maySprint;
         this.wayRound = new WayRound(new OnFoot(mannequin), new WorldGround(),
-                () -> mannequin.getWorld().getGameTime());
+                () -> mannequin.getWorld().getGameTime(), turns);
         this.lastPosition = mannequin.getLocation();
     }
 
@@ -295,6 +301,11 @@ final class FollowSteering {
     /** True while its middle is where it cannot stand and it walks back to where it can, before it searches. */
     boolean isWalkingBack() {
         return walking && wayRound.mode() == WayRound.Mode.BACK;
+    }
+
+    /** True while it wanted a search and it was not its turn: it does what it does between two searches. */
+    boolean isWaitingForATurn() {
+        return walking && wayRound.isWaitingForATurn();
     }
 
     /** How many way-finding searches it has made since its body appeared, for the checks. */

@@ -24,8 +24,11 @@ final class Checks {
 
     static List<Check> all() {
         if (Boolean.getBoolean(RecipeReloadCheck.PROPERTY)) {
-            // A reload changes the whole server: this check runs alone, never among the others.
-            return RecipeReloadCheck.all();
+            // A reload changes the whole server: these checks run alone, never among the others.
+            List<Check> reloads = new ArrayList<>(RecipeReloadCheck.all());
+            reloads.addAll(RecipeReloadChangedCheck.all());
+            reloads.addAll(RecipeReloadRemovedCheck.all());
+            return reloads;
         }
         List<Check> checks = new ArrayList<>();
         checks.addAll(TargetingChecks.all());
@@ -56,6 +59,7 @@ final class Checks {
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
         checks.addAll(UnloadedChunkCheck.all());
+        checks.addAll(RoomBesideUnloadedChunkCheck.all());
         // Last, so that no other check's arena moves.
         checks.addAll(FollowProofChecks.all());
         checks.addAll(FightProofChecks.all());
@@ -84,8 +88,10 @@ final class Checks {
         checks.addAll(BedMarkChecks.all());
         checks.addAll(PutAwayChecks.all());
         checks.addAll(KitChecks.all());
+        checks.addAll(OneMoveChecks.all());
         checks.addAll(ReturnWithARefusedHealthCheck.all());
         checks.addAll(ComeWithAFaultyBodyCheck.all());
+        checks.addAll(BodyLeftAtALogOutCheck.all());
         checks.addAll(RealPlayerChecks.all());
         checks.addAll(ShadowRecordChecks.all());
         checks.addAll(JoinChecks.all());
@@ -94,6 +100,11 @@ final class Checks {
         checks.addAll(StandstillChecks.all());
         checks.addAll(LeftOutPieceChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
+        checks.addAll(WalkWhileNotTickedChecks.all());
+        // Last but one: a check's arena is by its place in this list; the last is kept for #471.
+        checks.addAll(SearchTurnChecks.all());
+        // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).
+        checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
         return checks;
     }
 

@@ -601,6 +601,38 @@ class BodyPresenceTest {
         assertNextDeathGivesANewBody(presence);
     }
 
+    /** Issue 447, round 3: with an earlier body of the owner's standing, no road makes a body until it is out. */
+    @Test
+    void noRoadMakesABodyWhileTheGateForTheOwnersEarlierBodiesIsClosed() {
+        boolean[] out = {false};
+        BodyPresence<FakeBody> presence = presence();
+        presence.gateBodiesOn(() -> out[0]);
+        assertThrows(IllegalStateException.class, () -> presence.arrive(Arrival::aimBesideOwner), "the first body");
+        assertEquals(0, made.size(), "none made by the first road");
+        out[0] = true;
+        presence.arrive(Arrival::aimBesideOwner);
+        assertTrue(presence.putAway());
+        out[0] = false;
+        int before = made.size();
+        assertThrows(IllegalStateException.class, () -> presence.comeToOwner(place -> true), "a come");
+        assertThrows(IllegalStateException.class, presence::spawnBody, "a contact's return");
+        assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked, "a death's return");
+        assertEquals(before, made.size(), "no body made by any road");
+        out[0] = true;
+        assertTrue(presence.comeToOwner(place -> true), "once the earlier body is out");
+        assertEquals(before + 1, made.size());
+    }
+
+    @Test
+    void aBodyIsNotRemadeInPlaceWhileTheGateForTheOwnersEarlierBodiesIsClosed() {
+        BodyPresence<FakeBody> presence = arrived();
+        presence.gateBodiesOn(() -> false);
+        int before = made.size();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(before, made.size(), "no body made");
+        assertTrue(made.getLast().isInTheWorld(), "the body it has stays");
+    }
+
     @Test
     void aBodyThatCouldNotBeRolledBackGoesWithTheCompanion() {
         BodyPresence<FakeBody> removed = withABodyLeftOver();
@@ -812,6 +844,20 @@ class BodyPresenceTest {
         assertEquals(1, dressingsAsked - before, "one try in the making tick");
         assertTrue(presence.tick());
         assertEquals(2, dressingsAsked - before, "the next try in the next tick");
+    }
+
+    /** Issue 447: a body that went with its chunk while its removal failed is still taken out when it can be. */
+    @Test
+    void aBodyInAnUnloadedChunkWhoseRemovalFailedIsTakenOutWhenItCanBe() {
+        BodyPresence<FakeBody> presence = arrived();
+        FakeBody stubborn = made.getFirst();
+        stubborn.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> presence.remove(body -> { }));
+        stubborn.goneWithItsChunk();
+        stubborn.refusesTakeOut = false;
+        done.clear();
+        presence.remove(body -> { });
+        assertTrue(done.contains("body 1 taken out"), "it is taken out again, in an unloaded chunk too: " + done);
     }
 
     /** A contact's throw was told; after a putting away the same cause is told again, not dropped (review of #443). */
