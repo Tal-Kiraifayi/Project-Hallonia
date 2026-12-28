@@ -994,8 +994,9 @@ wait for a second login, it is gone with them. Nothing is handed over if the pac
 
 With items in doubt nothing is handed over either: a known limit, [LIM-20](../../docs/known-issues.md). The piece stays
 where it is: a second login in time that keeps the pack in memory finds it there (it does only if the record it loads
-matches the one written at the quit), else it is lost. The log says so, for example: "at the last write, not handed back, and lost if it is still here when this companion ends: items are in
-doubt, so nothing is moved, and no record can hold it. This is not supported (known limit LIM-20): [100 bone]".
+matches the one written at the quit), else it is lost. The log says so, for example: "at the last write, not handed
+back, and lost if it is still here when this companion ends: items are in doubt, so nothing is moved, and no record can
+hold it. This is not supported (known limit LIM-20): [100 bone]".
 
 Limits: the ground keeps a stack only as long as the game can save it, which a stack over 99 can't be; and a server that
 is killed hands nothing over. A piece too big for one array (16 MiB) is shown by the core's tests only.
