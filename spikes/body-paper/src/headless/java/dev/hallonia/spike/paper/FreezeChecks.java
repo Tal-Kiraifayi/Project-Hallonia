@@ -40,7 +40,7 @@ import org.bukkit.util.Vector;
 /**
  * Step 4 of the fix for #434, a write of the companion's record that throws: the record is frozen, tried again, and
  * open again only once the player's own file holds it. The game's own player ({@link RealPlayer}) and its real saves,
- * over a demo whose records are live ({@link RecordUse#LIVE}); the plugin's own demo is not. What each check demands is
+ * over a demo whose records are live ({@link RecordUse#LIVE}), as the plugin's own is. What each check demands is
  * the stored-record page's rule for it (sections 3, 6, 10.5 and 10.6), not what a run gave.
  *
  * <p>The clock of the waits is the check's own and stands still until the check moves it. Nothing here has run on a

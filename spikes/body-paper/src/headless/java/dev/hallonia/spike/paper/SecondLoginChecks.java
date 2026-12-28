@@ -55,7 +55,7 @@ import org.bukkit.persistence.PersistentDataType;
 /**
  * Step 4 of the fix for #434, a second login while the companion waits in memory: the game's own player
  * ({@link RealPlayer}) is thrown out by a second login of the same account, over a demo whose records are live
- * ({@link RecordUse#LIVE}); the plugin's own demo is not. A failed save is staged as it leaves the disk: the check puts
+ * ({@link RecordUse#LIVE}), as the plugin's own is. A failed save is staged as it leaves the disk: the check puts
  * the older file back once the first login is off. What each check demands is the stored-record page's rule for it
  * (sections 3, 6 and 10.2, the second table), not what a run gave.
  *

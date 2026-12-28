@@ -44,8 +44,8 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper live-record: The record under hallonia:companion in the owner's PersistentDataContainer
  *     (PlayerRecord), read in the PlayerJoinEvent handler before the companion is made, and written at the same moments
- *     as the shadow. A demo has it when its {@link RecordUse} is LIVE: the checks' demos, and the plugin's own
- *     demo when the start check's option says so. Tested in a local full run at ff9f3a9c (2026-12-27): the join_
+ *     as the shadow. A demo has it when its {@link RecordUse} is LIVE: the plugin's own demo, and the checks'
+ *     demos. Tested in a local full run at ff9f3a9c (2026-12-27): the join_
  *     checks, the 11 second_login_ checks and the write_that_ and freeze_ checks (6) pass.
  * @platform.neoforge live-record: A player attachment with a serializer and copyOnDeath, read as the player logs in.
  *     Not built.

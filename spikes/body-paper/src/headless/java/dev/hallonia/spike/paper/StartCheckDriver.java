@@ -20,9 +20,8 @@ import org.bukkit.plugin.Plugin;
 /**
  * The server's side of the stop and kill start check (stop_kill_check.py, the stored-record page's section 6, step 5,
  * slice 8 of 10.8). It takes lines typed into the server's console, {@code startcheck <step> <id>}, and answers
- * each with one line, {@code SPIKE|startcheck|<step>|...}, which the script reads. Registered only when the plugin's
- * own demo runs on the live record by the start option, which counts in the start check's own world alone
- * ({@link SpikePlugin}).
+ * each with one line, {@code SPIKE|startcheck|<step>|...}, which the script reads. Registered only by
+ * the start option, which counts in the start check's own world alone ({@link SpikePlugin}).
  *
  * <p>The owner is the game's own player on a connection in memory ({@link RealPlayer}): a real join, file, inventory,
  * container, window and clicks, with no client. A person at a client is what is left for a manual case. The pack and

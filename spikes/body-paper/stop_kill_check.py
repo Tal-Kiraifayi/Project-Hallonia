@@ -4,11 +4,12 @@ as its owner's inventory when the same id joins again, each item once.
 How to call it: USAGE below. The Gradle task stopKillCheck calls it in every full run, after demo_start_check.py.
 
 The page (docs/companion-persistence-stored-record.md, section 6, step 5, and section 10.8, slice 8) asks what a stop
-and a kill leave, with the LIVE record. The plugin's own demo uses it only when the start option
--Dhallonia.spike.records=live is given and the server's main world is demo_start_check.py's own (WORLD). Each case
-starts a server of that kind, lets the game's own player of StartCheckDriver join through the real join path (its player
-file on disk, a connection in memory, no client), sets up a pack and the owner's things, ends the server one way, starts
-it again and lets the same id join. Each case adds one row to the checks' results file, in the runner's own form.
+and a kill leave, with the LIVE record, which the plugin's own demo has in every world. The start option
+-Dhallonia.spike.records=live only lets StartCheckDriver answer, and only if the server's main world is
+demo_start_check.py's own (WORLD). Each case starts a server of that kind, lets the game's own player of
+StartCheckDriver join through the real join path (its player file on disk, a connection in memory, no client), sets up
+a pack and the owner's things, ends the server one way, starts it again and lets the same id join. Each case adds one
+row to the checks' results file, in the runner's own form.
 
 The three cases and what each must show (the expected values are the page's, never what a run gave):
 
@@ -20,7 +21,8 @@ The three cases and what each must show (the expected values are the page's, nev
   inventory are as at the save.
 - change, then kill: the state is saved with the server's own save-all, then pack and inventory change, which no save
   sees, and the process is killed. Pack and inventory are as at the save before the change, for both.
-- the option on another world: the demo keeps the shadow, says so, and the driver is not there.
+- the option on another world: the plugin ignores it and says so, the driver is not there, and the demo's record is
+  live all the same: that is what a player's server says at its start.
 
 The kill is process.kill() on the handle this script opened, never by name and never a process it did not start. It
 writes only in a check server's folder (check_server.py), keeps and puts back the files demo_start_check.py changes, and
@@ -137,8 +139,8 @@ CASES = (
 
 OPTION_CASE = Case(
     "live_start_option_is_ignored_on_another_world",
-    "The start option for the live record, set on a server whose main world is not the start check's own, is ignored:"
-    " the demo says so, keeps the shadow, and the start check's driver is not there",
+    "The start check's option, set on a server whose main world is not the start check's own, is ignored: the plugin"
+    " says so and the start check's driver is not there, and the demo's record is live without it",
     "stop", AS_FIRST, AS_FIRST)
 
 
@@ -227,8 +229,8 @@ def option_problems(facts):
         found.append("the server was not up in time, so nothing was read")
     if not facts.said_ignored:
         found.append("the plugin did not say that it ignores the option")
-    if not facts.shadow_in_use or facts.live_in_use:
-        found.append("the demo is not on the shadow")
+    if not facts.live_in_use or facts.shadow_in_use:
+        found.append("the demo is not on the live record")
     if facts.driver_answered:
         found.append("the start check's driver answered: it is there in a world it must not be")
     if not facts.ended_by_stop:
@@ -263,8 +265,8 @@ def row(case, facts):
 def option_row(facts):
     found = option_problems(facts)
     seen = (f"server up: {yes_or_no(facts.up)}; the plugin said the option is ignored: {yes_or_no(facts.said_ignored)};"
-            f" the shadow in use: {yes_or_no(facts.shadow_in_use)}, the live record in use:"
-            f" {yes_or_no(facts.live_in_use)}; the start check's driver answered: {yes_or_no(facts.driver_answered)};"
+            f" the live record in use: {yes_or_no(facts.live_in_use)}, the shadow in use:"
+            f" {yes_or_no(facts.shadow_in_use)}; the start check's driver answered: {yes_or_no(facts.driver_answered)};"
             " the server started here is gone, ended by its stop command: " + yes_or_no(facts.ended_by_stop)
             + "; the world made for it is removed")
     detail = "; ".join(found) + ". Seen: " + seen if found else seen

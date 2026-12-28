@@ -33,7 +33,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Step 4 of the fix for #434, a join that reads the companion's record: the game's own player ({@link RealPlayer})
- * logs out and in again, over a demo whose records are live ({@link RecordUse#LIVE}); the plugin's own demo is not.
+ * logs out and in again, over a demo whose records are live ({@link RecordUse#LIVE}), as the plugin's own is.
  * What each check demands is the stored-record page's rule for it (sections 6, 10.2, 10.3 and 10.5), not what a run
  * gave.
  *
