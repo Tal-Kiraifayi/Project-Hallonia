@@ -108,7 +108,7 @@ There the pack is already as the click left it, and no save can come between. So
   stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
   each is given back what it held (`SlotExchange`, in the core). Both go through `ItemMoves` (#452) as the off-hand
   key's did on main: a move that threw and was undone is written as the pack then is, and one that leaves items in doubt
-  is not written by the click. At `MONITOR` our handler cancels again a key's click whose cancel was lifted since, so
+  is not written by the click. At `MONITOR` our handler cancels again a key's click whose cancel was lifted since (widened in #492, below), so
   that the game never makes the exchange as well. Our two other moves there (a click on a marker, a shift-click that
   puts something on) write at their end too. A number key whose hotbar button is not 0 to 8 (-1, which Paper documents
   even for the off-hand key, or 9 from a constructed event) is cancelled and reads and writes no slot.
@@ -121,7 +121,7 @@ There the pack is already as the click left it, and no save can come between. So
   known limit, [LIM-20](known-issues.md).
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
-  one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
+  one cancels a key's click again there (widened in #492, below). Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
   the game exchange the two places a second time, unseen by the record. Limits: it cannot take back what another
   `MONITOR` handler decided before it, and a lift at `MONITOR` after ours stays open. When to look again: when the
   shadow becomes the live record. It is not watching; it puts back a decision already made. Standards table: Deviate
@@ -505,7 +505,7 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 |---|---|---|
 | P1. A tick: packets, the scheduler, the levels, then players are saved. A task queued by a click runs in the next scheduler round, before a repeating task due then | `MinecraftServer` `runAllTasksAtTickStart`, `tickServer`, `tickChildren`; `CraftScheduler` | Tested, run 37, for the autosave only: the queued task ran before it. A click followed by a quit or a kick before the task runs: step 3 |
 | P2. A log-out or a lost connection. The player's own tick sees it first and closes the screen (reason `CANT_USE`): cursor and trade slots back into the inventory, the rest to the ground. If the connection closes between that tick and `tickConnection`, `PlayerList.remove` closes it (`DISCONNECT`) and all of it falls. Then the quit event, then the save | `ServerPlayer.tick`, `ServerGamePacketListenerImpl.removePlayerFromWorld`, `PlayerList.remove`, `AbstractContainerMenu`, `MerchantMenu` | Tested, run 37: the first way, with room; a write in the quit handler is in the file. Without room, and closed after the player's tick (made by the check's own call): Tested, run 116, by P5's check |
-| P3. A stop, and a crash by an exception in the main loop: plugins are disabled, then all players saved | `MinecraftServer` `runServer`, `stopServer` | Step 5 |
+| P3. A stop, and a crash by an exception in the main loop: plugins are disabled, then all players saved | `MinecraftServer` `runServer`, `stopServer` | A stop: Tested, run 116; a crash by an exception: no |
 | P4. `players.disable-saving` stops the writing only; a login still reads the file | `PlayerDataStorage` `save`, `load` | No |
 | P5. The player's file holds inventory, ender chest and worn things, not the cursor or a trade slot | `Player.addAdditionalSaveData` | Tested, run 116, for a cursor and trade slots held at a save and three ways of closing: `real_player_cursor_and_trade_slots_are_in_no_file`. Other orders of closing: no |
 | P6. A respawn and a return from the End reuse the player object; nothing there clears the container | `PlayerList.respawn`, `ServerPlayer.reset` | Tested, run 37: two deaths, and the return from the End to a place in the End. With a change of world: step 3 |
@@ -586,9 +586,12 @@ New, 2026-12-27:
 - The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
-  rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 32 `live_`
-  checks run the same rules over the live record (#490). Those that take the default demo have them on the live record
-  (#495; one local run), and so do the three classes that give their own maker (#496, not run yet).
+  rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 31 `live_`
+  checks of `ShadowRecordChecks` run the same rules over the live record (#490); the 32nd, the health twin
+  `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with`, is in `BodyCountChecks`. `live_record_write_time`
+  covers only part of its shadow rule: it counts writes, not looks. Those that take
+  the default demo run on the live record since #495, and so do the three classes that give their own maker since #496
+  (not run yet).
 
 ### 10.3 Reading at a join
 
@@ -672,7 +675,7 @@ Section 3 holds, with these changes:
   API can't read the file of a player who is online (P19), so a small reader of our own does. Tested by
   `write_that_threw_is_lifted_by_the_mark` and, for a save beside an open look,
   `save_replaces_the_file_while_a_look_has_it_open`: on Linux in run 116, on Windows 11 in one local full run at
-  ff9f3a9c (2026-12-27).
+  ff9f3a9c (2026-12-27) and again in a local run on Windows, 2026-12-28, at 10858a52.
 - **The ten seconds** (`MarkLook.LIMIT_NANOS`) bound how long an answer is accepted, not how long the system may hang.
   An opening or a read that hangs keeps its thread, one of two for all players (`LookThreads`), until the system lets
   go; until then every later look of that login finds nothing, and the pack stays frozen.
@@ -707,7 +710,7 @@ the pack first.
 
 | Claim | How to check it |
 |---|---|
-| On Windows: the mark's two checks (10.5) still pass with today's code, which has changed since the one local run there at ff9f3a9c | A full run on a Windows server |
+| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | A full run on a Windows server at the switch's commit |
 | The writes of a click under way cost nothing a player feels | `record_write_time` with the cursor counted in |
 | What a stack too big for a client's reader does (P15) | Not checked |
 | The first-written lines are what a player reads well | SES-22 to SES-26 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
@@ -735,7 +738,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 | The record off and on again | `record_off_and_on_again_brings_the_pack_once` (#487) | 115 |
 | The off-hand key is refused while items are in doubt | `record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done` (#488) | 115 |
 | A stack no record can hold, while items are in doubt: a warning, a log line and LIM-20 | `left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so` (#489) | 116, 652 of 656 |
-| The record's rules over the live record: clicks, keys, drags, a quit, a leave, a change of world | The 32 `live_` checks of `ShadowRecordChecks` (#490) | [119](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52243208553), 684 of 688 |
+| The record's rules over the live record: clicks, keys, drags, a quit, a leave, a change of world | The 32 `live_` checks, 31 in `ShadowRecordChecks` and the health twin in `BodyCountChecks` (#490) | [119](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52243208553), 684 of 688 |
 | A refusal lifted by another plugin after ours at `HIGHEST` is given again, on a shut pack, one handed over and another player's | The three checks of #473 and their live twins (#492) | [120](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52245923016), 685 of 689 |
 | One item that can't be read is kept, and the owner and the log are told | `join_an_unreadable_item_is_kept_and_told` (#491) | 120 |
 | The meal check that failed in run 111, a fault of the check | HAL-CHK-27 (#483) | [112](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52222107921), 635 of 639 |
@@ -745,9 +748,9 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 
 | What | State |
 |---|---|
-| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496, not run yet. The checks that take the default demo have it on the live record in #495 (one local run on Windows, 2026-12-28, at d97aef7b: 686 of 690, only the known gaps failed) |
+| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496, not run yet. The checks that take the default demo have it on the live record in #495 (Tested: GitHub run 123 on 64d85c06, and one local run on Windows there, 2026-12-28, 689 of 693, only the known gaps failed) |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
-| The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
+| The mark's two checks on Windows with today's code (10.8) | Passed in a local run on Windows, 2026-12-28, at 10858a52 (one pass); GitHub's machines are Linux. To be repeated on the switch's own commit, step 3 of the order |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
@@ -779,8 +782,8 @@ switch's line.
 **The order.**
 
 1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). The checks' default demo is
-   over the live record in #495: one local run on Windows, not yet run on GitHub. The three classes that give their own
-   maker (`PutAwayChecks`, `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496, not run yet.
+   over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
+   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496, not run yet.
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
