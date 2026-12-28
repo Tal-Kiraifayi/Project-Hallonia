@@ -797,8 +797,8 @@ the pack first.
 **What it is.** One line in `SpikePlugin`: the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
-**State of slice 9:** built, merged in #498 on 2026-12-28 on the owner's yes, and Tested at 37a291e2, 2026-12-28: GitHub run
-[127](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52377913414), five of five
+**State of slice 9:** built, merged in #498 on 2026-12-28 on the owner's yes, and Tested at 37a291e2 that day: GitHub
+run [127](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52377913414), five of five
 full Paper passes with 696 of 700, and one local full run on Windows with 696 of 700; only the four known gaps failed.
 NeoForge in run 127: 82 of 84 in five of five, only its two known gaps failed. Only Markdown was changed after that
 commit. The sessions by hand (SES-28 and the others) are not yet played, so #434 stays open for them.
@@ -884,8 +884,8 @@ switch's line.
 | The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
 | [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read, never written, to look for the mark (10.5). Asked: if saving goes wrong the companion stops moving items until the save is proven; the plugin proves it by reading the player's save file; plugins normally don't touch that file; if a Minecraft update changes the file, the companion stays stopped until the log-out | "Yes, read it (Recommended)" |
 
-**The owner still decides:** nothing on this page. Decision 12 is Confirmed (above), and the switch is merged (#498,
-2026-12-28, on the owner's yes).
+**The owner still decides:** only the words listed next. Decision 12 is Confirmed (above), and the switch is merged
+(#498, 2026-12-28, on the owner's yes).
 
 Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
 `JoinLines.cannotReadWhatTheyCarry` ("it is not in a form this version of the server knows"), and the other lines of
