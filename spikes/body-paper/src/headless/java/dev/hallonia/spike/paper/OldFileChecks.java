@@ -43,7 +43,7 @@ final class OldFileChecks {
     private static final int THIS_VERSION = 5023;
     private static final int FED = 20;
     private static final double WHOLE = 20.0;
-    /** What {@link #aRecord} holds beside its rows: not hungry enough to heal, and hurt. */
+    /** What {@link #aRecord} holds beside its rows: too hungry to heal, and hurt. */
     private static final int FOOD = 17;
     private static final double SATURATION = 3.5;
     private static final double HEALTH = 11.5;
