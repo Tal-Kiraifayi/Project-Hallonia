@@ -1,4 +1,4 @@
-# Not counted: one planted fault for the checks' default demo over the live record (#495) at 64d85c06052918820990a75e81abcb6a7b3ff507.
+# Not counted: a staged 1.7 s pause in a meal, without (a) and with (b) the mend of #497, at f9f64a4623112907d7c4c65554ace2cd2caa8ad7.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,18 +21,6 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # a: Fault A, local only: the checks' default back on the shadow
-    '495a': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/headless/java/dev/hallonia/spike/paper/CheckDemoRecord.java',
-             '    static final RecordUse DEFAULT = RecordUse.LIVE;\n',
-             '    static final RecordUse DEFAULT = RecordUse.SHADOW;\n'),
-        ],
-        'proofs': [("Fault A, local only: the checks' default back on the shadow",
-                    'live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with', 'FAIL', r'')],
-    },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
