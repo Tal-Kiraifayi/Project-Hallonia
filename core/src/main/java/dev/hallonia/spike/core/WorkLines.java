@@ -62,7 +62,7 @@ public final class WorkLines {
         return "I can't save my pack right now, so I'm standing still until I can.";
     }
 
-    /** As {@link #packNotSaved}, on a server that saves no players: no wait ends that. The wording is Proposed. */
+    /** As {@link #packNotSaved}, on a server that saves no players: no wait ends that. Confirmed: as that one. */
     public static String playersNotSaved() {
         return "This server doesn't save its players, so I can't save my pack. I'm standing still until you log out and"
                 + " back in.";
@@ -73,7 +73,7 @@ public final class WorkLines {
         return "I can't save this: " + item + ". Please take it out before you log out.";
     }
 
-    /** As {@link #cannotSave}, with items in doubt: nothing is moved then, not at a log-out. The words are Proposed. */
+    /** As {@link #cannotSave}, with items in doubt: nothing is moved then, not at a log-out. Confirmed: as that one. */
     public static String cannotSaveOrHandBack(String item) {
         return "I can't save this: " + item + ". Something went wrong as I moved items, so I can't hand it back when"
                 + " you log out, and you can lose it if it is still in my pack then. Please take it out now.";

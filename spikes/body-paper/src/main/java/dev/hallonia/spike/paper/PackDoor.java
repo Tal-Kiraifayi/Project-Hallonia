@@ -48,7 +48,10 @@ final class PackDoor {
         return pack.asItIs(companion).record().counted(0L);
     }
 
-    /** See {@link OwnerRecord#refusal}. What it reads may throw: whoever asks says what that means for the item. */
+    /**
+     * See {@link OwnerRecord#refusal}. What it reads may throw: whoever asks says what that means for the item. The
+     * line of a stack that is too heavy is Confirmed (the owner, 2026-12-28); the wording of the other two is Proposed.
+     */
     String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced,
                    CompanionPack.Door.Move move) {
         String first = nameOfTheFirst(incoming);

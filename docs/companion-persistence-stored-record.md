@@ -1,6 +1,6 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed; only the owner's answers quoted in sections 1, 3, 10.1 and 11 are Confirmed. For bug
+- **Status:** Proposed; only the owner's answers quoted in sections 1, 3, 5, 10 and 11 are Confirmed. For bug
   [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (HAL-DEF-21). A page of [the persistence
   design](companion-persistence-design.md). Step 4 is built and the plugin uses it: section 10 says what it does,
   section 11 what the switch changed and what is still open. For an operator: "Updating" in section 7.
@@ -248,8 +248,8 @@ exception; and it is not lost in silence.**
   piece that became so in the tick in which the write failed goes back to its earlier form, as above (Proposed).
 - The owner is told once per name, again when more of it are left out or doubt begins (Confirmed: the owner,
   2026-12-28): "I can't save this: (name). Please take it out before you log out." While items are in doubt the line is
-  (Proposed): "I can't save this: (name). Something went wrong as I moved items, so I can't hand it back when you log
-  out, and you can lose it if it is still in my pack then. Please take it out now."
+  (Confirmed: the same day): "I can't save this: (name). Something went wrong as I moved items, so I can't hand it back
+  when you log out, and you can lose it if it is still in my pack then. Please take it out now."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes each piece
   remembered as left out from the pack in memory and hands it to the owner before the game's save, after a frozen
   pack's last try too: into the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids
@@ -309,10 +309,12 @@ better the player starts new (P8). The whole player is at stake, not the pack.
   first, and the question is asked of the whole record as it would be afterwards: the pack as it is now, `beside`,
   `unread`, our keys and rows, and what a newer version added under the same key. The live door counts the live record's
   key only: a shadow that could not be deleted is not counted (10.4). The door says no when the bytes can't be made;
-  and, if the move makes the record larger, when the whole would pass 1,048,576 bytes (`RecordBound.BYTES`, Proposed) or
-  while a part can't be measured. The click is then cancelled, the hand-over refused, the drop left lying, the piece
-  left in the furnace, and the owner is told. For a job it is the "no room" it knows already. The item stays where it
-  was, so a log-out finds it there. Only boxes full of written books and the like come near.
+  and, if the move makes the record larger, when the whole would pass 1,048,576 bytes (1 MiB, `RecordBound.BYTES`) or
+  while a part can't be measured. Confirmed: the owner, 2026-12-28, "Yes, keep it (Recommended)", for the bound and for
+  the refusal of a heavier stack with "(item) is too heavy to keep safely in the pack, so it is not taken in.". The
+  click is then cancelled, the hand-over refused, the drop left lying, the piece left in the furnace, and the owner is
+  told. For a job it is the "no room" it knows already. The item stays where it was, so a log-out finds it there. Only
+  boxes full of written books and the like come near.
 - **Why a bound at all.** The disk has none for the sum. But an operator's query of an entity sends the player's whole
   data to the client, whose reader allows 2,097,152 bytes as it charges them (P15). What going over does to a client:
   Hypothesis.
@@ -600,7 +602,7 @@ core part of step 2 is shared.
 ## 10. Step 4: the live record
 
 - **Status:** built and merged (#482); the plugin's own demo uses it since the switch (section 11). Decisions are
-  Proposed unless 10.1 or 11 says Confirmed.
+  Proposed unless this section or section 11 says Confirmed.
 - **Evidence:** all checks of the live record (10.2) pass in the five full Paper passes of [run
   116](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52234429826) on 161f8364, where 652 of 656 checks
   pass and the four known gaps fail as listed: Tested. Between that commit and main at `cd4428e9` no code changed but in
@@ -677,8 +679,10 @@ belongs to the login, not to the companion.
   line says which. Tested, run 115 (`old_file_set_aside_twice_keeps_the_latest`), but for that throw, which no check
   stages.
 - **What is said of it.** To the owner: "(name)'s saved pack can't be read: (cause). That isn't supported, so they came
-  with an empty pack." (Proposed wording.) At a join the line is tried from the first tick on, again at the next tick if
-  sending it throws, and once it has not thrown it counts as told; at a second login it is tried once, after the
+  with an empty pack." With the cause "it was saved by a newer version of the server" the words are Confirmed: the
+  owner, 2026-12-28, "Yes, keep them (Recommended)". The other cause's words, "it is not in a form this version of the
+  server knows", were not shown and are Proposed. At a join the line is tried from the first tick on, again at the next
+  tick if sending it throws, and once it has not thrown it counts as told; at a second login it is tried once, after the
   welcome. That the owner has seen it is not sure. The log gets one line for the login: the reason code, the format
   found and the format known, the owner's id and what became of the old bytes.
 - **One item that can't be read:** section 5.
@@ -730,7 +734,7 @@ Section 3 holds, with these changes:
 | Any | Quit, stop | `CLOSED`, for good |
 
 - **Confirmed by a mark, no longer by the file's time** (replaces section 3's rule; [decision
-  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed). Each try writes the mended record with a
+  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed). Each try writes the mended record with a
   mark, 16 random bytes of the login and the number of the try (`SavedMark`), saves the player, and a task beside the
   server's thread walks the player's `.dat` for that mark (`MarkLook`, read as a stream). Found at its place, of the
   right type, the file read to its end: the freeze is lifted. Anything else, also a late answer, leaves it frozen. The
@@ -766,7 +770,7 @@ the pack first.
 | A write that throws | Fail-stop | Adopt | No work on a state that can't be saved |
 | A record that can't be read | Dead-letter: set aside, work goes on | Adapt | The owner's ruling (10.1): the companion comes. One key of ours in place of a queue: it holds the latest only (10.3), and nothing reads it |
 | The mark | Read-after-write verification | Adopt | The game's save returns nothing |
-| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed; its check is Tested (10.5); look again with each game version |
+| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed; its check is Tested (10.5); look again with each game version |
 
 ### 10.8 Still Hypothesis
 
@@ -863,23 +867,27 @@ switch's line.
 | One player's older file put back by itself | "Yes, like the game (Recommended)": [LIM-21](known-issues.md) |
 | The two lines that said the pack is lost | "Yes, both (Recommended)": the words above |
 | The new lines `WorkLines.packNotSaved`, `WorkLines.cannotSave` and `JoinLines.cannotReadSomeOfWhatTheyCarry` | "Yes, keep them (Recommended)": word for word as they are |
+| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), as built: the pack is kept in the player's save file, at most 1,048,576 bytes (1 MiB) for the whole record, half of what a client's reader allows (P15); a heavier stack is refused with "... is too heavy to keep safely in the pack, so it is not taken in." and stays where it was (sections 5 and 10.5) | "Yes, keep it (Recommended)" |
+| The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
 
 **The owner still decides:**
 
 | What | Proposed |
 |---|---|
-| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read for the mark (10.5) | Confirm it, as built |
-| The bound of 1,048,576 bytes for the whole record (section 5) | Keep it: half of what a client's reader allows (P15) |
-| A stack too heavy for the record is refused with a line and stays where it was (section 5, a Reading of ours) | Keep the refusal, as built |
-| The wording of `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20), the lines of `PackDoor`, and `JoinLines.cannotReadWhatTheyCarry` and `asAtTheLastSave` | As the classes have them |
 | The switch itself | After the steps below |
+
+Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
+`JoinLines.cannotReadWhatTheyCarry` ("it is not in a form this version of the server knows"), and the other lines of
+`PackDoor`: "... still keeps things this server can't read, so there is no room for this.", "... cannot be saved, so it
+is not taken in." and "...'s pack can't be saved right now, so nothing is taken in."
 
 **The order.**
 
 1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). The checks' default demo is
    over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
-   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c).
-2. The owner's answers to all rows above but the last.
+   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c;
+   merged).
+2. The owner's answers to all rows above but the switch itself: done, 2026-12-28.
 3. The switch's run and one full run on Windows, on its own commit, and the owner's word on it. It is merged only if its
    run shows all of the list below.
 4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back), the pause of

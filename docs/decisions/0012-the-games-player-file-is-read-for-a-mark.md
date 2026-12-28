@@ -1,6 +1,6 @@
 # 12. The game's own player file is read, to look for a mark
 
-- **Status:** Proposed.
+- **Status:** Confirmed: the owner, 2026-12-28, on buttons, "Yes, keep it (Recommended)", asked about decision 12 as built: the pack is kept in the player's save file, at most 1 MiB, and a heavier stack is refused with a line. How the mark is written and looked for, below, is our design under that answer: the note of the card does not name it.
 - **Standard:** a plugin works through the server's public API. Read-after-write verification: what was written is read back.
 - **Disposition:** Deviate from the first, to adopt the second.
 - **Issue:** [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434), step 4, slice 6.
@@ -11,7 +11,7 @@ Labels: **Tested** is seen in a run. **Hypothesis** is not.
 
 A companion's record lies in the owner's own container, which the game saves in the player's file beside the inventory. When a write of the record throws, the record is frozen: nothing goes into the pack until a mended record is known to be in that file. The API saves a player (`Player#saveData`), but it returns nothing, throws nothing when the save fails, and fires no event. It has no way to read the file of a player who is online.
 
-## Decision (Proposed)
+## Decision
 
 Each try to lift a freeze writes the record with a mark, 16 random bytes of that login and the number of the try. It then saves the player and looks for that mark in `players/data/<id>.dat` of the level's folder (`Server#getLevelDirectory`).
 
