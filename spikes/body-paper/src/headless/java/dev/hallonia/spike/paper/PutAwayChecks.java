@@ -907,6 +907,7 @@ final class PutAwayChecks {
                     expect(stageFails ? companion == old : companion != old,
                             stageFails ? "fresh replaced a companion whose pack could not be staged"
                                     : "fresh kept the old companion");
+                    expectTheRecordIsThePack("as fresh was typed");
                 }
                 return null;
             }
