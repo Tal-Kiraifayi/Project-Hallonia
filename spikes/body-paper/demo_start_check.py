@@ -9,9 +9,9 @@ Before each start it leaves what a hard stop leaves, created directly: one playe
 demo's record of rights given and on the server's operator list. Then it reads both again while the server is still up,
 because the plugin's own stop takes rights back too. CASES below are the two starts and what each must show.
 
-The ordinary start is also the one start here with no start option, as a player's server has none: it must say that the
-live record is in use, and the start check's driver (StartCheckDriver) must not answer. stop_kill_check.py always gives
-the option, so it can't show either.
+Neither start is given the start option of stop_kill_check.py, as a player's server has none. The ordinary one gets far
+enough to show what that means: it must say that the live record is in use, and the start check's driver
+(StartCheckDriver) must not answer. stop_kill_check.py always gives the option, so it can't show either.
 
 Each start adds one row to the checks' results file, in the runner's own form, and the judge counts it. Nothing is
 decided here: a start that fails adds a FAIL row, and a script that breaks adds none, so the total is short and the

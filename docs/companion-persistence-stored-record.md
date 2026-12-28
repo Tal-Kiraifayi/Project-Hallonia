@@ -482,7 +482,7 @@ The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from
 ## 7. Updating, and going back
 
 **No change of version is promised to keep a pack. Empty the companion's pack before updating to step 4 and before
-going back; the release note says so.**
+going back; the words and steps below say so.**
 
 **The release note for the update to step 4,** for the players:
 
@@ -511,9 +511,10 @@ What to know with it:
   same world returns, and no kit. A record that is broken as a whole gives an empty pack and no kit; its old bytes are
   set aside in the player's file. Single items that can't be read are kept, and the others come (section 10.3).
 - *Don't go back to rescue an old pack.* The older version had it in memory only, so it isn't there.
-- *Going back to an older version is not supported.* If it was done all the same, empty the companion's pack again
-  before this version returns: the live record's pack comes back as it was, what was put in the pack meanwhile is lost,
-  and what was taken out of a kit meanwhile stays with its owner.
+- *Going back to an older version is not supported.* If it is done all the same, have the packs emptied first then too:
+  the older version can't reach what is in them. And empty the companion's pack again before this version returns: the
+  live record's pack comes back as it was, what was put in the pack meanwhile is lost, and what was taken out of a kit
+  meanwhile stays with its owner.
 
 **Why this one loss, and why nothing is doubled.** The version before keeps the pack in memory only, so its last stop
 drops it, as every stop before it did. It also wrote a shadow of the pack into the player's file, under
@@ -893,5 +894,5 @@ switch's line.
 2. The plugin's own start line saying `in use: LIVE`: in the start check's world with the option and without it, and in
    another world. The stop and kill rows and both demo start rows pass.
 3. A planted `SHADOW` in `SpikePlugin` caught there, in that start line: all four rows of the stop and kill check fail,
-   and `demo_start_takes_back_rights_left_from_a_stop`, the only one started without the option.
+   and `demo_start_takes_back_rights_left_from_a_stop`, the only one that gets that far without the option.
    The `join_*` checks do not catch it: they set `LIVE` themselves.

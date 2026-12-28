@@ -58,7 +58,7 @@ WORLD = start_check.WORLD
 OTHER_WORLD = WORLD + "-other"
 
 # The lines the plugin and the driver write (StartCheckDriver, SpikePlugin).
-LIVE_IN_USE = start_check.LIVE_IN_USE
+LIVE_IN_USE = "SPIKE|demo|records|in use: LIVE"
 SHADOW_IN_USE = "SPIKE|demo|records|in use: SHADOW"
 IGNORED = "SPIKE|demo|records|the option is ignored"
 PLUGIN_STOPS = "Disabling HalloniaBodySpike"
@@ -70,6 +70,8 @@ BREAD, LOGS, COBBLESTONE, DIAMONDS, MORE_DIAMONDS, COAL = 8, 20, 10, 3, 5, 5
 
 # How long to wait for the driver's answer to one line, and for the server to be saved, in seconds.
 ANSWER_LIMIT = 30
+# How long to listen for an answer that must not come.
+SILENCE = 3
 
 
 def things(pack, inventory, cursor=None):
@@ -400,7 +402,9 @@ def observe_option(java, jar, server, logs, limits):
             said_ignored = said(running, IGNORED)
             shadow = said(running, SHADOW_IN_USE)
             live = said(running, LIVE_IN_USE)
-            driver_answered = start_check.driver_answers(running)
+            since = len(running.lines)
+            running.send(f"startcheck join {uuid.uuid4()}")
+            driver_answered = running.wait_for(answer_to("join"), since, SILENCE) is not None
             ended = running.stop(limits.stop)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
