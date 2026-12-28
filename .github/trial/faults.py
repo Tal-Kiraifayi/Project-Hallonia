@@ -1,4 +1,4 @@
-# Not counted: twelve planted faults for the live twins of the record checks (#490) at 440f21c17cebd24844745b7d4a5c6b35ada5bc76.
+# Not counted: four planted faults of #491 and #492, on their join with #490 at 1bcec7ead90fa7fa215f417f9266f7c4fbdf2139.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,215 +21,73 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # a: Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing
-    'livea': {
+    # m: Planted fault unread-fault2-a
+    'joinm': {
         'run': 1,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '        return outcomeOf(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));\n',
-             '        return companion != null ? WriteOutcome.HELD\n                : outcomeOf(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));\n'),
+            ('../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java',
+             '            unreadLine = Optional.of(JoinLines.cannotReadSomeOfWhatTheyCarry(count));\n',
+             ''),
         ],
-        'proofs': [('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_shift_click_with_room_for_one', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_after_each_click', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_while_leaving_and_put_away', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_pack_internal_move_is_in_the_record_when_the_packet_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_pack_internal_move_trace_has_a_write_before_the_move', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_record_worn_piece_at_the_exact_bound_goes_on_and_one_byte_more_does_not', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_hand_over_is_in_the_record_when_the_click_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_kit_is_in_the_record_when_the_command_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_hunger_give_is_in_the_record_when_the_command_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_fresh_with_a_queued_screen_task', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_door_asks_where_the_item_goes', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_number_key_stack_made_in_an_empty_hotbar_is_in_the_file_when_the_packet_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_number_key_hotbar_stack_changed_by_a_handler_is_in_the_file_when_the_packet_is_done', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_pack_key_exchange_is_exact_on_both_sides_of_the_file', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted', 'FAIL', r''),
-                   ('Planted fault a, never pushed: LiveRecord.write says HELD and writes nothing',
-                    'live_number_key_button_outside_the_hotbar_cancels_and_moves_nothing', 'FAIL', r'')],
+        'proofs': [('Planted fault unread-fault2-a',
+                    'join_an_unreadable_item_is_kept_and_told', 'FAIL', r'')],
     },
-    # b: Planted fault b, never pushed: a click and a drag on a shut or another player's pack go on at HIGHEST
-    'liveb': {
+    # n: Planted fault unread-fault2-b
+    'joinn': {
         'run': 2,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
-             '            // the game would then move the item with no door asked and no record written.\n            event.setCancelled(true);\n            return;\n',
-             '            // the game would then move the item with no door asked and no record written.\n            return;\n'),
-            ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
-             "            // A handler since NORMAL may have lifted the cancel of a shut or retired pack or of someone else's.\n            event.setCancelled(true);\n            return;\n",
-             "            // A handler since NORMAL may have lifted the cancel of a shut or retired pack or of someone else's.\n            return;\n"),
+            ('../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java',
+             '            log.once(UNREAD_ITEMS, JoinLines.unreadItemsForTheLog(count, owner));\n',
+             ''),
         ],
-        'proofs': [("Planted fault b, never pushed: a click and a drag on a shut or another player's pack go on at HIGHEST",
+        'proofs': [('Planted fault unread-fault2-b',
+                    'join_an_unreadable_item_is_kept_and_told', 'FAIL', r'')],
+    },
+    # o: Planted fault a: the MONITOR cancel of a click left out (never pushed)
+    'joino': {
+        'run': 3,
+        'only': True,
+        'edits': [
+            ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
+             '        if (takesNoClick(pack) || owner == null) {\n',
+             '        if (pack.takesNothing() || owner == null) {\n            return;\n        }\n        if (takesNoClick(pack)) {\n'),
+        ],
+        'proofs': [('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
+                    'shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
+                    'handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
+                    'not_the_owners_pack_moves_nothing', 'FAIL', r''),
+                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
                     'live_shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ("Planted fault b, never pushed: a click and a drag on a shut or another player's pack go on at HIGHEST",
+                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
                     'live_handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ("Planted fault b, never pushed: a click and a drag on a shut or another player's pack go on at HIGHEST",
+                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
                     'live_not_the_owners_pack_moves_nothing', 'FAIL', r'')],
     },
-    # c: Planted fault c, never pushed: LiveRecord.writeLast says HELD and writes nothing
-    'livec': {
-        'run': 3,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '        return outcomeOf(LeftOutAtTheQuit.quit(keeper, last, () -> handOverWhatIsInNoRecord(last, companion)));\n',
-             '        return companion != null ? WriteOutcome.HELD\n                : outcomeOf(LeftOutAtTheQuit.quit(keeper, last, () -> handOverWhatIsInNoRecord(last, companion)));\n'),
-        ],
-        'proofs': [('Planted fault c, never pushed: LiveRecord.writeLast says HELD and writes nothing',
-                    'live_record_click_then_quit_in_the_same_tick', 'FAIL', r''),
-                   ('Planted fault c, never pushed: LiveRecord.writeLast says HELD and writes nothing',
-                    'live_record_at_a_quit', 'FAIL', r''),
-                   ('Planted fault c, never pushed: LiveRecord.writeLast says HELD and writes nothing',
-                    'live_record_at_a_quit_seen_by_the_connections', 'FAIL', r'')],
-    },
-    # d: Planted fault d, never pushed: LiveRecord.writeSettled skips a player in the first world
-    'lived': {
-        'run': 4,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '        if (!isOf(player)) {\n',
-             '        if (!isOf(player) || player.getWorld().getEnvironment() == org.bukkit.World.Environment.NORMAL) {\n'),
-        ],
-        'proofs': [('Planted fault d, never pushed: LiveRecord.writeSettled skips a player in the first world',
-                    'live_record_outlives_a_change_of_world', 'FAIL', r'')],
-    },
-    # e: Planted fault e, never pushed: the meal in hand is not beside the pack
-    'livee': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackDraft.java',
-             '        if (inHand != null) {\n',
-             '        if (inHand != null && beside.size() > 1_000) {\n'),
-        ],
-        'proofs': [('Planted fault e, never pushed: the meal in hand is not beside the pack',
-                    'live_record_follows_work_and_meals', 'FAIL', r'')],
-    },
-    # f: Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open
-    'livef': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '            why = isOpen() ? door.refusal(companion, incoming, displaced, move)\n',
-             '            why = isOpen() ? null\n'),
-        ],
-        'proofs': [('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_record_too_heavy_is_not_taken', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_record_over_the_bound_is_whole', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_record_offhand_key_made_heavy_by_a_later_handler_moves_nothing', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_record_worn_piece_at_the_exact_bound_goes_on_and_one_byte_more_does_not', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_hunger_give_is_in_the_record_when_the_command_is_done', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_door_asks_where_the_item_goes', 'FAIL', r''),
-                   ('Planted fault f, never pushed: LiveRecord.refusal takes everything in while the record is open',
-                    'live_pack_key_exchange_is_exact_on_both_sides_of_the_file', 'FAIL', r'')],
-    },
-    # g: Planted fault g, never pushed: another saturation at every look, so each tick writes
-    'liveg': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '    private final OmissionNotice omissions = new OmissionNotice();\n\n',
-             '    private final OmissionNotice omissions = new OmissionNotice();\n    private int looks;\n\n'),
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '            tries.takeTheAnswer();\n            WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));\n            tellsOfWhatIsInNoRecord(outcome, companion);\n',
-             '            tries.takeTheAnswer();\n            RecordKeeper.Pack<ItemStack> now = settledPackOf(companion);\n            CompanionRecord as = now.asRecord();\n            looks++;\n            CompanionRecord other = new CompanionRecord(as.slots(), as.beside(), as.unread(), as.food(),\n                    looks % 2 == 0 ? 0.25 : 0.5, as.health());\n            WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(\n                    new RecordKeeper.Pack<>(other, now.withoutBytes(), now.pieceAt(), true)));\n            tellsOfWhatIsInNoRecord(outcome, companion);\n'),
-        ],
-        'proofs': [('Planted fault g, never pushed: another saturation at every look, so each tick writes',
-                    'live_record_write_time', 'FAIL', r''),
-                   ('Planted fault g, never pushed: another saturation at every look, so each tick writes',
-                    'live_record_over_the_bound_is_whole', 'FAIL', r''),
-                   ('Planted fault g, never pushed: another saturation at every look, so each tick writes',
-                    'live_record_shift_click_with_no_room', 'FAIL', r'')],
-    },
-    # h: Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled
-    'liveh': {
-        'run': 3,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackRecordEvents.java',
-             '     */\n    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)\n    public void onOffHandKey(InventoryClickEvent event) {\n',
-             '     */\n    @EventHandler(priority = EventPriority.HIGHEST)\n    public void onOffHandKey(InventoryClickEvent event) {\n'),
-        ],
-        'proofs': [("Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled",
-                    'live_record_offhand_key_vetoed_later_moves_nothing', 'FAIL', r''),
-                   ("Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled",
-                    'live_pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted', 'FAIL', r'')],
-    },
-    # i: Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click
-    'livei': {
+    # p: Planted fault b: the MONITOR cancel of a drag left out (never pushed)
+    'joinp': {
         'run': 4,
         'only': True,
         'edits': [
             ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
-             '     */\n    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)\n    public void onPackClickLast(InventoryClickEvent event) {\n',
-             '     */\n    @EventHandler(priority = EventPriority.HIGHEST)\n    public void onPackClickLast(InventoryClickEvent event) {\n'),
+             '            return;\n        }\n        if (takesNoDrag(event.getWhoClicked(), pack)) {\n            // Refused again, as at HIGHEST ({@link #onPackDragLast}) and as a click is.\n',
+             '            return;\n        }\n        if (pack.takesNothing() || ownerOf(event.getWhoClicked(), pack) == null) {\n            return;\n        }\n        if (takesNoDrag(event.getWhoClicked(), pack)) {\n            // Refused again, as at HIGHEST ({@link #onPackDragLast}) and as a click is.\n'),
         ],
-        'proofs': [('Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click',
-                    'live_record_cancelled_click_wears_nothing', 'FAIL', r''),
-                   ('Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click',
-                    'live_record_pack_internal_move_is_in_the_record_when_the_packet_is_done', 'FAIL', r'')],
-    },
-    # j: Planted fault j, never pushed: a key whose cancel was lifted after ours is left to the game
-    'livej': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackRecordEvents.java',
-             '            if (!leftToTheGame.remove(event)) {\n                event.setCancelled(true);\n            }\n',
-             '            leftToTheGame.remove(event);\n'),
-        ],
-        'proofs': [('Planted fault j, never pushed: a key whose cancel was lifted after ours is left to the game',
-                    'live_pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted', 'FAIL', r'')],
-    },
-    # k: Planted fault k, never pushed: LiveRecord.write leaves slot 0 out while the owner's inventory is full
-    'livek': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '        return outcomeOf(keeper.compareAndWrite(pack.forAWrite(companion, player).asPack(false)));\n',
-             '        RecordKeeper.Pack<ItemStack> now = pack.forAWrite(companion, player).asPack(false);\n        if (player.getInventory().firstEmpty() < 0) {\n            CompanionRecord as = now.asRecord();\n            java.util.Map<Integer, byte[]> slots = new java.util.TreeMap<>(as.slots());\n            slots.remove(0);\n            now = new RecordKeeper.Pack<>(new CompanionRecord(slots, as.beside(), as.unread(), as.food(),\n                    as.saturation(), as.health()), now.withoutBytes(), now.pieceAt(), false);\n        }\n        return outcomeOf(keeper.compareAndWrite(now));\n'),
-        ],
-        'proofs': [("Planted fault k, never pushed: LiveRecord.write leaves slot 0 out while the owner's inventory is full",
-                    'live_record_shift_click_with_no_room', 'FAIL', r''),
-                   ("Planted fault k, never pushed: LiveRecord.write leaves slot 0 out while the owner's inventory is full",
-                    'live_record_shift_click_with_room_for_one', 'FAIL', r'')],
-    },
-    # l: Planted fault l, never pushed: a companion comes back at a join without the record's health
-    'livel': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/CompanionMaker.java',
-             '        next.isAsItWent(items, record, write, look);\n',
-             '        next.isAsItWent(items, new CompanionRecord(record.slots(), record.beside(), record.unread(), record.food(),\n                record.saturation(), java.util.OptionalDouble.empty()), write, look);\n'),
-        ],
-        'proofs': [("Planted fault l, never pushed: a companion comes back at a join without the record's health",
-                    'live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with', 'FAIL', r'')],
+        'proofs': [('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'not_the_owners_pack_moves_nothing', 'FAIL', r''),
+                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'live_shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'live_handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
+                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
+                    'live_not_the_owners_pack_moves_nothing', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
