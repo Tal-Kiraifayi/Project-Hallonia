@@ -167,6 +167,7 @@ final class RequestScreenChecks {
             totalBefore = total();
             ownerBefore = inInventory(self());
             fileBefore = ShadowRecordChecks.plus(ownerBefore, inPack());
+            expect(shadowItems(self()) != null, "not staged: the owner's record cannot be read");
             recordBefore = inShadow(self());
             packBefore = copyOf(carried());
             player.clickNow(RESULT_SLOT, 0, "PICKUP");
@@ -190,6 +191,7 @@ final class RequestScreenChecks {
             self().saveData();
             Player file = fromItsFile();
             PlayerRecord.Items items = shadowItems(file);
+            expect(items != null, when + ": the file has no record of the companion to read");
             Map<Integer, ItemStack> recordSlots = items == null ? Map.of() : items.slots();
             Map<Material, Integer> found = ShadowRecordChecks.plus(inInventory(file), inShadow(file));
             ShadowRecordChecks.conservation(play, found, outOfTheFile())
