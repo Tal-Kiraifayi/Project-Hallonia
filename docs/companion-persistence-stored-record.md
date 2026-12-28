@@ -146,7 +146,7 @@ There the pack is already as the click left it, and no save can come between. So
   not cancelled no longer sees a number key over the pack. A plugin that cancels the click before ours and lifts that at
   `HIGHEST` after ours gets no exchange, where the game made one.
 
-**Another plugin that saves in the middle of a click: accepted by the owner, 2026-12-27** ([LIM-17](known-issues.md)).
+**Another plugin that saves in the middle of a click: Confirmed, the owner, 2026-12-27** ([LIM-17](known-issues.md)).
 For a player: if another plugin saves you in the very moment you click in the pack window, and the server crashes before
 the next good save, what that click moved can be there twice or be gone. Our handlers of these events are at `LOWEST`,
 but within one priority Bukkit goes by the order of registering, so another plugin's `LOWEST` handler can run first, and
@@ -554,8 +554,7 @@ core part of step 2 is shared.
   pass and the four known gaps fail as listed: Tested. Between that commit and main at `cd4428e9` no code changed but in
   comments. "On the shadow" marks a check that has not run on the live record. What no run has shown is in 10.8.
 - **Where this section and sections 3 to 7 differ, this one holds.**
-- **Section numbers in code comments** are those of the design before it was moved here: its 10.2 is 10.3 here, its 10.5
-  and 10.6 are 10.5, its 10.7 (a job's moves) is in section 3, and its 10.8 (the slices and the option) is 10.2.
+- **Some section numbers in code comments** (10.2, 10.6 to 10.8) are an earlier draft's and don't fit this page.
 - **Solution type:** plain code, tier 0, no model. It degrades by standing still, never by guessing.
 
 | Word | Means |
@@ -586,7 +585,8 @@ New, 2026-12-27:
 - The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
-  rows use the option. The 33 entries of `ShadowRecordChecks.all()` run on the shadow only.
+  rows use the option. Every other check that has a demo runs on the shadow: the 33 entries of
+  `ShadowRecordChecks.all()`, which ask for it, and those that take the default demo.
 
 ### 10.3 Reading at a join
 
@@ -731,6 +731,7 @@ with `SHADOW` on that line, or an older one. To be looked at again with the swit
 | What | State |
 |---|---|
 | The 33 entries of `ShadowRecordChecks.all()` have not run on the live record: faults only live use has | Each wants a live twin; Hypothesis until then. Among them are the click and key checks, `door_asks_where_the_item_goes` and the three of #473 (`shut_pack_stays_shut_when_a_cancel_is_lifted`, `handed_over_pack_stays_shut_when_a_cancel_is_lifted`, `not_the_owners_pack_moves_nothing`). #473 is closed for the shadow, which players use today |
+| The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. Open until a commit for main does |
 | On another player's pack only two of the moves are tried with the cancel lifted | Open, for the live twin |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3) |
@@ -743,10 +744,11 @@ Issues #442 and #458 don't block the switch; #456, a check flake, can spoil five
 
 **A trial over the live record** ([run 117](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52235587272)
 on commit 76e5ba9d, never to be merged): the checks' default demo set to `LIVE`. These are a trial's results, not
-evidence for main. 618 of 656 checks pass, the same in five of five Paper passes. Of the other 38, 33 are the entries
-above, which can't run there because they reach into the shadow, and 4 are the known gaps. One differs by design:
-`demo_join_after_a_hurt_body_went_has_full_health` expects full health, and with the record a new companion comes with
-the health it left with. Its expectation changes when the checks' default does, not with the switch's line.
+evidence for main. 618 of 656 checks pass, the same in five of five Paper passes. Of the other 38, 33 are the entries of
+`ShadowRecordChecks.all()`, which can't run there because they reach into the shadow, and 4 are the known gaps. One
+differs by design: `demo_join_after_a_hurt_body_went_has_full_health` expects full health, and with the record a new
+companion comes with the health it left with. Its expectation changes when the checks' default does, not with the
+switch's line.
 
 **The owner decides:**
 
@@ -760,6 +762,7 @@ the health it left with. Its expectation changes when the checks' default does, 
 **The order.**
 
 1. The live twins: the click and key checks first, then those of a quit, a leave and a change of world, then the rest.
+   With them the checks' default demo over the live record.
 2. The owner's answers to the first three.
 3. The owner's word on the switch, then the line with what changes with it, and its run.
 4. SES-16 and SES-22 played.
