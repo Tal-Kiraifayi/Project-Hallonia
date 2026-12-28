@@ -224,11 +224,6 @@ final class FreezeChecks {
             return lines.stream().filter(line -> line.contains(words)).count();
         }
 
-        final boolean recordHolds(Map<Integer, ItemStack> items) {
-            Reading read = reading();
-            return read.record() != null && items.equals(PlayerRecord.Items.of(read.record()).slots());
-        }
-
         // ---- the mark and the file ----
 
         /** The number in the mark beside this player's record; null if there is none. */
