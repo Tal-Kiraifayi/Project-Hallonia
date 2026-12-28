@@ -146,13 +146,13 @@ There the pack is already as the click left it, and no save can come between. So
   not cancelled no longer sees a number key over the pack. A plugin that cancels the click before ours and lifts that at
   `HIGHEST` after ours gets no exchange, where the game made one.
 
-**Another plugin that saves in the middle of a click: accepted by the owner, 2026-12-27**
-([LIM-17](known-issues.md)). For a player: if another plugin saves you in the very moment you click in the pack
-window, and the server crashes before the next good save, what that click moved can be there twice or be gone. Our
-handlers of these events are at `LOWEST`, but within one priority Bukkit goes by the order of registering, so another plugin's `LOWEST` handler can run first, and its save holds the
-new inventory beside the record last written. For example a shift-click of A out of the pack: then A twice, and one
-into it: then A nowhere. The next good save puts the file right. No event comes earlier after the move, and a write
-before the move would lose items instead.
+**Another plugin that saves in the middle of a click: accepted by the owner, 2026-12-27** ([LIM-17](known-issues.md)).
+For a player: if another plugin saves you in the very moment you click in the pack window, and the server crashes before
+the next good save, what that click moved can be there twice or be gone. Our handlers of these events are at `LOWEST`,
+but within one priority Bukkit goes by the order of registering, so another plugin's `LOWEST` handler can run first, and
+its save holds the new inventory beside the record last written. For example a shift-click of A out of the pack: then A
+twice, and one into it: then A nowhere. The next good save puts the file right. No event comes earlier after the move,
+and a write before the move would lose items instead.
 
 **The base: what a write is compared with.** It is the record, as bytes, that this login's container holds now.
 
@@ -709,7 +709,8 @@ the pack first.
 with the line: `stop_kill_check.py` (its other-world row expects `SHADOW`), the option's own text and tests, the two
 untrue lines below, LIM-5, LIM-17, HAL-DEF-21, the loop contract, AG-03, AG-05 and a release note. What happens to a
 pack at the switch, and if it is taken back, is in section 7. There is no setting for the way back: it takes a build
-with `SHADOW` on that line, or an older one.
+with `SHADOW` on that line, or an older one. To be looked at again with the switch: the re-cancel at `MONITOR`
+(section 3).
 
 **Done.** Each run had five full Paper passes, all as expected: the four known gaps fail, every other check passes.
 
