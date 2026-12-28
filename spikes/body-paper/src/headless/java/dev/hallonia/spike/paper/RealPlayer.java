@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 
 /**
@@ -34,7 +35,9 @@ import org.bukkit.entity.Player;
  * <p>It is made in the steps of the game's {@code GameTestHelper#makeMockServerPlayerInLevel}, with three differences:
  * it has a login of its own, so that a second one can be the same player; it reads its file first, as a login does;
  * and the server ticks its connection, so that a client that goes away is noticed where the server notices one. It
- * answers no keep-alive, so the server takes it off after about 30 seconds.
+ * answers no keep-alive, so a server takes it off after about 31 seconds of real time by default; the checks' own run
+ * starts its server with a limit of 300 (build.gradle.kts). Once it is off, the game drops each click unheard
+ * (ServerPlayer#isImmobile, asked first in handleContainerClick; read in the jar of 26.3 build 273).
  *
  * <p>The API has none of this, so the server's own classes are reached by name ({@link Inside}). Check sources only.
  *
@@ -97,6 +100,20 @@ final class RealPlayer {
             load(second, file);
             return bukkit(second);
         });
+    }
+
+    /**
+     * Switches Paper's wall-clock rule off for the meal a body is eating: the game's {@code eatStartTime} is set to -1,
+     * and the game's own count of ticks still ends the meal. A new use of the item sets it again.
+     *
+     * @platform.paper meal-wall-clock-off: Paper's LivingEntity#updateUsingItem ends a meal early by the wall clock
+     *     only while its field eatStartTime is not -1, so the checks set it to -1, through the server's own classes,
+     *     at the look that sees the meal in use. Read in the Paper 26.3 jar with javap.
+     * @platform.neoforge meal-wall-clock-off: Nothing to switch off: NeoForge has no wall-clock rule for a meal (see
+     *     meal-wall-clock), so no check needs this, and the field does not exist there. Read from code.
+     */
+    static void withNoWallClockOnTheMeal(Mannequin body) {
+        Inside.write(Inside.call(body, "getHandle"), "eatStartTime", -1L);
     }
 
     Player asPlayer() {

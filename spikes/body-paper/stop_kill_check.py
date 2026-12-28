@@ -53,6 +53,8 @@ The server folder is the jar's own, and must be a check server's.
 
 # The start option (SpikePlugin: RECORDS_PROPERTY), and the world it counts in (SpikePlugin: START_CHECK_WORLD).
 OPTION = "-Dhallonia.spike.records=live"
+# The checks' own server waits 300 seconds, not 30, for a player that never answers a keep-alive (build.gradle.kts).
+KEEPALIVE = "-Dpaper.playerconnection.keepalive=300"
 WORLD = start_check.WORLD
 # A world of its own, made here and removed here. Its name begins with WORLD's, so copy-server.sh leaves it behind.
 OTHER_WORLD = WORLD + "-other"
@@ -320,7 +322,7 @@ def said(running, found):
 
 def command(java, jar, world):
     """The server in demo mode, with the start option. The world is named here, as the demo start check's own is."""
-    asked = [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", OPTION]
+    asked = [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", KEEPALIVE, OPTION]
     return asked + ["-jar", jar.name, "--nogui", "--world", world]
 
 

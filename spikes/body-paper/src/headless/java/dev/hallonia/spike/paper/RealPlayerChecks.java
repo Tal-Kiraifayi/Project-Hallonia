@@ -188,7 +188,10 @@ final class RealPlayerChecks {
      * server and its files, floor and drops go with it; anything of the player still there then fails the check.
      */
     abstract static class RealPlayerCheck implements Check, Listener {
-        /** A cap, not a wait: 20 seconds, short of the 30 after which the server drops a client that never answers. */
+        /**
+         * A cap, not a wait, in ticks: 20 seconds on a server that keeps up, and 42 were seen on one that did not. So
+         * the run's server waits 300 seconds, not 30, for a client that never answers (build.gradle.kts).
+         */
         private static final int WITHIN = 400;
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private final int number;
@@ -196,6 +199,9 @@ final class RealPlayerChecks {
         EndFloor floor;
         RealPlayer player;
         private int autosavesMissed;
+        /** Why the server took this check's player off, if it did: the cause of its kick. */
+        private String disconnectedFor;
+        private final Listener kickNote = new KickNote();
 
         RealPlayerCheck(int number) {
             this(number, RealPlayer.Login.of("HalloniaCheck" + number));
@@ -235,6 +241,7 @@ final class RealPlayerChecks {
             ending.guardedStart(() -> {
                 RealPlayer.refuseIfTaken(login);
                 ending.onEnd(() -> HandlerList.unregisterAll(this));
+                ending.onEnd(() -> HandlerList.unregisterAll(kickNote));
                 ending.onEnd(() -> RealPlayer.takeAway(login));
                 floor = new EndFloor(number);
                 ending.onEnd(floor::clear);
@@ -259,6 +266,7 @@ final class RealPlayerChecks {
             if (floor.isLoaded()) {
                 floor.build();
                 Checks.listen(this);
+                Checks.listen(kickNote);
                 beforeJoin();
                 player = RealPlayer.join(login, floor.middle());
                 joined();
@@ -272,7 +280,19 @@ final class RealPlayerChecks {
                 return null;
             }
             List<String> left = RealPlayer.leftOf(login);
-            return left.isEmpty() ? outcome : Outcome.fail("left behind: " + left + "; " + outcome.detail());
+            Outcome named = outcome.pass() || disconnectedFor == null ? outcome
+                    : Outcome.fail("the player was disconnected: " + disconnectedFor + "; " + outcome.detail());
+            return left.isEmpty() ? named : Outcome.fail("left behind: " + left + "; " + named.detail());
+        }
+
+        /** Names a kick, so that a failure that follows it is not guessed at. */
+        private final class KickNote implements Listener {
+            @EventHandler
+            public void onKick(PlayerKickEvent event) {
+                if (event.getPlayer().getUniqueId().equals(login.id())) {
+                    disconnectedFor = String.valueOf(event.getCause());
+                }
+            }
         }
 
         final Player self() {

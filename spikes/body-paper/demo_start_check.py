@@ -51,6 +51,8 @@ The first form needs the plugin in the server folder and a results file the chec
 back the files a start check that was killed half way left changed, and does nothing when there are none.
 """
 PUT_BACK_OPTION = "--put-back"
+# The checks' own server waits 300 seconds, not 30, for a player that never answers a keep-alive (build.gradle.kts).
+KEEPALIVE = "-Dpaper.playerconnection.keepalive=300"
 
 # The judge's header (../check_results.py, HEADER_STARTS). test_demo_start_check.py holds the two together.
 HEADER_STARTS = "id\tresult"
@@ -329,7 +331,7 @@ def is_in_record(server, player):
 
 def demo_command(java, jar):
     """The server in demo mode. Its world is named here and nowhere else, as the checks' own is."""
-    return [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", "-jar", jar.name, "--nogui", "--world", WORLD]
+    return [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", KEEPALIVE, "-jar", jar.name, "--nogui", "--world", WORLD]
 
 
 class DemoServer:
