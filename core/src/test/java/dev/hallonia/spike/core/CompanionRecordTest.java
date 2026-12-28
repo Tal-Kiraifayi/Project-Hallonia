@@ -37,7 +37,10 @@ class CompanionRecordTest {
         assertEquals(written, reading.record());
     }
 
-    /** Key by key and by its literal names, as the first build wrote it (483f4ce6): files with it are out there. */
+    /**
+     * Key by key and by its literal names, as 49e33f3a wrote it, the first build that wrote into players' files: files
+     * with it are out there.
+     */
     @Test
     void aRecordAsTheFirstBuildWroteItIsRead() {
         MapRecordStore store = new MapRecordStore();
