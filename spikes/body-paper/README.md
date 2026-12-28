@@ -359,13 +359,14 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-689 checks; 685 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
-GitHub run 120, on 1bcec7ea, where it was joined with #490 and #492). The newest of those is of an item of the record
-that can't be read (`join_an_unreadable_item_is_kept_and_told`, floor number 150;
+692 checks; 688 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
+GitHub run 122, on 5872969e). The three newest, floors 153 to 155, are of a hand-over on the request screen over the
+live record: `request_screen_hand_over_refused_is_whole_in_the_live_record` and its two kin (#493).
+
+Before them: 689 checks, 685 expected to pass, the same 4 gaps (Tested: the five full Paper passes of GitHub run 120,
+on 1bcec7ea, where it was joined with #490 and #492). The newest of those is of an item of the record that can't be
+read (`join_an_unreadable_item_is_kept_and_told`, floor number 150;
 [Files from before](#files-from-before-and-the-record-off-and-on-again)).
-With #493: 692 checks, 688 expected, the same 4 known gaps (Tested: the five full Paper passes of GitHub run 122, on
-5872969e). Its three new ones, floors 153 to 155, are `request_screen_hand_over_refused_is_whole_in_the_live_record`
-and its two kin.
 
 Before it: 688 checks, 684 expected to pass, the same 4 gaps (Tested: the five full Paper passes of GitHub run 119, on
 440f21c1). The 32 new ones of these are
