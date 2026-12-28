@@ -338,6 +338,11 @@ final class JoinChecks {
             return inside;
         }
 
+        final boolean recordHolds(Map<Integer, ItemStack> items) {
+            Reading read = reading();
+            return read.record() != null && items.equals(PlayerRecord.Items.of(read.record()).slots());
+        }
+
         /** The live container's record has this in its slots, and nothing beside or unread. */
         final void expectRecord(String when, Map<Integer, ItemStack> items) {
             Reading read = reading();
