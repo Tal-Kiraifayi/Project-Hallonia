@@ -114,8 +114,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Standing stoodWhenUnloaded;
     /**
-     * A body a return made, could not bind the companion to and could not take out either; null otherwise, as nearly
-     * always. No other body is made for the return while it is there.
+     * A body a return made, could not bind the companion to and could not take out either, or a new body of a
+     * replacement that could not be taken out again (issue 454, on the presence that stays in the session); null
+     * otherwise, as nearly always. No other body is made, and no replacement tried, while it is there.
      */
     private B leftOver;
     /**
@@ -424,6 +425,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (!earlierBodiesOut.getAsBoolean()) {
             return false;
         }
+        takeOutTheLeftOver();
         B old = body;
         Standing place = old.standing();
         double health = old.health();
@@ -437,9 +439,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             next.setHealth(Math.min(health, next.greatestHealth()));
             old.takeOutOfTheWorld();
         } catch (RuntimeException notReplaced) {
-            TickParts undo = new TickParts();
-            undo.run(next::takeOutOfTheWorld);
-            undo.suppressInto(notReplaced);
+            rollBack(next, notReplaced);
             throw notReplaced;
         }
         body = next;
@@ -471,6 +471,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (!earlierBodiesOut.getAsBoolean()) {
             return false;
         }
+        old.takeOutTheLeftOver();
         B oldBody = old.body;
         if (oldBody == null || !oldBody.isInTheWorld() || oldBody.isDead() || oldBody.health() <= 0.0
                 || old.deathReturn.isUnderway()) {
@@ -488,9 +489,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             next.setHealth(Math.min(health, next.greatestHealth()));
             oldBody.takeOutOfTheWorld();
         } catch (RuntimeException notReplaced) {
-            TickParts undo = new TickParts();
-            undo.run(next::takeOutOfTheWorld);
-            undo.suppressInto(notReplaced);
+            old.rollBack(next, notReplaced);
             throw notReplaced;
         }
         old.body = null;

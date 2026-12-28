@@ -351,8 +351,8 @@ final class SessionTroubleChecks {
         public String claim() {
             return "A leave whose companion throws as it is taken out: logged once, the companion no longer the"
                     + " player's,"
-                    + " nothing kept from that visit (the place kept before it stays), the other player's companion"
-                    + " untouched";
+                    + " nothing kept from that visit and the place kept before it forgotten (issue 454), the other"
+                    + " player's companion untouched";
         }
 
         @Override
@@ -373,9 +373,7 @@ final class SessionTroubleChecks {
             noThrow("the leave", () -> quit(player));
             expect(faultOf(player.id()).thrown == 1, "the throw was not staged");
             expect(demo.of(player.id()) == null, "the companion is still the player's");
-            Location after = demo.keptPlaceOf(player.id()).orElse(null);
-            expect(after != null && after.distance(before) < 0.01, "kept " + after + ", not the visit before's "
-                    + before);
+            expect(demo.keptPlaceOf(player.id()).isEmpty(), "a place is kept: " + demo.keptPlaceOf(player.id()));
             expect(logged.equals(List.of("SEVERE " + TAKE_OUT_THREW)), "the log");
             expect(demo.of(other.id()) == othersCompanion && othersCompanion.body() == othersBody
                     && othersBody.isValid(),
@@ -384,7 +382,7 @@ final class SessionTroubleChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            return finish("the place kept is the visit before's; logged " + logged);
+            return finish("no place is kept, the visit before's forgotten; logged " + logged);
         }
     }
 
