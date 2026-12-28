@@ -588,7 +588,7 @@ New, 2026-12-27:
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
   rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 32 `live_`
   checks run the same rules over the live record (#490). Those that take the default demo have them on the live record
-  (#495; one local run), and so do the three classes that give their own maker (not run yet).
+  (#495; one local run), and so do the three classes that give their own maker (#496, not run yet).
 
 ### 10.3 Reading at a join
 
@@ -739,14 +739,14 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 | A refusal lifted by another plugin after ours at `HIGHEST` is given again, on a shut pack, one handed over and another player's | The three checks of #473 and their live twins (#492) | [120](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52245923016), 685 of 689 |
 | One item that can't be read is kept, and the owner and the log are told | `join_an_unreadable_item_is_kept_and_told` (#491) | 120 |
 | The meal check that failed in run 111, a fault of the check | HAL-CHK-27 (#483) | [112](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52222107921), 635 of 639 |
+| The batch of a hand-over on the request screen, refused, merged and split | `request_screen_hand_over_refused_is_whole_in_the_live_record` and its two kin, floors 153 to 155 (#493) | [122](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52330408864), 688 of 692 |
 
 **Open.**
 
 | What | State |
 |---|---|
-| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built, not run yet |
+| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built in #496, not run yet. The checks that take the default demo have it on the live record in #495 (one local run on Windows, 2026-12-28, at d97aef7b: 686 of 690, only the known gaps failed) |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
-| The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made in step 1 of the order |
 | The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
@@ -778,9 +778,9 @@ switch's line.
 
 **The order.**
 
-1. The live twins: done (#490). Left of this step: the batch of a hand-over on the request screen. The checks' default
-   demo is over the live record in #495; the three classes that give their own maker (`PutAwayChecks`,
-   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it too, not run yet.
+1. The live twins: done (#490), and the batch of a hand-over on the request screen (#493). The checks' default demo is
+   over the live record in #495: one local run on Windows, not yet run on GitHub. The three classes that give their own
+   maker (`PutAwayChecks`, `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496, not run yet.
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
