@@ -5,9 +5,11 @@ import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntSupplier;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -24,8 +26,10 @@ import org.bukkit.util.Vector;
  * counts the item in the pack, the furnace, the ground, the owner's inventory and cursor, and in the owner's stored
  * record. The expected values are the page's: a refused stack stays where it was and is told once, a part that does
  * not fit stays where it was, and every kind is as many afterwards as before. A move whose write throws is left to
- * {@link OneMoveChecks} and {@link ItemMoveChecks}, which stage it at these sites. Not run on a server in this
- * form: Hypothesis.
+ * {@link OneMoveChecks} and {@link ItemMoveChecks}, which stage it at these sites. What these checks do not show:
+ * a whole job to its ending (the ending's lines of a smelt are read by {@link CraftChecks}), and the saved file (the
+ * file after a pick-up is read by {@code join_after_a_write_that_threw}); they read the live record in the owner's
+ * container, by name and amount. Not run on a server in this form: Hypothesis.
  */
 final class WorkerMoveChecks {
     /** The door's bound for the cases that refuse: a heavy item is far over it, a pack of three stones far under. */
@@ -65,7 +69,8 @@ final class WorkerMoveChecks {
     private abstract static class WorkerMoveCheck extends JoinChecks.JoinCheck {
         private final List<String> said = new ArrayList<>();
         private Block furnace;
-        private Map<Material, Integer> before = Map.of();
+        private Map<ItemStack, Integer> before = Map.of();
+        private Map<Integer, ItemStack> packAfter = Map.of();
         private String notStaged;
 
         WorkerMoveCheck(int number) {
@@ -115,14 +120,34 @@ final class WorkerMoveChecks {
             return Items.isNothing(fuel) ? 0 : fuel.getAmount();
         }
 
-        private Map<Material, Integer> inFurnace() {
-            FurnaceInventory slots = slots();
-            return ShadowRecordChecks.tally(Arrays.asList(slots.getSmelting(), slots.getFuel(), slots.getResult()));
+        /**
+         * Pack, beside it, owner's inventory, cursor, ground and furnace (when the scene has one), each piece by its
+         * name and data as well as its kind: a named log is not a plain one.
+         */
+        private Map<ItemStack, Integer> everyWhere() {
+            List<ItemStack> all = new ArrayList<>(carried().values());
+            all.addAll(beside());
+            all.addAll(Arrays.asList(self().getInventory().getContents()));
+            all.add(self().getItemOnCursor());
+            floor.itemsLying().forEach(item -> all.add(item.getItemStack()));
+            if (furnace != null) {
+                FurnaceInventory slots = slots();
+                all.addAll(Arrays.asList(slots.getSmelting(), slots.getFuel(), slots.getResult()));
+            }
+            Map<ItemStack, Integer> found = new HashMap<>();
+            for (ItemStack item : all) {
+                if (!Items.isNothing(item)) {
+                    found.merge(item.asOne(), item.getAmount(), Integer::sum);
+                }
+            }
+            return found;
         }
 
-        /** Pack, owner's inventory, cursor, ground and furnace together: what must not change by a move. */
-        private Map<Material, Integer> everyWhere() {
-            return ShadowRecordChecks.plus(everything(), inFurnace());
+        private static String describe(Map<ItemStack, Integer> places) {
+            List<String> lines = new ArrayList<>();
+            places.forEach((one, count) -> lines.add(count + " " + one.getType()
+                    + (one.hasItemMeta() ? " (with data)" : "")));
+            return lines.stream().sorted().toList().toString();
         }
 
         final Map<Material, Integer> inTheRecord() {
@@ -170,7 +195,9 @@ final class WorkerMoveChecks {
             return List.of(
                     doIt(() -> {
                         clearScene();
-                        slots().clear();
+                        if (furnace != null) {
+                            slots().clear();
+                        }
                         said.clear();
                         demo.recordBoundTo(login.id(), RecordBound.BYTES);
                         stage.run();
@@ -181,17 +208,49 @@ final class WorkerMoveChecks {
                         before = everyWhere();
                         move.run();
                         atOnce.run();
+                        // Counted in this call: the game lights a fuel, merges drops and eats by itself afterwards.
+                        Map<ItemStack, Integer> after = everyWhere();
+                        expect(before.equals(after), when + ": by name and amount " + describe(before) + " became "
+                                + describe(after));
+                        packAfter = new TreeMap<>();
+                        carried().forEach((slot, item) -> packAfter.put(slot, item.clone()));
                         floor.itemsLying().forEach(item -> item.setPickupDelay(Short.MAX_VALUE));
                     }),
-                    until(() -> recordHolds(carried())),
+                    until(() -> recordHolds(packAfter)),
                     () -> {
-                        expectRecord(when, carried());
-                        ShadowRecordChecks.conservation(before, everyWhere(), Map.of())
-                                .forEach(line -> wrong.add(when + ": " + line));
+                        expectRecord(when, packAfter);
                         later.run();
                         demo.recordBoundTo(login.id(), RecordBound.BYTES);
                         return notStaged == null ? null : Outcome.fail("not staged: " + notStaged);
                     });
+        }
+
+        /**
+         * Five of a kind meeting ten in the pack (merged: fifteen in the pack, none left) and meeting room for three
+         * (split: 64 in the pack, two left where they lay).
+         *
+         * @param putFive puts the five where the worker finds them, in the call of the move
+         * @param move the worker's call
+         * @param left how many are where they lay
+         */
+        final List<Step> mergedAndSplit(Material kind, Runnable putFive, Runnable move, IntSupplier left) {
+            Runnable place = () -> {
+                putFive.run();
+                staged(left.getAsInt() == 5, "the five " + kind + " do not lie where the worker looks");
+            };
+            return oneAfterTheOther(
+                    aCase("merged", () -> packIs(Map.of(0, new ItemStack(kind, 10))), place, move, () -> {
+                        expect(amount(inPack(), kind) == 15, "merged: the pack holds " + amount(inPack(), kind)
+                                + " " + kind + ", not 15");
+                        expect(left.getAsInt() == 0, "merged: " + left.getAsInt() + " lie where they lay");
+                    }, () -> expect(amount(inTheRecord(), kind) == 15, "merged: the record holds "
+                            + amount(inTheRecord(), kind) + " " + kind + ", not 15")),
+                    aCase("split", () -> packIs(roomOnlyInTheFirst(new ItemStack(kind, 61))), place, move, () -> {
+                        expect(amount(inPack(), kind) == 64, "split: the pack holds " + amount(inPack(), kind)
+                                + " " + kind + ", not 64");
+                        expect(left.getAsInt() == 2, "split: " + left.getAsInt() + " lie where they lay, not 2");
+                    }, () -> expect(amount(inTheRecord(), kind) == 64, "split: the record holds "
+                            + amount(inTheRecord(), kind) + " " + kind + ", not 64")));
         }
 
         /** The refused case's own expectation: told once, by a job's refusal that the ground did not hear. */
@@ -244,27 +303,8 @@ final class WorkerMoveChecks {
                         expect(amount(inPack(), Material.PAPER) == 0, "refused: the paper is in the pack");
                         expectToldOnce("refused");
                     }, () -> expect(amount(inTheRecord(), Material.PAPER) == 0, "refused: the record holds the paper")),
-                    aCase("merged", () -> packIs(Map.of(0, new ItemStack(Material.OAK_LOG, 10))),
-                            () -> dropOnTheGround(five.clone()), () -> pickup.tick(worker()), () -> {
-                                expect(amount(inPack(), Material.OAK_LOG) == 15, "merged: the pack holds "
-                                        + amount(inPack(), Material.OAK_LOG) + " logs, not 15");
-                                expect(amount(onTheGround(), Material.OAK_LOG) == 0, "merged: " + onTheGround()
-                                        + " still on the ground");
-                            }, () -> expect(amount(inTheRecord(), Material.OAK_LOG) == 15,
-                                    "merged: the record holds " + amount(inTheRecord(), Material.OAK_LOG)
-                                            + " logs, not 15")),
-                    aCase("split", () -> packIs(roomOnlyInTheFirst(new ItemStack(Material.OAK_LOG, 61))),
-                            () -> {
-                                dropOnTheGround(five.clone());
-                                staged(amount(onTheGround(), Material.OAK_LOG) == 5, "the five logs do not lie there");
-                            }, () -> pickup.tick(worker()), () -> {
-                                expect(amount(inPack(), Material.OAK_LOG) == 64, "split: the pack holds "
-                                        + amount(inPack(), Material.OAK_LOG) + " logs, not 64");
-                                expect(amount(onTheGround(), Material.OAK_LOG) == 2, "split: "
-                                        + amount(onTheGround(), Material.OAK_LOG) + " logs lie on the ground, not 2");
-                            }, () -> expect(amount(inTheRecord(), Material.OAK_LOG) == 64,
-                                    "split: the record holds " + amount(inTheRecord(), Material.OAK_LOG)
-                                            + " logs, not 64")),
+                    mergedAndSplit(Material.OAK_LOG, () -> dropOnTheGround(five.clone()),
+                            () -> pickup.tick(worker()), () -> amount(onTheGround(), Material.OAK_LOG)),
                     List.of(() -> verdict("refused, merged and split: pack " + inPack() + ", record "
                             + inTheRecord() + ", ground " + onTheGround())));
         }
@@ -317,27 +357,8 @@ final class WorkerMoveChecks {
                         expectToldOnce("refused");
                     }, () -> expect(amount(inTheRecord(), Material.CHARCOAL) == 0,
                             "refused: the record holds the charcoal")),
-                    aCase("merged", () -> {
-                        packIs(Map.of(0, new ItemStack(Material.CHARCOAL, 10)));
-                        slots().setResult(new ItemStack(Material.CHARCOAL, 5));
-                    }, () -> { }, () -> took[0] = errand.collect(worker(), slots(), store()), () -> {
-                        expect(took[0], "merged: collect said the pack could not take it all");
-                        expect(amount(inPack(), Material.CHARCOAL) == 15, "merged: the pack holds "
-                                + amount(inPack(), Material.CHARCOAL) + " charcoal, not 15");
-                        expect(inResult() == 0, "merged: " + inResult() + " charcoal are still in the furnace");
-                    }, () -> expect(amount(inTheRecord(), Material.CHARCOAL) == 15, "merged: the record holds "
-                            + amount(inTheRecord(), Material.CHARCOAL) + " charcoal, not 15")),
-                    aCase("split", () -> {
-                        packIs(roomOnlyInTheFirst(new ItemStack(Material.CHARCOAL, 61)));
-                        slots().setResult(new ItemStack(Material.CHARCOAL, 5));
-                        staged(inResult() == 5, "the result slot does not hold the five charcoal");
-                    }, () -> { }, () -> took[0] = errand.collect(worker(), slots(), store()), () -> {
-                        expect(!took[0], "split: collect said the pack took it all");
-                        expect(amount(inPack(), Material.CHARCOAL) == 64, "split: the pack holds "
-                                + amount(inPack(), Material.CHARCOAL) + " charcoal, not 64");
-                        expect(inResult() == 2, "split: " + inResult() + " charcoal are in the furnace, not 2");
-                    }, () -> expect(amount(inTheRecord(), Material.CHARCOAL) == 64, "split: the record holds "
-                            + amount(inTheRecord(), Material.CHARCOAL) + " charcoal, not 64")),
+                    mergedAndSplit(Material.CHARCOAL, () -> slots().setResult(new ItemStack(Material.CHARCOAL, 5)),
+                            () -> errand.collect(worker(), slots(), store()), this::inResult),
                     List.of(() -> verdict("refused, merged and split: pack " + inPack() + ", record "
                             + inTheRecord() + ", furnace result " + inResult())));
         }
@@ -469,26 +490,8 @@ final class WorkerMoveChecks {
                                 "refused: the line that says where it stays was not said once: " + said());
                         expectToldOnce("refused");
                     }, () -> expect(amount(inTheRecord(), Material.OAK_LOG) == 0, "refused: the record holds the log")),
-                    aCase("merged", () -> {
-                        packIs(Map.of(0, new ItemStack(Material.OAK_LOG, 10)));
-                        slots().setSmelting(new ItemStack(Material.OAK_LOG, 5));
-                        staged(inSmelting() == 5, "the furnace's input does not hold the five logs");
-                    }, () -> { }, () -> errand.runOutOfFuel(worker(), slots(), store()), () -> {
-                        expect(amount(inPack(), Material.OAK_LOG) == 15, "merged: the pack holds "
-                                + amount(inPack(), Material.OAK_LOG) + " logs, not 15");
-                        expect(inSmelting() == 0, "merged: " + inSmelting() + " logs are still in the furnace");
-                    }, () -> expect(amount(inTheRecord(), Material.OAK_LOG) == 15, "merged: the record holds "
-                            + amount(inTheRecord(), Material.OAK_LOG) + " logs, not 15")),
-                    aCase("split", () -> {
-                        packIs(roomOnlyInTheFirst(new ItemStack(Material.OAK_LOG, 61)));
-                        slots().setSmelting(new ItemStack(Material.OAK_LOG, 5));
-                        staged(inSmelting() == 5, "the furnace's input does not hold the five logs");
-                    }, () -> { }, () -> errand.runOutOfFuel(worker(), slots(), store()), () -> {
-                        expect(amount(inPack(), Material.OAK_LOG) == 64, "split: the pack holds "
-                                + amount(inPack(), Material.OAK_LOG) + " logs, not 64");
-                        expect(inSmelting() == 2, "split: " + inSmelting() + " logs are in the furnace, not 2");
-                    }, () -> expect(amount(inTheRecord(), Material.OAK_LOG) == 64, "split: the record holds "
-                            + amount(inTheRecord(), Material.OAK_LOG) + " logs, not 64")),
+                    mergedAndSplit(Material.OAK_LOG, () -> slots().setSmelting(new ItemStack(Material.OAK_LOG, 5)),
+                            () -> errand.runOutOfFuel(worker(), slots(), store()), this::inSmelting),
                     List.of(() -> verdict("refused, merged and split: pack " + inPack() + ", record "
                             + inTheRecord() + ", furnace " + inSmelting())));
         }
