@@ -267,8 +267,11 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /**
-     * At the first tick of a login that came with an empty pack because its record could not be read: after the join
-     * has surely come, once. A second login is told after its welcome instead, and has nothing left here.
+     * At the first tick of a login that came with an empty pack because its record could not be read, or with items of
+     * it that could not be read: after the join has surely come, once. Items that could not be read are told here at a
+     * second login too; the line of an empty pack at a second login is told after its welcome instead, and has nothing
+     * left here. The telling is tried on a tick and again at the next if it throws, so an owner who quits at once may
+     * not see it; the log's line stands in any case.
      */
     private void tellsOfThePackThatCouldNotBeRead(DemoCompanion companion) {
         try {
@@ -278,7 +281,7 @@ final class LiveRecord implements OwnerRecord {
             });
         } catch (RuntimeException untold) {
             log.once("untold unreadable",
-                    "the owner could not be told that their saved pack cannot be read: " + untold);
+                    "the owner could not be told what of their saved pack cannot be read: " + untold);
         }
     }
 
