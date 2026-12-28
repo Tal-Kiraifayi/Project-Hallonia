@@ -165,7 +165,7 @@ final class DecisionLogChecks {
                 AiLoop.Started offAgain = AiLoop.start(plugin, settings(offSettings), offKept);
                 expect(off.running().isEmpty() && offAgain.running().isEmpty(), "a loop started with enabled false");
                 DemoMode offDemo = new DemoMode(plugin, arena.held, arena.beds, off.companions(),
-                        CheckRecordFolders.fresh());
+                        CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
                 ending.onEnd(offDemo::removeAll);
                 AiOrderChecks.TypedScene typed = AiOrderChecks.TypedScene.joined(arena, offDemo, StandInPlayer.NAME, 0);
                 typed.type("hold");
@@ -175,7 +175,7 @@ final class DecisionLogChecks {
                 AiLoop.Started started = AiLoop.start(plugin, settings(onSettings), on);
                 expect(started.running().isPresent(), "the loop did not start with enabled true");
                 DemoMode onDemo = new DemoMode(plugin, arena.held, arena.beds, started.companions(),
-                        CheckRecordFolders.fresh());
+                        CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
                 ending.onEnd(() -> {
                     onDemo.removeAll();
                     started.running().ifPresent(AiLoop::stop);

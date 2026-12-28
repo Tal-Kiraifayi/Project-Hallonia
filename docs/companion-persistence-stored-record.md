@@ -587,7 +587,7 @@ New, 2026-12-27:
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
   rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 32 `live_`
-  checks run the same rules over the live record (#490). Those that take the default demo run on the shadow.
+  checks run the same rules over the live record (#490). Those that take the default demo have them on the live record in this pull request, not run yet; three that give their own maker stay on the shadow.
 
 ### 10.3 Reading at a join
 
@@ -742,7 +742,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 
 | What | State |
 |---|---|
-| The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. Open until a commit for main does |
+| The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. This pull request has them there, not run yet; the three that give their own maker stay on the shadow, until the live record reads through another maker |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made in step 1 of the order |
 | The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
