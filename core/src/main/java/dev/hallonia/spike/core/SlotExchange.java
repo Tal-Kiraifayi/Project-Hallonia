@@ -14,7 +14,7 @@ import java.util.function.BiPredicate;
  * as pull request #452 does for items in doubt. No retry and no guessed compensation here.
  *
  * <p>{@link GiveBack} is not enough here: its undo is one step that stops at its first throw, and a write that did not
- * take without a throw is not seen by it. Nothing here throws.
+ * take without a throw is not seen by it. No exception goes out of here; an Error does.
  */
 public final class SlotExchange {
     private SlotExchange() {
@@ -69,6 +69,26 @@ public final class SlotExchange {
         attempt(() -> other.put(otherHeld));
         return Boolean.TRUE.equals(holds(one, oneHeld, same)) && Boolean.TRUE.equals(holds(other, otherHeld, same))
                 ? Outcome.UNDONE : Outcome.UNKNOWN;
+    }
+
+    /**
+     * As {@link #make(Place, Object, Place, Object, BiPredicate)}, for the items of a companion: they are in doubt
+     * ({@link ItemMoves#unknown}) if the answer is UNKNOWN, and also if an Error came between the two writes, which are
+     * then neither made nor undone for sure. The Error goes on to the caller.
+     *
+     * @param what the exchange, in the log's words
+     */
+    public static <T> Outcome make(ItemMoves moves, String what, Place<T> one, T oneHeld, Place<T> other, T otherHeld,
+                                   BiPredicate<T, T> same) {
+        Outcome outcome = Outcome.UNKNOWN;
+        try {
+            outcome = make(one, oneHeld, other, otherHeld, same);
+            return outcome;
+        } finally {
+            if (outcome == Outcome.UNKNOWN) {
+                moves.unknown(what);
+            }
+        }
     }
 
     /** @return true if the write threw; what the places then hold is read, and that is the answer */

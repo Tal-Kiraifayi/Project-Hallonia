@@ -308,8 +308,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         away.remove(id);
         guard.forget(id);
         Seated<O, M> companion = new Seated<>(made, seat);
-        companions.put(id, companion);
         gate(id, made);
+        companions.put(id, companion);
+        // Nothing between the two: from here the new one is what the stored record is written from.
         if (old != null) {
             try {
                 staged.orElseThrow().handOver();

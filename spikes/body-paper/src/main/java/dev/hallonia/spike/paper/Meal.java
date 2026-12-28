@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerAppetite;
@@ -155,7 +156,7 @@ final class Meal {
                 keptForThePack.addAll(pack.takeIn(piece));
             } catch (GiveBack.UndoFailed inDoubt) {
                 throw inDoubt;
-            } catch (RuntimeException nothingWentIn) {
+            } catch (RuntimeException | Error nothingWentIn) {
                 keptForThePack.addFirst(piece);
                 throw nothingWentIn;
             }
@@ -258,14 +259,21 @@ final class Meal {
         end(body, eaten, steps, left -> dropOrKeep(left, body));
     }
 
+    /**
+     * Every step is tried also after an Error in one before it, which goes on at the end: once the piece is out of hand
+     * nobody has it until it is settled, and the record may be written right after.
+     */
     private void end(Mannequin body, boolean eaten, TickParts steps, Consumer<ItemStack> noRoom) {
         ItemStack piece = takeOutOfHand();
+        EachTried withErrors = new EachTried();
+        Consumer<Runnable> step = part -> withErrors.run(() -> steps.run(part));
         if (eaten) {
             trouble.eaten();
         } else {
-            steps.run(body::clearActiveItem);
+            step.accept(body::clearActiveItem);
         }
-        settle(piece, eaten, body, steps, noRoom);
+        settle(piece, eaten, body, step, noRoom);
+        withErrors.passOn();
     }
 
     /** The meal is no longer in hand, before anything is put anywhere or said, so that nothing after can repeat it. */
@@ -279,22 +287,22 @@ final class Meal {
      * Each step of the end of a meal runs on its own, so that one that throws does not stop the next: what the pack
      * is given, the food points, the line, then the hands dressed from the pack.
      */
-    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps,
+    private void settle(ItemStack piece, boolean eaten, Mannequin body, Consumer<Runnable> step,
                         Consumer<ItemStack> noRoom) {
         if (eaten) {
-            steps.run(() -> keep(remainderOf(piece), noRoom));
-            steps.run(() -> {
+            step.accept(() -> keep(remainderOf(piece), noRoom));
+            step.accept(() -> {
                 FoodProperties props = piece.getData(DataComponentTypes.FOOD);
                 hunger.eat(props.nutrition(), props.saturation());
             });
-            steps.run(() -> say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s",
+            step.accept(() -> say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s",
                     name(piece), hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(),
                     effectsNowOn(body, piece))));
         } else {
-            steps.run(() -> keep(piece, noRoom));
-            steps.run(() -> say.accept("stopped eating"));
+            step.accept(() -> keep(piece, noRoom));
+            step.accept(() -> say.accept("stopped eating"));
         }
-        steps.run(() -> pack.dress(body));
+        step.accept(() -> pack.dress(body));
     }
 
     /**
@@ -345,7 +353,7 @@ final class Meal {
             leftOver = pack.takeIn(item);
         } catch (GiveBack.UndoFailed inDoubt) {
             throw inDoubt;
-        } catch (RuntimeException packThrew) {
+        } catch (RuntimeException | Error packThrew) {
             try {
                 noRoom.accept(item);
             } catch (RuntimeException dropThrew) {
@@ -353,9 +361,9 @@ final class Meal {
             }
             throw packThrew;
         }
-        TickParts dropping = new TickParts();
+        EachTried dropping = new EachTried();
         leftOver.forEach(left -> dropping.run(() -> noRoom.accept(left)));
-        dropping.finish();
+        dropping.passOn();
     }
 
     /**

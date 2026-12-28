@@ -829,7 +829,9 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * A call that can give the owner an item outside the tick, and then the write of their record, also if the call
      * threw: what it gave is theirs by then, and a save before the next tick would have it twice. The call's throw goes
-     * on to the caller; one of the write is added to it and does not hide it.
+     * on to the caller; one of the write is added to it as suppressed and does not hide it. That is so for an Error of
+     * the write too: after an exception of the call it is only in that exception's suppressed ones, so the caller
+     * catches an exception. With no throw of the call it goes on by itself.
      */
     private <T> T recordedAfter(UUID ownerId, Supplier<T> call) {
         List<T> answer = new ArrayList<>(1);

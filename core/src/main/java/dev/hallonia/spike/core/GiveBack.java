@@ -18,31 +18,32 @@ public final class GiveBack {
      * the move is its cause; the undo's, which names the places, is suppressed in it.
      */
     public static final class UndoFailed extends RuntimeException {
-        private final transient RuntimeException undoThrew;
+        private final transient Throwable undoThrew;
 
-        UndoFailed(RuntimeException moveThrew, RuntimeException undoThrew) {
+        UndoFailed(Throwable moveThrew, Throwable undoThrew) {
             super("a move threw and so did its undo, so it is not known where everything is: " + moveThrew + "; "
                     + undoThrew, moveThrew);
             this.undoThrew = undoThrew;
             addSuppressed(undoThrew);
         }
 
-        public RuntimeException undoThrew() {
+        public Throwable undoThrew() {
             return undoThrew;
         }
     }
 
     /**
      * Runs {@code move}. If it throws, runs {@code undo}, then throws what {@code move} threw, and everything is as it
-     * was; if {@code undo} throws too, {@link UndoFailed} goes out instead.
+     * was; if {@code undo} throws too, {@link UndoFailed} goes out instead. An Error is undone like any other throw:
+     * what is written after it, as a companion's record, must not lack what was on its way.
      */
     public static void run(Runnable move, Runnable undo) {
         try {
             move.run();
-        } catch (RuntimeException first) {
+        } catch (RuntimeException | Error first) {
             try {
                 undo.run();
-            } catch (RuntimeException second) {
+            } catch (RuntimeException | Error second) {
                 throw new UndoFailed(first, second);
             }
             throw first;

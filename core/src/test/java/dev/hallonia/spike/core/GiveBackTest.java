@@ -35,6 +35,30 @@ class GiveBackTest {
     }
 
     @Test
+    void aPutThatThrowsAnErrorIsGivenBackTooAndTheErrorGoesOn() {
+        AtomicInteger givenBack = new AtomicInteger();
+        Error first = new AssertionError("put");
+        Error out = assertThrows(AssertionError.class, () -> GiveBack.run(() -> {
+            throw first;
+        }, givenBack::incrementAndGet));
+        assertSame(first, out);
+        assertEquals(1, givenBack.get());
+    }
+
+    @Test
+    void aGiveBackThatThrowsAnErrorIsAFailedUndoToo() {
+        IllegalStateException first = new IllegalStateException("put");
+        Error second = new AssertionError("give back");
+        GiveBack.UndoFailed out = assertThrows(GiveBack.UndoFailed.class, () -> GiveBack.run(() -> {
+            throw first;
+        }, () -> {
+            throw second;
+        }));
+        assertSame(first, out.getCause());
+        assertSame(second, out.undoThrew());
+    }
+
+    @Test
     void aGiveBackThatThrowsTooIsItsOwnResultWithBothThrowsInIt() {
         IllegalStateException first = new IllegalStateException("put");
         IllegalArgumentException second = new IllegalArgumentException("give back");
