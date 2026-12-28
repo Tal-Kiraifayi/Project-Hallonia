@@ -1,7 +1,6 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ class OmissionNoticeTest {
     /** The lines the owner is told for this ask, with every send succeeding. */
     private List<String> said(List<String> leftOut) {
         List<String> lines = new ArrayList<>();
-        notice.toTell(leftOut, lines::add);
+        notice.toTell(leftOut, false, lines::add);
         return lines;
     }
 
@@ -63,11 +62,22 @@ class OmissionNoticeTest {
         assertEquals(List.of(BONE), said(List.of("bone")));
     }
 
+    /** LIM-20. Fails if a piece told of before the doubt is not told of again with the warning. */
+    @Test
+    void withItemsInDoubtTheLineWarnsOnceAlsoOfAPieceToldOfBefore() {
+        said(List.of("bone"));
+        List<String> lines = new ArrayList<>();
+        notice.toTell(List.of("bone", "bread"), true, lines::add);
+        assertEquals(List.of(WorkLines.cannotSaveOrHandBack("bone"), WorkLines.cannotSaveOrHandBack("bread")), lines);
+        notice.toTell(List.of("bone", "bread"), true, lines::add);
+        assertEquals(2, lines.size());
+    }
+
     /** Counted after the send: fails if a line counts as told before its send has returned. */
     @Test
     void aLineWhoseSendThrewIsTriedAgainAndTheOthersAreSentAllTheSame() {
         List<String> sent = new ArrayList<>();
-        assertThrows(IllegalStateException.class, () -> notice.toTell(List.of("bone", "bread"), line -> {
+        assertThrows(IllegalStateException.class, () -> notice.toTell(List.of("bone", "bread"), false, line -> {
             if (line.equals(BONE)) {
                 throw new IllegalStateException("not sent");
             }
@@ -84,7 +94,7 @@ class OmissionNoticeTest {
         IllegalStateException same = new IllegalStateException("one object");
         List<String> sent = new ArrayList<>();
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> notice.toTell(List.of("bone", "bread", "log"), line -> {
+                () -> notice.toTell(List.of("bone", "bread", "log"), false, line -> {
                     if (line.equals(BONE) || line.equals(BREAD)) {
                         throw same;
                     }
@@ -98,7 +108,7 @@ class OmissionNoticeTest {
     /** Fails if what was sent before an Error is lost from the count. */
     @Test
     void whatWasSentBeforeAnErrorCountsAsTold() {
-        assertThrows(OutOfMemoryError.class, () -> notice.toTell(List.of("bone", "bread"), line -> {
+        assertThrows(OutOfMemoryError.class, () -> notice.toTell(List.of("bone", "bread"), false, line -> {
             if (line.equals(BREAD)) {
                 throw new OutOfMemoryError();
             }
