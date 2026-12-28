@@ -242,6 +242,17 @@ final class ShadowRecordChecks {
             return () -> holds.getAsBoolean() ? null : WAIT;
         }
 
+        /** Waits until {@code holds}; {@code then} runs in the very call that sees it, not a tick later. */
+        static Step whenThen(BooleanSupplier holds, Runnable then) {
+            return () -> {
+                if (!holds.getAsBoolean()) {
+                    return WAIT;
+                }
+                then.run();
+                return null;
+            };
+        }
+
         static Step ticks(int count) {
             int[] left = {count};
             return () -> left[0]-- > 0 ? WAIT : null;

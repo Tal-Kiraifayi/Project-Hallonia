@@ -56,7 +56,8 @@ final class FreezeChecks {
 
     static List<Check> all() {
         return List.of(new Freezes(), new JoinAfterIt(), new LiftedByTheMark(), new TriedAfterEachChange(),
-                new SavedBesideAnOpenLook(), new FrozenAtTheQuit(), new TwoOwners());
+                new SavedBesideAnOpenLook(), new FrozenAtTheQuit(), new TwoOwners(),
+                new WrongLoginIsSkipped());
     }
 
     private static Map<Integer, ItemStack> with(Map<Integer, ItemStack> pack, int slot, ItemStack item) {
@@ -1047,6 +1048,92 @@ final class FreezeChecks {
         /** None if there is no record yet: the first write of an owner may be the one that throws. */
         private int recorded(Player owner, Material kind) {
             return recordOf(owner) == null ? 0 : inTheRecordOf(owner).getOrDefault(kind, 0);
+        }
+    }
+
+    /**
+     * A record asked to write for a player that is not its own login writes nothing: the demo hands a record its
+     * own login only, so here the record is made as the demo makes it and asked directly. Two owners with packs of
+     * their own; each record is asked with the other's player and companion. Fails on a record that writes for
+     * whoever asks: it then holds the other owner's pack.
+     */
+    private static final class WrongLoginIsSkipped extends FreezeCheck {
+        private final RealPlayer.Login other = RealPlayer.Login.of("HalloniaCheck36b");
+        private RealPlayer othersPlayer;
+        private DemoCompanion othersCompanion;
+        private Map<Integer, ItemStack> mine = Map.of();
+        private Map<Integer, ItemStack> theirs = Map.of();
+
+        WrongLoginIsSkipped() {
+            super(36);
+        }
+
+        @Override
+        public String id() {
+            return "record_of_a_wrong_login_is_skipped";
+        }
+
+        @Override
+        public String claim() {
+            return "A live record asked to write the settled pack of another owner's player and companion skips it:"
+                    + " each of two owners keeps their own pack in their own container and neither gets the other's";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        RealPlayer.refuseIfTaken(other);
+                        ending.onEnd(() -> RealPlayer.takeAway(other));
+                        hearAs(demo, other.id());
+                        othersPlayer = RealPlayer.join(other, floor.middle());
+                        othersCompanion = demo.of(other.id());
+                        expect(othersCompanion != null, "not staged: nobody came for the second owner");
+                    }),
+                    doIt(() -> {
+                        if (othersCompanion == null) {
+                            return;
+                        }
+                        packIs(JoinChecks.aPackOfItsOwn());
+                        for (int slot : CompanionPack.CARRIED_SLOTS) {
+                            othersCompanion.pack().getInventory().setItem(slot, null);
+                        }
+                        othersCompanion.pack().getInventory().setItem(5, new ItemStack(Material.COAL, 7));
+                        othersCompanion.pack().getInventory().setItem(6,
+                                JoinChecks.named(Material.DIAMOND_SWORD, "The other's sword"));
+                        othersCompanion.pack().tidy();
+                        demo.recordNow(login.id());
+                        demo.recordNow(other.id());
+                        mine = heldBy(self());
+                        theirs = heldBy(othersPlayer.asPlayer());
+                        expect(!mine.isEmpty() && !theirs.isEmpty() && !mine.equals(theirs),
+                                "not staged: the two records hold " + mine + " and " + theirs);
+                        expect(mine.equals(carried()), "not staged: the first record does not hold its pack");
+                        LiveRecord first = liveRecordOf(self(), lines::add);
+                        LiveRecord second = liveRecordOf(othersPlayer.asPlayer(), lines::add);
+                        expect(first.writeSettled(othersPlayer.asPlayer(), othersCompanion) == WriteOutcome.SKIPPED,
+                                "the first record wrote for the second owner's login");
+                        expect(second.writeSettled(self(), companion) == WriteOutcome.SKIPPED,
+                                "the second record wrote for the first owner's login");
+                        expect(mine.equals(heldBy(self())), "the first owner's record now holds "
+                                + heldBy(self()) + ", and should hold " + mine);
+                        expect(theirs.equals(heldBy(othersPlayer.asPlayer())), "the second owner's record now holds "
+                                + heldBy(othersPlayer.asPlayer()) + ", and should hold " + theirs);
+                    }),
+                    () -> verdict("each of two records skipped the other's login and kept its own pack"));
+        }
+
+        /** A record as the demo makes it for this login, that stops looking when the check ends. */
+        private LiveRecord liveRecordOf(Player owner, Consumer<String> sink) {
+            LiveRecord made = new LiveRecord(owner, java.util.Optional.empty(), Runnable::run,
+                    LiveRecord.Seams.NONE, sink);
+            ending.onEnd(made::stopsLooking);
+            return made;
+        }
+
+        private Map<Integer, ItemStack> heldBy(Player owner) {
+            return PlayerRecord.Items.of(recordOf(owner)).slots();
         }
     }
 }
