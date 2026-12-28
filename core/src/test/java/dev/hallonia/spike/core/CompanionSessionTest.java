@@ -861,10 +861,10 @@ class CompanionSessionTest {
 
     /**
      * A second join leaves what was kept as it was: with the companion then taken out by a leave whose body throws,
-     * which keeps nothing, the next join is at the first visit's place.
+     * which keeps nothing and forgets the first visit's place too (issue 454), the next join has no kept place.
      */
     @Test
-    void aSecondJoinLeavesWhatWasKept() {
+    void aSecondJoinLeavesWhatWasKeptAndALeaveThatThrowsThenForgetsIt() {
         CompanionSession<Owner, SessionCompanion<ToggledBody>> toggled = toggledSession(new ArrayList<>());
         UUID id = idOf("second join and the kept place");
         visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
@@ -879,7 +879,7 @@ class CompanionSessionTest {
         stubborn.takeOutWorksAgain();
         toggled.tick();
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
-        assertEquals(STOOD, standingOf(toggled, id), "the next join, at the first visit's place");
+        assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(toggled, id), "the next join, no kept place");
     }
 
     /** The stop forgets every kept place: a join after it is the join rule's row 1. */
@@ -897,7 +897,8 @@ class CompanionSessionTest {
 
     /**
      * A throw while the last place is read on leaving, on the second visit: it is the leaving's trouble, the companion
-     * is taken out, nothing from that visit is kept and the first visit's place stays; the other owner is untouched.
+     * is taken out, nothing from that visit is kept and the first visit's place is forgotten (issue 454); the
+     * other owner is untouched.
      */
     @Test
     void aThrowWhileTheLastPlaceIsReadKeepsNothingFromThatVisit() {
@@ -925,8 +926,8 @@ class CompanionSessionTest {
                 () -> assertFalse(second.isInTheWorld(), "the second visit's body in the world"),
                 () -> assertSame(othersBody, bodyOf(toggled, other).orElse(null), "the other's body"),
                 () -> assertTrue(othersBody.isInTheWorld(), "the other's body in the world"),
-                () -> assertEquals(STOOD, standingOf(toggled, id), "the rejoin, at the first visit's place"),
-                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromRejoin)));
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(toggled, id), "the rejoin, no place"),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(fromRejoin)));
     }
 
     /**
@@ -982,7 +983,8 @@ class CompanionSessionTest {
 
     /**
      * On the second visit the body throws as it is taken out on leaving: the take-out's line is logged once, nothing
-     * from that visit is kept, and the next join is answered from the first visit's place, its row and its standing.
+     * from that visit is kept, the first visit's place is forgotten too (issue 454), and the next join has no kept
+     * place.
      */
     @Test
     void aLeaveWhoseBodyThrowsAsItIsTakenOutKeepsNothingFromThatVisit() {
@@ -1004,8 +1006,8 @@ class CompanionSessionTest {
         assertAll(
                 () -> assertEquals(1, leaving.size(), "lines of the leave: " + leaving),
                 () -> assertTrue(leaving.getFirst().startsWith(TAKE_OUT_THREW), "the line of the leave: " + leaving),
-                () -> assertEquals(STOOD, standingOf(toggled, id), "the rejoin, at the first visit's place"),
-                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromRejoin)));
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(toggled, id), "the rejoin, no place"),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(fromRejoin)));
     }
 
     /**

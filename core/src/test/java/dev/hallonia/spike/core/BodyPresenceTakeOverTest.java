@@ -179,6 +179,39 @@ class BodyPresenceTakeOverTest {
         assertFalse(events.contains("new told bodyMade body 2"), "the new side told");
     }
 
+    /**
+     * Issue 454, case 2: the new body that could not be taken out again is kept in the left-over memory of issue 447,
+     * on the old presence, which stays in the session; its next try takes it out. Nothing makes a second memory.
+     */
+    @Test
+    void aNewBodyThatCannotBeTakenOutAgainEitherIsKeptAndTakenOutOnTheNextTry() {
+        FakeBody old = oldBody();
+        old.refusesTakeOut = true;
+        staging = body -> body.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, () -> newSide.takeThePlaceOf(oldSide, handOver()));
+        FakeBody next = made.get(1);
+        assertTrue(next.isInTheWorld(), "the new body stands, nobody steers it");
+        old.refusesTakeOut = false;
+        next.refusesTakeOut = false;
+        assertTrue(oldSide.takeOutAgain(), "the next try");
+        assertFalse(next.isInTheWorld(), "the new body in the world");
+    }
+
+    /** Issue 454, case 2, the other path: a new body in place, with the old one's removal and its own undo failing. */
+    @Test
+    void aRemadeBodyThatCannotBeTakenOutAgainEitherIsKeptAndTakenOutOnTheNextTry() {
+        FakeBody old = oldBody();
+        old.refusesTakeOut = true;
+        staging = body -> body.refusesTakeOut = true;
+        assertThrows(IllegalStateException.class, oldSide::remakeInPlace);
+        FakeBody next = made.get(1);
+        assertTrue(next.isInTheWorld(), "the new body stands, nobody steers it");
+        old.refusesTakeOut = false;
+        next.refusesTakeOut = false;
+        assertTrue(oldSide.takeOutAgain(), "the next try");
+        assertFalse(next.isInTheWorld(), "the new body in the world");
+    }
+
     @Test
     void aMakerThatThrowsLeavesTheOldBodyAndThrows() {
         FakeBody old = oldBody();

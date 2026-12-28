@@ -25,8 +25,8 @@ import java.util.UUID;
  * join rule with what is kept and gives the arrival the rule's places to try and the kept standing. A join does not
  * remove what is kept; the next leave replaces or forgets it. No other take-out, a trouble's, keeps or forgets
  * anything. A leave that throws, while the last place is read or while the body is taken out, keeps nothing from this
- * visit and leaves what was kept before. The stop forgets every kept place: kept for as long as the server runs, no
- * longer.
+ * visit and forgets what was kept before (issue 454), so that no older place is ever used. The stop forgets every kept
+ * place: kept for as long as the server runs, no longer.
  *
  * <p>A join that finds the owner's companion still in the session keeps them (the owner's decision, 2026-12-17:
  * "Re-bind the existing one"): the same companion, body and all, answers the new login from then on. That is a join no
@@ -279,6 +279,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             say("fresh waits: a body of this owner's earlier companion is not out of the world yet");
             throw new IllegalStateException("a body of this owner's earlier companion is not out of the world yet");
         }
+        pendingLogin.remove(id);
         Seated<O, M> old = companions.get(id);
         OwnerSeat<O> seat = new OwnerSeat<>(owner);
         M made = old == null ? maker.make(seat) : maker.makeFresh(seat, old.member());
@@ -330,7 +331,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void left(UUID id) {
         pendingLogin.remove(id);
-        contain(id, "leaving", () -> leave(id));
+        if (!contain(id, "leaving", () -> leave(id))) {
+            kept.remove(id);
+        }
     }
 
     /**
@@ -492,6 +495,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         Optional<Standing> stood = companion.member().lastPlace();
         if (takeOut(id, SessionListener.Ended.LEFT)) {
             joinRule.keep(stood).ifPresentOrElse(place -> kept.put(id, place), () -> kept.remove(id));
+        } else {
+            // Issue 454: the visit's place is not kept, and the place of an earlier visit is no longer where it stood.
+            kept.remove(id);
         }
     }
 

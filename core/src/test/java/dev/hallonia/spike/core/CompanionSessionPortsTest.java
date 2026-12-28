@@ -327,6 +327,70 @@ class CompanionSessionPortsTest {
                 () -> assertTrue(next.contains("removed"), next.toString()));
     }
 
+    /**
+     * Issue 454, case 1: a log-out whose removal threw does not leave the place of an earlier log-out standing: the
+     * place of this visit is not kept, and the older one no longer counts.
+     */
+    @Test
+    void aLeaveWhoseRemovalThrewDoesNotLeaveTheOlderPlaceStanding() {
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        assertEquals(Optional.of(STOOD), session.keptPlaceOf(ID), "the place of the first log-out");
+        session.joined(ID, login("Ann"));
+        members.getLast().throwsAsItIsRemoved = true;
+        session.left(ID);
+        assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept after the log-out that threw");
+    }
+
+    /**
+     * Issue 454, low: {@code /companion fresh} that finds the last left-over body gone drops the note of the waiting
+     * login. Otherwise a later debt, here the old one of a replacement, is drained and joins that login again, though
+     * its owner has a companion: the "still here" line and a second welcome.
+     */
+    @Test
+    void freshThatTakesOutTheLastLeftOverBodyDropsTheNoteOfTheWaitingLogin() {
+        MemberMaker<Login, Member> keeping = keepingMaker(false);
+        CompanionSession<Login, Member> replacing = sessionMadeBy(new MemberMaker<>() {
+            @Override
+            public Member make(OwnerSeat<Login> owner) {
+                return keeping.make(owner);
+            }
+
+            @Override
+            public Member makeFresh(OwnerSeat<Login> owner, Member old) {
+                return keeping.makeFresh(owner, old);
+            }
+
+            @Override
+            public Optional<Staged> stage(Member next, Member old) {
+                return keeping.stage(next, old);
+            }
+
+            @Override
+            public Optional<Replacement<Member>> makeInPlaceOf(OwnerSeat<Login> owner, Member old) {
+                return Optional.of(new Replacement<>(make(owner), "replaced"));
+            }
+        }, LIMIT);
+        replacing.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        replacing.left(ID);
+        replacing.joined(ID, login("Ann"));
+        first.throwsAsItIsRemoved = false;
+        replacing.fresh(ID, login("Ann"));
+        Member fresh = members.getLast();
+        fresh.asksToBeReplaced = true;
+        fresh.throwsAsItIsRemoved = true;
+        replacing.tick();
+        fresh.throwsAsItIsRemoved = false;
+        List<String> then = linesOf(() -> {
+            for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS; tick++) {
+                replacing.tick();
+            }
+        });
+        assertTrue(then.stream().noneMatch(line -> line.contains("their companion is still here")), then.toString());
+    }
+
     /** Issue 447: it is tried again on the server's ticks, once a second, and at the stop; then a join is no wait. */
     @Test
     void aBodyThatCouldNotBeRemovedIsTriedAgainEverySecondAndAtTheStop() {
@@ -805,6 +869,7 @@ class CompanionSessionPortsTest {
         private int ticks;
         private boolean throwsAsItIsRemoved;
         private boolean throwsAsItPauses;
+        private boolean asksToBeReplaced;
         /** What the test does as the member is paused, before it answers. */
         private Runnable duringPause = () -> { };
         /** How many tries at putting it away throw, from now; after them one works. */
@@ -871,6 +936,11 @@ class CompanionSessionPortsTest {
         @Override
         public void comesBack() {
             lines.add("comes back");
+        }
+
+        @Override
+        public boolean asksToBeReplaced() {
+            return asksToBeReplaced;
         }
 
         @Override
