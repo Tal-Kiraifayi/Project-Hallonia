@@ -999,10 +999,12 @@ final class SleepPlaceChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (lyingDownAt < 0) {
-                if (timesSaid("eating bread") == 0) {
+                // The look that sees the meal begin also switches the wall-clock rule off for it. A meal said but not
+                // yet seen in use is waited for, not taken as begun: it can then end in a time-out, never in a
+                // different staging, as the check judges the body's state at the look that takes lyingDownAt.
+                if (timesSaid("eating bread") == 0 || !meal.seenToBegin(companion)) {
                     return null;
                 }
-                meal.seenToBegin(companion);
                 lyingDownAt = tick;
                 wasEating = timesSaid("eating bread") == 1 && body().hasActiveItem() && bread() == breadAtStart - 1;
                 owner.lieIn(ownerBed);
