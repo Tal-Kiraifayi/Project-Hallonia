@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
