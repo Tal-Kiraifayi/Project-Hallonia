@@ -655,7 +655,7 @@ Section 7 holds. Going back, or a newer version run and then this one, is not su
 | `/companion kit` asks no door; it is written, with a warning | None | Open, low |
 | `asksToBeReplaced` outlives a death in a standstill: a healthy companion replaced, its job dropped | None | Open, low, Hypothesis |
 | A wrong login's record is skipped (`LiveRecord`) | None; `DemoMode` filters first, so nothing is lost | Open, low |
-| The meal check failed once ([run 111](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52204592244), pass 5): a fault of the check (HAL-CHK-27) | Draft #483 | Open |
+| The meal check failed once ([run 111](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52204592244), pass 5): a fault of the check (HAL-CHK-27), closed by #483: [run 112](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52222107921) at a61b7f9e, five of five; the cause is Tested for the leave check and the two quit checks, Hypothesis for the other mended checks | HAL-CHK-27 | Closed |
 | #473 (a refusal repeated at `HIGHEST` and `MONITOR`) | `shut_pack_stays_shut_when_a_cancel_is_lifted`, `handed_over_pack_stays_shut_when_a_cancel_is_lifted`, `not_the_owners_pack_moves_nothing` | Tested on the shadow, so the issue is closed for what players use today; open for the live record: the same checks must run live before the switch. One gap: on another player's pack only two of the moves are tried with the cancel lifted |
 | #478 (the shadow still copies at every look; the time and bytes of an idle look near the bound) | `record_write_time` times writes only | Open |
 
