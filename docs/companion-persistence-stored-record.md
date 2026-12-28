@@ -587,7 +587,8 @@ New, 2026-12-27:
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
   rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 32 `live_`
-  checks run the same rules over the live record (#490). Those that take the default demo have them on the live record in this pull request, not run yet; three that give their own maker stay on the shadow.
+  checks run the same rules over the live record (#490). Those that take the default demo have them on the live record
+  (#495; one local run), and so do the three classes that give their own maker (not run yet).
 
 ### 10.3 Reading at a join
 
@@ -742,7 +743,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 
 | What | State |
 |---|---|
-| Three checks give their own maker and run on the shadow | The checks that take the default demo have it on the live record in #495, not run yet. `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` never took it: they give their own maker and still run on the shadow. Open before the switch |
+| The checks whose companions throw, over the live record | `PutAwayChecks`, `SessionTroubleChecks` and `BackWhenAiTalksChecks` give their own maker, which the live record reads through `StoredPackMaker` like play's: built, not run yet |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made in step 1 of the order |
 | The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
@@ -776,16 +777,16 @@ switch's line.
 
 **The order.**
 
-1. The live twins: done (#490). Left of this step: the batch of a hand-over on the request screen, and the three checks
-   that give their own maker (`PutAwayChecks`, `SessionTroubleChecks`, `BackWhenAiTalksChecks`) over the live record.
-   The checks' default demo is over it in #495, not run yet.
+1. The live twins: done (#490). Left of this step: the batch of a hand-over on the request screen. The checks' default
+   demo is over the live record in #495; the three classes that give their own maker (`PutAwayChecks`,
+   `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it too, not run yet.
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
 4. Before a server is updated to it, every owner empties their companion's pack, those who are online too: what
    companions carry at that stop is lost (section 7). The release note says so.
 5. SES-16, SES-22 and SES-27 played.
-6. After that, the shadow taken out, which closes #478. Until then those three checks run on it.
+6. After that, the shadow taken out, which closes #478.
 
 **The switch's run must show:**
 

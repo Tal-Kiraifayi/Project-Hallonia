@@ -1,9 +1,10 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinLines;
-import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
+import dev.hallonia.spike.core.Restored;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -102,8 +104,8 @@ final class SessionTroubleChecks {
             this.arena = arena;
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             plugin.getLogger().addHandler(capture);
-            demo = DemoMode.onTheShadowWithAnyMaker(plugin, makers(), loop(), settings(), clock(),
-                    CheckRecordFolders.fresh());
+            demo = new DemoMode(plugin, makers(), loop(), settings(), clock(), CheckRecordFolders.fresh(),
+                    CheckDemoRecord.DEFAULT);
             begin();
         }
 
@@ -128,28 +130,58 @@ final class SessionTroubleChecks {
          */
         PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
 
-        private MemberMaker<PlayerOwner, DemoCompanion> makers() {
-            return new MemberMaker<>() {
+        private StoredPackMaker makers() {
+            return new StoredPackMaker() {
+                @Override
+                public String name() {
+                    return DemoMode.COMPANION_NAME;
+                }
+
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-                    return companionFor(seat, null);
+                    return new DemoCompanion(arena.held, arena.beds, name(), ownerIn(seat), eventsOf(seat));
+                }
+
+                @Override
+                public DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items,
+                                                  CompanionRecord record) {
+                    DemoCompanion next = DemoCompanion.keepingThePack(arena.held, arena.beds, name(), ownerIn(seat),
+                            eventsOf(seat), UnaryOperator.identity());
+                    next.isAsItWent(items, record, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+                    return next;
+                }
+
+                @Override
+                public void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
+                    inMemory.becomes(items, record, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+                }
+
+                @Override
+                public void startsAnew(DemoCompanion inMemory) {
+                    inMemory.startsAnew(PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
                 }
 
                 @Override
                 public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
                                                                           DemoCompanion old) {
-                    Optional<Replacement<DemoCompanion>> made =
-                            CompanionReplacement.make(old, companionFor(seat, old), packWrite);
+                    DemoCompanion next = DemoCompanion.replacing(arena.held, arena.beds, name(), ownerIn(seat),
+                            eventsOf(seat), old);
+                    Optional<Replacement<DemoCompanion>> made = CompanionReplacement.make(old, next, packWrite);
                     made.map(Replacement::member).map(DemoCompanion::body).ifPresent(arena::track);
                     return made;
                 }
             };
         }
 
-        private DemoCompanion companionFor(OwnerSeat<PlayerOwner> seat, DemoCompanion replaced) {
-            Fault fault = faultOf(seat.login().player().getUniqueId());
+        private Fault faultOf(OwnerSeat<PlayerOwner> seat) {
+            return faultOf(seat.login().player().getUniqueId());
+        }
+
+        /** The owner as the companion asks them: each question is counted, and throws while the fault says so. */
+        private Owner ownerIn(OwnerSeat<PlayerOwner> seat) {
+            Fault fault = faultOf(seat);
             Owner seated = new SeatedOwner(seat);
-            Owner owner = new PassingOwner() {
+            return new PassingOwner() {
                 @Override
                 Owner owner() {
                     fault.asked++;
@@ -159,7 +191,12 @@ final class SessionTroubleChecks {
                     return seated;
                 }
             };
-            Consumer<String> events = event -> {
+        }
+
+        /** Where the companion's event lines go: each is noted, and throws if the fault says so. */
+        private Consumer<String> eventsOf(OwnerSeat<PlayerOwner> seat) {
+            Fault fault = faultOf(seat);
+            return event -> {
                 fault.seen.add(event);
                 if (event.equals(fault.onEvent)) {
                     fault.onEvent = null;
@@ -169,8 +206,6 @@ final class SessionTroubleChecks {
                     throw staged(fault);
                 }
             };
-            return replaced == null ? new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, owner, events)
-                    : DemoCompanion.replacing(arena.held, arena.beds, DemoMode.COMPANION_NAME, owner, events, replaced);
         }
 
         private IllegalStateException staged(Fault fault) {
@@ -184,6 +219,19 @@ final class SessionTroubleChecks {
 
         final StandInPlayer playerAt(double dx) {
             return new StandInPlayer(arena.at(dx, 0, Arena.FACING_PLUS_X));
+        }
+
+        /** The same player's next login, at 4.0, with the container the login before left. */
+        final StandInPlayer nextLoginOf(StandInPlayer before) {
+            StandInPlayer next = new StandInPlayer(arena.at(4.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME,
+                    before.id());
+            next.withTheContainerOf(before);
+            return next;
+        }
+
+        static int diamondsOf(DemoCompanion companion) {
+            return StoredPack.carried(companion).values().stream().filter(item -> item.getType() == Material.DIAMOND)
+                    .mapToInt(ItemStack::getAmount).sum();
         }
 
         /** The demo's join handler; the body made, if any, is tracked, so that it is gone after the check. */
@@ -269,7 +317,7 @@ final class SessionTroubleChecks {
             return "A join whose welcome line throws once the body stands: logged once, no companion"
                     + " and no body (the one made is taken out again)"
                     + " left for that player, who is told the approved line and nothing else; the other player's"
-                    + " companion is untouched; joining again gives a companion";
+                    + " companion is untouched; joining again gives a companion with one kit, the same as the other's";
         }
 
         @Override
@@ -293,6 +341,8 @@ final class SessionTroubleChecks {
             DemoCompanion again = join(player);
             expect(again != null && again.body() != null && again.body().isValid(),
                     "joining again gave no companion and body");
+            expect(again != null && StoredPack.carried(again).equals(StoredPack.carried(othersCompanion)),
+                    "joining again gave another pack than one kit");
         }
 
         @Override
@@ -352,7 +402,8 @@ final class SessionTroubleChecks {
             return "A leave whose companion throws as it is taken out: logged once, the companion no longer the"
                     + " player's,"
                     + " nothing kept from that visit and the place kept before it forgotten (issue 454), the other"
-                    + " player's companion untouched";
+                    + " player's companion untouched; what went into the pack since the last tick is in the owner's"
+                    + " record, and the next join brings another companion with it, once";
         }
 
         @Override
@@ -369,6 +420,7 @@ final class SessionTroubleChecks {
             expect(companion.body().teleport(elsewhere) && companion.body().getLocation().distance(elsewhere) < 0.01,
                     "the body was not moved, so the two places are the same");
             expect(companion.start(new LoopChecks.Chores("chores")), "the errand was not taken on");
+            companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
             faultOf(player.id()).onEvent = AS_IT_IS_TAKEN_OUT;
             noThrow("the leave", () -> quit(player));
             expect(faultOf(player.id()).thrown == 1, "the throw was not staged");
@@ -378,11 +430,17 @@ final class SessionTroubleChecks {
             expect(demo.of(other.id()) == othersCompanion && othersCompanion.body() == othersBody
                     && othersBody.isValid(),
                     "the other player's companion is not as it was");
+            expect(StoredPack.count(player, Material.DIAMOND) == 3, "diamonds in the record after the leave: "
+                    + StoredPack.count(player, Material.DIAMOND) + ", not 3");
+            DemoCompanion next = join(player);
+            expect(next != null && next != companion && diamondsOf(next) == 3,
+                    "the next join did not bring another companion with the 3 diamonds");
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            return finish("no place is kept, the visit before's forgotten; logged " + logged);
+            return finish("no place is kept, the visit before's forgotten; the 3 diamonds came with the next join;"
+                    + " logged " + logged);
         }
     }
 
@@ -480,7 +538,8 @@ final class SessionTroubleChecks {
             return "A second join of the same player with no quit before it keeps the companion: the same one,"
                     + " the same one"
                     + " body, what it carried still in its pack; it answers the new login, whose sneaking it"
-                    + " follows and not the old one's; the new login is told the greeting";
+                    + " follows and not the old one's; the new login is told the greeting, and then that the pack is"
+                    + " as it was at the last save";
         }
 
         @Override
@@ -490,10 +549,17 @@ final class SessionTroubleChecks {
             companion = join(oldLogin);
             body = companion.body();
             companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
+            // The old login never quits, so it leaves no image: the container the new one comes with has the word. A
+            // tick writes the diamonds into it first.
+            noThrow("the tick before the second join", demo::tick);
+            newLogin.withTheContainerOf(oldLogin);
             noThrow("the second join", () -> join(newLogin));
             expect(demo.of(newLogin.id()) == companion, "the companion is not the first join's");
             expect(newLogin.heardLineStarting("Ranger is your companion. /companion follow"), "no greeting: "
                     + newLogin.heard());
+            expect(newLogin.heard().size() == 2
+                    && newLogin.heard().getLast().equals(JoinLines.asAtTheLastSave(DemoMode.COMPANION_NAME)),
+                    "the new login heard " + newLogin.heard());
             expect(oldLogin.heard().size() == 1, "the old login heard " + oldLogin.heard());
         }
 
@@ -512,8 +578,7 @@ final class SessionTroubleChecks {
             expect(pose == Pose.STANDING, "with only the old login sneaking the pose was " + pose);
             expect(companion.body() == body && body.isValid() && bodiesInTheArena() == 1,
                     "not the one body of the first join; " + bodiesInTheArena() + " in the arena");
-            expect(companion.pack().getInventory().contains(Material.DIAMOND, 3), "the 3 diamonds are not in its"
-                    + " pack");
+            expect(diamondsOf(companion) == 3, diamondsOf(companion) + " diamonds in its pack, not 3");
             return finish("the same companion and body, 1 in the arena, its 3 diamonds kept, its pose the new"
                     + " login's");
         }
@@ -530,7 +595,7 @@ final class SessionTroubleChecks {
             return "At the stop, with three companions, the first of them throwing as it is taken out: logged"
                     + " once, the"
                     + " other two bodies gone, no companion left, and the operator rights of all three players"
-                    + " taken back";
+                    + " taken back; what went into each pack since the last tick is in its own owner's record";
         }
 
         /** The ids are the check's own, 1 to 3, so that the companion that throws is the first the stop comes to. */
@@ -548,6 +613,11 @@ final class SessionTroubleChecks {
             UUID first = players.getFirst().id();
             expect(demo.all().iterator().next() == demo.of(first), "the one that throws is not the first");
             expect(demo.of(first).start(new LoopChecks.Chores("chores")), "the errand was not taken on");
+            // As many as the player's number, so that a record written to another owner shows.
+            for (int number = 1; number <= 3; number++) {
+                demo.of(players.get(number - 1).id()).pack().getInventory()
+                        .addItem(new ItemStack(Material.DIAMOND, number));
+            }
             faultOf(first).onEvent = AS_IT_IS_TAKEN_OUT;
             noThrow("the stop", demo::removeAll);
             expect(faultOf(first).thrown == 1, "the throw was not staged");
@@ -556,11 +626,14 @@ final class SessionTroubleChecks {
             expect(demo.all().isEmpty(), demo.all().size() + " companions left");
             expect(players.stream().noneMatch(StandInPlayer::isOperator), "a player is still an operator");
             expect(logged.equals(List.of("SEVERE " + TAKE_OUT_THREW)), "the log");
+            List<Integer> stored = players.stream().map(player -> StoredPack.count(player, Material.DIAMOND)).toList();
+            expect(stored.equals(List.of(1, 2, 3)), "diamonds in the three records: " + stored);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            return finish("the other two bodies gone, 0 operators left; logged " + logged);
+            return finish("the other two bodies gone, 0 operators left, each record as its pack was; logged "
+                    + logged);
         }
     }
 
@@ -651,15 +724,13 @@ final class SessionTroubleChecks {
             expect(told.equals(List.of("made", "waits")), "the loop's side was told " + told);
 
             now = START.plusSeconds(60);
-            StandInPlayer again = new StandInPlayer(arena.at(4.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME,
-                    player.id());
+            StandInPlayer again = nextLoginOf(player);
             noThrow("the second login's join", () -> join(again));
             expect(again.isOperator(), "the second login was not made an operator");
             expect(demo.of(again.id()) == companion && companion.body() == body && body.isValid()
                     && bodiesInTheArena() == 1, "not the same companion and body; " + bodiesInTheArena() + " in the"
                     + " arena");
-            expect(companion.pack().getInventory().contains(Material.DIAMOND, 3), "the 3 diamonds are not in its"
-                    + " pack");
+            expect(diamondsOf(companion) == 3, diamondsOf(companion) + " diamonds in its pack, not 3");
             expect(told.equals(List.of("made", "waits", "isBack")), "the loop's side was told " + told);
             noThrow("a tick after the join", demo::tick);
             expect(faultOf(player.id()).asked > askedBefore, "the companion is not ticked after the join");
@@ -688,7 +759,11 @@ final class SessionTroubleChecks {
         }
     }
 
-    /** What ends items in doubt, with a wait that is not the default, so that a typed number in the line would show. */
+    /**
+     * What ends items in doubt, with a wait that is not the default, so that a typed number in the line would show. The
+     * doubt ends with the companion; the pack is in the record and comes with the next one. That the line says the pack
+     * is lost is untrue over the live record and is mended with the switch (the stored-record page, section 11).
+     */
     private static final class SecondLoginKeepsTheDoubt extends Trouble {
         private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
         private static final int WAIT = 45;
@@ -708,8 +783,9 @@ final class SessionTroubleChecks {
         public String claim() {
             return "With second-login-wait-seconds at 45 and items in doubt: a second login back after 44 seconds has"
                     + " the same companion with its 3 diamonds, still in doubt, which refuses a job with the line that"
-                    + " names the 45 seconds; one away for 45 seconds has another companion, without the diamonds and"
-                    + " not in doubt, which takes a job; after an ordinary quit the next join has a new one at once";
+                    + " names the 45 seconds; one away for 45 seconds has another companion, with the 3 diamonds and"
+                    + " not in doubt, which takes a job; after an ordinary quit the next join has another one at once,"
+                    + " with the 3 diamonds and not in doubt";
         }
 
         @Override
@@ -722,12 +798,8 @@ final class SessionTroubleChecks {
             return () -> now;
         }
 
-        private StandInPlayer again(StandInPlayer player) {
-            return new StandInPlayer(arena.at(4.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME, player.id());
-        }
-
         private static boolean hasTheDiamonds(DemoCompanion companion) {
-            return companion.pack().getInventory().contains(Material.DIAMOND, 3);
+            return diamondsOf(companion) == 3;
         }
 
         @Override
@@ -742,7 +814,7 @@ final class SessionTroubleChecks {
             quit(first);
             now = START.plusSeconds(WAIT - 1);
             noThrow("a tick a second short of the wait", demo::tick);
-            StandInPlayer inside = again(first);
+            StandInPlayer inside = nextLoginOf(first);
             noThrow("the join inside the wait", () -> join(inside));
             expect(demo.of(first.id()) == companion && companion.pack().moves().inDoubt() && hasTheDiamonds(companion),
                     "inside the wait: not the same companion, in doubt, with its diamonds");
@@ -755,10 +827,10 @@ final class SessionTroubleChecks {
             now = now.plusSeconds(WAIT);
             noThrow("the tick at the end of the wait", demo::tick);
             expect(demo.of(first.id()) == null, "the companion is still there at the end of the wait");
-            StandInPlayer past = again(first);
+            StandInPlayer past = nextLoginOf(inside);
             DemoCompanion next = join(past);
-            expect(next != null && next != companion && !next.pack().moves().inDoubt() && !hasTheDiamonds(next),
-                    "past the wait: not a new companion, without doubt and without the diamonds");
+            expect(next != null && next != companion && !next.pack().moves().inDoubt() && hasTheDiamonds(next),
+                    "past the wait: not another companion, without doubt and with the diamonds");
             expect(next != null && next.start(new LoopChecks.Chores("chores")), "past the wait a job was refused");
 
             if (next != null) {
@@ -766,9 +838,9 @@ final class SessionTroubleChecks {
             }
             quit(past);
             expect(demo.of(first.id()) == null, "the companion is still there after an ordinary quit");
-            DemoCompanion last = join(again(first));
-            expect(last != null && last != next && !last.pack().moves().inDoubt(),
-                    "after an ordinary quit: not a new companion without doubt");
+            DemoCompanion last = join(nextLoginOf(past));
+            expect(last != null && last != next && !last.pack().moves().inDoubt() && hasTheDiamonds(last),
+                    "after an ordinary quit: not another companion, without doubt and with the diamonds");
         }
 
         @Override

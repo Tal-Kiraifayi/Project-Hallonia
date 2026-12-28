@@ -101,6 +101,14 @@ final class StandInPlayer implements InvocationHandler {
         }
     }
 
+    /**
+     * For a later login of the same player, before it joins: its container holds what the earlier login's holds now, as
+     * the game reads it from the file that login's save left. The two are apart from then on.
+     */
+    void withTheContainerOf(StandInPlayer earlierLogin) {
+        earlierLogin.container().copyTo(container(), true);
+    }
+
     /** Every slot full, so that nothing more goes in. */
     void fillUp() {
         for (int slot = 0; slot < carried.length; slot++) {
@@ -234,7 +242,7 @@ final class StandInPlayer implements InvocationHandler {
             case "getInventory":
                 return emptyInventory;
             case "getPersistentDataContainer":
-                // As a player's own: the record's shadow is written into it. The container of an item's meta is one.
+                // As a player's own: the companion's record is written into it. The container of an item's meta is one.
                 return container();
             case "openInventory":
                 if (args[0] instanceof Inventory inventory) {

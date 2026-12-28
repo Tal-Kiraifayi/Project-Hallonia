@@ -4,7 +4,6 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.HeldBodies;
-import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
 import java.util.Optional;
@@ -18,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
  * old one's pack ({@link DemoCompanion#keepsThePackOf}), and one as its owner's stored record has it
  * ({@link #makeAsItWent}): the last three with no kit.
  */
-final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
+final class CompanionMaker implements StoredPackMaker {
     private final HeldBodies held;
     private final BedMarks beds;
     private final String name;
@@ -62,31 +61,26 @@ final class CompanionMaker implements MemberMaker<PlayerOwner, DemoCompanion> {
         return new DemoCompanion(held, beds, name, new SeatedOwner(seat), events, making);
     }
 
-    /**
-     * A companion as it was when its owner left, from their stored record, with no body yet. It throws if any slot is
-     * not surely as the record has it; what was made is then thrown away, and nothing of it was told or given.
-     */
-    DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items, CompanionRecord record) {
+    @Override
+    public DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items,
+                                      CompanionRecord record) {
         DemoCompanion next = DemoCompanion.keepingThePack(held, beds, name, new SeatedOwner(seat), events, making);
         next.isAsItWent(items, record, write, look);
         return next;
     }
 
-    /**
-     * A second login on another record than the one the first login's quit left: the companion in memory has what the
-     * record says from now on, in the same body and with its jobs. A throw leaves it half done, and of no use.
-     */
-    void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
+    @Override
+    public void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
         inMemory.becomes(items, record, write, look);
     }
 
-    /** As {@link #becomes}, for a second login with no record at all: it has a new companion's kit and rations. */
-    void startsAnew(DemoCompanion inMemory) {
+    @Override
+    public void startsAnew(DemoCompanion inMemory) {
         inMemory.startsAnew(write, look);
     }
 
-    /** The name every companion made here is given. */
-    String name() {
+    @Override
+    public String name() {
         return name;
     }
 

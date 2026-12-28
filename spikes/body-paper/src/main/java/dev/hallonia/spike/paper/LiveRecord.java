@@ -166,7 +166,7 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /** The companion of this login, all or nothing: {@link RecordAtJoin#make}. */
-    DemoCompanion makes(CompanionMaker maker, OwnerSeat<PlayerOwner> seat) {
+    DemoCompanion makes(StoredPackMaker maker, OwnerSeat<PlayerOwner> seat) {
         return join.make(maker.name(), new RecordAtJoin.Maker<>() {
             @Override
             public DemoCompanion withItsKit() {
@@ -186,7 +186,7 @@ final class LiveRecord implements OwnerRecord {
     }
 
     /** The companion in memory at a second login, as this login's container has it: {@link RecordAtJoin#goesOn}. */
-    MemberMaker.GoneOn goesOnWith(DemoCompanion inMemory, CompanionMaker maker) {
+    MemberMaker.GoneOn goesOnWith(DemoCompanion inMemory, StoredPackMaker maker) {
         boolean asItWas = join.goesOn(maker.name(), imageBefore, new RecordAtJoin.InMemory<>() {
             @Override
             public void becomes(Restored<ItemStack> items, CompanionRecord record) {

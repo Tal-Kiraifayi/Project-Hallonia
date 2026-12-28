@@ -7,12 +7,13 @@ import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
-import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -238,8 +239,9 @@ final class PutAwayChecks {
             ending.guardedStart(() -> {
                 itemsBefore = new HashSet<>(arena.world.getEntitiesByClass(Item.class).stream()
                         .map(Entity::getUniqueId).toList());
-                demo = DemoMode.onTheShadowWithAnyMaker(JavaPlugin.getPlugin(SpikePlugin.class), maker(),
-                        loop(), CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh());
+                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker(), loop(),
+                        CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh(),
+                        CheckDemoRecord.DEFAULT);
                 ending.onEnd(() -> {
                     takingOut = TakingOut.GOES;
                     demo.removeAll();
@@ -283,12 +285,34 @@ final class PutAwayChecks {
             return 300;
         }
 
-        private MemberMaker<PlayerOwner, DemoCompanion> maker() {
-            // The plugin's own maker for a fresh companion, so that a check takes the road a player's fresh takes.
+        private StoredPackMaker maker() {
+            // The plugin's own maker for a fresh companion and for one the stored record has, so that a check takes the
+            // road a player's fresh or join takes.
             CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
                     Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
                     (pack, slot) -> packLook.at(pack, slot));
-            return new MemberMaker<>() {
+            return new StoredPackMaker() {
+                @Override
+                public String name() {
+                    return real.name();
+                }
+
+                @Override
+                public DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items,
+                                                  CompanionRecord record) {
+                    return real.makeAsItWent(seat, items, record);
+                }
+
+                @Override
+                public void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
+                    real.becomes(inMemory, items, record);
+                }
+
+                @Override
+                public void startsAnew(DemoCompanion inMemory) {
+                    real.startsAnew(inMemory);
+                }
+
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                     return new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, new SeatedOwner(seat),
@@ -399,6 +423,16 @@ final class PutAwayChecks {
         final void leave() {
             countAnew();
             expect(demo.leaveFor(player.id()), "there was nobody to put away");
+            expectTheRecordIsThePack("as it was asked to leave");
+        }
+
+        /**
+         * To be asked right after a call of the demo that writes the record at its end, before the check changes the
+         * pack: what the game would save for the owner in that moment is the pack as it is (the stored-record page,
+         * section 3, the write moments).
+         */
+        final void expectTheRecordIsThePack(String when) {
+            StoredPack.differenceFrom(companion, player).ifPresent(difference -> wrong.add(when + ": " + difference));
         }
 
         final void expectPutAway() {
@@ -514,6 +548,7 @@ final class PutAwayChecks {
             old = companion;
             type("fresh");
             companion = demo.of(player.id());
+            expectTheRecordIsThePack("as fresh was typed");
         }
 
         /** The pack as the owner left it: a named item, no helmet (they took it), a diamond chestplate. */
@@ -525,14 +560,7 @@ final class PutAwayChecks {
 
         /** The carried slots, empty ones and markers left out, each by its number. */
         final Map<Integer, ItemStack> slotsOf(DemoCompanion whose) {
-            Map<Integer, ItemStack> slots = new java.util.TreeMap<>();
-            for (int slot : CompanionPack.CARRIED_SLOTS) {
-                ItemStack item = whose.pack().getInventory().getItem(slot);
-                if (!Items.isNothing(item) && !CompanionPack.isMarker(item)) {
-                    slots.put(slot, item.clone());
-                }
-            }
-            return slots;
+            return StoredPack.carried(whose);
         }
 
         /** One of each kit piece but the helmet and the chestplate, which the owner took out; and the diamond one. */
@@ -3160,11 +3188,16 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "Its owner quits while it is put away: nobody is left in the session, the AI loop's side is told it"
-                    + " ended, and there is no body; joining again gives a new companion with one body";
+                    + " ended, and there is no body; joining again gives another companion with one body, no longer put"
+                    + " away, with the pack as it was and no kit";
         }
 
         @Override
         Outcome play(int tick) {
+            // Not a new companion's pack: a kit given at the join would show.
+            pack().setItem(NAMED_SLOT, named());
+            pack().setItem(HELMET_SLOT, null);
+            Map<Integer, ItemStack> before = StoredPack.carried(companion);
             leave();
             expectPutAway();
             quit();
@@ -3173,9 +3206,14 @@ final class PutAwayChecks {
             expectEqual(List.of("made", "isPutAway", "ended"), loopTold, "the loop's side was told");
             expectEqual(0L, livingBodies(), "bodies of theirs alive");
             demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-            expect(demo.of(player.id()) != null && demo.of(player.id()) != companion, "joining gave no new companion");
+            DemoCompanion next = demo.of(player.id());
+            expect(next != null && next != companion, "joining gave no other companion");
+            expect(!demo.isPutAway(player.id()), "still put away after joining again");
             expectEqual(1L, livingBodies(), "bodies alive after joining again");
-            seen.add("ended at the quit; a new one at the next join");
+            if (next != null) {
+                expectEqual(before, StoredPack.carried(next), "the carried slots after joining again");
+            }
+            seen.add("ended at the quit; another one with the same pack at the next join");
             return finish();
         }
     }

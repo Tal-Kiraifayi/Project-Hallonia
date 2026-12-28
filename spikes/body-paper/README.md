@@ -262,7 +262,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `come_after_put_away_with_a_body_that_cannot_be_bound_and_one_that_refuses_its_health` | Issue 442: Put away and called back with `/companion come` (the road of the AI app's contact too): the first body it is made cannot be bound to it and the second refuses its health. The first is out of the world again, three bodies are made in all, the companion stands in the third, walks to its owner, wears its helmet and is given its job with its own body and steering; the owner is told of the trouble at most once. PASS in five of five Paper passes of run 52075732962 at d87ff596 (Tested) |
 | `put_away_old_order_is_refused_after_come` | Issue 420, slice 1a: An event the AI had not answered before the leave, answered after `come`: `refused_stale`, nothing done. Tested in run 52044963513 on 5b9a205e; since then it asks for a version raised by exactly 1 and for one `order_typed` line of the `come`, with that version (Tested in run 52070658204 at 89ed1018) |
 | `put_away_with_no_ground_is_tried_again` | Issue 420, slice 1a: Called back over a pit of lava: no body, the owner told once that they wait for ground; the pit turned to stone, one body and then "Ranger is back.". Tested in run 52044963513 on 5b9a205e |
-| `put_away_ends_at_the_owners_quit` | Issue 420, slice 1a: The owner quits while they are put away: nobody left in the session, the AI loop's side told that they ended, no body; the next join gives a new companion. Tested in run 52044963513 on 5b9a205e |
+| `put_away_ends_at_the_owners_quit` | Issue 420, slice 1a: The owner quits while they are put away: nobody left in the session, the AI loop's side told that they ended, no body; the next join gives another companion, no longer put away, with the pack as it was and no kit (over the live record: changed since the run, Hypothesis). Tested in run 52044963513 on 5b9a205e as it was: a new companion |
 | `put_away_asleep_gives_the_bed_back` | Issue 420, slice 1a: Put away asleep: the bed is not marked any more in the same tick; back, they set off for a bed and sleep again. Tested in run 52044963513 on 5b9a205e |
 | `put_away_on_guard_gives_the_post_back` | Issue 420, slice 1a: Put away on guard by the owner's bed: the post is free in the same tick; back, they go on guard again. Tested in run 52044963513 on 5b9a205e |
 | `fresh_keeps_the_pack_worn_and_held_and_gives_no_second_kit` | Issue 420, slice 1c: An operator types `/companion fresh` twice on a hurt, hungry companion whose owner took its helmet out and gave it a diamond chestplate: every carried slot (pack, worn and held) is as it was, the helmet is not given back, no kit piece or bread comes twice, full health and food, the old body is gone and one body stands beside the owner, every item counted before and after, the owner hears "Ranger is as new: full health and food, a new body beside you. Their pack, what they wear and what they hold are theirs still, and there is no new kit." Tested in run 52070658204 at 89ed1018 |
@@ -359,8 +359,13 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-690 checks; 686 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). It is main's
-689 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others are renamed
+693 checks; 686 are expected to pass, 4 are known gaps, and three fail until the defect they show is mended (Hypothesis:
+not run yet on this commit). The three are new
+([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)).
+
+Before it: 690 checks; 686 are expected to pass, and the other 4 are known gaps (Tested in one local full run on Windows,
+at d97aef7b). It is main's 689 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others
+are renamed
 (`shadow_demo_join_after_a_hurt_body_went_has_full_health`, `shadow_demo_fresh_after_a_hurt_body_went_has_full_health`).
 
 Before it: 689 checks; 685 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
@@ -671,8 +676,8 @@ Each trouble is one severe line of the server's log, with its stack trace. The c
 | Check | Result | Detail |
 |---|---|---|
 | `demo_join_whose_log_throws_is_logged_and_the_companion_stays` | PASS in five of five Paper passes of run 52075732962 at d87ff596 (Tested) | The log line of the new body throws once as a join's body stands: the companion stays with its body (2 bodies in the arena), the player is welcomed, not told it could not join, the throw has its own line in the companion's log |
-| `demo_join_that_throws_is_contained` | PASS until run 52; as changed by issue 442, PASS in five of five Paper passes of run 52075732962 at d87ff596 (Tested) | The welcome line throws once, after the body is made (the log line's throw no longer ends a join, it is contained like health and dressing): no companion, and the body made for it taken out again (1 body in the arena, the other player's), the approved line and nothing else told, the other player's companion untouched, joining again gives one |
-| `demo_leave_that_throws_keeps_nothing_of_the_visit` | PASS | The throw comes as the companion is taken out: no longer the player's, no place is kept at all (the visit before's is forgotten too, issue 454; changed from "still the visit before's", which was the defect of #454), the other player's companion untouched. That body stays in the world until its area unloads, as on the mod (LIM-14) |
+| `demo_join_that_throws_is_contained` | PASS until run 52; as changed by issue 442, PASS in five of five Paper passes of run 52075732962 at d87ff596 (Tested) | The welcome line throws once, after the body is made (the log line's throw no longer ends a join, it is contained like health and dressing): no companion, and the body made for it taken out again (1 body in the arena, the other player's), the approved line and nothing else told, the other player's companion untouched, joining again gives one, with one kit from the record of the join that threw (the last part is new, over the live record: Hypothesis) |
+| `demo_leave_that_throws_keeps_nothing_of_the_visit` | PASS | The throw comes as the companion is taken out: no longer the player's, no place is kept at all (the visit before's is forgotten too, issue 454; changed from "still the visit before's", which was the defect of #454), the other player's companion untouched. New, over the live record (Hypothesis): 3 diamonds put in since the last tick are in the owner's record, and the next join, which first takes out what may be left of the old body (issue 447), brings another companion with them |
 | `demo_tick_that_throws_is_told_once_and_the_companion_kept` | PASS | 10 ticks that throw: the same companion and body, ticked in each, one line logged, the owner told once |
 | `demo_tick_errand_that_throws_still_follows_and_eats` | PASS | An errand that throws on every tick it works: kept in hand and asked again, the companion still follows its owner and eats when hungry, two lines logged, the owner told twice, once either side of the one meal. Written to fail at `40583c1`, where the throw ended the tick before the following and the meal |
 | `demo_tick_errand_that_keeps_throwing_is_stopped` | PASS | An errand that throws on every tick, its owner near and the companion not hungry: tried exactly 100 times, then no errand in hand and nothing on the backlog, the owner told the stop line once and the warning line once; a second errand that does not throw is then started and worked, by the same companion and body |
@@ -681,10 +686,10 @@ Each trouble is one severe line of the server's log, with its stack trace. The c
 | `demo_tick_part_that_throws_after_its_new_body_is_not_reset_again` | PASS | The same throw never stops: a new body at the 100th throw, a replacement at the 200th, only the log at the 300th. At the 200th another companion and body, one in the arena, the same place, facing and health, every slot of the pack equal to the old one's (a renamed half-worn axe, two stacks of cobblestone, a diamond helmet, an empty off hand), nothing left in the old pack or on the ground, the same food and saturation, holding, no errand and no backlog, the body wearing what the pack says; the owner heard the reset, replacement (with the work sentence) and trouble lines once each |
 | `demo_replacement_that_cannot_take_an_item_drops_it_beside_the_owner` | PASS | One slot of the new pack refuses: that item lies on the ground beside the owner exactly once, everything else is in the new pack, and the owner's line has the ground sentence. New with the replacement (#269) |
 | `demo_replacement_of_one_with_items_in_doubt_has_the_same_pack_and_the_doubt` | Tested in run 94 on 2026-12-27 (at fd2479ca) | Issue 450: a companion with items in doubt, a golden apple in its hand as they got so, replaced at the 200th throw with every slot of the new pack refusing: no slot is written, the new companion has the same pack, every slot as it was, the apple kept beside it once, nothing on the ground; still in doubt, it refuses a job |
-| `demo_second_join_keeps_the_companion` | PASS | Another login of the same player: the same companion and one body, 3 diamonds still in its pack, its pose the new login's and not the old one's |
+| `demo_second_join_keeps_the_companion` | PASS over the shadow; changed since, Hypothesis | Another login of the same player, with no quit before it: the same companion and one body, its pose the new login's and not the old one's. Over the live record the new login's own record has the word: the 3 diamonds a tick had written are in the pack once, and the new login is told, after the greeting, that the pack is as it was at the last save |
 | `demo_second_login_keeps_the_companion_until_the_limit` | PASS | Through the demo's own handlers, with stand-ins and the check's own clock: a kick with the cause of a second login, then the quit: one body still there and counted once, a meal under way given up with the food back in the pack, uneaten, and nothing in use, not ticked, the AI loop's side told that it waits, the operator right taken back; a join of the same id: the same companion and body, 3 diamonds, the loop told it is back, the right given; a second such leave, the clock at the limit, one tick: no companion and no body |
-| `demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait` | Tested in run 94 on 2026-12-27 (at fd2479ca) | Issue 450, with the setting at 45: a second login back after 44 seconds has the same companion and its 3 diamonds, still in doubt, and the line names the 45 seconds; away for 45 seconds, another companion without doubt or diamonds; after an ordinary quit the same at once |
-| `demo_stop_with_one_that_throws_ends_the_others` | PASS | Three companions, the first of them throwing as it is taken out: the other two bodies gone, no companion left, the operator rights of all three taken back |
+| `demo_items_in_doubt_last_through_a_quick_second_login_and_end_past_the_wait` | Tested in run 94 on 2026-12-27 (at fd2479ca) | Issue 450, with the setting at 45: a second login back after 44 seconds has the same companion and its 3 diamonds, still in doubt, and the line names the 45 seconds; away for 45 seconds, another companion without doubt, with the 3 diamonds from the record; after an ordinary quit the same at once (over the live record: changed since the run, which found it without the diamonds; Hypothesis) |
+| `demo_stop_with_one_that_throws_ends_the_others` | PASS | Three companions, the first of them throwing as it is taken out: the other two bodies gone, no companion left, the operator rights of all three taken back. New, over the live record (Hypothesis): 1, 2 and 3 diamonds put in since the last tick are each in their own owner's record |
 
 ### A real player
 
@@ -813,10 +818,13 @@ Since this change (Hypothesis: not run yet on this commit) a demo that a check m
 is over the live record. `CheckDemoRecord.DEFAULT` is the one place that says so. `DemoMode`'s shorter constructors have
 no default any more: each caller passes a `RecordUse`. The checks of the shadow itself pass `SHADOW` by name:
 `ShadowRecordChecks.all()` and the two `shadow_demo_` checks of a hurt body. The plugin's own choice is not changed
-here: `SpikePlugin` still uses `option.live() ? LIVE : SHADOW`. Three checks (`PutAwayChecks`, `SessionTroubleChecks`,
-`BackWhenAiTalksChecks`) give their own maker of companions, and the live record reads only through `CompanionMaker`, so
-they ask for `DemoMode.onTheShadowWithAnyMaker` and stay on the shadow. There are 33 `live_` checks of the shadow's rules: the
-32 of the section below, and the new one of a fresh companion.
+here: `SpikePlugin` still uses `option.live() ? LIVE : SHADOW`. `PutAwayChecks`, `SessionTroubleChecks` and
+`BackWhenAiTalksChecks`, whose companions throw, give their own maker; the live record reads through an interface,
+`StoredPackMaker`, which play's `CompanionMaker` and theirs implement, so they are over the live record too. With their
+bases came seven checks of `TickPartsChecks`, `BodyLeftAtALogOutCheck`, `ComeWithAFaultyBodyCheck` and
+`ReturnWithARefusedHealthCheck` (Hypothesis: not run yet on this commit). Each scene of `PutAwayChecks` that has its
+companion leave, or types `/companion fresh`, also holds the record against the pack as that call returns. There are
+33 `live_` checks of the shadow's rules: the 32 of the section below, and the new one of a fresh companion.
 
 ### The same rules over the live record
 
@@ -914,6 +922,20 @@ server's stop or kill leaves, and the switch of the plugin's own demo.
 | `join_after_a_body_that_would_not_go_waits_and_brings_the_pack` | Hypothesis (new, not run) | Issue 447 with the live record: the body's removal throws at the log-out, the owner is back at once, the body is out later: the join is made then and the companion comes with their pack, each item once. | `nobodyCame` called while the login waits (the record closed before the delayed join) |
 | `fresh_then_join_keeps_the_pack` | Tested in four local full runs on 2026-12-27 at 4a31f1be (531 PASS, four platform gaps, each time), and failed with the fault named here | `/companion fresh`, then a log-out and a join: the pack once, in its slots, no kit, full and fed. | `CompanionMaker.makeFresh` that makes a companion with a kit |
 | `record_idle_look_near_the_bound_time_and_bytes` | Tested in the five full Paper passes of GitHub run 114 on 6b14c123, and failed with the fault named here | The open live record of a pack near the bound (issue 478), `writeSettled` 50 times with nothing changed: each look HELD and no write; a changed pack makes a write (control); the time and the bytes allocated of a look are reported, with no limit. The copies are not counted. | a look that writes for a big pack although nothing changed |
+
+### A call that throws after it gave an item
+
+[WriteAfterAThrowChecks.java](src/headless/java/dev/hallonia/spike/paper/WriteAfterAThrowChecks.java), for #434: a call
+of ours outside the tick that gives the owner an item writes the record at its end (the
+[stored-record page](../../docs/companion-persistence-stored-record.md), section 3), also when it throws. In each the
+companion eats its only stew with its pack full, so that the stew goes to the owner, and the player is saved in the call
+of the throw. Over the live record only; nothing reads the shadow back.
+
+| Check | Result | Detail | Fault that fails it |
+|---|---|---|---|
+| `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | Hypothesis (new, not run) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as it is at this commit |
+| `fresh_in_a_meal_whose_new_body_throws_is_in_the_record` | Hypothesis (new, not run) | The same, and the new companion's body can't be made: the new companion has the pack, and the record is that pack. | The same |
+| `leave_in_a_meal_whose_log_throws_is_in_the_record` | Hypothesis (new, not run) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as it is at this commit |
 
 ### Files from before, and the record off and on again
 

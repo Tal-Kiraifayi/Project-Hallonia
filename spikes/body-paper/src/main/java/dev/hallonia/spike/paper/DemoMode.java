@@ -149,20 +149,9 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. */
-    DemoMode(Plugin plugin, CompanionMaker maker, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-             Path recordFolder, RecordUse use) {
+    DemoMode(Plugin plugin, StoredPackMaker maker, LoopCompanions loop, CompanionSettings settings,
+             InstantSource clock, Path recordFolder, RecordUse use) {
         this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker));
-    }
-
-    /**
-     * With any maker of its companions, over the shadow, by its name: a check gives one whose companions throw. The
-     * live record reads through {@link CompanionMaker} itself ({@link LiveRecords#readBefore}), so a maker of another
-     * kind has no live way yet.
-     */
-    static DemoMode onTheShadowWithAnyMaker(Plugin plugin, MemberMaker<PlayerOwner, DemoCompanion> maker,
-                                            LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-                                            Path recordFolder) {
-        return new DemoMode(plugin, loop, settings, clock, recordFolder, new Way(new ShadowRecords(plugin), maker));
     }
 
     private DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
@@ -189,7 +178,7 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** The one place that asks the release toggle. */
-    private static Way wayOf(RecordUse use, Plugin plugin, CompanionMaker maker) {
+    private static Way wayOf(RecordUse use, Plugin plugin, StoredPackMaker maker) {
         return switch (use) {
             case SHADOW -> new Way(new ShadowRecords(plugin), maker);
             case LIVE -> {
