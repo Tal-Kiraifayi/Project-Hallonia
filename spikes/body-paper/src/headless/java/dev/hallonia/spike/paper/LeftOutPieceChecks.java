@@ -17,6 +17,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.BundleMeta;
 
 /**
  * Step 4 of the fix for #434, a piece in the companion's pack that is in no record, as its bytes can't be made: the
@@ -25,8 +27,9 @@ import org.bukkit.inventory.ItemStack;
  * stored-record page's section 3 and the ruling on this hand-over, not what a run gave; the pieces are counted from the
  * player's file and the world afterwards.
  *
- * <p>The door refuses such a piece from outside, so it becomes one inside the pack: the item codec takes amounts from 1
- * to 99, and a stack that lies in a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's
+ * <p>The door refuses such a piece from outside, but with items in doubt it is not asked ({@link WithItemsInDoubt}). In
+ * every other check it becomes one inside the pack: the item codec takes amounts from 1 to 99, and a stack that lies in
+ * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's
  * tests have it. Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
  */
 final class LeftOutPieceChecks {
@@ -43,7 +46,7 @@ final class LeftOutPieceChecks {
 
     static List<Check> all() {
         return List.of(new GoesToTheOwnerAtAQuit(), new WithNoRoomForIt(), new TwinOfAStoredOne(),
-                new BeforeASecondLogin(), new AtTheStop(), new IsToldOfOnce());
+                new BeforeASecondLogin(), new AtTheStop(), new IsToldOfOnce(), new WithItemsInDoubt());
     }
 
     private static Map<Integer, ItemStack> with(Map<Integer, ItemStack> pack, int slot, ItemStack item) {
@@ -72,7 +75,7 @@ final class LeftOutPieceChecks {
             becomesUnstorable(slot);
         }
 
-        private static boolean hasNoBytes(ItemStack piece) {
+        static boolean hasNoBytes(ItemStack piece) {
             try {
                 ItemBytes.write(piece);
                 return false;
@@ -530,6 +533,112 @@ final class LeftOutPieceChecks {
                     until(this::hasABody),
                     ticks(A_FEW_TICKS),
                     doIt(() -> expectTold("back", WHILE_AWAY, 1)));
+        }
+    }
+
+    /**
+     * Items in doubt (issue 450): no door is asked then, so a stack no record can hold comes in by a click, and one that
+     * becomes so in the pack passes no door at any time. After an ordinary quit each is the owner's, once.
+     *
+     * <p>A click puts at most a slot's fill into the pack, so the stack clicked in is one bundle with 100 bones in it.
+     * The game saves an inventory with the same item codec (fact P14 of the page) and would leave that bundle out. So it
+     * is counted in the quit's own event, after the demo's handler, and one that can be saved then takes its place, for
+     * the count after the next join.
+     */
+    private static final class WithItemsInDoubt extends LeftOutCheck {
+        private static final Material BUNDLE = Material.BUNDLE;
+        private static final int A_FEW_TICKS = 4;
+
+        WithItemsInDoubt() {
+            super(108);
+        }
+
+        @Override
+        public String id() {
+            return "left_out_piece_goes_to_the_owner_at_a_quit_with_items_in_doubt";
+        }
+
+        @Override
+        public String claim() {
+            return "Items in doubt over a live record: a stack no record can hold is shift-clicked into the pack, or"
+                    + " becomes so in it; the owner is told once that it can't be saved. An ordinary quit hands it"
+                    + " over: with the owner once, none in the pack or on the ground, and so it is after the next join";
+        }
+
+        private static ItemStack bundleWith(int bones) {
+            ItemStack bundle = new ItemStack(BUNDLE);
+            bundle.editMeta(BundleMeta.class, meta -> meta.addItem(new ItemStack(BONE, bones)));
+            return bundle;
+        }
+
+        private void isClickedIn() {
+            player.clickNow(ShadowRecordChecks.HOTBAR_RAW, 0, "QUICK_MOVE");
+            expect(inPack().getOrDefault(BUNDLE, 0) == 1 && inInventory(self()).isEmpty(), "not staged: clicked, in the"
+                    + " pack is " + inPack() + ", with the owner " + inInventory(self()));
+            self().closeInventory();
+        }
+
+        private void expectInDoubtAndLeftOut(String when, Material kind, Map<Integer, ItemStack> own) {
+            expect(pack().moves().inDoubt() && !isFrozen(), when + ": not staged, in doubt "
+                    + pack().moves().inDoubt() + ", frozen " + isFrozen());
+            expectRecord(when, own);
+            expect(toldOf(kind) == 1, when + ": told of " + kind + " " + toldOf(kind) + " times (1)");
+        }
+
+        private void expectOnceWithTheOwner(String when, Material kind, int amount) {
+            int owners = inInventory(self()).getOrDefault(kind, 0);
+            int companions = companion == null ? 0 : inPack().getOrDefault(kind, 0);
+            int lying = onTheGround().getOrDefault(kind, 0);
+            expect(owners == amount && companions == 0 && lying == 0, when + ": of " + kind + " the owner has " + owners
+                    + " (" + amount + "), the companion " + companions + " (0), and on the ground are " + lying
+                    + " (0)");
+        }
+
+        /** In the quit's own event: the demo's handler is done, and the game has not saved the player yet. */
+        private void isCountedAndMadeStorable() {
+            atTheQuit(container -> { });
+            expectOnceWithTheOwner("clicked in, the quit", BUNDLE, 1);
+            PlayerInventory owners = self().getInventory();
+            int slot = owners.first(BUNDLE);
+            if (slot >= 0) {
+                owners.setItem(slot, bundleWith(STORABLE));
+            }
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> own = JoinChecks.aPackOfItsOwn();
+            return oneAfterTheOther(
+                    hasRecorded(own),
+                    List.of(doIt(() -> {
+                        OneMoveChecks.putInDoubt(pack());
+                        expect(hasNoBytes(bundleWith(TOO_MANY)) && !hasNoBytes(bundleWith(STORABLE)),
+                                "not staged: the bundle of " + TOO_MANY + " can be stored, or that of " + STORABLE
+                                        + " can't");
+                        self().getInventory().setItem(0, bundleWith(TOO_MANY));
+                        self().openInventory(packInventory());
+                    }), doIt(this::isClickedIn), ticks(A_FEW_TICKS), doIt(() -> {
+                        expectInDoubtAndLeftOut("clicked in", BUNDLE, own);
+                        atTheQuit(container -> isCountedAndMadeStorable());
+                    })),
+                    leaves("clicked in", 0, () -> { }),
+                    joins(() -> {
+                        expectPack("clicked in, the join", own);
+                        expectOnceWithTheOwner("clicked in, the join", BUNDLE, 1);
+                    }),
+                    asANewPlayer(() -> { }, () -> { }),
+                    hasRecorded(own),
+                    List.of(doIt(() -> {
+                        OneMoveChecks.putInDoubt(pack());
+                        hasUnstorable(BONE, BONES_SLOT);
+                    }), ticks(A_FEW_TICKS), doIt(() -> expectInDoubtAndLeftOut("became so in the pack", BONE, own))),
+                    leaves("became so in the pack", 0,
+                            () -> expectBonesSaved("became so in the pack", TOO_MANY, 0, 0)),
+                    joins(() -> {
+                        expectPack("became so in the pack, the join", own);
+                        expectOnceWithTheOwner("became so in the pack, the join", BONE, TOO_MANY);
+                    }),
+                    List.of(this::whatCame));
         }
     }
 }
