@@ -14,7 +14,6 @@ import java.util.function.Predicate;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -59,19 +58,9 @@ final class OldFileChecks {
     /** What a player has that is no business of ours: what they carry and wear, their chest, level and a note. */
     private record Own(Map<Integer, ItemStack> carried, Map<Integer, ItemStack> chest, int level, String note) {
         static Own of(Player player) {
-            return new Own(filled(player.getInventory()), filled(player.getEnderChest()), player.getLevel(),
+            return new Own(ShadowRecordChecks.filledSlots(player.getInventory()),
+                    ShadowRecordChecks.filledSlots(player.getEnderChest()), player.getLevel(),
                     player.getPersistentDataContainer().getOrDefault(NOTE, PersistentDataType.STRING, "nothing"));
-        }
-
-        private static Map<Integer, ItemStack> filled(Inventory inventory) {
-            Map<Integer, ItemStack> found = new TreeMap<>();
-            ItemStack[] contents = inventory.getContents();
-            for (int slot = 0; slot < contents.length; slot++) {
-                if (!Items.isNothing(contents[slot])) {
-                    found.put(slot, contents[slot].clone());
-                }
-            }
-            return found;
         }
     }
 
