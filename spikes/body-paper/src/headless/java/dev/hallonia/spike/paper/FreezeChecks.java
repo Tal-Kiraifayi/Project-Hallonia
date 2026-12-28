@@ -1060,7 +1060,7 @@ final class FreezeChecks {
      * whoever asks: the foreign pack is then written into the container.
      */
     private static final class WrongLoginIsSkipped extends FreezeCheck {
-        private final RealPlayer.Login other = RealPlayer.Login.of("HalloniaCheck105b");
+        private final RealPlayer.Login other = RealPlayer.Login.of("HalloniaChk105b");
         private RealPlayer othersPlayer;
         private DemoCompanion othersCompanion;
 
