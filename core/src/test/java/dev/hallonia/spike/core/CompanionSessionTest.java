@@ -897,8 +897,8 @@ class CompanionSessionTest {
 
     /**
      * A throw while the last place is read on leaving, on the second visit: it is the leaving's trouble, the companion
-     * is taken out, nothing from that visit is kept and the first visit's place is forgotten (issue 454); the other owner is
-     * untouched.
+     * is taken out, nothing from that visit is kept and the first visit's place is forgotten (issue 454); the
+     * other owner is untouched.
      */
     @Test
     void aThrowWhileTheLastPlaceIsReadKeepsNothingFromThatVisit() {
