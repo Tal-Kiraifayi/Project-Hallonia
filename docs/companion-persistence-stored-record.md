@@ -672,7 +672,7 @@ Section 3 holds, with these changes:
   API can't read the file of a player who is online (P19), so a small reader of our own does. Tested by
   `write_that_threw_is_lifted_by_the_mark` and, for a save beside an open look,
   `save_replaces_the_file_while_a_look_has_it_open`: on Linux in run 116, on Windows 11 in one local full run at
-  ff9f3a9c (2026-12-27).
+  ff9f3a9c (2026-12-27) and again in a local run on Windows, 2026-12-28, at 10858a52.
 - **The ten seconds** (`MarkLook.LIMIT_NANOS`) bound how long an answer is accepted, not how long the system may hang.
   An opening or a read that hangs keeps its thread, one of two for all players (`LookThreads`), until the system lets
   go; until then every later look of that login finds nothing, and the pack stays frozen.
@@ -707,7 +707,7 @@ the pack first.
 
 | Claim | How to check it |
 |---|---|
-| On Windows: the mark's two checks (10.5) still pass with today's code, which has changed since the one local run there at ff9f3a9c | A full run on a Windows server |
+| On Windows: the mark's two checks (10.5) pass with the switch's own commit. They passed in a local run on Windows, 2026-12-28, at 10858a52 (685 of 689 as expected, one pass) | A full run on a Windows server at the switch's commit |
 | The writes of a click under way cost nothing a player feels | `record_write_time` with the cursor counted in |
 | What a stack too big for a client's reader does (P15) | Not checked |
 | The first-written lines are what a player reads well | SES-22 to SES-26 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
@@ -747,7 +747,7 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 | The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. Open until a commit for main does |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
 | The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made in step 1 of the order |
-| The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
+| The mark's two checks on Windows with today's code (10.8) | Passed in a local run on Windows, 2026-12-28, at 10858a52 (one pass); GitHub's machines are Linux. To be repeated on the switch's own commit, step 3 of the order |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
