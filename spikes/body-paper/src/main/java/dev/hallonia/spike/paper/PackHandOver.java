@@ -124,14 +124,15 @@ final class PackHandOver {
     }
 
     /**
-     * {@code /companion fresh}, last of all, once the swap is done and the NEW pack has the word: the items of the old
-     * pack, which is retired already ({@link CompanionPack#handedOver}), are cleared, each slot on its own, a throw
+     * {@code /companion fresh}, second half, once the swap is done: from now the NEW pack has the word, and the old
+     * pack is retired. No click or tidying writes to it again, and its items are cleared, each slot on its own, a throw
      * logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
      * a second item anybody can reach (its screens are closed and its companion is out of the session).
      *
      * @param write how a slot is cleared, by putting nothing in it; the checks give one that throws
      */
-    static void clearRetired(CompanionPack from, Consumer<String> log, PackWrite write) {
+    static void retire(CompanionPack from, Consumer<String> log, PackWrite write) {
+        from.handedOver();
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             try {
                 ItemStack item = from.getInventory().getItem(slot);
@@ -151,15 +152,14 @@ final class PackHandOver {
     /**
      * Throws if the item did not come into the world, as when another plugin refuses it: it would else count as saved.
      * It is taken out first, so that the next place it is dropped at cannot double it. A drop that threw and is in the
-     * world all the same is dropped. An Error is answered in the same way, so that whoever gives an item always knows
-     * who has it.
+     * world all the same is dropped.
      */
     static void drop(Location at, ItemStack item) {
         Item[] made = {null};
-        Throwable threw = null;
+        RuntimeException threw = null;
         try {
             at.getWorld().dropItem(at, item.clone(), entity -> made[0] = entity);
-        } catch (RuntimeException | Error dropThrew) {
+        } catch (RuntimeException dropThrew) {
             threw = dropThrew;
         }
         if (made[0] != null && made[0].isValid()) {

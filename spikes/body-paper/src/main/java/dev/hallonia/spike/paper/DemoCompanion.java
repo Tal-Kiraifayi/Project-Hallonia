@@ -10,7 +10,6 @@ import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
-import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
@@ -740,38 +739,27 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * {@code /companion fresh}, after the swap: this companion's pack has the word. The old pack is retired, so that
-     * never two packs have it: no click or tidying writes to it again. Then what the old one's meal left beside the
-     * pack goes over ({@link Meal#takeOver}), and only then is the old pack cleared ({@link PackHandOver#clearRetired}):
-     * the next write of the record is of this companion, and has what is here by then. Not its health, hunger, order,
-     * errand or backlog: it starts at full health and fed, as a fresh companion always did. Each part is tried whatever
-     * the ones before it threw; an exception is logged, an Error goes on to the caller. Call it once the old body is
-     * out of the world.
+     * {@code /companion fresh}, after the swap: this companion's pack has the word, what the old one's meal left beside
+     * its pack goes over ({@link Meal#takeOver}), and the old pack is retired ({@link PackHandOver#retire}). In that
+     * order: an Error as the old pack is cleared goes on to the caller, and the record written then is of what is here.
+     * Not its health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always
+     * did. Each part on its own, and no exception goes out. Call it once the old body is out of the world.
      */
     void keepsThePackOf(DemoCompanion old, PackHandOver.PackWrite write) {
-        EachTried parts = new EachTried();
-        parts.run(old.pack::handedOver);
-        parts.run(() -> takeTheMealsLeftoversOf(old));
-        parts.run(() -> PackHandOver.clearRetired(old.pack, this::say, write));
+        TickParts parts = new TickParts();
+        parts.run(() -> {
+            try {
+                meal.takeOver(old.meal);
+            } catch (RuntimeException notTaken) {
+                mealNotTaken = true;
+                throw notTaken;
+            }
+        });
+        parts.run(() -> PackHandOver.retire(old.pack, this::say, write));
         try {
-            parts.passOn();
+            parts.finish();
         } catch (RuntimeException failed) {
             say("keeping the old pack threw; the rest was still handed over: " + failed);
-        }
-    }
-
-    /**
-     * What did not come over is with nobody, and in no later record: the owner hears it in the command's answer
-     * ({@link #keptTheMealsLeftovers}), unless an Error ends the command, and the log names each piece.
-     */
-    private void takeTheMealsLeftoversOf(DemoCompanion old) {
-        try {
-            meal.takeOver(old.meal);
-        } catch (RuntimeException | Error notTaken) {
-            mealNotTaken = true;
-            new TickParts().run(() -> say("lost, as it did not come over from beside the old pack: "
-                    + old.meal.keptForThePack()));
-            throw notTaken;
         }
     }
 

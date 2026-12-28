@@ -647,10 +647,11 @@ belongs to the login, not to the companion.
 - **Other entries write at their end:** a hand-over on the request screen, `/companion kit`, `/companion hunger give`,
   `/companion fresh` and a leaving (`DemoMode.leaveFor`), besides the tick, the tidying, the quit and the stop. Also
   when they throw (HAL-DEF-30): what they gave the owner by then is the owner's. Such a write must
-  not have less than the last good one had, but for what was given out: an item on its way goes back or is kept after a
-  throw, an Error too (HAL-DEF-31); items in doubt are the exception. `/companion come` has no write of its own, as it
-  gives nothing out: it ends a meal only where the area has just unloaded, and what finds no room in the pack there
-  stays beside it (`come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack`).
+  not have less than the last good one had, but for what was given out: an item on its way goes back or is kept after an
+  exception. Items in doubt are the exception to it, and an Error is not supported but where HAL-DEF-31 names it
+  ([LIM-23](known-issues.md)). `/companion come` has no write of its own, as it gives nothing out: it ends a meal only
+  where the area has just unloaded, and what finds no room in the pack there stays beside it (Tested in one local run,
+  d7c07ad6: `come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack`).
 - **The door** (section 5) at the switch: a shift-click is judged again at `HIGHEST` for the way it really goes, worn or
   into the storage, tried on all 45 slots of the window (P18); a job's add reaches the 36 of storage. The bound is asked
   of the whole live record: the pack, `beside`, `unread` and what a newer version keeps there; where a part can't be

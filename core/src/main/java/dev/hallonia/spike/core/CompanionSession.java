@@ -308,23 +308,16 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         away.remove(id);
         guard.forget(id);
         Seated<O, M> companion = new Seated<>(made, seat);
-        gate(id, made);
         companions.put(id, companion);
-        // Nothing between the two: from here the new one is what the stored record is written from.
-        if (old != null) {
-            try {
-                staged.orElseThrow().handOver();
-            } catch (RuntimeException trouble) {
-                report("handing over to the new companion threw; it goes on as it is", trouble);
-            }
-        }
-        try {
-            companion.member().arriveBesideOwner();
-        } finally {
-            // Committed: it is in the session, so the listener is told whatever the arrival threw.
-            tellMade(id, companion, SessionListener.Made.FRESH);
-            say("made fresh");
-        }
+        gate(id, made);
+        // Committed: it is in the session, so it arrives and the listener is told whatever the hand-over threw, also an
+        // Error. An owner whose companion the listener was not told of has no record written any more.
+        EachTried steps = new EachTried();
+        staged.ifPresent(handOver -> steps.run(() -> handOver(handOver)));
+        steps.run(companion.member()::arriveBesideOwner);
+        steps.run(() -> tellMade(id, companion, SessionListener.Made.FRESH));
+        steps.run(() -> say("made fresh"));
+        steps.passOn();
         return companion.member();
     }
 
@@ -782,6 +775,14 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             notRemoved.remove(id);
         }
         return waiting.isEmpty();
+    }
+
+    private void handOver(MemberMaker.Staged staged) {
+        try {
+            staged.handOver();
+        } catch (RuntimeException trouble) {
+            report("handing over to the new companion threw; it goes on as it is", trouble);
+        }
     }
 
     private void tellMade(UUID id, Seated<O, M> companion, SessionListener.Made how) {

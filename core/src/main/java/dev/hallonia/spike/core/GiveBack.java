@@ -18,32 +18,31 @@ public final class GiveBack {
      * the move is its cause; the undo's, which names the places, is suppressed in it.
      */
     public static final class UndoFailed extends RuntimeException {
-        private final transient Throwable undoThrew;
+        private final transient RuntimeException undoThrew;
 
-        UndoFailed(Throwable moveThrew, Throwable undoThrew) {
-            super("a move threw and so did its undo, so it is not known where everything is: " + moveThrew + "; "
-                    + undoThrew, moveThrew);
+        UndoFailed(RuntimeException moveThrew, RuntimeException undoThrew) {
+            // Neither throw is put into words here: one whose words throw as well would keep this from going out.
+            super("a move threw and so did its undo, so it is not known where everything is", moveThrew);
             this.undoThrew = undoThrew;
             addSuppressed(undoThrew);
         }
 
-        public Throwable undoThrew() {
+        public RuntimeException undoThrew() {
             return undoThrew;
         }
     }
 
     /**
      * Runs {@code move}. If it throws, runs {@code undo}, then throws what {@code move} threw, and everything is as it
-     * was; if {@code undo} throws too, {@link UndoFailed} goes out instead. An Error is undone like any other throw:
-     * what is written after it, as a companion's record, must not lack what was on its way.
+     * was; if {@code undo} throws too, {@link UndoFailed} goes out instead.
      */
     public static void run(Runnable move, Runnable undo) {
         try {
             move.run();
-        } catch (RuntimeException | Error first) {
+        } catch (RuntimeException first) {
             try {
                 undo.run();
-            } catch (RuntimeException | Error second) {
+            } catch (RuntimeException second) {
                 throw new UndoFailed(first, second);
             }
             throw first;

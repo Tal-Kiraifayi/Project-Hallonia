@@ -1,9 +1,9 @@
 package dev.hallonia.spike.paper;
 
-import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutAwayLines.Place;
+import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -39,8 +39,7 @@ final class GiveToOwner {
      * An inventory that throws has taken nothing in ({@link Owner#takeIn}), so it counts as having no room. A piece the
      * world does not take at the owner's feet, as when another plugin refuses its drop, which throws nothing in the
      * game ({@link PackHandOver#drop} finds it out), is given back and logged. A log that throws changes nothing: what
-     * this returns is all there is of the piece, so nothing may keep it from being returned, an Error neither: one of
-     * the inventory is logged, as it goes no further.
+     * this returns is all there is of the piece, so nothing may keep it from being returned.
      *
      * @param moves the companion's own, whose item this is; with items in doubt nothing is tried, and it is given back
      */
@@ -55,9 +54,6 @@ final class GiveToOwner {
             throw inDoubt;
         } catch (RuntimeException inventoryThrew) {
             noRoom.add(item);
-        } catch (Error inventoryFailed) {
-            noRoom.add(item);
-            sayWhateverItThrows(say, "their owner's inventory took nothing in, it threw " + inventoryFailed);
         }
         int inInventory = item.getAmount() - noRoom.stream().mapToInt(ItemStack::getAmount).sum();
         List<ItemStack> refused = new ArrayList<>();
@@ -66,15 +62,11 @@ final class GiveToOwner {
                 PackHandOver.drop(owner.location(), left);
             } catch (RuntimeException notTaken) {
                 refused.add(left);
-                sayWhateverItThrows(say, "could not drop " + left + " beside their owner; they keep it: " + notTaken);
+                new TickParts().run(() ->
+                        say.accept("could not drop " + left + " beside their owner; they keep it: " + notTaken));
             }
         }
         Place place = !refused.isEmpty() ? Place.KEPT : noRoom.isEmpty() ? Place.INVENTORY : Place.GROUND;
         return new Given(place, refused, inInventory);
-    }
-
-    private static void sayWhateverItThrows(Consumer<String> say, String line) {
-        // Never passed on: see give.
-        new EachTried().run(() -> say.accept(line));
     }
 }

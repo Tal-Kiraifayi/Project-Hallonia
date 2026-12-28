@@ -86,6 +86,71 @@ class ItemMovesTest {
         assertTrue(moves.inDoubt());
     }
 
+    /** Whoever calls takes any other throw for a move that was undone, and gives the item out a second time. */
+    @Test
+    void whateverTheNoticeThrowsTheFailedUndoIsWhatGoesOutWithItBeside() {
+        for (Throwable unheard : List.of(new IllegalStateException("the log threw"), new AssertionError("the log"))) {
+            ItemMoves these = new ItemMoves();
+            these.whenInDoubt(line -> throwIt(unheard));
+            GiveBack.UndoFailed out = assertThrows(GiveBack.UndoFailed.class, () -> these.run("5 logs", () -> {
+                throw new IllegalStateException("the move threw");
+            }, () -> {
+                throw new IllegalStateException("the undo threw");
+            }));
+            assertTrue(List.of(out.getSuppressed()).contains(unheard), "beside it: " + unheard);
+            assertTrue(these.inDoubt());
+        }
+    }
+
+    @Test
+    void aThrowThatCannotBePutIntoWordsStillEndsInDoubtAndIsTold() {
+        for (Throwable unsayable : List.of(new IllegalStateException("words"), new AssertionError("words"))) {
+            ItemMoves these = new ItemMoves();
+            List<String> heard = new ArrayList<>();
+            these.whenInDoubt(heard::add);
+            RuntimeException mute = new RuntimeException() {
+                @Override
+                public String getMessage() {
+                    throwIt(unsayable);
+                    return null;
+                }
+            };
+            assertThrows(GiveBack.UndoFailed.class, () -> these.run("5 logs", () -> {
+                throw mute;
+            }, () -> {
+                throw new IllegalStateException("the undo threw");
+            }), "the move's throw has no words");
+            ItemMoves others = new ItemMoves();
+            others.whenInDoubt(heard::add);
+            assertThrows(GiveBack.UndoFailed.class, () -> others.run("5 logs", () -> {
+                throw new IllegalStateException("the move threw");
+            }, () -> {
+                throw mute;
+            }), "the undo's throw has no words");
+            assertTrue(these.inDoubt() && others.inDoubt());
+            assertEquals(2, heard.size(), heard.toString());
+            assertTrue(heard.stream().allMatch(line -> line.contains("in doubt") && line.contains("5 logs")),
+                    heard.toString());
+        }
+    }
+
+    @Test
+    void anUnknownExchangeLetsNothingOfTheNoticeOut() {
+        for (Throwable unheard : List.of(new IllegalStateException("the log threw"), new AssertionError("the log"))) {
+            ItemMoves these = new ItemMoves();
+            these.whenInDoubt(line -> throwIt(unheard));
+            these.unknown("a key's exchange of slot 3");
+            assertTrue(these.inDoubt());
+        }
+    }
+
+    private static void throwIt(Throwable what) {
+        if (what instanceof Error error) {
+            throw error;
+        }
+        throw (RuntimeException) what;
+    }
+
     /** A key's exchange that ended UNKNOWN: the same doubt as an undo that threw, told once, nothing moves after. */
     @Test
     void anUnknownExchangeLeavesItemsInDoubtAndIsToldOnce() {
