@@ -84,8 +84,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class PutAwayChecks {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
     static final String LEFT_LINE = "Ranger has left with their pack: their AI has not come back. /companion come"
-            + " brings them back. Their job was dropped, and if you log out before they are back, what they carry is"
-            + " lost.";
+            + " brings them back. Their job was dropped.";
     private static final String STILL_LEAVING_LINE = "Ranger is trying to leave and does nothing meanwhile.";
     private static final String HAS_LEFT_LINE = "Ranger has left. /companion come brings them back.";
     private static final String BACK_LINE = "Ranger is back.";

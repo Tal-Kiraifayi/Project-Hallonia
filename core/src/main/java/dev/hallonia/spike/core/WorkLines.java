@@ -35,7 +35,10 @@ public final class WorkLines {
 
     /**
      * Told once when a move of the companion's items could be neither done nor undone ({@link ItemMoves}), and again
-     * when the owner asks for something that moves items. It says nothing of where they are. The wording is Proposed.
+     * when the owner asks for something that moves items. It says nothing of where they are. Confirmed
+     * by the owner: what it says with {@code HERE} (2026-12-27), and for each the ending on logging out (2026-12-28,
+     * "Yes, both (Recommended)"), true since the plugin's own record is live. The rest of {@code DEAD} and
+     * {@code LEAVING} is Proposed.
      *
      * @param who whether they can follow, and whether their pack can be reached
      * @param secondLoginWait how long they wait for an owner put out by a second login; 0 if they do not
@@ -48,12 +51,13 @@ public final class WorkLines {
                     case LEAVING -> " is leaving with what is in their pack, and moves no items when they are back"
                             + " either.";
                 } + " If you are an operator, /companion fresh ends this and keeps the pack, once it says \"" + name
-                + " is as new\". Your leaving ends it too and loses the pack" + (secondLoginWait.isZero() ? "."
+                + " is as new\". Logging out and back in ends it too, and keeps the pack as it was last saved"
+                + (secondLoginWait.isZero() ? "."
                 : "; after a second login, once the server stops waiting for you ("
                 + Plural.of((int) secondLoginWait.toSeconds(), "second") + ").");
     }
 
-    /** The companion stands still while its stored record is frozen. The wording is Proposed. */
+    /** The companion stands still while its stored record is frozen. Confirmed: the owner, 2026-12-28. */
     public static String packNotSaved() {
         return "I can't save my pack right now, so I'm standing still until I can.";
     }
@@ -64,7 +68,7 @@ public final class WorkLines {
                 + " back in.";
     }
 
-    /** A piece in the pack that no record can hold. The wording is Proposed. */
+    /** A piece in the pack that no record can hold. Confirmed: the owner, 2026-12-28. */
     public static String cannotSave(String item) {
         return "I can't save this: " + item + ". Please take it out before you log out.";
     }
