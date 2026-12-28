@@ -373,8 +373,14 @@ final class SecondLoginChecks {
 
     /** The record has the word: the body wears what it says, and a job goes on with what the pack holds then. */
     private static final class AfterAFailedSave extends WithACraft {
-        private static final String NOT_MADE = DemoMode.COMPANION_NAME + " cannot craft "
-                + CraftChecks.k("wooden_pickaxe") + ": ";
+        /**
+         * The line the owner's own connection receives: the item is named as the game names it ("Wooden Pickaxe"),
+         * since main's change of item names (HAL-DEF-11). A stand-in owner keeps the translation key in braces
+         * instead, as {@link CraftChecks#k} gives it; either is the same name read two ways, and nothing else counts.
+         */
+        private static final List<String> NOT_MADE = List.of(
+                DemoMode.COMPANION_NAME + " cannot craft Wooden Pickaxe: ",
+                DemoMode.COMPANION_NAME + " cannot craft " + CraftChecks.k("wooden_pickaxe") + ": ");
         private static final int OLDER_FOOD = 15;
         private static final float OLDER_SATURATION = 2.0F;
         private byte[] older;
@@ -407,7 +413,8 @@ final class SecondLoginChecks {
                     onTheOlder("a record with the planks", ownAndPlanks, newer),
                     List.of(until(this::hasCrafted)),
                     onTheOlder("a record without wood", ownWithoutWood, newer),
-                    List.of(until(() -> player.told().stream().anyMatch(line -> line.startsWith(NOT_MADE))),
+                    List.of(until(() -> player.told().stream()
+                            .anyMatch(line -> NOT_MADE.stream().anyMatch(line::startsWith))),
                             () -> {
                                 expectPack("after the job that ended", ownWithoutWood);
                                 expectNothingGivenOut("after the job that ended");
