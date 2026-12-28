@@ -487,7 +487,7 @@ class RecordAtJoinTest {
         oneOfTheTwoCannotBeRead();
         RecordAtJoin<String, String> first = login();
         first.make("Wren", maker);
-        keeper.quit(pack(STAGED));
+        keeper.quit(pack(holding(Map.of(7, bytes("bread")))));
         RecordAtJoin<String, String> next = login();
         next.make("Wren", maker);
         assertAll(() -> assertEquals(Optional.of(UNREAD_ONE), next.ownerLine()), () -> assertEquals(2, said.size()));
