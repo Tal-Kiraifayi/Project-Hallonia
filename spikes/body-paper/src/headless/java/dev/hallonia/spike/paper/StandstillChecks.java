@@ -69,8 +69,8 @@ final class StandstillChecks {
                 new AskedWhileFrozenThenDied());
     }
 
-    /** A companion whose record is held frozen for as long as the check wants. */
-    private abstract static class StandstillCheck extends FreezeChecks.FreezeCheck {
+    /** A companion whose record is held frozen for as long as the check wants; {@link DoubtChecks} never freezes it. */
+    abstract static class StandstillCheck extends FreezeChecks.FreezeCheck {
         private boolean writesThrow;
         private boolean asErrors;
         private boolean threw;

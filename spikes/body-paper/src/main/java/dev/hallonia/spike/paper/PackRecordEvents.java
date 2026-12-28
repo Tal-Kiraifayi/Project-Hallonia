@@ -30,9 +30,9 @@ import org.bukkit.inventory.PlayerInventory;
  * (step 3 of the fix for #434): when a slot of the owner's inventory has changed, when they drop an item, when the
  * window closes. The slot change and the close are at {@code LOWEST} and change nothing. The drop is heard at
  * {@code MONITOR}, if it was not cancelled. The two keys that exchange a slot of the pack with a place of the owner's,
- * the off-hand key and a number key, are never left to the game: the exchange is made here at {@code HIGHEST}, only if
- * nobody cancelled the click, each place written once ({@link SlotExchange}; UNKNOWN is possible) and the record
- * written at once ({@link #exchange}).
+ * the off-hand key and a number key, are left to the game only with items in doubt ({@link #whileInDoubt}): else the
+ * exchange is made here at {@code HIGHEST}, only if nobody cancelled the click, each place written once
+ * ({@link SlotExchange}; UNKNOWN is possible) and the record written at once ({@link #exchange}).
  *
  * <p>What step 3 predicts of the game (fact P13, Hypothesis) is a changed slot of the owner's own inventory, not an
  * event of the pack's: a move that changes no owner slot raises nothing here. Step 4's slice 1 closes that gap in
@@ -55,6 +55,11 @@ import org.bukkit.inventory.PlayerInventory;
  *     game's own exchange does in each case, and that the client is sent the slots after a cancelled click, is
  *     Hypothesis: not read in the game's source for this.
  * @platform.neoforge pack-key-exchange: Not built.
+ * @platform.paper key-in-doubt: With items in doubt a number key's exchange is the game's own: it announces the hotbar
+ *     slot with PlayerInventorySlotChangeEvent, and the record is written there. It announces no change of the off
+ *     hand, so over a live record SWAP_OFFHAND is cancelled then. Tested in GitHub run 115 at b1199cac (2026-12-27):
+ *     record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done passes.
+ * @platform.neoforge key-in-doubt: Not built.
  */
 final class PackRecordEvents implements Listener {
     private final CompanionRoster companions;
@@ -165,16 +170,17 @@ final class PackRecordEvents implements Listener {
     }
 
     /**
-     * The game never makes these two exchanges itself. Not cancelled here means that a handler after ours at HIGHEST
-     * lifted our cancel, or lifted at HIGHEST the one of a handler before ours: the game would exchange the two places
-     * back, or exchange them with no door asked and no record written.
+     * The game makes these two exchanges itself only with items in doubt ({@link #whileInDoubt}). Any other that is not
+     * cancelled here means that a handler after ours at HIGHEST lifted our cancel, or lifted at HIGHEST the one of a
+     * handler before ours: the game would exchange the two places back, or exchange them with no door asked and no
+     * record written.
      *
      * <p><b>A written exception to Paper's rule that a MONITOR handler changes nothing.</b> This one cancels again, at
      * MONITOR. Why: without it, a handler that lifts our cancel after us at HIGHEST makes the game exchange the two
      * places a second time, unseen by the record. Limits: it cannot take back what another MONITOR handler decided
      * before it, and a lift at MONITOR after this one stays open. Look again when the shadow becomes the live record.
      * It is not watching; it puts back a decision already made. The one decision it leaves alone is the event's own:
-     * a key {@link #exchange} left to the game on purpose, because items were in doubt when it was pressed (issue 452),
+     * a key {@link #whileInDoubt} left to the game on purpose, as items were in doubt when it was pressed (issue 452),
      * is remembered by that event ({@link #leftToTheGame}) and passes here. A press that only ended in doubt is
      * cancelled again like any other. Design page: docs/companion-persistence-stored-record.md.
      *
@@ -195,9 +201,9 @@ final class PackRecordEvents implements Listener {
     }
 
     /**
-     * The events that {@link #exchange} left to the game on purpose, by identity: items were in doubt before the press.
-     * Held weakly, and dropped at MONITOR. Weak keys compare by equals: Bukkit's events do not override it, so it is
-     * identity; an identity set would hold an event that is cancelled after us and never reaches MONITOR.
+     * The events that {@link #whileInDoubt} left to the game on purpose, by identity: items were in doubt before the
+     * press. Held weakly, and dropped at MONITOR. Weak keys compare by equals: Bukkit's events do not override it, so
+     * it is identity; an identity set would hold an event that is cancelled after us and never reaches MONITOR.
      */
     private final Set<InventoryClickEvent> leftToTheGame = Collections.newSetFromMap(new WeakHashMap<>());
 
@@ -222,8 +228,8 @@ final class PackRecordEvents implements Listener {
      * replaced either. Nothing is written while the exchange is made, and each place is written once and read again;
      * UNKNOWN can leave a stack twice or gone, in play and not only in the file
      * ({@link SlotExchange}); then items are in doubt ({@link dev.hallonia.spike.core.ItemMoves}): the companion stops
-     * and nothing is written here. With items in doubt before the click the exchange is left to the game, and this
-     * event is noted for {@link #onKeyLeftToTheGame}; a click that ends in doubt is not.
+     * and nothing is written here. With items in doubt before the click no exchange is made here
+     * ({@link #whileInDoubt}); a click that only ends in doubt is not left to the game.
      *
      * @param refusal what comes into the pack and what it takes out, to why it may not; null if it may
      */
@@ -242,9 +248,7 @@ final class PackRecordEvents implements Listener {
             return;
         }
         if (pack.moves().inDoubt()) {
-            // No move of ours then: the game's own exchange goes on, and the next tick writes it. This event alone is
-            // let through at MONITOR.
-            leftToTheGame.add(event);
+            whileInDoubt(event, player);
             return;
         }
         event.setCancelled(true);
@@ -283,6 +287,23 @@ final class PackRecordEvents implements Listener {
                             + (outcome == SlotExchange.Outcome.UNKNOWN
                                     ? ": a stack may be there twice or be gone; items are in doubt" : ""));
         }
+    }
+
+    /**
+     * A key pressed with items in doubt: no move of ours is begun then. The game's own exchange goes on, and this event
+     * alone is let through at MONITOR ({@link #onKeyLeftToTheGame}). For a number key the game tells of the hotbar slot
+     * that changed, and the pack is written there. Of the off hand it tells nothing: until the next tick a live record
+     * would hold the pack from before the exchange, and a save in between one stack twice and the other not at all. So
+     * where a move waits for its write ({@link CompanionRoster#letsMoveOn}) that key is refused; a shadow holds nothing
+     * back.
+     */
+    private void whileInDoubt(InventoryClickEvent event, Player player) {
+        if (event.getClick() == ClickType.SWAP_OFFHAND && !companions.letsMoveOn(WriteOutcome.SKIPPED)) {
+            event.setCancelled(true);
+            PackScreens.tellWhy(player, companions.of(player.getUniqueId()).itemsInDoubtLine());
+            return;
+        }
+        leftToTheGame.add(event);
     }
 
     /** Why this may not come in for that, a line for the owner; null if it may. */
