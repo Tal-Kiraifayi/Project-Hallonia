@@ -1,14 +1,21 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordShadow;
+import java.nio.file.Path;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,6 +29,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -44,6 +52,9 @@ import org.bukkit.scheduler.BukkitTask;
  * what a
  * save writes, inventory and shadow together, and it is there once unless it is on the cursor or on the ground.
  *
+ * <p>Each rule that holds for both stores is shown over both, by one script: {@link #all} runs it over the shadow and
+ * {@link #live} over the live record, which a join reads. Where a comment below says shadow, it holds for either.
+ *
  * <p>Nothing here has run on a server yet (Hypothesis): the kinds of click other than a plain pick-up are sent by
  * {@link RealPlayer#click(int, int, String)} for the first time, and the order of events within a packet is the page's
  * fact P13, which these checks are the go or no-go of. Each check has a one-line fault edit that makes it fail, listed
@@ -57,19 +68,128 @@ final class ShadowRecordChecks {
     private ShadowRecordChecks() {
     }
 
+    /**
+     * Over the shadow, with two that have no live twin: a write that throws, which freezes a live record
+     * ({@link FreezeChecks}, {@link StandstillChecks}), and the one of the checks' own listeners, which is of no store.
+     *
+     * <p>When the shadow goes, this list goes from {@link Checks#all}, and {@link HearsOnlyItsOwnLogin} moves to
+     * {@link #live}: the live checks run side by side too and rest on it. A check's arena is by its place in the whole
+     * list, so each later check then stands in another arena.
+     */
     static List<Check> all() {
-        return List.of(new ClickThenQuit(), new OutlivesAChangeOfWorld(), new ShiftClick(12, false),
-                new ShiftClick(13, true), new AfterEachClick(), new WriteThatThrows(), new FollowsWorkAndMeals(),
-                new AtAQuit(17, false), new AtAQuit(18, true), new WhileLeavingAndPutAway(), new TooHeavyIsNotTaken(),
-                new OverTheBoundIsWhole(), new WriteTime(), new OffHandKeyVetoedLater(),
-                new CancelledClickWearsNothing(), new OffHandMadeHeavyLater(), new PackMoveGap(), new PackMoveTrace(),
-                new WornPieceAtTheExactBound(), new HearsOnlyItsOwnLogin(),
-                new HandOverIsRecorded(), new KitIsRecorded(), new HungerGiveIsRecorded(),
-                new FreshWithAQueuedScreenTask(), new DoorAsksWhereTheItemGoes(), new NotTheOwnersPackMovesNothing(),
-                new NumberKeyIsInTheFile(35, true), new NumberKeyIsInTheFile(36, false),
-                new ShutPackStaysShut(38, true), new ShutPackStaysShut(39, false),
-                new KeyExchangeIsExact(40, false), new KeyExchangeIsExact(41, true),
-                new NumberKeyOutsideTheHotbarMovesNothing(42));
+        List<Check> checks = new ArrayList<>(over(RecordUse.SHADOW));
+        checks.addAll(List.of(new WriteThatThrows(), new HearsOnlyItsOwnLogin()));
+        return checks;
+    }
+
+    /** The same scripts over the live record, each under a name, a floor and a login of its own. */
+    static List<Check> live() {
+        return over(RecordUse.LIVE).stream().<Check>map(LiveTwin::new).toList();
+    }
+
+    /** Every check whose rule holds for both stores. */
+    private static List<Check> over(RecordUse on) {
+        return List.of(new ClickThenQuit(on), new OutlivesAChangeOfWorld(on), new ShiftClick(12, false, on),
+                new ShiftClick(13, true, on), new AfterEachClick(on), new FollowsWorkAndMeals(on),
+                new AtAQuit(17, false, on), new AtAQuit(18, true, on), new WhileLeavingAndPutAway(on),
+                new TooHeavyIsNotTaken(on), new OverTheBoundIsWhole(on), new WriteTime(on),
+                new OffHandKeyVetoedLater(on), new CancelledClickWearsNothing(on), new OffHandMadeHeavyLater(on),
+                new PackMoveGap(on), new PackMoveTrace(on), new WornPieceAtTheExactBound(on),
+                new HandOverIsRecorded(on), new KitIsRecorded(on), new HungerGiveIsRecorded(on),
+                new FreshWithAQueuedScreenTask(on), new DoorAsksWhereTheItemGoes(on),
+                new NotTheOwnersPackMovesNothing(on), new NumberKeyIsInTheFile(35, true, on),
+                new NumberKeyIsInTheFile(36, false, on), new ShutPackStaysShut(38, true, on),
+                new ShutPackStaysShut(39, false, on), new KeyExchangeIsExact(40, false, on),
+                new KeyExchangeIsExact(41, true, on), new NumberKeyOutsideTheHotbarMovesNothing(42, on));
+    }
+
+    /** A check over the live record under the name of its twin over the shadow, so that a result says which it was. */
+    private record LiveTwin(Check check) implements Check {
+        @Override
+        public String id() {
+            return "live_" + check.id();
+        }
+
+        @Override
+        public String claim() {
+            return "Over the live record: " + check.claim();
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return check.timeoutTicks();
+        }
+
+        @Override
+        public void start(Arena arena) {
+            check.start(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return check.tick(arena, tick);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return check.onTimeout(arena);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            check.onThrow(arena);
+        }
+    }
+
+    /** A demo as the plugin's start makes it, from an empty settings file and with its owners' records live. */
+    static DemoMode liveDemo(HeldBodies held, BedMarks beds, Path recordFolder) {
+        return DemoMode.withSettingsFile(RealPlayerChecks.plugin(), held, beds, LoopCompanions.NONE,
+                new YamlConfiguration(), line -> { }, InstantSource.system(), recordFolder, RecordUse.LIVE);
+    }
+
+    /**
+     * The writes a container took: how many, the sum of their bytes as the record counts them, the sum of their time
+     * and the longest.
+     */
+    private record Writes(long count, long bytes, long nanos, long slowest) {
+        static final Writes NONE = new Writes(0, 0, 0, 0);
+
+        static Writes of(RecordShadow.Cost cost) {
+            return new Writes(cost.writes(), cost.bytes(), cost.nanos(), cost.slowest());
+        }
+
+        Writes and(long itsBytes, long itsNanos) {
+            return new Writes(count + 1, bytes + itsBytes, nanos + itsNanos, Math.max(slowest, itsNanos));
+        }
+    }
+
+    /** Counts the writes of a live record at its container, from the building of one to its set: it has no meter. */
+    private static final class WriteMeter {
+        private Writes writes = Writes.NONE;
+
+        RecordKeeper.Container around(RecordKeeper.Container usual) {
+            return new RecordKeeper.Container() {
+                @Override
+                public Reading read() {
+                    return usual.read();
+                }
+
+                @Override
+                public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
+                    long begun = System.nanoTime();
+                    RecordKeeper.Built built = usual.build(record, ofTry);
+                    return new RecordKeeper.Built(built.written(), () -> {
+                        built.set().run();
+                        writes = writes.and(record.counted(0L), System.nanoTime() - begun);
+                    });
+                }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    return usual.buildOverWhatCannotBeRead(first);
+                }
+            };
+        }
     }
 
     static Map<Material, Integer> tally(Collection<ItemStack> items) {
@@ -134,6 +254,10 @@ final class ShadowRecordChecks {
      * One player on its floor with the demo's own handlers listening, a companion made at the join, and a script of
      * steps, one run for each tick: a step that returns {@link #WAIT} is asked again at the next tick, null goes on to
      * the next step, and an outcome ends the check.
+     *
+     * <p>Which store the demo writes is chosen here alone: its demo, the key a check reads it by and the count of its
+     * writes. Where a name here says shadow, it is the record of the store the check runs over; a check of a join
+     * ({@link JoinChecks}) makes its own demo and reads the live record by its own names, and the shadow by these.
      */
     abstract static class ShadowCheck extends RealPlayerChecks.RealPlayerCheck {
         static final Outcome WAIT = new Outcome(false, "waiting");
@@ -142,8 +266,15 @@ final class ShadowRecordChecks {
             Outcome run();
         }
 
+        /** From a check's floor to its live twin's: the shadow's are 10 to 42, so the live ones are 109 to 141. */
+        private static final int TO_THE_LIVE_FLOORS = 99;
+
         final PlayerRecord trial = new PlayerRecord(PlayerRecord.TRIAL);
-        /** What the shadow said in the log, copied. */
+        /** The store this check runs over. */
+        final RecordUse on;
+        private final PlayerRecord judged;
+        private final WriteMeter liveWrites = new WriteMeter();
+        /** What the record said in the log, copied. */
         final List<String> lines = new ArrayList<>();
         final List<String> wrong = new ArrayList<>();
         DemoMode demo;
@@ -155,10 +286,16 @@ final class ShadowRecordChecks {
         private int at;
 
         ShadowCheck(int number) {
-            super(number);
+            this(number, RecordUse.SHADOW);
         }
 
-        /** What wraps the shadow's container, for a check that makes a write throw. */
+        ShadowCheck(int number, RecordUse on) {
+            super(on == RecordUse.LIVE ? number + TO_THE_LIVE_FLOORS : number);
+            this.on = on;
+            judged = on == RecordUse.LIVE ? new PlayerRecord(PlayerRecord.KEY) : trial;
+        }
+
+        /** What wraps the shadow's container, for the check over the shadow that makes a write throw. */
         UnaryOperator<RecordShadow.Target> through() {
             return target -> target;
         }
@@ -180,8 +317,14 @@ final class ShadowRecordChecks {
             OwnLoginListener.register(listener, owner);
         }
 
-        /** The demo of this check: the plugin's own, whose records are shadows. */
+        /** The demo of this check: as the plugin makes its own, over this check's store. */
         DemoMode demoOf(SpikePlugin plugin) {
+            if (on == RecordUse.LIVE) {
+                DemoMode live = liveDemo(plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
+                live.liveSeams(new LiveRecord.Seams(liveWrites::around, UnaryOperator.identity(), bound(), lines::add,
+                        LiveRecord.TrySeams.NONE), () -> { });
+                return live;
+            }
             DemoMode made = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), CheckRecordFolders.fresh());
             made.shadowSeams(through(), bound(), lines::add);
             return made;
@@ -240,7 +383,7 @@ final class ShadowRecordChecks {
         String standing() {
             return "step " + at + " of " + (steps == null ? 0 : steps.size()) + "; the meal: "
                     + aboutTheMeal() + "; wrong so far " + wrong
-                    + "; the shadow's lines " + lines;
+                    + "; the record's lines " + lines;
         }
 
         // ---- steps ----
@@ -308,6 +451,34 @@ final class ShadowRecordChecks {
             }
         }
 
+        /** The plugin's tasks that wait to run, by their ids. */
+        static Set<Integer> queuedTasks() {
+            Set<Integer> ids = new TreeSet<>();
+            for (BukkitTask task : Bukkit.getScheduler().getPendingTasks()) {
+                if (task.getOwner() instanceof SpikePlugin) {
+                    ids.add(task.getTaskId());
+                }
+            }
+            return ids;
+        }
+
+        /** The tasks this click queued: at least one, its tidying, or the scene is not what the check says. */
+        final Set<Integer> queuedByAClick(int slot, int button, String input) {
+            Set<Integer> before = queuedTasks();
+            player.clickNow(slot, button, input);
+            Set<Integer> queued = queuedTasks();
+            queued.removeAll(before);
+            expect(!queued.isEmpty(), "not staged: the click queued no task");
+            return queued;
+        }
+
+        /** Whether the server has taken each of these from its queue: a task that did nothing is gone too. */
+        final void expectNoneWaits(Set<Integer> tasks) {
+            Set<Integer> waiting = queuedTasks();
+            waiting.retainAll(tasks);
+            expect(waiting.isEmpty(), "not staged: the click's task has not had its turn");
+        }
+
         // ---- what the pack, the shadow, the inventory and the file hold ----
 
         final CompanionPack pack() {
@@ -370,8 +541,13 @@ final class ShadowRecordChecks {
             return tally(List.of(self().getItemOnCursor()));
         }
 
+        /** What this owner's record has taken so far, in this check's store. */
+        final Writes writesSoFar() {
+            return on == RecordUse.LIVE ? liveWrites.writes : Writes.of(demo.shadowCost(login.id()));
+        }
+
         final PlayerRecord.Items shadowItems(Player owner) {
-            Reading read = trial.read(owner.getPersistentDataContainer());
+            Reading read = judged.read(owner.getPersistentDataContainer());
             return read.record() == null ? null : PlayerRecord.Items.of(read.record());
         }
 
@@ -491,8 +667,8 @@ final class ShadowRecordChecks {
      * both.
      */
     private static final class ClickThenQuit extends ShadowCheck {
-        ClickThenQuit() {
-            super(10);
+        ClickThenQuit(RecordUse on) {
+            super(10, on);
         }
 
         @Override
@@ -503,7 +679,7 @@ final class ShadowRecordChecks {
         @Override
         public String claim() {
             return "A click that moves an item into a companion's pack, and a quit before the tidying the click queued"
-                    + " has run: the file holds each item once, inventory and shadow together, the shadow is the pack"
+                    + " has run: the file holds each item once, inventory and record together, the record is the pack"
                     + " as"
                     + " the quit left it, a sword in the helmet slot tidied away before the save, and the tidying does"
                     + " nothing after";
@@ -512,6 +688,7 @@ final class ShadowRecordChecks {
         @Override
         List<Step> script() {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
+            AtomicReference<Set<Integer>> tidying = new AtomicReference<>(Set.of());
             return List.of(
                     doIt(() -> {
                         setSlot(36, new ItemStack(Material.IRON_SWORD));
@@ -522,17 +699,27 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     doIt(() -> {
                         // The packet is handled and the quit seen in one call: the tidying it queued has not run.
-                        player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        int free = packInventory().firstEmpty();
+                        tidying.set(queuedByAClick(HOTBAR_RAW, 0, "QUICK_MOVE"));
+                        ItemStack moved = free < 0 ? null : packInventory().getItem(free);
+                        expect(moved != null && moved.getType() == Material.IRON_HELMET,
+                                "not staged: the helmet is not in the pack's first free slot, " + free);
+                        expect(Items.isNothing(self().getInventory().getItem(0)),
+                                "not staged: the helmet did not leave the hotbar");
+                        ItemStack untidied = packInventory().getItem(36);
+                        expect(untidied != null && untidied.getType() == Material.IRON_SWORD,
+                                "not staged: the sword was tidied away before the quit");
                         player.hangUpAfterItsTick();
                     }),
                     until(() -> !isOn()),
                     ticks(3),
                     () -> {
+                        expectNoneWaits(tidying.get());
                         Player file = fromItsFile();
                         PlayerRecord.Items shadow = shadowItems(file);
-                        expect(shadow != null, "the file holds no shadow");
+                        expect(shadow != null, "the file holds no record");
                         expect(shadow == null || shadow.slots().equals(carried()),
-                                "the shadow is not the pack in memory: "
+                                "the record is not the pack in memory: "
                                         + (shadow == null ? "" : shadow.slots()) + " and "
                                         + carried());
                         // The queued tidying finds no companion any more, so only the quit's own can have moved it.
@@ -540,7 +727,7 @@ final class ShadowRecordChecks {
                         expect(inHelmetSlot == null || inHelmetSlot.getType() != Material.IRON_SWORD,
                                 "the quit did not tidy: the sword is still in the helmet slot");
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)), Map.of()));
-                        return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file));
+                        return verdict("inventory " + inInventory(file) + ", record " + inShadow(file));
                     });
         }
     }
@@ -549,8 +736,8 @@ final class ShadowRecordChecks {
 
     /** From the End to the first world and back: the container goes along, and a change after it is written. */
     private static final class OutlivesAChangeOfWorld extends ShadowCheck {
-        OutlivesAChangeOfWorld() {
-            super(11);
+        OutlivesAChangeOfWorld(RecordUse on) {
+            super(11, on);
         }
 
         @Override
@@ -560,7 +747,7 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "The shadow is in the player's container after the player has gone from the End to the first world"
+            return "The record is in the player's container after the player has gone from the End to the first world"
                     + " and back, and what changes in the pack in each world is written";
         }
 
@@ -589,7 +776,7 @@ final class ShadowRecordChecks {
                     }),
                     until(() -> now().getWorld().getEnvironment() == World.Environment.NORMAL),
                     doIt(() -> {
-                        expect(shadowOf(now(), carried()), "the shadow is not the pack after the way out of the End");
+                        expect(shadowOf(now(), carried()), "the record is not the pack after the way out of the End");
                         setSlot(1, new ItemStack(Material.OAK_LOG, 7));
                     }),
                     until(() -> shadowOf(now(), carried())),
@@ -599,7 +786,7 @@ final class ShadowRecordChecks {
                     }),
                     until(() -> now().getWorld().getEnvironment() == World.Environment.THE_END
                             && shadowOf(now(), carried())),
-                    () -> verdict("the pack " + carried().keySet() + " in the shadow in both worlds"));
+                    () -> verdict("the pack " + carried().keySet() + " in the record in both worlds"));
         }
     }
 
@@ -613,8 +800,10 @@ final class ShadowRecordChecks {
      */
     private static final class ShiftClick extends ShadowCheck {
         private final boolean roomForOne;
-        ShiftClick(int number, boolean roomForOne) {
-            super(number);
+        private int clicksLeftToTheGame;
+
+        ShiftClick(int number, boolean roomForOne, RecordUse on) {
+            super(number, on);
             this.roomForOne = roomForOne;
         }
 
@@ -628,10 +817,21 @@ final class ShadowRecordChecks {
             return roomForOne
                     ? "A shift-click of 64 from the pack into an inventory with room for one: a save right after the"
                             + " move"
-                            + " and the game's own save hold 63 in the shadow and 64 of that kind in the inventory (63"
+                            + " and the game's own save hold 63 in the record and 64 of that kind in the inventory (63"
                             + " before, one more)"
                     : "A shift-click of 64 from the pack into a full inventory moves nothing and writes nothing: a save"
-                            + " right after it and the game's own save hold 64 in the shadow and none in the inventory";
+                            + " right after it and the game's own save hold 64 in the record and none in the inventory";
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void countClick(InventoryClickEvent event) {
+            clicksLeftToTheGame += isMine((Player) event.getWhoClicked()) && event.isShiftClick() ? 1 : 0;
+        }
+
+        /** With no room, only this tells a click that moved nothing from one that never came. */
+        private void expectClicks(int due) {
+            expect(clicksLeftToTheGame == due, "not staged: " + clicksLeftToTheGame + " shift-clicks were left to the"
+                    + " game, not " + due);
         }
 
         private Step prepare() {
@@ -653,7 +853,7 @@ final class ShadowRecordChecks {
             int inShadow = of(inShadow(file), Material.COBBLESTONE);
             int wantShadow = roomForOne ? 63 : 64;
             int wantInventory = roomForOne ? 64 : 0;
-            expect(inShadow == wantShadow && inInventory == wantInventory, when + ": the shadow holds " + inShadow
+            expect(inShadow == wantShadow && inInventory == wantInventory, when + ": the record holds " + inShadow
                     + " (" + wantShadow + ") and the inventory " + inInventory + " (" + wantInventory + ")");
             return when + " " + inShadow + " and " + inInventory;
         }
@@ -666,7 +866,11 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     doIt(() -> {
                         // Handled at once: the save is of the moment the packet was done, before any tick or tidying.
+                        long writesBefore = writesSoFar().count();
                         player.clickNow(0, 0, "QUICK_MOVE");
+                        expectClicks(1);
+                        long written = writesSoFar().count() - writesBefore;
+                        expect(roomForOne || written == 0, "a click that moved nothing took " + written + " writes");
                         self().saveData();
                         saw.add(judged("a save at once"));
                     }),
@@ -676,6 +880,7 @@ final class ShadowRecordChecks {
                     doIt(() -> player.click(0, 0, "QUICK_MOVE")),
                     ticks(3),
                     () -> {
+                        expectClicks(2);
                         expect(autosavesMissed() == 0, "not staged: no autosave at " + autosavesMissed() + " ticks");
                         saw.add(judged("the game's save"));
                         return verdict(String.join("; ", saw));
@@ -707,19 +912,17 @@ final class ShadowRecordChecks {
      * ({@link RealPlayer#clickNow}), so that the record is read at the end of the packet, before any tick, task or
      * tidying can repair a write that was missed. Each action then must have done exactly what it should (the
      * slots, the cursor, the ground and the drag the server announced), and the file, inventory and shadow together,
-     * hold no item twice and none missing but what is on the cursor or on the ground. Then two ticks and the game's
-     * own save.
+     * hold no item twice, one on the ground counted with them, and none missing but what is on the cursor. Then two
+     * ticks and the game's own save.
      */
     private static final class AfterEachClick extends ShadowCheck {
         private boolean cancelDrops;
         private int drags;
-        private Map<Material, Integer> inFile = Map.of();
-        private Map<Material, Integer> mayBeOut = Map.of();
         private Map<Material, Integer> total = Map.of();
         private String name = "";
 
-        AfterEachClick() {
-            super(14);
+        AfterEachClick(RecordUse on) {
+            super(14, on);
         }
 
         @Override
@@ -733,8 +936,8 @@ final class ShadowRecordChecks {
                     + " from the slot and from the cursor, the same with the drop cancelled by another handler, a"
                     + " marker, a shift-click that puts on, and the window closed with a stack in hand, each handled"
                     + " at once: the slots, cursor and ground are as the click must leave them, and a save at the"
-                    + " packet's end and the game's own hold no item twice and none missing that was not on the cursor"
-                    + " or on the ground";
+                    + " packet's end and the game's own hold no item twice, none that is on the ground, and none"
+                    + " missing that was not on the cursor";
         }
 
         @EventHandler(priority = EventPriority.HIGH)
@@ -776,18 +979,18 @@ final class ShadowRecordChecks {
 
         private void saveAtTheEnd(String expected) {
             String now = snapshot();
-            inFile = savedNow();
-            mayBeOut = plus(onTheCursor(), onTheGround());
+            Map<Material, Integer> inFile = savedNow();
             for (String token : expected.split(" ")) {
                 if (!token.isEmpty() && !java.util.Arrays.asList(now.split(" ")).contains(token)) {
                     wrong.add(name + ": " + token + " is not so; " + now);
                 }
             }
-            judge("saved at the packet's end");
+            judge("saved at the packet's end", inFile);
         }
 
-        private void judge(String when) {
-            for (String problem : conservation(total, inFile, mayBeOut)) {
+        /** What lies on the ground is counted with the file: a stack that is in both is twice. */
+        private void judge(String when, Map<Material, Integer> inFile) {
+            for (String problem : conservation(total, plus(inFile, onTheGround()), onTheCursor())) {
                 wrong.add(name + ", " + when + ": " + problem);
             }
         }
@@ -816,11 +1019,7 @@ final class ShadowRecordChecks {
                     saveAtTheEnd(expected);
                 }));
                 steps.add(ticks(2));
-                steps.add(doIt(() -> {
-                    inFile = savedInFile();
-                    mayBeOut = plus(onTheCursor(), onTheGround());
-                    judge("saved by the game");
-                }));
+                steps.add(doIt(() -> judge("saved by the game", savedInFile())));
             }
             return steps;
         }
@@ -989,8 +1188,8 @@ final class ShadowRecordChecks {
      * hand. Each is in the shadow once, the piece in the hand beside the pack.
      */
     private static final class FollowsWorkAndMeals extends ShadowCheck {
-        FollowsWorkAndMeals() {
-            super(16);
+        FollowsWorkAndMeals(RecordUse on) {
+            super(16, on);
         }
 
         @Override
@@ -1002,7 +1201,7 @@ final class ShadowRecordChecks {
         public String claim() {
             return "A pick-up, a craft, a furnace loaded, a piece kept for the pack and a meal under way are each"
                     + " in the"
-                    + " shadow once, the piece in the hand beside the pack";
+                    + " record once, the piece in the hand beside the pack";
         }
 
         private boolean shadowHolds(Material kind, int amount) {
@@ -1031,12 +1230,12 @@ final class ShadowRecordChecks {
                         if (companion.mealInHand() == null || !shadowIsPack()) {
                             return WAIT;
                         }
-                        expect(inShadow(self()).equals(inPack()), "the shadow " + inShadow(self()) + " is not the pack "
+                        expect(inShadow(self()).equals(inPack()), "the record " + inShadow(self()) + " is not the pack "
                                 + inPack() + " with a meal under way");
                         expect(shadowItems(self()).beside().size() == beside().size(),
-                                "the shadow's beside holds " + shadowItems(self()).beside().size() + " and the pack's "
+                                "the record's beside holds " + shadowItems(self()).beside().size() + " and the pack's "
                                         + beside().size());
-                        return verdict("in the shadow " + inShadow(self()) + ", " + beside().size() + " beside");
+                        return verdict("in the record " + inShadow(self()) + ", " + beside().size() + " beside");
                     });
         }
     }
@@ -1054,8 +1253,8 @@ final class ShadowRecordChecks {
     private static final class AtAQuit extends ShadowCheck {
         private final boolean afterItsTick;
 
-        AtAQuit(int number, boolean afterItsTick) {
-            super(number);
+        AtAQuit(int number, boolean afterItsTick, RecordUse on) {
+            super(number, on);
             this.afterItsTick = afterItsTick;
         }
 
@@ -1068,7 +1267,7 @@ final class ShadowRecordChecks {
         public String claim() {
             return "A quit with a full pack, a piece in the wrong slot, a meal under way and a stack in hand"
                     + (afterItsTick ? ", seen first by the server's look at its connections" : "")
-                    + ": each kind once in the file, the shadow the pack as the quit left it, and a queued tidying does"
+                    + ": each kind once in the file, the record the pack as the quit left it, and a queued tidying does"
                     + " nothing after";
         }
 
@@ -1115,7 +1314,7 @@ final class ShadowRecordChecks {
                         Player file = fromItsFile();
                         PlayerRecord.Items shadow = shadowItems(file);
                         expect(shadow != null && shadow.slots().equals(carried()),
-                                "the shadow is not the pack in memory after the quit");
+                                "the record is not the pack in memory after the quit");
                         // A meal the game ended after the baseline, before the quit was handled, is eaten, not lost:
                         // Meal#interrupt counts a piece as eaten only when the body no longer uses it and the hand is
                         // empty (Meal#wasEaten), which only the game's own end of a meal does. It shows in the food
@@ -1127,7 +1326,7 @@ final class ShadowRecordChecks {
                         Map<Material, Integer> eaten = ate ? Map.of(Material.BREAD, 1) : Map.of();
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)),
                                 plus(onTheGround(), eaten)));
-                        return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file) + ", ground "
+                        return verdict("inventory " + inInventory(file) + ", record " + inShadow(file) + ", ground "
                                 + onTheGround() + (ate ? ", the game ended the meal after the baseline" : ""));
                     });
         }
@@ -1141,8 +1340,8 @@ final class ShadowRecordChecks {
      * shown: a body that will not go at first, which the check cannot make.
      */
     private static final class WhileLeavingAndPutAway extends ShadowCheck {
-        WhileLeavingAndPutAway() {
-            super(19);
+        WhileLeavingAndPutAway(RecordUse on) {
+            super(19, on);
         }
 
         @Override
@@ -1180,7 +1379,7 @@ final class ShadowRecordChecks {
                     ticks(2),
                     () -> {
                         wrong.addAll(conservation(total.get(), savedNow(), onTheGround()));
-                        expect(shadowIsPack(), "the shadow is not the pack once it is put away");
+                        expect(shadowIsPack(), "the record is not the pack once it is put away");
                         return verdict("put away; in the file " + savedInFile() + "; " + aboutTheMeal());
                     });
         }
@@ -1199,8 +1398,8 @@ final class ShadowRecordChecks {
         private static final int HELMET_SLOT = 36;
         private boolean clearsTheMarker;
 
-        TooHeavyIsNotTaken() {
-            super(20);
+        TooHeavyIsNotTaken(RecordUse on) {
+            super(20, on);
         }
 
         /** Another plugin that empties the clicked slot between the pack's two looks at the click. */
@@ -1249,7 +1448,7 @@ final class ShadowRecordChecks {
                     () -> {
                         expect(Items.isNothing(packInventory().getItem(5)), "the heavy item went into the pack");
                         expect(heavy.equals(self().getInventory().getItem(0)), "the heavy item left the hotbar");
-                        expect(shadowIsPack(), "the shadow is not the pack");
+                        expect(shadowIsPack(), "the record is not the pack");
                         expect(pack().refusalFor(heavy.clone(), null) != null, "the door of a hand-over took it");
                         expect(pack().refusalForAJob(heavy.clone()) != null, "the door of a job took it");
                         expect(pack().refusalForAJob(heavy.clone()) != null, "a job's door took it the second time");
@@ -1276,7 +1475,7 @@ final class ShadowRecordChecks {
                     }),
                     ticks(3),
                     () -> {
-                        expect(shadowIsPack(), "the shadow is not the pack at the end");
+                        expect(shadowIsPack(), "the record is not the pack at the end");
                         return verdict("the heavy item stayed in the hotbar; refused at the window, the hand-over and"
                                 + " twice for a job, told once");
                     });
@@ -1292,8 +1491,8 @@ final class ShadowRecordChecks {
      * once. Not shown here: a newer version's key in the container, which the core's unit tests hold.
      */
     private static final class OverTheBoundIsWhole extends ShadowCheck {
-        OverTheBoundIsWhole() {
-            super(21);
+        OverTheBoundIsWhole(RecordUse on) {
+            super(21, on);
         }
 
         @Override
@@ -1330,19 +1529,19 @@ final class ShadowRecordChecks {
                     }),
                     until(this::shadowIsPack),
                     doIt(() -> {
-                        writes[0] = demo.shadowCost(login.id()).writes();
+                        writes[0] = writesSoFar().count();
                         setSlot(1, grown.clone());
                     }),
                     until(this::shadowIsPack),
                     ticks(5),
                     doIt(() -> {
-                        RecordShadow.Cost cost = demo.shadowCost(login.id());
-                        expect(cost.writes() == writes[0] + 1, "the grown pack took " + (cost.writes() - writes[0])
+                        long written = writesSoFar().count() - writes[0];
+                        expect(written == 1, "the grown pack took " + written
                                 + " writes, not one");
                         long warnings = lines.stream().filter(line -> line.contains("over the bound")).count();
                         expect(warnings == 1, warnings + " warnings, not one");
                         expect(of(inShadow(self()), Material.PAPER) == 1 && of(inShadow(self()), Material.BREAD) == 3,
-                                "an item is missing from the shadow: " + inShadow(self()));
+                                "an item is missing from the record: " + inShadow(self()));
                         expect(inInventory(self()).isEmpty() && onTheGround().isEmpty(),
                                 "something was handed back: in the inventory "
                                 + inInventory(self()) + ", on the ground " + onTheGround());
@@ -1374,8 +1573,8 @@ final class ShadowRecordChecks {
         private static final Material[] KINDS = {Material.COBBLESTONE, Material.OAK_LOG, Material.BREAD, Material.STICK,
             Material.COAL, Material.IRON_INGOT, Material.GOLD_INGOT, Material.DIAMOND, Material.APPLE};
 
-        WriteTime() {
-            super(22);
+        WriteTime(RecordUse on) {
+            super(22, on);
         }
 
         @Override
@@ -1385,14 +1584,15 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "A full pack with one slot changed is written once, in a time this reports, and with nothing"
-                    + " changed no"
-                    + " write is made in 20 ticks";
+            return "A full pack with one slot changed is written once, in a time this reports; with nothing changed no"
+                    + " write is made in 20 ticks, and a change after them is written";
         }
 
         @Override
         List<Step> script() {
-            RecordShadow.Cost[] before = new RecordShadow.Cost[2];
+            Writes[] at = new Writes[3];
+            long[] looksBefore = new long[1];
+            String[] idle = new String[1];
             return List.of(
                     doIt(() -> {
                         clearScene();
@@ -1409,25 +1609,39 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     ticks(2),
                     doIt(() -> {
-                        before[0] = demo.shadowCost(login.id());
+                        at[0] = writesSoFar();
                         setSlot(3, new ItemStack(Material.BREAD, 9));
                     }),
-                    until(() -> demo.shadowCost(login.id()).writes() > before[0].writes() && shadowIsPack()),
-                    doIt(() -> before[1] = demo.shadowCost(login.id())),
+                    until(() -> writesSoFar().count() > at[0].count() && shadowIsPack()),
+                    doIt(() -> {
+                        at[1] = writesSoFar();
+                        looksBefore[0] = looks();
+                        expect(at[1].count() == at[0].count() + 1, "one slot changed took "
+                                + (at[1].count() - at[0].count()) + " writes, not one");
+                    }),
                     ticks(20),
-                    () -> {
-                        RecordShadow.Cost after = demo.shadowCost(login.id());
-                        expect(after.writes() == before[1].writes(), (after.writes() - before[1].writes())
-                                + " writes in 20 ticks with nothing changed");
-                        expect(after.checks() >= before[1].checks() + 15, "the shadow was looked at "
-                                + (after.checks() - before[1].checks()) + " times in 20 ticks");
-                        expect(after.slowest() > 0, "no time was measured");
-                        return verdict(Checks.fmt("42 slots, %d bytes; %d writes, the slowest %d us, %d in all;"
-                                        + " in 20 idle ticks %d looks and %d"
-                                        + " writes", after.bytes() / Math.max(1, after.writes()),
-                                after.writes(), after.slowest() / 1_000, after.nanos() / 1_000,
-                                after.checks() - before[1].checks(), after.writes() - before[1].writes()));
-                    });
+                    doIt(() -> {
+                        at[2] = writesSoFar();
+                        long idleWrites = at[2].count() - at[1].count();
+                        long idleLooks = looks() - looksBefore[0];
+                        expect(idleWrites == 0, idleWrites + " writes in 20 ticks with nothing changed");
+                        expect(on == RecordUse.LIVE || idleLooks >= 15, "the shadow was looked at " + idleLooks
+                                + " times in 20 ticks");
+                        expect(at[2].slowest() > 0, "no time was measured");
+                        idle[0] = idleWrites + " writes and " + (on == RecordUse.LIVE ? "looks not counted"
+                                : idleLooks + " looks");
+                        // The control, for a store whose looks are not counted: one more change is still written.
+                        setSlot(3, new ItemStack(Material.BREAD, 10));
+                    }),
+                    until(() -> writesSoFar().count() > at[2].count() && shadowIsPack()),
+                    () -> verdict(Checks.fmt("42 slots, %d bytes; %d writes, the slowest %d us, %d in all; in 20 idle"
+                                    + " ticks %s", at[2].bytes() / Math.max(1, at[2].count()), at[2].count(),
+                            at[2].slowest() / 1_000, at[2].nanos() / 1_000, idle[0])));
+        }
+
+        /** How often the shadow was looked at; a live record keeps no count of it. */
+        private long looks() {
+            return on == RecordUse.LIVE ? 0 : demo.shadowCost(login.id()).checks();
         }
     }
 
@@ -1438,8 +1652,10 @@ final class ShadowRecordChecks {
      * pack, the off hand and the record are as they were. Handled at once, the record read before any tick.
      */
     private static final class OffHandKeyVetoedLater extends ShadowCheck {
-        OffHandKeyVetoedLater() {
-            super(23);
+        private int vetoed;
+
+        OffHandKeyVetoedLater(RecordUse on) {
+            super(23, on);
         }
 
         @Override
@@ -1456,6 +1672,7 @@ final class ShadowRecordChecks {
         @EventHandler(priority = EventPriority.HIGH)
         public void veto(InventoryClickEvent event) {
             if (event.getClick() == ClickType.SWAP_OFFHAND && isMine((Player) event.getWhoClicked())) {
+                vetoed++;
                 event.setCancelled(true);
             }
         }
@@ -1472,6 +1689,7 @@ final class ShadowRecordChecks {
                     until(this::shadowIsPack),
                     doIt(() -> {
                         player.clickNow(0, 40, "SWAP");
+                        expect(vetoed == 1, "not staged: the key was vetoed " + vetoed + " times, not once");
                         expect(packInventory().getItem(0) != null
                                 && packInventory().getItem(0).getType() == Material.BREAD, "the pack's slot changed");
                         expect(self().getInventory().getItemInOffHand().getType() == Material.OAK_LOG,
@@ -1488,11 +1706,13 @@ final class ShadowRecordChecks {
      * A shift-click that would put a helmet on, and a click on a marker with a piece in hand, are cancelled by an
      * earlier handler (HIGH, before ours at HIGHEST): nothing is worn, the helmet stays where it is, the record is
      * as it
-     * was.
+     * was. Both worn slots are bare, so that each click would put its piece on.
      */
     private static final class CancelledClickWearsNothing extends ShadowCheck {
-        CancelledClickWearsNothing() {
-            super(24);
+        private int cancelled;
+
+        CancelledClickWearsNothing(RecordUse on) {
+            super(24, on);
         }
 
         @Override
@@ -1509,6 +1729,7 @@ final class ShadowRecordChecks {
         @EventHandler(priority = EventPriority.HIGH)
         public void cancelEverything(InventoryClickEvent event) {
             if (isMine((Player) event.getWhoClicked()) && event.getInventory().getHolder() instanceof CompanionPack) {
+                cancelled++;
                 event.setCancelled(true);
             }
         }
@@ -1519,13 +1740,18 @@ final class ShadowRecordChecks {
             return List.of(
                     doIt(() -> {
                         clearScene();
+                        bare(36, 37);
                         self().getInventory().setItem(0, new ItemStack(Material.IRON_HELMET));
                         self().openInventory(packInventory());
                     }),
                     until(this::shadowIsPack),
                     doIt(() -> {
                         before[0] = carried();
+                        expect(CompanionPack.isMarker(packInventory().getItem(36))
+                                && CompanionPack.isMarker(packInventory().getItem(37)),
+                                "not staged: the helmet's or the chestplate's slot is not bare");
                         player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
+                        expect(cancelled == 1, "not staged: the shift-click was cancelled " + cancelled + " times");
                         expect(self().getInventory().getItem(0) != null
                                 && self().getInventory().getItem(0).getType() == Material.IRON_HELMET,
                                 "the helmet left the inventory");
@@ -1534,6 +1760,7 @@ final class ShadowRecordChecks {
                         // The same for a marker with a piece in hand.
                         self().setItemOnCursor(new ItemStack(Material.IRON_CHESTPLATE));
                         player.clickNow(37, 0, "PICKUP");
+                        expect(cancelled == 2, "not staged: the two clicks were cancelled " + cancelled + " times");
                         expect(self().getItemOnCursor().getType() == Material.IRON_CHESTPLATE,
                                 "the piece in hand was worn");
                         expect(carried().equals(before[0]), "something is worn at the marker: " + carried());
@@ -1552,8 +1779,8 @@ final class ShadowRecordChecks {
     private static final class OffHandMadeHeavyLater extends ShadowCheck {
         private final ItemStack heavy = heavy(Material.PAPER, 12_000, 11);
 
-        OffHandMadeHeavyLater() {
-            super(25);
+        OffHandMadeHeavyLater(RecordUse on) {
+            super(25, on);
         }
 
         @Override
@@ -1666,8 +1893,59 @@ final class ShadowRecordChecks {
         }
     }
 
-    /** What one case of a move inside the pack showed: its trace, and whether the record was behind. */
-    private record PackMove(String name, int callbacks, long writes, boolean behind, String trace) {
+    /** Another plugin that lifts, at HIGH, every cancel of a click or a drag it finds, and counts them. */
+    private static final class Lifter {
+        private final ShadowCheck check;
+        private int clicks;
+        private int drags;
+
+        Lifter(ShadowCheck check) {
+            this.check = check;
+        }
+
+        /** The moves with this plugin listening, in the caller's own call. */
+        void during(Runnable moves) {
+            Interferer probe = new Interferer();
+            probe.beforeOurs = click -> {
+                clicks += click.isCancelled() ? 1 : 0;
+                click.setCancelled(false);
+            };
+            probe.dragBeforeOurs = drag -> {
+                drags += drag.isCancelled() ? 1 : 0;
+                drag.setCancelled(false);
+            };
+            check.hear(probe);
+            try {
+                moves.run();
+            } finally {
+                HandlerList.unregisterAll(probe);
+            }
+        }
+
+        /** One click whose cancel must be there and be lifted once: else the case is not staged, and says nothing. */
+        void click(String what, int slot, int button, String input) {
+            int before = clicks;
+            check.player.clickNow(slot, button, input);
+            check.expect(clicks == before + 1, what + ": its cancel was lifted " + (clicks - before) + " times");
+        }
+
+        /** The cursor's stack dragged over the pack's slots 1 and 2, the drag's cancel lifted once. */
+        void drag(String what) {
+            int before = drags;
+            check.player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
+            check.player.clickNow(1, 1, "QUICK_CRAFT");
+            check.player.clickNow(2, 1, "QUICK_CRAFT");
+            check.player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
+            check.expect(drags == before + 1, what + ": its cancel was lifted " + (drags - before) + " times");
+        }
+    }
+
+    /**
+     * What one case of a move inside the pack showed: its trace, and whether the record was behind.
+     *
+     * @param writesFirst of the writes, those made by the click's or the drag's MONITOR: before the game moves anything
+     */
+    private record PackMove(String name, int callbacks, long writes, long writesFirst, boolean behind, String trace) {
     }
 
     /**
@@ -1682,10 +1960,11 @@ final class ShadowRecordChecks {
         private int callbacks;
         private Map<Material, Integer> total = Map.of();
         private long writesBefore;
+        private long writesFirst;
         private int tickBefore;
 
-        PackMoveCases(int number) {
-            super(number);
+        PackMoveCases(int number, RecordUse on) {
+            super(number, on);
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -1695,8 +1974,22 @@ final class ShadowRecordChecks {
             }
         }
 
-        private long writes() {
-            return demo.shadowCost(login.id()).writes();
+        /** The game moves the items once the event is over, so what is written by now was written before the move. */
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void aboutToClick(InventoryClickEvent event) {
+            countTheWritesFirst((Player) event.getWhoClicked());
+        }
+
+        /** As {@link #aboutToClick}, for a drag. */
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void aboutToDrag(InventoryDragEvent event) {
+            countTheWritesFirst((Player) event.getWhoClicked());
+        }
+
+        private void countTheWritesFirst(Player who) {
+            if (isMine(who)) {
+                writesFirst = writesSoFar().count() - writesBefore;
+            }
         }
 
         private Step begin(Runnable setUp) {
@@ -1722,7 +2015,8 @@ final class ShadowRecordChecks {
                 Map<Material, Integer> exact = adds == null ? null : plus(savedNow(), adds);
                 total = everything();
                 callbacks = 0;
-                writesBefore = writes();
+                writesBefore = writesSoFar().count();
+                writesFirst = 0;
                 action.run();
                 String cursor = describeOf(onTheCursor());
                 Map<Material, Integer> inFile = savedNow();
@@ -1737,10 +2031,12 @@ final class ShadowRecordChecks {
                 if (notSo != null) {
                     problems.add(notSo);
                 }
-                found.add(new PackMove(name, callbacks, writes() - writesBefore, !problems.isEmpty(),
-                        name + ": callbacks of the owner's slots " + callbacks + ", writes " + (writes() - writesBefore)
+                long written = writesSoFar().count() - writesBefore;
+                found.add(new PackMove(name, callbacks, written, writesFirst, !problems.isEmpty(),
+                        name + ": callbacks of the owner's slots " + callbacks + ", writes " + written
+                                + " (" + writesFirst + " before the last move)"
                                 + ", cursor " + cursor + ", file's inventory " + describeOf(inInventory(fromItsFile()))
-                                + ", file's shadow " + describeOf(inShadow(fromItsFile())) + ", "
+                                + ", file's record " + describeOf(inShadow(fromItsFile())) + ", "
                                 + (problems.isEmpty() ? "the record is up to date" : "BEHIND: " + problems)));
             });
         }
@@ -1802,8 +2098,8 @@ final class ShadowRecordChecks {
      * keeps step 4 from starting without closing it.
      */
     private static final class PackMoveGap extends PackMoveCases {
-        PackMoveGap() {
-            super(26);
+        PackMoveGap(RecordUse on) {
+            super(26, on);
         }
 
         @Override
@@ -1817,7 +2113,7 @@ final class ShadowRecordChecks {
                     + " stored-record page, section"
                     + " 10.4: put down and picked up, in one tick or ticks apart, a drag inside the pack or mixed, a"
                     + " swap, a right click, another handler that cancels, moves or closes): when the packet is done"
-                    + " and before any tick or tidying, no item is twice or missing in the file's inventory and shadow"
+                    + " and before any tick or tidying, no item is twice or missing in the file's inventory and record"
                     + " together";
         }
 
@@ -1839,8 +2135,8 @@ final class ShadowRecordChecks {
      * replaces step 3's trace, which expected the gap.
      */
     private static final class PackMoveTrace extends PackMoveCases {
-        PackMoveTrace() {
-            super(27);
+        PackMoveTrace(RecordUse on) {
+            super(27, on);
         }
 
         @Override
@@ -1851,8 +2147,9 @@ final class ShadowRecordChecks {
         @Override
         public String claim() {
             return "The moves of a stack between the cursor and the pack: one that changes no slot of the owner's"
-                    + " raises no callback of theirs (page, fact P13) and is written by our own handlers all the same,"
-                    + " so the record is not behind when the packet is done; one that does is written at once";
+                    + " raises no callback of theirs (page, fact P13) and is written by our own handlers before the"
+                    + " game moves it, so the record is not behind when the packet is done; one that does, and a number"
+                    + " key's exchange, are written by the packet's end";
         }
 
         @Override
@@ -1861,10 +2158,10 @@ final class ShadowRecordChecks {
             PackMove pack = case_("c.");
             PackMove mixed = case_("d.");
             PackMove numberKey = case_("f.");
-            expect(putDown.callbacks() == 0 && putDown.writes() > 0 && !putDown.behind(),
-                    "a. should raise no callback, and be written by our handlers: " + putDown.trace());
-            expect(pack.callbacks() == 0 && pack.writes() > 0 && !pack.behind(),
-                    "c. should raise no callback, and be written by our handlers: " + pack.trace());
+            expect(putDown.callbacks() == 0 && putDown.writesFirst() > 0 && !putDown.behind(),
+                    "a. should raise no callback, and be written before the move: " + putDown.trace());
+            expect(pack.callbacks() == 0 && pack.writesFirst() > 0 && !pack.behind(),
+                    "c. should raise no callback, and be written before the move: " + pack.trace());
             expect(mixed.callbacks() > 0 && mixed.writes() > 0 && !mixed.behind(),
                     "d. should raise a callback and be written at once: " + mixed.trace());
             expect(numberKey.writes() > 0 && !numberKey.behind(),
@@ -1887,8 +2184,8 @@ final class ShadowRecordChecks {
     private static final class WornPieceAtTheExactBound extends ShadowCheck {
         private static final int HELMET_SLOT = 36;
 
-        WornPieceAtTheExactBound() {
-            super(28);
+        WornPieceAtTheExactBound(RecordUse on) {
+            super(28, on);
         }
 
         @Override
@@ -1938,7 +2235,7 @@ final class ShadowRecordChecks {
                 long bound = before + row - lessThanItTakes;
                 demo.recordBoundTo(login.id(), bound);
                 boolean markerThere = CompanionPack.isMarker(packInventory().getItem(HELMET_SLOT));
-                long writesBefore = demo.shadowCost(login.id()).writes();
+                long writesBefore = writesSoFar().count();
                 Map<Material, Integer> total = everything();
                 switch (way) {
                     case SHIFT_CLICK -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE");
@@ -1958,11 +2255,11 @@ final class ShadowRecordChecks {
                         + " be " + (goesOn ? "not " : ""));
                 expect(!goesOn || Items.isNothing(left), name + ": the place it came from is not empty");
                 int inTheShadow = of(inShadow(fromItsFile()), Material.IRON_HELMET);
-                expect(inTheShadow == (goesOn ? 1 : 0), name + ": the file's shadow holds the helmet " + inTheShadow
+                expect(inTheShadow == (goesOn ? 1 : 0), name + ": the file's record holds the helmet " + inTheShadow
                         + " times at the packet's end");
                 // What decides a failure: the marker, the writes of the packet itself, and the counts of the rule.
                 String facts = "marker before " + markerThere + ", writes in the packet "
-                        + (demo.shadowCost(login.id()).writes() - writesBefore) + ", counted " + before + " + row "
+                        + (writesSoFar().count() - writesBefore) + ", counted " + before + " + row "
                         + row + " = bound " + bound + " (+1 over), counted now " + demo.recordCounted(login.id());
                 if (worn && goesOn && inTheShadow == 0) {
                     wrong.add(name + ": worn but not written at the packet's end (" + facts + ")");
@@ -1992,7 +2289,7 @@ final class ShadowRecordChecks {
                     clickCase("number key on the marker", Way.NUMBER_KEY_ON_THE_MARKER, 0, true),
                     ticks(2),
                     () -> {
-                        expect(shadowIsPack(), "the shadow is not the pack at the end");
+                        expect(shadowIsPack(), "the record is not the pack at the end");
                         return verdict(String.join("; ", saw));
                     });
         }
@@ -2067,8 +2364,8 @@ final class ShadowRecordChecks {
      * the screen closes a tick later. A save in between must find them in the record (section 10.4, the rule's list).
      */
     private static final class HandOverIsRecorded extends ShadowCheck {
-        HandOverIsRecorded() {
-            super(30);
+        HandOverIsRecorded(RecordUse on) {
+            super(30, on);
         }
 
         @Override
@@ -2080,7 +2377,7 @@ final class ShadowRecordChecks {
         public String claim() {
             return "A hand-over on the request screen moves the items from the price slots into the pack at the click:"
                     + " a save right after it, before the tick that closes the screen, finds each of them once in the"
-                    + " file's inventory and shadow together";
+                    + " file's inventory and record together";
         }
 
         @Override
@@ -2113,11 +2410,16 @@ final class ShadowRecordChecks {
 
     /**
      * The kit: a worn piece that has no room in the pack goes to the owner, outside the tick. A save right after the
-     * command must not find it twice, in the owner's inventory and as worn in the shadow.
+     * command must not find it twice, in the owner's inventory and as worn in the shadow. The five other slots of the
+     * kit are bare before it, so that each of its six pieces is seen to come from the command.
      */
     private static final class KitIsRecorded extends ShadowCheck {
-        KitIsRecorded() {
-            super(31);
+        private static final Map<Integer, Material> KIT = Map.of(36, Material.IRON_HELMET,
+                37, Material.IRON_CHESTPLATE, 38, Material.IRON_LEGGINGS, 39, Material.IRON_BOOTS,
+                40, Material.IRON_SWORD, 41, Material.SHIELD);
+
+        KitIsRecorded(RecordUse on) {
+            super(31, on);
         }
 
         @Override
@@ -2128,8 +2430,8 @@ final class ShadowRecordChecks {
         @Override
         public String claim() {
             return "/companion kit with a full storage and a wooden sword in the sword slot: the sword goes to the owner"
-                    + " and the iron kit is worn; a save right after the command finds each piece once in the file's"
-                    + " inventory and shadow together";
+                    + " and each of the kit's six slots, five of them bare before, has its piece; a save right after"
+                    + " the command finds each side of the file as it is in play, slot by slot";
         }
 
         @Override
@@ -2141,15 +2443,23 @@ final class ShadowRecordChecks {
                         for (int slot = 0; slot < 36; slot++) {
                             setSlot(slot, new ItemStack(Material.COBBLESTONE, 64));
                         }
+                        bare(36, 37, 38, 39, 41);
                         setSlot(40, new ItemStack(Material.WOODEN_SWORD));
                     }),
                     until(this::shadowIsPack),
                     doIt(() -> {
+                        for (int slot : new int[] {36, 37, 38, 39, 41}) {
+                            expect(CompanionPack.isMarker(packInventory().getItem(slot)),
+                                    "not staged: slot " + slot + " is not bare before the kit");
+                        }
                         demo.command().onCommand(self(), null, "companion", new String[] {"kit"});
-                        expect(of(inInventory(self()), Material.WOODEN_SWORD) == 1,
-                                "staging: the sword did not go to the owner, who holds " + inInventory(self()));
-                        Map<Material, Integer> inFile = savedNow();
-                        wrong.addAll(conservation(everything(), inFile, onTheGround()));
+                        KIT.forEach((slot, piece) -> expect(new ItemStack(piece).equals(packInventory().getItem(slot)),
+                                "slot " + slot + " holds " + packInventory().getItem(slot) + ", not one " + piece));
+                        expect(inInventory(self()).equals(Map.of(Material.WOODEN_SWORD, 1)),
+                                "the owner should hold the one wooden sword, and holds " + inInventory(self()));
+                        expect(of(everything(), Material.WOODEN_SWORD) == 1, "the wooden sword is not there once: "
+                                + everything());
+                        expectSides("the file", savedSides(), sidesInPlay());
                         self().setOp(false);
                     }),
                     () -> verdict("each piece once in the file"));
@@ -2158,8 +2468,8 @@ final class ShadowRecordChecks {
 
     /** {@code /companion hunger give}: food into the pack outside the tick, asked of the door as a job asks. */
     private static final class HungerGiveIsRecorded extends ShadowCheck {
-        HungerGiveIsRecorded() {
-            super(32);
+        HungerGiveIsRecorded(RecordUse on) {
+            super(32, on);
         }
 
         @Override
@@ -2170,7 +2480,7 @@ final class ShadowRecordChecks {
         @Override
         public String claim() {
             return "/companion hunger give bread 3 puts the bread into the pack, and a save right after the command"
-                    + " finds it once in the file's inventory and shadow together; with no room under the bound it"
+                    + " finds it once in the file's inventory and record together; with no room under the bound it"
                     + " puts nothing in";
         }
 
@@ -2208,9 +2518,10 @@ final class ShadowRecordChecks {
         private CompanionPack old;
         private int numberBefore;
         private Map<Material, Integer> total = Map.of();
+        private Set<Integer> tidying = Set.of();
 
-        FreshWithAQueuedScreenTask() {
-            super(33);
+        FreshWithAQueuedScreenTask(RecordUse on) {
+            super(33, on);
         }
 
         @Override
@@ -2222,7 +2533,7 @@ final class ShadowRecordChecks {
         public String claim() {
             return "/companion fresh in the tick of a click on the pack that queued its tidying: the old pack's number"
                     + " is raised, and a save right after the command and again after the queued task has run finds"
-                    + " each item once in the file's inventory and shadow together";
+                    + " each item once in the file's inventory and record together";
         }
 
         @Override
@@ -2238,25 +2549,31 @@ final class ShadowRecordChecks {
                         old = pack();
                         numberBefore = old.number();
                         total = everything();
-                        player.clickNow(0, 0, "PICKUP");
+                        tidying = queuedByAClick(0, 0, "PICKUP");
+                        expect(Items.isNothing(packInventory().getItem(0))
+                                && new ItemStack(Material.BREAD, 3).equals(self().getItemOnCursor()),
+                                "not staged: the click did not take the three bread onto the cursor");
+                        DemoCompanion before = companion;
                         demo.command().onCommand(self(), null, "companion", new String[] {"fresh"});
                         expect(old.number() != numberBefore, "the old pack's number was not raised");
                         companion = demo.of(login.id());
+                        expect(companion != before && pack() != old, "the companion or their pack is still the old");
                         wrong.addAll(conservation(total, savedNow(), onTheGround()));
                     }),
                     ticks(2),
                     () -> {
+                        expectNoneWaits(tidying);
                         wrong.addAll(conservation(total, savedNow(), onTheGround()));
-                        expect(shadowIsPack(), "the shadow is not the new pack");
+                        expect(shadowIsPack(), "the record is not the new pack");
                         return verdict("the bread once, in the new pack or with the owner");
                     });
         }
     }
 
     /**
-     * Door rule 1: the door asks where the item goes, once, at HIGHEST, with the stack and the click as they are then,
-     * whatever another plugin did after our first look and whoever cancelled. Each case is run twice, at the exact bound
-     * and one byte under it, and what the source holds is asserted as well as the sums:
+     * Door rule 1: the door judges where the item goes with the stack and the click as another plugin's handler at HIGH
+     * left them. Each case is run twice, at the exact bound and one byte under it, and what the source holds is
+     * asserted as well as the sums. How often the door is asked is not counted: two answers that agree would pass.
      * <ul>
      * <li>a stick made a heavy paper by a handler (refused one byte under: the paper stays in the owner's slot);
      * <li>a heavy paper made a stick, with the bound the paper's (admitted both times: the stick has left its source);
@@ -2272,8 +2589,8 @@ final class ShadowRecordChecks {
         private final ItemStack heavy = heavy(Material.PAPER, 12_000, 34);
         private final List<String> saw = new ArrayList<>();
 
-        DoorAsksWhereTheItemGoes() {
-            super(34);
+        DoorAsksWhereTheItemGoes(RecordUse on) {
+            super(34, on);
         }
 
         @Override
@@ -2283,7 +2600,7 @@ final class ShadowRecordChecks {
 
         @Override
         public String claim() {
-            return "The door is asked at HIGHEST for the stack and click as they are then, not as the event was made:"
+            return "The door judges the stack and click as a handler at HIGH left them, not as the event was made:"
                     + " a stick made a heavy paper, a heavy paper made a stick (admitted both times), a cursor stack"
                     + " made heavy, a heavy paper into a bare worn slot with the storage full, an empty cursor and"
                     + " a number key over a stick or an empty slot that a handler fills with the paper,"
@@ -2515,14 +2832,14 @@ final class ShadowRecordChecks {
     /**
      * A pack that is not the clicker's own companion's, seen through a window another plugin opened: nothing of it
      * moves for a click, a number key, a shift-click from the owner's inventory or a drag, and nothing is written for
-     * the clicker.
+     * the clicker; so it is for each kind of click with another plugin lifting the cancel at HIGH (#473).
      * (A second real login is not needed: a pack that no companion of this login holds is someone else's.)
      */
     private static final class NotTheOwnersPackMovesNothing extends ShadowCheck {
         private CompanionPack other;
 
-        NotTheOwnersPackMovesNothing() {
-            super(37);
+        NotTheOwnersPackMovesNothing(RecordUse on) {
+            super(37, on);
         }
 
         @Override
@@ -2534,7 +2851,58 @@ final class ShadowRecordChecks {
         public String claim() {
             return "A click, a number key, a shift-click and a drag on a pack that is not this login's companion's,"
                     + " opened by another plugin, are cancelled: the bread stays in its slot, the logs stay with the"
-                    + " player, and the cursor stays empty";
+                    + " player, and the cursor stays empty; so it is for each kind of click and a drag with another"
+                    + " plugin lifting the cancel at HIGH, and the clicker's own record is not written";
+        }
+
+        /** One click with this on the cursor, its cancel lifted: nothing of anybody's has moved when it is done. */
+        private void lifted(Lifter lifter, String what, ItemStack onTheCursor, Runnable move) {
+            Map<Integer, ItemStack> others = filledSlots(other.getInventory());
+            Sides mine = sidesInPlay();
+            self().setItemOnCursor(onTheCursor == null ? null : onTheCursor.clone());
+            lifter.during(move);
+            Map<Integer, ItemStack> othersNow = filledSlots(other.getInventory());
+            expect(othersNow.equals(others), what + ": the other pack holds " + othersNow + ", and should hold "
+                    + others);
+            expectSides(what, sidesInPlay(), mine);
+            ItemStack held = self().getItemOnCursor();
+            expect(onTheCursor == null ? Items.isNothing(held) : onTheCursor.equals(held), what + ": on the cursor is "
+                    + held + ", and should be " + onTheCursor);
+            expect(onTheGround().isEmpty(), what + ": on the ground is " + onTheGround());
+        }
+
+        /** Each kind of click that could move something, and a drag; the pack's slot 0 has bread, the hotbar's logs. */
+        private void eachMoveLifted() {
+            Sides fileBefore = savedSides();
+            long writesBefore = writesSoFar().count();
+            ItemStack logs = new ItemStack(Material.OAK_LOG, 4);
+            ItemStack aLoaf = new ItemStack(Material.BREAD);
+            Lifter lifter = new Lifter(this);
+            record Move(String name, ItemStack cursor, int slot, int button, String input) {
+            }
+            for (Move move : List.of(new Move("a pick-up", null, 0, 0, "PICKUP"),
+                    new Move("half a pick-up", null, 0, 1, "PICKUP"),
+                    new Move("a shift-click out", null, 0, 0, "QUICK_MOVE"),
+                    new Move("a shift-click in", null, HOTBAR_RAW, 0, "QUICK_MOVE"),
+                    new Move("a number key, both full", null, 0, 0, "SWAP"),
+                    new Move("a number key out", null, 0, 1, "SWAP"),
+                    new Move("a number key in", null, 1, 0, "SWAP"),
+                    new Move("the off-hand key", null, 0, 40, "SWAP"),
+                    new Move("the drop key", null, 0, 0, "THROW"),
+                    new Move("the drop key for all", null, 0, 1, "THROW"),
+                    new Move("a put-down", logs, 1, 0, "PICKUP"),
+                    new Move("one put down", logs, 1, 1, "PICKUP"),
+                    new Move("a swap with the cursor", logs, 0, 0, "PICKUP"),
+                    new Move("a double-click", aLoaf, 5, 0, "PICKUP_ALL"))) {
+                lifted(lifter, move.name(), move.cursor(),
+                        () -> lifter.click(move.name(), move.slot(), move.button(), move.input()));
+                expectSides(move.name() + ", the file", savedSides(), fileBefore);
+            }
+            lifted(lifter, "a drag", logs, () -> lifter.drag("a drag"));
+            self().setItemOnCursor(null);
+            expect(writesSoFar().count() == writesBefore, "the clicker's own record was written "
+                    + (writesSoFar().count() - writesBefore) + " times");
+            expectSides("the file after the lifted moves", savedSides(), fileBefore);
         }
 
         @Override
@@ -2548,6 +2916,7 @@ final class ShadowRecordChecks {
                         self().openInventory(other.getInventory());
                     }),
                     ticks(2),
+                    doIt(this::eachMoveLifted),
                     doIt(() -> {
                         player.clickNow(0, 0, "PICKUP");
                         expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
@@ -2632,8 +3001,8 @@ final class ShadowRecordChecks {
     private static final class NumberKeyIsInTheFile extends ShadowCheck {
         private final boolean emptyHotbar;
 
-        NumberKeyIsInTheFile(int number, boolean emptyHotbar) {
-            super(number);
+        NumberKeyIsInTheFile(int number, boolean emptyHotbar, RecordUse on) {
+            super(number, on);
             this.emptyHotbar = emptyHotbar;
         }
 
@@ -2704,11 +3073,9 @@ final class ShadowRecordChecks {
      */
     private static final class ShutPackStaysShut extends ShadowCheck {
         private final boolean leaving;
-        private int clicksLifted;
-        private int dragsLifted;
 
-        ShutPackStaysShut(int number, boolean leaving) {
-            super(number);
+        ShutPackStaysShut(int number, boolean leaving, RecordUse on) {
+            super(number, on);
             this.leaving = leaving;
         }
 
@@ -2724,13 +3091,6 @@ final class ShadowRecordChecks {
                     + ", with free space and another plugin lifting the cancel at HIGH: a shift-click, a pick-up,"
                     + " a drag, the off-hand key and a number key move nothing, each with its cancel lifted once, and"
                     + " the owner's slots and the pack's in the file are each as they were";
-        }
-
-        /** One click, whose cancel the other plugin must have found and lifted once. */
-        private void liftedOnce(String what, Runnable click) {
-            int before = clicksLifted;
-            click.run();
-            expect(clicksLifted == before + 1, what + ": its cancel was lifted " + (clicksLifted - before) + " times");
         }
 
         @Override
@@ -2751,39 +3111,24 @@ final class ShadowRecordChecks {
                         } else {
                             pack().handedOver();
                         }
-                        Interferer lifter = new Interferer();
-                        lifter.beforeOurs = click -> {
-                            clicksLifted += click.isCancelled() ? 1 : 0;
-                            click.setCancelled(false);
-                        };
-                        lifter.dragBeforeOurs = drag -> {
-                            dragsLifted += drag.isCancelled() ? 1 : 0;
-                            drag.setCancelled(false);
-                        };
-                        hear(lifter);
-                        try {
-                            liftedOnce("the shift-click", () -> player.clickNow(HOTBAR_RAW, 0, "QUICK_MOVE"));
+                        Lifter lifter = new Lifter(this);
+                        lifter.during(() -> {
+                            lifter.click("the shift-click", HOTBAR_RAW, 0, "QUICK_MOVE");
                             expect(of(inPack(), Material.OAK_LOG) == 0, "the shift-click put logs into the pack");
-                            liftedOnce("the pick-up", () -> player.clickNow(0, 0, "PICKUP"));
+                            lifter.click("the pick-up", 0, 0, "PICKUP");
                             expect(Items.isNothing(self().getItemOnCursor()), "the bread was taken onto the cursor");
                             self().setItemOnCursor(new ItemStack(Material.OAK_LOG, 4));
-                            player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
-                            player.clickNow(1, 1, "QUICK_CRAFT");
-                            player.clickNow(2, 1, "QUICK_CRAFT");
-                            player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
-                            expect(dragsLifted == 1, "the drag's cancel was lifted " + dragsLifted + " times");
+                            lifter.drag("the drag");
                             expect(of(inPack(), Material.OAK_LOG) == 0, "the drag put logs into the pack");
                             expect(self().getItemOnCursor().getType() == Material.OAK_LOG
                                     && self().getItemOnCursor().getAmount() == 4,
                                     "the four logs are not all on the cursor after the drag");
                             self().setItemOnCursor(null);
-                            liftedOnce("the off-hand key", () -> player.clickNow(0, 40, "SWAP"));
+                            lifter.click("the off-hand key", 0, 40, "SWAP");
                             expect(Items.isNothing(self().getInventory().getItemInOffHand()),
                                     "the off-hand key took the bread");
-                            liftedOnce("the number key", () -> player.clickNow(0, 0, "SWAP"));
-                        } finally {
-                            HandlerList.unregisterAll(lifter);
-                        }
+                            lifter.click("the number key", 0, 0, "SWAP");
+                        });
                         expect(of(inPack(), Material.BREAD) == 3, "the bread left the pack: " + inPack());
                         expectSides("in play after", sidesInPlay(), before);
                         expectSides("the file after", savedSides(), before);
@@ -2799,8 +3144,8 @@ final class ShadowRecordChecks {
      * rule that makes it, since a stand-in player's chat is not read.
      */
     private static final class NumberKeyOutsideTheHotbarMovesNothing extends ShadowCheck {
-        NumberKeyOutsideTheHotbarMovesNothing(int number) {
-            super(number);
+        NumberKeyOutsideTheHotbarMovesNothing(int number, RecordUse on) {
+            super(number, on);
         }
 
         @Override
@@ -2916,8 +3261,8 @@ final class ShadowRecordChecks {
             }
         }
 
-        KeyExchangeIsExact(int number, boolean cancels) {
-            super(number);
+        KeyExchangeIsExact(int number, boolean cancels, RecordUse on) {
+            super(number, on);
             this.cancels = cancels;
         }
 
