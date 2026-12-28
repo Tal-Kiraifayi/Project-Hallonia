@@ -6,8 +6,9 @@
 - **Answers:** issue [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). Known today as LIM-5
   ([known issues](known-issues.md)); the exception is #270 (a second login); HAL-DEF-16 gave the rule that a recovery
   must not lose what a companion holds.
-- **Since the switch of #434** slice 2 is in use on Paper: a log-out, a stop and a crash no longer lose the pack, health
-  and hunger. Sections 1 and 4 to 6 describe the time before it; what holds now is the stored record's page.
+- **Since the switch of #434** (merged in #498, 2026-12-28) slice 2 is in use on Paper: a log-out and a stop no
+  longer lose the pack, health and hunger, and after a crash they are as at the last save that worked. Sections 1
+  and 4 to 6 describe the time before it; what holds now is the stored record's page.
 - **Read at:** `ed66bb4a` (main), and the leave after the AI app was closed on `c53bb998` (pull request #424, a
   draft). Facts about our code are Verified by reading. Paper classes are in
   `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in

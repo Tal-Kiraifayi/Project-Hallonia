@@ -1,6 +1,9 @@
 # 12. The game's own player file is read, to look for a mark
 
-- **Status:** Proposed.
+- **Status:** Confirmed: the owner, on buttons, 2026-12-28: "Yes, read it (Recommended)". They were asked: if saving
+  goes wrong the companion stops moving items until the save is proven; the plugin proves it by reading, never
+  writing, the game's save file of that player; plugins normally don't touch that file; if a Minecraft update changes
+  the file, the companion stays stopped until the log-out.
 - **Standard:** a plugin works through the server's public API. Read-after-write verification: what was written is read back.
 - **Disposition:** Deviate from the first, to adopt the second.
 - **Issue:** [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434), step 4, slice 6.
@@ -11,7 +14,7 @@ Labels: **Tested** is seen in a run. **Hypothesis** is not.
 
 A companion's record lies in the owner's own container, which the game saves in the player's file beside the inventory. When a write of the record throws, the record is frozen: nothing goes into the pack until a mended record is known to be in that file. The API saves a player (`Player#saveData`), but it returns nothing, throws nothing when the save fails, and fires no event. It has no way to read the file of a player who is online.
 
-## Decision (Proposed)
+## Decision (Confirmed)
 
 Each try to lift a freeze writes the record with a mark, 16 random bytes of that login and the number of the try. It then saves the player and looks for that mark in `players/data/<id>.dat` of the level's folder (`Server#getLevelDirectory`).
 
