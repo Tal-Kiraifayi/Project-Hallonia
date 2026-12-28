@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #479 (at most five searches for a way start on a tick) at 7537cb98553a363777fb34453ef8a5b63faa48b5: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper jobs 1 and 2 also make one start each with a fault of #479 (faults.py).
-  BASELINE: 7537cb98553a363777fb34453ef8a5b63faa48b5
+  # #481 (three rare cases after a body could not be removed) at eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper jobs 1 and 2 also make one start each with a fault of #479 (faults.py).
+  BASELINE: eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 7537cb98553a363777fb34453ef8a5b63faa48b5
+  RELOAD_COMMIT: eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

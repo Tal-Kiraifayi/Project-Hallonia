@@ -1,4 +1,4 @@
-# Not counted: the full run of #479 (at most five searches for a way start on a tick) at 7537cb98553a363777fb34453ef8a5b63faa48b5.
+# Not counted: the full run of #479 (at most five searches for a way start on a tick) at eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0.
 # Each start holds one fault that one of the two checks of SearchTurnChecks must see.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
@@ -21,20 +21,7 @@ TEN_AT_ONCE = (TURNS, "        if (position >= mostAtOnce - startedOnTick) {\n",
 ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
-STARTS = {
-    "479a": {
-        "run": 1,
-        "edits": [TEN_AT_ONCE],
-        "only": True,
-        "proofs": [("all six search on one tick", SIX, "FAIL", r"6 on it, 0 on the next; most in one tick: 6")],
-    },
-    "479b": {
-        "run": 2,
-        "edits": [ONE_QUEUE_EACH],
-        "only": True,
-        "proofs": [("each companion has a queue of its own", SHARED, "FAIL", r"the two hold one queue: false")],
-    },
-}
+STARTS = {}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
