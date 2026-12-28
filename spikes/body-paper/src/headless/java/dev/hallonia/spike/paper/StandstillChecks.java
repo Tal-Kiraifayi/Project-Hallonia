@@ -65,7 +65,8 @@ final class StandstillChecks {
     static List<Check> all() {
         return List.of(new WriteBeforeAMove(), new WriteAfterAMove(), new JobAndFight(), new MealUnderWay(),
                 new ToldOnce(), new RefusesWhatIsAsked(), new DiesAndIsPutAway(), new WhileALookIsOpen(),
-                new RequestScreenOfBefore(), new FrozenAsTheScreensClose(), new CraftAndFurnace());
+                new RequestScreenOfBefore(), new FrozenAsTheScreensClose(), new CraftAndFurnace(),
+                new AskedWhileFrozenThenDied());
     }
 
     /** A companion whose record is held frozen for as long as the check wants. */
@@ -1115,6 +1116,73 @@ final class StandstillChecks {
                     + inInventory(self()) + ", on the ground is " + onTheGround());
             // The first tick after the freeze tells it; in the scene each of these comes later.
             expect(toldThatThePackIsNotSaved() == 1, when + ": told " + toldThatThePackIsNotSaved() + " times");
+        }
+    }
+
+    /**
+     * Its replacement was asked for while its record was frozen, and held back; then it died and came back. A death
+     * ends the trouble that made it ask, so after the lift the companion that came back is not replaced and keeps
+     * the job
+     * it was given. Fails on an ask that outlives the death: a healthy companion replaced.
+     */
+    private static final class AskedWhileFrozenThenDied extends StandstillCheck {
+        private static final int WATCHED_TICKS = 10;
+        private final PicksUpCoal job = new PicksUpCoal();
+        private DemoCompanion before;
+        private int watched;
+
+        AskedWhileFrozenThenDied() {
+            super(104);
+        }
+
+        @Override
+        public String id() {
+            return "frozen_companion_that_asked_to_be_replaced_and_died_is_not_replaced";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion whose replacement was asked for and held back by a freeze, and that then died and"
+                    + " returned, is not replaced after the lift: the same companion goes on with its new job";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        packIs(JoinChecks.aPackOfItsOwn());
+                        before = companion;
+                        freezesBy("a sword in the boots' slot",
+                                () -> setSlot(BOOTS_SLOT, new ItemStack(Material.IRON_SWORD)));
+                        companion.goesOnAskingToBeReplaced();
+                        expect(!companion.asksToBeReplaced(), "not staged: it answers a replacement while frozen");
+                        companion.body().setHealth(0.0);
+                    }),
+                    whenThen(() -> companion.presence() == Presence.DEAD,
+                            () -> expect(isFrozen(), "not staged: no longer frozen when it died")),
+                    whenThen(() -> companion.presence() == Presence.HERE && hasABody(), () -> {
+                        expect(isFrozen(), "not staged: no longer frozen when it returned");
+                        expect(demo.of(login.id()) == before, "replaced before the lift");
+                        writesWork();
+                    }),
+                    whenThen(() -> !isFrozen(), () -> {
+                        expect(demo.of(login.id()) == before, "replaced in the call that lifted the freeze");
+                        if (demo.of(login.id()) == before) {
+                            expect(companion.start(job), "not staged: the job was not taken on");
+                        }
+                    }),
+                    () -> {
+                        if (demo.of(login.id()) != before) {
+                            wrong.add("after the lift another companion took its place");
+                            return verdict("replaced");
+                        }
+                        return ++watched < WATCHED_TICKS ? WAIT : null;
+                    },
+                    () -> {
+                        expect(before.workload().inHand().filter(job::equals).isPresent(), "the job was not kept");
+                        return verdict("not replaced in " + WATCHED_TICKS + " ticks after the lift");
+                    });
         }
     }
 

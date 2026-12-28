@@ -393,6 +393,11 @@ final class DemoMode implements Listener, CompanionRoster {
         return companion == null ? -1L : records.of(ownerId).orElseThrow().counted(companion);
     }
 
+    /** For the checks: this owner's own record, open as the demo has it; throws if they have none. */
+    OwnerRecord recordForTheChecks(UUID ownerId) {
+        return records.of(ownerId).orElseThrow();
+    }
+
     /** For the checks: the bound for this owner's doors from now on. */
     void recordBoundTo(UUID ownerId, long bound) {
         records.of(ownerId).orElseThrow().boundTo(bound);
