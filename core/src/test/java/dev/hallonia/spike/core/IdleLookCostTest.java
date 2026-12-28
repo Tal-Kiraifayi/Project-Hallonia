@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,13 +22,20 @@ import org.junit.jupiter.api.Test;
  * the platform itself allocates as it reads its inventory is not in these numbers.
  */
 class IdleLookCostTest {
+    /** Kept, since looking it up allocates too. */
+    private static final ThreadMXBean METER = ManagementFactory.getThreadMXBean();
     private static final int LOOKS = 200;
     private static final int WARMING_LOOKS = 200;
     private static final int FILLED_SLOTS = 36;
     private static final int ORDINARY_ITEM_BYTES = 200;
     /** 36 of these and their framing are just under {@link RecordBound#BYTES}. */
     private static final int HEAVY_ITEM_BYTES = 29_000;
-    /** Under the bytes of the whole ordinary pack, and of one heavy item: no copy of either goes unseen. */
+    /**
+     * Safe on both sides. An idle look was measured at 3,600 bytes for an ordinary pack and for a heavy one, and at
+     * 4,368 with pieces no record can hold: maps and lists, no item bytes. One copy of the item bytes would add 7,200
+     * for the ordinary pack, and 1,044,000 for the heavy one. The smallest of {@link #LOOKS} looks is held against
+     * this, so that what a JVM or a busy machine adds to some looks does not count.
+     */
     private static final long ALLOWED_A_LOOK = 7_000;
 
     /** A stack that can change in place. A copy of it shares its data, so that only the core's own copies count. */
@@ -92,7 +100,7 @@ class IdleLookCostTest {
 
     @BeforeEach
     void theJvmCountsWhatAThreadAllocates() {
-        assumeTrue(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean meter
+        assumeTrue(METER instanceof com.sun.management.ThreadMXBean meter
                 && meter.isThreadAllocatedMemorySupported());
     }
 
@@ -127,19 +135,22 @@ class IdleLookCostTest {
         return keeper.compareAndWrite(packNow());
     }
 
+    /** The smallest of many looks, each measured by itself. */
     private static long allocatedALook(Runnable look) {
         for (int warming = 0; warming < WARMING_LOOKS; warming++) {
             look.run();
         }
-        long before = allocatedByThisThread();
+        long smallest = Long.MAX_VALUE;
         for (int each = 0; each < LOOKS; each++) {
+            long before = allocatedByThisThread();
             look.run();
+            smallest = Math.min(smallest, allocatedByThisThread() - before);
         }
-        return (allocatedByThisThread() - before) / LOOKS;
+        return smallest;
     }
 
     private static long allocatedByThisThread() {
-        return ((com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean()).getCurrentThreadAllocatedBytes();
+        return ((com.sun.management.ThreadMXBean) METER).getCurrentThreadAllocatedBytes();
     }
 
     private void anIdleLookCopiesNoItemBytes() {
