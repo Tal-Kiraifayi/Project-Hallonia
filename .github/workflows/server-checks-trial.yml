@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #481 (three rare cases after a body could not be removed) at eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. Paper jobs 1 and 2 also make one start each with a fault of #479 (faults.py).
-  BASELINE: eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0
+  # #482 (step 4 of #434: the companion's pack in its owner's player file) at 8c1ae6ad25125f1275e7c0ef6e8b00f403de1111: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. No start with a fault.
+  BASELINE: 8c1ae6ad25125f1275e7c0ef6e8b00f403de1111
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: eded423d3f93cbcf8d4b8ad28d50081c5d64ebc0
+  RELOAD_COMMIT: 8c1ae6ad25125f1275e7c0ef6e8b00f403de1111
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -227,6 +227,7 @@ jobs:
         run: |
           mkdir -p run build/moddev "$RUNNER_TEMP/no-assets"
           echo 'eula=true' > run/eula.txt
+          touch run/.hallonia-check-server
           printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25642' 'server-ip=127.0.0.1' 'online-mode=true' \
             'pause-when-empty-seconds=0' > run/server.properties
           printf '%s\n' "assets_root=$RUNNER_TEMP/no-assets" 'asset_index=34' > build/moddev/minecraft_assets.properties
