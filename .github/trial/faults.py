@@ -1,4 +1,4 @@
-# Not counted: four planted faults of #491 and #492, on their join with #490 at 1bcec7ead90fa7fa215f417f9266f7c4fbdf2139.
+# Not counted: one planted fault for the live twin of the quit check (#490) at cf8912bab39e786af5ad816b922597b7c93c464f.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,73 +21,17 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # m: Planted fault unread-fault2-a
-    'joinm': {
+    # m: Planted fault m, never pushed: the piece of a meal cut short is not put back
+    'livem': {
         'run': 1,
         'only': True,
         'edits': [
-            ('../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java',
-             '            unreadLine = Optional.of(JoinLines.cannotReadSomeOfWhatTheyCarry(count));\n',
+            ('src/main/java/dev/hallonia/spike/paper/Meal.java',
+             '            steps.run(() -> keep(piece, noRoom));\n',
              ''),
         ],
-        'proofs': [('Planted fault unread-fault2-a',
-                    'join_an_unreadable_item_is_kept_and_told', 'FAIL', r'')],
-    },
-    # n: Planted fault unread-fault2-b
-    'joinn': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java',
-             '            log.once(UNREAD_ITEMS, JoinLines.unreadItemsForTheLog(count, owner));\n',
-             ''),
-        ],
-        'proofs': [('Planted fault unread-fault2-b',
-                    'join_an_unreadable_item_is_kept_and_told', 'FAIL', r'')],
-    },
-    # o: Planted fault a: the MONITOR cancel of a click left out (never pushed)
-    'joino': {
-        'run': 3,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
-             '        if (takesNoClick(pack) || owner == null) {\n',
-             '        if (pack.takesNothing() || owner == null) {\n            return;\n        }\n        if (takesNoClick(pack)) {\n'),
-        ],
-        'proofs': [('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'not_the_owners_pack_moves_nothing', 'FAIL', r''),
-                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'live_shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'live_handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault a: the MONITOR cancel of a click left out (never pushed)',
-                    'live_not_the_owners_pack_moves_nothing', 'FAIL', r'')],
-    },
-    # p: Planted fault b: the MONITOR cancel of a drag left out (never pushed)
-    'joinp': {
-        'run': 4,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackScreens.java',
-             '            return;\n        }\n        if (takesNoDrag(event.getWhoClicked(), pack)) {\n            // Refused again, as at HIGHEST ({@link #onPackDragLast}) and as a click is.\n',
-             '            return;\n        }\n        if (pack.takesNothing() || ownerOf(event.getWhoClicked(), pack) == null) {\n            return;\n        }\n        if (takesNoDrag(event.getWhoClicked(), pack)) {\n            // Refused again, as at HIGHEST ({@link #onPackDragLast}) and as a click is.\n'),
-        ],
-        'proofs': [('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'not_the_owners_pack_moves_nothing', 'FAIL', r''),
-                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'live_shut_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'live_handed_over_pack_stays_shut_when_a_cancel_is_lifted', 'FAIL', r''),
-                   ('Planted fault b: the MONITOR cancel of a drag left out (never pushed)',
-                    'live_not_the_owners_pack_moves_nothing', 'FAIL', r'')],
+        'proofs': [('Planted fault m, never pushed: the piece of a meal cut short is not put back',
+                    'live_record_at_a_quit', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
