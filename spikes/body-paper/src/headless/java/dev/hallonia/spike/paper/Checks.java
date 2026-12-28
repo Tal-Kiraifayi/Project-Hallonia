@@ -109,6 +109,11 @@ final class Checks {
         checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
         // After even that one: they use no arena, only floors of their own in the End, so no arena moves.
         checks.addAll(OldFileChecks.all());
+        // The same: the record's checks over the live record. The shadow's own go, with the line above that adds them,
+        // once the shadow does.
+        checks.addAll(ShadowRecordChecks.live());
+        // Last of all, as it has an arena of its own.
+        checks.addAll(BodyCountChecks.live());
         return checks;
     }
 
