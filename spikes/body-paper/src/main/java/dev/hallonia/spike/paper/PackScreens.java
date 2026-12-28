@@ -116,7 +116,8 @@ final class PackScreens implements Listener {
      * in hand puts that item there, if it belongs there; shift-clicking something wearable puts it straight on, as for
      * a player. MONITOR is for watching only, so the change is not left to it; the door is asked again here, with the
      * values as they are now, since a handler since NORMAL may have changed the cursor. A handler after this one at
-     * HIGHEST is the one case left open. Our own change of two places is written at once, not left to the tick.
+     * HIGHEST is the one case left open for the player's own open pack; a refused pack is cancelled again at
+     * MONITOR ({@link #onPackClickSeen}). Our own change of two places is written at once, not left to the tick.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackClickLast(InventoryClickEvent event) {
@@ -209,7 +210,8 @@ final class PackScreens implements Listener {
      *
      * @platform.paper refusal-recancel-at-monitor: InventoryClickEvent#setCancelled at EventPriority.MONITOR departs
      *     from the rule that a MONITOR handler changes nothing (Paper 26.3). Hypothesis (new, not run): the checks
-     *     of a lift at HIGHEST after ours (floor 151, 152) show it; a lift at MONITOR after ours is not covered.
+     *     of a lift at HIGHEST after ours (floors 37 to 39, live 136 to 138) show it;
+     *     a lift at MONITOR after ours is not covered.
      * @platform.neoforge refusal-recancel-at-monitor: Not built.
      */
     @EventHandler(priority = EventPriority.MONITOR)
