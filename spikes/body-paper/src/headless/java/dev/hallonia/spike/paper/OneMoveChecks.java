@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
@@ -1953,7 +1954,7 @@ final class OneMoveChecks {
                     Map.of("getPlayer", args -> player));
             List<String> recorded = new ArrayList<>();
             PackRecordEvents events = new PackRecordEvents(ShiftClickWhoseSlotThrows.nobody(
-                    () -> recorded.add(places(above, offHand))));
+                    () -> recorded.add(places(above, offHand))), new BoundedLog(line -> { }, 10));
             Supplier<InventoryClickEvent> key = () -> new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 0,
                     ClickType.SWAP_OFFHAND, InventoryAction.HOTBAR_SWAP);
             String asItWas = places(above, offHand);
