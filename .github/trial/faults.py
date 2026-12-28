@@ -1,4 +1,4 @@
-# Not counted: nothing is staged in this run; the planted faults of #496 ran on the development PC.
+# Not counted: nothing is staged in this run; the switch left out (#498) runs on the development PC.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
