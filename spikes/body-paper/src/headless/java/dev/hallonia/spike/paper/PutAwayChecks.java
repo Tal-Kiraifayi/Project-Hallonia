@@ -142,6 +142,12 @@ final class PutAwayChecks {
                 new MealCutShortWithTheDropRefused());
     }
 
+    /** Apart, for the end of the list of all checks: a check's arena is by its place there. */
+    static List<Check> last() {
+        return List.of(new InAMealWithAFullPack(WhoTakesIt.GROUND_AS_THE_INVENTORY_FAILS),
+                new ComeOverItsUnloadedAreaInAMeal());
+    }
+
     static ItemStack named() {
         ItemStack item = new ItemStack(Material.DIAMOND, 3);
         item.editMeta(meta -> meta.customName(Component.text("the check's own")));
@@ -291,26 +297,11 @@ final class PutAwayChecks {
             CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
                     Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
                     (pack, slot) -> packLook.at(pack, slot));
-            return new StoredPackMaker() {
-                @Override
-                public String name() {
-                    return real.name();
-                }
-
+            return new MakerLikePlays(real) {
                 @Override
                 public DemoCompanion makeAsItWent(OwnerSeat<PlayerOwner> seat, Restored<ItemStack> items,
                                                   CompanionRecord record) {
                     return real.makeAsItWent(seat, items, record);
-                }
-
-                @Override
-                public void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
-                    real.becomes(inMemory, items, record);
-                }
-
-                @Override
-                public void startsAnew(DemoCompanion inMemory) {
-                    real.startsAnew(inMemory);
                 }
 
                 @Override
@@ -2024,6 +2015,10 @@ final class PutAwayChecks {
         GROUND_AS_THE_INVENTORY_THROWS("put_away_in_a_meal_with_an_inventory_that_throws", MEAL_TO_GROUND,
                 "at the feet of its owner, whose inventory throws just after it took the stew in, and not in the"
                         + " inventory as well"),
+        /** As the one above, with an Error. */
+        GROUND_AS_THE_INVENTORY_FAILS("put_away_in_a_meal_with_an_inventory_that_throws_an_error", MEAL_TO_GROUND,
+                "at the feet of its owner, whose inventory throws an Error just after it took the stew in, and not in"
+                        + " the inventory as well"),
         /** The owner's inventory is full, and another plugin refuses every item dropped. */
         NOBODY("put_away_in_a_meal_with_the_drop_refused", MEAL_KEPT,
                 "kept by the companion, as its owner's inventory is full and another plugin refuses the drop; back"
@@ -2045,7 +2040,8 @@ final class PutAwayChecks {
         }
 
         boolean isTheGround() {
-            return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS;
+            return this == GROUND_AT_A_DEAD_OWNER || this == GROUND_AS_THE_INVENTORY_THROWS
+                    || this == GROUND_AS_THE_INVENTORY_FAILS;
         }
 
         boolean isNobody() {
@@ -2125,6 +2121,8 @@ final class PutAwayChecks {
                 player.die();
             } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_THROWS) {
                 player.throwOnceItHasTakenIn();
+            } else if (who == WhoTakesIt.GROUND_AS_THE_INVENTORY_FAILS) {
+                player.failOnceItHasTakenIn();
             } else if (who.isNobody()) {
                 player.fillUp();
             }
@@ -2189,6 +2187,91 @@ final class PutAwayChecks {
             expectEqual(List.of(), companion.keptForThePack(), "what it still keeps beside the pack");
             seen.add("called back at tick " + calledAt + ", the stew in the pack at tick " + tick);
             return finish();
+        }
+    }
+
+    /**
+     * The one meal {@code /companion come} ends: its area has just unloaded, and its own tick has not seen that. The
+     * piece finds no room in the pack. At the companion's feet the world does not take it: an item that comes into a
+     * chunk below full is not valid ({@link PackHandOver#drop} asks that), so it is kept beside the pack and the
+     * record from before the call still holds it once.
+     */
+    private static final class ComeOverItsUnloadedAreaInAMeal extends MealWithAFullPack {
+        private HeldArea area;
+        private GoneWithItsArea watch;
+        private int letGoAt = -1;
+        private int calledAt = -1;
+
+        @Override
+        public String id() {
+            return "come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion come in the middle of a stew, the pack full, as the companion's area has just unloaded"
+                    + " and before its own tick: what is left of the meal is kept beside the pack, none of it lies on"
+                    + " the ground or is with the owner, and the record has the stew once, in that call and after the next"
+                    + " tick";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return HeldArea.UNLOAD_WITHIN + 400;
+        }
+
+        @Override
+        void setUp() {
+            area = HeldArea.besideArena(arena);
+            ending.onEnd(area::putBack);
+            watch = new GoneWithItsArea(area);
+            Location home = player.asPlayer().getLocation();
+            player.moveTo(area.place());
+            type("come");
+            type("hold");
+            player.moveTo(home);
+            expect(companion.body().getLocation().distance(area.place()) < 3.0, "cannot stage: not on the held floor");
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (calledAt >= 0) {
+                expectTheRecordIsThePack("after the next tick");
+                seen.add("let go at tick " + letGoAt + ", called at tick " + calledAt);
+                return finish();
+            }
+            if (letGoAt < 0) {
+                if (isEatingWithAFullPack()) {
+                    demo.recordNow(player.id());
+                    expectEqual(1, StoredPack.count(player, Material.MUSHROOM_STEW),
+                            "cannot stage: stews in the record");
+                    ticking = false;
+                    letGoAt = tick;
+                    watch.letGo(tick);
+                }
+                return null;
+            }
+            watch.look(tick, companion.body());
+            if (!watch.seen()) {
+                return null;
+            }
+            expect(!watch.fullWhenGone() && !companion.body().isDead(), "cannot stage: the body did not go with its"
+                    + " area");
+            type("come");
+            // The game may have ended the meal by the clock before the area went: then it is the bowl that is left.
+            expectEqual(1, left(companion.keptForThePack()), "what is kept beside the pack");
+            expectEqual(0, onTheGround(Material.MUSHROOM_STEW) + onTheGround(Material.BOWL), "on the ground");
+            expectEqual(0, carriedByTheOwner(Material.MUSHROOM_STEW) + carriedByTheOwner(Material.BOWL),
+                    "with the owner");
+            expectEqual(1, StoredPack.count(player, Material.MUSHROOM_STEW) + StoredPack.count(player, Material.BOWL),
+                    "in the record as come returns");
+            calledAt = tick;
+            ticking = true;
+            return null;
+        }
+
+        private static int left(List<ItemStack> kept) {
+            return count(kept, Material.MUSHROOM_STEW) + count(kept, Material.BOWL);
         }
     }
 

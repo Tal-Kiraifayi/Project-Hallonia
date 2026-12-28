@@ -52,6 +52,7 @@ final class StandInPlayer implements InvocationHandler {
     private boolean sneaking;
     private boolean dead;
     private boolean throwsOnceItHasTakenIn;
+    private boolean failsOnceItHasTakenIn;
     /** What the next message sent to it throws, once; null for nothing. */
     private String messageThrows;
     private int messagesThrown;
@@ -136,6 +137,9 @@ final class StandInPlayer implements InvocationHandler {
         if (throwsOnceItHasTakenIn) {
             throw new IllegalStateException("staged: the inventory throws after it took the items in");
         }
+        if (failsOnceItHasTakenIn) {
+            throw new AssertionError("staged: the inventory throws an Error after it took the items in");
+        }
         return noRoom;
     }
 
@@ -152,6 +156,11 @@ final class StandInPlayer implements InvocationHandler {
     /** From now on its inventory takes items in and then throws, as another plugin's part in it may. */
     void throwOnceItHasTakenIn() {
         throwsOnceItHasTakenIn = true;
+    }
+
+    /** As {@link #throwOnceItHasTakenIn}, with an Error. */
+    void failOnceItHasTakenIn() {
+        failsOnceItHasTakenIn = true;
     }
 
     /** While true its open screens do not close: {@code closeInventory} throws. */

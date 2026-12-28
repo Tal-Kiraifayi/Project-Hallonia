@@ -744,9 +744,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * health, hunger, order, errand or backlog: it starts at full health and fed, as a fresh companion always did.
      * Each part on its own, and nothing throws. Call it once the old body is out of the world.
      */
-    void keepsThePackOf(DemoCompanion old) {
+    void keepsThePackOf(DemoCompanion old, PackHandOver.PackWrite write) {
         TickParts parts = new TickParts();
-        parts.run(() -> PackHandOver.retire(old.pack, this::say));
+        parts.run(() -> PackHandOver.retire(old.pack, this::say, write));
         parts.run(() -> {
             try {
                 meal.takeOver(old.meal);

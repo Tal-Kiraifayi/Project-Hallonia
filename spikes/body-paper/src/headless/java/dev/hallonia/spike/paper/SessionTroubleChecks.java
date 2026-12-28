@@ -131,12 +131,8 @@ final class SessionTroubleChecks {
         PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
 
         private StoredPackMaker makers() {
-            return new StoredPackMaker() {
-                @Override
-                public String name() {
-                    return DemoMode.COMPANION_NAME;
-                }
-
+            return new MakerLikePlays(new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, event -> { },
+                    UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK)) {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                     return new DemoCompanion(arena.held, arena.beds, name(), ownerIn(seat), eventsOf(seat));
@@ -149,16 +145,6 @@ final class SessionTroubleChecks {
                             eventsOf(seat), UnaryOperator.identity());
                     next.isAsItWent(items, record, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
                     return next;
-                }
-
-                @Override
-                public void becomes(DemoCompanion inMemory, Restored<ItemStack> items, CompanionRecord record) {
-                    inMemory.becomes(items, record, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
-                }
-
-                @Override
-                public void startsAnew(DemoCompanion inMemory) {
-                    inMemory.startsAnew(PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
                 }
 
                 @Override

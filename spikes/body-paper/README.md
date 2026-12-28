@@ -359,8 +359,9 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-696 checks; 692 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). Three are
-new, floors 156 to 158 ([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)).
+699 checks; 695 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). Six are
+new: four on floors 156 to 159 and two at the end of the list
+([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)).
 
 Before it: 693 checks; 689 are expected to pass, and the other 4 are known gaps (Tested on 64d85c06: in
 four of the five full Paper passes of GitHub run 123 and in one local run on Windows only those 4 failed; in the first
@@ -950,16 +951,22 @@ server's stop or kill leaves, and the switch of the plugin's own demo.
 
 [WriteAfterAThrowChecks.java](src/headless/java/dev/hallonia/spike/paper/WriteAfterAThrowChecks.java), for #434: a call
 of ours outside the tick that gives the owner an item writes the record at its end (the
-[stored-record page](../../docs/companion-persistence-stored-record.md), section 3), also when it throws. In each the
-companion eats its only stew with its pack full, so that the stew goes to the owner, and the player is saved in the call
-of the throw. Over the live record only; nothing reads the shadow back. Without the mend of
-[HAL-DEF-30](../../docs/known-issues.md) all three fail (Hypothesis: read in the code).
+[stored-record page](../../docs/companion-persistence-stored-record.md), section 3), also when it throws, and what it
+writes then must have every item that was not given out. In the first four the player is saved in the call of the throw.
+In the first three the companion eats its only stew with its pack full, so that the stew goes to the owner; without the
+mend of [HAL-DEF-30](../../docs/known-issues.md) all three fail. The fourth and the fifth are of an Error, and fail
+without the mend of [HAL-DEF-31](../../docs/known-issues.md). The last two are in `PutAwayChecks`, at the end of the
+list of all checks, so that no other check's arena moves. Over the live record only; nothing reads the shadow back (all
+of this Hypothesis: read in the code).
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
 | `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | Hypothesis (new, not run) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as before HAL-DEF-30 |
 | `fresh_in_a_meal_whose_new_body_throws_is_in_the_record` | Hypothesis (new, not run) | The same, and the new companion's body can't be made: the new companion has the pack, and the record is that pack. | The same |
 | `leave_in_a_meal_whose_log_throws_is_in_the_record` | Hypothesis (new, not run) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as before HAL-DEF-30 |
+| `fresh_whose_old_pack_will_not_clear_keeps_what_was_beside_it` | Hypothesis (new, not run) | `/companion fresh` with a stew kept beside the full pack, and an Error as the retired pack is cleared: it reaches the caller, the new companion has the pack and the stew beside it, the old pack moves nothing any more, and the stew is in the file once. | `DemoCompanion.keepsThePackOf` that clears the old pack before the stew goes over, as before HAL-DEF-31 |
+| `put_away_in_a_meal_with_an_inventory_that_throws_an_error` | Hypothesis (new, not run) | The companion leaves by itself in a stew, its pack full, and the owner's inventory throws an Error just after it took the stew in: the stew lies at the owner's feet and is not in the inventory as well; the record is the pack. | `GiveBack.run` that undoes nothing after an Error, as before HAL-DEF-31 |
+| `come_over_an_unloaded_area_in_a_meal_keeps_the_piece_beside_the_pack` | Hypothesis (new, not run) | `/companion come` in a stew, the pack full, as the companion's area has just unloaded: the stew is kept beside the pack, nothing lies on the ground, and the record has it once in that call, with no write of its own. | A drop that takes an item in a chunk below full for one that came into the world |
 
 ### Files from before, and the record off and on again
 

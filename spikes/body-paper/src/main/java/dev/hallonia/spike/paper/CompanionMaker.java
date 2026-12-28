@@ -119,6 +119,6 @@ final class CompanionMaker implements StoredPackMaker {
     @Override
     public Optional<Staged> stage(DemoCompanion next, DemoCompanion old) {
         return old.standstill().isEmpty() && next.stagesThePackOf(old, write, look)
-                ? Optional.of(() -> next.keepsThePackOf(old)) : Optional.empty();
+                ? Optional.of(() -> next.keepsThePackOf(old, write)) : Optional.empty();
     }
 }
