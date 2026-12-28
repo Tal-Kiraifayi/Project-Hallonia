@@ -11,7 +11,7 @@ import org.bukkit.entity.Mannequin;
  * <p>The look that sees a meal begin also switches the wall-clock rule off for that one use of the item: the rule
  * asks that the body's {@code eatStartTime} is not -1 (LivingEntity#updateUsingItem in the Paper 26.3 jar, read with
  * javap), so with the field at -1 the body ends its meal by the game's own count of ticks only. A server that stood still between
- * the start of the meal and the look (a paused machine, run 123) would otherwise have the body's next tick end the
+ * the start of the meal and the look (a paused machine, a possible cause of run 123; a staged pause of 1.7 s is enough to cause it) would otherwise have the body's next tick end the
  * meal, after the check had acted and before the game had handled what the check asked for. A new use of the item
  * sets the start time again, so only this meal is affected.
  */
