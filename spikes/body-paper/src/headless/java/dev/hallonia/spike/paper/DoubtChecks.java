@@ -66,7 +66,7 @@ final class DoubtChecks {
         private final List<String> traces = new ArrayList<>();
 
         MoveIsInTheFileAtOnce() {
-            super(96);
+            super(107);
         }
 
         @Override
@@ -116,11 +116,8 @@ final class DoubtChecks {
 
         @Override
         List<Step> script() {
-            List<Step> whole = new ArrayList<>(List.of(until(this::hasABody), doIt(() -> {
-                // Free for the shift-clicked helmet: with items in doubt nothing puts the marker back.
-                setSlot(JoinChecks.HELMET, null);
-                OneMoveChecks.putInDoubt(pack());
-            })));
+            List<Step> whole = new ArrayList<>(List.of(until(this::hasABody),
+                    doIt(() -> OneMoveChecks.putInDoubt(pack()))));
             whole.addAll(offHandKey("the off-hand key", new Before(BREAD, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key in", new Before(null, null, LOGS, null)));
             whole.addAll(offHandKey("the off-hand key out", new Before(BREAD, null, null, null)));
