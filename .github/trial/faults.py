@@ -1,5 +1,5 @@
-# Not counted: the starts with planted faults for #482 (step 4 of #434) at 7182198cecbf4805dc640862623ef316bf5ae6cf.
-# Each start holds one fault that the check named beside it must see.
+# Not counted: the staged starts for #483 (a meal ended by the clock) at a61b7f9ebd31dd79d725a5aaf88d5f3aef6a9f75.
+# Each holds the server 1.7 s after the meal begins: with the old wait the named check must fail, mended it must pass.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -22,182 +22,69 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # a: the kit is given in place of an empty pack
-    '482a': {
+    # a: Planted fault a2 for the meal mend: never for a pull request, never pushed
+    '483a': {
         'run': 1,
         'only': True,
         'edits': [
-            ('../../core/src/main/java/dev/hallonia/spike/core/RecordAtJoin.java',
-             '        M made = maker.asItWent(Restored.of(empty, decode), empty);\n',
-             '        M made = maker.withItsKit();\n'),
+            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
+             '    }\n}\n',
+             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
+            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
+             '                    }),\n                    whenAMealIsUnderWay(() -> {\n                        total.set(everything());\n',
+             '                    }),\n                    until(() -> {\n                        if (companion.mealInHand() == null) {\n                            return false;\n                        }\n                        MealWatch.holdTheServer();\n                        return true;\n                    }),\n                    doIt(() -> {\n                        total.set(everything());\n'),
         ],
-        'proofs': [('the kit is given in place of an empty pack',
-                    'join_with_a_pack_it_cannot_read_comes_with_nothing', 'FAIL', r'')],
+        'proofs': [('Planted fault a2 for the meal mend: never for a pull request, never pushed',
+                    'record_while_leaving_and_put_away', 'FAIL', r'')],
     },
-    # b: the owner is never told
-    '482b': {
+    # b: Planted fault b2 for the meal mend: never for a pull request, never pushed
+    '483b': {
         'run': 2,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '            tellsOfThePackThatCouldNotBeRead(companion);\n',
-             ''),
+            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
+             '    }\n}\n',
+             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
+            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
+             '                    whenAMealIsUnderWay(() -> {\n                        total.set(everything());\n',
+             '                    whenAMealIsUnderWay(() -> {\n                        MealWatch.holdTheServer();\n                        total.set(everything());\n'),
         ],
-        'proofs': [('the owner is never told',
-                    'join_with_a_pack_it_cannot_read_tells_the_owner_once', 'FAIL', r'')],
+        'proofs': [('Planted fault b2 for the meal mend: never for a pull request, never pushed',
+                    'record_while_leaving_and_put_away', 'PASS', r'')],
     },
-    # c: the log line leaves out the owner
-    '482c': {
+    # c: Planted fault c2 for the meal mend: never for a pull request, never pushed
+    '483c': {
         'run': 3,
         'only': True,
         'edits': [
-            ('../../core/src/main/java/dev/hallonia/spike/core/JoinLines.java',
-             '        return "the saved pack of " + owner + " cannot be read, and the companion came with an empty pack and no kit:"\n',
-             '        return "the saved pack of an owner cannot be read, and the companion came with an empty pack and no kit:"\n'),
+            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
+             '    }\n}\n',
+             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
+            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
+             '                    // missed.\n                    whenAMealIsUnderWay(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n',
+             '                    // missed.\n                    until(() -> {\n                        if (companion.mealInHand() == null) {\n                            return false;\n                        }\n                        MealWatch.holdTheServer();\n                        return true;\n                    }),\n                    doIt(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n'),
         ],
-        'proofs': [('the log line leaves out the owner',
-                    'join_with_a_pack_it_cannot_read_logs_one_line', 'FAIL', r'')],
+        'proofs': [('Planted fault c2 for the meal mend: never for a pull request, never pushed',
+                    'record_at_a_quit', 'FAIL', r''),
+                   ('Planted fault c2 for the meal mend: never for a pull request, never pushed',
+                    'record_at_a_quit_seen_by_the_connections', 'FAIL', r'')],
     },
-    # d: the keeper is closed after the first record, so nothing given later is saved
-    '482d': {
+    # d: Planted fault d2 for the meal mend: never for a pull request, never pushed
+    '483d': {
         'run': 4,
         'only': True,
         'edits': [
-            ('../../core/src/main/java/dev/hallonia/spike/core/RecordKeeper.java',
-             '            });\n            state = State.OPEN;\n            return oldBytes.getFirst().get();\n',
-             '            });\n            state = State.CLOSED;\n            return oldBytes.getFirst().get();\n'),
+            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
+             '    }\n}\n',
+             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
+            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
+             '                    whenAMealIsUnderWay(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n',
+             '                    whenAMealIsUnderWay(() -> {\n                        MealWatch.holdTheServer();\n                        player.clickNow(1, 0, "PICKUP");\n'),
         ],
-        'proofs': [('the keeper is closed after the first record, so nothing given later is saved',
-                    'join_with_a_pack_it_cannot_read_keeps_what_is_given_after', 'FAIL', r'')],
-    },
-    # e: Planted fault e: the old bytes are dropped, not set aside
-    '482e': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PlayerRecord.java',
-             '            owner.set(asideKey, PersistentDataType.TAG_CONTAINER, old);\n',
-             ''),
-        ],
-        'proofs': [('Planted fault e: the old bytes are dropped, not set aside',
-                    'join_with_a_pack_it_cannot_read_sets_the_old_bytes_aside', 'FAIL', r'')],
-    },
-    # f: Planted fault f: the log line does not say that it replaces an earlier set-aside record (Refs #434, #478)
-    '482f': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PlayerRecord.java',
-             '                    + (earlier ? ", replacing an earlier one set aside" : "");\n',
-             '                    + "";\n'),
-        ],
-        'proofs': [('Planted fault f: the log line does not say that it replaces an earlier set-aside record (Refs #434, #478)',
-                    'join_with_a_pack_it_cannot_read_logs_one_line', 'FAIL', r'')],
-    },
-    # g: Planted fault g: a second login on an unreadable pack is told the line of a failed save (Refs #434, #478)
-    '482g': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '                join.takeTheOwnerLine().orElseGet(() -> JoinLines.asAtTheLastSave(maker.name()))), inMemory::dress);\n',
-             '                Optional.<String>empty().orElseGet(() -> JoinLines.asAtTheLastSave(maker.name()))), inMemory::dress);\n'),
-        ],
-        'proofs': [('Planted fault g: a second login on an unreadable pack is told the line of a failed save (Refs #434, #478)',
-                    'second_login_on_a_pack_it_cannot_read_comes_empty_and_says_why', 'FAIL', r'')],
-    },
-    # h: Planted fault h: a stack altered in place that is worn is taken for the one kept (Refs #434, #478)
-    '482h': {
-        'run': 3,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/ItemBytes.java',
-             "    /** What changed since the last write, over the game's items: a changed stack only is encoded again. */\n    static ChangedSlots<ItemStack> changes() {\n        return new ChangedSlots<>(ItemStack::clone, ItemStack::equals, ItemBytes::write);\n    }\n",
-             "    /** What changed since the last write, over the game's items: a changed stack only is encoded again. */\n    /** Planted fault: a stack that is worn (damaged) now is taken for the one kept, whatever else changed in it. */\n    private static boolean sameButForWear(ItemStack kept, ItemStack now) {\n        return kept.equals(now) || kept.getType() == now.getType() && kept.getAmount() == now.getAmount()\n                && now.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable worn && worn.getDamage() > 0;\n    }\n\n    static ChangedSlots<ItemStack> changes() {\n        return new ChangedSlots<>(ItemStack::clone, ItemBytes::sameButForWear, ItemBytes::write);\n    }\n"),
-        ],
-        'proofs': [('Planted fault h: a stack altered in place that is worn is taken for the one kept (Refs #434, #478)',
-                    'join_a_stack_altered_in_place_is_in_the_record_by_the_next_look', 'FAIL', r'')],
-    },
-    # i: Fault a: the plugin's stop leaves out its last write
-    '482i': {
-        'run': 4,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/DemoMode.java',
-             '    private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {\n        EachTried.all(List.of(\n',
-             '    private void writeForTheLastTime(UUID ownerId, DemoCompanion companion, boolean closeScreens) {\n        if (closeScreens) {\n            // The fault: the stop closes the screens and goes, with no settling and no last write.\n            companion.closeScreens(requests);\n            return;\n        }\n        EachTried.all(List.of(\n'),
-        ],
-        'proofs': [("Fault a: the plugin's stop leaves out its last write",
-                    'stop_with_a_stack_in_hand_keeps_every_item_once', 'FAIL', r'')],
-    },
-    # j: Fault b: the tick's write is made after the game's save of its own tick
-    '482j': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/DemoMode.java',
-             '        for (UUID ownerId : List.copyOf(seats.keySet())) {\n            steps.run(() -> moveEnded(ownerId));\n            steps.run(() -> written(ownerId, OwnerRecord::writeSettled));\n        }\n        steps.passOn();\n',
-             '        for (UUID ownerId : List.copyOf(seats.keySet())) {\n            steps.run(() -> moveEnded(ownerId));\n        }\n        steps.passOn();\n'),
-            ('src/main/java/dev/hallonia/spike/paper/DemoMode.java',
-             '    }\n\n    @EventHandler\n    public void onJoin(PlayerJoinEvent event) {\n',
-             "    }\n\n    /** The fault: the tick's write is made at the end of the server's tick, which is after the game's saves of it. */\n    @EventHandler\n    public void onTickEnd(com.destroystokyo.paper.event.server.ServerTickEndEvent event) {\n        EachTried steps = new EachTried();\n        for (UUID ownerId : List.copyOf(seats.keySet())) {\n            steps.run(() -> written(ownerId, OwnerRecord::writeSettled));\n        }\n        steps.passOn();\n    }\n\n    @EventHandler\n    public void onJoin(PlayerJoinEvent event) {\n"),
-        ],
-        'proofs': [("Fault b: the tick's write is made after the game's save of its own tick",
-                    'kill_after_a_save_keeps_pack_and_inventory_as_saved', 'FAIL', r'')],
-    },
-    # k: Fault c: the record is also kept in a file that a kill does not undo, and read first
-    '482k': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '            public Reading read() {\n                return stored.read(player.getPersistentDataContainer());\n',
-             '            public Reading read() {\n                java.nio.file.Path side = sideFile(player);\n                if (java.nio.file.Files.exists(side)) {\n                    try {\n                        player.getPersistentDataContainer().readFromBytes(java.nio.file.Files.readAllBytes(side),\n                                false);\n                    } catch (java.io.IOException failed) {\n                        throw new java.io.UncheckedIOException(failed);\n                    }\n                }\n                return stored.read(player.getPersistentDataContainer());\n'),
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '            public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {\n                return stored.build(player.getPersistentDataContainer(), record, door.bound(), markOf(ofTry));\n            }\n',
-             '            public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {\n                RecordKeeper.Built built = stored.build(player.getPersistentDataContainer(), record, door.bound(),\n                        markOf(ofTry));\n                return new RecordKeeper.Built(built.written(), () -> {\n                    built.set().run();\n                    try {\n                        java.nio.file.Files.write(sideFile(player), player.getPersistentDataContainer()\n                                .serializeToBytes());\n                    } catch (java.io.IOException failed) {\n                        throw new java.io.UncheckedIOException(failed);\n                    }\n                });\n            }\n'),
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '\n    private Optional<SavedMark> markOf(OptionalInt ofTry) {\n',
-             '\n    /** A fault: where a kill does not undo the record. */\n    private static java.nio.file.Path sideFile(Player player) {\n        return java.nio.file.Path.of("plugins", "HalloniaBodySpike", "side-" + player.getUniqueId());\n    }\n\n    private Optional<SavedMark> markOf(OptionalInt ofTry) {\n'),
-        ],
-        'proofs': [('Fault c: the record is also kept in a file that a kill does not undo, and read first',
-                    'kill_after_a_change_no_save_saw_keeps_the_save_before', 'FAIL', r'')],
-    },
-    # o: Fault o for #482: a shift-click is measured over the 36 slots of storage, not the 45 of the window
-    '482o': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackDoor.java',
-             '        int slots = move == CompanionPack.Door.Move.SHIFT_CLICK ? real.getSize() : CompanionPack.STORAGE_SLOTS;\n',
-             '        int slots = CompanionPack.STORAGE_SLOTS;\n'),
-        ],
-        'proofs': [('Fault o for #482: a shift-click is measured over the 36 slots of storage, not the 45 of the window',
-                    'door_asks_where_the_item_goes', 'FAIL', r'')],
-    },
-    # p: Fault p for #482: MONITOR leaves a key to the game by the pack being in doubt, not by the event
-    '482p': {
-        'run': 3,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/PackRecordEvents.java',
-             '            if (!leftToTheGame.remove(event)) {\n',
-             '            leftToTheGame.remove(event);\n            if (!((CompanionPack) event.getInventory().getHolder()).moves().inDoubt()) {\n'),
-        ],
-        'proofs': [('Fault p for #482: MONITOR leaves a key to the game by the pack being in doubt, not by the event',
-                    'pack_off_hand_key_that_throws_is_undone_and_recorded_or_leaves_items_in_doubt', 'FAIL', r'')],
-    },
-    # q: Fault q for #482: the record is closed at the join of a login that waits for a left-over body
-    '482q': {
-        'run': 4,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/DemoMode.java',
-             '                    if (session.loginWaits(ownerId)) {\n',
-             '                    if (false) {\n'),
-        ],
-        'proofs': [('Fault q for #482: the record is closed at the join of a login that waits for a left-over body',
-                    'join_after_a_body_that_would_not_go_waits_and_brings_the_pack', 'FAIL', r'')],
+        'proofs': [('Planted fault d2 for the meal mend: never for a pull request, never pushed',
+                    'record_at_a_quit', 'PASS', r''),
+                   ('Planted fault d2 for the meal mend: never for a pull request, never pushed',
+                    'record_at_a_quit_seen_by_the_connections', 'PASS', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

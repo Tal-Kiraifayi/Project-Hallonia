@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #482 (step 4 of #434: the companion's pack in its owner's player file) at 7182198cecbf4805dc640862623ef316bf5ae6cf: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. No start with a fault.
-  BASELINE: 7182198cecbf4805dc640862623ef316bf5ae6cf
+  # #482 (step 4 of #434: the companion's pack in its owner's player file) at a61b7f9ebd31dd79d725a5aaf88d5f3aef6a9f75: the checks of the server as they stand there. Five passes of Paper and five of NeoForge, on a machine of its own each. No start with a fault.
+  BASELINE: a61b7f9ebd31dd79d725a5aaf88d5f3aef6a9f75
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 7182198cecbf4805dc640862623ef316bf5ae6cf
+  RELOAD_COMMIT: a61b7f9ebd31dd79d725a5aaf88d5f3aef6a9f75
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
