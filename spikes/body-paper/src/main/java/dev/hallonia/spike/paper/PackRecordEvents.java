@@ -178,8 +178,8 @@ final class PackRecordEvents implements Listener {
      * <p><b>A written exception to Paper's rule that a MONITOR handler changes nothing.</b> This one cancels again, at
      * MONITOR. Why: without it, a handler that lifts our cancel after us at HIGHEST makes the game exchange the two
      * places a second time, unseen by the record. Limits: it cannot take back what another MONITOR handler decided
-     * before it, and a lift at MONITOR after this one stays open. Kept at the switch to the live
-     * record (#434). It is not watching; it puts back a decision already made. The one decision it leaves alone is the
+     * before it, and a lift at MONITOR after this one stays open. Decided at the switch to the live record
+     * (#434): it stays, as a cancel lifted later would let the game exchange again, unrecorded. It is not watching; it puts back a decision already made. The one decision it leaves alone is the
      * event's own: a key {@link #whileInDoubt} left to the game on purpose, as items were in doubt when it was pressed
      * (issue 452), is remembered by that event ({@link #leftToTheGame}) and passes here. A press that only ended in
      * doubt is cancelled again like any other. Design page: docs/companion-persistence-stored-record.md.
