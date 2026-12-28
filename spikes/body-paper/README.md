@@ -360,7 +360,8 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
 692 checks; 688 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
-GitHub run 120, on 1bcec7ea, where it was joined with #490 and #492). The newest are the three of a hand-over on the request screen over the live record
+GitHub run 120, on 1bcec7ea, where it was joined with #490 and #492). The newest are the three of a hand-over on the request
+screen over the live record
 (`request_screen_hand_over_refused_is_whole_in_the_live_record` and its two kin, floor numbers 153 to 155; before them
 an item of the record that can't be read, `join_an_unreadable_item_is_kept_and_told`, floor number 150;
 [Files from before](#files-from-before-and-the-record-off-and-on-again)).
@@ -864,7 +865,7 @@ section 10 is in pull request #484 until that is merged. Of the 33 rules of the 
 | `live_number_key_button_outside_the_hotbar_cancels_and_moves_nothing` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1, and failed with the fault named here | No hotbar slot, no exchange; with 8 it is one, and is written (10.4). | `LiveRecord.write` says HELD and writes nothing |
 | `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1, and failed with the fault named here | The twin of `demo_join_after_a_hurt_body_went_has_full_health`, whose rule is another here: a join brings the companion as they went, and the health of a companion with no body is what was kept for its next one (1, 2, 10.3). The first body after the join has exactly the health the last one went with, not 20. The stand-in's record stays in memory: no file is read. It has its own name, as "has full health" would be false. | `CompanionMaker.makeAsItWent` takes the record's health for absent |
 | `request_screen_hand_over_refused_is_whole_in_the_live_record` | Hypothesis (new, not run) | Floor 153. A stack too heavy for the record handed over with room in the pack: the owner is told once, the stack stays in its price slot, pack and record gain nothing; the file at the click's end, a tick later and after the screen is shut has each kind once. | `RequestMenu.handOver` does not ask `refusalForHandOver` |
-| `request_screen_hand_over_merged_is_whole_in_the_live_record` | Hypothesis (new, not run) | Floor 154. 3 of 5 cobblestone go onto an equal stack of 10 (13 in slot 0, no other slot), 2 stay in the price slot and come back at the close; the file at the click's end and after the tick has each kind once. | An equal stack takes a part only when it cannot hold the whole of it |
+| `request_screen_hand_over_merged_is_whole_in_the_live_record` | Hypothesis (new, not run) | Floor 154. 3 of 5 cobblestone go onto an equal stack of 10 (13 in slot 0, no other slot), 2 stay in the price slot and come back at the close; the file at the click's end and after the tick has each kind once. | An equal stack that could take the whole part is left as it was and the part counts as added, so 3 cobblestone vanish |
 | `request_screen_hand_over_split_is_whole_in_the_live_record` | Hypothesis (new, not run) | Floor 155. 3 of 5 cobblestone meet a stack of 62: 2 fill it, 1 goes to another slot, 2 stay in the price slot; the file at the click's end and after the tick has each kind once. | The rest that did not fit the equal stack is forgotten |
 
 ### A join that reads the record
