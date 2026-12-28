@@ -1003,7 +1003,7 @@ is killed hands nothing over. A piece too big for one array (16 MiB) is shown by
 
 The checks make a stack of 100 out of 99 that lie in a slot: the item codec takes amounts from 1 to 99. The one that
 clicks a stack in uses a bundle with 100 bones in it. Of the two faults named for each of the last two checks each is a
-run of its own. What only a client shows is the case SES-24 in the
+run of its own. What only a client shows are the cases SES-24 and, with items in doubt, SES-25 in the
 [manual test plan](../../docs/manualTest_companionBody.md).
 
 | Check | Result | Detail | Fault that fails it |
