@@ -171,7 +171,8 @@ final class PackRecordEvents implements Listener {
      * MONITOR. Why: without it, a handler that lifts our cancel after us at HIGHEST makes the game exchange the two
      * places a second time, unseen by the record. Limits: it cannot take back what another MONITOR handler decided
      * before it, and a lift at MONITOR after this one stays open. Look again when the shadow becomes the live record.
-     * It is not watching; it puts back a decision already made. Design page:
+     * It is not watching; it puts back a decision already made. With items in doubt it does nothing, as
+     * {@link #exchange} does not: the game's own exchange goes on (issue 452). Design page:
      * docs/companion-persistence-stored-record.md.
      *
      * @platform.paper key-recancel-at-monitor: departs from the rule that a MONITOR handler changes nothing (Paper
@@ -182,6 +183,10 @@ final class PackRecordEvents implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onKeyLeftToTheGame(InventoryClickEvent event) {
         if (isOverThePack(event, ClickType.SWAP_OFFHAND) || isOverThePack(event, ClickType.NUMBER_KEY)) {
+            if (((CompanionPack) event.getInventory().getHolder()).moves().inDoubt()) {
+                // As in {@link #exchange}: with items in doubt no move of ours is made, and the game's own goes on.
+                return;
+            }
             event.setCancelled(true);
         }
     }

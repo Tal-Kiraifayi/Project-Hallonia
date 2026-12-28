@@ -373,7 +373,8 @@ final class SecondLoginChecks {
 
     /** The record has the word: the body wears what it says, and a job goes on with what the pack holds then. */
     private static final class AfterAFailedSave extends WithACraft {
-        private static final String NOT_MADE = DemoMode.COMPANION_NAME + " cannot craft wooden_pickaxe: ";
+        private static final String NOT_MADE = DemoMode.COMPANION_NAME + " cannot craft "
+                + CraftChecks.k("wooden_pickaxe") + ": ";
         private static final int OLDER_FOOD = 15;
         private static final float OLDER_SATURATION = 2.0F;
         private byte[] older;

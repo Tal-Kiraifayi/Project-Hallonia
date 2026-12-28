@@ -59,7 +59,7 @@ final class PackDoor {
         long delta;
         try {
             delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - countedRowsOf(displaced)
-                    : growthOfAdding(companion, incoming);
+                    : growthOfAdding(companion, incoming, move);
         } catch (RuntimeException cannot) {
             return first + " cannot be saved, so it is not taken in.";
         }
@@ -139,11 +139,14 @@ final class PackDoor {
     /**
      * What the record grows by if these stacks are added as the real add does it, tried on a copy: a part that merges
      * into a stack adds no row, one that splits over a partial stack and a new slot adds one, and every slot the add
-     * may reach counts: the 36 of storage, for a job as for a hand-over ({@link PackStore#add}).
+     * may reach counts: the 45 of the window for the game's own shift-click, the 36 of storage for a job or a
+     * hand-over ({@link PackStore#add}).
      */
-    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming) {
+    private static long growthOfAdding(DemoCompanion companion, List<ItemStack> incoming,
+                                       CompanionPack.Door.Move move) {
         Inventory real = companion.pack().getInventory();
-        int slots = CompanionPack.STORAGE_SLOTS;
+        // The game's own shift-click reaches all of the window's 45 slots; the pack's own add reaches the 36 of storage.
+        int slots = move == CompanionPack.Door.Move.SHIFT_CLICK ? real.getSize() : CompanionPack.STORAGE_SLOTS;
         Inventory scratch = Bukkit.createInventory(null, slots);
         for (int slot = 0; slot < slots; slot++) {
             ItemStack item = real.getItem(slot);

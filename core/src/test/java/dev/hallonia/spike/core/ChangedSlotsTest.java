@@ -127,4 +127,26 @@ class ChangedSlotsTest {
         assertEquals(List.of("sword 0 damaged"), encodedNow);
         assertEquals("sword 0 damaged", new String(result.slots().get(0)));
     }
+
+    /** Fails if the bytes are removed only after the copy, or only the copies are looked at when a slot empties. */
+    @Test
+    void aSlotWhoseNewItemCannotBeEncodedNorCopiedLosesTheOldBytesAtOnce() {
+        ChangedSlots<String> stubborn = new ChangedSlots<>(item -> {
+            if (item.equals("bad")) {
+                throw new IllegalStateException("cannot copy");
+            }
+            return item;
+        }, String::equals, item -> {
+            if (item.equals("bad")) {
+                throw new IllegalArgumentException("cannot encode");
+            }
+            return item.getBytes();
+        });
+        stubborn.update(Map.of(0, "sword", 1, "bread"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> stubborn.update(Map.of(0, "bad", 1, "bread")));
+        ChangedSlots.Result emptied = stubborn.update(Map.of(1, "bread"));
+        assertEquals(java.util.Set.of(1), emptied.slots().keySet(), "sword's bytes are not written again");
+        assertEquals("bread", new String(emptied.slots().get(1)));
+    }
 }

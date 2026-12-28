@@ -196,7 +196,7 @@ final class CompanionPack implements InventoryHolder {
 
     /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
     String refusalForShiftIn(ItemStack incoming) {
-        return door.refusal(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
+        return askTheDoor(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
                 Door.Move.SHIFT_CLICK);
     }
 

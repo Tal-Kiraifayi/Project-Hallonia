@@ -1066,10 +1066,15 @@ final class ShadowRecordChecks {
                         PlayerRecord.Items shadow = shadowItems(file);
                         expect(shadow != null && shadow.slots().equals(carried()),
                                 "the shadow is not the pack in memory after the quit");
+                        // The quit is seen some ticks after the hang-up: on a slow server the meal can be eaten first,
+                        // and a bread eaten is no bread lost. It shows in the food level (set to 8 above; a bread
+                        // gives 5): the check says so and allows exactly that one (run 106, the failing passes).
+                        boolean ateFirst = companion.hunger().foodLevel() > 8;
+                        Map<Material, Integer> eaten = ateFirst ? Map.of(Material.BREAD, 1) : Map.of();
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)),
-                                onTheGround()));
+                                plus(onTheGround(), eaten)));
                         return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file) + ", ground "
-                                + onTheGround());
+                                + onTheGround() + (ateFirst ? ", the meal was eaten before the quit" : ""));
                     });
         }
     }

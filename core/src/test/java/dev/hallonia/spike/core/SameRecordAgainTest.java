@@ -69,6 +69,18 @@ class SameRecordAgainTest {
         assertNotSame(failing, look(idle()));
     }
 
+    /** Fails if the pieces beside the pack that could not be made into bytes are left out of the signs. */
+    @Test
+    void aPieceBesideThePackThatFailedMakesANewRecordWhenItAppearsAndWhenItGoes() {
+        Object first = look(idle());
+        SameRecordAgain.Signs failing = new SameRecordAgain.Signs(false, false, List.of(), List.of(2), 20, 5.0,
+                OptionalDouble.of(20.0));
+        Object second = look(failing);
+        assertNotSame(first, second);
+        assertSame(second, look(failing));
+        assertNotSame(second, look(idle()));
+    }
+
     /** Fails if the last record is kept when a look throws after taking a change in. */
     @Test
     void aThrowInTheMiddleThenAnUnchangedLookMakesANewRecord() {

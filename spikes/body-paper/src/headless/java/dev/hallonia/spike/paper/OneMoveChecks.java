@@ -1271,6 +1271,7 @@ final class OneMoveChecks {
             return (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                     new Class<?>[] {CompanionRoster.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "all" -> List.of();
+                        case "ownsPack" -> Boolean.TRUE;
                         case "recordNow" -> {
                             recorded.run();
                             yield null;
@@ -1908,8 +1909,9 @@ final class OneMoveChecks {
         public String claim() {
             return "The off-hand key over 3 bread in the pack with 2 torches in the off hand, which takes the bread and"
                     + " then throws: the error goes out, the click is cancelled, both are where they were, and that is"
-                    + " recorded once; if the off hand cannot be put back either, items are in doubt and nothing more"
-                    + " is recorded; the key pressed again is left to the game: not cancelled, nothing moved by us";
+                    + " recorded once, and no error goes out; if the off hand cannot be put back either, items are in"
+                    + " doubt and nothing more is recorded; both keys pressed again are left to the game, by both of"
+                    + " our handlers: not cancelled, nothing moved by us";
         }
 
         /** The player with this off hand; the two are run before and after each write to it. */
@@ -1958,23 +1960,34 @@ final class OneMoveChecks {
             Supplier<InventoryClickEvent> key = () -> new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 0,
                     ClickType.SWAP_OFFHAND, InventoryAction.HOTBAR_SWAP);
             String asItWas = places(above, offHand);
+            // The exchange catches what the places throw: it answers UNDONE or UNKNOWN, and nothing goes out.
             InventoryClickEvent undone = key.get();
-            boolean threw = threw(() -> events.onOffHandKey(undone));
-            boolean back = threw && undone.isCancelled() && !pack.moves().inDoubt()
+            RuntimeException outAtFirst = thrownBy(() -> events.onOffHandKey(undone));
+            boolean back = outAtFirst == null && undone.isCancelled() && !pack.moves().inDoubt()
                     && recorded.equals(List.of(asItWas)) && places(above, offHand).equals(asItWas);
             staysDown[0] = true;
-            boolean undoFailed = undoFailed(() -> events.onOffHandKey(key.get()));
-            boolean doubt = undoFailed && pack.moves().inDoubt() && recorded.size() == 1;
+            RuntimeException outAtSecond = thrownBy(() -> events.onOffHandKey(key.get()));
+            boolean doubt = outAtSecond == null && pack.moves().inDoubt() && recorded.size() == 1;
             staysDown[0] = false;
             String inDoubt = places(above, offHand);
+            // Left to the game: neither the HIGHEST handler nor the MONITOR one that cancels a lifted cancel acts, for
+            // the off-hand key and for a number key.
             InventoryClickEvent again = key.get();
-            RuntimeException thrown = thrownBy(() -> events.onOffHandKey(again));
-            boolean left = thrown == null && !again.isCancelled() && places(above, offHand).equals(inDoubt)
-                    && recorded.size() == 1;
-            return verdict(back && doubt && left, Checks.fmt("undone and recorded as it was: %b (the error went out"
-                    + " %b); the undo failed %b, in doubt and not recorded: %b; the key again, left to the game: %b"
-                    + " (thrown %s); recorded %s, at the end %s", back, threw, undoFailed, doubt, left, thrown,
-                    recorded, places(above, offHand)));
+            InventoryClickEvent number = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 0,
+                    ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0);
+            RuntimeException thrown = thrownBy(() -> {
+                events.onOffHandKey(again);
+                events.onKeyLeftToTheGame(again);
+                events.onNumberKey(number);
+                events.onKeyLeftToTheGame(number);
+            });
+            boolean left = thrown == null && !again.isCancelled() && !number.isCancelled()
+                    && places(above, offHand).equals(inDoubt) && recorded.size() == 1;
+            return verdict(back && doubt && left, Checks.fmt("undone and recorded as it was: %b (thrown %s); the undo"
+                    + " failed, in doubt and not recorded: %b (thrown %s); both keys again, left to the game: %b"
+                    + " (thrown %s, off hand cancelled %b, number key cancelled %b); recorded %s, at the end %s", back,
+                    outAtFirst, doubt, outAtSecond, left, thrown, again.isCancelled(), number.isCancelled(), recorded,
+                    places(above, offHand)));
         }
 
         private static String places(Inventory above, ItemStack[] offHand) {
