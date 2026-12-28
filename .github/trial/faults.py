@@ -1,4 +1,4 @@
-# Not counted: one planted fault for the live twin of the quit check (#490) at cf8912bab39e786af5ad816b922597b7c93c464f.
+# Not counted: one planted fault for each of the three request-screen checks (#493) at 5872969e7bc01ef2e7183063d6c0d46f314b3ae1.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,17 +21,47 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # m: Planted fault m, never pushed: the piece of a meal cut short is not put back
-    'livem': {
+    # a: Fault a (not for merge)
+    '493a': {
         'run': 1,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/Meal.java',
-             '            steps.run(() -> keep(piece, noRoom));\n',
-             ''),
+            ('src/main/java/dev/hallonia/spike/paper/RequestMenu.java',
+             '        if (why != null) {\n            return new HandOver.Refused(why);\n        }\n',
+             "        // FAULT A: the record's door is not heeded\n"),
         ],
-        'proofs': [('Planted fault m, never pushed: the piece of a meal cut short is not put back',
-                    'live_record_at_a_quit', 'FAIL', r'')],
+        'proofs': [('Fault a (not for merge)',
+                    'request_screen_hand_over_refused_is_whole_in_the_live_record', 'FAIL', r'')],
+    },
+    # b: Fault b (not for merge)
+    '493b': {
+        'run': 2,
+        'only': True,
+        'edits': [
+            ('src/main/java/dev/hallonia/spike/paper/PackStore.java',
+             '\n    /** Adds plain items of one kind, a full stack at a time. Returns how many did not fit. */\n',
+             '\n    /** FAULT B: used by the hand-over only. */\n    int addFaulty(ItemStack item) {\n        int left = item.getAmount();\n        for (int slot = 0; slot < slots && left > 0; slot++) {\n            ItemStack there = inventory.getItem(slot);\n            if (!Items.isNothing(there) && there.isSimilar(item)) {\n                int room = there.getMaxStackSize() - there.getAmount();\n                if (room >= left) {\n                    return 0;\n                }\n                inventory.setItem(slot, there.asQuantity(there.getAmount() + room));\n                left -= room;\n            }\n        }\n        return left > 0 ? add(item.asQuantity(left)) : 0;\n    }\n\n    /** Adds plain items of one kind, a full stack at a time. Returns how many did not fit. */\n'),
+            ('src/main/java/dev/hallonia/spike/paper/RequestMenu.java',
+             '        if (store.add(part.items().clone()) > 0) {\n',
+             '        if (store.addFaulty(part.items().clone()) > 0) {\n'),
+        ],
+        'proofs': [('Fault b (not for merge)',
+                    'request_screen_hand_over_merged_is_whole_in_the_live_record', 'FAIL', r'')],
+    },
+    # c: Fault c (not for merge)
+    '493c': {
+        'run': 3,
+        'only': True,
+        'edits': [
+            ('src/main/java/dev/hallonia/spike/paper/PackStore.java',
+             '\n    /** Adds plain items of one kind, a full stack at a time. Returns how many did not fit. */\n',
+             '\n    /** FAULT C: used by the hand-over only. */\n    int addFaulty(ItemStack item) {\n        int left = item.getAmount();\n        for (int slot = 0; slot < slots && left > 0; slot++) {\n            ItemStack there = inventory.getItem(slot);\n            if (!Items.isNothing(there) && there.isSimilar(item)) {\n                int added = Math.min(left, there.getMaxStackSize() - there.getAmount());\n                inventory.setItem(slot, there.asQuantity(there.getAmount() + added));\n                left = 0;\n            }\n        }\n        return left > 0 ? add(item.asQuantity(left)) : 0;\n    }\n\n    /** Adds plain items of one kind, a full stack at a time. Returns how many did not fit. */\n'),
+            ('src/main/java/dev/hallonia/spike/paper/RequestMenu.java',
+             '        if (store.add(part.items().clone()) > 0) {\n',
+             '        if (store.addFaulty(part.items().clone()) > 0) {\n'),
+        ],
+        'proofs': [('Fault c (not for merge)',
+                    'request_screen_hand_over_split_is_whole_in_the_live_record', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
