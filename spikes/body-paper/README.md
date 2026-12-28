@@ -362,7 +362,7 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 693 checks; 689 are expected to pass, and the other 4 are known gaps (Tested on 64d85c06: in
 four of the five full Paper passes of GitHub run 123 and in one local run on Windows only those 4 failed; in the first
 pass of run 123 `second_login_during_a_meal_with_a_full_pack_counts_one` failed too, its scene not staged: the meal was
-over before the quit, as the server had stood still. This change doesn't touch that check, and its mend is a change of
+over before the quit (Hypothesis for the cause: the server stood still, and Paper ends a meal by the wall clock). This change doesn't touch that check, and its mend is a change of
 its own; known issue HAL-CHK-27 is of the same kind). It is
 main's 692 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others are renamed
 (`shadow_demo_join_after_a_hurt_body_went_has_full_health`, `shadow_demo_fresh_after_a_hurt_body_went_has_full_health`).
@@ -835,7 +835,7 @@ Since #495 (Tested: GitHub run 123 on 64d85c06) a demo that a check makes withou
 is over the live record. `CheckDemoRecord.DEFAULT` is the one place that says so. `DemoMode`'s shorter constructors have
 no default any more: each caller passes a `RecordUse`. The checks of the shadow itself pass `SHADOW` by name:
 `ShadowRecordChecks.all()` and the two `shadow_demo_` checks of a hurt body. The plugin's own choice is not changed
-here: `SpikePlugin` still uses `option.live() ? LIVE : SHADOW`. Three checks (`PutAwayChecks`, `SessionTroubleChecks`,
+here: `SpikePlugin` still uses `option.live() ? LIVE : SHADOW`. Three classes of checks (`PutAwayChecks`, `SessionTroubleChecks`,
 `BackWhenAiTalksChecks`) give their own maker of companions, and the live record reads only through `CompanionMaker`, so
 they ask for `DemoMode.onTheShadowWithAnyMaker` and stay on the shadow. There are 33 `live_` checks of the shadow's rules: the
 32 of the section below, and the new one of a fresh companion.
