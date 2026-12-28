@@ -787,8 +787,9 @@ the pack first.
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
 **State of slice 9:** built. Tested in one local full run on Windows, 2026-12-28, at 7772e7e7: 696 of 700, only the
-known gaps failed. What was changed after that commit (one demand more of the ordinary demo start, below) is Hypothesis
-until its own run. It is merged only with the run listed at the end of this section and the owner's word on it.
+known gaps failed. What came after that commit (one demand more of the ordinary demo start, below, and main joined with the
+last changes of #496) is Hypothesis until its own run. It is merged only with the run listed at the end of this section
+and the owner's word on it.
 Changed with the line:
 
 - *The lines a player reads.* The line for items in doubt ends "Logging out and back in ends it too, and keeps the pack
