@@ -1849,6 +1849,8 @@ final class ShadowRecordChecks {
         /** The cancels that the handler after ours really lifted (saw one, left none), and the lifts asked of it. */
         int lifted;
         int liftsExpected;
+        /** The same for a drag: its cancel seen and lifted at HIGHEST after ours. */
+        int dragsLifted;
         /** The visits of MONITOR after ours, and how many of them found the click cancelled. */
         int monitorVisits;
         int monitorSawCancelled;
@@ -1875,7 +1877,11 @@ final class ShadowRecordChecks {
 
         @EventHandler(priority = EventPriority.HIGHEST)
         public void dragEventAfterOurs(InventoryDragEvent event) {
+            boolean wasCancelled = event.isCancelled();
             dragAfterOurs.accept(event);
+            if (wasCancelled && !event.isCancelled()) {
+                dragsLifted++;
+            }
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -1893,11 +1899,21 @@ final class ShadowRecordChecks {
         }
     }
 
-    /** Another plugin that lifts, at HIGH, every cancel of a click or a drag it finds, and counts them. */
+    /**
+     * Another plugin that lifts every cancel of a click or a drag it finds (#473). What is counted: at HIGH the lift
+     * opens the event, before our handlers at HIGHEST; at HIGHEST, after ours, it counts a fresh cancel it lifted,
+     * once for each action. The HIGH lift left the event open, so a cancel seen at HIGHEST was set again after it; a
+     * handler that ran before ours would see an open event, count nothing, and the check says so. For the keys
+     * {@code PackRecordEvents} guards too, so the count names no single handler of ours. The refusal at MONITOR is
+     * what is left, and no lift there is made.
+     */
     private static final class Lifter {
         private final ShadowCheck check;
+        private Interferer probe;
         private int clicks;
         private int drags;
+        private int lastLifted;
+        private int lastDragsLifted;
 
         Lifter(ShadowCheck check) {
             this.check = check;
@@ -1905,7 +1921,9 @@ final class ShadowRecordChecks {
 
         /** The moves with this plugin listening, in the caller's own call. */
         void during(Runnable moves) {
-            Interferer probe = new Interferer();
+            probe = new Interferer();
+            probe.afterOurs = click -> click.setCancelled(false);
+            probe.dragAfterOurs = drag -> drag.setCancelled(false);
             probe.beforeOurs = click -> {
                 clicks += click.isCancelled() ? 1 : 0;
                 click.setCancelled(false);
@@ -1914,6 +1932,8 @@ final class ShadowRecordChecks {
                 drags += drag.isCancelled() ? 1 : 0;
                 drag.setCancelled(false);
             };
+            lastLifted = 0;
+            lastDragsLifted = 0;
             check.hear(probe);
             try {
                 moves.run();
@@ -1922,14 +1942,17 @@ final class ShadowRecordChecks {
             }
         }
 
-        /** One click whose cancel must be there and be lifted once: else the case is not staged, and says nothing. */
+        /** One click whose cancel is lifted at HIGH, and a fresh one at HIGHEST: else the case is not staged. */
         void click(String what, int slot, int button, String input) {
             int before = clicks;
             check.player.clickNow(slot, button, input);
             check.expect(clicks == before + 1, what + ": its cancel was lifted " + (clicks - before) + " times");
+            check.expect(probe.lifted == lastLifted + 1, what + ": its cancel was lifted at HIGHEST after ours "
+                    + (probe.lifted - lastLifted) + " times");
+            lastLifted = probe.lifted;
         }
 
-        /** The cursor's stack dragged over the pack's slots 1 and 2, the drag's cancel lifted once. */
+        /** The cursor's stack dragged over the pack's slots 1 and 2, its cancel lifted at HIGH and at HIGHEST. */
         void drag(String what) {
             int before = drags;
             check.player.clickNow(OUTSIDE_THE_WINDOW, 0, "QUICK_CRAFT");
@@ -1937,6 +1960,9 @@ final class ShadowRecordChecks {
             check.player.clickNow(2, 1, "QUICK_CRAFT");
             check.player.clickNow(OUTSIDE_THE_WINDOW, 2, "QUICK_CRAFT");
             check.expect(drags == before + 1, what + ": its cancel was lifted " + (drags - before) + " times");
+            check.expect(probe.dragsLifted == lastDragsLifted + 1, what + ": its cancel was lifted at HIGHEST after"
+                    + " ours " + (probe.dragsLifted - lastDragsLifted) + " times");
+            lastDragsLifted = probe.dragsLifted;
         }
     }
 
@@ -2832,7 +2858,8 @@ final class ShadowRecordChecks {
     /**
      * A pack that is not the clicker's own companion's, seen through a window another plugin opened: nothing of it
      * moves for a click, a number key, a shift-click from the owner's inventory or a drag, and nothing is written for
-     * the clicker; so it is for each kind of click with another plugin lifting the cancel at HIGH (#473).
+     * the clicker; so it is for each kind of click with another plugin lifting the cancel at HIGH and again at
+     * HIGHEST after ours (#473).
      * (A second real login is not needed: a pack that no companion of this login holds is someone else's.)
      */
     private static final class NotTheOwnersPackMovesNothing extends ShadowCheck {
@@ -2852,7 +2879,8 @@ final class ShadowRecordChecks {
             return "A click, a number key, a shift-click and a drag on a pack that is not this login's companion's,"
                     + " opened by another plugin, are cancelled: the bread stays in its slot, the logs stay with the"
                     + " player, and the cursor stays empty; so it is for each kind of click and a drag with another"
-                    + " plugin lifting the cancel at HIGH, and the clicker's own record is not written";
+                    + " plugin lifting the cancel at HIGH and again at HIGHEST after ours, and the clicker's own record"
+                    + " is not written";
         }
 
         /** One click with this on the cursor, its cancel lifted: nothing of anybody's has moved when it is done. */
@@ -3067,9 +3095,9 @@ final class ShadowRecordChecks {
     /**
      * A pack that takes nothing (its companion is leaving, or it was handed over to a new one) on the owner's kept
      * window, with another plugin lifting the cancel of a click, a shift-click, a drag, the off-hand key and a number
-     * key at HIGH: nothing moves, and each side of the file is as it was, slot by slot. Each lift is counted: a cancel
-     * that was not there to be lifted would make the check say nothing. The game would otherwise move the item with no
-     * door asked and no record written.
+     * key at HIGH and again at HIGHEST after ours: nothing moves, and each side of the file is as it was, slot by
+     * slot. Each lift is counted: a cancel that was not there to be lifted would make the check say nothing. The game
+     * would otherwise move the item with no door asked and no record written.
      */
     private static final class ShutPackStaysShut extends ShadowCheck {
         private final boolean leaving;
@@ -3088,8 +3116,9 @@ final class ShadowRecordChecks {
         @Override
         public String claim() {
             return "On the owner's kept window of a pack that " + (leaving ? "is leaving" : "was handed over")
-                    + ", with free space and another plugin lifting the cancel at HIGH: a shift-click, a pick-up,"
-                    + " a drag, the off-hand key and a number key move nothing, each with its cancel lifted once, and"
+                    + ", with free space and another plugin lifting the cancel at HIGH and again at HIGHEST after ours:"
+                    + " a shift-click, a pick-up, a drag, the off-hand key and a number key move nothing, each cancel"
+                    + " lifted once per priority, and"
                     + " the owner's slots and the pack's in the file are each as they were";
         }
 

@@ -116,7 +116,8 @@ final class PackScreens implements Listener {
      * in hand puts that item there, if it belongs there; shift-clicking something wearable puts it straight on, as for
      * a player. MONITOR is for watching only, so the change is not left to it; the door is asked again here, with the
      * values as they are now, since a handler since NORMAL may have changed the cursor. A handler after this one at
-     * HIGHEST is the one case left open. Our own change of two places is written at once, not left to the tick.
+     * HIGHEST is the one case left open for the player's own open pack; a refused pack is cancelled again at
+     * MONITOR ({@link #onPackClickSeen}). Our own change of two places is written at once, not left to the tick.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPackClickLast(InventoryClickEvent event) {
@@ -200,18 +201,29 @@ final class PackScreens implements Listener {
      * can put the cursor into a pack slot and is not cancelled is under way now, if no earlier handler let it be: no
      * door was asked for it, and it is written whole. Anything else is only written again. A click that is still to be
      * made is cancelled here if that write isn't held, or if the companion stands still.
+     *
+     * <p>A written exception to Paper's rule that a MONITOR handler changes nothing, as the keys' is
+     * ({@link PackRecordEvents#onKeyLeftToTheGame}): a click on a pack that takes nothing (leaving, put away or handed
+     * over) or that is not this player's is cancelled again here, whatever the click is. Why: a handler after ours at
+     * HIGHEST may have lifted our cancel, and the game would then move the item with no door asked and no record
+     * written. Limit: a lift at MONITOR after ours stays open.
+     *
+     * @platform.paper refusal-recancel-at-monitor: InventoryClickEvent#setCancelled at EventPriority.MONITOR departs
+     *     from the rule that a MONITOR handler changes nothing (Paper 26.3). Tested on a server (GitHub run 120
+     *     on 1bcec7ea) by the checks of a lift at HIGHEST after ours (floors 37 to 39, live 136 to 138), which fail
+     *     without it; a lift at MONITOR after ours is not covered.
+     * @platform.neoforge refusal-recancel-at-monitor: Not built.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPackClickSeen(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
-            return;
-        }
-        if (takesNoClick(pack)) {
-            event.setCancelled(true);
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
         UUID owner = ownerOf(event.getWhoClicked(), pack);
-        if (owner == null) {
+        if (takesNoClick(pack) || owner == null) {
+            // Refused again, as at HIGHEST: a handler after ours there may have lifted the cancel of a pack that
+            // takes nothing or of someone else's, and the game would move the item with no record following.
+            event.setCancelled(true);
             return;
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
@@ -310,20 +322,27 @@ final class PackScreens implements Listener {
 
     /**
      * A drag refused or cancelled since is not saved: its stack is back on the cursor, and a cursor is in no file. One
-     * that is still to be made is cancelled here as a click is ({@link #onPackClickSeen}).
+     * that is still to be made is cancelled here as a click is ({@link #onPackClickSeen}). A drag on a pack that takes
+     * nothing or that is not this player's is cancelled again here for the same reason as a click, with the same
+     * limit: a lift at MONITOR after ours stays open.
+     *
+     * @platform.paper refusal-recancel-at-monitor-drag: InventoryDragEvent#setCancelled at EventPriority.MONITOR, as
+     *     for a click ({@link #onPackClickSeen}). Tested on a server by the same run and checks.
+     * @platform.neoforge refusal-recancel-at-monitor-drag: Not built.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPackDragSeen(InventoryDragEvent event) {
-        if (!(event.getInventory().getHolder() instanceof CompanionPack pack) || pack.takesNothing()) {
+        if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
-        if (pack.movesNothing()) {
+        if (takesNoDrag(event.getWhoClicked(), pack)) {
+            // Refused again, as at HIGHEST ({@link #onPackDragLast}) and as a click is.
             event.setCancelled(true);
             return;
         }
         Map<Integer, ItemStack> into = intoPack(event);
         UUID owner = ownerOf(event.getWhoClicked(), pack);
-        if (into.isEmpty() || owner == null) {
+        if (into.isEmpty()) {
             return;
         }
         if (event.isCancelled()) {
