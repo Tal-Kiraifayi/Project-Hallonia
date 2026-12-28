@@ -4,6 +4,7 @@ import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.JoinRule;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +53,13 @@ final class BodyCountChecks {
                 new ComeKeepsItsHealth(),
                 new ReturnAfterDeathAtFullHealth(),
                 new StrangerOnTheFloorStays(),
-                new NewCompanionAtFullHealth(false),
-                new NewCompanionAtFullHealth(true));
+                new NewCompanionAtFullHealth(false, RecordUse.SHADOW),
+                new NewCompanionAtFullHealth(true, RecordUse.SHADOW));
+    }
+
+    /** The one whose rule is another where a join reads the record; it has an arena, so it comes last of all checks. */
+    static List<Check> live() {
+        return List.of(new NewCompanionAtFullHealth(true, RecordUse.LIVE));
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -915,6 +921,9 @@ final class BodyCountChecks {
      * stood and within 16 blocks of their owner. Either way that first body has 20, full health: what one
      * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
      * and loads again; a new companion is as a join makes it).
+     *
+     * <p>Over a live record a join brings the companion as they went, with the same health (the stored-record page,
+     * sections 1, 2 and 10.3): that first body has what the last one had as it went, which the companion kept.
      */
     private static final class NewCompanionAtFullHealth extends DemoChecks.DemoWithStandInPlayer {
         private static final int COME_AT = 5;
@@ -922,6 +931,7 @@ final class BodyCountChecks {
         private static final int AFTER_GONE = 20;
         private static final int REJOIN_AFTER_QUIT = 5;
         private final boolean byJoining;
+        private final RecordUse on;
         private HeldArea area;
         private FloorCount floor;
         private Mannequin lastBody;
@@ -936,12 +946,22 @@ final class BodyCountChecks {
         private boolean madeWithinTheOwnersChunk;
         private Location wentFrom;
 
-        NewCompanionAtFullHealth(boolean byJoining) {
+        NewCompanionAtFullHealth(boolean byJoining, RecordUse on) {
             this.byJoining = byJoining;
+            this.on = on;
+        }
+
+        @Override
+        DemoMode demoOver(Path recordFolder) {
+            return on == RecordUse.LIVE ? ShadowRecordChecks.liveDemo(arena.held, arena.beds, recordFolder)
+                    : super.demoOver(recordFolder);
         }
 
         @Override
         public String id() {
+            if (on == RecordUse.LIVE) {
+                return "live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with";
+            }
             return byJoining ? "demo_join_after_a_hurt_body_went_has_full_health"
                     : "demo_fresh_after_a_hurt_body_went_has_full_health";
         }
@@ -949,7 +969,9 @@ final class BodyCountChecks {
         @Override
         public String claim() {
             return (byJoining ? "Its owner leaving and joining again" : "/companion fresh") + " after the demo companion's hurt"
-                    + " body went with its area, the new companion's first body has full health, 20";
+                    + " body went with its area, the new companion's first body has "
+                    + (on == RecordUse.LIVE ? "the health that body went with, over the live record"
+                    : "full health, 20");
         }
 
         @Override
@@ -1032,7 +1054,9 @@ final class BodyCountChecks {
                     floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
             expect(companion != before, "the companion was not replaced");
             expect(wentHealth > 0.0 && wentHealth < FULL_HEALTH, Checks.fmt("its body went with health %.1f, not hurt", wentHealth));
-            expect(madeWith == FULL_HEALTH, Checks.fmt("the new companion's first body has %.1f", madeWith));
+            double due = on == RecordUse.LIVE ? wentHealth : FULL_HEALTH;
+            expect(madeWith == due, Checks.fmt("the new companion's first body has %.1f, and should have %.1f",
+                    madeWith, due));
             expect(!byJoining || madeFromWhereItStood > 16.0, Checks.fmt("joining again, their first body was made %.1f"
                     + " blocks from where the last body stood, not more than 16 (beside their owner)",
                     madeFromWhereItStood));

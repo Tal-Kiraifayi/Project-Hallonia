@@ -129,4 +129,32 @@ class JoinLinesTest {
         assertEquals("joining: no kept place", JoinLines.joining(JoinRule.Aim.NO_KEPT_PLACE));
         assertEquals("joining: at the kept place", JoinLines.joining(JoinRule.Aim.AT_THE_KEPT_PLACE));
     }
+
+    /** One item of the pack that cannot be read, in the companion's voice. The wording is Proposed. */
+    @Test
+    void theLineOfOneUnreadItemReadsInFull() {
+        assertEquals("I can't read 1 of the things in my pack, so I'm keeping it safe but can't show it. It may come"
+                + " back when the server has what it was made with.", JoinLines.cannotReadSomeOfWhatTheyCarry(1));
+    }
+
+    @Test
+    void theLineOfSeveralUnreadItemsIsInThePlural() {
+        assertEquals("I can't read 3 of the things in my pack, so I'm keeping them safe but can't show them. They may"
+                + " come back when the server has what they were made with.",
+                JoinLines.cannotReadSomeOfWhatTheyCarry(3));
+    }
+
+    @Test
+    void theLogLineOfOneUnreadItemSaysTheBytesAreKeptAndWhatUsuallyCausesIt() {
+        assertEquals("the stored record of owner 42 has 1 item that could not be read; its bytes are kept in the record"
+                + " and written back as they were; usual causes are an item of a data pack, a plugin or a newer"
+                + " version that is not on the server now", JoinLines.unreadItemsForTheLog(1, "owner 42"));
+    }
+
+    @Test
+    void theLogLineOfSeveralUnreadItemsCountsThemInThePlural() {
+        assertEquals("the stored record of owner 42 has 3 items that could not be read; their bytes are kept in the"
+                + " record and written back as they were; usual causes are an item of a data pack, a plugin or a newer"
+                + " version that is not on the server now", JoinLines.unreadItemsForTheLog(3, "owner 42"));
+    }
 }

@@ -89,8 +89,8 @@ There the pack is already as the click left it, and no save can come between. So
   | `OwnLoginListener` reads public handlers only | A private handler added to a listener later is never heard by a check, which then passes without testing it |
 
   *A refusal that another plugin lifts* (#473, found in the review of #434, closed). The cancel for a shut pack, a
-  retired one and someone else's view is given at `NORMAL` and again at `HIGHEST`, and for a key over a pack slot also
-  at `MONITOR`. A lift after ours stays open. What is left for the live record: section 11.
+  retired one and someone else's view is given at `NORMAL`, again at `HIGHEST` and again at `MONITOR`, for clicks, keys
+  and drags (#492). A lift at `MONITOR` after ours stays open. Shown over the live record too: section 11.
 
   *A number key while another plugin changes the hotbar stack in the click's own event* (closed by slice 1b). With the
   game's own exchange the file at the packet's end held one stack twice and lacked the other until the tick's repair.
@@ -127,7 +127,9 @@ There the pack is already as the click left it, and no save can come between. So
   shadow becomes the live record. It is not watching; it puts back a decision already made. Standards table: Deviate
   from the `MONITOR` convention (Paper 26.3, EventPriority), recorded here. Checked by the cases with a lift in
   `pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted`, which count each lift and each
-  visit of `MONITOR`; the `setCancelled(true)` of `onKeyLeftToTheGame` taken out fails them.
+  visit of `MONITOR`; the `setCancelled(true)` of `onKeyLeftToTheGame` taken out fails them. Since #492 the same
+  exception holds for any click or drag on a pack that takes nothing or is another player's, for the same reason and
+  with the same limits (`PackScreens.onPackClickSeen`, `onPackDragSeen`); its checks are the three of #473 (section 11).
 
   What a number key does for a player, the game's exchange beside ours. The game's column is Hypothesis: from what is
   known of the game, not read in its source for this page.
@@ -336,7 +338,8 @@ better the player starts new (P8). The whole player is at stake, not the pack.
   owner was not asked about it.
 - **One item cannot be read** (its data pack is gone): the rest loads, its bytes go to `unread` and are written back
   as they were at every write, never cut. Each join tries again; once read it goes to its slot, or to `beside` if that
-  is taken. As built, neither the owner nor the log is told of it (read in the code: `Restored`, `RecordAtJoin`).
+  is taken. At each login the owner is told once, after the welcome, and the log has one warning (#491,
+  `RecordAtJoin.sayOfWhatStaysUnread`; the words are proposed).
 - **The record as a whole cannot be read** (a newer `format`, or not our shape): the companion comes all the same, with
   an empty pack and no kit. What is kept of the old bytes, and what the owner and the log are told: section 10.3.
 
@@ -583,8 +586,8 @@ New, 2026-12-27:
 - The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
-  rows use the option. Every other check that has a demo runs on the shadow: the 33 entries of
-  `ShadowRecordChecks.all()`, which ask for it, and those that take the default demo.
+  rows use the option. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for, and 32 `live_`
+  checks run the same rules over the live record (#490). Those that take the default demo run on the shadow.
 
 ### 10.3 Reading at a join
 
@@ -705,7 +708,7 @@ the pack first.
 | On Windows: the mark's two checks (10.5) still pass with today's code, which has changed since the one local run there at ff9f3a9c | A full run on a Windows server |
 | The writes of a click under way cost nothing a player feels | `record_write_time` with the cursor counted in |
 | What a stack too big for a client's reader does (P15) | Not checked |
-| The first-written lines are what a player reads well | SES-22 to SES-25 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
+| The first-written lines are what a player reads well | SES-22 to SES-26 of [the companion body plan](manualTest_companionBody.md), on a build with the staged change they name |
 
 ## 11. Before the switch
 
@@ -730,19 +733,19 @@ build with `SHADOW` on that line, or an older one. To be looked at again with th
 | The record off and on again | `record_off_and_on_again_brings_the_pack_once` (#487) | 115 |
 | The off-hand key is refused while items are in doubt | `record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done` (#488) | 115 |
 | A stack no record can hold, while items are in doubt: a warning, a log line and LIM-20 | `left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so` (#489) | 116, 652 of 656 |
+| The record's rules over the live record: clicks, keys, drags, a quit, a leave, a change of world | The 32 `live_` checks of `ShadowRecordChecks` (#490) | [119](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52243208553), 684 of 688 |
+| A refusal lifted by another plugin after ours at `HIGHEST` is given again, on a shut pack, one handed over and another player's | The three checks of #473 and their live twins (#492) | [120](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52245923016), 685 of 689 |
+| One item that can't be read is kept, and the owner and the log are told | `join_an_unreadable_item_is_kept_and_told` (#491) | 120 |
 | The meal check that failed in run 111, a fault of the check | HAL-CHK-27 (#483) | [112](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52222107921), 635 of 639 |
 
 **Open.**
 
 | What | State |
 |---|---|
-| The 33 entries of `ShadowRecordChecks.all()` have not run on the live record: faults only live use has | Each wants a live twin; Hypothesis until then. Among them are the click and key checks, `door_asks_where_the_item_goes` and the three of #473 (`shut_pack_stays_shut_when_a_cancel_is_lifted`, `handed_over_pack_stays_shut_when_a_cancel_is_lifted`, `not_the_owners_pack_moves_nothing`). #473 is closed for the shadow, which players use today |
 | The checks that take the default demo (putting away, session trouble and the AI loop among them) run on the shadow | Run 117, below, had them over the live record, as a trial only. Open until a commit for main does |
-| On another player's pack only two of the moves are tried with the cancel lifted | Open, for the live twin |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes`, `join_after_a_write_that_threw_on_the_old_file` | Named in the design, not built under these names. `LeftOutPieceChecks` holds the hand-over to the owner, `write_that_threw_is_lifted_by_the_mark` the tries after a save that failed |
-| The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made with the live twins, step 1 of the order |
+| The batch of a hand-over on the request screen, refused, merged and split, on the live record | No check (section 3). To be made in step 1 of the order |
 | The mark's two checks on Windows with today's code (10.8) | One local run, at ff9f3a9c; the code has changed since, and GitHub's machines are Linux. To be repeated on the switch's commit, step 3 of the order |
-| One item that can't be read is kept, but nobody is told (section 5) | Open, low; read in the code. A change is proposed in #491, not merged |
 | `WorkLines` says that leaving "loses the pack", `OwnerLine` that "what they carry is lost": untrue once live | Changed with the switch; the wording is the owner's |
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
@@ -773,8 +776,8 @@ switch's line.
 
 **The order.**
 
-1. The live twins: the click and key checks first, then those of a quit, a leave and a change of world, then the rest.
-   With them the batch of a hand-over on the request screen, and the checks' default demo over the live record.
+1. The live twins: done (#490). Left of this step: the batch of a hand-over on the request screen, and the checks'
+   default demo over the live record.
 2. The owner's answers to all rows above but the last.
 3. The owner's word on the switch, then the line with what changes with it, its run, and one full run on Windows. It is
    merged only if its run shows all of the list below.
