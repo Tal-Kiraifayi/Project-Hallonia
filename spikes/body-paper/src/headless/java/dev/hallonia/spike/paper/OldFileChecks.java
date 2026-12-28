@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.Reading;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -54,7 +55,7 @@ final class OldFileChecks {
     static List<Check> all() {
         return List.of(new NeverHadACompanion(), new LeftByTheShadow(), new OfTheFirstShadowBuild(),
                 new OfAnOlderGameVersion(), new OfANewerLayout(), new WithPartsOfANewerVersion(),
-                new SetAsideTwice(), new OffAndOnAgain());
+                new SetAsideTwice(), new OffAndOnAgain(), new AnUnreadableItemIsKeptAndTold());
     }
 
     // ---- what is the player's own ----
@@ -567,6 +568,91 @@ final class OldFileChecks {
                                 NEWER_SLOT, newer);
                         expectTheirOwn("the next login");
                     }),
+                    List.of(this::whatCame));
+        }
+    }
+
+    /**
+     * One item of the record that this server refuses (P12) beside one it reads: the companion comes with the readable
+     * one, the owner is told once after the welcome, in the companion's words, and the log has one warning; the bytes
+     * are in the file after the quit as they were; the next login is told once again. A record with every item
+     * readable brings neither line. Fails if the owner's line or the log's warning is not sent, is sent twice, or if
+     * either comes with nothing unread.
+     */
+    private static final class AnUnreadableItemIsKeptAndTold extends OldFileCheck {
+        private static final int NEWER_SLOT = 5;
+        private static final String NEWER_ID = "minecraft:string";
+        private static final String WARNING = "that could not be read";
+        private final byte[] newer = itemOf(THIS_VERSION + 100_000, NEWER_ID, 3);
+        private long warnedBefore;
+
+        AnUnreadableItemIsKeptAndTold() {
+            super(150, "join_an_unreadable_item_is_kept_and_told", "A record with one item this server cannot read and"
+                    + " one it can: the companion comes with the readable one, the owner is told once after the"
+                    + " welcome and the log has one warning, the bytes are in the file after the quit as they were,"
+                    + " and the next login is told once again; a record with every item readable brings no line");
+        }
+
+        private void plant(PersistentDataContainer container) {
+            container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, aRecord(container,
+                    CompanionRecord.FORMAT, row(container, 4, itemOf(THIS_VERSION, "minecraft:diamond", 3)),
+                    row(container, NEWER_SLOT, newer)));
+        }
+
+        private void plantEveryItemReadable(PersistentDataContainer container) {
+            container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, aRecord(container,
+                    CompanionRecord.FORMAT, row(container, 4, itemOf(THIS_VERSION, "minecraft:diamond", 3)),
+                    row(container, 11, itemOf(THIS_VERSION, "minecraft:bone", 2))));
+        }
+
+        private boolean isStaged(Player file) {
+            return has(file, PlayerRecord.KEY) && ItemBytes.read(newer).isEmpty()
+                    && ItemBytes.read(itemOf(THIS_VERSION, NEWER_ID, 3)).isPresent();
+        }
+
+        private long warnings() {
+            return lines.stream().filter(line -> line.contains(WARNING)).count();
+        }
+
+        /** After the welcome, the owner was told the line this many times; the log has this many warnings more. */
+        private void expectToldAndWarned(String when, int told, int warned) {
+            List<String> heard = player.told();
+            String welcome = JoinLines.welcome(DemoMode.COMPANION_NAME, CompanionCommand.HELP);
+            String line = JoinLines.cannotReadSomeOfWhatTheyCarry(1);
+            expect(heard.stream().filter(line::equals).count() == told, when + ": the owner should be told " + told
+                    + " times, and was told " + heard);
+            expect(heard.contains(welcome) && (told == 0 || heard.indexOf(welcome) < heard.indexOf(line)),
+                    when + ": the welcome is missing or not first: " + heard);
+            expect(warnings() == warnedBefore + warned, when + ": the log has " + (warnings() - warnedBefore)
+                    + " warnings more, and should have " + warned);
+            warnedBefore = warnings();
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> came = Map.of(4, new ItemStack(Material.DIAMOND, 3));
+            Map<Integer, ItemStack> readable = Map.of(4, new ItemStack(Material.DIAMOND, 3),
+                    11, new ItemStack(Material.BONE, 2));
+            return oneAfterTheOther(
+                    aFileWith("the first join", this::plant, this::isStaged, () -> {
+                        expectPack("the first join", came);
+                        expectItemsAndUnread(this, "the first join", stored.read(self().getPersistentDataContainer()),
+                                came, NEWER_SLOT, newer);
+                    }),
+                    cameWithABody(),
+                    List.of(ticks(3), doIt(() -> expectToldAndWarned("the first join", 1, 1))),
+                    again(() -> {
+                        Player file = fromItsFile();
+                        expectItemsAndUnread(this, "the file", stored.read(file.getPersistentDataContainer()), came,
+                                NEWER_SLOT, newer);
+                        expectAnUnreadRow(this, "the file", stored.read(file.getPersistentDataContainer()),
+                                NEWER_SLOT, newer);
+                        expectPack("the next login", came);
+                    }),
+                    List.of(ticks(3), doIt(() -> expectToldAndWarned("the next login", 1, 1))),
+                    List.of(doIt(() -> atTheQuit(this::plantEveryItemReadable))),
+                    again(() -> expectPack("every item readable", readable)),
+                    List.of(ticks(3), doIt(() -> expectToldAndWarned("every item readable", 0, 0))),
                     List.of(this::whatCame));
         }
     }

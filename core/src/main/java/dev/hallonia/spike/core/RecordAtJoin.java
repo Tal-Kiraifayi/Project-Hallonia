@@ -48,6 +48,7 @@ public final class RecordAtJoin<I, M> {
     }
 
     private static final String SHADOW = "shadow";
+    private static final String UNREAD_ITEMS = "unread items";
 
     private final RecordKeeper<I> keeper;
     private final Function<byte[], Optional<I>> decode;
@@ -56,6 +57,8 @@ public final class RecordAtJoin<I, M> {
     private final String owner;
     /** What the owner is still to be told of a pack that could not be read; empty once it is taken. */
     private Optional<String> ownerLine = Optional.empty();
+    /** What the owner is still to be told of items that could not be read; told by the tick, not by the join. */
+    private Optional<String> unreadLine = Optional.empty();
 
     /**
      * @param keeper this login's own, not read yet
@@ -119,12 +122,25 @@ public final class RecordAtJoin<I, M> {
 
     /** The same line, kept: it is cleared by {@link #ownerLineTold} once the send has succeeded. */
     public Optional<String> ownerLine() {
-        return ownerLine;
+        return ownerLine.or(() -> unreadLine);
     }
 
     /** The send of {@link #ownerLine} succeeded: it is not told again. */
     public void ownerLineTold() {
         ownerLine = Optional.empty();
+        unreadLine = Optional.empty();
+    }
+
+    /**
+     * Items of the record that this server cannot read are kept in it and written back as they were. The owner and the
+     * log are told once for each login, after the keeper is open; the companion has come with the others all the same.
+     */
+    private void sayOfWhatStaysUnread() {
+        int count = keeper.stillUnread().size();
+        if (count > 0) {
+            unreadLine = Optional.of(JoinLines.cannotReadSomeOfWhatTheyCarry(count));
+            log.once(UNREAD_ITEMS, JoinLines.unreadItemsForTheLog(count, owner));
+        }
     }
 
     private M asItWent(CompanionRecord record, Maker<I, M> maker) {
@@ -132,6 +148,7 @@ public final class RecordAtJoin<I, M> {
         M made = maker.asItWent(items, record);
         // The point of no return: only now, with every item surely in the pack, may anything be written.
         keeper.open(items);
+        sayOfWhatStaysUnread();
         return made;
     }
 
@@ -172,6 +189,7 @@ public final class RecordAtJoin<I, M> {
         boolean same = image.filter(record::equals).isPresent();
         if (same) {
             keeper.openOnThePackInMemory();
+            sayOfWhatStaysUnread();
         }
         return same;
     }
@@ -182,6 +200,7 @@ public final class RecordAtJoin<I, M> {
         inMemory.becomes(items, record);
         // The point of no return, as at a first join: only now may anything be written.
         keeper.open(items);
+        sayOfWhatStaysUnread();
         return false;
     }
 

@@ -110,6 +110,35 @@ public final class JoinLines {
     }
 
     /**
+     * What an owner is told when some items of their companion's saved pack cannot be read now, in the companion's own
+     * voice; the companion came with the others, and the bytes of these are kept: "I can't read 1 of the things in my
+     * pack, so I'm keeping it safe but can't show it. It may come back when the server has what it was made with." The
+     * wording is Proposed.
+     *
+     * @param count how many items, at least one
+     */
+    public static String cannotReadSomeOfWhatTheyCarry(int count) {
+        return count == 1
+                ? "I can't read 1 of the things in my pack, so I'm keeping it safe but can't show it. It may come back"
+                        + " when the server has what it was made with."
+                : "I can't read " + count + " of the things in my pack, so I'm keeping them safe but can't show them."
+                        + " They may come back when the server has what they were made with.";
+    }
+
+    /**
+     * The one log line of items of a saved pack that cannot be read, once for each login: how many, that their bytes
+     * are kept and written back, and what usually causes it. No bytes, nothing of the player but the owner.
+     *
+     * @param owner the owner as other lines of the log name them
+     */
+    public static String unreadItemsForTheLog(int count, String owner) {
+        return "the stored record of " + owner + " has " + (count == 1 ? "1 item that could not be read; its bytes are"
+                : count + " items that could not be read; their bytes are")
+                + " kept in the record and written back as they were; usual causes are an item of a data pack, a"
+                + " plugin or a newer version that is not on the server now";
+    }
+
+    /**
      * What an owner is told whose second login found another record than the one their first login left, as after a
      * save that failed: "Ranger's pack is as it was at your last save." The wording is Proposed.
      */

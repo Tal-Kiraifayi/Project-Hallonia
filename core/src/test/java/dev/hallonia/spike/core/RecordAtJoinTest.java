@@ -450,4 +450,66 @@ class RecordAtJoinTest {
         assertThrows(IllegalStateException.class, () -> login().goesOn("Wren", Optional.empty(), inMemory));
         assertAll(() -> assertEquals(State.CLOSED, keeper.state()), () -> assertEquals(KIT, held));
     }
+
+    // Items of the record that this server cannot read: they are kept, and the owner and the log are told, once.
+
+    private static final String UNREAD_ONE = JoinLines.cannotReadSomeOfWhatTheyCarry(1);
+
+    private void oneOfTheTwoCannotBeRead() {
+        held = STAGED;
+        decode = raw -> text(raw).equals("ruby") ? Optional.empty() : Optional.of(text(raw));
+    }
+
+    @Test
+    void anItemThatCannotBeReadIsToldToTheOwnerOnceAndToTheLogOnce() {
+        oneOfTheTwoCannotBeRead();
+        RecordAtJoin<String, String> join = login();
+        assertEquals("as it went {7=bread} food 7", join.make("Wren", maker));
+        assertAll(
+                () -> assertEquals(Optional.of(UNREAD_ONE), join.ownerLine()),
+                () -> assertEquals(Optional.of(UNREAD_ONE), join.ownerLine(), "kept until the send succeeded"),
+                () -> assertEquals(List.of(JoinLines.unreadItemsForTheLog(1, "owner 42")), said));
+        join.ownerLineTold();
+        assertAll(() -> assertEquals(Optional.empty(), join.ownerLine()),
+                () -> assertEquals(Optional.empty(), join.takeTheOwnerLine()));
+    }
+
+    @Test
+    void everyItemReadBringsNoLineAndNoLogLine() {
+        held = STAGED;
+        RecordAtJoin<String, String> join = login();
+        join.make("Wren", maker);
+        assertAll(() -> assertEquals(Optional.empty(), join.ownerLine()), () -> assertEquals(List.of(), said));
+    }
+
+    @Test
+    void theNextLoginOfTheSameRecordIsToldOnceAgain() {
+        oneOfTheTwoCannotBeRead();
+        RecordAtJoin<String, String> first = login();
+        first.make("Wren", maker);
+        keeper.quit(pack(STAGED));
+        RecordAtJoin<String, String> next = login();
+        next.make("Wren", maker);
+        assertAll(() -> assertEquals(Optional.of(UNREAD_ONE), next.ownerLine()), () -> assertEquals(2, said.size()));
+    }
+
+    @Test
+    void aSecondLoginOnTheContainerTheQuitLeftIsToldOfTheRecordsUnreadItems() {
+        CompanionRecord.Unread ruby = new CompanionRecord.Unread(4, bytes("ruby"));
+        held = STAGED.withUnread(List.of(ruby));
+        RecordAtJoin<String, String> join = login();
+        assertTrue(join.goesOn("Wren", Optional.of(held.copy()), inMemory));
+        assertAll(() -> assertEquals(Optional.of(UNREAD_ONE), join.ownerLine()),
+                () -> assertEquals(List.of(JoinLines.unreadItemsForTheLog(1, "owner 42")), said));
+    }
+
+    @Test
+    void aSecondLoginMadeAsTheRecordSaysIsToldOfTheItemsItCannotReadNow() {
+        oneOfTheTwoCannotBeRead();
+        RecordAtJoin<String, String> join = login();
+        assertFalse(join.goesOn("Wren", Optional.empty(), inMemory));
+        assertAll(() -> assertEquals(Optional.of(UNREAD_ONE), join.ownerLine()),
+                () -> assertEquals(Optional.empty(), join.takeTheOwnerLine(), "the join's own line is another"),
+                () -> assertEquals(1, said.size()));
+    }
 }
