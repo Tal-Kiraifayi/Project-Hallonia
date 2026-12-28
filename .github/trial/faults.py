@@ -1,4 +1,4 @@
-# Not counted: twelve planted faults for the live twins of the record checks (#490) at e58fb66d244a401b7de37b20477f40b851ed2d2a.
+# Not counted: twelve planted faults for the live twins of the record checks (#490) at 440f21c17cebd24844745b7d4a5c6b35ada5bc76.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -161,7 +161,9 @@ STARTS = {
         'proofs': [('Planted fault g, never pushed: another saturation at every look, so each tick writes',
                     'live_record_write_time', 'FAIL', r''),
                    ('Planted fault g, never pushed: another saturation at every look, so each tick writes',
-                    'live_record_over_the_bound_is_whole', 'FAIL', r'')],
+                    'live_record_over_the_bound_is_whole', 'FAIL', r''),
+                   ('Planted fault g, never pushed: another saturation at every look, so each tick writes',
+                    'live_record_shift_click_with_no_room', 'FAIL', r'')],
     },
     # h: Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled
     'liveh': {
@@ -173,7 +175,9 @@ STARTS = {
              '     */\n    @EventHandler(priority = EventPriority.HIGHEST)\n    public void onOffHandKey(InventoryClickEvent event) {\n'),
         ],
         'proofs': [("Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled",
-                    'live_record_offhand_key_vetoed_later_moves_nothing', 'FAIL', r'')],
+                    'live_record_offhand_key_vetoed_later_moves_nothing', 'FAIL', r''),
+                   ("Planted fault h, never pushed: the off-hand key's exchange is made though it was cancelled",
+                    'live_pack_key_exchange_is_made_once_or_not_at_all_when_a_cancel_is_given_or_lifted', 'FAIL', r'')],
     },
     # i: Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click
     'livei': {
@@ -185,7 +189,9 @@ STARTS = {
              '     */\n    @EventHandler(priority = EventPriority.HIGHEST)\n    public void onPackClickLast(InventoryClickEvent event) {\n'),
         ],
         'proofs': [('Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click',
-                    'live_record_cancelled_click_wears_nothing', 'FAIL', r'')],
+                    'live_record_cancelled_click_wears_nothing', 'FAIL', r''),
+                   ('Planted fault i, never pushed: PackScreens.onPackClickLast hears a cancelled click',
+                    'live_record_pack_internal_move_is_in_the_record_when_the_packet_is_done', 'FAIL', r'')],
     },
     # j: Planted fault j, never pushed: a key whose cancel was lifted after ours is left to the game
     'livej': {
