@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -27,8 +28,15 @@ import java.util.function.Supplier;
  *       earlier form, which the next login brings back.</li>
  * </ul>
  * What is not proven is kept back and never handed out: a piece is rather gone than there twice.
+ *
+ * <p>With items in doubt ({@link ItemMoves}) nothing is handed out either, and what is still in the pack when its
+ * companion ends is lost: a known limit, LIM-20 in docs/known-issues.md.
  */
 public final class LeftOutAtTheQuit {
+    private static final String LOST_IN_DOUBT = "not handed back, and lost if it is still here when this companion"
+            + " ends: items are in doubt, so nothing is moved, and no record can hold it. This is not supported (known"
+            + " limit LIM-20)";
+
     /**
      * What is to be done with the pieces.
      *
@@ -97,32 +105,32 @@ public final class LeftOutAtTheQuit {
 
     /**
      * Hands out all that goes, and only then says what stays, so that no log keeps a proven piece back. A piece that
-     * throws, an Error too, keeps none of the others back.
+     * throws, an Error too, keeps none of the others back, and no line another; the first throw goes on after all that.
      *
+     * @param inDoubt whether items are in doubt, asked before each piece, since the one before may have left them so:
+     *     then the piece stays where it is, and the log says when it is lost
      * @param gives gives a piece to its owner; answers what of it was not surely taken
      * @param say told what is the matter with some pieces, and those pieces; not called if there are none
      */
-    public static <I> void handOver(Answer<I> answer, Function<I, List<I>> gives, BiConsumer<String, List<I>> say) {
+    public static <I> void handOver(Answer<I> answer, BooleanSupplier inDoubt, Function<I, List<I>> gives,
+                                    BiConsumer<String, List<I>> say) {
         List<I> notTaken = new ArrayList<>();
-        try {
-            handOut(answer.goes(), gives, notTaken);
-        } finally {
-            try {
-                sayIfAny("not proven to be in no record, so not handed over (" + answer.why() + ")", answer.keptBack(),
-                        say);
-            } finally {
-                sayIfAny("in no record, and not surely taken by the owner or the ground", notTaken, say);
-            }
+        List<I> lost = new ArrayList<>();
+        EachTried steps = new EachTried();
+        for (I piece : answer.goes()) {
+            steps.run(() -> {
+                if (inDoubt.getAsBoolean()) {
+                    lost.add(piece);
+                } else {
+                    handOut(piece, gives, notTaken);
+                }
+            });
         }
-    }
-
-    /** The first Error goes on once every piece was tried, with the later ones added to it. */
-    private static <I> void handOut(List<I> goes, Function<I, List<I>> gives, List<I> notTaken) {
-        EachTried pieces = new EachTried();
-        for (I piece : goes) {
-            pieces.run(() -> handOut(piece, gives, notTaken));
-        }
-        pieces.passOn();
+        steps.run(() -> sayIfAny("not proven to be in no record, so not handed over (" + answer.why() + ")",
+                answer.keptBack(), say));
+        steps.run(() -> sayIfAny("in no record, and not surely taken by the owner or the ground", notTaken, say));
+        steps.run(() -> sayIfAny(LOST_IN_DOUBT, lost, say));
+        steps.passOn();
     }
 
     private static <I> void handOut(I piece, Function<I, List<I>> gives, List<I> notTaken) {

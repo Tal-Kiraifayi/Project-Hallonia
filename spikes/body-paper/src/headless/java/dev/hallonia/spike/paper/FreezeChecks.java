@@ -56,7 +56,8 @@ final class FreezeChecks {
 
     static List<Check> all() {
         return List.of(new Freezes(), new JoinAfterIt(), new LiftedByTheMark(), new TriedAfterEachChange(),
-                new SavedBesideAnOpenLook(), new FrozenAtTheQuit(), new TwoOwners());
+                new SavedBesideAnOpenLook(), new FrozenAtTheQuit(), new TwoOwners(),
+                new WrongLoginIsSkipped());
     }
 
     private static Map<Integer, ItemStack> with(Map<Integer, ItemStack> pack, int slot, ItemStack item) {
@@ -221,11 +222,6 @@ final class FreezeChecks {
 
         final long linesWith(String words) {
             return lines.stream().filter(line -> line.contains(words)).count();
-        }
-
-        final boolean recordHolds(Map<Integer, ItemStack> items) {
-            Reading read = reading();
-            return read.record() != null && items.equals(PlayerRecord.Items.of(read.record()).slots());
         }
 
         // ---- the mark and the file ----
@@ -1048,6 +1044,101 @@ final class FreezeChecks {
         /** None if there is no record yet: the first write of an owner may be the one that throws. */
         private int recorded(Player owner, Material kind) {
             return recordOf(owner) == null ? 0 : inTheRecordOf(owner).getOrDefault(kind, 0);
+        }
+    }
+
+    /**
+     * The demo's own open record of an owner is asked to write for a login that is not its own: the other owner's
+     * player, and a second player of the very same id (a comparison of ids alone would let it through), each with the
+     * other owner's companion. It skips: both containers are compared at once, before any tick, and each still has
+     * its own pack. Each record's write for its own login is shown to work first. Fails on a record that writes for
+     * whoever asks: the foreign pack is then written into the container.
+     */
+    private static final class WrongLoginIsSkipped extends FreezeCheck {
+        private final RealPlayer.Login other = RealPlayer.Login.of("HalloniaChk105b");
+        private RealPlayer othersPlayer;
+        private DemoCompanion othersCompanion;
+
+        WrongLoginIsSkipped() {
+            super(105);
+        }
+
+        @Override
+        public String id() {
+            return "record_of_a_wrong_login_is_skipped";
+        }
+
+        @Override
+        public String claim() {
+            return "An open record asked to write for another owner's player, or for another player of its own id,"
+                    + " with the other owner's companion, skips and writes nothing: each of two owners keeps their"
+                    + " own pack in their own container, and each one's own write works";
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        RealPlayer.refuseIfTaken(other);
+                        ending.onEnd(() -> RealPlayer.takeAway(other));
+                        hearAs(demo, other.id());
+                        othersPlayer = RealPlayer.join(other, floor.middle());
+                        othersCompanion = demo.of(other.id());
+                        expect(othersCompanion != null, "not staged: nobody came for the second owner");
+                    }),
+                    doIt(() -> {
+                        if (othersCompanion != null) {
+                            asksTheRecords();
+                        }
+                    }),
+                    () -> verdict("each open record skipped a login that is not its own and kept its pack"));
+        }
+
+        private void asksTheRecords() {
+            packIs(JoinChecks.aPackOfItsOwn());
+            for (int slot : CompanionPack.CARRIED_SLOTS) {
+                othersCompanion.pack().getInventory().setItem(slot, null);
+            }
+            othersCompanion.pack().getInventory().setItem(5, new ItemStack(Material.COAL, 7));
+            othersCompanion.pack().getInventory().setItem(6,
+                    JoinChecks.named(Material.DIAMOND_SWORD, "The other's sword"));
+            othersCompanion.pack().tidy();
+            Player second = othersPlayer.asPlayer();
+            OwnerRecord first = demo.recordForTheChecks(login.id());
+            OwnerRecord ofTheOther = demo.recordForTheChecks(other.id());
+            expect(first.write(self(), companion) == WriteOutcome.HELD, "not staged: the first owner's own write");
+            expect(ofTheOther.write(second, othersCompanion) == WriteOutcome.HELD,
+                    "not staged: the second owner's own write");
+            Map<Integer, ItemStack> mine = heldBy(self());
+            Map<Integer, ItemStack> theirs = heldBy(second);
+            expect(mine.equals(carried()) && !theirs.isEmpty() && !mine.equals(theirs),
+                    "not staged: the records hold " + mine + " and " + theirs);
+            Player samePlayerAgain = sameIdAgain();
+            expect(samePlayerAgain != null && samePlayerAgain != self() && samePlayerAgain.getUniqueId()
+                    .equals(self().getUniqueId()), "not staged: no other player of the first owner's id");
+            expect(first.writeSettled(second, othersCompanion) == WriteOutcome.SKIPPED,
+                    "the first record wrote for the second owner's player");
+            expect(ofTheOther.writeSettled(self(), companion) == WriteOutcome.SKIPPED,
+                    "the second record wrote for the first owner's player");
+            if (samePlayerAgain != null) {
+                expect(first.writeSettled(samePlayerAgain, othersCompanion) == WriteOutcome.SKIPPED,
+                        "the first record wrote for another player of its own id");
+            }
+            expect(mine.equals(heldBy(self())), "the first container holds " + heldBy(self())
+                    + ", and should hold " + mine);
+            expect(theirs.equals(heldBy(second)), "the second container holds " + heldBy(second)
+                    + ", and should hold " + theirs);
+        }
+
+        /** A second player of the first owner's id that is not on the server: what its file gives. */
+        private Player sameIdAgain() {
+            self().saveData();
+            return RealPlayer.readFromFile(login, floor.middle().getWorld()).orElse(null);
+        }
+
+        private Map<Integer, ItemStack> heldBy(Player owner) {
+            return PlayerRecord.Items.of(recordOf(owner)).slots();
         }
     }
 }

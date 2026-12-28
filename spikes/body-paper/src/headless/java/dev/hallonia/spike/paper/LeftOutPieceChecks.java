@@ -17,6 +17,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BundleMeta;
 
 /**
  * Step 4 of the fix for #434, a piece in the companion's pack that is in no record, as its bytes can't be made: the
@@ -25,9 +26,10 @@ import org.bukkit.inventory.ItemStack;
  * stored-record page's section 3 and the ruling on this hand-over, not what a run gave; the pieces are counted from the
  * player's file and the world afterwards.
  *
- * <p>The door refuses such a piece from outside, so it becomes one inside the pack: the item codec takes amounts from 1
- * to 99, and a stack that lies in a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's
- * tests have it. Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * <p>The door refuses such a piece from outside, but with items in doubt it is not asked ({@link WithItemsInDoubt}). In
+ * every other check it becomes one inside the pack: the item codec takes amounts from 1 to 99, and a stack that lies in
+ * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's tests have it. The
+ * README names what each check has been run on, and what makes it fail.
  */
 final class LeftOutPieceChecks {
     private static final Material BONE = Material.BONE;
@@ -43,7 +45,7 @@ final class LeftOutPieceChecks {
 
     static List<Check> all() {
         return List.of(new GoesToTheOwnerAtAQuit(), new WithNoRoomForIt(), new TwinOfAStoredOne(),
-                new BeforeASecondLogin(), new AtTheStop(), new IsToldOfOnce());
+                new BeforeASecondLogin(), new AtTheStop(), new IsToldOfOnce(), new WithItemsInDoubt());
     }
 
     private static Map<Integer, ItemStack> with(Map<Integer, ItemStack> pack, int slot, ItemStack item) {
@@ -72,7 +74,7 @@ final class LeftOutPieceChecks {
             becomesUnstorable(slot);
         }
 
-        private static boolean hasNoBytes(ItemStack piece) {
+        static boolean hasNoBytes(ItemStack piece) {
             try {
                 ItemBytes.write(piece);
                 return false;
@@ -530,6 +532,131 @@ final class LeftOutPieceChecks {
                     until(this::hasABody),
                     ticks(A_FEW_TICKS),
                     doIt(() -> expectTold("back", WHILE_AWAY, 1)));
+        }
+    }
+
+    /**
+     * Items in doubt (issue 450): nothing is moved, so such a stack is not handed back at a quit and is lost with its
+     * companion. A known limit, LIM-20: the owner is warned before, the log says it, and the next companion comes.
+     *
+     * <p>No door is asked in doubt, so one stack comes in by a click; one becomes so in the pack, which passes no door
+     * at any time. A click puts at most a slot's fill into the pack, so the stack clicked in is one bundle with 100
+     * bones in it. Both are counted in the quit's own event, after the demo's handler: the game's own save would leave
+     * that bundle out of the player's file (fact P14 of the page), so the file alone could not show a hand-over.
+     */
+    private static final class WithItemsInDoubt extends LeftOutCheck {
+        private static final Material BUNDLE = Material.BUNDLE;
+        private static final int A_FEW_TICKS = 4;
+
+        /** The quits whose event was seen. */
+        private int quits;
+
+        WithItemsInDoubt() {
+            super(108);
+        }
+
+        @Override
+        public String id() {
+            return "left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so";
+        }
+
+        @Override
+        public String claim() {
+            return "Items in doubt over a live record: a stack no record can hold is shift-clicked into the pack, or"
+                    + " becomes so in it. The owner is told once, with the warning that it can't be handed back. At an"
+                    + " ordinary quit nothing is given or dropped, one line in the log names the stack and says that"
+                    + " it is not handed back and why, and at the next join a companion comes with what the record"
+                    + " holds";
+        }
+
+        private static ItemStack bundleWith(int bones) {
+            ItemStack bundle = new ItemStack(BUNDLE);
+            bundle.editMeta(BundleMeta.class, meta -> meta.addItem(new ItemStack(BONE, bones)));
+            return bundle;
+        }
+
+        private void isClickedIn() {
+            player.clickNow(ShadowRecordChecks.HOTBAR_RAW, 0, "QUICK_MOVE");
+            expect(inPack().getOrDefault(BUNDLE, 0) == 1 && inInventory(self()).isEmpty(), "not staged: clicked, in the"
+                    + " pack is " + inPack() + ", with the owner " + inInventory(self()));
+            self().closeInventory();
+        }
+
+        /** The words are spelled out, so that a line without the warning fails here. */
+        private long warnedOf(String name) {
+            String line = "I can't save this: " + name + ". Something went wrong as I moved items, so I can't hand it"
+                    + " back when you log out, and you can lose it if it is still in my pack then. Please take it out"
+                    + " now.";
+            return player.told().stream().filter(line::equals).count();
+        }
+
+        private long saidLost(String amountAndName) {
+            return lines.stream().filter(line -> line.contains("lost if it is still here when")
+                    && line.contains("items are in doubt") && line.contains("no record can hold")
+                    && line.contains("not supported") && line.contains("[" + amountAndName + "]")).count();
+        }
+
+        private void expectInDoubtAndLeftOut(String when, Material kind, String name, Map<Integer, ItemStack> own) {
+            expect(pack().moves().inDoubt() && !isFrozen(), when + ": not staged, in doubt "
+                    + pack().moves().inDoubt() + ", frozen " + isFrozen());
+            expectRecord(when, own);
+            expect(warnedOf(name) == 1 && toldOf(kind) == 0, when + ": warned of " + name + " " + warnedOf(name)
+                    + " times (1), told of it without the warning " + toldOf(kind) + " times (0): " + player.told());
+            atTheQuit(container -> isNotHandedBack(when, kind));
+        }
+
+        /** In the quit's own event: the demo's handler is done, and the game has not saved the player yet. */
+        private void isNotHandedBack(String when, Material kind) {
+            atTheQuit(container -> { });
+            quits++;
+            expectNoneOutsideThePack(when + ", the quit", kind);
+        }
+
+        private void expectNoneOutsideThePack(String when, Material kind) {
+            int owners = inInventory(self()).getOrDefault(kind, 0);
+            int lying = onTheGround().getOrDefault(kind, 0);
+            expect(owners == 0 && lying == 0, when + ": of " + kind + " the owner has " + owners
+                    + " (0), and on the ground are " + lying + " (0)");
+        }
+
+        private List<Step> isLostAtTheQuit(String when, Material kind, String amountAndName,
+                                           Map<Integer, ItemStack> own) {
+            return oneAfterTheOther(
+                    leaves(when, 0, () -> expect(saidLost(amountAndName) == 1, when + ": the log says "
+                            + saidLost(amountAndName) + " times (1) that " + amountAndName + " is lost: " + lines)),
+                    joins(() -> {
+                        expectPack(when + ", the join", own);
+                        expectNoneOutsideThePack(when + ", the join", kind);
+                        expect(companion != null && !pack().moves().inDoubt(), when
+                                + ", the join: nobody came, or items are still in doubt");
+                    }));
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> own = JoinChecks.aPackOfItsOwn();
+            return oneAfterTheOther(
+                    hasRecorded(own),
+                    List.of(doIt(() -> {
+                        OneMoveChecks.putInDoubt(pack());
+                        expect(hasNoBytes(bundleWith(TOO_MANY)) && !hasNoBytes(bundleWith(STORABLE)),
+                                "not staged: the bundle of " + TOO_MANY + " can be stored, or that of " + STORABLE
+                                        + " can't");
+                        self().getInventory().setItem(0, bundleWith(TOO_MANY));
+                        self().openInventory(packInventory());
+                    }), doIt(this::isClickedIn), ticks(A_FEW_TICKS),
+                            doIt(() -> expectInDoubtAndLeftOut("clicked in", BUNDLE, "bundle", own))),
+                    isLostAtTheQuit("clicked in", BUNDLE, "1 bundle", own),
+                    asANewPlayer(() -> { }, () -> { }),
+                    hasRecorded(own),
+                    List.of(doIt(() -> {
+                        OneMoveChecks.putInDoubt(pack());
+                        hasUnstorable(BONE, BONES_SLOT);
+                    }), ticks(A_FEW_TICKS),
+                            doIt(() -> expectInDoubtAndLeftOut("became so in the pack", BONE, "bone", own))),
+                    isLostAtTheQuit("became so in the pack", BONE, TOO_MANY + " bone", own),
+                    List.of(doIt(() -> expect(quits == 2, "the quit's event was seen " + quits + " times (2)")),
+                            this::whatCame));
         }
     }
 }

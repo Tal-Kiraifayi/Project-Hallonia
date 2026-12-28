@@ -111,13 +111,23 @@ There the pack is already as the click left it, and no save can come between. So
   door refuses, a stack that merges and one that splits, on the tree that has #452.
 - *The off-hand key and a number key over a slot of the pack:* the off hand is the one slot this window does not show,
   so the game announces nothing; a hotbar slot is announced only if it differs from before the click. Our click handler
-  makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`): both
+  makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`; the one
+  exception, items in doubt before the press, is at the end of this item): both
   stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
   each is given back what it held (`SlotExchange`, in the core). Both go through `ItemMoves` (#452) as the off-hand key's did on main: a move that threw and was undone is written as the pack then is, and one that leaves items in doubt is not written by the click. At `MONITOR` our handler cancels again a key's click
   whose cancel was lifted since, so that the game never makes the exchange as well. Our two other moves there (a click
   on a marker, a shift-click that puts something on) write at their end too. A number key whose hotbar button is not 0
   to 8 (-1, which Paper documents even for the off-hand key, or 9 from a constructed event) is cancelled and reads and
   writes no slot.
+  *With items in doubt before the press* (#450) our handler exchanges nothing (`PackRecordEvents.whileInDoubt`). A
+  number key's exchange is the game's own then, and the announced hotbar slot brings the write. The off-hand key is
+  refused over a live record, since nothing would announce that exchange before the tick, and is the game's own over a
+  shadow. The door is not asked then for any way in, and a pack over the bound loses nothing by it: it is still written
+  whole and only reported (section 5). A stack that no record can hold at all is a known limit,
+  [LIM-20](known-issues.md): it is left out, the owner is warned that it can't be handed back, and as nothing is moved
+  in doubt it is lost if it is still in the pack when that companion ends, as at an ordinary log-out, with a line in
+  the log (`LeftOutAtTheQuit`). No real item is known that this meets: the game's own file uses the same codec.
+  Hypothesis: read, not run.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
@@ -224,9 +234,10 @@ both are of the same moment. The game does so with the inventory itself, and the
 
 ### A piece whose bytes can't be made
 
-No door takes one in (section 5), so it can only become one inside the pack. No write throws and nothing freezes: the
-record is written without it. **The rule: its owner may take it out as soon as a good write has left it out, nobody
-puts it in, and it is not lost in silence.**
+No door takes one in (section 5), so it can only become one inside the pack. The one exception: while items are in
+doubt no door is asked, and the owner can put one in (LIM-20). No write throws and nothing freezes: the record is
+written without it. **The rule: its owner may take it out as soon as a good write has left it out; nobody puts it in,
+but for that exception; and it is not lost in silence.**
 
 - *First out of the record, then out of the pack.* It may go only once a good write has left it out, or the record
   would still hold what it was before, and it would be there twice. The base tells: a piece remembered there as left
@@ -238,11 +249,15 @@ puts it in, and it is not lost in silence.**
   would be in no record and would not be handed over. From the cursor it goes into the inventory as the window closes.
   A piece that became so in the tick in which the write failed stays, and goes back to its earlier form, as above
   (Proposed).
-- The owner is told once, by its name (Proposed): "I can't save this: (name). Please take it out before you log out."
+- The owner is told once per name, again when more of it are left out or doubt begins (Proposed): "I can't save this:
+  (name). Please take it out before you log out." While items are in doubt the line is (Proposed): "I can't save this:
+  (name). Something went wrong as I moved items, so I can't hand it back when you log out, and you can lose it if it is
+  still in my pack then. Please take it out now."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes each piece
   remembered as left out from the pack in memory and hands it to the owner before the game's save, after a frozen
   pack's last try too: into the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids
-  that drop, it is gone, or stays in memory at a second login. The log names it each time.
+  that drop, it is gone, or stays in memory at a second login. The log names it each time. With items in doubt none is
+  handed over: a known limit, LIM-20.
 - **What no place can promise:** the game saves the inventory and the ground with the same item codec. What that
   refuses, the game leaves out, or keeps in part, with a line in its log (P14). So handed over, it fares as any such
   item of a player's own; only taking it out and using it up in time is sure. The owner's ruling above is about a

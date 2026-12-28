@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
+import java.lang.management.ManagementFactory;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,7 +49,7 @@ final class JoinChecks {
     private static final int OFF_HAND = 41;
     /** Below what heals and above what starves, so that neither changes the health. */
     static final int HUNGRY = 7;
-    private static final double HURT = 11.0;
+    static final double HURT = 11.0;
     private static final double FULL_HEALTH = 20.0;
 
     private JoinChecks() {
@@ -61,7 +62,7 @@ final class JoinChecks {
                 new ThatIsAlteredInPlace(),
                 new ThatThrowsAtEachStep(),
                 new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin(),
-                new AfterABodyThatWouldNotGo());
+                new AfterABodyThatWouldNotGo(), new IdleLooksNearTheBound());
     }
 
     static ItemStack named(Material kind, String name) {
@@ -170,10 +171,19 @@ final class JoinChecks {
             CompanionMaker maker = new CompanionMaker(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME,
                     event -> { }, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
-                    clock(), CheckRecordFolders.fresh(), RecordUse.LIVE);
-            made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add,
-                    tries()), this::beforeTheWelcome);
+                    clock(), CheckRecordFolders.fresh(), use());
+            if (use() == RecordUse.SHADOW) {
+                made.shadowSeams(through(), bound(), lines::add);
+            } else {
+                made.liveSeams(new LiveRecord.Seams(this::container, this::decoding, RecordBound.BYTES, lines::add,
+                        tries()), this::beforeTheWelcome);
+            }
             return made;
+        }
+
+        /** How the next demo put at work uses its owners' records: live, but for a check that switches it. */
+        RecordUse use() {
+            return RecordUse.LIVE;
         }
 
         /** The time the demo goes by, for a wait to run out. */
@@ -327,6 +337,11 @@ final class JoinChecks {
             inside.set(FORMAT, PersistentDataType.INTEGER, format);
             container.set(PlayerRecord.KEY, PersistentDataType.TAG_CONTAINER, inside);
             return inside;
+        }
+
+        final boolean recordHolds(Map<Integer, ItemStack> items) {
+            Reading read = reading();
+            return read.record() != null && items.equals(PlayerRecord.Items.of(read.record()).slots());
         }
 
         /** The live container's record has this in its slots, and nothing beside or unread. */
@@ -1168,6 +1183,127 @@ final class JoinChecks {
                         expectPack("the join, 2 ticks on", own);
                         return whatCame();
                     }));
+        }
+    }
+
+    /**
+     * An idle look at a pack near the bound (issue 478), for the live record: the pack is made heavy until what the
+     * record counts is near {@link RecordBound#BYTES}, written, and then looked at again and again with nothing
+     * changed. It reports the time and the bytes allocated by the looks, and fails on a look that writes. No limit is
+     * set on the time or the bytes: none is given. The copies are not counted: the keeper's own count is not
+     * reachable from the plugin's classes.
+     */
+    private static final class IdleLooksNearTheBound extends JoinCheck {
+        private static final int LOOKS = 50;
+        private static final int WARM = 5;
+        private static final int ITEM_CHARACTERS = 50_000;
+        private int builds;
+
+        IdleLooksNearTheBound() {
+            super(106);
+        }
+
+        @Override
+        public String id() {
+            return "record_idle_look_near_the_bound_time_and_bytes";
+        }
+
+        @Override
+        public String claim() {
+            return "With the live record of a pack near the bound and nothing changed, " + LOOKS + " looks make no"
+                    + " write, and the time and the bytes of a look are reported";
+        }
+
+        @Override
+        RecordKeeper.Container container(RecordKeeper.Container usual) {
+            RecordKeeper.Container inner = super.container(usual);
+            return new RecordKeeper.Container() {
+                @Override
+                public Reading read() {
+                    return inner.read();
+                }
+
+                @Override
+                public RecordKeeper.Built build(CompanionRecord record, OptionalInt ofTry) {
+                    builds++;
+                    return inner.build(record, ofTry);
+                }
+
+                @Override
+                public RecordKeeper.SetAside buildOverWhatCannotBeRead(CompanionRecord first) {
+                    return inner.buildOverWhatCannotBeRead(first);
+                }
+            };
+        }
+
+        @Override
+        List<Step> script() {
+            return List.of(
+                    until(this::hasABody),
+                    doIt(() -> {
+                        long near = RecordBound.BYTES / 10 * 9;
+                        for (int slot = 0; slot < 36 && demo.recordCounted(login.id()) < near; slot++) {
+                            setSlot(slot, ShadowRecordChecks.ShadowCheck.heavy(Material.PAPER, ITEM_CHARACTERS,
+                                    slot + 1));
+                        }
+                        long counted = demo.recordCounted(login.id());
+                        expect(counted >= near && counted <= RecordBound.BYTES, "not staged: the pack counts "
+                                + counted + " of " + RecordBound.BYTES + " bytes");
+                        demo.recordNow(login.id());
+                    }),
+                    whenThen(this::recordHoldsThePack, this::looksIdle),
+                    () -> verdict(detail));
+        }
+
+        private String detail = "";
+
+        private boolean recordHoldsThePack() {
+            Reading read = reading();
+            return read.record() != null && carried().equals(PlayerRecord.Items.of(read.record()).slots());
+        }
+
+        private void looksIdle() {
+            OwnerRecord record = demo.recordForTheChecks(login.id());
+            for (int look = 0; look < WARM; look++) {
+                expect(record.writeSettled(self(), companion) == WriteOutcome.HELD, "a warming look was not held");
+            }
+            int buildsBefore = builds;
+            long bytesBefore = allocatedHere();
+            long slowest = 0;
+            int notHeld = 0;
+            long begun = System.nanoTime();
+            for (int look = 0; look < LOOKS; look++) {
+                long lookBegun = System.nanoTime();
+                if (record.writeSettled(self(), companion) != WriteOutcome.HELD) {
+                    notHeld++;
+                }
+                slowest = Math.max(slowest, System.nanoTime() - lookBegun);
+            }
+            long total = System.nanoTime() - begun;
+            long bytes = bytesBefore < 0 ? -1 : allocatedHere() - bytesBefore;
+            int idleBuilds = builds - buildsBefore;
+            expect(notHeld == 0, notHeld + " of " + LOOKS + " idle looks were not held");
+            expect(idleBuilds == 0, idleBuilds + " writes in " + LOOKS + " idle looks");
+            // The control: the same look, with the pack changed, does build.
+            ItemStack changed = packInventory().getItem(0);
+            setSlot(0, ShadowRecordChecks.ShadowCheck.heavy(Material.PAPER, ITEM_CHARACTERS, 99));
+            int buildsBeforeChange = builds;
+            expect(record.writeSettled(self(), companion) == WriteOutcome.HELD, "the changed pack was not held");
+            expect(builds > buildsBeforeChange, "not staged: a changed pack made no write");
+            setSlot(0, changed);
+            detail = Checks.fmt("pack counts %d bytes of %d; %d idle looks of writeSettled, all held: %d us in all,"
+                            + " the slowest %d us; %s; %d writes, copies not counted",
+                    demo.recordCounted(login.id()), RecordBound.BYTES, LOOKS, total / 1_000, slowest / 1_000,
+                    bytes < 0 ? "allocation not measured" : (bytes / LOOKS) + " bytes allocated a look", idleBuilds);
+        }
+
+        /** Bytes the server thread has allocated so far; -1 where the JVM cannot say. */
+        private static long allocatedHere() {
+            if (ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean sun
+                    && sun.isThreadAllocatedMemorySupported()) {
+                return sun.getThreadAllocatedBytes(Thread.currentThread().threadId());
+            }
+            return -1;
         }
     }
 }
