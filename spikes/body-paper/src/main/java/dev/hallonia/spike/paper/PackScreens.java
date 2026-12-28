@@ -209,9 +209,9 @@ final class PackScreens implements Listener {
      * written. Limit: a lift at MONITOR after ours stays open.
      *
      * @platform.paper refusal-recancel-at-monitor: InventoryClickEvent#setCancelled at EventPriority.MONITOR departs
-     *     from the rule that a MONITOR handler changes nothing (Paper 26.3). Hypothesis (new, not run): the checks
-     *     of a lift at HIGHEST after ours (floors 37 to 39, live 136 to 138) show it;
-     *     a lift at MONITOR after ours is not covered.
+     *     from the rule that a MONITOR handler changes nothing (Paper 26.3). Tested on a server (GitHub run 120
+     *     on 1bcec7ea) by the checks of a lift at HIGHEST after ours (floors 37 to 39, live 136 to 138), which fail
+     *     without it; a lift at MONITOR after ours is not covered.
      * @platform.neoforge refusal-recancel-at-monitor: Not built.
      */
     @EventHandler(priority = EventPriority.MONITOR)
@@ -327,7 +327,7 @@ final class PackScreens implements Listener {
      * limit: a lift at MONITOR after ours stays open.
      *
      * @platform.paper refusal-recancel-at-monitor-drag: InventoryDragEvent#setCancelled at EventPriority.MONITOR, as
-     *     for a click ({@link #onPackClickSeen}). Hypothesis (new, not run).
+     *     for a click ({@link #onPackClickSeen}). Tested on a server by the same run and checks.
      * @platform.neoforge refusal-recancel-at-monitor-drag: Not built.
      */
     @EventHandler(priority = EventPriority.MONITOR)

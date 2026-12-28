@@ -3117,8 +3117,8 @@ final class ShadowRecordChecks {
         public String claim() {
             return "On the owner's kept window of a pack that " + (leaving ? "is leaving" : "was handed over")
                     + ", with free space and another plugin lifting the cancel at HIGH and again at HIGHEST after ours:"
-                    + " a shift-click, a pick-up,"
-                    + " a drag, the off-hand key and a number key move nothing, each with its cancel lifted once, and"
+                    + " a shift-click, a pick-up, a drag, the off-hand key and a number key move nothing, each cancel"
+                    + " lifted once per priority, and"
                     + " the owner's slots and the pack's in the file are each as they were";
         }
 
