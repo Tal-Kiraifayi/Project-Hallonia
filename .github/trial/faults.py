@@ -1,4 +1,4 @@
-# Not counted: the full run of #479 (at most five searches for a way start on a tick) at 0d294f97d0a0084c01003457947e02f366bfff74.
+# Not counted: the full run of #479 (at most five searches for a way start on a tick) at 7182198cecbf4805dc640862623ef316bf5ae6cf.
 # Each start holds one fault that one of the two checks of SearchTurnChecks must see.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
