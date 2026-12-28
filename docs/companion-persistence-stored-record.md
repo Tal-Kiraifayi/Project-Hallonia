@@ -123,9 +123,22 @@ There the pack is already as the click left it, and no save can come between. So
   number key's exchange is the game's own then, and the announced hotbar slot brings the write. The off-hand key is
   refused over a live record, since nothing would announce that exchange before the tick, and is the game's own over a
   shadow. The door is not asked then for any way in, and a pack over the bound loses nothing by it: it is still written
-  whole and only reported (section 5). A stack that no record can hold at all is the exception: it is left out and the
-  owner is told, but in doubt nothing is given back (`GiveToOwner.give`), so the companion's end loses it, at an
-  ordinary log-out too. Open: to be closed before live records are switched on. Hypothesis: read, not run.
+  whole and only reported (section 5). A stack that no record can hold at all is left out and the owner is told, as
+  without doubt, and at the last write it goes to them in doubt too (`GiveToOwner.giveLast`, `ItemMoves.runLast`):
+  - *Why there and not at the door.* A door sees only what comes in. A stack that becomes so inside the pack, or was
+    there before the doubt, passes none; and in doubt the number key is the game's own. The last write is the one place
+    that all of them reach, and what is kept there ends with the companion.
+  - *Why it makes no second one.* In doubt no move of ours is begun, so that at most one move is wrong; it says nothing
+    against the owner's inventory, which the game's clicks go on filling. The piece handed over is surely in no record
+    (`LeftOutAtTheQuit`) and leaves the pack first; if its slot still holds it, it is not given. What the
+    inventory takes is in it once and the rest goes to the ground. If the inventory throws and can't be put back, the
+    piece goes nowhere else and the log names it.
+  - *Limits.* If the move that left the doubt had doubled this very stack, both stay, as they do for a stack that the
+    record holds. A second move can now go wrong in doubt, by this piece alone. A killed server hands nothing over, and
+    what the game itself can't save of the piece is not supported (section 3, "What no place can promise").
+
+  Hypothesis: read, not run; its check is `left_out_piece_goes_to_the_owner_at_a_quit_with_items_in_doubt`. A slot that
+  keeps the piece when it is emptied is staged by no check.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
@@ -236,9 +249,9 @@ both are of the same moment. The game does so with the inventory itself, and the
 
 ### A piece whose bytes can't be made
 
-No door takes one in (section 5), so it can only become one inside the pack. No write throws and nothing freezes: the
-record is written without it. **The rule: its owner may take it out as soon as a good write has left it out, nobody
-puts it in, and it is not lost in silence.**
+No door takes one in (section 5), so it can only become one inside the pack, or come in while items are in doubt, when
+no door is asked. No write throws and nothing freezes: the record is written without it. **The rule: its owner may take
+it out as soon as a good write has left it out, nobody puts it in, and it is not lost in silence.**
 
 - *First out of the record, then out of the pack.* It may go only once a good write has left it out, or the record
   would still hold what it was before, and it would be there twice. The base tells: a piece remembered there as left
@@ -253,7 +266,8 @@ puts it in, and it is not lost in silence.**
 - The owner is told once, by its name (Proposed): "I can't save this: (name). Please take it out before you log out."
 - *Still there at a log-out of either kind, or at a stop:* the same handler writes the record, then takes each piece
   remembered as left out from the pack in memory and hands it to the owner before the game's save, after a frozen
-  pack's last try too: into the inventory, else to the ground at their feet (`GiveToOwner`). If another plugin forbids
+  pack's last try too, and with items in doubt: into the inventory, else to the ground at their feet
+  (`GiveToOwner`). If another plugin forbids
   that drop, it is gone, or stays in memory at a second login. The log names it each time.
 - **What no place can promise:** the game saves the inventory and the ground with the same item codec. What that
   refuses, the game leaves out, or keeps in part, with a line in its log (P14). So handed over, it fares as any such

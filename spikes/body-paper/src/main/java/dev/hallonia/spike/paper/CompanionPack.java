@@ -177,7 +177,8 @@ final class CompanionPack implements InventoryHolder {
 
     /**
      * The one way to the door. Whether items are in doubt comes first: then the door is not asked and says nothing, as
-     * no move of ours is begun ({@link ItemMoves}) and the game's plain clicks go on.
+     * no move of ours is begun ({@link ItemMoves}) and the game's plain clicks go on. A stack that no record can hold
+     * may come in so; its owner has it back at the last write ({@link DemoCompanion#givesUp}).
      */
     private String askTheDoor(List<ItemStack> incoming, List<ItemStack> displaced, Door.Move move) {
         return moves.inDoubt() ? null : door.refusal(incoming, displaced, move);
@@ -233,13 +234,18 @@ final class CompanionPack implements InventoryHolder {
         return noRoom;
     }
 
-    /** Takes out one stack that is this very piece, data and amount too, whichever slot it is in; false if none is. */
+    /**
+     * Takes out one stack that is this very piece, data and amount too, whichever slot it is in. False if none is, or
+     * if the slot still holds it afterwards (one that took no write may be why items are in doubt): given away as well,
+     * it would be there twice.
+     */
     boolean takeOut(ItemStack piece) {
         for (int slot : CARRIED_SLOTS) {
             if (piece.equals(inventory.getItem(slot))) {
                 inventory.setItem(slot, null);
+                boolean isOut = !piece.equals(inventory.getItem(slot));
                 markEmptySlots();
-                return true;
+                return isOut;
             }
         }
         return false;

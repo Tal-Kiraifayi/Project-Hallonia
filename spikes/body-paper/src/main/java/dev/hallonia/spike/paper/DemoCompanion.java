@@ -820,7 +820,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * A piece that is in no record goes to its owner at the last write of their login (the record's page, section 3):
      * taken out of the pack, or from beside it, first, then given. What nobody took is kept beside the pack, but for a
      * piece of which it is not known whether the owner has it: that one is given and kept nowhere else. It is the one
-     * way to the owner that a standstill doesn't close: the record is closed by then.
+     * way to the owner that neither a standstill nor items in doubt close: the record is closed by then, and nothing
+     * after this could bring the piece back. It makes no second one: the piece is in no record, and is given only once
+     * it is out of the pack. If the move that left the doubt had doubled this very piece, both stay, as they were.
      *
      * @return the part that is not surely with the owner or on the ground at their feet; empty if all of it is
      */
@@ -830,7 +832,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         GiveToOwner.Given given;
         try {
-            given = GiveToOwner.give(owner, piece, pack.moves(), this::say);
+            given = GiveToOwner.giveLast(owner, piece, pack.moves(), this::say);
         } catch (GiveBack.UndoFailed unknown) {
             // Whether the owner has it is not known: it is given and kept nowhere else.
             return List.of(piece);
