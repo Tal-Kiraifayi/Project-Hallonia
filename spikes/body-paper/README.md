@@ -866,7 +866,7 @@ When the shadow goes, so does the one line in `Checks.all` that adds them;
 `ShadowRecordChecks.live`, and each later check stands in another arena.
 
 The rules are those of the [stored-record page](../../docs/companion-persistence-stored-record.md), by its sections;
-section 10 is in pull request #484 until that is merged. Of the 33 rules of the shadow's checks:
+section 10 came with #484. Of the 33 rules of the shadow's checks:
 
 | Over the live record | How many | Which |
 |---|---|---|
@@ -1714,7 +1714,7 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
 3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:` and that server's own port (the test server's is 25598).
 
-**Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with `-dirty` added if files had been changed since that commit. The server log has it at start as `SPIKE|build|0.0.1+<commit>`, and in game `/version HalloniaBodySpike` shows it. The test server on `localhost:25598` runs `main` and is redeployed after every merge into it (**pause that before the merge that brings the update of "What a companion keeps" below, and resume it only after the last of that update's steps**), so give that commit with a test result and do not rely on a build named in a document.
+**Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with `-dirty` added if files had been changed since that commit. The server log has it at start as `SPIKE|build|0.0.1+<commit>`, and in game `/version HalloniaBodySpike` shows it. The test server on `localhost:25598` runs `main` and is redeployed after every merge into it (**not now: that update of "What a companion keeps" below is merged (#498), so redeploys stay paused until the last of its steps is done**), so give that commit with a test result and do not rely on a build named in a document.
 
 4. Type `stop` in the server window when done.
 
