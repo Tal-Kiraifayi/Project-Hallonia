@@ -123,8 +123,9 @@ There the pack is already as the click left it, and no save can come between. So
   number key's exchange is the game's own then, and the announced hotbar slot brings the write. The off-hand key is
   refused over a live record, since nothing would announce that exchange before the tick, and is the game's own over a
   shadow. The door is not asked then for any way in, and a pack over the bound loses nothing by it: it is still written
-  whole and only reported (section 5). A stack that no record can hold at all is the exception: it is left out, the
-  owner is told and gets it back at the log-out, and a crash before that loses it. Hypothesis: read, not run.
+  whole and only reported (section 5). A stack that no record can hold at all is the exception: it is left out and the
+  owner is told, but in doubt nothing is given back (`GiveToOwner.give`), so the companion's end loses it, at an
+  ordinary log-out too. Open: to be closed before live records are switched on. Hypothesis: read, not run.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
