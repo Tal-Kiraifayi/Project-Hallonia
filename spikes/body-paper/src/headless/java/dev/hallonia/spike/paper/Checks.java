@@ -100,6 +100,7 @@ final class Checks {
         checks.addAll(WorkerMoveChecks.all());
         checks.addAll(StandstillChecks.all());
         checks.addAll(LeftOutPieceChecks.all());
+        checks.addAll(DoubtChecks.all());
         checks.addAll(BackWhenAiTalksChecks.all());
         checks.addAll(WalkWhileNotTickedChecks.all());
         // Last but one: a check's arena is by its place in this list; the last is kept for #471.

@@ -111,13 +111,19 @@ There the pack is already as the click left it, and no save can come between. So
   door refuses, a stack that merges and one that splits, on the tree that has #452.
 - *The off-hand key and a number key over a slot of the pack:* the off hand is the one slot this window does not show,
   so the game announces nothing; a hotbar slot is announced only if it differs from before the click. Our click handler
-  makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`): both
+  makes both exchanges whole itself at `HIGHEST`, cancels the game's, and writes (`PackRecordEvents.exchange`; the one
+  exception, items in doubt before the press, is at the end of this item): both
   stacks are read, the door is asked, each place is written once, both are read again, and if they are not exchanged
   each is given back what it held (`SlotExchange`, in the core). Both go through `ItemMoves` (#452) as the off-hand key's did on main: a move that threw and was undone is written as the pack then is, and one that leaves items in doubt is not written by the click. At `MONITOR` our handler cancels again a key's click
   whose cancel was lifted since, so that the game never makes the exchange as well. Our two other moves there (a click
   on a marker, a shift-click that puts something on) write at their end too. A number key whose hotbar button is not 0
   to 8 (-1, which Paper documents even for the off-hand key, or 9 from a constructed event) is cancelled and reads and
   writes no slot.
+  *With items in doubt before the press* (#450) our handler exchanges nothing (`PackRecordEvents.whileInDoubt`). A
+  number key's exchange is the game's own then, and the announced hotbar slot brings the write. The off-hand key is
+  refused over a live record, since nothing would announce that exchange before the tick, and is the game's own over a
+  shadow. The door is not asked then for any way in, which loses nothing: a pack over the bound is still written whole
+  and only reported (section 5). Hypothesis: read, not run.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
