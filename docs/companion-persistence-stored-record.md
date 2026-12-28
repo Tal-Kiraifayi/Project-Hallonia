@@ -509,9 +509,9 @@ run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52053026879)
 | P13. A click or a drag in a window a plugin opened: the event, the game's move, then in the same call `broadcastChanges`, which fires `PlayerInventorySlotChangeEvent` for each changed slot of the player's inventory that the window shows (not the off hand). A throw fires `PlayerDropItemEvent` once the item has left its slot or the cursor; cancelled, the item goes to the inventory, and what finds no room there the game itself loses | `ServerGamePacketListenerImpl.handleContainerClick`, `AbstractContainerMenu` `doClick`, `triggerSlotListeners`; the listener in `ServerPlayer`; `CraftHumanEntity.openCustomInventory`, `CraftContainer` (its lower slots are the player's own inventory); `LivingEntity.drop` | Step 3 |
 | P14. `set` on a container checks, converts, then does one `HashMap.put`; a nested container read from it is a copy. An item's bytes: the game's item codec (`getOrThrow`; amounts 1 to 99), then compressed NBT. The game's save of the inventory and of an item on the ground uses the same codec: on an error it logs, and stores only the part that could be written, if any | `CraftPersistentDataContainer.set`, `CraftPersistentDataTypeRegistry`, `CraftItemStack.serializeAsBytes`, `MCUtil.serializeTagToBytes`; `Inventory.save`, `ItemEntity.addAdditionalSaveData`, `TagValueOutput` | Step 3; the game's own save: no |
 | P15. An operator's entity query answers with all of the entity's data, a player's container included; the reader of that packet allows 2,097,152 charged bytes, the player's file is read without a limit | `ServerGamePacketListenerImpl.handleEntityTagQuery`, `ClientboundTagQueryPacket`, `FriendlyByteBuf.readNbt`, `NbtAccounter.defaultQuota` | No |
-| P16. A click: every branch that adds to a slot of the window begins with a stack on the cursor, or changes a slot of the owner's, or is the off-hand key. A drag: the cursor is lowered before the event; after it, unless refused, each slot is set to the event's own stack, which fills only empty slots or adds to the same item; refused, the old cursor is put back. Between the event and the move nothing else runs | `AbstractContainerMenu` `doClick`, `broadcastFullState`; Paper's patches of `AbstractContainerMenu` and `ServerGamePacketListenerImpl` | Verified by reading; the click checks of section 10.4 |
+| P16. A click: every branch that adds to a slot of the window begins with a stack on the cursor, or changes a slot of the owner's, or is the off-hand key. A drag: the cursor is lowered before the event; after it, unless refused, each slot is set to the event's own stack, which fills only empty slots or adds to the same item; refused, the old cursor is put back. Between the event and the move nothing else runs | `AbstractContainerMenu` `doClick`, `broadcastFullState`; Paper's patches of `AbstractContainerMenu` and `ServerGamePacketListenerImpl` | Verified by reading. Played by `record_pack_internal_move_is_in_the_record_when_the_packet_is_done` and `record_pack_internal_move_trace_has_a_write_before_the_move`, on the shadow only; none yet on the live record |
 | P17. A player's save fires no event, before or after | Paper's patches of `PlayerList` (`save`) and `PlayerDataStorage` (`save`); the API's event names | No |
-| P18. A shift-click from the owner's inventory goes into all 45 slots of the pack's window: first onto equal stacks, then into an empty one | `ChestMenu.quickMoveStack`, `CraftContainer` | `door_asks_where_the_item_goes` |
+| P18. A shift-click from the owner's inventory goes into all 45 slots of the pack's window: first onto equal stacks, then into an empty one | `ChestMenu.quickMoveStack`, `CraftContainer` | `door_asks_where_the_item_goes`, on the shadow only; none yet on the live record |
 | P19. The player's file is one gzip stream. `Server.getOfflinePlayer` gives the online player if there is one, so the API can't read the file while the owner is on | `NbtIo.writeCompressed`; `CraftServer.getOfflinePlayer` | `write_that_threw_is_lifted_by_the_mark` |
 
 **After a killed process** the player's file is the one of the last save that worked: with Paper's default, one is
@@ -542,7 +542,7 @@ core part of step 2 is shared.
 ## 10. Step 4: the live record, built and not switched on
 
 - **Status:** built and merged (#482) behind the start option `-Dhallonia.spike.records=live`; players still get the shadow. What is left before the switch is section 11. Decisions are Proposed unless 10.1 says Confirmed.
-- **Evidence:** the checks named here are Tested in full Paper runs, five of five (run 110). What no run has shown is in 10.8.
+- **Evidence:** the checks of the live record (10.2) are Tested in two runs of the branch `trial/github-server-checks`: [run 110](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52203717663), at the head of #482, five of five; [run 111](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52204592244), one pass of five failed one meal check, a fault of the check (HAL-CHK-27, #483). A check named here without its record is Tested on the shadow only. What no run has shown is in 10.8.
 - **Where this section and sections 3 to 7 differ, this one holds;** the places are marked there.
 - **Solution type:** plain code, tier 0, no model. It degrades by standing still, never by guessing.
 
@@ -567,7 +567,7 @@ The earlier answers are quoted in sections 1 and 3 and in [the first page](compa
 - `RecordUse` is chosen once for a demo, where it is made (`SpikePlugin`): `SHADOW`, or `LIVE`. No player has an option, a command or a setting for it.
 - The plugin's own demo is `LIVE` only if the option is given and the server's main world is the start check's own (`demo-start-check`). In any other world the option is ignored, with one line, because the jar people test holds the checks too.
 - The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
-- The checks of the live record (`JoinChecks`, `SecondLoginChecks`, `FreezeChecks`, `StandstillChecks`, `LeftOutPieceChecks`, three stop and kill rows) make their demos `LIVE` themselves. The 33 checks of `ShadowRecordChecks` run on the shadow only.
+- The checks of the live record (`JoinChecks`, `SecondLoginChecks`, `FreezeChecks`, `StandstillChecks`, `LeftOutPieceChecks`, three stop and kill rows) make their demos `LIVE` themselves. The 33 entries of `ShadowRecordChecks.all()` (28 classes; a class with parameters counts once for each instance, each with its own id) run on the shadow only.
 
 ### 10.3 Reading at a join
 
@@ -646,17 +646,17 @@ Section 7 holds. Going back, or a newer version run and then this one, is not su
 |---|---|---|
 | A worker's refused or split pick-up and furnace moves (`Pickup`, `SmeltErrand`, three sites): item lost or doubled | None; planned `record_pickup_by_the_worker`, `record_furnace_result_by_the_worker`, `record_furnace_one_back_to_burn`, `record_furnace_rest_comes_back` | Open, Hypothesis |
 | Old player files: one from before the record, one with a shadow, one with a record of a newer format | None; planned `old_save_joins_the_new_version`, with files made once by older builds | Open |
-| The 33 checks of `ShadowRecordChecks` run on the shadow only: faults only live use has | None; each wants a live twin | Open, Hypothesis |
+| The 33 entries of `ShadowRecordChecks.all()` run on the shadow only (counted as in 10.2): faults only live use has | None on the live record; each wants a live twin, among them the click checks and `door_asks_where_the_item_goes` | Open, Hypothesis |
 | `join_after_a_heavy_box_was_refused`, `piece_without_bytes_goes_to_its_owner`, `two_equal_pieces_without_bytes` | Named in the design, not built; `LeftOutPieceChecks` holds the hand-over | Open |
-| Another plugin changes a click, then a save and a crash: an item lost or doubled | None can show it: it is the case of LIM-17, widened | Proposed: the owner decides; recommended accept |
-| An oversized hot-bar stack (only a command or another plugin makes one) is refused with a line | The refusal is built and was seen in a run | Proposed: the owner decides; recommended refuse |
-| New texts: `WorkLines`, `PackDoor`, `JoinLines` | The checks read them | Proposed: the owner decides |
+| Another plugin changes a click, then a save and a crash: an item lost or doubled | None can show it. Proposal to widen LIM-17, which covers another plugin's save in the middle of a click, to a change of the click itself | Proposed; recommended: accept. The owner has not answered |
+| An oversized hot-bar stack (only a command or another plugin makes one) is refused with a line | The refusal is built and was seen in a run | Proposed; recommended: refuse. The owner has not answered |
+| New texts: `WorkLines`, `PackDoor`, `JoinLines` | The checks read them | Proposed; the owner has not answered |
 | `WorkLines` says a companion "loses the pack" and `OwnerLine` says "what they carry is lost": untrue once live | None | Open; wording, changed with the switch |
 | `/companion kit` asks no door; it is written, with a warning | None | Open, low |
 | `asksToBeReplaced` outlives a death in a standstill: a healthy companion replaced, its job dropped | None | Open, low, Hypothesis |
 | A wrong login's record is skipped (`LiveRecord`) | None; `DemoMode` filters first, so nothing is lost | Open, low |
-| The meal check failed once (run 111, pass 5): a check fault | Draft #483 | Open |
-| #473 (a refusal repeated at `HIGHEST` and `MONITOR`) | `shut_pack_stays_shut_when_a_cancel_is_lifted`, `handed_over_pack_stays_shut_when_a_cancel_is_lifted`, `not_the_owners_pack_moves_nothing` | Tested; close it. One gap: on another player's pack only two of the moves are tried with the cancel lifted |
+| The meal check failed once ([run 111](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52204592244), pass 5): a fault of the check (HAL-CHK-27) | Draft #483 | Open |
+| #473 (a refusal repeated at `HIGHEST` and `MONITOR`) | `shut_pack_stays_shut_when_a_cancel_is_lifted`, `handed_over_pack_stays_shut_when_a_cancel_is_lifted`, `not_the_owners_pack_moves_nothing` | Tested on the shadow, so the issue is closed for what players use today; open for the live record: the same checks must run live before the switch. One gap: on another player's pack only two of the moves are tried with the cancel lifted |
 | #478 (the shadow still copies at every look; the time and bytes of an idle look near the bound) | `record_write_time` times writes only | Open |
 
 Issues #442 and #458 don't block the switch; #456, a check flake, can spoil five of five.
