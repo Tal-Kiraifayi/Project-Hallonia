@@ -359,13 +359,19 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-690 checks; 686 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). It is main's
-689 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others are renamed
+693 checks; 689 are expected to pass, and the other 4 are known gaps (Hypothesis: these have not run together yet). It is
+main's 692 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others are renamed
 (`shadow_demo_join_after_a_hurt_body_went_has_full_health`, `shadow_demo_fresh_after_a_hurt_body_went_has_full_health`).
+Before the join with #493: 690 checks, 686 passed and only the 4 known gaps failed in one local run on Windows,
+2026-12-28, at d97aef7b.
 
-Before it: 689 checks; 685 are expected to pass, and the other 4 are known gaps (Tested: the five full Paper passes of
-GitHub run 120, on 1bcec7ea, where it was joined with #490 and #492). The newest is of an item of the record that
-can't be read (`join_an_unreadable_item_is_kept_and_told`, floor number 150;
+Before it: 692 checks, 688 expected to pass, the same 4 known gaps (Tested: the five full Paper passes of
+GitHub run 122, on 5872969e). The three newest, floors 153 to 155, are of a hand-over on the request screen over the
+live record: `request_screen_hand_over_refused_is_whole_in_the_live_record` and its two kin (#493).
+
+Before them: 689 checks, 685 expected to pass, the same 4 gaps (Tested: the five full Paper passes of GitHub run 120,
+on 1bcec7ea, where it was joined with #490 and #492). The newest of those is of an item of the record that can't be
+read (`join_an_unreadable_item_is_kept_and_told`, floor number 150;
 [Files from before](#files-from-before-and-the-record-off-and-on-again)).
 
 Before it: 688 checks, 684 expected to pass, the same 4 gaps (Tested: the five full Paper passes of GitHub run 119, on
@@ -878,6 +884,9 @@ section 10 is in pull request #484 until that is merged. Of the 33 rules of the 
 | `live_number_key_button_outside_the_hotbar_cancels_and_moves_nothing` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1, and failed with the fault named here | No hotbar slot, no exchange; with 8 it is one, and is written (10.4). | `LiveRecord.write` says HELD and writes nothing |
 | `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1, and failed with the fault named here; on this commit it takes the checks' default demo instead of asking for the live record by name (Hypothesis until its run), so that it fails with a default gone back to the shadow | The twin of `shadow_demo_join_after_a_hurt_body_went_has_full_health`, whose rule is another here: a join brings the companion as they went, and the health of a companion with no body is what was kept for its next one (1, 2, 10.3). The first body after the join has exactly the health the last one went with, not 20. The stand-in's record stays in memory: no file is read. It has its own name, as "has full health" would be false. | `CompanionMaker.makeAsItWent` takes the record's health for absent |
 | `live_demo_fresh_after_a_hurt_body_went_has_full_health` | Hypothesis: new on this commit, not run yet. Run 117, a trial on 76e5ba9d never merged, had the demo checks' default over the live record and its twin of this check passed | `/companion fresh` reads no record (10.3): the new companion's first body has 20, as over the shadow. The page has no sentence of its own on a fresh companion's health over the live record; 10.3 is its rule. It takes the checks' default demo | The default back on the shadow does not fail it: the rule is the same on both. `live_demo_join_after_a_hurt_body_went_has_the_health_it_went_with` is the one that pins the default |
+| `request_screen_hand_over_refused_is_whole_in_the_live_record` | Tested in the five full Paper passes of GitHub run 122 on 5872969e; failed there with the fault of the last column | Floor 153. A stack too heavy for the record handed over with room in the pack: the owner is told once, the stack stays in its price slot, pack and record gain nothing; the file at the click's end, a tick later and after the screen is shut has each kind once. | `RequestMenu.handOver` ignores the answer of `refusalForHandOver` |
+| `request_screen_hand_over_merged_is_whole_in_the_live_record` | Tested in the five full Paper passes of GitHub run 122 on 5872969e; failed there with the fault of the last column | Floor 154. 3 of 5 cobblestone go onto an equal stack of 10 (13 in slot 0, no other slot), 2 stay in the price slot and come back at the close; the file at the click's end and after the tick has each kind once. | An equal stack that could take the whole part is left as it was and the part counts as added, so 3 cobblestone vanish |
+| `request_screen_hand_over_split_is_whole_in_the_live_record` | Tested in the five full Paper passes of GitHub run 122 on 5872969e; failed there with the fault of the last column | Floor 155. 3 of 5 cobblestone meet a stack of 62: 2 fill it, 1 goes to another slot, 2 stay in the price slot; the file at the click's end and after the tick has each kind once. | The rest that did not fit the equal stack is forgotten |
 
 ### A join that reads the record
 
