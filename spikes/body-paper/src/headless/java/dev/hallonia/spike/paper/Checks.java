@@ -114,6 +114,8 @@ final class Checks {
         checks.addAll(ShadowRecordChecks.live());
         // Last of all, as it has an arena of its own.
         checks.addAll(BodyCountChecks.live());
+        // After that one, so that its arena does not move: these use floors of their own in the End, no arena.
+        checks.addAll(RequestScreenChecks.all());
         return checks;
     }
 
