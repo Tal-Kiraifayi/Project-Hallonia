@@ -11,6 +11,5 @@ total	641
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
-record_number_key_with_items_in_doubt_asks_the_door_first	FAIL	A number key with items in doubt is left to the game with no door asked
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
