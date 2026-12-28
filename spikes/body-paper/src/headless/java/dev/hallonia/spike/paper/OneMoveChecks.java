@@ -1266,12 +1266,12 @@ final class OneMoveChecks {
             return nobody(() -> { });
         }
 
-        /** As above; {@code recorded} is run each time the record is to be written. */
+        /** As above, its records shadows; {@code recorded} is run each time the record is to be written. */
         static CompanionRoster nobody(Runnable recorded) {
             return (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                     new Class<?>[] {CompanionRoster.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "all" -> List.of();
-                        case "ownsPack" -> Boolean.TRUE;
+                        case "ownsPack", "letsMoveOn" -> Boolean.TRUE;
                         case "recordNow" -> {
                             recorded.run();
                             yield null;
@@ -1914,8 +1914,8 @@ final class OneMoveChecks {
                     + " were, and that is recorded once. Then the off hand is emptied and the write throws, and every"
                     + " later write is refused: the pack's slot is given back and items are in doubt, and nothing more"
                     + " is recorded. In both no error goes out of the handler (SlotExchange answers UNDONE or"
-                    + " UNKNOWN). Both keys pressed again are left to the game, by both of our handlers: not"
-                    + " cancelled, nothing moved by us";
+                    + " UNKNOWN). Both keys pressed again, over a record that is a shadow, are left to the game, by"
+                    + " both of our handlers: not cancelled, nothing moved by us";
         }
 
         /**
