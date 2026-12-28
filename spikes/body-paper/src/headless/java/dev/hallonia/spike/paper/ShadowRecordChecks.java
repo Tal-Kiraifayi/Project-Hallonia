@@ -256,6 +256,17 @@ final class ShadowRecordChecks {
             return () -> holds.getAsBoolean() ? null : WAIT;
         }
 
+        /** Waits until {@code holds}; {@code then} runs in the very call that sees it, not a tick later. */
+        static Step whenThen(BooleanSupplier holds, Runnable then) {
+            return () -> {
+                if (!holds.getAsBoolean()) {
+                    return WAIT;
+                }
+                then.run();
+                return null;
+            };
+        }
+
         /**
          * Waits until a meal is under way by the game's count (the piece in hand and the body using it), then does
          * the action in that same call: a meal the clock ends in between can't be missed by the action.
