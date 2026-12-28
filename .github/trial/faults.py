@@ -1,5 +1,4 @@
-# Not counted: the starts with planted faults for LIM-20 (an item no record can hold, in doubt) at 161f8364c08c07da13bab8cc5b4d6555d61a3e8e.
-# Each start holds one fault that the check named beside it must see.
+# Not counted: no planted faults; the checks' demos use the live record at 76e5ba9d05cce62d4b1966999e911a3b2d18bd85 (a trial, never merged).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,32 +20,7 @@ TEN_AT_ONCE = (TURNS, "        if (position >= mostAtOnce - startedOnTick) {\n",
 ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
-STARTS = {
-    # a: Planted fault 2a, never pushed: the log does not say what is lost in doubt
-    'lima': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '                    (what, pieces) -> sink.accept("at the last write, " + what + ": " + pieces.stream()\n                            .map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList()));\n',
-             '                    (what, pieces) -> {\n                        if (!what.contains("items are in doubt")) {\n                            sink.accept("at the last write, " + what + ": " + pieces.stream()\n                                    .map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList());\n                        }\n                    });\n'),
-        ],
-        'proofs': [('Planted fault 2a, never pushed: the log does not say what is lost in doubt',
-                    'left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so', 'FAIL', r'')],
-    },
-    # b: Planted fault 2b, never pushed: the owner's line without the warning
-    'limb': {
-        'run': 2,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/LiveRecord.java',
-             '                    companion.pack().moves().inDoubt(), companion::tellOwner);\n',
-             '                    false, companion::tellOwner);\n'),
-        ],
-        'proofs': [("Planted fault 2b, never pushed: the owner's line without the warning",
-                    'left_out_piece_with_items_in_doubt_is_lost_at_a_quit_and_said_so', 'FAIL', r'')],
-    },
-}
+STARTS = {}
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
