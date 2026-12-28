@@ -176,9 +176,8 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /**
-     * The way to the door for all but a number key ({@link #refusalForANumberKey}). Whether items are in doubt comes
-     * first: then the door is not asked and says nothing, as no move of ours is begun ({@link ItemMoves}) and the
-     * game's plain clicks go on.
+     * The one way to the door. Whether items are in doubt comes first: then the door is not asked and says nothing, as
+     * no move of ours is begun ({@link ItemMoves}) and the game's plain clicks go on.
      */
     private String askTheDoor(List<ItemStack> incoming, List<ItemStack> displaced, Door.Move move) {
         return moves.inDoubt() ? null : door.refusal(incoming, displaced, move);
@@ -188,15 +187,6 @@ final class CompanionPack implements InventoryHolder {
     String refusalFor(ItemStack incoming, ItemStack displaced) {
         return refusalForAll(java.util.Collections.singletonList(incoming),
                 java.util.Collections.singletonList(displaced));
-    }
-
-    /**
-     * As {@link #refusalFor}, for a number key, and with items in doubt too: the game makes that exchange itself then,
-     * and nothing else would keep the record under its bound.
-     */
-    String refusalForANumberKey(ItemStack incoming, ItemStack displaced) {
-        return door.refusal(java.util.Collections.singletonList(incoming),
-                java.util.Collections.singletonList(displaced), Door.Move.CLICK);
     }
 
     /** As {@link #refusalFor}, for a move of several parts: the sum of all of them is judged, not each alone. */

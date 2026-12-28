@@ -55,10 +55,9 @@ import org.bukkit.inventory.PlayerInventory;
  *     game's own exchange does in each case, and that the client is sent the slots after a cancelled click, is
  *     Hypothesis: not read in the game's source for this.
  * @platform.neoforge pack-key-exchange: Not built.
- * @platform.paper key-in-doubt: With items in doubt a number key's exchange, if the door takes the item, is the game's
- *     own: it announces the hotbar slot with PlayerInventorySlotChangeEvent, and the record is written there. It
- *     announces no change of the off hand, so over a live record SWAP_OFFHAND is cancelled then. Hypothesis: read,
- *     not run.
+ * @platform.paper key-in-doubt: With items in doubt a number key's exchange is the game's own: it announces the hotbar
+ *     slot with PlayerInventorySlotChangeEvent, and the record is written there. It announces no change of the off
+ *     hand, so over a live record SWAP_OFFHAND is cancelled then. Hypothesis: read, not run.
  * @platform.neoforge key-in-doubt: Not built.
  */
 final class PackRecordEvents implements Listener {
@@ -248,7 +247,7 @@ final class PackRecordEvents implements Listener {
             return;
         }
         if (pack.moves().inDoubt()) {
-            whileInDoubt(event, player, owners, refusal);
+            whileInDoubt(event, player);
             return;
         }
         event.setCancelled(true);
@@ -290,25 +289,17 @@ final class PackRecordEvents implements Listener {
     }
 
     /**
-     * A key pressed with items in doubt: no move of ours is begun then. What may not come in by the key's own refusal
-     * is refused; else the game's own exchange goes on, and this event alone is let through at MONITOR
-     * ({@link #onKeyLeftToTheGame}). For a number key the refusal asks the door also now
-     * ({@link CompanionPack#refusalForANumberKey}), and the game tells of the hotbar slot that changed: the pack is
-     * written there. Of the off hand it tells nothing: until the next tick a live record would hold the pack from
-     * before the exchange, and a save in between one stack twice and the other not at all. So where a move waits for
-     * its write ({@link CompanionRoster#letsMoveOn}) that key is refused whatever it brings; a shadow holds nothing
+     * A key pressed with items in doubt: no move of ours is begun then. The game's own exchange goes on, and this event
+     * alone is let through at MONITOR ({@link #onKeyLeftToTheGame}). For a number key the game tells of the hotbar slot
+     * that changed, and the pack is written there. Of the off hand it tells nothing: until the next tick a live record
+     * would hold the pack from before the exchange, and a save in between one stack twice and the other not at all. So
+     * where a move waits for its write ({@link CompanionRoster#letsMoveOn}) that key is refused; a shadow holds nothing
      * back.
      */
-    private void whileInDoubt(InventoryClickEvent event, Player player, Place owners, Refusal refusal) {
+    private void whileInDoubt(InventoryClickEvent event, Player player) {
         if (event.getClick() == ClickType.SWAP_OFFHAND && !companions.letsMoveOn(WriteOutcome.SKIPPED)) {
             event.setCancelled(true);
             PackScreens.tellWhy(player, companions.of(player.getUniqueId()).itemsInDoubtLine());
-            return;
-        }
-        String why = refused(refusal, copyOf(owners.now()), copyOf(event.getCurrentItem()));
-        if (why != null) {
-            event.setCancelled(true);
-            PackScreens.tellWhy(player, why);
             return;
         }
         leftToTheGame.add(event);
@@ -345,8 +336,7 @@ final class PackRecordEvents implements Listener {
      */
     private static String refusalOfANumberKey(CompanionPack pack, ItemStack fromHotbar, ItemStack inSlot) {
         return ComesIntoPack.of(ComesIntoPack.Click.NUMBER_KEY, true, inSlot, null, fromHotbar, Items::isNothing,
-                Items::isBundle).map(move -> pack.refusalForANumberKey(move.incoming(), move.displaced()))
-                .orElse(null);
+                Items::isBundle).map(move -> pack.refusalFor(move.incoming(), move.displaced())).orElse(null);
     }
 
     /** A copy that no write to the slot can change; null for nothing. */
