@@ -54,8 +54,8 @@ final class LiveRecord implements OwnerRecord {
     /**
      * At most this many lines for one login, but for those of the last write's hand-over: those go to the log's sink
      * and not through the bounded log ({@code handOverWhatIsInNoRecord}), since they are the only word of a piece that
-     * nobody took, at most two for a login (what was kept back, and what is not surely given), and a login that has
-     * used its ten lines must still say them.
+     * nobody took, at most three for a login (what was kept back, what is not surely given, and what is lost with
+     * items in doubt), and a login that has used its ten lines must still say them.
      */
     static final int LOG_LINES = 10;
 
@@ -288,7 +288,8 @@ final class LiveRecord implements OwnerRecord {
             return;
         }
         try {
-            omissions.toTell(keeper.leftOut().stream().map(Toolbelt::name).toList(), companion::tellOwner);
+            omissions.toTell(keeper.leftOut().stream().map(Toolbelt::name).toList(),
+                    companion.pack().moves().inDoubt(), companion::tellOwner);
         } catch (RuntimeException untold) {
             log.once("untold omission", "the owner could not be told of what no record can hold: " + untold);
         }
@@ -327,12 +328,13 @@ final class LiveRecord implements OwnerRecord {
      *
      * <p>A limit: if the pack cannot be drawn up for this write, there is nothing to compare with the container.
      * Nothing is written, read back or handed over then, the record stays as the write before left it, and the log says
-     * so.
+     * so. Another, LIM-20: with items in doubt nothing is handed over, and the log names what is lost by that.
      *
      * @platform.paper quit-hand-over: In the PlayerQuitEvent handler or at the plugin's stop, before the game saves
      *     the player: a piece goes into the player's inventory (Inventory#addItem) or to their feet. After a write
      *     that threw, the player's PersistentDataContainer is read back once before that. Tested in a local full run at
      *     ff9f3a9c (2026-12-27): the left_out_ checks and second_login_after_a_quit_that_threw_hands_over_once pass.
+     *     With items in doubt nothing goes, and the log says what is lost: Hypothesis, its check is new and not run.
      * @platform.neoforge quit-hand-over: Not built.
      */
     @Override
@@ -342,13 +344,14 @@ final class LiveRecord implements OwnerRecord {
         return outcomeOf(LeftOutAtTheQuit.quit(keeper, last, () -> handOverWhatIsInNoRecord(last, companion)));
     }
 
-    /** Its lines go past the bounded log: they are the only word of a piece nobody took, and at most two. */
+    /** Its lines go past the bounded log: they are the only word of a piece nobody took, and at most three. */
     private void handOverWhatIsInNoRecord(RecordKeeper.Pack<ItemStack> last, DemoCompanion companion) {
         try {
             LeftOutAtTheQuit.handOver(
                     LeftOutAtTheQuit.after(keeper, last, container::read, decode, ItemStack::equals),
-                    companion::givesUp, (what, pieces) -> sink.accept("at the last write, " + what + ": " + pieces
-                            .stream().map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList()));
+                    companion.pack().moves()::inDoubt, companion::givesUp,
+                    (what, pieces) -> sink.accept("at the last write, " + what + ": " + pieces.stream()
+                            .map(piece -> piece.getAmount() + " " + Toolbelt.name(piece)).toList()));
         } catch (RuntimeException threw) {
             log.once("hand-over", "handing over what is in no record threw: " + threw);
         }

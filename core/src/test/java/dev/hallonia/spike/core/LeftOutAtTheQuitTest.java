@@ -341,7 +341,7 @@ class LeftOutAtTheQuitTest {
         List<String> done = new ArrayList<>();
         Error error = new AssertionError("log");
         assertSame(error, assertThrows(AssertionError.class, () -> LeftOutAtTheQuit.handOver(
-                new LeftOutAtTheQuit.Answer<>(List.of("a", "b"), List.of("c"), "unknown"), piece -> {
+                new LeftOutAtTheQuit.Answer<>(List.of("a", "b"), List.of("c"), "unknown"), () -> false, piece -> {
                     done.add("gives " + piece);
                     return List.of();
                 }, (what, pieces) -> {
@@ -359,7 +359,7 @@ class LeftOutAtTheQuitTest {
         Error error = new AssertionError("gives");
         assertSame(error, assertThrows(AssertionError.class, () -> LeftOutAtTheQuit.handOver(
                 new LeftOutAtTheQuit.Answer<>(List.of("100 bones", "b", "c", "d"), List.of("e"), "unknown"),
-                piece -> {
+                () -> false, piece -> {
                     gives.add(piece);
                     return switch (piece) {
                         case "100 bones" -> List.of("36 bones");
@@ -374,6 +374,25 @@ class LeftOutAtTheQuitTest {
                         "not proven to be in no record, so not handed over (unknown)", List.of("e"),
                         "in no record, and not surely taken by the owner or the ground",
                         List.of("36 bones", "b", "c")), said));
+    }
+
+    /** LIM-20: the first piece leaves items in doubt; the two after it are not given, and are said to be lost. */
+    @Test
+    void whatIsLeftOnceItemsAreInDoubtIsNotGivenAndSaidToBeLost() {
+        List<String> gives = new ArrayList<>();
+        Map<String, List<String>> said = new TreeMap<>();
+        LeftOutAtTheQuit.handOver(new LeftOutAtTheQuit.Answer<>(List.of("a", "b", "c"), List.of(), ""),
+                () -> !gives.isEmpty(), piece -> {
+                    gives.add(piece);
+                    return List.of(piece);
+                }, said::put);
+        assertAll(
+                () -> assertEquals(List.of("a"), gives),
+                () -> assertEquals(Map.of(
+                        "in no record, and not surely taken by the owner or the ground", List.of("a"),
+                        "not handed back, and lost when this companion ends: items are in doubt, so nothing is moved,"
+                                + " and no record can hold them. This is not supported (known limit LIM-20)",
+                        List.of("b", "c")), said));
     }
 
     /** The limit: with no pack there is nothing to compare, and the log says so. */

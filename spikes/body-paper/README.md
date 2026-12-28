@@ -941,12 +941,15 @@ ruling above).
 
 Step 4 of #434, slice 7, new and not run on a server (Hypothesis for each row); only where the records are `LIVE`. A
 piece whose bytes can't be made, or are too many for one array, has no row in the record: it is in the pack in memory
-only. The door refuses one from outside, so it is one that became so inside the pack.
+only. The door refuses one from outside, so it is one that became so inside the pack, or that came in while items were
+in doubt, when the door is not asked.
 
 The owner is told of it once, by its name, at the first settled write that leaves it out (Proposed: "I can't save this:
 bone. Please take it out before you log out."), and of a further one later; when is the core's
 [OmissionNotice](../../core/src/main/java/dev/hallonia/spike/core/OmissionNotice.java). While the companion stands still
-or is put away nothing can be taken out of the pack, so the line comes after that.
+or is put away nothing can be taken out of the pack, so the line comes after that. With items in doubt the line warns
+of the loss, also for a piece told of before (Proposed: "I can't save this: bone. Something went wrong as I moved items,
+so I can't hand it back when you log out, and it will be lost. Please take it out now.").
 
 At the last write, at a quit or the plugin's stop and before the game saves the player, it goes to the owner: into the
 inventory, else to the ground at their feet. Only the call that closed the record hands anything over, by one list: after
@@ -955,11 +958,17 @@ not hold (`LeftOutAtTheQuit`). The piece leaves the pack first, so a second logi
 stays with the companion in memory and is named in the log; it is not tried again at that quit. If the companion doesn't
 wait for a second login, it is gone with them. Nothing is handed over if the pack can't be drawn up.
 
+With items in doubt nothing is handed over either: a known limit, [LIM-20](../../docs/known-issues.md). The piece stays
+where it is and is lost when that companion ends, and the log says so, for example: "at the last write, not handed back,
+and lost when this companion ends: items are in doubt, so nothing is moved, and no record can hold them. This is not
+supported (known limit LIM-20): [100 bone]".
+
 Limits: the ground keeps a stack only as long as the game can save it, which a stack over 99 can't be; and a server that
 is killed hands nothing over. A piece too big for one array (16 MiB) is shown by the core's tests only.
 
-The checks make a stack of 100 out of 99 that lie in a slot: the item codec takes amounts from 1 to 99. Of the two faults
-named for the last check each is a run of its own. What only a client shows is the case SES-24 in the
+The checks make a stack of 100 out of 99 that lie in a slot: the item codec takes amounts from 1 to 99. The one that
+clicks a stack in uses a bundle with 100 bones in it. Of the two faults named for each of the last two checks each is a
+run of its own. What only a client shows is the case SES-24 in the
 [manual test plan](../../docs/manualTest_companionBody.md).
 
 | Check | Result | Detail | Fault that fails it |
@@ -986,7 +995,7 @@ Step 4 of #434, the call sites that step 3 left unproved (section 10.7 of the st
 
 ### Items in doubt over a live record
 
-Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw and so did its undo) are not a record that is frozen: the companion doesn't stand still, its record is still written, and since our own code makes no move then, the game's own clicks go on. The doubt lasts until `/companion fresh` or the companion's end, not until the next tidying. What a save at the end of the click's packet holds rests on a write of ours before the move, or on an event the game fires after it (fact P13). The game says nothing of a change of the off hand. The door is not asked then for any way into the pack (`CompanionPack.askTheDoor`), and a pack over the record's bound loses nothing by it: it is still written whole, and only reported. A stack that no record can hold at all is the exception: it is left out of the record and the owner is told, but while the doubt lasts nothing is given back to them (`GiveToOwner.give`), so the companion's end loses it, at an ordinary log-out too. That is open, and has to be closed before live records are switched on. Read in the code (Hypothesis), not run:
+Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw and so did its undo) are not a record that is frozen: the companion doesn't stand still, its record is still written, and since our own code makes no move then, the game's own clicks go on. The doubt lasts until `/companion fresh` or the companion's end, not until the next tidying. What a save at the end of the click's packet holds rests on a write of ours before the move, or on an event the game fires after it (fact P13). The game says nothing of a change of the off hand. The door is not asked then for any way into the pack (`CompanionPack.askTheDoor`), and a pack over the record's bound loses nothing by it: it is still written whole, and only reported. A stack that no record can hold at all is a known limit, [LIM-20](../../docs/known-issues.md): it is left out of the record and the owner is warned, but while the doubt lasts nothing is given back to them, so the companion's end loses it, at an ordinary log-out too, and the log says so ([A piece that is in no record](#a-piece-that-is-in-no-record)). Read in the code (Hypothesis), not run:
 
 | Move with items in doubt | Who moves it | The write of ours that counts | The file at the packet's end |
 |---|---|---|---|
