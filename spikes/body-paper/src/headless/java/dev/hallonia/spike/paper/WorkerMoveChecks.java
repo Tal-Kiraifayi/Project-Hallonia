@@ -37,6 +37,8 @@ final class WorkerMoveChecks {
     private static final int HEAVY_CHARACTERS = 12_000;
     private static final int FURNACE_DX = 3;
     private static final String KEEPSAKE = "Keepsake";
+    /** How the door's line for a stack that is too heavy ends (PackDoor); the item's name stands before it. */
+    private static final String TOO_HEAVY = " is too heavy to keep safely in the pack, so it is not taken in.";
 
     private WorkerMoveChecks() {
     }
@@ -242,6 +244,7 @@ final class WorkerMoveChecks {
                     aCase("merged", () -> packIs(Map.of(0, new ItemStack(kind, 10))), place, move, () -> {
                         expect(amount(inPack(), kind) == 15, "merged: the pack holds " + amount(inPack(), kind)
                                 + " " + kind + ", not 15");
+                        expectOneStack("merged", kind, 15);
                         expect(left.getAsInt() == 0, "merged: " + left.getAsInt() + " lie where they lay");
                     }, () -> expect(amount(inTheRecord(), kind) == 15, "merged: the record holds "
                             + amount(inTheRecord(), kind) + " " + kind + ", not 15")),
@@ -253,10 +256,18 @@ final class WorkerMoveChecks {
                             + amount(inTheRecord(), kind) + " " + kind + ", not 64")));
         }
 
-        /** The refused case's own expectation: told once, by a job's refusal that the ground did not hear. */
+        /** The refused case's own expectation: the door's line is among the chat sent to the owner exactly once. */
         final void expectToldOnce(String when) {
-            expect(demo.recordToldByJobs(login.id()) == 1, when + ": the owner was told "
-                    + demo.recordToldByJobs(login.id()) + " times, not once");
+            long times = player.told().stream().filter(line -> line.endsWith(TOO_HEAVY)).count();
+            expect(times == 1, when + ": the owner was told " + times + " times, not once: " + player.told());
+        }
+
+        /** All of this kind lies in the pack's first slot: merged, not laid beside it. */
+        final void expectOneStack(String when, Material kind, int amount) {
+            List<Integer> slots = carried().entrySet().stream()
+                    .filter(slot -> slot.getValue().getType() == kind).map(Map.Entry::getKey).toList();
+            expect(slots.equals(List.of(0)) && carried().get(0).getAmount() == amount, when + ": " + amount + " " + kind
+                    + " are not one stack in the first slot, but in the slots " + slots + " of " + inPack());
         }
     }
 
