@@ -76,12 +76,12 @@ final class WriteAfterAThrowChecks {
                         callThatThrows();
                         companion = demo.of(login.id());
                         expect(stewsIn(inInventory(self())) == 1, "not staged: the stew did not go to its owner");
-                        wrong.addAll(conservation(total, savedNow(), onTheGround()));
+                        wrong.addAll(ShadowRecordChecks.conservation(total, savedNow(), onTheGround()));
                         expect(shadowIsPack(), "the record is not the pack as the call threw");
                     }),
                     ticks(2),
                     () -> {
-                        wrong.addAll(conservation(total, savedNow(), onTheGround()));
+                        wrong.addAll(ShadowRecordChecks.conservation(total, savedNow(), onTheGround()));
                         expect(shadowIsPack(), "the record is not the pack two ticks on");
                         return verdict("the stew once in the file, with its owner; in the file " + savedInFile());
                     });
