@@ -4,10 +4,12 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.ComesIntoPack;
 import dev.hallonia.spike.core.SlotExchange;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.entity.HumanEntity;
@@ -171,9 +173,10 @@ final class PackRecordEvents implements Listener {
      * MONITOR. Why: without it, a handler that lifts our cancel after us at HIGHEST makes the game exchange the two
      * places a second time, unseen by the record. Limits: it cannot take back what another MONITOR handler decided
      * before it, and a lift at MONITOR after this one stays open. Look again when the shadow becomes the live record.
-     * It is not watching; it puts back a decision already made. With items in doubt it does nothing, as
-     * {@link #exchange} does not: the game's own exchange goes on (issue 452). Design page:
-     * docs/companion-persistence-stored-record.md.
+     * It is not watching; it puts back a decision already made. The one decision it leaves alone is the event's own:
+     * a key {@link #exchange} left to the game on purpose, because items were in doubt when it was pressed (issue 452),
+     * is remembered by that event ({@link #leftToTheGame}) and passes here. A press that only ended in doubt is
+     * cancelled again like any other. Design page: docs/companion-persistence-stored-record.md.
      *
      * @platform.paper key-recancel-at-monitor: departs from the rule that a MONITOR handler changes nothing (Paper
      *     26.3, EventPriority.MONITOR): the click is cancelled again at MONITOR if a later HIGHEST handler lifted it.
@@ -183,13 +186,19 @@ final class PackRecordEvents implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onKeyLeftToTheGame(InventoryClickEvent event) {
         if (isOverThePack(event, ClickType.SWAP_OFFHAND) || isOverThePack(event, ClickType.NUMBER_KEY)) {
-            if (((CompanionPack) event.getInventory().getHolder()).moves().inDoubt()) {
-                // As in {@link #exchange}: with items in doubt no move of ours is made, and the game's own goes on.
-                return;
+            // Dropped here, so that nothing is held after the click. An event that stays cancelled never gets here
+            // (ignoreCancelled): the set holds its events weakly.
+            if (!leftToTheGame.remove(event)) {
+                event.setCancelled(true);
             }
-            event.setCancelled(true);
         }
     }
+
+    /**
+     * The events that {@link #exchange} left to the game on purpose, by identity: items were in doubt before the press.
+     * Held weakly, and dropped at MONITOR.
+     */
+    private final Set<InventoryClickEvent> leftToTheGame = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** The owner's side of a key's exchange, the off hand or a hotbar slot; what is put there is a copy. */
     private record Place(Supplier<ItemStack> read, Consumer<ItemStack> write) implements SlotExchange.Place<ItemStack> {
@@ -212,7 +221,8 @@ final class PackRecordEvents implements Listener {
      * replaced either. Nothing is written while the exchange is made, and each place is written once and read again;
      * UNKNOWN can leave a stack twice or gone, in play and not only in the file
      * ({@link SlotExchange}); then items are in doubt ({@link dev.hallonia.spike.core.ItemMoves}): the companion stops
-     * and nothing is written here. With items in doubt before the click the exchange is left to the game.
+     * and nothing is written here. With items in doubt before the click the exchange is left to the game, and this
+     * event is noted for {@link #onKeyLeftToTheGame}; a click that ends in doubt is not.
      *
      * @param refusal what comes into the pack and what it takes out, to why it may not; null if it may
      */
@@ -226,11 +236,14 @@ final class PackRecordEvents implements Listener {
             return;
         }
         if (CompanionPack.isMarker(event.getCurrentItem())) {
-            // PackScreens' own case: it cancels the click, and puts on what is on the cursor.
+            // PackScreens' own case: it cancels the click, and puts on what is on the cursor. Not noted: a handler that
+            // lifts that cancel is cancelled again at MONITOR.
             return;
         }
         if (pack.moves().inDoubt()) {
-            // No move of ours then: the game's own exchange goes on, and the next tick writes it.
+            // No move of ours then: the game's own exchange goes on, and the next tick writes it. This event alone is
+            // let through at MONITOR.
+            leftToTheGame.add(event);
             return;
         }
         event.setCancelled(true);

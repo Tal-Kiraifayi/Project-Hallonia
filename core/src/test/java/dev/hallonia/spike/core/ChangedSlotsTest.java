@@ -128,7 +128,10 @@ class ChangedSlotsTest {
         assertEquals("sword 0 damaged", new String(result.slots().get(0)));
     }
 
-    /** Fails if the bytes are removed only after the copy, or only the copies are looked at when a slot empties. */
+    /**
+     * Fails if either safeguard is gone, as the first alone can hide the second: the clean-up over the bytes' keys is
+     * defensive, since no path leaves bytes without a copy once they are removed first (see the test of the order).
+     */
     @Test
     void aSlotWhoseNewItemCannotBeEncodedNorCopiedLosesTheOldBytesAtOnce() {
         ChangedSlots<String> stubborn = new ChangedSlots<>(item -> {
@@ -148,5 +151,32 @@ class ChangedSlotsTest {
         ChangedSlots.Result emptied = stubborn.update(Map.of(1, "bread"));
         assertEquals(java.util.Set.of(1), emptied.slots().keySet(), "sword's bytes are not written again");
         assertEquals("bread", new String(emptied.slots().get(1)));
+    }
+
+    /**
+     * The order alone: the copy throws once, in the catch. Fails if the bytes are removed after the copy: they are then
+     * still there at the next look, which removes them and counts a removal that was already due.
+     */
+    @Test
+    void theBytesOfASlotWhoseCopyThrowsAreRemovedBeforeTheCopyIsTried() {
+        boolean[] copyThrowsOnce = {true};
+        ChangedSlots<String> once = new ChangedSlots<>(item -> {
+            if (item.equals("bad") && copyThrowsOnce[0]) {
+                copyThrowsOnce[0] = false;
+                throw new IllegalStateException("cannot copy");
+            }
+            return item;
+        }, String::equals, item -> {
+            if (item.equals("bad")) {
+                throw new IllegalArgumentException("cannot encode");
+            }
+            return item.getBytes();
+        });
+        once.update(Map.of(0, "sword", 1, "bread"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> once.update(Map.of(0, "bad", 1, "bread")));
+        ChangedSlots.Result next = once.update(Map.of(0, "bad", 1, "bread"));
+        assertEquals(java.util.Set.of(1), next.slots().keySet(), "the sword's bytes are gone");
+        assertEquals(0, next.removed(), "nothing is removed now: it was done at the throw");
     }
 }

@@ -178,6 +178,14 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
     }
 
+    /**
+     * True while this owner's login waits for a body of an earlier companion of theirs to be out of the world
+     * ({@link #joined}): it is joined by a later tick, or ends with a leave.
+     */
+    public boolean loginWaits(UUID id) {
+        return pendingLogin.containsKey(id);
+    }
+
     private String whyNobodyCame(RuntimeException trouble) {
         return trouble instanceof StaysAway away ? away.ownerLine() : JoinLines.couldNotJoin(words.name());
     }
@@ -331,7 +339,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void left(UUID id) {
         pendingLogin.remove(id);
-        if (contain(id, "leaving", () -> leave(id)).isPresent()) {
+        boolean hadOne = companions.containsKey(id);
+        Optional<RuntimeException> trouble;
+        try {
+            trouble = contain(id, "leaving", () -> leave(id));
+        } catch (Error taken) {
+            // The companion is out by then, and the Error goes on to the caller: an earlier visit's place is no
+            // more use than after any other trouble of a leave (issue 454). An owner with no companion keeps what
+            // was kept for them.
+            if (hadOne) {
+                kept.remove(id);
+            }
+            throw taken;
+        }
+        if (trouble.isPresent()) {
             kept.remove(id);
         }
     }

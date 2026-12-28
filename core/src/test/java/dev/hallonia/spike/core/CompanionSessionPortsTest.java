@@ -319,12 +319,14 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertEquals(1, members.size(), "no second body is made while the first stands"),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"),
-                () -> assertTrue(join.stream().anyMatch(line -> line.contains("joining waits")), join.toString()));
+                () -> assertTrue(join.stream().anyMatch(line -> line.contains("joining waits")), join.toString()),
+                () -> assertTrue(session.loginWaits(ID), "the login waits"));
         first.throwsAsItIsRemoved = false;
         List<String> next = linesOf(() -> session.joined(ID, login("Ann")));
         assertAll(
                 () -> assertEquals(2, members.size(), "the second is made once the first is out"),
-                () -> assertTrue(next.contains("removed"), next.toString()));
+                () -> assertTrue(next.contains("removed"), next.toString()),
+                () -> assertFalse(session.loginWaits(ID), "the login no longer waits"));
     }
 
     /**
@@ -340,6 +342,34 @@ class CompanionSessionPortsTest {
         members.getLast().throwsAsItIsRemoved = true;
         session.left(ID);
         assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept after the log-out that threw");
+    }
+
+    /**
+     * As the case above, for an Error from reading the place: the companion is taken out and the Error goes on to the
+     * caller, and the older place does not stand either (the clean-up of a leave is on every way out). Came in with
+     * #481, so main has it.
+     */
+    @Test
+    void aLeaveWhoseLastPlaceThrowsAnErrorTakesTheCompanionOutAndDoesNotLeaveTheOlderPlaceStanding() {
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        assertEquals(Optional.of(STOOD), session.keptPlaceOf(ID), "the place of the first log-out");
+        session.joined(ID, login("Ann"));
+        AssertionError error = new AssertionError("staged");
+        members.getLast().errorAsItsPlaceIsRead = error;
+        assertSame(error, assertThrows(AssertionError.class, () -> session.left(ID)), "the Error goes on");
+        assertAll(
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept after the Error"));
+    }
+
+    /** A leave by an owner with no companion keeps what was kept for them. */
+    @Test
+    void aLeaveForAnOwnerWithNoCompanionKeepsWhatWasKeptForThem() {
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        session.left(ID);
+        assertEquals(Optional.of(STOOD), session.keptPlaceOf(ID));
     }
 
     /**
@@ -864,6 +894,7 @@ class CompanionSessionPortsTest {
         private final Owner owner;
         private final boolean throwsAsItArrives;
         private Error errorAsItArrives;
+        private Error errorAsItsPlaceIsRead;
         private Error errorAsItIsRemoved;
         private boolean throwsOnTick;
         private int ticks;
@@ -901,6 +932,9 @@ class CompanionSessionPortsTest {
 
         @Override
         public Optional<Standing> lastPlace() {
+            if (errorAsItsPlaceIsRead != null) {
+                throw errorAsItsPlaceIsRead;
+            }
             return Optional.of(STOOD);
         }
 

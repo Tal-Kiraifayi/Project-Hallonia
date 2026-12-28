@@ -25,10 +25,12 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -103,6 +105,8 @@ final class DemoMode implements Listener, CompanionRoster {
      * read here: {@link #operators} answers that from its record and its memory.
      */
     private final Map<UUID, Player> playersPresent = new HashMap<>();
+    /** Owners whose login waits for a left-over body to be out: their record stays open until it is joined. */
+    private final Set<UUID> loginsWaiting = new HashSet<>();
     /** The rule for the operator rights given for a visit, with its kept record. */
     private final VisitOperatorRights operators;
     private final RequestScreens requests;
@@ -660,6 +664,7 @@ final class DemoMode implements Listener, CompanionRoster {
     void tick() {
         EachTried steps = new EachTried();
         steps.run(session::tick);
+        steps.run(this::closeRecordsOfLoginsThatBroughtNobody);
         // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
         // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again
         // here while its companion is dead, put away or in an area that is not loaded.
@@ -668,6 +673,18 @@ final class DemoMode implements Listener, CompanionRoster {
             steps.run(() -> written(ownerId, OwnerRecord::writeSettled));
         }
         steps.passOn();
+    }
+
+    /** The login that waited for a body to be out is now joined or gone: the record is closed if nobody came. */
+    private void closeRecordsOfLoginsThatBroughtNobody() {
+        for (UUID ownerId : List.copyOf(loginsWaiting)) {
+            if (!session.loginWaits(ownerId)) {
+                loginsWaiting.remove(ownerId);
+                if (session.companionOf(ownerId).isEmpty()) {
+                    records.nobodyCame(ownerId);
+                }
+            }
+        }
     }
 
     /**
@@ -735,7 +752,12 @@ final class DemoMode implements Listener, CompanionRoster {
                 session.joined(ownerId, new PlayerOwner(player));
             } finally {
                 if (session.companionOf(ownerId).isEmpty()) {
-                    records.nobodyCame(ownerId);
+                    if (session.loginWaits(ownerId)) {
+                        // Not yet: the join is made by a later tick, and needs the record open (issue 447).
+                        loginsWaiting.add(ownerId);
+                    } else {
+                        records.nobodyCame(ownerId);
+                    }
                 }
             }
         }
@@ -841,6 +863,10 @@ final class DemoMode implements Listener, CompanionRoster {
             return;
         }
         operators.left(ownerId);
+        if (loginsWaiting.remove(ownerId)) {
+            // Its join never came: the record is closed as it would have been at the join.
+            records.nobodyCame(ownerId);
+        }
         try {
             // The window is closed already and the game saves after this event: the last write comes before the leave.
             settleAndRecord(ownerId, false);

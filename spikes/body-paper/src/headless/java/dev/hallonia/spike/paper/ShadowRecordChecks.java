@@ -1037,6 +1037,7 @@ final class ShadowRecordChecks {
         @Override
         List<Step> script() {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
+            AtomicReference<Boolean> overAtTheBaseline = new AtomicReference<>(false);
             return List.of(
                     doIt(() -> {
                         clearScene();
@@ -1053,6 +1054,10 @@ final class ShadowRecordChecks {
                     until(() -> !Items.isNothing(self().getItemOnCursor())),
                     doIt(() -> {
                         total.set(everything());
+                        // The meal's state is taken at the baseline's moment. One over by then is already out of the
+                        // baseline, and the claim of a meal under way was not staged: the check says so, and credits
+                        // nothing. Only a meal that ends after it can be credited, below.
+                        overAtTheBaseline.set(companion.body() == null || !companion.body().hasActiveItem());
                         if (afterItsTick) {
                             player.hangUpAfterItsTick();
                         } else {
@@ -1066,15 +1071,18 @@ final class ShadowRecordChecks {
                         PlayerRecord.Items shadow = shadowItems(file);
                         expect(shadow != null && shadow.slots().equals(carried()),
                                 "the shadow is not the pack in memory after the quit");
-                        // The quit is seen some ticks after the hang-up: on a slow server the meal can be eaten first,
-                        // and a bread eaten is no bread lost. It shows in the food level (set to 8 above; a bread
-                        // gives 5): the check says so and allows exactly that one (run 106, the failing passes).
-                        boolean ateFirst = companion.hunger().foodLevel() > 8;
-                        Map<Material, Integer> eaten = ateFirst ? Map.of(Material.BREAD, 1) : Map.of();
+                        // A meal the game ended after the baseline, before the quit was handled, is eaten, not lost:
+                        // Meal#interrupt counts a piece as eaten only when the body no longer uses it and the hand is
+                        // empty (Meal#wasEaten), which only the game's own end of a meal does. It shows in the food
+                        // level, set to 8 above. One bread may be out then, and only then.
+                        boolean ate = !overAtTheBaseline.get() && companion.hunger().foodLevel() > 8;
+                        expect(!overAtTheBaseline.get(), "the meal was over before the baseline: the scene was not"
+                                + " staged as the claim has it, and nothing is credited");
+                        Map<Material, Integer> eaten = ate ? Map.of(Material.BREAD, 1) : Map.of();
                         wrong.addAll(conservation(total.get(), plus(inInventory(file), inShadow(file)),
                                 plus(onTheGround(), eaten)));
                         return verdict("inventory " + inInventory(file) + ", shadow " + inShadow(file) + ", ground "
-                                + onTheGround() + (ateFirst ? ", the meal was eaten before the quit" : ""));
+                                + onTheGround() + (ate ? ", the game ended the meal after the baseline" : ""));
                     });
         }
     }

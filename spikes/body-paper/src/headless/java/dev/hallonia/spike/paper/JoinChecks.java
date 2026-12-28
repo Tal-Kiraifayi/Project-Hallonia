@@ -60,7 +60,8 @@ final class JoinChecks {
                 new TheLogHasOneLineOfAnUnreadablePack(), new TheOldBytesAreSetAside(), new WhatIsGivenAfterIsKept(),
                 new ThatIsAlteredInPlace(),
                 new ThatThrowsAtEachStep(),
-                new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin());
+                new PluginOffAndOn(), new WithAnItemThatCanBeReadAgain(), new FreshThenJoin(),
+                new AfterABodyThatWouldNotGo());
     }
 
     static ItemStack named(Material kind, String name) {
@@ -85,6 +86,68 @@ final class JoinChecks {
                 17, new ItemStack(Material.OAK_LOG, 37), HELMET, named(Material.GOLDEN_HELMET, "Ranger's own hat"),
                 CHESTPLATE, chestplate, LEGGINGS, new ItemStack(Material.IRON_LEGGINGS),
                 MAIN_HAND, named(Material.IRON_AXE, "Ranger's own axe")));
+    }
+
+    /**
+     * Issue 447 with the live record: the body's removal throws at the log-out, the owner is back at once, and the
+     * join waits for the body to be out. The record is not closed meanwhile: when the body is out the join is made,
+     * the companion comes with its pack, each item once and each in its slot. Fails on a record closed at the first
+     * join, whose delayed join then throws at the read and brings nobody that visit.
+     */
+    private static final class AfterABodyThatWouldNotGo extends JoinCheck {
+        private boolean bodyStays;
+
+        AfterABodyThatWouldNotGo() {
+            super(96);
+        }
+
+        @Override
+        public String id() {
+            return "join_after_a_body_that_would_not_go_waits_and_brings_the_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "A log-out whose body will not go out of the world, and the owner back at once: the join waits, and"
+                    + " once the body is out the companion comes with their pack, each item once, the hunger and the"
+                    + " hurt as they were";
+        }
+
+        @Override
+        BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
+            return at -> new MannequinBody(usual.make(at).mannequin(), RealPlayerChecks.plugin().heldBodies()) {
+                @Override
+                public void takeOutOfTheWorld() {
+                    if (bodyStays) {
+                        throw new IllegalStateException("staged by a check: a body that will not go");
+                    }
+                    super.takeOutOfTheWorld();
+                }
+            };
+        }
+
+        @Override
+        List<Step> script() {
+            Map<Integer, ItemStack> own = aPackOfItsOwn();
+            return oneAfterTheOther(
+                    List.of(until(this::hasABody), doIt(() -> {
+                        packIs(own);
+                        isHungryAndHurt();
+                        bodyStays = true;
+                    })),
+                    again(() -> {
+                        expectNobody("the join that waits");
+                        bodyStays = false;
+                    }),
+                    List.of(until(() -> {
+                        companion = demo.of(login.id());
+                        return companion != null && hasABody();
+                    }), () -> {
+                        expectPack("the join that waited", own);
+                        expectState("the join that waited", HUNGRY, HURT);
+                        return whatCame();
+                    }));
+        }
     }
 
     /** A demo with live records, and a player who logs out and in again. */
