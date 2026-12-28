@@ -359,9 +359,8 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 ## Results
 
 The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-693 checks; 686 are expected to pass, 4 are known gaps, and three fail until the defect they show is mended (Hypothesis:
-not run yet on this commit). The three are new
-([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)).
+693 checks; 689 are expected to pass, and the other 4 are known gaps (Hypothesis: not run yet on this commit). Three are
+new ([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)).
 
 Before it: 690 checks; 686 are expected to pass, and the other 4 are known gaps (Tested in one local full run on Windows,
 at d97aef7b). It is main's 689 and one new check, `live_demo_fresh_after_a_hurt_body_went_has_full_health`; two others
@@ -929,13 +928,14 @@ server's stop or kill leaves, and the switch of the plugin's own demo.
 of ours outside the tick that gives the owner an item writes the record at its end (the
 [stored-record page](../../docs/companion-persistence-stored-record.md), section 3), also when it throws. In each the
 companion eats its only stew with its pack full, so that the stew goes to the owner, and the player is saved in the call
-of the throw. Over the live record only; nothing reads the shadow back.
+of the throw. Over the live record only; nothing reads the shadow back. Without the mend of
+[HAL-DEF-30](../../docs/known-issues.md) all three fail (Hypothesis: read in the code).
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
-| `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | Hypothesis (new, not run) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as it is at this commit |
+| `fresh_in_a_meal_whose_old_body_will_not_go_is_in_the_record` | Hypothesis (new, not run) | `/companion fresh`, and the old body can't be taken out: the throw reaches the caller, the old companion stays, the stew is in the file once, with the owner, and the record is the pack. | `DemoMode.makeFresh` that writes only if the call did not throw, as before HAL-DEF-30 |
 | `fresh_in_a_meal_whose_new_body_throws_is_in_the_record` | Hypothesis (new, not run) | The same, and the new companion's body can't be made: the new companion has the pack, and the record is that pack. | The same |
-| `leave_in_a_meal_whose_log_throws_is_in_the_record` | Hypothesis (new, not run) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as it is at this commit |
+| `leave_in_a_meal_whose_log_throws_is_in_the_record` | Hypothesis (new, not run) | The companion leaves by itself, and the server's log throws at the line that it is put away: it is put away, the stew once, with the owner, and the record is the pack. | `DemoMode.leaveFor` that writes only if the call did not throw, as before HAL-DEF-30 |
 
 ### Files from before, and the record off and on again
 

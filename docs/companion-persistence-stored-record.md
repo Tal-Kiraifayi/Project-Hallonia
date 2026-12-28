@@ -641,8 +641,9 @@ belongs to the login, not to the companion.
   cursor. That click is not under way, so the next write leaves the stack out; if a save takes that write and the server
   crashes before the stack is put down, it is gone, as with a chest (section 1).
 - **A write that is not held** (it throws, or the pack is frozen) cancels the click before the game moves anything.
-- **Other entries write at their end:** a hand-over on the request screen, `/companion kit` and `/companion hunger
-  give`, besides the tick, the tidying, the quit and the stop.
+- **Other entries write at their end:** a hand-over on the request screen, `/companion kit`, `/companion hunger give`,
+  `/companion fresh` and a leaving (`DemoMode.leaveFor`), besides the tick, the tidying, the quit and the stop. Also when
+  they throw (HAL-DEF-30): what they gave the owner by then is the owner's.
 - **The door** (section 5) at the switch: a shift-click is judged again at `HIGHEST` for the way it really goes, worn or
   into the storage, tried on all 45 slots of the window (P18); a job's add reaches the 36 of storage. The bound is asked
   of the whole live record: the pack, `beside`, `unread` and what a newer version keeps there; where a part can't be
