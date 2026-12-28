@@ -1300,6 +1300,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         public void lettingGo(MannequinBody gone) {
             // First: a death ends the trouble also if something below throws.
             bodyReset.startOver();
+            asksToBeReplaced = false;
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
             parts.run(() -> sleep.ownerInBed(false));

@@ -16,7 +16,8 @@ import org.bukkit.inventory.ItemStack;
  * is asked here, before any tick or tidying; the game's own player ({@link RealPlayer}) makes the clicks. Items in
  * doubt are not a record that is frozen: that companion stands still and takes no click ({@link StandstillChecks}).
  *
- * <p>Nothing here has run on a server yet (Hypothesis). What makes the check fail is named in the README.
+ * <p>Tested in the five full Paper passes of GitHub run 115, on b1199cac. What makes the check fail is named in the
+ * README.
  */
 final class DoubtChecks {
     /** A slot of the pack's storage; the game's shift-click fills the first free one, and that is another. */

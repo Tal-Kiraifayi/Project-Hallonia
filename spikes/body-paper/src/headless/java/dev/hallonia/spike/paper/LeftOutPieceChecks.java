@@ -565,7 +565,8 @@ final class LeftOutPieceChecks {
             return "Items in doubt over a live record: a stack no record can hold is shift-clicked into the pack, or"
                     + " becomes so in it. The owner is told once, with the warning that it can't be handed back. At an"
                     + " ordinary quit nothing is given or dropped, one line in the log names the stack and says that"
-                    + " it is not handed back and why, and at the next join a companion comes with what the record holds";
+                    + " it is not handed back and why, and at the next join a companion comes with what the record"
+                    + " holds";
         }
 
         private static ItemStack bundleWith(int bones) {
