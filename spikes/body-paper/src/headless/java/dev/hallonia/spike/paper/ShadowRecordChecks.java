@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -227,7 +226,8 @@ final class ShadowRecordChecks {
 
         @Override
         String standing() {
-            return "step " + at + " of " + (steps == null ? 0 : steps.size()) + "; wrong so far " + wrong
+            return "step " + at + " of " + (steps == null ? 0 : steps.size()) + "; the meal: "
+                    + (steps == null ? "none yet" : aboutTheMeal()) + "; wrong so far " + wrong
                     + "; the shadow's lines " + lines;
         }
 
@@ -256,6 +256,11 @@ final class ShadowRecordChecks {
                 action.run();
                 return null;
             };
+        }
+
+        /** True while a meal is under way by the game's count, as {@link #whenAMealIsUnderWay} asks it. */
+        final boolean aMealIsUnderWay() {
+            return meal.underWay(companion);
         }
 
         /** What the game said of the meal, for the detail of a check that still fails. */
@@ -1060,11 +1065,7 @@ final class ShadowRecordChecks {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
             AtomicReference<Boolean> overAtTheBaseline = new AtomicReference<>(false);
             AtomicReference<Integer> foodAtTheBaseline = new AtomicReference<>(0);
-            AtomicBoolean taken = new AtomicBoolean(false);
             Runnable baseline = () -> {
-                if (taken.getAndSet(true)) {
-                    return;
-                }
                 total.set(everything());
                 // The meal's state is taken at the baseline's moment. One over by then is already out of the
                 // baseline, and the claim of a meal under way was not staged: the check says so, and credits
@@ -1088,17 +1089,14 @@ final class ShadowRecordChecks {
                         companion.hunger().set(8, 0.0F);
                         self().openInventory(packInventory());
                     }),
-                    // The click and, when the stack is on the cursor at once, the baseline are one call with the sight
-                    // of the meal: a meal the clock ends in between is not missed. If the cursor shows a tick later,
-                    // the baseline is taken then.
+                    // The sight of the meal, the click (handled at once, so the stack is on the cursor when it
+                    // returns), the baseline and the hang-up are one call: a meal the clock ends in between is not
+                    // missed.
                     whenAMealIsUnderWay(() -> {
-                        player.click(1, 0, "PICKUP");
-                        if (!Items.isNothing(self().getItemOnCursor())) {
-                            baseline.run();
-                        }
+                        player.clickNow(1, 0, "PICKUP");
+                        expect(!Items.isNothing(self().getItemOnCursor()), "not staged: no stack on the cursor");
+                        baseline.run();
                     }),
-                    until(() -> taken.get() || !Items.isNothing(self().getItemOnCursor())),
-                    doIt(baseline),
                     until(() -> !isOn()),
                     ticks(3),
                     () -> {

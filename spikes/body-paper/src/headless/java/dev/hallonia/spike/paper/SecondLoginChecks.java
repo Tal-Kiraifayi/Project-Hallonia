@@ -114,11 +114,34 @@ final class SecondLoginChecks {
          * @param look asked in the call of the join, before any tick
          */
         final List<Step> secondLogin(Runnable beforeTheJoin, Runnable look) {
+            return oneAfterTheOther(List.of(doIt(this::beginTheSecondLogin)),
+                    theJoinAfterItsBegin(beforeTheJoin, look));
+        }
+
+        /** The first login is thrown out and saved: for a check that begins it in the call of its own staging. */
+        final void beginTheSecondLogin() {
+            waited = companion;
+            RealPlayer.beginSecondLogin(login);
+        }
+
+        /**
+         * Arms the throw at a meal's end in the quit's own event, and only if a meal is under way there: a meal the
+         * clock ended before is a failure with its reason, never a pass without a staging.
+         */
+        final void armTheEndOfAMeal(boolean error) {
+            beforeTheQuit(() -> {
+                if (!aMealIsUnderWay()) {
+                    wrong.add("not staged: the meal was over before the quit (" + aboutTheMeal() + ")");
+                    return;
+                }
+                nowThrowsAt(Throwing.THE_END_OF_A_MEAL, error);
+                nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
+            });
+        }
+
+        /** What follows {@link #beginTheSecondLogin}: the wait for the first to be off, then the join. */
+        final List<Step> theJoinAfterItsBegin(Runnable beforeTheJoin, Runnable look) {
             return List.of(
-                    doIt(() -> {
-                        waited = companion;
-                        RealPlayer.beginSecondLogin(login);
-                    }),
                     until(() -> !isOn()),
                     doIt(() -> {
                         beforeTheJoin.run();
@@ -666,11 +689,11 @@ final class SecondLoginChecks {
                                 setSlot(0, new ItemStack(Material.BREAD, 8));
                                 companion.hunger().set(JoinChecks.HUNGRY, 0.0F);
                             }),
-                            whenAMealIsUnderWay(() -> beforeTheQuit(() -> {
-                                nowThrowsAt(Throwing.THE_END_OF_A_MEAL, error);
-                                nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
-                            }))),
-                    secondLogin(() -> {
+                            whenAMealIsUnderWay(() -> {
+                                armTheEndOfAMeal(error);
+                                beginTheSecondLogin();
+                            })),
+                    theJoinAfterItsBegin(() -> {
                         expectItThrew(when);
                         putBack(older);
                     }, () -> isAsTheFileHasThem(when, own)),
@@ -1103,13 +1126,12 @@ final class SecondLoginChecks {
         List<Step> script() {
             return oneAfterTheOther(
                     eatsWithAFullPack("the second login"),
-                    secondLogin(() -> expectOneBesideThePack("the wait"), () -> {
+                    theJoinAfterItsBegin(() -> expectOneBesideThePack("the wait"), () -> {
                         expectTheSameCompanion("the second login");
                         expectOne("the second login");
                     }),
                     eatsWithAFullPack("the wait that runs out"),
-                    List.of(doIt(() -> RealPlayer.beginSecondLogin(login)),
-                            until(() -> !isOn()),
+                    List.of(until(() -> !isOn()),
                             doIt(() -> {
                                 expectOneBesideThePack("the wait that runs out");
                                 ahead = Duration.ofSeconds(CompanionSettings.DEFAULTS.secondLoginWaitSeconds() + 1L);
@@ -1135,10 +1157,8 @@ final class SecondLoginChecks {
                                 for (int slot = 0; slot < HELMET; slot++) {
                                     setSlot(slot, new ItemStack(Material.STONE, 64));
                                 }
-                                beforeTheQuit(() -> {
-                                    nowThrowsAt(Throwing.THE_END_OF_A_MEAL, false);
-                                    nextAskOfTheBodyThrows(Throwing.THE_END_OF_A_MEAL);
-                                });
+                                armTheEndOfAMeal(false);
+                                beginTheSecondLogin();
                             })));
         }
 
@@ -1148,7 +1168,7 @@ final class SecondLoginChecks {
             Player file = fromItsFile();
             Map<Material, Integer> recorded = inTheRecordOf(file);
             expect(ShadowRecordChecks.tally(beside()).equals(Map.of(BREAD, 1)), when + ": beside the pack is "
-                    + beside());
+                    + beside() + " (" + aboutTheMeal() + ")");
             expect(recorded.getOrDefault(BREAD, 0) == 1, when + ": the file's record holds " + recorded);
             expect(inInventory(file).isEmpty() && onTheGround().isEmpty(), when + ": the owner has "
                     + inInventory(file) + ", on the ground is " + onTheGround());

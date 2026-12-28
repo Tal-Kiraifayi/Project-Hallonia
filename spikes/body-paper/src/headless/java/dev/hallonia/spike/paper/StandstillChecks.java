@@ -782,7 +782,7 @@ final class StandstillChecks {
         }
 
         private void expectItIsBesideThePack(String when) {
-            expect(!companion.isEating(), when + ": it eats");
+            expect(!companion.isEating(), when + ": it eats (" + aboutTheMeal() + ")");
             expect(ShadowRecordChecks.tally(beside()).equals(Map.of(Material.BREAD, 1)), when + ": beside the pack is "
                     + beside());
             expect(inPack().getOrDefault(Material.BREAD, 0) == BREAD && onTheGround().isEmpty()
