@@ -425,6 +425,14 @@ final class ShadowRecordChecks {
             };
         }
 
+        /**
+         * True from the look that sees a meal begin (the piece in hand and the body using the item); that look also
+         * switches the wall-clock rule off for that meal ({@link MealWatch#seenToBegin}).
+         */
+        final boolean aMealHasBegun() {
+            return meal.seenToBegin(companion);
+        }
+
         /** True while a meal is under way by the game's count, as {@link #whenAMealIsUnderWay} asks it. */
         final boolean aMealIsUnderWay() {
             return meal.underWay(companion);
@@ -1153,7 +1161,7 @@ final class ShadowRecordChecks {
                         companion.hunger().set(8, 0.0F);
                         player.click(0, 0, "PICKUP");
                     }),
-                    until(() -> companion.mealInHand() != null || companion.hunger().foodLevel() > 8),
+                    until(() -> aMealHasBegun() || companion.hunger().foodLevel() > 8),
                     doIt(() -> {
                         ate[0] = true;
                         onTheCursor[0] = self().getItemOnCursor().getType();
@@ -1228,7 +1236,7 @@ final class ShadowRecordChecks {
                     until(() -> shadowHolds(Material.APPLE, 2)),
                     doIt(() -> companion.hunger().set(8, 0.0F)),
                     () -> {
-                        if (companion.mealInHand() == null || !shadowIsPack()) {
+                        if (!aMealHasBegun() || !shadowIsPack()) {
                             return WAIT;
                         }
                         expect(inShadow(self()).equals(inPack()), "the record " + inShadow(self()) + " is not the pack "

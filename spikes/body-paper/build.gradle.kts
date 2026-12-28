@@ -282,6 +282,9 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         // file itself, never the copy in the plugin jar.
         val asked = mutableListOf(serverJava.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
             "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
+        // Paper's own option, in seconds of real time (30 by default). A check's player answers no keep-alive, and its
+        // check ends at a count of ticks: on a server that is behind, 400 ticks can last longer than 30 seconds.
+        asked += "-Dpaper.playerconnection.keepalive=300"
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
         }
