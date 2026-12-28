@@ -50,6 +50,9 @@ import org.bukkit.plugin.Plugin;
  * @platform.neoforge request-choice: The select-trade packet calls MerchantMenu.setSelectionHint and
  *     tryMoveItems with no event, so a menu subclass has to report the choice; a result slot subclass
  *     refuses the take. Not built.
+ * @platform.paper request-reach: the screen is opened only within {@link ScreenReaches}' distance and closed by a
+ *     per-tick check when it is out of it; Player#closeInventory gives the slots back. Not tested on a server.
+ * @platform.neoforge request-reach: no request screen is built, so no rule. Not built.
  * @platform.paper furnace-screen: Player.openInventory(the furnace's inventory) opens the real furnace
  *     screen from any distance. Untested.
  * @platform.neoforge furnace-screen: player.openMenu(the furnace block entity), which closes again beyond
@@ -75,9 +78,16 @@ final class RequestScreens implements Listener {
         this.companions = companions;
     }
 
-    /** Not while the companion stands still: the owner is told why. */
+    /**
+     * Not while the companion stands still: the owner is told why. Not from beyond the reach of a chest either
+     * ({@link ScreenReaches}, issue 115): "Ranger is too far away", the line the screen's own orders get.
+     */
     void open(Player player, DemoCompanion companion) {
         if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
+            return;
+        }
+        if (!ScreenReaches.covers(player, companion)) {
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
@@ -109,6 +119,15 @@ final class RequestScreens implements Listener {
     @EventHandler
     public void onServerReloaded(ServerResourcesReloadedEvent event) {
         closeScreens(screen -> true);
+    }
+
+    /**
+     * Every tick: a screen whose owner or companion has gone out of reach, or whose companion has no body, closes the
+     * way {@link #closeScreensOf} closes one: {@code closeInventory}, so that the game gives back what lies in its
+     * slots, as when the owner closes it. This class moves no item.
+     */
+    void closeScreensOutOfReach() {
+        closeScreens(screen -> !ScreenReaches.covers(screen.player(), screen.companion()));
     }
 
     /** The first throw goes on, after the rest were closed. */

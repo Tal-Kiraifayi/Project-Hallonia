@@ -35,6 +35,8 @@ import org.bukkit.inventory.PlayerInventory;
  */
 final class StandInPlayer implements InvocationHandler {
     private static final int STORAGE_SLOTS = 36;
+    /** A standing player's eyes above their feet, as the game has it. */
+    private static final double EYE_HEIGHT = 1.62;
 
     /** The name every stand-in has unless a check gives it another: never a real person's. */
     static final String NAME = "stand-in";
@@ -226,6 +228,8 @@ final class StandInPlayer implements InvocationHandler {
                 return name;
             case "getLocation":
                 return at.clone();
+            case "getEyeLocation":
+                return at.clone().add(0, EYE_HEIGHT, 0);
             case "getWorld":
                 return at.getWorld();
             case "getRespawnLocation":

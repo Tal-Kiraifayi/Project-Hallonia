@@ -37,6 +37,11 @@ public final class Reach {
 
     /** How far a point is outside the one-block span that starts at {@code blockMin}; 0 inside it. */
     private static double gap(double point, int blockMin) {
-        return Math.max(0.0, Math.max(blockMin - point, point - (blockMin + 1)));
+        return gap(point, blockMin, blockMin + 1);
+    }
+
+    /** How far a point is outside the span from {@code min} to {@code max}; 0 inside it. */
+    static double gap(double point, double min, double max) {
+        return Math.max(0.0, Math.max(min - point, point - max));
     }
 }

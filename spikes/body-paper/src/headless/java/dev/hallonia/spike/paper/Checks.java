@@ -120,6 +120,8 @@ final class Checks {
         // Two arenas of their own, after every other.
         checks.addAll(PutAwayChecks.last());
         checks.addAll(OneMoveChecks.last());
+        // After every other, so that no arena moves: the request screen's reach (issue 115).
+        checks.addAll(RequestReachChecks.all());
         return checks;
     }
 

@@ -1,0 +1,177 @@
+package dev.hallonia.spike.paper;
+
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * The request screen only when near (issue 115, the owner 2026-12-25: "Only when near (Recommended)"): it opens within
+ * the reach of a chest ({@code ScreenReach}) and closes when the owner or the companion is out of it. The stand-in
+ * notes each {@code closeInventory}; that the game gives a closed screen's slots back, and what a real client shows,
+ * is the manual cases REQ-17 and REQ-18. Not run on a server: Hypothesis.
+ */
+final class RequestReachChecks {
+    private static final String TOO_FAR_AWAY = "Ranger is too far away";
+    /** Well beyond 8.5 blocks; the companion follows, but not 30 blocks in the few ticks that are looked at. */
+    private static final double FAR = 40.0;
+    private static final int OPEN_AT = 6;
+    private static final int LOOK_AT = OPEN_AT + 3;
+
+    private RequestReachChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new OpensWhenNear(), new DoesNotOpenFar(), new ClosesWhenTheOwnerWalksAway(),
+                new ClosesWhenTheCompanionIsPutAway());
+    }
+
+    /** A scene whose owner has 2 oak logs in the companion's pack and a coal and a stick of their own. */
+    private abstract static class ReachScene extends PutAwayChecks.Scene {
+        private String ownerHeld;
+        private String packHeld;
+
+        @Override
+        void setUp() {
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            ownerHeld = ownerHolds();
+            packHeld = packHolds();
+        }
+
+        private String ownerHolds() {
+            return Items.stockOf(player.asPlayer().getInventory().getStorageContents()).toString();
+        }
+
+        private String packHolds() {
+            return Items.stockOf(companion.pack().storage()).toString();
+        }
+
+        final void ownerWalksAway() {
+            Location here = player.asPlayer().getLocation();
+            player.moveTo(here.clone().add(FAR, 0, 0));
+        }
+
+        final void expectTheOwnerHoldsWhatHeld() {
+            expectEqual(ownerHeld, ownerHolds(), "what the owner holds");
+            expectEqual(packHeld, packHolds(), "what the pack holds");
+            expect(newItems().isEmpty(), "items lie on the ground: " + newItems());
+        }
+    }
+
+    private static final class OpensWhenNear extends ReachScene {
+        @Override
+        public String id() {
+            return "request_screen_opens_when_the_owner_is_near";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed trade with the owner within the reach of a chest of their companion opens the request"
+                    + " screen once and says nothing";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick < OPEN_AT) {
+                return null;
+            }
+            int heard = heard();
+            type("trade");
+            expectEqual(1, player.tradeScreensOpened(), "request screens opened");
+            expectEqual(List.of(), heardSince(heard), "lines told");
+            return finish();
+        }
+    }
+
+    private static final class DoesNotOpenFar extends ReachScene {
+        @Override
+        public String id() {
+            return "request_screen_does_not_open_when_the_owner_is_far";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed trade with the owner beyond the reach of a chest of their companion opens no screen and"
+                    + " tells the owner \"Ranger is too far away\" once";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick < OPEN_AT) {
+                return null;
+            }
+            ownerWalksAway();
+            int heard = heard();
+            type("trade");
+            expectEqual(0, player.tradeScreensOpened(), "request screens opened");
+            expectEqual(List.of(TOO_FAR_AWAY), heardSince(heard), "lines told");
+            return finish();
+        }
+    }
+
+    private static final class ClosesWhenTheOwnerWalksAway extends ReachScene {
+        private int closedBefore;
+
+        @Override
+        public String id() {
+            return "request_screen_closes_when_the_owner_walks_away_and_keeps_every_item";
+        }
+
+        @Override
+        public String claim() {
+            return "The request screen open, the owner walks beyond the reach of a chest: the screen is closed once,"
+                    + " by closeInventory as when the owner closes it, and the owner's items, the pack's and the"
+                    + " ground are as they were: every item once";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == OPEN_AT) {
+                type("trade");
+                expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+                countAnew();
+                closedBefore = player.screensClosed();
+                ownerWalksAway();
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(closedBefore + 1, player.screensClosed(), "screens closed");
+            expectTheOwnerHoldsWhatHeld();
+            expectNoItemLostOrDoubled("after the screen closed");
+            return finish();
+        }
+    }
+
+    private static final class ClosesWhenTheCompanionIsPutAway extends ReachScene {
+        @Override
+        public String id() {
+            return "request_screen_closes_once_when_the_companion_is_put_away";
+        }
+
+        @Override
+        public String claim() {
+            return "The request screen open, the companion put away: the screen is closed once, and the ticks after,"
+                    + " when its reach is asked again, close it no second time; no item is lost or doubled";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == OPEN_AT) {
+                type("trade");
+                expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+                leave();
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expect(demo.isPutAway(player.id()), "not put away");
+            expectEqual(1, player.screensClosed(), "screens closed");
+            expectTheOwnerHoldsWhatHeld();
+            return finish();
+        }
+    }
+}
