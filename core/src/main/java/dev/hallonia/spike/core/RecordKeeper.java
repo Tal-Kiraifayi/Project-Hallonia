@@ -14,8 +14,9 @@ import java.util.function.Supplier;
  * The keeper of a companion's record for one login of its owner: the only writer of that login's container, from the
  * reading at the join to the last write at the quit (the stored-record page of bug #434, sections 10.2, 10.3 and
  * 10.6). The join opens it through {@link RecordAtJoin}. The plugin's own demo still goes on with {@link RecordShadow};
- * only the checks' demos have a keeper. {@link FreezeTries} makes its tries to lift a freeze. Tested so far: the join
- * and the writes of an open keeper; the freeze and its lifting have unit tests only.
+ * a demo whose record use is LIVE has a keeper. {@link FreezeTries} makes its tries to lift a freeze. Unit tests cover
+ * all of it; the server checks of the join, the writes, the freeze and its lifting passed in a local full run at
+ * ff9f3a9c (2026-12-27).
  *
  * <p>Its states and what moves it between them:
  *

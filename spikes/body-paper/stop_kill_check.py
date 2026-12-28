@@ -71,8 +71,6 @@ ANSWER_LIMIT = 30
 # How long to listen for an answer that must not come.
 SILENCE = 3
 
-SOLD = "the stop, a save or a kill"
-
 
 def things(pack, inventory, cursor=None):
     """The four places an item can be, as the driver tells them: each a mapping of kind to amount."""
@@ -318,19 +316,10 @@ def said(running, found):
 
 # ---- the server ----
 
-def command(java, jar, world, option=True):
-    """The server in demo mode, with the start option unless it is left out. The world is named here, as the demo start
-    check's own is."""
-    asked = [java, "-Xmx2G", "-Dhallonia.spike.mode=demo"]
-    if option:
-        asked.append(OPTION)
+def command(java, jar, world):
+    """The server in demo mode, with the start option. The world is named here, as the demo start check's own is."""
+    asked = [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", OPTION]
     return asked + ["-jar", jar.name, "--nogui", "--world", world]
-
-
-def start(server, java, jar, world, output, limits):
-    """A server of this check, and whether it is up in time. Used in a with statement by the caller."""
-    running = DemoServer(command(java, jar, world), server, output)
-    return running, running.wait_until_up(limits.start)
 
 
 def first_server(case, player, server, java, jar, output, limits):

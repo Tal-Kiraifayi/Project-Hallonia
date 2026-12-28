@@ -229,7 +229,7 @@ class WholeRuns(unittest.TestCase):
             results = Path(folder) / "spike-results.tsv"
             results.write_text("id\tresult\tclaim\tdetail\n", encoding="utf-8")
             original = check.command
-            check.command = lambda java, jar, world, option=True: [sys.executable, str(standin), mode, world]
+            check.command = lambda java, jar, world: [sys.executable, str(standin), mode, world]
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     rows = check.run_cases("java", server / "paper.jar", results, Path(folder) / "logs",

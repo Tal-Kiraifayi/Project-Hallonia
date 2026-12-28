@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RecordKeeper;
+import dev.hallonia.spike.core.SameRecordAgain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,18 +45,12 @@ final class PackDraft {
     private boolean clickUnderWay;
     private DragImage<ItemStack> drag;
     /**
-     * What the last record was made from (issue 478): while nothing differs, the same record is handed on, so that an
-     * idle look copies no bytes. The sign of a change is the one that is already made at every look: each filled slot
-     * is compared with the copy kept of the item as it was encoded ({@code ItemStack#equals}, all its data), so a stack
-     * altered in place, by a wear or by another plugin's component, is not equal to its copy at the next look. Nothing
-     * is encoded for that, and no interval is needed as a net.
+     * Whether the last record is handed on (issue 478). The sign of a change is the one already made at every look:
+     * each filled slot is compared with the copy kept of the item as it was encoded ({@code ItemStack#equals}, all its
+     * data), so a stack altered in place, by wear or by another plugin's component, is not equal to its copy at the
+     * next look. Nothing is encoded for that, and no interval is needed as a net.
      */
-    private Built lastBuilt;
-
-    /** The record made last, and what it was made from. */
-    private record Built(CompanionRecord record, List<Integer> failedSlots, List<Integer> failedBeside, int food,
-                          double saturation, OptionalDouble health) {
-    }
+    private final SameRecordAgain<CompanionRecord> sameRecord = new SameRecordAgain<>();
 
     /** See {@link OwnerRecord#beginClick}. */
     void beginClick() {
@@ -88,7 +83,7 @@ final class PackDraft {
     void forgetTheBytes() {
         changes = ItemBytes.changes();
         besideChanges = ItemBytes.changes();
-        lastBuilt = null;
+        sameRecord.forget();
     }
 
     /** The pack as it is now, for a door's measure: nothing under way is in it. */
@@ -144,35 +139,31 @@ final class PackDraft {
 
     /** The pieces beside the pack are compared first, as the slots are: only a changed one is made into bytes again. */
     private Draft drawn(DemoCompanion companion, Map<Integer, ItemStack> carried, Map<Integer, ItemStack> besideNow) {
-        ChangedSlots.Result slots = changes.update(carried);
-        ChangedSlots.Result beside = besideChanges.update(besideNow);
+        // Taken in by the look alone, inside the decision: a throw anywhere leaves no record to hand on (issue 478).
+        ChangedSlots.Result[] taken = new ChangedSlots.Result[2];
+        CompanionRecord record = sameRecord.look(() -> {
+            taken[0] = changes.update(carried);
+            taken[1] = besideChanges.update(besideNow);
+            boolean dead = companion.presence() == Presence.DEAD;
+            return new SameRecordAgain.Signs(taken[0].changed(), taken[1].changed(), taken[0].failed(),
+                    taken[1].failed(), dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel(),
+                    dead ? HungerRules.START_SATURATION : companion.hunger().saturation(),
+                    dead ? OptionalDouble.empty() : companion.healthToStore());
+        }, signs -> new CompanionRecord(taken[0].slots(), new ArrayList<>(taken[1].slots().values()), List.of(),
+                signs.food(), signs.saturation(), signs.health()));
         List<String> without = new ArrayList<>();
         List<ItemStack> pieces = new ArrayList<>();
-        slots.failed().forEach(slot -> {
+        taken[0].failed().forEach(slot -> {
             without.add("slot " + slot);
             pieces.add(carried.get(slot).clone());
         });
-        beside.failed().forEach(index -> {
+        taken[1].failed().forEach(index -> {
             without.add("beside " + index);
             pieces.add(besideNow.get(index).clone());
         });
         // The record's own list beside the pack leaves out those without bytes, so its places are counted anew.
-        List<ItemStack> besideInTheRecord = beside.slots().keySet().stream().map(besideNow::get).toList();
-        boolean dead = companion.presence() == Presence.DEAD;
-        int food = dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel();
-        double saturation = dead ? HungerRules.START_SATURATION : companion.hunger().saturation();
-        OptionalDouble health = dead ? OptionalDouble.empty() : companion.healthToStore();
-        boolean nothingDiffers = lastBuilt != null && !slots.changed() && !beside.changed()
-                && slots.failed().equals(lastBuilt.failedSlots()) && beside.failed().equals(lastBuilt.failedBeside())
-                && food == lastBuilt.food() && saturation == lastBuilt.saturation()
-                && health.equals(lastBuilt.health());
-        if (!nothingDiffers) {
-            CompanionRecord made = new CompanionRecord(slots.slots(), new ArrayList<>(beside.slots().values()),
-                    List.of(), food, saturation, health);
-            lastBuilt = new Built(made, List.copyOf(slots.failed()), List.copyOf(beside.failed()), food, saturation,
-                    health);
-        }
-        return new Draft(lastBuilt.record(), without, pieces, place -> (place.besideIndex() < 0
+        List<ItemStack> besideInTheRecord = taken[1].slots().keySet().stream().map(besideNow::get).toList();
+        return new Draft(record, without, pieces, place -> (place.besideIndex() < 0
                 ? carried.get(place.slot()) : besideInTheRecord.get(place.besideIndex())).clone());
     }
 }

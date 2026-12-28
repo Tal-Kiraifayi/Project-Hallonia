@@ -117,6 +117,16 @@ public final class RecordAtJoin<I, M> {
         return line;
     }
 
+    /** The same line, kept: it is cleared by {@link #ownerLineTold} once the send has succeeded. */
+    public Optional<String> ownerLine() {
+        return ownerLine;
+    }
+
+    /** The send of {@link #ownerLine} succeeded: it is not told again. */
+    public void ownerLineTold() {
+        ownerLine = Optional.empty();
+    }
+
     private M asItWent(CompanionRecord record, Maker<I, M> maker) {
         Restored<I> items = Restored.of(record, decode);
         M made = maker.asItWent(items, record);

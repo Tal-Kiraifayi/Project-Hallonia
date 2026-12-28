@@ -77,4 +77,32 @@ class OmissionNoticeTest {
         assertEquals(List.of(BONE), said(List.of("bone", "bread")));
         assertEquals(List.of(), said(List.of("bone", "bread")));
     }
+
+    /** Fails if the same exception thrown twice is added as suppressed to itself, which itself throws. */
+    @Test
+    void theSameExceptionThrownTwiceStillSendsTheRest() {
+        IllegalStateException same = new IllegalStateException("one object");
+        List<String> sent = new ArrayList<>();
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> notice.toTell(List.of("bone", "bread", "log"), line -> {
+                    if (line.equals(BONE) || line.equals(BREAD)) {
+                        throw same;
+                    }
+                    sent.add(line);
+                }));
+        assertEquals(same, thrown);
+        assertEquals(List.of(WorkLines.cannotSave("log")), sent);
+        assertEquals(List.of(BONE, BREAD), said(List.of("bone", "bread", "log")));
+    }
+
+    /** Fails if what was sent before an Error is lost from the count. */
+    @Test
+    void whatWasSentBeforeAnErrorCountsAsTold() {
+        assertThrows(OutOfMemoryError.class, () -> notice.toTell(List.of("bone", "bread"), line -> {
+            if (line.equals(BREAD)) {
+                throw new OutOfMemoryError();
+            }
+        }));
+        assertEquals(List.of(BREAD), said(List.of("bone", "bread")));
+    }
 }

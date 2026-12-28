@@ -29,19 +29,22 @@ public final class OmissionNotice {
             (counted.remove(name) ? stillTold : untold).add(name);
         }
         RuntimeException failed = null;
-        for (String name : untold.stream().distinct().toList()) {
-            try {
-                send.accept(WorkLines.cannotSave(name));
-                stillTold.addAll(untold.stream().filter(name::equals).toList());
-            } catch (RuntimeException threw) {
-                if (failed == null) {
-                    failed = threw;
-                } else {
-                    failed.addSuppressed(threw);
+        try {
+            for (String name : untold.stream().distinct().toList()) {
+                try {
+                    send.accept(WorkLines.cannotSave(name));
+                    stillTold.addAll(untold.stream().filter(name::equals).toList());
+                } catch (RuntimeException threw) {
+                    if (failed == null) {
+                        failed = threw;
+                    } else if (failed != threw) {
+                        failed.addSuppressed(threw);
+                    }
                 }
             }
+        } finally {
+            told.replaceWith(stillTold); // also on an Error: what was sent counts as told
         }
-        told.replaceWith(stillTold);
         if (failed != null) {
             throw failed;
         }

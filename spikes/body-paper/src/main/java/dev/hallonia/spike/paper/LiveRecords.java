@@ -125,8 +125,8 @@ final class LiveRecords implements OwnerRecords {
 
     /**
      * The pack's word is the record, so nothing comes in without the present login's own: while the companion waits for
-     * a second login, after a join whose record could not be read, or into the pack of one that is gone. Whoever has
-     * the item keeps it.
+     * a second login, or into the pack of one that is gone. Whoever has the item keeps it. (A pack that could not be
+     * read no longer stops this: the companion comes with an empty pack and the owner is told why.)
      */
     @Override
     public String refusal(UUID ownerId, Optional<Player> present, DemoCompanion companion, List<ItemStack> incoming,

@@ -23,7 +23,7 @@ import org.bukkit.persistence.PersistentDataType;
  * Reads and writes a companion's record in a player's own persistent data container, which the game saves in the
  * player's file beside the inventory. The key is a parameter: step 2 of the fix for #434 built the form; step 3 writes
  * a shadow under {@link #TRIAL} ({@link ShadowRecord}), from which nothing in play comes, and step 4 the real record
- * under {@link #KEY} ({@link LiveRecord}), which only the checks' demos have until the switch ({@link RecordUse}).
+ * under {@link #KEY} ({@link LiveRecord}), which a demo has when its {@link RecordUse} is LIVE (the checks' demos, and the plugin's own demo behind the start option).
  *
  * @platform.paper stored-record: One container under a key of ours in the player's PersistentDataContainer; the game
  *     saves it with the inventory, and keeps keys nobody knows. Tested only by the record checks, on a container of

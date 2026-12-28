@@ -15,7 +15,8 @@ import java.util.TreeMap;
  *
  * <p>Writing sets the keys it knows and leaves every other key as it is, so a newer version's key survives. Reading
  * is tolerant: a key it does not know is ignored, a missing list is an empty one; but a missing or newer {@code
- * format}, or a row not of our shape, makes the record unreadable, and nothing is then written over it.
+ * format}, or a row not of our shape, makes the record unreadable. The keeper then sets the old bytes aside (if it can) and writes a new record, so a
+ * pack that cannot be read never keeps the companion away.
  *
  * <p>Only the top level keeps keys it does not know. A row of a list is written whole, so a key a newer version adds
  * to a row is lost by an older writer: a new key in a row needs a new {@code format}, which an older version refuses.
