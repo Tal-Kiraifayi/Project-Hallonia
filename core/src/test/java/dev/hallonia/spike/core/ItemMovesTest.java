@@ -77,51 +77,6 @@ class ItemMovesTest {
         assertEquals(1, told.size());
     }
 
-    /** A piece in no record is lost with its companion if it is not given now (the stored-record page, section 3). */
-    @Test
-    void aLastMoveIsMadeInDoubtTooAndTheDoubtStands() {
-        assertThrows(GiveBack.UndoFailed.class, this::moveThatCannotBeUndone);
-        List<String> done = new ArrayList<>();
-        moves.runLast("a log", () -> done.add("moved"));
-        assertEquals(List.of("moved"), done);
-        assertTrue(moves.inDoubt());
-        assertThrows(IllegalStateException.class, () -> moves.run("a log", () -> done.add("moved again")));
-        assertEquals(List.of("moved"), done);
-    }
-
-    @Test
-    void whatALastMoveThrowsInDoubtGoesToTheCallerAndIsNotToldAgain() {
-        moves.whenInDoubt(told::add);
-        assertThrows(GiveBack.UndoFailed.class, this::moveThatCannotBeUndone);
-        IllegalStateException threw = new IllegalStateException("the last move threw");
-        assertSame(threw, assertThrows(IllegalStateException.class, () -> moves.runLast("a log", () -> {
-            throw threw;
-        })));
-        assertThrows(GiveBack.UndoFailed.class, () -> moves.runLast("a log", () -> GiveBack.run(() -> {
-            throw threw;
-        }, () -> {
-            throw threw;
-        })));
-        assertEquals(1, told.size());
-    }
-
-    @Test
-    void aLastMoveWithoutDoubtIsLikeAnyOther() {
-        moves.whenInDoubt(told::add);
-        List<String> done = new ArrayList<>();
-        moves.runLast("a log", () -> done.add("moved"));
-        assertEquals(List.of("moved"), done);
-        assertFalse(moves.inDoubt());
-        IllegalStateException threw = new IllegalStateException("the last move threw");
-        assertThrows(GiveBack.UndoFailed.class, () -> moves.runLast("a log", () -> GiveBack.run(() -> {
-            throw threw;
-        }, () -> {
-            throw threw;
-        })));
-        assertTrue(moves.inDoubt());
-        assertEquals(1, told.size());
-    }
-
     @Test
     void whoeverIsToldMayThrowAndTheDoubtStands() {
         moves.whenInDoubt(line -> {

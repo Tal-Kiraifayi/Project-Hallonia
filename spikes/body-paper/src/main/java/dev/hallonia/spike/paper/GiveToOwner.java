@@ -6,7 +6,6 @@ import dev.hallonia.spike.core.PutAwayLines.Place;
 import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.bukkit.inventory.ItemStack;
 
@@ -45,23 +44,12 @@ final class GiveToOwner {
      * @param moves the companion's own, whose item this is; with items in doubt nothing is tried, and it is given back
      */
     static Given give(Owner owner, ItemStack item, ItemMoves moves, Consumer<String> say) {
-        return moves.inDoubt() ? Given.nothingOf(item) : giveBy(moves::run, owner, item, say);
-    }
-
-    /**
-     * As {@link #give}, and with items in doubt too ({@link ItemMoves#runLast}): for a piece that is in no record, at
-     * the last write of its owner's login, taken out of its place before this. Kept, it would be gone with its
-     * companion.
-     */
-    static Given giveLast(Owner owner, ItemStack item, ItemMoves moves, Consumer<String> say) {
-        return giveBy(moves::runLast, owner, item, say);
-    }
-
-    /** @param move makes the move, what it is in the log's words first */
-    private static Given giveBy(BiConsumer<String, Runnable> move, Owner owner, ItemStack item, Consumer<String> say) {
+        if (moves.inDoubt()) {
+            return new Given(Place.KEPT, List.of(item), 0);
+        }
         List<ItemStack> noRoom = new ArrayList<>();
         try {
-            move.accept(item + " into the owner's inventory", () -> noRoom.addAll(owner.takeIn(item.clone())));
+            moves.run(item + " into the owner's inventory", () -> noRoom.addAll(owner.takeIn(item.clone())));
         } catch (GiveBack.UndoFailed inDoubt) {
             throw inDoubt;
         } catch (RuntimeException inventoryThrew) {

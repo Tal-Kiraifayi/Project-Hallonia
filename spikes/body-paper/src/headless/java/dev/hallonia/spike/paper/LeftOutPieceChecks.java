@@ -29,8 +29,8 @@ import org.bukkit.inventory.meta.BundleMeta;
  *
  * <p>The door refuses such a piece from outside, but with items in doubt it is not asked ({@link WithItemsInDoubt}). In
  * every other check it becomes one inside the pack: the item codec takes amounts from 1 to 99, and a stack that lies in
- * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's tests have it. Nothing here has
- * run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * a slot is made 100. A piece too big for the record is not staged (16 MiB); the core's
+ * tests have it. Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
  */
 final class LeftOutPieceChecks {
     private static final Material BONE = Material.BONE;
@@ -537,13 +537,13 @@ final class LeftOutPieceChecks {
     }
 
     /**
-     * Items in doubt (issue 450): no door is asked then, so a stack no record can hold comes in by a click, and one
-     * that becomes so in the pack passes no door at any time. After an ordinary quit each is the owner's, once.
+     * Items in doubt (issue 450): no door is asked then, so a stack no record can hold comes in by a click, and one that
+     * becomes so in the pack passes no door at any time. After an ordinary quit each is the owner's, once.
      *
      * <p>A click puts at most a slot's fill into the pack, so the stack clicked in is one bundle with 100 bones in it.
-     * The game saves an inventory with the same item codec (fact P14 of the page) and would leave that bundle out. So
-     * it is counted in the quit's own event, after the demo's handler, and one that can be saved then takes its place,
-     * for the count after the next join.
+     * The game saves an inventory with the same item codec (fact P14 of the page) and would leave that bundle out. So it
+     * is counted in the quit's own event, after the demo's handler, and one that can be saved then takes its place, for
+     * the count after the next join.
      */
     private static final class WithItemsInDoubt extends LeftOutCheck {
         private static final Material BUNDLE = Material.BUNDLE;

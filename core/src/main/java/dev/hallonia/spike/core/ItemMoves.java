@@ -7,7 +7,7 @@ import java.util.function.Consumer;
  * undone either ({@link GiveBack.UndoFailed}): items are then in doubt, and nothing is moved any more. Nothing is tried
  * again, set aside or guessed: what the places hold is what is there. So at most one move can have gone wrong, by at
  * most its own amount. A move that threw and was undone changes nothing here. The doubt is the pack's, and goes where
- * the pack itself goes. The one move begun in doubt is a piece's last ({@link #runLast}).
+ * the pack itself goes.
  */
 public final class ItemMoves {
     private Consumer<String> whenInDoubt = line -> { };
@@ -43,20 +43,6 @@ public final class ItemMoves {
             }
             tell(line.toString());
             throw unknown;
-        }
-    }
-
-    /**
-     * The last move of a piece that is lost if it is not made now: as {@link #run(String, Runnable)}, but in doubt it
-     * is begun too. The caller has taken the piece out of the pack before, so this gives it one place or none, and
-     * never a second. In doubt it can go wrong as well, by at most this piece. Whatever it throws goes on to the
-     * caller, who says what became of the piece; {@link #whenInDoubt} is not told again.
-     */
-    public void runLast(String what, Runnable move) {
-        if (inDoubt) {
-            move.run();
-        } else {
-            run(what, move);
         }
     }
 
