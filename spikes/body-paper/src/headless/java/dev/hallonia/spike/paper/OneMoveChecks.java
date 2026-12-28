@@ -1425,7 +1425,7 @@ final class OneMoveChecks {
                 companion.hunger().set(HUNGRY, 0.0F);
             }
             if (doubtAt < 0) {
-                if (tick > WORK_AT && meal.underWay(companion)) {
+                if (tick > WORK_AT && meal.seenToBegin(companion)) {
                     putInDoubt(companion.pack());
                     doubtAt = tick;
                 }

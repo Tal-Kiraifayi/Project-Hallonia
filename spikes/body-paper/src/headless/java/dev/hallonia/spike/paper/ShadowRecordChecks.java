@@ -250,7 +250,7 @@ final class ShadowRecordChecks {
          */
         final Step whenAMealIsUnderWay(Runnable action) {
             return () -> {
-                if (!meal.underWay(companion)) {
+                if (!meal.seenToBegin(companion)) {
                     return WAIT;
                 }
                 action.run();
