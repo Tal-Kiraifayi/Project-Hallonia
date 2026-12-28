@@ -129,7 +129,8 @@ class ChangedSlotsTest {
     }
 
     /**
-     * Fails if either safeguard is gone, as the first alone can hide the second: the clean-up over the bytes' keys is
+     * The case as it happened: fails if the bytes are removed after the copy (the old way, together with a clean-up
+     * over the copies only). It passes with the clean-up over the bytes' keys taken out alone: that clean-up is
      * defensive, since no path leaves bytes without a copy once they are removed first (see the test of the order).
      */
     @Test

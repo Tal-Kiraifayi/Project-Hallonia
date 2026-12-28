@@ -731,6 +731,7 @@ final class DemoMode implements Listener, CompanionRoster {
             steps.run(() -> settleAndRecord(ownerId, true));
         }
         steps.run(session::stopping);
+        steps.run(loginsWaiting::clear);
         steps.run(operators::stopping);
         steps.run(playersPresent::clear);
         steps.run(records::demoEnds);

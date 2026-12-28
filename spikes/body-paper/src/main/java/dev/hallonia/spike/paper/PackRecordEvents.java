@@ -196,7 +196,8 @@ final class PackRecordEvents implements Listener {
 
     /**
      * The events that {@link #exchange} left to the game on purpose, by identity: items were in doubt before the press.
-     * Held weakly, and dropped at MONITOR.
+     * Held weakly, and dropped at MONITOR. Weak keys compare by equals: Bukkit's events do not override it, so it is
+     * identity; an identity set would hold an event that is cancelled after us and never reaches MONITOR.
      */
     private final Set<InventoryClickEvent> leftToTheGame = Collections.newSetFromMap(new WeakHashMap<>());
 

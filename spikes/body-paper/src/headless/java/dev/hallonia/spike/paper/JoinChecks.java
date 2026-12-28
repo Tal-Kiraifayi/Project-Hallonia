@@ -98,7 +98,7 @@ final class JoinChecks {
         private boolean bodyStays;
 
         AfterABodyThatWouldNotGo() {
-            super(96);
+            super(89);
         }
 
         @Override

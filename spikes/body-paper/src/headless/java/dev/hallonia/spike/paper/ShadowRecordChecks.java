@@ -1038,6 +1038,7 @@ final class ShadowRecordChecks {
         List<Step> script() {
             AtomicReference<Map<Material, Integer>> total = new AtomicReference<>();
             AtomicReference<Boolean> overAtTheBaseline = new AtomicReference<>(false);
+            AtomicReference<Integer> foodAtTheBaseline = new AtomicReference<>(0);
             return List.of(
                     doIt(() -> {
                         clearScene();
@@ -1058,6 +1059,7 @@ final class ShadowRecordChecks {
                         // baseline, and the claim of a meal under way was not staged: the check says so, and credits
                         // nothing. Only a meal that ends after it can be credited, below.
                         overAtTheBaseline.set(companion.body() == null || !companion.body().hasActiveItem());
+                        foodAtTheBaseline.set(companion.hunger().foodLevel());
                         if (afterItsTick) {
                             player.hangUpAfterItsTick();
                         } else {
@@ -1074,8 +1076,9 @@ final class ShadowRecordChecks {
                         // A meal the game ended after the baseline, before the quit was handled, is eaten, not lost:
                         // Meal#interrupt counts a piece as eaten only when the body no longer uses it and the hand is
                         // empty (Meal#wasEaten), which only the game's own end of a meal does. It shows in the food
-                        // level, set to 8 above. One bread may be out then, and only then.
-                        boolean ate = !overAtTheBaseline.get() && companion.hunger().foodLevel() > 8;
+                        // level against the one at the baseline. One bread may be out then, and only then.
+                        boolean ate = !overAtTheBaseline.get()
+                                && companion.hunger().foodLevel() > foodAtTheBaseline.get();
                         expect(!overAtTheBaseline.get(), "the meal was over before the baseline: the scene was not"
                                 + " staged as the claim has it, and nothing is credited");
                         Map<Material, Integer> eaten = ate ? Map.of(Material.BREAD, 1) : Map.of();
