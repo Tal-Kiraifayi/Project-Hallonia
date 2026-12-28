@@ -1186,7 +1186,7 @@ final class JoinChecks {
         private int builds;
 
         IdleLooksNearTheBound() {
-            super(38);
+            super(106);
         }
 
         @Override
@@ -1249,25 +1249,38 @@ final class JoinChecks {
         }
 
         private void looksIdle() {
+            OwnerRecord record = demo.recordForTheChecks(login.id());
             for (int look = 0; look < WARM; look++) {
-                demo.recordNow(login.id());
+                expect(record.writeSettled(self(), companion) == WriteOutcome.HELD, "a warming look was not held");
             }
             int buildsBefore = builds;
             long bytesBefore = allocatedHere();
             long slowest = 0;
+            int notHeld = 0;
             long begun = System.nanoTime();
             for (int look = 0; look < LOOKS; look++) {
                 long lookBegun = System.nanoTime();
-                demo.recordNow(login.id());
+                if (record.writeSettled(self(), companion) != WriteOutcome.HELD) {
+                    notHeld++;
+                }
                 slowest = Math.max(slowest, System.nanoTime() - lookBegun);
             }
             long total = System.nanoTime() - begun;
             long bytes = bytesBefore < 0 ? -1 : allocatedHere() - bytesBefore;
-            expect(builds == buildsBefore, (builds - buildsBefore) + " writes in " + LOOKS + " idle looks");
-            detail = Checks.fmt("pack counts %d bytes of %d; %d idle looks: %d us in all, the slowest %d us; %s;"
-                            + " %d writes, copies not counted", demo.recordCounted(login.id()), RecordBound.BYTES,
-                    LOOKS, total / 1_000, slowest / 1_000, bytes < 0 ? "allocation not measured"
-                            : (bytes / LOOKS) + " bytes allocated a look", builds - buildsBefore);
+            int idleBuilds = builds - buildsBefore;
+            expect(notHeld == 0, notHeld + " of " + LOOKS + " idle looks were not held");
+            expect(idleBuilds == 0, idleBuilds + " writes in " + LOOKS + " idle looks");
+            // The control: the same look, with the pack changed, does build.
+            ItemStack changed = packInventory().getItem(0);
+            setSlot(0, ShadowRecordChecks.ShadowCheck.heavy(Material.PAPER, ITEM_CHARACTERS, 99));
+            int buildsBeforeChange = builds;
+            expect(record.writeSettled(self(), companion) == WriteOutcome.HELD, "the changed pack was not held");
+            expect(builds > buildsBeforeChange, "not staged: a changed pack made no write");
+            setSlot(0, changed);
+            detail = Checks.fmt("pack counts %d bytes of %d; %d idle looks of writeSettled, all held: %d us in all,"
+                            + " the slowest %d us; %s; %d writes, copies not counted",
+                    demo.recordCounted(login.id()), RecordBound.BYTES, LOOKS, total / 1_000, slowest / 1_000,
+                    bytes < 0 ? "allocation not measured" : (bytes / LOOKS) + " bytes allocated a look", idleBuilds);
         }
 
         /** Bytes the server thread has allocated so far; -1 where the JVM cannot say. */

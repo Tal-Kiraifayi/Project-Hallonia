@@ -1132,7 +1132,7 @@ final class StandstillChecks {
         private int watched;
 
         AskedWhileFrozenThenDied() {
-            super(35);
+            super(104);
         }
 
         @Override
