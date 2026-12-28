@@ -243,8 +243,9 @@ final class BackWhenAiTalksChecks {
                     return Optional.empty();
                 }
             };
-            staged = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker, own.started.companions(),
-                    CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh());
+            staged = DemoMode.onTheShadowWithAnyMaker(JavaPlugin.getPlugin(SpikePlugin.class), maker,
+                    own.started.companions(), CompanionSettings.DEFAULTS, InstantSource.system(),
+                    CheckRecordFolders.fresh());
             ending.onEnd(() -> {
                 bodiesStay = false;
                 staged.removeAll();

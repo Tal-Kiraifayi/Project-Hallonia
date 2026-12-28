@@ -638,7 +638,7 @@ final class LoopChecks {
                 }
                 SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
                 demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), loop.companions(),
-                        CheckRecordFolders.fresh());
+                        CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
                 turn.onEnd(demo::removeAll);
                 demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
                 int port = loop.settings().port();
@@ -986,7 +986,7 @@ final class LoopChecks {
             started = "port " + port + ", lines " + lines;
             demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
                     attempt[0].companions(),
-                    CheckRecordFolders.fresh());
+                    CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
             ending.onEnd(demo::removeAll);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);

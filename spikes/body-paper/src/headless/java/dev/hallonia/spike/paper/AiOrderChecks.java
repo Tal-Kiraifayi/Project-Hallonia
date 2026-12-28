@@ -343,7 +343,7 @@ final class AiOrderChecks {
                             loopClock);
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), started.companions(),
-                    recordFolder);
+                    recordFolder, CheckDemoRecord.DEFAULT);
             ending.onEnd(() -> {
                 demo.removeAll();
                 started.running().ifPresent(AiLoop::stop);
@@ -936,7 +936,7 @@ final class AiOrderChecks {
         @Override
         void setUp(Arena arena) {
             DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
-                    CheckRecordFolders.fresh());
+                    CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
             ending.onEnd(typedDemo::removeAll);
             typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
             byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
@@ -1477,7 +1477,8 @@ final class AiOrderChecks {
             Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
             game.tell(loop);
             // Ended in the order the plugin ends its own: the companions, then the listener, then the log.
-            DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), game, recordFolder);
+            DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), game, recordFolder,
+                    CheckDemoRecord.DEFAULT);
             ending.onEnd(demo::removeAll);
             try {
                 List<Tool> tools = Tool.of(loop);
