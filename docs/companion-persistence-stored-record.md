@@ -1,6 +1,7 @@
 # The stored record: a companion's pack in its owner's saved data (slice 2)
 
-- **Status:** Proposed; only the owner's answers quoted in sections 1, 3, 5, 10 and 11 are Confirmed. For bug
+- **Status:** Proposed; only the owner's answers quoted in sections 1, 3, 5, 10 and 11, and decision 12, are
+  Confirmed. For bug
   [#434](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/434) (HAL-DEF-21). A page of [the persistence
   design](companion-persistence-design.md). Step 4 is built and the plugin uses it: section 10 says what it does,
   section 11 what the switch changed and what is still open. For an operator: "Updating" in section 7.
@@ -744,7 +745,7 @@ Section 3 holds, with these changes:
 | Any | Quit, stop | `CLOSED`, for good |
 
 - **Confirmed by a mark, no longer by the file's time** (replaces section 3's rule; [decision
-  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed). Each try writes the mended record with a
+  12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed). Each try writes the mended record with a
   mark, 16 random bytes of the login and the number of the try (`SavedMark`), saves the player, and a task beside the
   server's thread walks the player's `.dat` for that mark (`MarkLook`, read as a stream). Found at its place, of the
   right type, the file read to its end: the freeze is lifted. Anything else, also a late answer, leaves it frozen. The
@@ -780,7 +781,7 @@ the pack first.
 | A write that throws | Fail-stop | Adopt | No work on a state that can't be saved |
 | A record that can't be read | Dead-letter: set aside, work goes on | Adapt | The owner's ruling (10.1): the companion comes. One key of ours in place of a queue: it holds the latest only (10.3), and nothing reads it |
 | The mark | Read-after-write verification | Adopt | The game's save returns nothing |
-| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Proposed; its check is Tested (10.5); look again with each game version |
+| The player's file read for the mark | The server's public API | **Deviate** | The API reads no file of a player who is online. [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md), Confirmed; its check is Tested (10.5); look again with each game version |
 
 ### 10.8 Still Hypothesis
 
@@ -796,11 +797,11 @@ the pack first.
 **What it is.** One line in `SpikePlugin`: the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
-**State of slice 9:** built, and Tested at 37a291e2, 2026-12-28: GitHub run
+**State of slice 9:** built, merged in #498 on 2026-12-28 on the owner's yes, and Tested at 37a291e2, 2026-12-28: GitHub run
 [127](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52377913414), five of five
 full Paper passes with 696 of 700, and one local full run on Windows with 696 of 700; only the four known gaps failed.
 NeoForge in run 127: 82 of 84 in five of five, only its two known gaps failed. Only Markdown was changed after that
-commit. It is merged only with the owner's word on it; the sessions by hand (SES-28 and the others) are open.
+commit. The sessions by hand (SES-28 and the others) are not yet played, so #434 stays open for them.
 Changed with the line:
 
 - *The lines a player reads.* The line for items in doubt ends "Logging out and back in ends it too, and keeps the pack
@@ -859,7 +860,7 @@ The number of checks stays as it was: no row came or went.
 | `/companion kit` asks no door; the pack is written, with a warning | Open, low |
 | #478: the shadow still makes a new copy of the record to compare at every look | Goes with the shadow, after the switch |
 
-Issues #442 and #458 don't block the switch; #456, a check flake, can spoil five of five.
+Issues #442 and #458 did not block the switch; #456, a check flake, can spoil five of five.
 
 **A trial over the live record** ([run 117](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52235587272)
 on commit 76e5ba9d, never to be merged): the checks' default demo set to `LIVE`. These are a trial's results, not
@@ -881,13 +882,10 @@ switch's line.
 | The new lines `WorkLines.packNotSaved`, `WorkLines.cannotSave` and `JoinLines.cannotReadSomeOfWhatTheyCarry` | "Yes, keep them (Recommended)": word for word as they are |
 | The pack is kept in the player's save file, at most 1 MiB for each pack (1,048,576 bytes for the whole record, half of what a client's reader allows, P15); a heavier stack is refused with "... is too heavy to keep safely in the pack, so it is not taken in." and stays where it was (section 5) | "Yes, keep it (Recommended)" |
 | The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
+| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read, never written, to look for the mark (10.5). Asked: if saving goes wrong the companion stops moving items until the save is proven; the plugin proves it by reading the player's save file; plugins normally don't touch that file; if a Minecraft update changes the file, the companion stays stopped until the log-out | "Yes, read it (Recommended)" |
 
-**The owner still decides:**
-
-| What | Proposed |
-|---|---|
-| [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read for the mark (10.5). Not asked yet: a question of its own beside the switch | Confirm it, as built |
-| The switch itself | After the steps below |
+**The owner still decides:** nothing on this page. Decision 12 is Confirmed (above), and the switch is merged (#498,
+2026-12-28, on the owner's yes).
 
 Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
 `JoinLines.cannotReadWhatTheyCarry` ("it is not in a form this version of the server knows"), and the other lines of
@@ -900,9 +898,9 @@ is not taken in." and "...'s pack can't be saved right now, so nothing is taken 
    over the live record in #495 (Tested, GitHub run 123). The three classes that give their own maker (`PutAwayChecks`,
    `SessionTroubleChecks`, `BackWhenAiTalksChecks`) are over it in #496 (Tested: one local run on Windows at 6de8d39c;
    merged).
-2. The owner's answers: given on 2026-12-28 to the rows under "has decided". Decision 12 and the switch itself are open.
+2. The owner's answers: given on 2026-12-28 to the rows under "has decided", decision 12 among them.
 3. The switch's run and one full run on Windows, on its own commit: done at 37a291e2, 2026-12-28, and they show all of
-   the list below. The owner's word on it: open. It is merged only with that.
+   the list below. Merged in #498 on 2026-12-28, on the owner's yes.
 4. Before a server is updated to it, the operator's five steps of [section 7](#7-updating-and-going-back) in their
    order, the pause of redeploys first: what the companions of players who are online carry at that stop is lost.
 5. SES-16, SES-22, SES-27 and SES-28 (the update itself) played. SES-28 needs an account whose companion has never been
