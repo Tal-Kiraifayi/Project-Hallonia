@@ -120,9 +120,10 @@ There the pack is already as the click left it, and no save can come between. So
   to 8 (-1, which Paper documents even for the off-hand key, or 9 from a constructed event) is cancelled and reads and
   writes no slot.
   *With items in doubt before the press* (#450) our handler exchanges nothing (`PackRecordEvents.whileInDoubt`). A
-  number key asks the door first, and is refused with the door's line; what the door takes the game exchanges itself,
-  and the announced hotbar slot brings the write. The off-hand key is refused over a live record, since nothing would
-  announce that exchange before the tick, and is the game's own over a shadow. Hypothesis: read, not run.
+  number key's exchange is the game's own then, and the announced hotbar slot brings the write. The off-hand key is
+  refused over a live record, since nothing would announce that exchange before the tick, and is the game's own over a
+  shadow. The door is not asked then for any way in, which loses nothing: a pack over the bound is still written whole
+  and only reported (section 5). Hypothesis: read, not run.
 
   *A written exception (the re-cancel at `MONITOR`).* Paper's rule is that a `MONITOR` handler changes nothing; this
   one cancels a key's click again there. Why: without it, a handler that lifts our cancel after us at `HIGHEST` makes
