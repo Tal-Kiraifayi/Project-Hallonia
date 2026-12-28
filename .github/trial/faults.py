@@ -1,5 +1,5 @@
-# Not counted: the staged starts for #483 (a meal ended by the clock) at a61b7f9ebd31dd79d725a5aaf88d5f3aef6a9f75.
-# Each holds the server 1.7 s after the meal begins: with the old wait the named check must fail, mended it must pass.
+# Not counted: the starts with planted faults for #485 (a worker's moves keep every item once) at de88f7c260c50276dcd90c01d1e1d7d1b0505268.
+# Each start holds one fault that the checks named beside it must see.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -22,69 +22,69 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    # a: Planted fault a2 for the meal mend: never for a pull request, never pushed
-    '483a': {
+    # a: Fault a2, Pickup's door line taken out: shows in 'refused: the paper does not lie where it lay'
+    '485a': {
         'run': 1,
         'only': True,
         'edits': [
-            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
-             '    }\n}\n',
-             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
-            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
-             '                    }),\n                    whenAMealIsUnderWay(() -> {\n                        total.set(everything());\n',
-             '                    }),\n                    until(() -> {\n                        if (companion.mealInHand() == null) {\n                            return false;\n                        }\n                        MealWatch.holdTheServer();\n                        return true;\n                    }),\n                    doIt(() -> {\n                        total.set(everything());\n'),
+            ('src/main/java/dev/hallonia/spike/paper/Pickup.java',
+             '        if (worker.pack().refusalForAJob(lying) != null) {\n            // The stored record\'s door (section 5 of its page): the "no room" a job knows; it stays lying.\n            return;\n        }\n',
+             ''),
         ],
-        'proofs': [('Planted fault a2 for the meal mend: never for a pull request, never pushed',
-                    'record_while_leaving_and_put_away', 'FAIL', r'')],
+        'proofs': [("Fault a2, Pickup's door line taken out: shows in 'refused: the paper does not lie where it lay'",
+                    'record_pickup_by_the_worker', 'FAIL', r'')],
     },
-    # b: Planted fault b2 for the meal mend: never for a pull request, never pushed
-    '483b': {
+    # b: Fault b2, collect's door line taken out: shows in 'refused: the result is ..., not what it was'
+    '485b': {
         'run': 2,
         'only': True,
         'edits': [
-            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
-             '    }\n}\n',
-             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
-            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
-             '                    whenAMealIsUnderWay(() -> {\n                        total.set(everything());\n',
-             '                    whenAMealIsUnderWay(() -> {\n                        MealWatch.holdTheServer();\n                        total.set(everything());\n'),
+            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
+             '        if (worker.pack().refusalForAJob(done) != null) {\n            // The stored record\'s door: the "no room" this job knows. The piece stays in the furnace.\n            return false;\n        }\n',
+             ''),
         ],
-        'proofs': [('Planted fault b2 for the meal mend: never for a pull request, never pushed',
-                    'record_while_leaving_and_put_away', 'PASS', r'')],
+        'proofs': [("Fault b2, collect's door line taken out: shows in 'refused: the result is ..., not what it was'",
+                    'record_furnace_result_by_the_worker', 'FAIL', r'')],
     },
-    # c: Planted fault c2 for the meal mend: never for a pull request, never pushed
-    '483c': {
+    # c: Fault c2, the refused log is lost: shows in 'refused: the input is ..., not what it was' and the count
+    '485c': {
         'run': 3,
         'only': True,
         'edits': [
-            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
-             '    }\n}\n',
-             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
-            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
-             '                    // missed.\n                    whenAMealIsUnderWay(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n',
-             '                    // missed.\n                    until(() -> {\n                        if (companion.mealInHand() == null) {\n                            return false;\n                        }\n                        MealWatch.holdTheServer();\n                        return true;\n                    }),\n                    doIt(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n'),
+            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
+             "            // The stored record's door: this piece comes into the pack again, so it is asked like any other.\n",
+             '            slots.setSmelting(null);\n'),
         ],
-        'proofs': [('Planted fault c2 for the meal mend: never for a pull request, never pushed',
-                    'record_at_a_quit', 'FAIL', r''),
-                   ('Planted fault c2 for the meal mend: never for a pull request, never pushed',
-                    'record_at_a_quit_seen_by_the_connections', 'FAIL', r'')],
+        'proofs': [("Fault c2, the refused log is lost: shows in 'refused: the input is ..., not what it was' and the count",
+                    'record_furnace_one_back_to_burn', 'FAIL', r'')],
     },
-    # d: Planted fault d2 for the meal mend: never for a pull request, never pushed
-    '483d': {
+    # d: Fault d2, runOutOfFuel's refusal clause taken out: shows in 'refused: the input is ..., not what it was'
+    '485d': {
         'run': 4,
         'only': True,
         'edits': [
-            ('src/headless/java/dev/hallonia/spike/paper/MealWatch.java',
-             '    }\n}\n',
-             "    }\n\n    /** Planted fault: the check itself holds the server 1.7 s, so Paper's 1650 ms clock rule ends the meal. */\n    static void holdTheServer() {\n        try {\n            Thread.sleep(1700);\n        } catch (InterruptedException interrupted) {\n            Thread.currentThread().interrupt();\n        }\n    }\n}\n"),
-            ('src/headless/java/dev/hallonia/spike/paper/ShadowRecordChecks.java',
-             '                    whenAMealIsUnderWay(() -> {\n                        player.clickNow(1, 0, "PICKUP");\n',
-             '                    whenAMealIsUnderWay(() -> {\n                        MealWatch.holdTheServer();\n                        player.clickNow(1, 0, "PICKUP");\n'),
+            ('src/main/java/dev/hallonia/spike/paper/SmeltErrand.java',
+             '        if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {\n',
+             '        if (!Items.isNothing(uncooked)) {\n'),
         ],
-        'proofs': [('Planted fault d2 for the meal mend: never for a pull request, never pushed',
-                    'record_at_a_quit', 'PASS', r''),
-                   ('Planted fault d2 for the meal mend: never for a pull request, never pushed',
-                    'record_at_a_quit_seen_by_the_connections', 'PASS', r'')],
+        'proofs': [("Fault d2, runOutOfFuel's refusal clause taken out: shows in 'refused: the input is ..., not what it was'",
+                    'record_furnace_rest_comes_back', 'FAIL', r'')],
+    },
+    # e: Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'
+    '485e': {
+        'run': 5,
+        'only': True,
+        'edits': [
+            ('src/main/java/dev/hallonia/spike/paper/PackDoor.java',
+             '        if (told.add(line)) {\n',
+             '        if (told.add(line) || told.contains(line)) {\n'),
+        ],
+        'proofs': [("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
+                    'record_pickup_by_the_worker', 'FAIL', r''),
+                   ("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
+                    'record_furnace_result_by_the_worker', 'FAIL', r''),
+                   ("Fault e2, the door's line is sent at every attempt: shows in 'refused: the owner was told 2 times'",
+                    'record_furnace_one_back_to_burn', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
