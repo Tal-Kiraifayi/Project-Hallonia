@@ -686,19 +686,19 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         try {
             tellEnded(id, how);
         } finally {
-            bodyIsOut = companion == null || takesTheBodyOut(companion.member());
+            bodyIsOut = companion == null || takesTheBodyOut(id, companion.member());
         }
         return bodyIsOut;
     }
 
-    private boolean takesTheBodyOut(M member) {
+    private boolean takesTheBodyOut(UUID id, M member) {
         try {
             member.remove();
             return true;
         } catch (RuntimeException trouble) {
             // The line is as it was, for the checks that read it; the body is kept and tried again (issue 447).
             report("taking the body out threw; it is kept and taken out again", trouble);
-            keepDebt(id, companion.member());
+            keepDebt(id, member);
             return false;
         }
     }
