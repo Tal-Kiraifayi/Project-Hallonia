@@ -158,25 +158,38 @@ final class SprintChecks {
     }
 
     /**
-     * Sprinting afloat over deep water: the pool three blocks deep over the whole arena, the body kept up by asking it
-     * to jump while in water, as the follow does, and walked at a sprint. Its mean speed across over ticks 30 to 70 is
-     * read. Bounds from the rule: a walk's top speed in water is {@code 0.0196 / (1 - 0.8)}, 0.098 a tick, and in the
-     * air {@code 0.0196 / (1 - 0.91)}, 0.218; a body that bobs spends at most a third of its ticks in the air, so a
-     * walk's mean is under 0.098 + (0.218 - 0.098) / 3 = 0.138. A sprint in water settles at
-     * {@code 0.0196 / (1 - 0.9)}, 0.196 and in the air at {@code 0.02548 / (1 - 0.91)}, 0.283, so a sprinting
-     * player's mean is above 0.15 once it is up to speed, and never above 0.283.
+     * Sprinting afloat over deep water: a pool three blocks deep under open sky, walled at its ends and sides, the body
+     * dropped in from above and kept up by asking it to jump while in water, as the follow does, and walked at a
+     * sprint. The roof stays away so that the body can come up out of the water and fall back in (under the roof,
+     * 4.0 above the floor, the feet stay 0.69 or more under the surface at 2.89, and it never bobs).
+     *
+     * <p>Two things are read. (1) The mean speed across over ticks 30 to 70. Bounds from the rule: a walk's top speed
+     * in water is {@code 0.0196 / (1 - 0.8)}, 0.098 a tick, and in the air {@code 0.0196 / (1 - 0.91)}, 0.218; a body
+     * that bobs spends at most a third of its ticks in the air, so a walk's mean is under 0.098 + (0.218 - 0.098) / 3 =
+     * 0.138. A sprint in water settles at {@code 0.0196 / (1 - 0.9)}, 0.196 and in the air at
+     * {@code 0.02548 / (1 - 0.91)}, 0.283, so a sprinting player's mean is above 0.15 once up to speed, never above
+     * 0.283. (2) The walk after each fall into water (read as out of water at the walk before, in water now). The
+     * tick of the fall began in the air and kept 0.91, not the water's 0.8, so there is no slowdown to make good: the
+     * walk adds the water's push only, {@code 0.02 * 0.98 = 0.0196}, to the speed across (the tolerance 0.0001 is
+     * float rounding). A walk that scales it as well adds 0.0196 + 0.125 of the speed, about 0.045 more. At least one
+     * such fall must happen, or the check says so and fails: the drop in from above makes the first.
      *
      * @platform.paper sprint-like-a-player: see Walker. Hypothesis: not run on a server.
      */
     private static final class SprintAfloat implements Check {
         private static final int DEPTH = 3;
+        private static final double DROP_ABOVE_THE_FLOOR = DEPTH + 1.5;
         private static final int FROM_TICK = 30;
         private static final int AT_TICK = 70;
         private static final double ABOVE_A_WALK = 0.15;
         private static final double BELOW_THE_AIR_TOP = 0.283;
+        private static final double TOLERANCE = 0.0001;
         private Mannequin mannequin;
         private Walker walker;
         private double xAtStart;
+        private boolean wasInWater;
+        private int fallsIntoWater;
+        private double mostOverThePush;
 
         @Override
         public String id() {
@@ -185,8 +198,9 @@ final class SprintChecks {
 
         @Override
         public String claim() {
-            return "Sprinting afloat over water three deep, a mannequin goes between 0.15 and 0.283 blocks a tick"
-                    + " across (a walk afloat, under 0.138), over the 40 ticks from the 30th";
+            return "Sprinting afloat over water three deep under open sky, a mannequin goes between 0.15 and 0.283"
+                    + " blocks a tick across (a walk afloat, under 0.138) over the 40 ticks from the 30th, and the"
+                    + " walk after each fall into water adds the water's push of 0.0196 and no more";
         }
 
         @Override
@@ -196,23 +210,34 @@ final class SprintChecks {
 
         @Override
         public void start(Arena arena) {
+            arena.openToTheSky();
             arena.floor(Material.STONE);
-            for (int dx = -14; dx <= 14; dx++) {
-                for (int dz = -5; dz <= 5; dz++) {
-                    for (int dy = 1; dy <= DEPTH; dy++) {
-                        arena.block(dx, dy, dz, Material.WATER);
+            for (int dx = -15; dx <= 15; dx++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    boolean wall = Math.abs(dx) == 15 || Math.abs(dz) == 6;
+                    for (int dy = 1; dy <= DEPTH + 1; dy++) {
+                        arena.block(dx, dy, dz, wall ? Material.STONE : dy <= DEPTH ? Material.WATER : Material.AIR);
                     }
                 }
             }
             mannequin = arena.mannequin(-10, 0);
+            mannequin.teleport(arena.at(-10, 0, Arena.FACING_PLUS_X).add(0.0, DROP_ABOVE_THE_FLOOR, 0.0));
             walker = new Walker(mannequin);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            mannequin.setJumping(mannequin.isInWater());
+            boolean inWater = mannequin.isInWater();
+            mannequin.setJumping(inWater);
             mannequin.setRotation(Arena.FACING_PLUS_X, 0.0F);
+            double before = mannequin.getVelocity().getX();
             walker.step(Arena.FACING_PLUS_X, Gait.SPRINTING);
+            if (inWater && !wasInWater) {
+                fallsIntoWater++;
+                double added = mannequin.getVelocity().getX() - before;
+                mostOverThePush = Math.max(mostOverThePush, added - WATER_PUSH);
+            }
+            wasInWater = inWater;
             double x = mannequin.getLocation().getX();
             if (tick == FROM_TICK) {
                 xAtStart = x;
@@ -221,9 +246,15 @@ final class SprintChecks {
                 return null;
             }
             double mean = (x - xAtStart) / (AT_TICK - FROM_TICK);
-            String detail = Checks.fmt("%.4f blocks a tick across ticks %d to %d (more than %.2f, at most %.3f)", mean,
-                    FROM_TICK, AT_TICK, ABOVE_A_WALK, BELOW_THE_AIR_TOP);
-            return mean > ABOVE_A_WALK && mean <= BELOW_THE_AIR_TOP ? Outcome.pass(detail) : Outcome.fail(detail);
+            String detail = Checks.fmt("%.4f blocks a tick across ticks %d to %d (more than %.2f, at most %.3f); %d"
+                    + " falls into water, the walk after one added at most %.5f over the push %.4f (at most %.4f)",
+                    mean, FROM_TICK, AT_TICK, ABOVE_A_WALK, BELOW_THE_AIR_TOP, fallsIntoWater, mostOverThePush,
+                    WATER_PUSH, TOLERANCE);
+            if (fallsIntoWater == 0) {
+                return Outcome.fail("the body never fell into water, so the walk after a fall was not read: " + detail);
+            }
+            boolean right = mean > ABOVE_A_WALK && mean <= BELOW_THE_AIR_TOP && mostOverThePush <= TOLERANCE;
+            return right ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }
