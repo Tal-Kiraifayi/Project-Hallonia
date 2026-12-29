@@ -106,4 +106,20 @@ class EarlierDataFolderTest {
         }
         assertTrue(EarlierDataFolder.isOrHoldsALink(old, "operator-rights-given.txt"));
     }
+
+    @Test
+    void theOwnFolderWithALinkedStagingFileIsNotReplayedEitherAndSaysSoOnce() throws IOException {
+        Path own = Files.createDirectories(plugins.resolve("Hallonia"));
+        Path target = Files.writeString(plugins.resolve("elsewhere.txt"), "x");
+        try {
+            Files.createSymbolicLink(own.resolve("operator-rights-given.txt.next"), target);
+        } catch (IOException | UnsupportedOperationException noLinksHere) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links on this machine");
+        }
+        assertFalse(EarlierDataFolder.mayBeReplayed(own, "operator-rights-given.txt", lines::add));
+        assertEquals(1, lines.size());
+        assertTrue(lines.get(0).contains("the folder Hallonia is or holds a link"), lines.get(0));
+        assertTrue(EarlierDataFolder.mayBeReplayed(Files.createDirectories(plugins.resolve("Plain")),
+                "operator-rights-given.txt", lines::add));
+    }
 }

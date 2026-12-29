@@ -93,12 +93,19 @@ public class CompanionPlugin extends JavaPlugin {
         return "\"demo\" is for the project's own test servers";
     }
 
+    /** Takes back what a stop left in the folder, unless the folder or its record is a link (one line says so). */
+    private void takeBackRightsIn(Path folder) {
+        if (EarlierDataFolder.mayBeReplayed(folder, DemoMode.RIGHTS_RECORD, getLogger()::info)) {
+            DemoMode.takeBackRightsLeftFromAStop(this, folder);
+        }
+    }
+
     private void startCompanions(StartMode mode) {
         Path recordFolder = getDataFolder().toPath();
         // First, before anything that can fail: a settings file that refers to itself makes getConfig() throw.
-        DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
+        takeBackRightsIn(recordFolder);
         EarlierDataFolder.leftBehind(recordFolder, DemoMode.RIGHTS_RECORD, getLogger()::info)
-                .ifPresent(earlier -> DemoMode.takeBackRightsLeftFromAStop(this, earlier));
+                .ifPresent(this::takeBackRightsIn);
         startAiLoop(mode);
         refuseUnheldBodies();
         giveBedsBack();

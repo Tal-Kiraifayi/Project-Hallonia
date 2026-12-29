@@ -31,12 +31,24 @@ final class EarlierDataFolder {
         if (!Files.exists(earlier, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        if (isOrHoldsALink(earlier, rightsRecord)) {
-            log.accept("HALLONIA|data folder|the folder " + NAME + " of an earlier build is or holds a link, and is left"
-                    + " as it is: a right it recorded is not taken back");
+        if (!mayBeReplayed(earlier, rightsRecord, log)) {
             return Optional.empty();
         }
         return Files.isDirectory(earlier) ? Optional.of(earlier) : Optional.empty();
+    }
+
+    /**
+     * Whether the rights recorded in {@code folder} may be taken back: not if the folder, its record or the record's
+     * staging file is a link, because taking a right back writes the record and would write through the link. Says so,
+     * in one line, when not. The same for the plugin's own folder and the earlier one.
+     */
+    static boolean mayBeReplayed(Path folder, String rightsRecord, Consumer<String> log) {
+        if (!isOrHoldsALink(folder, rightsRecord)) {
+            return true;
+        }
+        log.accept("HALLONIA|data folder|the folder " + folder.getFileName() + " is or holds a link, and is left as it is:"
+                + " a right it recorded is not taken back");
+        return false;
     }
 
     /**
