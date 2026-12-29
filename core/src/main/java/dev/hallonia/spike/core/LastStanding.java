@@ -11,7 +11,9 @@ import java.util.Optional;
 public final class LastStanding {
     /**
      * Hallonia's own: moved further than this across, in blocks, between two looks, the body was put there. Walking
-     * or sprinting it moves under 0.3 blocks a tick (0.281 at most, measured by the long-walk checks).
+     * or sprinting it moves under 0.3 blocks a tick in ordinary conditions (0.283 at most: a sprint in the air; 0.281
+     * on the ground, measured by the long-walk checks). With Dolphin's Grace in still water it settles at 0.49 and,
+     * with a current of 0.014 a tick on top, at (0.0196 + 0.014) / 0.04 = 0.84: still under this 1.0.
      */
     public static final double PUT_THERE = 1.0;
 
