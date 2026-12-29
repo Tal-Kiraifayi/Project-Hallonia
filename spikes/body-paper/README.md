@@ -421,7 +421,7 @@ The history of main's count: 570 checks; 565 are expected to pass, and the other
 
 **Runs on 2026-12-26, the join of thirteen drafts (#408):** GitHub run 51996715669 ([run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/51996715669)), on the branch `integrate/next-ten` at 73aae51b, with #405 at 9623bd4f, #407 at 0faacaaa and #399 at d90cadc7. Paper five full runs, each "394 checks: 390 passed, 4 failed; 4 known gaps, 0 accepted either way"; the reload job four of four; NeoForge five of five. `follow_down_two_drops_walking_straight` passed 5 of 5 with no search; `sleep_not_in_deep_water` and `sleep_gives_the_bed_back_when_its_area_unloads` passed after their mends; `vex_hunt_goal` passed with its bound origin and closed room. The bed fix (#405, #407) gets one more round, and its next version runs again.
 
-**Which number a row means.** A row that says "run 116" or "GitHub run 120" gives our trial number, counted by us; GitHub's own run number for that run is a different one, and its run id is in the last column. The commit is the one the rows name.
+**Which number a row means.** A row that says "run 116" or "GitHub run 120" gives our trial number, counted by us; GitHub's own run number for that run is a different one, and its run id is in the last column. The commit is the source that was tested, the one the rows name; GitHub shows for the same run a commit of our trial branch, which only adds the run's own setup.
 
 | Trial number | Commit | GitHub run id |
 |---|---|---|
