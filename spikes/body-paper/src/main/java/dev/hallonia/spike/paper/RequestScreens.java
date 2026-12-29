@@ -29,6 +29,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
+import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.Plugin;
@@ -173,6 +174,12 @@ final class RequestScreens implements Listener {
     private static boolean showsMenuOf(Screen screen) {
         return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots
                 && slots.getMerchant() == screen.menu().merchant();
+    }
+
+    /** The merchant this player's screen was opened with; null for none. For the checks of issue 115. */
+    Merchant merchantOf(HumanEntity who) {
+        Screen screen = screenOf(who);
+        return screen == null ? null : screen.menu().merchant();
     }
 
     /** The screen opened for this very player; null for none, and for an older login of the same owner's. */
