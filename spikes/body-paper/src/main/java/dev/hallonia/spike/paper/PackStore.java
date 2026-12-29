@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.items.ItemPlaces;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -75,7 +77,7 @@ final class PackStore {
         for (int slot = 0; slot < slots; slot++) {
             carried[slot] = inventory.getItem(slot);
         }
-        return Items.stockOf(carried);
+        return CompanionPack.stockOf(carried);
     }
 
     /** Takes up to {@code wanted} of one kind of item and returns how many it took. */

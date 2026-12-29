@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.items.ItemPlaces;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -199,7 +201,7 @@ final class RequestMenu {
     }
 
     private static boolean holds(Inventory tradeSlots, Stock wanted) {
-        Stock there = Items.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
+        Stock there = CompanionPack.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
         return wanted.ids().stream().allMatch(id -> there.count(id) >= wanted.count(id));
     }
 

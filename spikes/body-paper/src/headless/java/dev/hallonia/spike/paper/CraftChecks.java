@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -557,7 +558,7 @@ final class CraftChecks {
         static String leftIn(Block block) {
             Furnace state = (Furnace) block.getState(false);
             FurnaceInventory slots = state.getInventory();
-            Stock inside = Items.stockOf(new ItemStack[] {slots.getSmelting(), slots.getFuel(), slots.getResult()});
+            Stock inside = CompanionPack.stockOf(new ItemStack[] {slots.getSmelting(), slots.getFuel(), slots.getResult()});
             return (inside.isEmpty() ? "nothing" : inside.toString()) + ", fire burning for " + state.getBurnTime() + " more ticks";
         }
     }
@@ -903,7 +904,7 @@ final class CraftChecks {
                 if (menu.handOver(Material.TORCH, tradeSlots, companion.pack()) instanceof RequestMenu.HandOver.Accepted accepted) {
                     companion.start(accepted.errand());
                 }
-                tradeSlotsAfter = Items.stockOf(tradeSlots.getContents()).toString();
+                tradeSlotsAfter = CompanionPack.stockOf(tradeSlots.getContents()).toString();
             }
             if (tick < VERDICT_AT) {
                 return null;

@@ -1839,7 +1839,7 @@ final class AiOrderChecks {
             owner.type("trade");
             DemoCompanion companion = owner.companion();
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
                     TradeSelectEvent picked = new TradeSelectEvent(screenOf(owner.player), line);
@@ -1936,7 +1936,7 @@ final class AiOrderChecks {
             });
             expect(craftCancelled[0], "the click on the torch's result was not cancelled");
             expectEqual(List.of(BACKLOG_FULL), heardCraft, "lines for the torch handed over");
-            expectEqual("1 coal, 1 stick", onMain(() -> Items.stockOf(priceSlots.getContents()).toString()),
+            expectEqual("1 coal, 1 stick", onMain(() -> CompanionPack.stockOf(priceSlots.getContents()).toString()),
                     "the price slots after the refused hand-over");
             expectEqual(packBefore, onMain(this::pack), "the pack after the refused hand-over");
             expectEqual(carriedBefore, onMain(this::carried), "what the owner carries after the refused hand-over");
@@ -1966,7 +1966,7 @@ final class AiOrderChecks {
         private int lineOfFirst(boolean smelted) {
             DemoCompanion companion = owner.companion();
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()),
+                    CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()),
                     RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted() == smelted) {
@@ -1977,11 +1977,11 @@ final class AiOrderChecks {
         }
 
         private String pack() {
-            return Items.stockOf(owner.companion().pack().storage()).toString();
+            return CompanionPack.stockOf(owner.companion().pack().storage()).toString();
         }
 
         private String carried() {
-            return Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()).toString();
+            return CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()).toString();
         }
     }
 
@@ -2064,7 +2064,7 @@ final class AiOrderChecks {
         private int firstCraftFromThePackAlone() {
             DemoCompanion companion = owner.companion();
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
                     return line;
@@ -2089,11 +2089,11 @@ final class AiOrderChecks {
         }
 
         private String inPriceSlots() {
-            return Items.stockOf(priceSlots.getContents()).toString();
+            return CompanionPack.stockOf(priceSlots.getContents()).toString();
         }
 
         private String pack() {
-            return Items.stockOf(owner.companion().pack().storage()).toString();
+            return CompanionPack.stockOf(owner.companion().pack().storage()).toString();
         }
     }
 

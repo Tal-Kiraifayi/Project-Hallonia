@@ -15,6 +15,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.items.Items;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.InstantSource;
@@ -1136,7 +1137,7 @@ final class PutAwayChecks {
                         new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT,
                         RESULT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL);
                 demo.requests().onResultClicked(handOver);
-                expectEqual("1 coal, 1 stick", Items.stockOf(priceSlots.getContents()).toString(),
+                expectEqual("1 coal, 1 stick", CompanionPack.stockOf(priceSlots.getContents()).toString(),
                         "price slots after the hand-over click");
                 expect(!old.pack().getInventory().contains(Material.COAL)
                         && !old.pack().getInventory().contains(Material.STICK), "coal or stick in the old pack");
@@ -2944,7 +2945,7 @@ final class PutAwayChecks {
             demo.requests().onResultClicked(handOver);
             expect(line.isCancelled() && handOver.isCancelled(), "a click was left to the game " + when);
             expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, "a job " + when);
-            expectEqual("1 coal, 1 stick", Items.stockOf(priceSlots.getContents()).toString(), "price slots " + when);
+            expectEqual("1 coal, 1 stick", CompanionPack.stockOf(priceSlots.getContents()).toString(), "price slots " + when);
             expectEqual(List.of(), heardSince(heard), "the lines for the clicks " + when);
         }
     }
@@ -3053,7 +3054,7 @@ final class PutAwayChecks {
         private int firstSmelt() {
             Player owner = player.asPlayer();
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
                     return line;
@@ -3123,7 +3124,7 @@ final class PutAwayChecks {
         private int firstSmelt() {
             Player owner = player.asPlayer();
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
                     return line;

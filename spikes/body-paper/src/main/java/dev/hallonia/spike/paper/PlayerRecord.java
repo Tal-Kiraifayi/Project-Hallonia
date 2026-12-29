@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordStore;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.SavedMark;
+import dev.hallonia.spike.paper.items.ItemBytes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;

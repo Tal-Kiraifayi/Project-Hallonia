@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.items;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
  * server, so they are server checks.
  */
 class ItemWordsTest {
+    /** What the smelt command passes for "no count given": all of them. An empty word list never reads it. */
+    private static final int ALL_OF_THEM = Integer.MAX_VALUE;
+
     /** A player who keeps the plain text of every message sent to them. */
     private static Player listening(List<String> heard) {
         return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
@@ -33,7 +36,7 @@ class ItemWordsTest {
         assertEquals(List.of("/companion craft <item> [count]. Items go by their game id, for example oak_planks."),
                 heardWithNoWords(1, "craft <item> [count]"));
         assertEquals(List.of("/companion smelt <item> [count]. Items go by their game id, for example oak_planks."),
-                heardWithNoWords(SmeltErrand.ALL, "smelt <item> [count]"));
+                heardWithNoWords(ALL_OF_THEM, "smelt <item> [count]"));
     }
 
     private static List<String> heardWithNoWords(int countIfNotGiven, String usage) {

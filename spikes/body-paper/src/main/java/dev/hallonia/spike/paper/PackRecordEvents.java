@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.ComesIntoPack;
 import dev.hallonia.spike.core.SlotExchange;
+import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import java.util.Collections;
 import java.util.HashSet;

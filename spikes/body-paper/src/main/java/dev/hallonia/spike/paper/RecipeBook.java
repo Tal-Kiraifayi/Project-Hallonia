@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CraftPlanner;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.Smelting;
+import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.ArrayList;
 import java.util.Collection;

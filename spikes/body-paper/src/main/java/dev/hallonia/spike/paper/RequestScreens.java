@@ -100,7 +100,7 @@ final class RequestScreens implements Listener {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
-        Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
+        Stock ownerHolds = CompanionPack.stockOf(player.getInventory().getStorageContents());
         RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {
             // "Right-click Ranger", not "them": straight after "logs, planks or ore", "them" would point at the logs.

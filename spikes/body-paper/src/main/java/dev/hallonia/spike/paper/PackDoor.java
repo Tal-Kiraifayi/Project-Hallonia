@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.paper.items.ItemBytes;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;

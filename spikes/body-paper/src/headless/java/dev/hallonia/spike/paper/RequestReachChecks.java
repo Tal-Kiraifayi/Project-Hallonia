@@ -46,11 +46,11 @@ final class RequestReachChecks {
         }
 
         private String ownerHolds() {
-            return Items.stockOf(player.asPlayer().getInventory().getStorageContents()).toString();
+            return CompanionPack.stockOf(player.asPlayer().getInventory().getStorageContents()).toString();
         }
 
         private String packHolds() {
-            return Items.stockOf(companion.pack().storage()).toString();
+            return CompanionPack.stockOf(companion.pack().storage()).toString();
         }
 
         final void ownerWalksAway() {
@@ -306,7 +306,7 @@ final class RequestReachChecks {
         /** The first line a smelt from the pack alone makes. */
         private int smeltLine() {
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer())
+                    CompanionPack.stockOf(player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer())
                     .offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {

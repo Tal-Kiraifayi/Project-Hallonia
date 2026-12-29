@@ -4,8 +4,11 @@ import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
+import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.Standstill;
+import dev.hallonia.spike.paper.items.ItemPlaces;
+import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -248,6 +251,17 @@ final class CompanionPack implements InventoryHolder {
     /** The carried slots only, every row above the worn one. */
     ItemStack[] storage() {
         return Arrays.copyOf(inventory.getContents(), STORAGE_SLOTS);
+    }
+
+    /** Counts a row of slots by item id, skipping empty slots and the pack's slot markers. */
+    static Stock stockOf(ItemStack[] slots) {
+        Stock stock = new Stock();
+        for (ItemStack item : slots) {
+            if (!Items.isNothing(item) && !isMarker(item)) {
+                stock.add(Items.id(item.getType()), item.getAmount());
+            }
+        }
+        return stock;
     }
 
     static boolean isMarker(ItemStack item) {

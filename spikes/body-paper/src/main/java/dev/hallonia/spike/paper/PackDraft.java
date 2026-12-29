@@ -7,6 +7,8 @@ import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.SameRecordAgain;
+import dev.hallonia.spike.paper.items.ItemBytes;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

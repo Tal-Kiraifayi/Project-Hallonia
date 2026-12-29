@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +113,7 @@ final class CompanionSnapshot {
     }
 
     private static Map<String, Integer> pack(ItemStack[] storage) {
-        Stock stock = Items.stockOf(storage);
+        Stock stock = CompanionPack.stockOf(storage);
         Map<String, Integer> counts = new LinkedHashMap<>();
         stock.ids().stream().sorted().forEach(id -> counts.put(id, stock.count(id)));
         return counts;
