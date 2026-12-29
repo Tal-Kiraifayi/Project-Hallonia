@@ -11,8 +11,8 @@ import org.bukkit.util.BoundingBox;
 /**
  * Whether an owner is near enough to their companion for the request screen: the core's {@link ScreenReach} rule,
  * asked with the owner's eyes and the body's box. No body (put away, in an area that is not loaded) is too far. A
- * dead companion's corpse in reach counts as near for opening (main opened it; the one dead line there is, Respawn's,
- * answers {@code come} only), but not for staying open: {@link #keepsOpen}.
+ * dead companion's corpse in reach counts as near here; opening is refused for it elsewhere (RequestScreens), and
+ * it does not keep a screen open: {@link #keepsOpen}.
  *
  * @platform.paper screen-reach: Player#getEyeLocation and Mannequin#getBoundingBox, read when asked. Not tested on a
  *     server: Hypothesis.

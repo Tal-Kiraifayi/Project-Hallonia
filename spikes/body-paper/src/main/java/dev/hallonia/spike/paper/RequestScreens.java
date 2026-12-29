@@ -198,12 +198,11 @@ final class RequestScreens implements Listener {
     }
 
     /**
-     * The one place for a dead companion's refusal: nothing is said, as main says nothing to a pick or a typed order
-     * while they are dead either, and the screen would close at the next tick. A line the owner decides is told here
-     * and nowhere else (proposed in known-issues, HAL-OBS-1).
+     * The one place for a dead companion's refusal: the owner is told what {@code come} tells them while the companion
+     * is dead (the owner's own DeathLines, 2026-12-07), and no screen opens, since it would close at the next tick.
      */
     private static boolean refusedAsDead(DemoCompanion companion) {
-        return companion.presence() == Presence.DEAD;
+        return companion.tellsItIsDead();
     }
 
     /** The screen opened for this very player; null for none, and for an older login of the same owner's. */

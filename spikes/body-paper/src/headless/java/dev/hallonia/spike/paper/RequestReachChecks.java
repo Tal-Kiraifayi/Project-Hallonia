@@ -220,13 +220,13 @@ final class RequestReachChecks {
 
         @Override
         public String id() {
-            return "request_screen_does_not_open_beside_a_dead_companion_and_says_nothing";
+            return "request_screen_does_not_open_beside_a_dead_companion_and_tells_it_is_dead";
         }
 
         @Override
         public String claim() {
             return "A typed trade with the companion dead, their corpse in reach, opens no screen and tells the owner"
-                    + " nothing (as main does for a pick or an order while dead); a line is the owner's to decide";
+                    + " once what come tells them then: \"Ranger is dead. Resurrection at ...\"";
         }
 
         @Override
@@ -242,7 +242,9 @@ final class RequestReachChecks {
             heard = heard();
             type("trade");
             expectEqual(0, player.tradeScreensOpened(), "request screens opened");
-            expectEqual(List.of(), heardSince(heard), "lines told");
+            List<String> told = heardSince(heard);
+            expect(told.size() == 1 && told.get(0).startsWith("Ranger is dead. Resurrection at "),
+                    "lines told: " + told);
             return finish();
         }
     }

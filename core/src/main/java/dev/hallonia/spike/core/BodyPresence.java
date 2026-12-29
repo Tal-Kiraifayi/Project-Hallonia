@@ -293,6 +293,18 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * While they are dead or in their return ({@link #isDeadOrReturning}): their owner is told the come line
+     * ({@link DeathReturn#comeLine}), the one place that line is made, and this is true; otherwise nothing is told.
+     */
+    public boolean tellsItIsDeadOrReturning() {
+        if (!isDeadOrReturning()) {
+            return false;
+        }
+        owner.tell(deathReturn.comeLine());
+        return true;
+    }
+
+    /**
      * At their owner's word: brought beside them at once, if there is ground there to stand on. In play the one way,
      * with {@code /companion fresh}, that the companion is put beside their owner (owner, 2026-12-05, asked which
      * arrivals may still place their companion beside them: "Only on /companion come"); a join may put the companion
@@ -311,8 +323,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
         }
-        if (isDeadOrReturning()) {
-            owner.tell(deathReturn.comeLine());
+        if (tellsItIsDeadOrReturning()) {
             return false;
         }
         Optional<Standing> place = arrival.placeNow();

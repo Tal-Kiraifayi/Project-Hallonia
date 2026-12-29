@@ -625,6 +625,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
      * brought counts as taken on (loop contract, section 6).
      */
+    /** Dead or in its return: its owner is told what {@code come} tells them then, and this is true. */
+    boolean tellsItIsDead() {
+        return presence.tellsItIsDeadOrReturning();
+    }
+
     boolean comeToOwner() {
         return presence.comeToOwner(this::moveTo);
     }
