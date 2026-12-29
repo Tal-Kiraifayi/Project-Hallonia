@@ -148,8 +148,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
      * asks ({@link BodyEntry}); the beds they lie in go in {@code beds}, the plugin's one set too ({@link BedMarks}).
      */
-    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events) {
-        this(held, beds, name, owner, events, CompanionEvents.TABLE);
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+                  StartingItems starting) {
+        this(held, beds, name, owner, events, starting, CompanionEvents.TABLE);
     }
 
     /**
@@ -157,8 +158,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * on whatever its table answers. In play every companion has the core's own table.
      */
     DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
-                  CompanionEvents.Table table) {
-        this(held, beds, name, owner, events, table, new BodyTrouble(), true, UnaryOperator.identity());
+                  StartingItems starting, CompanionEvents.Table table) {
+        this(held, beds, name, owner, events, table, new BodyTrouble(), starting, UnaryOperator.identity());
     }
 
     /**
@@ -166,8 +167,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * check can stage a body that does not go out of the world.
      */
     DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
-                  UnaryOperator<BodyMaker<MannequinBody>> making) {
-        this(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), true, making);
+                  StartingItems starting, UnaryOperator<BodyMaker<MannequinBody>> making) {
+        this(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), starting, making);
     }
 
     /**
@@ -178,7 +179,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                                    DemoCompanion old) {
         DemoCompanion next = new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, old.trouble,
-                false, UnaryOperator.identity());
+                StartingItems.NOTHING, UnaryOperator.identity());
         // Before its first body is made, which wears it.
         next.appearance.skinOf(old.appearance);
         return next;
@@ -194,12 +195,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     static DemoCompanion keepingThePack(HeldBodies held, BedMarks beds, String name, Owner owner,
                                         Consumer<String> events,
                                         UnaryOperator<BodyMaker<MannequinBody>> making) {
-        return new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), false,
-                making);
+        return new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(),
+                StartingItems.NOTHING, making);
     }
 
     private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
-                          CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit,
+                          CompanionEvents.Table table, BodyTrouble trouble, StartingItems starting,
                           UnaryOperator<BodyMaker<MannequinBody>> making) {
         this.name = name;
         this.trouble = trouble;
@@ -227,10 +228,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
                 () -> worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
-        if (startingKit) {
-            pack.giveIronKit(this.owner, this::say);
-            pack.giveRations();
-        }
+        starting.give(pack, this.owner, this::say);
     }
 
     /**
@@ -873,12 +871,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         isFedAs(record.food(), record.saturation());
     }
 
-    /** As {@link #becomes}, for a login with no record: a new companion's kit and rations, and fed. */
-    void startsAnew(PackHandOver.PackWrite write, PackHandOver.PackLook look) {
-        CompanionPack staged = new CompanionPack(name);
-        staged.giveIronKit(owner, this::say);
-        staged.giveRations();
-        hasOnly(staged, List.of(), write, look);
+    /**
+     * As {@link #becomes}, for a login with no record: a new companion's starting items instead of what it has (none
+     * in a normal start: an empty pack), and fed. Only without a record: with one, what it holds is the record's.
+     */
+    void startsAnew(PackHandOver.PackWrite write, PackHandOver.PackLook look, StartingItems starting) {
+        starting.replacementPack(name, owner, this::say).ifPresent(staged -> hasOnly(staged, List.of(), write, look));
         isFedAs(HungerRules.MAX_FOOD, HungerRules.START_SATURATION);
     }
 

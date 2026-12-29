@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.core.TestWords;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -60,16 +62,40 @@ final class CompanionCommand implements TabExecutor {
             "craft", new CraftCommand(),
             "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
-    static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE
-            + " | fresh. Right-click the companion for their pack, sneak"
+    private static final String SKIN_USAGE = "skin <own, built-in or player name>";
+    private static final String HOW_TO_USE_THEM = " Right-click the companion for their pack, sneak"
             + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
-            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
+            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it.";
+    /** The demo's help, test commands and all. */
+    static final String HELP = "/companion follow | hold | come | swing | pose <pose> | " + SKIN_USAGE
+            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE + " | fresh."
+            + HOW_TO_USE_THEM
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
             + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
-            + " are test commands for operators. Also: "
-            + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+            + " are test commands for operators."
+            + also(BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage));
+    /** The normal start's help (Proposed): the demo's without the test commands ({@link TestWords}). */
+    private static final String NORMAL_HELP = "/companion follow | hold | come | " + SKIN_USAGE
+            + " | pack | trade | backlog | resume | drop | " + ASK_USAGE + "."
+            + HOW_TO_USE_THEM
+            + also(BEHAVIOUR_COMMANDS.entrySet().stream().map(CompanionCommand::usageForEveryone));
+
+    private static String also(Stream<String> usages) {
+        return " Also: " + String.join(" | ", usages.sorted().toList()) + ".";
+    }
+
+    /** The word alone where the words after it make it a test command. */
+    private static String usageForEveryone(Map.Entry<String, Subcommand> command) {
+        String word = command.getKey();
+        String usage = command.getValue().usage();
+        return TestWords.isTest(List.of(usage.split(" "))) ? word : usage;
+    }
+
+    /** What a player is told as they join, and when they type nothing the command knows. */
+    static String help(StartMode mode) {
+        return mode == StartMode.DEMO ? HELP : NORMAL_HELP;
+    }
 
     /** The end of what an operator is told for a piece nothing could take all of: the rest stays, no kit piece. */
     static final String KIT_PIECE_NOT_PUT_IN = ": nothing could take all of what was there, so what was not taken stays"
@@ -138,16 +164,22 @@ final class CompanionCommand implements TabExecutor {
     private final CompanionRoster companions;
     private final RequestScreens requests;
     private final LoopCompanions loop;
+    private final StartMode mode;
 
-    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop) {
+    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop, StartMode mode) {
         this.companions = companions;
         this.requests = requests;
         this.loop = loop;
+        this.mode = mode;
     }
 
     /** Every word a player can type after {@code /companion}. Each is on one of {@link TypedWords}' two lists. */
     static List<String> words() {
         return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream()).toList();
+    }
+
+    private static boolean isAWord(String typed) {
+        return words().contains(typed.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -156,9 +188,17 @@ final class CompanionCommand implements TabExecutor {
             sender.sendMessage("Join the server and run this as a player.");
             return true;
         }
+        if (keepsTestWordsFrom(player)) {
+            Optional<String> refusal = TestWords.refusal(List.of(args));
+            if (refusal.isPresent()) {
+                // A slip of the keyboard is no test command: it is answered with what there is.
+                player.sendMessage(Component.text(isAWord(args[0]) ? refusal.get() : help(mode)));
+                return true;
+            }
+        }
         DemoCompanion companion = companions.of(player.getUniqueId());
         if (companion == null || args.length == 0) {
-            player.sendMessage(Component.text(HELP));
+            player.sendMessage(Component.text(help(mode)));
             return true;
         }
         String word = args[0].toLowerCase(Locale.ROOT);
@@ -199,6 +239,11 @@ final class CompanionCommand implements TabExecutor {
         };
         noteTypedOrder(player, takenOn);
         return true;
+    }
+
+    /** In a normal start the test words are for operators; in the demo they are everyone's, as far as each allows. */
+    private boolean keepsTestWordsFrom(CommandSender sender) {
+        return mode == StartMode.NORMAL && !sender.isOp();
     }
 
     /**
@@ -369,7 +414,7 @@ final class CompanionCommand implements TabExecutor {
     private Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
-            player.sendMessage(Component.text(HELP));
+            player.sendMessage(Component.text(help(mode)));
             return Optional.empty();
         }
         try {
@@ -430,8 +475,13 @@ final class CompanionCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        // The first word may be half typed: the words offered for it are filtered below.
+        if (args.length > 1 && keepsTestWordsFrom(sender) && TestWords.isTest(List.of(args))) {
+            return List.of();
+        }
         Stream<String> options = switch (args.length) {
-            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted());
+            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted())
+                    .filter(word -> !keepsTestWordsFrom(sender) || !TestWords.isTest(List.of(word)));
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "pose" -> poseNames().stream();
                 case "skin" -> Stream.concat(Stream.of(Skins.OWN), Skins.BUILT_IN.stream());

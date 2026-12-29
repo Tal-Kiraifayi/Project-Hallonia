@@ -21,7 +21,7 @@ import org.bukkit.plugin.Plugin;
 /**
  * The server's side of the stop and kill start check (stop_kill_check.py, the stored-record page's section 6, step 5,
  * slice 8 of 10.8). It takes lines typed into the server's console, {@code startcheck <step> <id>}, and answers
- * each with one line, {@code SPIKE|startcheck|<step>|...}, which the script reads. Registered only by
+ * each with one line, {@code HALLONIA|startcheck|<step>|...}, which the script reads. Registered only by
  * the start option, which counts in the start check's own world alone ({@link SpikePlugin}).
  *
  * <p>The owner is the game's own player on a connection in memory ({@link RealPlayer}): a real join, file, inventory,
@@ -39,7 +39,7 @@ import org.bukkit.plugin.Plugin;
  */
 final class StartCheckDriver implements Listener {
     private static final String COMMAND = "startcheck ";
-    private static final String LINE = "SPIKE|startcheck|";
+    private static final String LINE = "HALLONIA|startcheck|";
     /** What a case puts in the pack, by slot, and in the owner's inventory: the script's expectations are these. */
     static final Map<Integer, ItemStack> PACK_AT_FIRST = Map.of(0, new ItemStack(Material.BREAD, 8),
             1, new ItemStack(Material.OAK_LOG, 20), 2, new ItemStack(Material.COBBLESTONE, 10));
@@ -73,7 +73,7 @@ final class StartCheckDriver implements Listener {
         try {
             run(words[0], UUID.fromString(words[1]));
         } catch (RuntimeException threw) {
-            plugin.getLogger().log(java.util.logging.Level.WARNING, "SPIKE|startcheck|trace", threw);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "HALLONIA|startcheck|trace", threw);
             say(words[0], "broke " + threw.getClass().getSimpleName() + " " + threw.getMessage());
         }
     }

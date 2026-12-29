@@ -163,9 +163,9 @@ final class SearchTurnChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             DemoCompanion first = new DemoCompanion(arena.held, arena.beds, "First",
-                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
+                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { }, StartingItems.KIT_AND_BREAD);
             DemoCompanion second = new DemoCompanion(arena.held, arena.beds, "Second",
-                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
+                    new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { }, StartingItems.KIT_AND_BREAD);
             boolean shared = first.wayTurns() == second.wayTurns() && first.wayTurns() == arena.beds.wayTurns();
             String detail = Checks.fmt("the two hold one queue: %b", shared);
             return shared ? Outcome.pass(detail) : Outcome.fail(detail);

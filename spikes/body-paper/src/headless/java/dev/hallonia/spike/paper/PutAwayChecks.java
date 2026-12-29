@@ -295,7 +295,7 @@ final class PutAwayChecks {
             // The plugin's own maker for a fresh companion and for one the stored record has, so that a check takes the
             // road a player's fresh or join takes.
             CompanionMaker real = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, log::add,
-                    Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
+                    StartingItems.KIT_AND_BREAD, Scene.this::watched, (pack, slot, item) -> packWrite.put(pack, slot, item),
                     (pack, slot) -> packLook.at(pack, slot));
             return new MakerLikePlays(real) {
                 @Override
@@ -307,7 +307,7 @@ final class PutAwayChecks {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
                     return new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, new SeatedOwner(seat),
-                            Scene.this::onSaid, Scene.this::watched);
+                            Scene.this::onSaid, StartingItems.KIT_AND_BREAD, Scene.this::watched);
                 }
 
                 @Override

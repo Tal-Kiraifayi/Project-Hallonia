@@ -12,7 +12,7 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
  * Lets a mannequin with the companion's tag into a world only if the plugin's maker added it: its id must be held
  * ({@link CompanionBody#spawn} holds it before the add). Any other entity, a mannequin without the tag included, is
  * left alone. It reads only the entity's type, its tag and its id, changes nothing in the world, and says nothing: the
- * refusal is silent. Registered in both modes ({@link SpikePlugin}).
+ * refusal is silent. Registered in every mode ({@link CompanionPlugin}).
  *
  * @platform.paper body-entry: A CreatureSpawnEvent listener at EventPriority.HIGHEST cancels the event for a mannequin
  *     with the companion's tag whose id HeldBodies does not hold. A summon, a spawn egg and a plugin's World#spawn all

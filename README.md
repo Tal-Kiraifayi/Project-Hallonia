@@ -26,10 +26,11 @@ Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. Non
 | Craft and smelt | [Crafting and smelting](spikes/body-paper/README.md#crafting-and-smelting) |
 | Gather wood and crops | [Gathering](spikes/body-paper/README.md#gathering) |
 | Request screen | [Crafting and smelting rules](spikes/body-paper/README.md#crafting-and-smelting-rules) |
+| Normal start | [Two jars and the normal start](spikes/body-paper/README.md#two-jars-and-the-normal-start) |
 | Demo mode | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 | Build stamp | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 
-`/companion` has these subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, backlog, resume, drop, fresh, ask, hunger, craft, smelt and gather. `mob` and `fresh` are for operators only. What each does: [command table](spikes/body-paper/README.md#commands).
+`/companion` has these subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, backlog, resume, drop, fresh, ask, hunger, craft, smelt and gather. `kit`, `mob` and `fresh` are for operators only, and in the normal start `swing`, `pose` and setting `hunger` too. What each does: [command table](spikes/body-paper/README.md#commands).
 
 ## Build and check
 
@@ -67,7 +68,7 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), and how the tables are curated
 - [Spike E-06: decision events (Accepted)](docs/spike-e06-decision-events.md): which in-game events go to game code, a decision table, or the AI, and the first tier 1 table
 - [Decision records](docs/decisions/)
-- Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md)
+- Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md), [normal start](docs/manualTest_normalStart.md)
 
 ## Work tracking
 

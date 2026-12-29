@@ -2,9 +2,11 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopLines;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.paper.settings.LoopSettingsFile;
@@ -68,6 +70,7 @@ final class LoopChecks {
                 new EndpointRefusesForeignOriginAndHost(),
                 new SettingOutOfRangeLogged(),
                 new OffOpensNoPort(),
+                new NormalStartWithNoSettingOpensNoPort(),
                 new PortTakenServerRunsOn(),
                 new ClockRunsWithTheLoop(),
                 new ClockTaskRunsToATimerEvent());
@@ -269,7 +272,7 @@ final class LoopChecks {
         @Override
         public void publish(LogRecord record) {
             String message = record.getMessage();
-            int start = message == null ? -1 : message.indexOf("SPIKE|ai-loop|");
+            int start = message == null ? -1 : message.indexOf("HALLONIA|ai-loop|");
             if (start >= 0) {
                 lines.add(message.substring(start));
             }
@@ -414,7 +417,7 @@ final class LoopChecks {
 
         private Outcome step(Arena arena, int tick) {
             if (loop == null) {
-                return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
+                return Outcome.fail("the plugin's AI loop did not start; see HALLONIA|ai-loop| lines in the server log");
             }
             standIn.tick(arena);
             if (!turn.holdsTurn()) {
@@ -631,7 +634,7 @@ final class LoopChecks {
 
         private Outcome step(int tick) {
             if (loop == null) {
-                return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
+                return Outcome.fail("the plugin's AI loop did not start; see HALLONIA|ai-loop| lines in the server log");
             }
             if (!turn.holdsTurn()) {
                 if (!turn.takeTurn()) {
@@ -867,9 +870,9 @@ final class LoopChecks {
             LoopSettings settings = LoopSettingsFile.read(yaml(YAML), plugins);
             List<String> lines = log.stop();
             List<String> expected = List.of(
-                    "SPIKE|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); using 25580",
-                    "SPIKE|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45",
-                    "SPIKE|ai-loop|setting|colour|unknown key, ignored");
+                    "HALLONIA|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); using 25580",
+                    "HALLONIA|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45",
+                    "HALLONIA|ai-loop|setting|colour|unknown key, ignored");
             if (settings.waitSeconds() != 45 || settings.port() != 25580 || !lines.equals(expected)) {
                 wrong.add("wait " + settings.waitSeconds() + " seconds, port " + settings.port() + ", lines " + lines);
             }
@@ -877,7 +880,7 @@ final class LoopChecks {
             LoopSettings fromFive = LoopSettingsFile.read(yaml(NOT_A_MAPPING), plugins);
             List<String> fiveLines = log.stop();
             List<String> fiveExpected = List.of(
-                    "SPIKE|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default");
+                    "HALLONIA|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default");
             if (!fromFive.equals(LoopSettings.DEFAULTS) || !fiveLines.equals(fiveExpected)) {
                 wrong.add("ai-loop: 5 gave " + fromFive + ", lines " + fiveLines);
             }
@@ -936,6 +939,11 @@ final class LoopChecks {
         /** True if nothing may listen on the port afterwards; false where the check itself holds it. */
         abstract boolean portStaysShut();
 
+        /** The mode the start is made in, as the plugin's own start-up names it: the demo's, unless a check says. */
+        StartMode mode() {
+            return StartMode.DEMO;
+        }
+
         /** Starts the probe's line when nothing refused the connection to the port, so that nothing listening was not shown. */
         private static final String NOT_SHOWN = "COULD NOT BE SHOWN that nothing listened: ";
 
@@ -972,7 +980,8 @@ final class LoopChecks {
             try {
                 Path logFolder = CheckRecordFolders.fresh();
                 tasks = TasksLeft.by(() ->
-                        attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, logFolder));
+                        attempt[0] = CompanionPlugin.startLoop(JavaPlugin.getPlugin(SpikePlugin.class), file,
+                                mode(), logFolder));
             } catch (RuntimeException thrown) {
                 log.stop();
                 wrong.add("the plugin's start-up of the loop threw " + thrown);
@@ -1070,6 +1079,53 @@ final class LoopChecks {
     /** Ticks after a start before a task it left is judged: work handed over from a thread has run by then. */
     private static final int TICKS_FOR_TASKS_TO_RUN = 3;
 
+    /**
+     * Owner decision of 2026-12-29 (relayed): in a normal start nothing listens for an AI until the settings file
+     * switches it on. The settings file here names a port and no {@code enabled}; the start is the normal start's
+     * ({@link LoopSettings#NORMAL_START}), as the plugin's own start-up gives it. The port is then refused, and the one
+     * line says the port is not opened and how to switch it on.
+     */
+    private static final class NormalStartWithNoSettingOpensNoPort extends StartAttemptCheck {
+        @Override
+        public String id() {
+            return "loop_normal_start_with_no_setting_opens_no_port";
+        }
+
+        @Override
+        public String claim() {
+            return "In a normal start with no ai-loop.enabled setting, nothing listens on the AI port, the one off line "
+                    + "says how to switch it on, no task of the loop is left running, and the companion still obeys "
+                    + "typed orders";
+        }
+
+        @Override
+        String settingsFile(int port) {
+            return "ai-loop:\n  port: " + port + "\n";
+        }
+
+        @Override
+        int port() {
+            return freeLoopbackPort();
+        }
+
+        @Override
+        boolean portStaysShut() {
+            return true;
+        }
+
+        @Override
+        StartMode mode() {
+            return StartMode.NORMAL;
+        }
+
+        @Override
+        void judgeLines(int port, List<String> lines) {
+            if (!lines.equals(List.of(LoopLines.off(port)))) {
+                wrong.add("lines " + lines);
+            }
+        }
+    }
+
     private static final class OffOpensNoPort extends StartAttemptCheck {
         @Override
         public String id() {
@@ -1104,7 +1160,7 @@ final class LoopChecks {
 
         @Override
         void judgeLines(int port, List<String> lines) {
-            List<String> expected = List.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port " + port + " not opened");
+            List<String> expected = List.of(LoopLines.off(port));
             if (!lines.equals(expected)) {
                 wrong.add("lines " + lines);
             }
@@ -1161,7 +1217,7 @@ final class LoopChecks {
         /** The listener is never opened: only the holder holds the port. */
         @Override
         void judgeLines(int port, List<String> lines) {
-            String prefix = "SPIKE|ai-loop|not started|port " + port + ": ";
+            String prefix = "HALLONIA|ai-loop|not started|port " + port + ": ";
             if (lines.size() != 1 || !lines.getFirst().startsWith(prefix) || lines.getFirst().length() == prefix.length()) {
                 wrong.add("lines " + lines);
             }

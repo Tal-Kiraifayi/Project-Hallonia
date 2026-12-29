@@ -89,6 +89,7 @@ final class Checks {
         checks.addAll(BedMarkChecks.all());
         checks.addAll(PutAwayChecks.all());
         checks.addAll(KitChecks.all());
+        checks.addAll(NormalStartChecks.all());
         checks.addAll(OneMoveChecks.all());
         checks.addAll(ReturnWithARefusedHealthCheck.all());
         checks.addAll(ComeWithAFaultyBodyCheck.all());

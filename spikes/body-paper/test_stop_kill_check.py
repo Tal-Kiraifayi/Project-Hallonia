@@ -37,7 +37,7 @@ files = Path(PLAYERS_FOLDER)
 files.mkdir(exist_ok=True)
 KIT = {"BREAD": 8, "IRON_HELMET": 1, "IRON_SWORD": 1}
 def say(text): print("[00:00:00 INFO]: " + text, flush=True)
-def spike(text): say("[HalloniaBodySpike] SPIKE|" + text)
+def spike(text): say("[Hallonia] HALLONIA|" + text)
 def tally(d): return ",".join(f"{k}:{v}" for k, v in sorted(d.items())) or "-"
 def add(d, k, n): d[k] = d.get(k, 0) + n
 spike("build|stand-in")
@@ -62,7 +62,7 @@ def stop():
     if mode != "stop_without_last_write" and who is not None:
         write()
     save()
-    say("[HalloniaBodySpike] Disabling HalloniaBodySpike v0")
+    say("[Hallonia] Disabling Hallonia v0")
     with open("stops.log", "a") as log: log.write("stop\n")
     sys.exit(0)
 def write(): 
@@ -193,6 +193,11 @@ class SharedWithThePlugin(unittest.TestCase):
     def source(self, name):
         return (JAVA_SOURCES / name).read_text(encoding="utf-8")
 
+    def start_class(self):
+        """The start both jars share. The checks' own start class, SpikePlugin, extends it."""
+        return (HERE / "src" / "main" / "java" / "dev" / "hallonia" / "spike" / "paper"
+                / "CompanionPlugin.java").read_text(encoding="utf-8")
+
     def test_the_world_is_the_demo_start_checks(self):
         self.assertEqual(start_check.WORLD, check.WORLD)
         found = re.search(r'START_CHECK_WORLD = "([^"]+)"', self.source("SpikePlugin.java"))
@@ -202,15 +207,15 @@ class SharedWithThePlugin(unittest.TestCase):
         plugin = self.source("SpikePlugin.java")
         found = re.search(r'RECORDS_PROPERTY = "([^"]+)"', plugin)
         self.assertEqual(check.OPTION, f"-D{found.group(1)}=live")
-        self.assertIn('"SPIKE|demo|records|in use: "', plugin)
-        self.assertTrue(check.LIVE_IN_USE.startswith("SPIKE|demo|records|in use: "))
+        self.assertIn('"HALLONIA|demo|records|in use: "', self.start_class())
+        self.assertTrue(check.LIVE_IN_USE.startswith("HALLONIA|demo|records|in use: "))
         self.assertIn("the option is ignored", (HERE.parents[1] / "core" / "src" / "main" / "java" / "dev" / "hallonia"
                       / "spike" / "core" / "LiveRecordOption.java").read_text(encoding="utf-8"))
 
     def test_the_plugins_own_demo_is_on_the_live_record_whatever_the_option_says(self):
-        plugin = self.source("SpikePlugin.java")
-        self.assertIn("RecordUse use = RecordUse.LIVE;", plugin)
-        self.assertNotIn("RecordUse.SHADOW", plugin)
+        self.assertIn("RecordUse use = RecordUse.LIVE;", self.start_class())
+        for plugin in (self.start_class(), self.source("SpikePlugin.java")):
+            self.assertNotIn("RecordUse.SHADOW", plugin)
 
     def test_what_the_driver_puts_in_is_what_the_script_expects(self):
         driver = self.source("StartCheckDriver.java")

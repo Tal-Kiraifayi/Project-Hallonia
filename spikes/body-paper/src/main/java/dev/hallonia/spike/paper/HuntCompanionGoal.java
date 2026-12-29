@@ -20,7 +20,7 @@ import org.bukkit.entity.Mob;
  *     against the MobGoals API and only calls setTarget. Tested for 15 mob types.
  */
 final class HuntCompanionGoal implements Goal<Mob> {
-    private static final GoalKey<Mob> KEY = GoalKey.of(Mob.class, new NamespacedKey("hallonia_spike", "hunt_companion"));
+    private static final GoalKey<Mob> KEY = GoalKey.of(Mob.class, new NamespacedKey("hallonia", "hunt_companion"));
     private static final double DEFAULT_RANGE = 16.0;
     private static final int PRIORITY = 2;
 

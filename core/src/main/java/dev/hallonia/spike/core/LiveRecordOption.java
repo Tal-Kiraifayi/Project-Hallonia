@@ -5,8 +5,8 @@ import java.util.Optional;
 /**
  * The start option of the stop and kill start check (bug #434, the stored-record page, section 10.2). It lets the
  * check's driver answer the console, and nothing else: the plugin's own demo has the live record with it and without
- * it. The jar people test holds the checks too, so the option counts only if the server's main world is the start
- * check's own; anywhere else it is ignored.
+ * it. Only the checks' jar asks for it, and there it counts only if the server's main world is the start check's own;
+ * anywhere else it is ignored.
  *
  * @param counts true if the start check's driver is to be there
  * @param line what the plugin says about the option; empty if it was not given

@@ -28,7 +28,7 @@ class CompanionSessionReplacementTest {
     private static final String WORLD = "world";
     private static final Facing NORTH = new Facing(0.0F, 0.0F);
     private static final String NAME = "Ranger";
-    private static final String LINE = "SPIKE|demo|Ranger|";
+    private static final String LINE = "HALLONIA|demo|Ranger|";
     private static final UUID ID = UUID.nameUUIDFromBytes("fails".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private static final UUID OTHER = UUID.nameUUIDFromBytes("sound".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private static final String REPLACED_TOLD = "Ranger could not recover, so a new Ranger has taken their place."
@@ -59,7 +59,7 @@ class CompanionSessionReplacementTest {
     };
     private Consumer<FakeBody> onBodyMade = body -> {
     };
-    private final SessionWords words = new SessionWords(NAME, "SPIKE|demo|", JoinLines::welcome);
+    private final SessionWords words = new SessionWords(NAME, "HALLONIA|demo|", JoinLines::welcome);
     private final MemberMaker<Owner, SessionCompanion<FakeBody>> real = SessionCompanion.maker(words,
             name -> at -> {
                 FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);

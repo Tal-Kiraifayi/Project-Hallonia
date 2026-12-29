@@ -47,7 +47,7 @@ abstract class ScriptedCompanionCheck implements Check {
      */
     static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
         SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
-        DemoCompanion made = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), name, owner, events, table);
+        DemoCompanion made = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), name, owner, events, StartingItems.KIT_AND_BREAD, table);
         made.arriveBesideOwner();
         return made;
     }

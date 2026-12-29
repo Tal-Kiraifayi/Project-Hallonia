@@ -14,11 +14,13 @@ The Gradle tests build the plugin, as CI's job does before it runs these tests, 
 import builtins
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -206,6 +208,26 @@ class GradleTest(GradleCase):
         # --continue runs every task that does not depend on the one that failed, so only a dependency holds here.
         self.assert_refused_and_untouched("--continue", "headlessChecks")
 
+    def test_the_normal_start_check_refuses_an_unmarked_folder_before_it_writes_anything(self):
+        self.assert_refused_and_untouched("--continue", "normalStartCheck")
+
+    def start_class_installed(self):
+        """The start class of the one jar in the plugins folder."""
+        [jar] = (self.folder / "plugins").iterdir()
+        self.assertEqual(jar.name, "hallonia.jar")
+        with zipfile.ZipFile(jar) as opened:
+            descriptor = opened.read("plugin.yml").decode("utf-8")
+        return re.search(r"^main: .*\.(\w+)\r?$", descriptor, re.MULTILINE).group(1)
+
+    def test_a_run_installs_the_checks_jar_in_the_owners_jars_place_and_back(self):
+        (self.folder / check_server.MARKER).touch()
+        for task, start_class in (("installPlugin", "CompanionPlugin"), ("installPluginForChecks", "SpikePlugin"),
+                                  ("installPluginForNormalStart", "CompanionPlugin")):
+            with self.subTest(task=task):
+                done = self.gradle(task)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(self.start_class_installed(), start_class)
+
     def test_the_guard_runs_with_the_interpreter_it_is_given(self):
         (self.folder / check_server.MARKER).touch()
         self.assertEqual(self.gradle("requireCheckServer").returncode, 0)
@@ -215,7 +237,7 @@ class GradleTest(GradleCase):
     def test_install_plugin_still_puts_the_plugin_into_any_folder(self):
         done = self.gradle("installPlugin")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
+        self.assertIn("plugins/hallonia.jar", self.everything())
         self.assertNotIn("requireCheckServer", done.stdout)
 
     def test_install_plugin_still_puts_the_plugin_into_a_folder_holding_a_played_world(self):
@@ -223,7 +245,7 @@ class GradleTest(GradleCase):
         (self.folder / check_server.PLAYED_WORLD).mkdir()
         done = self.gradle("installPlugin")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
+        self.assertIn("plugins/hallonia.jar", self.everything())
 
 
 if __name__ == "__main__":

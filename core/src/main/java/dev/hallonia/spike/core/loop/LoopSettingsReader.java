@@ -26,14 +26,15 @@ final class LoopSettingsReader {
 
     private final Map<String, ?> section;
     private final Consumer<String> log;
+    private final LoopSettings defaults;
 
-    LoopSettingsReader(Map<String, ?> section, Consumer<String> log) {
+    LoopSettingsReader(Map<String, ?> section, Consumer<String> log, LoopSettings defaults) {
         this.section = section;
         this.log = log;
+        this.defaults = defaults;
     }
 
     LoopSettings read() {
-        LoopSettings defaults = LoopSettings.DEFAULTS;
         LoopSettings settings = new LoopSettings(
                 yesOrNo(ENABLED, defaults.enabled()),
                 wholeNumber(PORT, defaults.port(), 1024, 65535, ""),

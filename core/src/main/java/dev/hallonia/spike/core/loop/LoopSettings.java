@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.StartMode;
 import java.time.Duration;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -15,7 +16,13 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
                            int leaveAfterSeconds, int queueLength, int logDays, String owner) {
     /** The key of the settings file the settings are under. */
     public static final String SECTION = "ai-loop";
+    /** What the demo and the checks start from: the loop on, as every check of the loop expects it. */
     public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 16, 30, "");
+    /**
+     * What a normal start begins with: nothing listens for an AI until the server owner switches it on (owner decision
+     * of 2026-12-29, relayed). A missing or a wrong {@code enabled} value gives this, so it is off.
+     */
+    public static final LoopSettings NORMAL_START = DEFAULTS.withEnabled(false);
 
     /**
      * Reads the settings from the section's keys and values as the platform loaded them. Each value that is missing gives
@@ -23,23 +30,43 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
      * unknown key gives one line too.
      */
     public static LoopSettings read(Map<String, ?> section, Consumer<String> log) {
-        return new LoopSettingsReader(section, log).read();
+        return read(section, log, DEFAULTS);
+    }
+
+    /** As {@link #read(Map, Consumer)}, with {@code defaults} where a value is missing or not accepted. */
+    public static LoopSettings read(Map<String, ?> section, Consumer<String> log, LoopSettings defaults) {
+        return new LoopSettingsReader(section, log, defaults).read();
+    }
+
+    /** The settings a start in {@code mode} begins with: the normal start's have the loop off, the demo's on. */
+    public static LoopSettings startingFrom(StartMode mode) {
+        return mode == StartMode.NORMAL ? NORMAL_START : DEFAULTS;
     }
 
     /**
      * As {@link #read}, from whatever the settings file holds under {@code ai-loop}: nothing gives every default with no
      * line; a mapping is read; anything else gives every default and one line.
      */
-    @SuppressWarnings("unchecked")
     public static LoopSettings readSection(Object section, Consumer<String> log) {
+        return readSection(section, log, DEFAULTS);
+    }
+
+    /** As {@link #readSection(Object, Consumer)}, with {@code defaults} for what is missing or not accepted. */
+    @SuppressWarnings("unchecked")
+    public static LoopSettings readSection(Object section, Consumer<String> log, LoopSettings defaults) {
         if (section == null) {
-            return DEFAULTS;
+            return defaults;
         }
         if (section instanceof Map<?, ?> mapping) {
-            return read((Map<String, ?>) mapping, log);
+            return read((Map<String, ?>) mapping, log, defaults);
         }
         log.accept(LoopLines.sectionNotAMapping(SECTION, LoopSettingsReader.shown(section)));
-        return DEFAULTS;
+        return defaults;
+    }
+
+    public LoopSettings withEnabled(boolean switchedOn) {
+        return new LoopSettings(switchedOn, port, waitSeconds, nudgeMinutes, goneAfterSeconds, leaveAfterSeconds,
+                queueLength, logDays, owner);
     }
 
     public LoopSettings withPort(int newPort) {

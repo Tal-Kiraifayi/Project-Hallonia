@@ -39,42 +39,48 @@ STAND_IN = '''
 import json, sys
 from pathlib import Path
 how = sys.argv[1]
-settings = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
-record, listed = Path("plugins/HalloniaBodySpike/operator-rights-given.txt"), Path("ops.json")
+settings = Path("plugins/Hallonia/config.yml").read_text(encoding="utf-8")
+record, listed = Path("plugins/Hallonia/operator-rights-given.txt"), Path("ops.json")
+earlier = Path("plugins/HalloniaBodySpike/operator-rights-given.txt")
+records = [record] + ([earlier] if earlier.exists() else [])
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
 def take_back(when):
-    owed = record.read_text(encoding="utf-8").split()
+    owed = [each for one in records for each in one.read_text(encoding="utf-8").split()]
     kept = [entry for entry in json.loads(listed.read_text(encoding="utf-8")) if entry["uuid"] not in owed]
+    said = [len(one.read_text(encoding="utf-8").split()) for one in records]
     listed.write_text(json.dumps(kept), encoding="utf-8")
-    record.write_text("", encoding="utf-8")
-    if owed:
-        say(f"[HalloniaBodySpike] SPIKE|demo|operators|{len(owed)} operator right given for a visit taken back {when}")
+    for one in records:
+        one.write_text("", encoding="utf-8")
+    for count in said:
+        if count:
+            say(f"[Hallonia] HALLONIA|demo|operators|{count} operator right given for a visit taken back {when}")
 if how == "loses the right":
     listed.write_text("[]", encoding="utf-8")
-    record.write_text("", encoding="utf-8")
+    for one in records:
+        one.write_text("", encoding="utf-8")
 if how == "dies":
     sys.exit(1)
 if how != "never takes back" and how != "settings first":
     take_back("at start")
 if "*itself" in settings:
-    say("Error occurred while enabling HalloniaBodySpike v0.0.1 (Is it up to date?)")
+    say("Error occurred while enabling Hallonia v0.0.1 (Is it up to date?)")
     say("java.lang.StackOverflowError: null")
 else:
     if how == "settings first":
         take_back("at start")
-    say("[HalloniaBodySpike] SPIKE|demo|records|in use: " + ("SHADOW" if how == "on the shadow" else "LIVE"))
-    say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
+    say("[Hallonia] HALLONIA|demo|records|in use: " + ("SHADOW" if how == "on the shadow" else "LIVE"))
+    say("[Hallonia] HALLONIA|demo|ready: join and a companion appears beside you")
 if how != "never up":
     say('Done (1.234s)! For help, type "help"')
 asked = False
 for line in sys.stdin:
     if line.startswith("startcheck ") and how == "driver there":
-        say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
+        say("[Hallonia] HALLONIA|startcheck|join|companion=true")
     asked = asked or line.startswith("startcheck ")
     if line.strip() == "stop" and how != "does not stop":
         if asked and how == "driver late":
-            say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
+            say("[Hallonia] HALLONIA|startcheck|join|companion=true")
         take_back("as the plugin stops")
         break
 '''
@@ -216,6 +222,36 @@ class ServerFolderCase(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             start_check.put_back_left_over(self.server)
         return said.getvalue()
+
+
+class PlantedEarlierFolderTest(ServerFolderCase):
+    def test_only_what_was_planted_goes_and_the_folder_only_if_empty(self):
+        planted = start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        self.assertTrue(planted)
+        folder = self.server / start_check.EARLIER_FOLDER
+        (folder / "saved-meanwhile.txt").write_text("keep", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertEqual([p.name for p in folder.iterdir()], ["saved-meanwhile.txt"])
+
+    def test_the_folder_goes_when_nothing_else_is_in_it_also_after_the_plugin_emptied_the_record(self):
+        start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        (self.server / start_check.EARLIER_RECORD).write_text("", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertFalse((self.server / start_check.EARLIER_FOLDER).exists())
+
+    def test_a_record_somebody_else_wrote_since_stays(self):
+        start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        record = self.server / start_check.EARLIER_RECORD
+        record.write_text("another-id\n", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertEqual(record.read_text(encoding="utf-8"), "another-id\n")
+
+    def test_a_folder_that_was_there_is_not_staged_and_the_check_says_so(self):
+        (self.server / start_check.EARLIER_FOLDER).mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            planted = start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        self.assertFalse(planted)
+        self.assertIn("was there already; no right was staged in it", said.getvalue())
 
 
 class PutBackTest(ServerFolderCase):
@@ -473,8 +509,8 @@ class CommandTest(unittest.TestCase):
         sources = HERE / "src" / "headless" / "java" / "dev" / "hallonia" / "spike" / "paper"
         self.assertIn(f'LINE = "{start_check.DRIVER_ANSWERS}"',
                       (sources / "StartCheckDriver.java").read_text(encoding="utf-8"))
-        self.assertIn(f'"{start_check.LIVE_IN_USE.removesuffix("LIVE")}"',
-                      (sources / "SpikePlugin.java").read_text(encoding="utf-8"))
+        start_class = HERE / "src" / "main" / "java" / "dev" / "hallonia" / "spike" / "paper" / "CompanionPlugin.java"
+        self.assertIn(f'"{start_check.LIVE_IN_USE.removesuffix("LIVE")}"', start_class.read_text(encoding="utf-8"))
 
     def test_the_world_is_the_checks_own_and_is_given_on_the_command_line(self):
         command = start_check.demo_command("java", Path("server/paper-1.jar"))

@@ -110,7 +110,7 @@ final class SpikeRun {
     private void tellOfTheStillBody(Slot slot) {
         try {
             long ageing = slots.stream().filter(Slot::isFirstBodyAgeing).count();
-            logger.info("SPIKE|still|" + slot.check.id() + "|its first body was not ticked: "
+            logger.info("HALLONIA|still|" + slot.check.id() + "|its first body was not ticked: "
                     + slot.arena.firstBody().map(slot.arena::whyStill).orElse("gone since")
                     + "; other checks' first bodies ageing: " + ageing);
         } catch (RuntimeException telling) {
@@ -132,7 +132,7 @@ final class SpikeRun {
                 .ifPresent(thrown -> slot.failBecauseLettingGoThrew(thrown));
         intake.released();
         try {
-            logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world)
+            logger.info("HALLONIA|chunks|" + slot.check.id() + "|" + ChunkCount.line(world)
                     + " waited=" + slot.settling.waited() + " firstAged=" + slot.firstAge.line());
         } catch (RuntimeException counting) {
             logger.log(Level.WARNING, "no chunk count after " + slot.check.id(), counting);
@@ -151,7 +151,7 @@ final class SpikeRun {
         for (Slot slot : slots) {
             slot.failOnUntaughtCalls();
             String result = slot.crashed ? "ERROR" : slot.outcome.pass() ? "PASS" : "FAIL";
-            logger.info("SPIKE|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
+            logger.info("HALLONIA|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
             lines.add(String.join("\t", slot.check.id(), result, inOneCell(slot.check.claim()),
                     inOneCell(slot.outcome.detail())));
             letGoOfWhenDone(slot);
@@ -168,9 +168,9 @@ final class SpikeRun {
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
         UntaughtCalls.report().forEach(logger::info);
-        logger.info("SPIKE|chunks|end|" + ChunkCount.line(world));
+        logger.info("HALLONIA|chunks|end|" + ChunkCount.line(world));
         long passed = slots.stream().filter(slot -> slot.outcome.pass()).count();
-        logger.info("SPIKE|done|" + passed + " of " + slots.size() + " passed");
+        logger.info("HALLONIA|done|" + passed + " of " + slots.size() + " passed");
         Bukkit.shutdown();
     }
 

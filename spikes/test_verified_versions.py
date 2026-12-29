@@ -22,7 +22,7 @@ PAPER_README = '''# Spike: companion body on Paper
 1. Put `paper-26.3-273.jar` in `server/` (from papermc.io).
 2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once.
 '''
-PLUGIN_FILE = "name: HalloniaBodySpike\nversion: 0.0.1+${buildCommit}\napi-version: '26.3'\ncommands:\n  companion:\n"
+PLUGIN_FILE = "name: Hallonia\nversion: 0.0.1+${buildCommit}\napi-version: '26.3'\ncommands:\n  companion:\n"
 NEOFORGE_PROPERTIES ='# Minecraft 26.3.\nneoforge.version=26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n'
 MOD_FILE = '''modLoader = "javafml"
 

@@ -32,7 +32,7 @@ A mannequin has no hunger bar. There are three ways to read Ranger's hunger:
 |---|---|
 | `/companion hunger` | One chat line: food level, saturation, exhaustion, health, and what hunger is doing to its health |
 | The pack screen, bottom-right slot | An item whose count is the food level. Hover for the saturation. |
-| Server log | `SPIKE\|demo\|Ranger\|` lines: `hungrier: food 17 of 20`, `eating bread`, `ate bread: food 20 of 20, saturation 6.0`, `hunger: healing fast from saturation`, `hunger: starving`, `too hungry to sprint`, `returned fed` |
+| Server log | `HALLONIA\|demo\|Ranger\|` lines: `hungrier: food 17 of 20`, `eating bread`, `ate bread: food 20 of 20, saturation 6.0`, `hunger: healing fast from saturation`, `hunger: starving`, `too hungry to sprint`, `returned fed` |
 
 Commands used below:
 

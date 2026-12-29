@@ -4,7 +4,7 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. The first twelve runs of the body checks were made on 2026-12-02 and 2026-12-03, the last seven on 2026-12-03; later runs are in the run history under [Results](#results). Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** the Gradle build compiles against `paper-api` and not the server jar, so any use of server internals fails the build. It builds clean. One check reads one thing past the API, by reflection, at run time: the title of the pack's inventory, which the API does not give for an inventory (`demo_right_click_screens`, platform note `pack-title`). The product's code does not use reflection, and the loop contract's count of Paper internals leaves the check sources out (section 10).
-- **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter and demo (`src/main`), and the check harness with the plugin's entry point (`src/headless`). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
+- **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter with its normal start and demo (`src/main`), and the check harness (`src/headless`). They make [two jars](#two-jars-and-the-normal-start). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
 - **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). Since run 12 the demo companion's own rules run headless with a stand-in owner (see [Demo companion with a stand-in owner](#demo-companion-with-a-stand-in-owner)), so what is left for a person is how it looks. The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, walking to a far owner, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
 - **V2 behaviours (2026-12-04):** hunger, crafting and smelting, and gathering were built on the branch `feature/v2-behaviours`, merged into `main` the same day (pull request 1), and are Tested headless (61 checks when merged; 72 as of 2026-12-05, in [Hunger](#hunger), [Crafting and smelting](#crafting-and-smelting) and [Gathering](#gathering)). What has been seen in a client is recorded case by case in each one's manual test plan: [hunger](../../docs/manualTest_companionHunger.md), [crafting](../../docs/manualTest_companionCrafting.md), [gathering](../../docs/manualTest_companionGathering.md).
 - **Version note:** both spikes run on Minecraft 26.3 since 2026-12-04. The NeoForge spike first ran on 26.1.2; its numbers were the same there.
@@ -30,16 +30,28 @@ That one command builds the three layers, runs the core's unit tests, puts the p
 
 The run starts its Python scripts with `python`; where the interpreter has another name, add `-Ppython=<interpreter>` (for example `-Ppython=python3`). The server's own output of a headless run is in `build/headless-server.log`, and that of the two starts as the demo in `build/demo_start_*.log`.
 
-**The demo's own start.** No check inside the server can call it: it registers the demo's listeners and makes every world peaceful under the other checks. So when the checks' server has ended, [demo_start_check.py](demo_start_check.py) (the Gradle task `demoStartCheck`) starts the server twice in demo mode, in a world of its own, `demo-start-check`, and adds a row for each start to `spike-results.tsv`. Before each start it puts one made-up player id in the demo's record of rights given and on the server's operator list, as a hard stop leaves them, and while the server is up it reads whether the id is still in either. The plugin's own line that its start took one right back must be in the log too, so a right that never reached the plugin is not taken for one taken back. The first start has a settings file that refers to itself, which stops the plugin's start; the second an ordinary one. Neither has the option of the stop and kill check, so the second also shows what a player's server does: the log must say `SPIKE|demo|records|in use: LIVE`, and no answer of that check's driver may come within 3 seconds of a line typed for it (a later one is not looked for). Both have the AI loop off, so no port of the loop's is opened. It waits for the server's own "Done" line, stops the server with `stop`, and ends the process it started only if that does not; then the row fails and says so. The judge counts both rows, so a run without them, or with this script broken, is `FAILED`.
+**The demo's own start.** No check inside the server can call it: it registers the demo's listeners and makes every
+world peaceful under the other checks. So when the checks' server has ended, [demo_start_check.py](demo_start_check.py)
+(the Gradle task `demoStartCheck`) starts the server twice in demo mode, in a world of its own, `demo-start-check`, and
+adds a row for each start to `spike-results.tsv`. Before each start it puts one made-up player id in the demo's record
+of rights given and on the server's operator list, as a hard stop leaves them, and while the server is up it reads
+whether the id is still in either. The plugin's own line that its start took one right back must be in the log too, so a
+right that never reached the plugin is not taken for one taken back. The first start has a settings file that refers to
+itself, which stops the plugin's start; the second an ordinary one. Neither has the option of the stop and kill check,
+so the second also shows what a player's server does: the log must say `HALLONIA|demo|records|in use: LIVE`, and no
+answer of that check's driver may come within 3 seconds of a line typed for it (a later one is not looked for). Both
+have the AI loop off, so no port of the loop's is opened. It waits for the server's own "Done" line, stops the server
+with `stop`, and ends the process it started only if that does not; then the row fails and says so. The judge counts
+both rows, so a run without them, or with this script broken, is `FAILED`.
 
-**A stop and a kill, with the live record.** [stop_kill_check.py](stop_kill_check.py) (the Gradle task `stopKillCheck`, after `demoStartCheck`; by hand: `python stop_kill_check.py <java> <server jar> <spike-results.tsv> <a folder for the logs>`, in a check server's folder only) is step 5 of the stored-record page (section 6) and slice 8 of its 10.8. It starts servers of its own in demo mode, in `demo-start-check`, with the start option `-Dhallonia.spike.records=live`. Since the switch of #434 the plugin's own demo has the live record in every world without it; the option only lets the check's driver answer the console. It counts only if the server's main world is that one: on any other world the plugin says in one line that it is ignored, because the jar people test holds the checks too. Each case lets one made-up id join through the real join path, sets up a pack (bread 8, logs 20, cobblestone 10, set without a tidying, so that only the demo's tick writes it) and an inventory (3 diamonds), ends the server, starts it again, lets the same id join and reads what it has. Expected, from the page: pack and inventory of the same moment, each item once.
+**A stop and a kill, with the live record.** [stop_kill_check.py](stop_kill_check.py) (the Gradle task `stopKillCheck`, after `demoStartCheck`; by hand: `python stop_kill_check.py <java> <server jar> <spike-results.tsv> <a folder for the logs>`, in a check server's folder only) is step 5 of the stored-record page (section 6) and slice 8 of its 10.8. It starts servers of its own in demo mode, in `demo-start-check`, with the start option `-Dhallonia.spike.records=live`. Since the switch of #434 the plugin's own demo has the live record in every world without it; the option only lets the check's driver answer the console. It counts only if the server's main world is that one: on any other world the plugin says in one line that it is ignored, as a guard of its own. Each case lets one made-up id join through the real join path, sets up a pack (bread 8, logs 20, cobblestone 10, set without a tidying, so that only the demo's tick writes it) and an inventory (3 diamonds), ends the server, starts it again, lets the same id join and reads what it has. Expected, from the page: pack and inventory of the same moment, each item once.
 
 | Row | The end | Expected after the same id joins |
 |---|---|---|
 | `stop_with_a_stack_in_hand_keeps_every_item_once` | The window is open, the logs are in hand, and the companion has picked up 5 coal after the demo's last tick (the coal alone is after it); the plugin's own stop (`Bukkit#shutdown`) | As at the stop: pack bread 8, cobblestone 10, coal 5; inventory 3 diamonds and the 20 logs |
 | `kill_after_a_save_keeps_pack_and_inventory_as_saved` | A change, and in the same tick, after the demo's tick, the game's save of its players; then `process.kill()` | As at the save |
 | `kill_after_a_change_no_save_saw_keeps_the_save_before` | The server's own `save-all flush`, then the cobblestone shift-clicked out and 5 diamonds more, written by the demo's tick and by no save; then `process.kill()` | As at the save: both pack and inventory as before the change |
-| `live_start_option_is_ignored_on_another_world` | The option on a world of another name | The plugin says it ignores it, the live record is in use all the same, and the driver does not answer. (Until the switch of #434 the shadow was expected here; the new expectation is Tested in the five full Paper passes of GitHub run 127 on 37a291e2 and in local full runs on Windows at 7772e7e7 and 37a291e2, 2026-12-28; it failed with `SHADOW` planted in `SpikePlugin`, one local run) |
+| `live_start_option_is_ignored_on_another_world` | The option on a world of another name | The plugin says it ignores it, the live record is in use all the same, and the driver does not answer. (Until the switch of #434 the shadow was expected here; the new expectation is Tested in the five full Paper passes of GitHub run 127 on 37a291e2 and in local full runs on Windows at 7772e7e7 and 37a291e2, 2026-12-28; it failed with `SHADOW` planted in the plugin's start, one local run) |
 
 Each row says what was seen, by item and amount; a case whose staging is not seen just before the end, or whose player is gone by then, fails as proving nothing. The kill is `process.kill()` on the handle the script opened, never by name. The owner is the game's own player on a connection in memory (`RealPlayer`, driven by `StartCheckDriver` through lines typed into the console), not a client: it answers no keep-alive, so the server would take it off after about 30 seconds, and each case is far shorter. The files the script changes are kept and put back as the demo start check does, and the world it makes for the last row is removed. A server ended by force is not reused by the checks, but here it is: its own world, its own random id, and a start that finds what a hard stop leaves is the case. Unit tests: `python test_stop_kill_check.py`, with a stand-in server that fails each of the three faults, and all four rows if the plugin is left on the shadow. Evidence: Tested, a local full run at a12368cd (2026-12-27), the merged code of step 4's unreadable-pack part and this one, all four rows passing. The three faults (the plugin's stop without its last write; the tick's write after the game's save of its tick; the record also kept in a file that a kill does not undo) each failed their own row alone before the merge, but not all on the same code. Fault a failed its row alone on the merged code. Fault b's result was not found (Hypothesis). Fault c failed its row alone before the join of the two parts (its run at 3664d8ac), and has not run on the merged code (Hypothesis there); the stand-in holds the script's own rules and the plugin's constants together.
 
@@ -50,7 +62,60 @@ It changes the plugin's settings file, the operator list and the record, and put
 
 **Only ever on a check server.** `headlessChecks` writes in the server folder it is given: the plugin, its settings file, and for a moment the operator list and the record. So before anything of the run writes there, the task `requireCheckServer` ([check_server.py](check_server.py)) refuses a folder that is not marked as a check server (no `.hallonia-check-server` in it), and a folder that holds `town/`, the copy of a played world, even when it is marked. It decides by those names alone and opens no file in the folder; its line says why and how a folder is marked. `demo_start_check.py` refuses the same folders in both its forms, except that `--put-back` may undo a left-over in an unmarked folder that holds its own backup, and says so. `./gradlew installPlugin` is not guarded: it is how a build gets into the test server. Never mark the folder of a server people play on or test with.
 
-**The plugin does nothing until it is told which mode.** `-Dhallonia.spike.mode=checks` runs the checks, and the Gradle task passes it. `-Dhallonia.spike.mode=demo` starts the [visual demo](#visual-demo). With anything else, or nothing, it logs `SPIKE|not started` with the reason and touches no world: the checks build their arenas in the first world and stop the server, so they never run unasked.
+### Two jars and the normal start
+
+One build makes two jars, `./gradlew check` both. The design is [normal-start.md](../../docs/design/normal-start.md).
+
+| Jar in `build/libs` | Holds | Who uses it |
+|---|---|---|
+| `hallonia.jar` | core, `src/main` | A server owner; `installPlugin`, `redeploy.sh`, `normalStartCheck` |
+| `hallonia-checks.jar` | the same and `src/headless` | `headlessRun`, so every run of the checks |
+
+A run of the checks installs the second under the first one's name, so a `plugins` folder never holds both. The start
+checks (`demo_start_check.py`, `stop_kill_check.py`) start what that run installed. The second jar is for a check
+server only. `PluginJarsTest` fails if a class of the checks is in the first.
+
+**To tell them apart** once installed (file name, plugin name and version are the same): `main` in the jar's
+`plugin.yml` is `dev.hallonia.spike.paper.CompanionPlugin` in the owner's and `dev.hallonia.spike.paper.SpikePlugin` in
+the checks', as `unzip -p <jar> plugin.yml` shows. In the server's log only the checks' says `HALLONIA|checks
+build|...`.
+
+| `-Dhallonia.spike.mode` | What starts |
+|---|---|
+| not given | The normal start: companions, commands, saving and the AI loop; what it changes as it starts is below |
+| `demo` | The [visual demo](#visual-demo), which changes the server for its testers |
+| `checks` | With the checks' jar, the checks: arenas in the first world, then the server stops. Else nothing |
+| anything else, as `off` | Nothing: one line, `HALLONIA\|not started`, and no world is touched |
+
+**The normal start by itself** sets no difficulty, makes nobody an operator, builds nothing and stops nothing. What it
+does change is Hallonia's own: it takes back the operator rights a demo recorded and left, removes tagged bodies that
+came back from a save, and undoes bed marks a stop left.
+
+In it the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words; a
+new word is too, until it is put on the players' list (`TestWords`). In it a new companion starts with empty hands and
+an empty pack: no iron kit, no 8 bread, and no bread later (owner decision of 2026-12-29, relayed); an operator's
+`/companion kit` still gives them, and the demo and the checks keep the kit as `StartingItems` says. What it keeps of
+the demo's side effects, and why, is the design's table. What a player sees is a [manual
+plan](../../docs/manualTest_normalStart.md).
+
+`./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
+[normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
+difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It
+is not part of `headlessChecks`, whose totals stay as they are. It needs a server whose difficulty is not peaceful.
+
+**Names.** The plugin is `Hallonia`, its folder `plugins/Hallonia`, its JAR `hallonia.jar` (the checks'
+`hallonia-checks.jar`) and its log lines start with `HALLONIA|`. An earlier test build's folder,
+`plugins/HalloniaBodySpike`, is moved to the new one as the plugin loads, if the new one is not there; its JAR,
+`hallonia-body-spike.jar`, must be taken out of `plugins` (`installPlugin` and `redeploy.sh` do), or two plugins load. A
+body's tag, a pack's filler marker and a chunk's bed marks saved under the earlier keys (`hallonia_spike_companion`,
+`hallonia_spike:marker`, `hallonia_spike:bed_marks`) are read as the new ones are; the plugin writes only the new ones.
+
+**What a server owner can set** is in `plugins/Hallonia/config.yml`, which the plugin reads if it is there and never
+writes: `ai-loop` ([settings](#ai-loop-endpoint)) and `companion` ([settings](#how-to-run-1)). In a normal start nothing
+listens for an AI until `ai-loop` has `enabled: true` (owner decision of 2026-12-29, relayed): with no file, no key or a
+wrong value the loop is off, the log says so and how to switch it on, and no port is opened. Switched on, the AI
+connects at `127.0.0.1:25580`, on the server's own machine only. The demo and the checks start with it on. The address
+and the folder can't be set.
 
 `./gradlew headlessChecks -Plong` adds the one check that takes seven and a half minutes (45 spruce logs to charcoal).
 
@@ -66,7 +131,9 @@ It changes the plugin's settings file, the operator list and the record, and put
 
 **Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_deploy_gate.py`, `python ../test_platform_notes.py`, `python test_demo_start_check.py`, `python test_check_server.py` (its Gradle tests build the plugin), and in `test-world/`, `python test_town_report.py` `python test_town_datapack.py` and `python test_make_test_world_guard.py`.
 
-The server binds to `127.0.0.1` on its own port, the one `copy-server.sh` gave it (never 25598, the test server's), runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about a minute and a half, and the two starts as the demo add about 17 seconds (2026-12-10).
+The server binds to `127.0.0.1` on its own port, the one `copy-server.sh` gave it (never 25598, the test server's), runs
+every check at once, writes `server/spike-results.tsv`, logs `HALLONIA|...` lines and stops itself. One run takes about
+a minute and a half, and the two starts as the demo add about 17 seconds (2026-12-10).
 
 **A run ends itself after 10 minutes,** or 30 with `-Plong`, about three times what a clean run takes: Gradle's own task timeout ends `headlessRun` and the server's process with it, and the output says "The check run passed its limit of 10 minutes and was ended, its server with it (-PcheckRunLimitMinutes overrides the limit)." `-PcheckRunLimitMinutes=<minutes>` sets another limit in whole minutes above 0; the build refuses any other value and says why. A run ended by the limit writes no results; its output names the limit. A forced end saves nothing, so a server copy whose run was ended by the limit is not used again: the next run starts from a fresh copy (`copy-server.sh`).
 
@@ -105,9 +172,22 @@ The first row that applies is the answer, printed as one line. For each commit o
 **In order,** from Git Bash in this folder of a build worktree that has the commit to deploy checked out and no uncommitted changes:
 
 1. Ask the rule without touching anything: `python ../deploy_gate.py HEAD .`. It prints the line it would deploy or refuse with. Asked by hand it takes any commit name; `redeploy.sh` always asks about its worktree's head.
-2. On "deploying …": stop the test server (`stop` in its console; Windows locks the plugin jar while it runs). **Not yet if its start log says `SPIKE|demo|records|in use: SHADOW`, or has no such line:** then what companions carry would be lost. Do steps 1 to 4 of [Updating](../../docs/companion-persistence-stored-record.md#7-updating-and-going-back) first, the fourth of which is this stop, with a backup; go on here with 3, which installs; the start in 4 is step 5 there.
+2. On "deploying …": stop the test server (`stop` in its console; Windows locks the plugin jar while it runs). **Not yet
+   if its start log says `HALLONIA|demo|records|in use: SHADOW`, or has no such line:** then what companions carry would
+   be lost. Do steps 1 to 4 of [Updating](../../docs/companion-persistence-stored-record.md#7-updating-and-going-back)
+   first, the fourth of which is this stop, with a backup; go on here with 3, which installs; the start in 4 is step 5
+   there.
 3. `bash redeploy.sh <the test server's folder>`. It prints the rule's line, builds the jar and pins its SHA-256, asks the rule again and prints that line, and only when the second answer is a deploy for the same commit keeps the installed jar aside as a sibling file in `<folder>/plugins`, copies the built jar to another sibling (not through Gradle's `installPlugin`, which can rebuild the jar after the rule was asked) and checks that staged file: its hash must be the pin (this run's build) and `python ../deploy_gate.py verify-jar <file> sha256:<pin> <commit>` must pass, so its `plugin.yml` version is `0.0.1+<first 7 characters of the commit>` with no "-dirty". It then replaces the installed jar by renaming the staged file over it, checks the installed jar the same way, and ends with "installed into …". The installed jar is only ever replaced by a rename; a failed copy or check leaves it as it was, and a rename that reports failure leaves it as it was unless the rename had taken effect, in which case it is put back as below. After the rename, a refused check or an INT/TERM puts the old jar back by rename (or removes the new one when none was installed). After the put-back the script compares the installed jar with the hash of the old one and says which of three holds: the old jar is back (also when the rename reported failure after it took effect), the old one is kept whole at the path it prints, or neither file could be shown to be the old jar (a mismatch, or a file that cannot be read) and both must be checked by hand; a kill that cannot be trapped is not covered (TD-10).
-4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the server and redeploy. The script's own check reads the same stamp from the installed jar, so this step now only confirms what the server loaded; what it still cannot catch is a file changed after the build was set up, as the stamp is read once ([TD-10](../../docs/known-issues.md), window 1: that is detected by the rule's second answer only while the change is still uncommitted, and is not prevented). Shown on `ba41a2a` (2026-12-26), for the script as it was then (`redeploy.sh` was rewritten on 2026-12-27 and the run has not been repeated on it): a real `redeploy.sh` install into an empty scratch folder passed, and a refusal with the installed jar changed just before the check removed it and stopped the script. Not shown: starting the target server and reading its loaded version, and a real rebuild during `installPlugin`.
+4. Start the test server again as before, and check the build it runs: `/version Hallonia`, or `HALLONIA|build|` in its
+   log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the
+   server and redeploy. The script's own check reads the same stamp from the installed jar, so this step now only
+   confirms what the server loaded; what it still cannot catch is a file changed after the build was set up, as the
+   stamp is read once ([TD-10](../../docs/known-issues.md), window 1: that is detected by the rule's second answer only
+   while the change is still uncommitted, and is not prevented). Shown on `ba41a2a` (2026-12-26), for the script as it
+   was then (`redeploy.sh` was rewritten on 2026-12-27 and the run has not been repeated on it): a real `redeploy.sh`
+   install into an empty scratch folder passed, and a refusal with the installed jar changed just before the check
+   removed it and stopped the script. Not shown: starting the target server and reading its loaded version, and a real
+   rebuild during `installPlugin`.
 
 **On a refusal** nothing is built or changed, and the line says why. Run the checks on that commit, in a worktree with a check server of its own (`copy-server.sh`, a port of its own): `./gradlew check headlessChecks`. When they say "AS EXPECTED" the record has its line, and `redeploy.sh` deploys. A commit with uncommitted changes is never deployed: commit or discard them first.
 
@@ -129,16 +209,16 @@ Epic 0, stories S0.2.1 ("Waiting"), S0.2.2 ("A request becomes an order") and S0
 |---|---|
 | Address | `http://127.0.0.1:<port>/mcp`, the IPv4 loopback only: not `::1`, not every address. Streamable HTTP, `POST` only, JSON answers, protocol revision `2025-11-25` |
 | Port | `ai-loop.port`, 25580 by default. The test server on `localhost:25598` holds 25580; the check server never uses it (below) |
-| Settings file | `plugins/HalloniaBodySpike/config.yml` in the server folder, section `ai-loop`. The plugin writes no default file. Read once, when the plugin starts |
+| Settings file | `plugins/Hallonia/config.yml` in the server folder, section `ai-loop`. The plugin writes no default file. Read once, when the plugin starts |
 | Tool list words | The data file [`ai/loop-tools.json`](../../ai/loop-tools.json), copied into the jar; the endpoint serves its entries for the tools that exist, unchanged |
-| Decision log | `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` in the server folder, one JSON line for each line of the loop contract's section 5. Not in git. Day files older than `ai-loop.log-days` days are deleted when the loop starts |
-| Server log | `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`; `SPIKE\|ai-loop\|off\|...` with `enabled: false`; `SPIKE\|ai-loop\|not started\|port <n>: <reason>` when the port is taken or the tool list is missing; `SPIKE\|ai-loop\|setting\|<key>\|...` for each refused value or unknown key |
+| Decision log | `plugins/Hallonia/decision-log/<yyyy-mm-dd>.jsonl` in the server folder, one JSON line for each line of the loop contract's section 5. Not in git. Day files older than `ai-loop.log-days` days are deleted when the loop starts |
+| Server log | `HALLONIA\|ai-loop\|listening\|127.0.0.1:<port>`; `HALLONIA\|ai-loop\|off\|...` with `enabled: false`, a normal start's with no setting too, saying how to switch it on; `HALLONIA\|ai-loop\|not started\|port <n>: <reason>` when the port is taken or the tool list is missing; `HALLONIA\|ai-loop\|setting\|<key>\|...` for each refused value or unknown key |
 
 The settings (the Epic 0 design, the table under S0.2.1; the owner's decision 22, and the owner's rulings of 2026-12-06 for `enabled` and a port taken at start-up). A missing file or key gives the default with no line; a value of the wrong type or out of range gives the default and one line; an unknown key is ignored with one line.
 
 | Key under `ai-loop` | Default | Accepted |
 |---|---|---|
-| `enabled` | true | true or false. False: no port is opened and nothing of the loop runs |
+| `enabled` | false in a normal start, true in the demo and the checks | true or false. False: no port is opened and nothing of the loop runs. A missing or a wrong value gives the start's default |
 | `port` | 25580 | 1024 to 65535 |
 | `wait-seconds` | 45 | 5 to 45 |
 | `nudge-minutes` | 5 | 1 to 60: the interval of E-06 row 13, after which an attached AI is sent `timer` |
@@ -160,7 +240,14 @@ With `owner` empty and more than one player online, each with a companion, no co
 
 **Three layers, as for the rest of the spike.** The protocol logic is game-free and in `core`, package `dev.hallonia.spike.core.loop`: the settings record, the JSON-RPC dispatch on plain maps and lists, the `Origin`, `Host` and size rules, the tool answers, the events, the queue and its rules, the snapshot and its cuts, and the one interface the loop reaches the game through, `LoopGame` ([LoopGame.java](../../core/src/main/java/dev/hallonia/spike/core/loop/LoopGame.java)). The listener (the JDK's `com.sun.net.httpserver`) and the JSON text (Gson, which the Paper API hands plugins) are in the package `dev.hallonia.spike.paper.transport`, which names nothing of Paper, Bukkit or Adventure: `python spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport` checks it, in CI. The Paper side of the interface, the settings file (read by the two classes of the package `dev.hallonia.spike.paper.settings`), the snapshot's reads and the start with the plugin are in `dev.hallonia.spike.paper` ([AiLoop.java](src/main/java/dev/hallonia/spike/paper/AiLoop.java), [PaperLoopGame.java](src/main/java/dev/hallonia/spike/paper/PaperLoopGame.java), [CompanionSnapshot.java](src/main/java/dev/hallonia/spike/paper/CompanionSnapshot.java)). The demo tells the loop when a companion is made or ends: on join, quit and `/companion fresh`.
 
-**How its checks run.** `./gradlew check` runs the core's unit tests for the loop and the adapter's test of the tool list against `ai/loop-tools.json` (`src/test`). `./gradlew headlessChecks` starts the endpoint in the check server as the demo would: before the server starts, the `headlessRun` task finds a free loopback port and writes it as the only setting in the check server's `plugins/HalloniaBodySpike/config.yml`, replacing any earlier file, so a check run never takes 25580. The two start-up checks call the one method the plugin's own start-up calls, `AiLoop.start`, with a settings file of their own, then give a demo what it returned, as the plugin does. The other checks read the port from the settings the plugin started with, and send their requests from threads of their own, never blocking the main server thread (`get_status` needs it).
+**How its checks run.** `./gradlew check` runs the core's unit tests for the loop and the adapter's test of the tool
+list against `ai/loop-tools.json` (`src/test`). `./gradlew headlessChecks` starts the endpoint in the check server as
+the demo would: before the server starts, the `headlessRun` task finds a free loopback port and writes it as the only
+setting in the check server's `plugins/Hallonia/config.yml`, replacing any earlier file, so a check run never takes
+25580. The two start-up checks call the one method the plugin's own start-up calls, `AiLoop.start`, with a settings file
+of their own, then give a demo what it returned, as the plugin does. The other checks read the port from the settings
+the plugin started with, and send their requests from threads of their own, never blocking the main server thread
+(`get_status` needs it).
 
 | Check | What an AI app or the owner would see |
 |---|---|
@@ -170,6 +257,7 @@ With `owner` empty and more than one player online, each with a companion, no co
 | `loop_endpoint_refuses_foreign_origin` | A foreign `Origin` gets 403 and no body; no `Origin` and a `localhost` one are answered; a wrong `Host` gets 403, a body over 64 KiB 413, a `GET` 405 |
 | `loop_setting_out_of_range_logged` | `wait-seconds: 90` gives 45 and one line naming the key, 90 and 45; a mapping where the port goes gives 25580 and a line that says "a mapping"; an unknown key one line of its own; `ai-loop: 5` gives every default and one line |
 | `loop_off_opens_no_port` | With the AI endpoint turned off, the plugin starts, nothing listens on its port, the off line naming the port is logged, no task of the loop is left running on the server's scheduler (no clock, so no timer), and the companion still obeys typed orders (`hold`, then `follow`). With the clock started before the setting was read it failed. The port is picked as the check starts, just before it is probed; picked when the checks were built, another program could take it in between (known issue HAL-CHK-17) |
+| `loop_normal_start_with_no_setting_opens_no_port` | In a normal start with no `ai-loop.enabled` setting, nothing listens on the AI port, the one off line says how to switch it on, no task of the loop is left and the companion still obeys typed orders. Hypothesis: not run yet |
 | `loop_tools_list_matches_the_file` | `tools/list` over HTTP serves the four tools, `wait_for_event`, `give_order`, `get_status` and `stop`, word for word as the repository's `ai/loop-tools.json` has them; the Gradle task passes the server that file's path, so the copy in the jar is not the reference |
 | `loop_refreshed_request_after_ai_order` | A request queued before an order from the AI comes back with the new version, a snapshot taken at delivery through the main-thread hand-off, and its `made_at` unchanged |
 | `loop_snapshot_reads_the_live_companion` | The snapshot's `held` is the item in the companion's hand (bread put there, not the sword in its pack's slot); it has no `walking` while the companion walks to work, and `following` while it walks after its owner; a waiting job has no `blocks_from_owner` once its owner is in another world; while dead, `hunger_state` reads as with no body and `owner.blocks_away` is left out |
@@ -327,6 +415,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `planting_takes_a_named_sapling_or_seed_out_of_the_pack` | Issue 450: 8 named saplings and 8 named seeds, no plain ones: one of each planted, 7 of each left. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `planting_whose_block_throws_leaves_the_sapling_in_the_pack_only` | Issue 450: the block throws just after the sapling stands: 8 in the pack and air again; planted again, 7 and the sapling. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `meal_whose_pack_throws_as_the_food_is_taken_keeps_every_piece` | Issue 450: 3 bread and a pack that throws just after one was taken out: 3 in the pack, none in hand; on the next try one is eaten. Tested in run 94 on 2026-12-27 (at fd2479ca) |
+| `normal_start_new_companion_has_empty_hands_and_pack` | A normal start's new companion has nothing in its hands, on its body or in its pack, nothing more after 150 ticks (no bread comes later), and a login with no record sets a pack with 3 dirt in it to empty, as the kit used to replace it (`NormalStartChecks`; the owner decision of 2026-12-29, relayed). Hypothesis: not run yet |
 | `pickup_whose_ground_write_is_refused_leaves_every_log_on_the_ground` | Issue 450: the item on the ground throws as it is to be removed, and stays: 5 on the ground, none in the pack. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `drop_that_throws_once_the_item_lies_there_counts_as_dropped` | Issue 450: the world throws just after 5 snowballs lie there: nothing is thrown on, 5 on the ground. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `smelt_fuel_and_take_back_that_throw_leave_each_item_in_one_place` | Issue 450: a furnace slot that throws just after its write, as fuel goes in, as a log comes back to be burnt and as all logs come back: pack and furnace as they were each time. Tested in run 94 on 2026-12-27 (at fd2479ca) |
@@ -368,19 +457,19 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 
 ## Results
 
-The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-Issue 115 adds ten checks (`RequestReachChecks`), 713 in all; 709 are expected to pass, and the other 4 are known gaps
-(Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of 713 in five of five passes, only the 4 known gaps
-failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten planted faults of the change were each caught in that
-run by the check named for it. It changes the expectations of three away checks and the staging of three older ones,
-which had two windows open for one player or clicked a screen that an accepted order had closed. The figures below are
-from before it.
-700 checks; 696 are expected to pass, and the other 4 are known gaps (Tested at eb227f4e, before main's #497 was
-joined: one local run on Windows, 2026-12-28, 696 of 700, only the 4 known gaps failed; Hypothesis with it). Seven are
-new: five on floors 156 to 160 and two at the end of the list
-([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)). The first three of them, with
-the 693 before them, ran at 6de8d39c (Tested: one local run on Windows, 2026-12-28, 692 of 696, only the 4 known gaps
-failed); at a23d9356, the same without the mend of HAL-DEF-30, exactly those three failed as well.
+The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result
+recorded before that quotes the lines as they read then. Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
+(two checks of the normal start are added after that run, 715 in all: written and compiled, not yet run); 709 are
+expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of
+713 in five of five passes, only the 4 known gaps failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten
+planted faults of the change were each caught in that run by the check named for it. It changes the expectations of
+three away checks and the staging of three older ones, which had two windows open for one player or clicked a screen
+that an accepted order had closed. The figures below are from before it. 700 checks; 696 are expected to pass, and the
+other 4 are known gaps (Tested at eb227f4e, before main's #497 was joined: one local run on Windows, 2026-12-28, 696 of
+700, only the 4 known gaps failed; Hypothesis with it). Seven are new: five on floors 156 to 160 and two at the end of
+the list ([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)). The first three of
+them, with the 693 before them, ran at 6de8d39c (Tested: one local run on Windows, 2026-12-28, 692 of 696, only the 4
+known gaps failed); at a23d9356, the same without the mend of HAL-DEF-30, exactly those three failed as well.
 
 Before it: 693 checks; 689 are expected to pass, and the other 4 are known gaps (Tested on 64d85c06: in
 four of the five full Paper passes of GitHub run 123 and in one local run on Windows only those 4 failed; in the first
@@ -690,18 +779,34 @@ A mannequin with the companion's tag enters a world only if the plugin's maker a
 | Check | Result | Detail |
 |---|---|---|
 | `tagged_mannequin_added_by_code_does_not_enter` | PASS | A tagged mannequin added by code with an id not held: 0 counted two ticks later; the same add without the tag: 1. Fails with the rule not registered: 1 and 1 |
-| `tagged_mannequin_summoned_does_not_enter` | PASS | The summon `summon minecraft:mannequin ~ ~ ~ {Tags:["hallonia_spike_companion"]}`, positioned at the arena and run by the check as another plugin would run it, which calls no command event, so the refusal below does not see it: 0 tagged before, 0 after. Fails with the rule not registered: 0, then 1 |
+| `tagged_mannequin_summoned_does_not_enter` | PASS | The summon `summon minecraft:mannequin ~ ~ ~ {Tags:["hallonia_companion"]}`, positioned at the arena and run by the check as another plugin would run it, which calls no command event, so the refusal below does not see it: 0 tagged before, 0 after. Fails with the rule not registered: 0, then 1 |
 | `tagged_armour_stand_enters` | PASS | An armour stand with the tag added by code: 1 counted. The written form of "mannequins only". Fails with the type test taken out of the rule: 0 |
 | `body_taken_out_is_not_held` | PASS | A body made by the plugin's maker, in the world with its id held; after its take-out not held and not in the world. Fails with the take-out not dropping the id: still held |
 
-**The refusal before the command runs** ([SummonRefusal.java](src/main/java/dev/hallonia/spike/paper/SummonRefusal.java), the core's [SummonText.java](../../core/src/main/java/dev/hallonia/spike/core/SummonText.java), #277), registered in both modes: a summon of a mannequin whose data's tags hold the companion's tag, typed or under `execute ... run`, from a player, the console, rcon or a command block, is refused before it runs. Whoever sent it gets one red line, the core's, the same as on the mod: "No companion was summoned: the tag hallonia_spike_companion is kept for companions Hallonia makes." Paper hands the plugin a command as text only, so the rule reads the text by the game's own grammar, in the forms people type; what it cannot read is left to the game, and the entry rule still keeps the mannequin out, without a word (LIM-12 names those). `SummonTextTest` has the forms, one row each. A player who may not summon gets the game's own answer.
+**The refusal before the command runs**
+([SummonRefusal.java](src/main/java/dev/hallonia/spike/paper/SummonRefusal.java), the core's
+[SummonText.java](../../core/src/main/java/dev/hallonia/spike/core/SummonText.java), #277), registered in both modes: a
+summon of a mannequin whose data's tags hold the companion's tag, typed or under `execute ... run`, from a player, the
+console, rcon or a command block, is refused before it runs. Whoever sent it gets one red line, the core's, the same as
+on the mod: "No companion was summoned: the tag hallonia_companion is kept for companions Hallonia makes." Paper hands
+the plugin a command as text only, so the rule reads the text by the game's own grammar, in the forms people type; what
+it cannot read is left to the game, and the entry rule still keeps the mannequin out, without a word (LIM-12 names
+those). `SummonTextTest` has the forms, one row each. A player who may not summon gets the game's own answer.
 
 | Check | Result | Detail |
 |---|---|---|
 | `summon_by_a_command_block_is_refused_before_it_runs` | PASS | Two real command blocks, each powered once. The tagged summon: no success counted, the line as the block's last output, 0 there. The same summon without the tag: one success, the game's "Summoned new Mannequin", 1 there. Fails with the listener not registered (one success for the tagged one), and with the line not sent |
 | `summon_is_refused_at_each_command_event` | PASS | The console's event, rcon's and a player's, each called by the check with a stand-in as the sender: the tagged summon is cancelled and the line told once; without the tag it is not cancelled and nothing is told. A tagged one from a player without the right to summon is left to the game. Fails with the listener not registered, with no handler for rcon's event, with the player's right not asked, and with the line not sent |
 
-A mannequin with the tag that was saved in a world before that rule is removed when it is found, and logged ([SavedBodyChecks.java](src/headless/java/dev/hallonia/spike/paper/SavedBodyChecks.java), the rule in [SavedBodies.java](src/main/java/dev/hallonia/spike/paper/SavedBodies.java), #277; the owner, 2026-12-22: "Remove it when found"). It is found as its chunk loads, or once as the plugin starts if the chunk is loaded already. The log line is `SPIKE|saved body|Removed a saved companion that Hallonia did not make, in world <world> at <x> <y> <z>.` **How the plugin tells its own from the others:** a body it made has its id held, and is marked not to be saved, so Paper never writes it and none can come back from a save (Read, Paper's 26.3 source; every build that made companions set the mark). Only a mannequin that fails both is removed. One that is not held but is marked not to be saved stays, with a line that says so. What a removed one wore or held goes with it.
+A mannequin with the tag that was saved in a world before that rule is removed when it is found, and logged
+([SavedBodyChecks.java](src/headless/java/dev/hallonia/spike/paper/SavedBodyChecks.java), the rule in
+[SavedBodies.java](src/main/java/dev/hallonia/spike/paper/SavedBodies.java), #277; the owner, 2026-12-22: "Remove it
+when found"). It is found as its chunk loads, or once as the plugin starts if the chunk is loaded already. The log line
+is `HALLONIA|saved body|Removed a saved companion that Hallonia did not make, in world <world> at <x> <y> <z>.` **How
+the plugin tells its own from the others:** a body it made has its id held, and is marked not to be saved, so Paper
+never writes it and none can come back from a save (Read, Paper's 26.3 source; every build that made companions set the
+mark). Only a mannequin that fails both is removed. One that is not held but is marked not to be saved stays, with a
+line that says so. What a removed one wore or held goes with it.
 
 | Check | Result | Detail |
 |---|---|---|
@@ -820,12 +925,13 @@ built.
 ### The record's shadow
 
 Step 3 of #434. Its checks passed in three local runs on 2026-12-27 at 9e36c948, before the item moves of issue 450 were
-joined with it; the two have run together since, in GitHub run 106 at 8c1ae6ad and in run 116 (Tested). The record is written in the background under the trial key `hallonia:companion_trial`, while play stays as it is. The checks use the game's own player
-([RealPlayer](src/headless/java/dev/hallonia/spike/paper/RealPlayer.java)); click kinds other than a plain pick-up are
-sent for the first time. Cost: the pack is compared once a tick; a write is made only when it differs from the last
-written record (a pick-up, a craft, a meal, wear, food or health), which is the whole record, about 0.5 to 20 KB for a
-usual pack (estimate). It is measured by the shadow's cost (`RecordShadow.Cost`), logged once for each login at quit or
-stop (`SPIKE|record|shadow|cost`), and shown by `record_write_time`.
+joined with it; the two have run together since, in GitHub run 106 at 8c1ae6ad and in run 116 (Tested). The record is
+written in the background under the trial key `hallonia:companion_trial`, while play stays as it is. The checks use the
+game's own player ([RealPlayer](src/headless/java/dev/hallonia/spike/paper/RealPlayer.java)); click kinds other than a
+plain pick-up are sent for the first time. Cost: the pack is compared once a tick; a write is made only when it differs
+from the last written record (a pick-up, a craft, a meal, wear, food or health), which is the whole record, about 0.5 to
+20 KB for a usual pack (estimate). It is measured by the shadow's cost (`RecordShadow.Cost`), logged once for each login
+at quit or stop (`HALLONIA|record|shadow|cost`), and shown by `record_write_time`.
 
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
@@ -869,7 +975,7 @@ Since #495 (Tested: GitHub run 123 on 64d85c06) a demo that a check makes withou
 is over the live record. `CheckDemoRecord.DEFAULT` is the one place that says so. `DemoMode`'s shorter constructors have
 no default any more: each caller passes a `RecordUse`. The checks of the shadow itself pass `SHADOW` by name:
 `ShadowRecordChecks.all()` and the two `shadow_demo_` checks of a hurt body. The plugin's own choice,
-in `SpikePlugin`, is `LIVE` too since the switch. `PutAwayChecks`, `SessionTroubleChecks` and
+in `CompanionPlugin`, is `LIVE` too since the switch. `PutAwayChecks`, `SessionTroubleChecks` and
 `BackWhenAiTalksChecks`, whose companions throw, give their own maker; the live record reads through an interface,
 `StoredPackMaker`, which play's `CompanionMaker` and theirs implement, so they are over the live record too. With their
 bases came seven checks of `TickPartsChecks`, `BodyLeftAtALogOutCheck`, `ComeWithAFaultyBodyCheck` and
@@ -1487,7 +1593,44 @@ A second retest by play on a played world found issue 10: twice it walked itself
 11. A straight walk elsewhere (to an attacker, to work, to a bed) forgets any way round it had; following again, it looks afresh from where it is.
 12. Jumps and sprints are still reported to its hunger.
 
-**Where their body is put** ([Arrival.java](../../core/src/main/java/dev/hallonia/spike/core/Arrival.java), [HomeArrival.java](src/main/java/dev/hallonia/spike/paper/home/HomeArrival.java), [StandingPlace.java](../../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Home.java](src/main/java/dev/hallonia/spike/paper/home/Home.java)). In play, only `/companion come`, and `/companion fresh` (an operator's test command), put them beside their owner (the owner, 2026-12-05: "Only on /companion come"). Joining is the Epic 0 design's decision 38 (the owner, 2026-12-08: companions appear at login "within 1 chunk"; of the ruling of 2026-12-05, "I didn't want them constantly moving to in front of me no matter what was happening during the early tests"). One rule in the core decides it, and the demo asks it on every join ([JoinRule.java](../../core/src/main/java/dev/hallonia/spike/core/JoinRule.java)): they appear where their body stood when their owner left, or at the nearest standing place to that within 3 blocks across and 2 up or down, only when that place is in the owner's world, within 16 blocks of them straight across (exactly 16 counts as within, measured as the work area measures its 16 blocks) and the owner was away for less than `companion.kept-place-minutes` (30 by default; exactly that counts as expired), and only if the standing place found near it is itself within 16 blocks of where the owner is at that try; otherwise, and on the first join since the server started, and after their owner left while they were dead, they appear near their owner: beside them, as `/companion fresh` puts them, or failing that at the nearest standing place within 16 blocks of them (a search of its own: every block whose middle is within 16 blocks, straight across, of where the owner stands, not of their block's middle, and no more than 2 up or down from their feet, in loaded chunks only, the nearest to the owner first); with none, they wait, try again every second, and their owner is told once "Ranger is waiting: there is no ground under you they can stand on." A body that went with its chunk just as their owner left still counts as standing where they stood. The server's log names the row of the rule that held: `SPIKE|demo|Ranger|joining: <row>`. After dying they come back at the respawn point, or the world's spawn, after 5 seconds, once no monster is within 10 blocks of that place, even while the owner is dead, as long as the owner is still on the server (the Epic 0 design's decision 31); their owner is told "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there." (or "at your respawn anchor", "at your respawn point", "at the world's spawn"). From there they follow on foot. Their body is never saved with the world, so when the chunk they stand in is unloaded the body goes with it: that is not taken for a death, and their next body stands where they stood once that chunk is loaded again. If the world they stood in is unloaded meanwhile, they wait on, with nothing thrown and nothing loaded, and arrival tells nothing; as for any chunk that is not loaded, their owner is told once that they are too far away after 10 seconds gone. That is a change from the earlier code, which, read and not run, threw inside the tick once that world was gone from memory (the core's unit tests `ArrivalTest.whereItStoodInAWorldNotLoadedWaits`, `BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing` and `BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedIsToldTooFarAwayOnceAfter200Ticks`; [shared-core-story.md](../../docs/shared-core-story.md), section 4). Every placement stands them in the middle of a block where the way-finding would stand a body, or floats them in water where their body has room. While there is no place, their owner is told once where they wait, named as the place they try at that moment (a bed set or lost while they are dead is named as it is), and they try again every second. A `/companion come` that finds no ground beside their owner is answered each time and changes nothing else: the body stays where it is, and a body still to come keeps its own place and its own wait.
+**Where their body is put** ([Arrival.java](../../core/src/main/java/dev/hallonia/spike/core/Arrival.java),
+[HomeArrival.java](src/main/java/dev/hallonia/spike/paper/home/HomeArrival.java),
+[StandingPlace.java](../../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java),
+[Home.java](src/main/java/dev/hallonia/spike/paper/home/Home.java)). In play, only `/companion come`, and `/companion
+fresh` (an operator's test command), put them beside their owner (the owner, 2026-12-05: "Only on /companion come").
+Joining is the Epic 0 design's decision 38 (the owner, 2026-12-08: companions appear at login "within 1 chunk"; of the
+ruling of 2026-12-05, "I didn't want them constantly moving to in front of me no matter what was happening during the
+early tests"). One rule in the core decides it, and the demo asks it on every join
+([JoinRule.java](../../core/src/main/java/dev/hallonia/spike/core/JoinRule.java)): they appear where their body stood
+when their owner left, or at the nearest standing place to that within 3 blocks across and 2 up or down, only when that
+place is in the owner's world, within 16 blocks of them straight across (exactly 16 counts as within, measured as the
+work area measures its 16 blocks) and the owner was away for less than `companion.kept-place-minutes` (30 by default;
+exactly that counts as expired), and only if the standing place found near it is itself within 16 blocks of where the
+owner is at that try; otherwise, and on the first join since the server started, and after their owner left while they
+were dead, they appear near their owner: beside them, as `/companion fresh` puts them, or failing that at the nearest
+standing place within 16 blocks of them (a search of its own: every block whose middle is within 16 blocks, straight
+across, of where the owner stands, not of their block's middle, and no more than 2 up or down from their feet, in loaded
+chunks only, the nearest to the owner first); with none, they wait, try again every second, and their owner is told once
+"Ranger is waiting: there is no ground under you they can stand on." A body that went with its chunk just as their owner
+left still counts as standing where they stood. The server's log names the row of the rule that held:
+`HALLONIA|demo|Ranger|joining: <row>`. After dying they come back at the respawn point, or the world's spawn, after 5
+seconds, once no monster is within 10 blocks of that place, even while the owner is dead, as long as the owner is still
+on the server (the Epic 0 design's decision 31); their owner is told "Ranger was killed. They come back at your bed in 5
+seconds, once no monster is within 10 blocks there." (or "at your respawn anchor", "at your respawn point", "at the
+world's spawn"). From there they follow on foot. Their body is never saved with the world, so when the chunk they stand
+in is unloaded the body goes with it: that is not taken for a death, and their next body stands where they stood once
+that chunk is loaded again. If the world they stood in is unloaded meanwhile, they wait on, with nothing thrown and
+nothing loaded, and arrival tells nothing; as for any chunk that is not loaded, their owner is told once that they are
+too far away after 10 seconds gone. That is a change from the earlier code, which, read and not run, threw inside the
+tick once that world was gone from memory (the core's unit tests `ArrivalTest.whereItStoodInAWorldNotLoadedWaits`,
+`BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing` and
+`BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedIsToldTooFarAwayOnceAfter200Ticks`;
+[shared-core-story.md](../../docs/shared-core-story.md), section 4). Every placement stands them in the middle of a
+block where the way-finding would stand a body, or floats them in water where their body has room. While there is no
+place, their owner is told once where they wait, named as the place they try at that moment (a bed set or lost while
+they are dead is named as it is), and they try again every second. A `/companion come` that finds no ground beside their
+owner is answered each time and changes nothing else: the body stays where it is, and a body still to come keeps its own
+place and its own wait.
 
 **Not on the other walks.** Walking to work (a table, a furnace, a tree, a field), closing with an attacker and walking to its bed use `closeIn`, which walks straight, jumps when blocked and gives up beyond 24 blocks, as before. Way-finding on those walks was tried at the time: one full run ended not as expected, because `gather_logs_before_other_drops` also left an oak sapling it said it could not get to, which the straight walk had reached. At that time way-finding stayed with following, and the rest is a known limit below. What is known of that check since, with way-finding not on that walk: it failed one full run in ten on 2026-12-07, on code from before the fix for felling on with a full pack, and the failing detail was not kept; fifty full runs on `main` after that fix passed. The cause of the one failure is not known. All of this is from before 2026-12-13. Since then (`1c87c93`, known issue HAL-DEF-10) a drop at a tree is the one exception: the companion walks straight at it, and round when something solid closes the straight way ([TreeDrops.java](src/main/java/dev/hallonia/spike/paper/TreeDrops.java)).
 
@@ -1661,7 +1804,7 @@ On 2026-12-04 a second model family reviewed `main` (commit `d90b885`) with one 
 | # | Finding | Checked | What was done | Proof |
 |---|---|---|---|---|
 | 1 | The operator rule accepted any host name starting with 127, and the rights outlived the visit | True | The address has to be written out in full. Rights given on joining are taken back on quitting. A tunnel or proxy on the same machine cannot be seen: written beside the rule. | `demo_operators_local_only` (11 refused, 5 accepted), `demo_join_commands_quit` |
-| 2 | Any mode but exactly `demo`, a typing slip included, ran the checks: arenas built in the first world, then the server stopped | True | The checks run only for `mode=checks`. Anything else does nothing. | Started with no mode and with `Demo`: `SPIKE\|not started`, no world touched |
+| 2 | Any mode but exactly `demo`, a typing slip included, ran the checks: arenas built in the first world, then the server stopped | True | The checks run only for `mode=checks`. Anything else does nothing. | Started with no mode and with `Demo`: `HALLONIA\|not started`, no world touched |
 | 3 | `/companion mob` changed the difficulty for everyone and needed no rights | True | Operators only | `demo_join_commands_quit` |
 | 4 | CI did not compile the check layer or build the jar, though its step said "three layers" | True | `check` depends on the jar | `gradlew check --dry-run` lists `compileHeadlessJava` and `jar` |
 | 5 | A block that something puts back has still dropped its items | True, and not ours to close | Written beside the code as a known limit | None |
@@ -1733,7 +1876,7 @@ A second soak, of 12 runs on the first pass's build, ended as expected 10 times.
 
 ## Visual demo
 
-A second mode of the same plugin. Everyone who joins gets one companion, "Ranger", that follows them, fights back and carries a pack. It is there to answer what the headless checks cannot: what an unmodded client draws.
+The mode of the project's own test servers ([the others](#two-jars-and-the-normal-start)). Everyone who joins gets one companion, "Ranger", that follows them, fights back and carries a pack. It is there to answer what the headless checks cannot: what an unmodded client draws.
 
 ### How to run
 
@@ -1741,18 +1884,32 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
 3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:` and that server's own port (the test server's is 25598).
 
-**Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with `-dirty` added if files had been changed since that commit. The server log has it at start as `SPIKE|build|0.0.1+<commit>`, and in game `/version HalloniaBodySpike` shows it. The test server on `localhost:25598` runs `main` and is redeployed after every merge into it (**not now: that update of "What a companion keeps" below is merged (#498), so redeploys stay paused until the last of its steps is done**), so give that commit with a test result and do not rely on a build named in a document.
+**Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with
+`-dirty` added if files had been changed since that commit. The server log has it at start as
+`HALLONIA|build|0.0.1+<commit>`, and in game `/version Hallonia` shows it. The test server on `localhost:25598` runs
+`main` and is redeployed after every merge into it (**not now: that update of "What a companion keeps" below is merged
+(#498), so redeploys stay paused until the last of its steps is done**), so give that commit with a test result and do
+not rely on a build named in a document.
 
 4. Type `stop` in the server window when done.
 
-**Settings.** The demo reads two settings of its own from the plugin's settings file (`plugins/HalloniaBodySpike/config.yml` in the server folder), section `companion`, once when the plugin starts, the way the [AI loop's settings](#ai-loop-endpoint) are read. A missing value gives the default and says nothing; a value present but not a whole number in range gives the default and one line in the server's log, `SPIKE|demo|setting|companion.kept-place-minutes|...`; a `companion` that is no mapping gives every default and one line; an unknown key under it is ignored with one line, `SPIKE|demo|setting|companion.<key>|unknown key, ignored`, its name cleaned as the loop cleans text from the file (decision 38, as ruled for its build on 2026-12-08). The demo's ready line says how long a kept place is used, or, at 0, that it is never used. Read in the core: [CompanionSettings.java](../../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java).
+**Settings.** The demo reads two settings of its own from the plugin's settings file (`plugins/Hallonia/config.yml` in
+the server folder), section `companion`, once when the plugin starts, the way the [AI loop's
+settings](#ai-loop-endpoint) are read. A missing value gives the default and says nothing; a value present but not a
+whole number in range gives the default and one line in the server's log,
+`HALLONIA|demo|setting|companion.kept-place-minutes|...`; a `companion` that is no mapping gives every default and one
+line; an unknown key under it is ignored with one line, `HALLONIA|demo|setting|companion.<key>|unknown key, ignored`,
+its name cleaned as the loop cleans text from the file (decision 38, as ruled for its build on 2026-12-08). The demo's
+ready line says how long a kept place is used, or, at 0, that it is never used. Read in the core:
+[CompanionSettings.java](../../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java).
 
 | Key under `companion` | Default | Accepted |
 |---|---|---|
 | `kept-place-minutes` | 30 (the owner, 2026-12-08: "For number 1, I'm okay with 30 minutes.") | A whole number from 0 to 1440 (the key's name and the range Proposed, decision 38): how long after you leave the place your companion stood is still used when you join again. Exactly that long counts as expired; 0: never used |
 | `second-login-wait-seconds` | 120 (the owner, 2026-12-17: "120 seconds") | A whole number from 0 to 600 (Hallonia's own range): how long a companion waits, body and pack in the world, after its owner's leave was caused by a second login of the same account, for the new login to take over; at or over it the leave is an ordinary one. 0: the rule is off. A bad value in one key leaves the other key's value as it is, and gives its own line |
 
-The start also logs one line, `SPIKE|demo|second-login: ...`, after the ready line: how many seconds a second login's leave keeps the companion, or that it is an ordinary leave when the setting is 0.
+The start also logs one line, `HALLONIA|demo|second-login: ...`, after the ready line: how many seconds a second login's
+leave keeps the companion, or that it is an ordinary leave when the setting is 0.
 
 ```yaml
 companion:
@@ -1760,11 +1917,36 @@ companion:
   second-login-wait-seconds: 120
 ```
 
-**What a companion keeps.** Their pack, what they wear and hold, their health and their hunger, over a log-out and a server stop, in the owner's own player file; the starting kit comes once, with an owner's first companion. The log says so at the start: `SPIKE|demo|records|in use: LIVE`. **Before a server is updated from a version that says `in use: SHADOW`, or nothing, pause every redeploy, and let every player who is online take what they want to keep out of their companion's pack and log out:** what companions carry at that update is lost once, and a kit comes once. That is short for five steps in a fixed order, the stop and a backup before the new version is installed. The steps, the words for the players, when redeploys may be resumed, and why nothing is doubled: [the stored-record page, section 7](../../docs/companion-persistence-stored-record.md#7-updating-and-going-back).
+**What a companion keeps.** Their pack, what they wear and hold, their health and their hunger, over a log-out and a
+server stop, in the owner's own player file; the starting kit comes once, with an owner's first companion. The log says
+so at the start: `HALLONIA|demo|records|in use: LIVE`. **Before a server is updated from a version that says `in use:
+SHADOW`, or nothing, pause every redeploy, and let every player who is online take what they want to keep out of their
+companion's pack and log out:** what companions carry at that update is lost once, and a kit comes once. That is short
+for five steps in a fixed order, the stop and a backup before the new version is installed. The steps, the words for the
+players, when redeploys may be resumed, and why nothing is doubled: [the stored-record page, section
+7](../../docs/companion-persistence-stored-record.md#7-updating-and-going-back).
 
 **The world.** Since 2026-12-05 the test server runs a copy of a world the owner has played and built in (see "The test server runs a played world" under [How to run](#how-to-run)), in the folder `server-town` and with `--world town`. Until then it ran the [standard test world](test-world/README.md): flat ground, a yard, 13 trade buildings and a town, built by `test-world/make-test-world.sh`. That world is retired as the test server's world; its scripts are still here.
 
-In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. It does so only while `server-ip` is a loopback address written out in full (a dotted `127.x.x.x` address such as `127.0.0.1`, or `::1`; not `localhost`); with any other setting it logs a warning and makes nobody an operator. The rights are for the visit: they are taken back when the player quits and when the server stops. Before a right is given, the player's id is written to `plugins/HalloniaBodySpike/operator-rights-given.txt` (player ids only, one a line), and it is removed only after the right is taken back. The file serves one server over its one data folder: two servers or two demos sharing a folder are not supported, and would take back each other's rights. So a server that is killed with a tester online leaves the id there, and the next start takes that right back before anyone can join, whatever `server-ip` is by then. It is the first thing the plugin does in demo mode, before it reads its settings, so a start that fails later has already done it; the log says how many as `SPIKE|demo|operators|`, never who. If that file cannot be read, the log says so and the file is left as it is, for a person. While it stays unreadable no right is given. At start nothing is taken back, because only the rights given since the server started are known without the file, and at start there are none; at a quit or a stop those rights are still taken back. So rights left from an earlier run stay with their players until the file is readable again, even if the server listens beyond this machine by then. To mend it, make the file readable again, one player id a line and nothing else, and start the server again: that start takes those rights back. If the ids cannot be recovered, compare the server's operator list with who should be an operator, and take away by hand any right that should not be there; count the list, and never print a name or an id from it. If the game cannot save its own operator list, a right taken back can come back after a hard stop (known limit LIM-6 in [known issues](../../docs/known-issues.md)). Do not run a tunnel or proxy to the demo server: it cannot see one.
+In demo mode, and only in it, the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode
+creative` work. It does so only while `server-ip` is a loopback address written out in full (a dotted `127.x.x.x`
+address such as `127.0.0.1`, or `::1`; not `localhost`); with any other setting it logs a warning and makes nobody an
+operator. The rights are for the visit: they are taken back when the player quits and when the server stops. Before a
+right is given, the player's id is written to `plugins/Hallonia/operator-rights-given.txt` (player ids only, one a
+line), and it is removed only after the right is taken back. The file serves one server over its one data folder: two
+servers or two demos sharing a folder are not supported, and would take back each other's rights. So a server that is
+killed with a tester online leaves the id there, and the next start takes that right back before anyone can join,
+whatever `server-ip` is by then. It is the first thing the plugin does in demo mode, before it reads its settings, so a
+start that fails later has already done it; the log says how many as `HALLONIA|demo|operators|`, never who. If that file
+cannot be read, the log says so and the file is left as it is, for a person. While it stays unreadable no right is
+given. At start nothing is taken back, because only the rights given since the server started are known without the
+file, and at start there are none; at a quit or a stop those rights are still taken back. So rights left from an earlier
+run stay with their players until the file is readable again, even if the server listens beyond this machine by then. To
+mend it, make the file readable again, one player id a line and nothing else, and start the server again: that start
+takes those rights back. If the ids cannot be recovered, compare the server's operator list with who should be an
+operator, and take away by hand any right that should not be there; count the list, and never print a name or an id from
+it. If the game cannot save its own operator list, a right taken back can come back after a hard stop (known limit LIM-6
+in [known issues](../../docs/known-issues.md)). Do not run a tunnel or proxy to the demo server: it cannot see one.
 
 The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
 
@@ -1804,7 +1986,8 @@ Nobody sets the companion's pose in play. The demo derives it every tick from wh
 
 When a mob is after the companion, its owner or an animal its owner has tamed (a sitting one too; the game's tamed state and owner, not a villager, livestock, an untamed animal or another player's pet) within 10 blocks, the mob has its attention: it closes in, keeps facing the mob and strikes in reach. The nearest such mob comes first, whoever it is after; what is after the companion or its owner is fought as before, a pet of the owner's too. For a pet's sake alone it never turns on any tamed animal, the owner's own too, an iron or snow golem, a villager or a trader; what such a mob does to the companion or its owner is dealt with as before. A pet counts only while it is valid and in the companion's world. Blind spots as for the owner: a blast meant for someone else, stray arrows and damage without a target are not seen, and there is no first-attacker rule. A pet attacking a mob does not itself trigger defence. If the mob targets that pet in return, the same exclusions apply whoever started it. On `hold` it stands its ground. It drops the fight when its owner is more than 16 blocks away.
 
-The server log records what it does (`SPIKE|demo|Ranger|...`: opponent, strikes, blocked hits, damage taken, meals, pose changes, deaths), so a fight can be checked without a screenshot.
+The server log records what it does (`HALLONIA|demo|Ranger|...`: opponent, strikes, blocked hits, damage taken, meals,
+pose changes, deaths), so a fight can be checked without a screenshot.
 
 ### Shield and eating rules
 

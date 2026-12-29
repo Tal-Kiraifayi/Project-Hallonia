@@ -10,7 +10,7 @@ import java.util.function.UnaryOperator;
  * @param welcome the line a joining owner is told, from the name
  */
 public record SessionWords(String name, String linePrefix, UnaryOperator<String> welcome) {
-    /** A log line, whole: the prefix, the name, "|" and the event (for example "SPIKE|demo|Ranger|body spawned"). */
+    /** A log line, whole: the prefix, the name, "|" and the event (for example "HALLONIA|demo|Ranger|body spawned"). */
     public String line(String event) {
         return linePrefix + name + "|" + event;
     }

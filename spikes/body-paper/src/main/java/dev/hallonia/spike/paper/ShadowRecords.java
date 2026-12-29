@@ -122,6 +122,6 @@ final class ShadowRecords implements OwnerRecords {
 
     private void say(String line) {
         lines.accept(line);
-        plugin.getLogger().warning("SPIKE|record|shadow|" + line);
+        plugin.getLogger().warning("HALLONIA|record|shadow|" + line);
     }
 }

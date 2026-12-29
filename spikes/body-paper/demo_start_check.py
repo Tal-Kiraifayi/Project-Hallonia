@@ -61,24 +61,27 @@ HEADER_STARTS = "id\tresult"
 WORLD = "demo-start-check"
 BACKUP = "demo-start-check-backup"
 
-PLUGIN_NAME = "HalloniaBodySpike"
+PLUGIN_NAME = "Hallonia"
 PLUGIN_FOLDER = f"plugins/{PLUGIN_NAME}"
 SETTINGS = f"{PLUGIN_FOLDER}/config.yml"
 RECORD = f"{PLUGIN_FOLDER}/operator-rights-given.txt"  # DemoMode.RIGHTS_RECORD
 OPERATORS = "ops.json"
 KEPT = (SETTINGS, RECORD, OPERATORS)
+# The folder of the earlier test builds (EarlierDataFolder.NAME): a right recorded there is taken back too.
+EARLIER_FOLDER = "plugins/HalloniaBodySpike"
+EARLIER_RECORD = f"{EARLIER_FOLDER}/operator-rights-given.txt"
 
 # What the server and the plugin write to the log. The first is the game's own, when it is ready for players.
 SERVER_IS_UP = "Done ("
 ENABLING_FAILED = f"Error occurred while enabling {PLUGIN_NAME}"
 OVERFLOWED = "StackOverflowError"
-DEMO_IS_READY = "SPIKE|demo|ready"
+DEMO_IS_READY = "HALLONIA|demo|ready"
 # The rule's own line (VisitOperatorRights), for the one right left. At a stop it ends "as the plugin stops" instead.
-TAKEN_BACK_AT_START = "SPIKE|demo|operators|1 operator right given for a visit taken back at start"
-LIVE_IN_USE = "SPIKE|demo|records|in use: LIVE"
+TAKEN_BACK_AT_START = "HALLONIA|demo|operators|1 operator right given for a visit taken back at start"
+LIVE_IN_USE = "HALLONIA|demo|records|in use: LIVE"
 # How every answer of the start check's driver begins (StartCheckDriver: LINE), and how long to listen, in seconds, for
 # one that must not come.
-DRIVER_ANSWERS = "SPIKE|startcheck|"
+DRIVER_ANSWERS = "HALLONIA|startcheck|"
 SILENCE = 3
 
 # The loop is off in both, so neither start opens the AI loop's port.
@@ -318,6 +321,21 @@ def leave_a_right(server, player):
     (server / OPERATORS).write_text(json.dumps(listed), encoding="utf-8")
 
 
+def leave_a_right_in_the_earlier_folder(server, player):
+    """As after a hard stop of an earlier test build: its own record and the list. False, and nothing planted, if the
+    earlier folder is there already: what is there is not this check's to change."""
+    if (server / EARLIER_FOLDER).exists():
+        print(f"start check: {EARLIER_FOLDER} was there already; no right was staged in it, so the earlier folder's"
+              " rights are not tried in this start")
+        return False
+    (server / EARLIER_RECORD).parent.mkdir(parents=True)
+    (server / EARLIER_RECORD).write_text(f"{player}\n", encoding="utf-8", newline="\n")
+    listed = read_operators(server)
+    listed.append({"uuid": str(player), "name": "start-check-earlier", "level": 4, "bypassesPlayerLimit": False})
+    (server / OPERATORS).write_text(json.dumps(listed), encoding="utf-8")
+    return True
+
+
 def read_operators(server):
     path = server / OPERATORS
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
@@ -326,6 +344,24 @@ def read_operators(server):
 def is_in_record(server, player):
     path = server / RECORD
     return path.exists() and str(player) in path.read_text(encoding="utf-8")
+
+
+def is_in_earlier_record(server, player):
+    path = server / EARLIER_RECORD
+    return path.exists() and str(player) in path.read_text(encoding="utf-8")
+
+
+def take_away_the_planted_right(server, player):
+    """Removes only what leave_a_right_in_the_earlier_folder made, and only while it is still that: the record, if it
+    holds this id or nothing (the plugin empties it when it takes the right back), then the folder if it is empty
+    (rmdir, which refuses a folder with anything else in it)."""
+    record = server / EARLIER_RECORD
+    try:
+        if record.read_text(encoding="utf-8").split() in ([], [str(player)]):
+            record.unlink()
+        (server / EARLIER_FOLDER).rmdir()
+    except OSError:
+        pass  # Not what was made, or something else is in the folder: left as it is.
 
 
 # ---- the server ----
@@ -446,14 +482,27 @@ def observe(case, command, server, output, limits):
     player = uuid.uuid4()
     (server / SETTINGS).write_text(case.settings, encoding="utf-8", newline="\n")
     leave_a_right(server, player)
+    earlier_player = uuid.uuid4()
+    planted = False
+    try:
+        planted = leave_a_right_in_the_earlier_folder(server, earlier_player)
+        return observe_start(case, command, server, output, limits, (player, earlier_player, planted))
+    finally:
+        if planted:
+            take_away_the_planted_right(server, earlier_player)
+
+
+def observe_start(case, command, server, output, limits, rights):
+    """The start itself, with the right left in the demo's folder and, if planted, the one in the earlier folder."""
+    player, earlier_player, planted = rights
     in_record = on_list = operators = driver_answered = asked_at = None
     with DemoServer(command, server, output) as running:
         up = running.wait_until_up(limits.start)
         if up:
             listed = read_operators(server)
             operators = len(listed)
-            on_list = any(entry.get("uuid") == str(player) for entry in listed)
-            in_record = is_in_record(server, player)
+            on_list = any(entry.get("uuid") in (str(player), str(earlier_player)) for entry in listed)
+            in_record = is_in_record(server, player) or (planted and is_in_earlier_record(server, earlier_player))
             asked_at, driver_answered = driver_answers(running)
         ended_by_stop = running.stop(limits.stop)
     if asked_at is not None and not driver_answered:

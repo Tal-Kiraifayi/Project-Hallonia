@@ -174,7 +174,9 @@ Criterion 4: "How the game knows an AI is attached, and that it has gone, with t
 
 Criterion 5: "The decision log: its fields, place, line form and how long it is kept. ... where the server cannot know the provider or model, how they are recorded. How a line's tier is recorded, or which tiers cannot be counted from this log and why."
 
-**Place and form.** One file a day, `decision-log/<yyyy-mm-dd>.jsonl` in the Paper plugin's data folder, one JSON object a line (JSON Lines). The server's own log keeps its `SPIKE|...` lines as today; the decision log is apart from it, so the S0.2.5 script reads one well-formed file.
+**Place and form.** One file a day, `decision-log/<yyyy-mm-dd>.jsonl` in the Paper plugin's data folder, one JSON object
+a line (JSON Lines). The server's own log keeps its `HALLONIA|...` lines as today; the decision log is apart from it, so
+the S0.2.5 script reads one well-formed file.
 
 **What is in it, and where it stays.** It holds the owner's player ID (the key of the companion), the owner's and the companion's positions in each snapshot, and the owner's request words. It is a local file on the server's machine, in the server folder, which is not in the repository; it is never committed. Files older than `ai-loop.log-days` days (proposed 30) are deleted when the server starts; 0 keeps every file. At about 30 requests an hour a day of play is well under a megabyte.
 

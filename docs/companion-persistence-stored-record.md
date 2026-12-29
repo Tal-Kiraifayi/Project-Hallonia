@@ -487,9 +487,9 @@ The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from
 **No change of version is promised to keep a pack. Empty the companion's pack before this update and before going back;
 the words and steps below say so.**
 
-"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records
-in the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
-version says `SPIKE|demo|records|in use: LIVE`.
+"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records in
+the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
+version says `HALLONIA|demo|records|in use: LIVE`.
 
 **The announcement, for the players:**
 
@@ -510,8 +510,8 @@ version says `SPIKE|demo|records|in use: LIVE`.
 3. Wait until those players have emptied their companions' packs and logged out. A companion that is put away must be
    brought back with `/companion come` first, or its pack can't be opened.
 4. Stop the server with `stop`. Keep a backup of the world **and** the player files, both of that one moment.
-5. Install the new version and start the server. The log says `SPIKE|demo|records|in use: LIVE`. No setting switches it
-   off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
+5. Install the new version and start the server. The log says `HALLONIA|demo|records|in use: LIVE`. No setting switches
+   it off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
 
 What to know with it:
 
@@ -644,16 +644,15 @@ New, 2026-12-27:
 
 - `RecordUse` is chosen once for a demo, where it is made: `LIVE`, or `SHADOW`. Nobody has an option, a command or a
   setting for it.
-- The plugin's own demo is `LIVE`, in every world (`SpikePlugin.startDemo`, the one place that makes it). `SHADOW` is
-  asked for by name in the checks alone: by the shadow's own (`ShadowRecordChecks`, two in `BodyCountChecks`), and by
+- The plugin's own demo is `LIVE`, in every world (`CompanionPlugin.startCompanions`, the one place that makes it).
+  `SHADOW` is asked for by name in the checks alone: by the shadow's own (`ShadowRecordChecks`, two in `BodyCountChecks`), and by
   two of `OldFileChecks` that need a server from before the switch, `old_file_left_by_the_shadow_gets_one_kit` and
   `record_off_and_on_again_brings_the_pack_once`. Whoever takes the shadow out (#478) must deal with those two as well:
   they check the update and the way back, not the shadow, and need another way to stage the older version.
 - The start option `-Dhallonia.spike.records=live` no longer chooses the record. It only lets the driver of the stop
   and kill check (`StartCheckDriver`) answer the console, and only if the server's main world is the start check's own
-  (`demo-start-check`). In any other world it is ignored, with one line, because the jar people test holds the checks
-  too.
-- The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
+  (`demo-start-check`). In any other world it is ignored, with one line. Only the checks' jar knows the option.
+- The plugin says which it uses in its own start line: `HALLONIA|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
   rows use the option, for the driver. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for,
@@ -794,7 +793,8 @@ the pack first.
 
 ## 11. The switch
 
-**What it is.** One line in `SpikePlugin`: the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
+**What it is.** One line in the plugin's start (`CompanionPlugin`): the plugin's own demo uses `RecordUse.LIVE`.
+Before it the pack was kept in
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
 **State of slice 9:** built, merged in #498 on 2026-12-28 on the owner's yes, and Tested at 37a291e2 that day: GitHub

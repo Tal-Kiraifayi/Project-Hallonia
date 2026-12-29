@@ -120,6 +120,24 @@ restore_prior_jar() {
   return 1
 }
 
+# After a failed or interrupted deploy: the earlier builds' jars go back to their paths, unless the new jar is installed
+# and verified (then the old ones stay out: never both in the plugins folder). One that cannot be put back is named.
+put_earlier_jars_back() {
+  local kept original
+  [ -s "$EARLIER_MOVES" ] || return 0
+  if [ -f "$INSTALLED_JAR" ] && [ "$(sha_of "$INSTALLED_JAR")" = "$PINNED" ]; then
+    echo "the earlier build's jars lie in $TARGET/earlier-plugins: the new jar is installed, so they stay out" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r kept original; do
+    if [ -e "$original" ] || ! mv "$kept" "$original"; then
+      echo "the earlier build's jar lies in $kept; it could not be put back at $original" >&2
+    else
+      echo "the earlier build's jar was put back at $original" >&2
+    fi
+  done < "$EARLIER_MOVES"
+}
+
 # On every exit. The staged file goes if it is still there; if the rename was armed and the staged file is gone while
 # the installed jar is not verified, the rename happened and is undone; the kept sibling goes unless it is the only
 # whole copy of the jar installed before.
@@ -133,10 +151,13 @@ cleanup() {
   fi
   [ -z "$STAGED_JAR" ] || rm -f "$STAGED_JAR"
   if [ "$KEEP_BACKUP" != yes ] && [ -n "$BACKUP_JAR" ]; then rm -f "$BACKUP_JAR"; fi
+  if [ "$status" != 0 ] && [ -n "$EARLIER_MOVES" ]; then put_earlier_jars_back; fi
+  [ -z "$EARLIER_MOVES" ] || rm -f "$EARLIER_MOVES"
   exit "$status"
 }
 
 ARMED=no
+EARLIER_MOVES=""
 STAGED_JAR=""
 BACKUP_JAR=""
 KEEP_BACKUP=no
@@ -148,9 +169,9 @@ trap 'exit 143' TERM
 
 ask_the_rule
 FIRST=$DEPLOYED
-BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
+BUILT_JAR="$SPIKE/build/libs/hallonia.jar"
 PLUGINS="$TARGET/plugins"
-INSTALLED_JAR="$PLUGINS/hallonia-body-spike.jar"
+INSTALLED_JAR="$PLUGINS/hallonia.jar"
 cd "$SPIKE"
 ./gradlew jar
 PINNED=$(sha_of "$BUILT_JAR") || { echo "refused: the built jar cannot be read" >&2; exit 1; }
@@ -166,7 +187,7 @@ if [ -d "$INSTALLED_JAR" ]; then
 fi
 # A sibling copy of the jar installed now: whole, checked against the original, and put back by rename.
 if [ -f "$INSTALLED_JAR" ]; then
-  BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.old.XXXXXX")
+  BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia.jar.old.XXXXXX")
   if ! cp -p "$INSTALLED_JAR" "$BACKUP_JAR" || ! cmp -s "$INSTALLED_JAR" "$BACKUP_JAR"; then
     echo "refused: the jar installed now could not be kept aside; nothing is deployed" >&2
     exit 1
@@ -174,7 +195,7 @@ if [ -f "$INSTALLED_JAR" ]; then
   PRIOR_SHA=$(sha_of "$BACKUP_JAR") || { echo "refused: the kept jar cannot be read; nothing is deployed" >&2; exit 1; }
   HAD_PRIOR_JAR=yes
 fi
-STAGED_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.new.XXXXXX")
+STAGED_JAR=$(mktemp "$PLUGINS/.hallonia.jar.new.XXXXXX")
 # mktemp makes files owner-only; the installed jar must stay readable as it was (or by others, when it is new).
 if [ "$HAD_PRIOR_JAR" = yes ]; then
   cp -p "$INSTALLED_JAR" "$STAGED_JAR" || { echo "refused: the staged file could not take the installed jar's mode; nothing is deployed" >&2; exit 1; }
@@ -187,6 +208,13 @@ if ! cp "$BUILT_JAR" "$STAGED_JAR"; then
 fi
 if ! file_is_this_runs_jar "$STAGED_JAR"; then
   echo "refused: the staged copy of the built jar was not verified; nothing is deployed" >&2
+  exit 1
+fi
+# The earlier test builds' jars, named for the spike, are taken out into a folder the server does not load, before the new
+# one is put in place: beside it they would handle the same players twice. If one stays, nothing is deployed.
+EARLIER_MOVES=$(mktemp) || { echo "refused: no scratch file; nothing is deployed" >&2; exit 1; }
+if ! "$PYTHON" "$SPIKE/earlier_jars.py" "$PLUGINS" "$TARGET/earlier-plugins" "$EARLIER_MOVES"; then
+  echo "refused: an earlier build's jar is still in $PLUGINS; nothing is deployed" >&2
   exit 1
 fi
 ARMED=yes

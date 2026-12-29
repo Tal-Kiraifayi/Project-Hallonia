@@ -62,7 +62,7 @@ class LoopSettingsTest {
         assertEquals(byDefault, valueOf(key, readOne(key, lowest - 1)));
         assertEquals(byDefault, valueOf(key, readOne(key, highest + 1)));
         assertEquals(2, lines.size());
-        assertTrue(lines.get(0).startsWith("SPIKE|ai-loop|setting|" + key + "|" + (lowest - 1) + " is not accepted ("), lines.get(0));
+        assertTrue(lines.get(0).startsWith("HALLONIA|ai-loop|setting|" + key + "|" + (lowest - 1) + " is not accepted ("), lines.get(0));
         assertTrue(lines.get(1).endsWith("; using " + byDefault), lines.get(1));
     }
 
@@ -80,7 +80,7 @@ class LoopSettingsTest {
     @Test
     void theLineNamesTheKeyTheValueGivenWhatIsAcceptedAndTheValueUsed() {
         readOne("wait-seconds", 90);
-        assertEquals(List.of("SPIKE|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45"), lines);
+        assertEquals(List.of("HALLONIA|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45"), lines);
     }
 
     @Test
@@ -99,7 +99,7 @@ class LoopSettingsTest {
     @Test
     void enabledOfTheWrongTypeGivesTheDefaultAndOneLine() {
         assertTrue(readOne("enabled", "off").enabled());
-        assertEquals(List.of("SPIKE|ai-loop|setting|enabled|off is not accepted (true or false); using true"), lines);
+        assertEquals(List.of("HALLONIA|ai-loop|setting|enabled|off is not accepted (true or false); using true"), lines);
     }
 
     /** Epic 0 design, S0.2.1, settings table: 1 to 16 characters, codes 33 to 126, as the game's StringUtil.isValidPlayerName. */
@@ -123,7 +123,7 @@ class LoopSettingsTest {
     @Test
     void theOwnerLineShowsNoMoreThanTheFirstSixteenCharacters() {
         readOne("owner", "abcdefghijklmnopqrstuvwxyz");
-        assertEquals(List.of("SPIKE|ai-loop|setting|owner|abcdefghijklmnop is not accepted "
+        assertEquals(List.of("HALLONIA|ai-loop|setting|owner|abcdefghijklmnop is not accepted "
                 + "(empty, or 1 to 16 printable ASCII characters with no space); using \"\""), lines);
     }
 
@@ -141,22 +141,22 @@ class LoopSettingsTest {
         section.put("wait-secs", 30);
         LoopSettings settings = read(section);
         assertEquals(LoopSettings.DEFAULTS.withPort(25581), settings);
-        assertEquals(List.of("SPIKE|ai-loop|setting|colour|unknown key, ignored",
-                "SPIKE|ai-loop|setting|wait-secs|unknown key, ignored"), lines);
+        assertEquals(List.of("HALLONIA|ai-loop|setting|colour|unknown key, ignored",
+                "HALLONIA|ai-loop|setting|wait-secs|unknown key, ignored"), lines);
     }
 
     /** A nested value is shown as what it is, not as the platform's own object text. */
     @Test
     void aMappingGivenForANumberIsShownAsAMapping() {
         readOne("port", Map.of("a", 1));
-        assertEquals(List.of("SPIKE|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); "
+        assertEquals(List.of("HALLONIA|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); "
                 + "using 25580"), lines);
     }
 
     @Test
     void aListGivenForANumberIsShownAsAList() {
         readOne("queue-length", List.of(1, 2));
-        assertEquals(List.of("SPIKE|ai-loop|setting|queue-length|a list is not accepted (a whole number from 1 to 256); "
+        assertEquals(List.of("HALLONIA|ai-loop|setting|queue-length|a list is not accepted (a whole number from 1 to 256); "
                 + "using 16"), lines);
     }
 
@@ -170,7 +170,7 @@ class LoopSettingsTest {
     @Test
     void anAiLoopThatIsNotAMappingGivesEveryDefaultAndOneLine() {
         assertEquals(LoopSettings.DEFAULTS, LoopSettings.readSection(5, lines::add));
-        assertEquals(List.of("SPIKE|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default"),
+        assertEquals(List.of("HALLONIA|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default"),
                 lines);
     }
 
@@ -183,9 +183,9 @@ class LoopSettingsTest {
     /** Text from the file cannot start a second line, or flood one. */
     @Test
     void aNewLineOrOtherControlCharacterInAGivenValueBecomesASpace() {
-        readOne("enabled", "yes\nSPIKE|ai-loop|listening|forged\r\tend");
+        readOne("enabled", "yes\nHALLONIA|ai-loop|listening|forged\r\tend");
         assertEquals(1, lines.size());
-        assertEquals("SPIKE|ai-loop|setting|enabled|yes SPIKE|ai-loop|listening|forged  end is not accepted "
+        assertEquals("HALLONIA|ai-loop|setting|enabled|yes HALLONIA|ai-loop|listening|forged  end is not accepted "
                 + "(true or false); using true", lines.getFirst());
     }
 
@@ -194,13 +194,13 @@ class LoopSettingsTest {
         Map<String, Object> section = new HashMap<>();
         section.put("bad\nkey" + "k".repeat(100), 1);
         read(section);
-        assertEquals(List.of("SPIKE|ai-loop|setting|bad key" + "k".repeat(57) + "|unknown key, ignored"), lines);
+        assertEquals(List.of("HALLONIA|ai-loop|setting|bad key" + "k".repeat(57) + "|unknown key, ignored"), lines);
     }
 
     @Test
     void aLongGivenValueIsCutTo64Characters() {
         readOne("port", "p".repeat(100));
-        assertEquals(List.of("SPIKE|ai-loop|setting|port|" + "p".repeat(64)
+        assertEquals(List.of("HALLONIA|ai-loop|setting|port|" + "p".repeat(64)
                 + " is not accepted (a whole number from 1024 to 65535); using 25580"), lines);
     }
 

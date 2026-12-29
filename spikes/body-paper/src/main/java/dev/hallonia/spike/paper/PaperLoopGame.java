@@ -279,7 +279,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public boolean leave(String companionKey) {
         Predicate<UUID> putAway = leaver;
         if (putAway == null) {
-            plugin.getLogger().warning("SPIKE|ai-loop|leave|no demo to put " + companionKey + " away; nothing done");
+            plugin.getLogger().warning("HALLONIA|ai-loop|leave|no demo to put " + companionKey + " away; nothing done");
             return false;
         }
         return putAway.test(UUID.fromString(companionKey));

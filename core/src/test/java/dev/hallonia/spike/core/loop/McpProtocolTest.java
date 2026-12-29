@@ -144,15 +144,15 @@ class McpProtocolTest {
     @Test
     void aToolThatFailsIsAnInternalErrorAndOneLogLine() {
         List<Tool> failing = List.of(new Tool("wait_for_event", arguments -> {
-            throw new IllegalStateException("broken\nSPIKE|ai-loop|forged " + "x".repeat(300));
+            throw new IllegalStateException("broken\nHALLONIA|ai-loop|forged " + "x".repeat(300));
         }), TOOLS.get(1));
         McpProtocol withAFailingTool =
                 new McpProtocol(failing, ToolEntries.served(FILE, failing), "0.0.1+test", value -> "JSON " + value, lines::add);
         Map<String, Object> body = withAFailingTool.handle(
                 request(9L, "tools/call", Map.of("name", "wait_for_event", "arguments", Map.of()))).body();
         assertEquals(Map.of("code", -32603, "message", "Internal error"), body.get("error"));
-        String cause = ("java.lang.IllegalStateException: broken SPIKE|ai-loop|forged " + "x".repeat(300)).substring(0, 200);
-        assertEquals(List.of("SPIKE|ai-loop|call failed|wait_for_event: " + cause), lines);
+        String cause = ("java.lang.IllegalStateException: broken HALLONIA|ai-loop|forged " + "x".repeat(300)).substring(0, 200);
+        assertEquals(List.of("HALLONIA|ai-loop|call failed|wait_for_event: " + cause), lines);
     }
 
     /**

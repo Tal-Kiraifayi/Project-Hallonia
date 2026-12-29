@@ -116,7 +116,7 @@ class KeptIdsFileTest {
     }
 
     @Test
-    void aNextFileLeftByAWriteThatDidNotFinishIsNotReadAndIsReplacedByTheNextWrite() throws IOException {
+    void aNextFileLeftByAWriteThatDidNotFinishIsNotReadAndIsLeftAloneByTheNextWrite() throws IOException {
         Path file = folder.resolve("record.txt");
         KeptIdsFile record = new KeptIdsFile(file);
         record.write(Set.of(A));
@@ -126,7 +126,7 @@ class KeptIdsFileTest {
         record.write(Set.of(B));
         assertEquals(Set.of(B), record.read());
         try (var inFolder = Files.list(folder)) {
-            assertEquals(List.of(file), inFolder.toList());
+            assertEquals(List.of(file, folder.resolve("record.txt.next")), inFolder.sorted().toList());
         }
     }
 

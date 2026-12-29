@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -63,6 +65,26 @@ class SettingsFilesTest {
         List<String> warnings = new ArrayList<>();
 
         assertEquals(LoopSettings.DEFAULTS, LoopSettingsFile.read(file, logTo(warnings)));
+        assertEquals(List.of(), warnings);
+    }
+
+    /**
+     * Owner decision of 2026-12-29 (relayed): a normal start's file with no {@code ai-loop} section, or with no
+     * {@code enabled} in it, gives the loop off; with {@code enabled: true} it is on. Catches a reader that takes the
+     * demo's defaults in a normal start.
+     */
+    @Test
+    void inANormalStartTheLoopIsOffUntilTheFileSwitchesItOn() {
+        MemoryConfiguration none = new MemoryConfiguration();
+        MemoryConfiguration port = new MemoryConfiguration();
+        port.set("ai-loop.port", 25581);
+        MemoryConfiguration on = new MemoryConfiguration();
+        on.set("ai-loop.enabled", true);
+        List<String> warnings = new ArrayList<>();
+
+        assertFalse(LoopSettingsFile.read(none, logTo(warnings), LoopSettings.NORMAL_START).enabled());
+        assertFalse(LoopSettingsFile.read(port, logTo(warnings), LoopSettings.NORMAL_START).enabled());
+        assertTrue(LoopSettingsFile.read(on, logTo(warnings), LoopSettings.NORMAL_START).enabled());
         assertEquals(List.of(), warnings);
     }
 
