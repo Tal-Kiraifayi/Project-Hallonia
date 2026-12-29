@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.lines.OwnerLines;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;

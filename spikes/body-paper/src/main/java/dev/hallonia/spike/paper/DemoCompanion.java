@@ -32,6 +32,7 @@ import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.lines.OwnerLines;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.Duration;
 import java.time.InstantSource;

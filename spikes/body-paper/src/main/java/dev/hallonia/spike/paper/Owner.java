@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.paper.lines.OwnerLines;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

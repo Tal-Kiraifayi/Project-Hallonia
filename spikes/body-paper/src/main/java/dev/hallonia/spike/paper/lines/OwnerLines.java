@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.lines;
 
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.paper.items.Items;
@@ -17,11 +17,11 @@ import org.bukkit.Material;
  *     item's name in the player's own language. Hypothesis until the server checks have run.
  * @platform.neoforge item-names: Component.translatable(item.getDescriptionId()). Not built.
  */
-final class OwnerLines {
+public final class OwnerLines {
     private OwnerLines() {
     }
 
-    static Component component(ItemLine line) {
+    public static Component component(ItemLine line) {
         return component(line, OwnerLines::keyOf);
     }
 
@@ -55,7 +55,7 @@ final class OwnerLines {
     }
 
     /** The words of a component, with each translatable one as its key in braces. */
-    static String flat(Component component) {
+    public static String flat(Component component) {
         StringBuilder text = new StringBuilder();
         if (component instanceof TextComponent words) {
             text.append(words.content());
@@ -67,7 +67,7 @@ final class OwnerLines {
     }
 
     /** What {@link #flat} writes for one item, for a check to expect. */
-    static String flatItem(String id) {
+    public static String flatItem(String id) {
         String key = keyOf(id);
         return key == null ? id : "{" + key + "}";
     }
