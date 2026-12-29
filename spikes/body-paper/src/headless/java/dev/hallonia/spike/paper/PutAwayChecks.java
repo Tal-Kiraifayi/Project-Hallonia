@@ -1091,10 +1091,11 @@ final class PutAwayChecks {
 
         @Override
         public String claim() {
-            return "/companion fresh with its pack window and its request screen open and the owner's coal and stick in"
-                    + " the price slots: both screens are closed, once each; a click on the old pack and a hand-over on"
-                    + " the old request screen move nothing, the coal and stick are with the owner once and in no pack,"
-                    + " it takes on no job, and the new companion has the pack as it was; every item counted";
+            return "/companion fresh with its pack window (open for a viewer) and its request screen (open for the"
+                    + " owner) and the owner's coal and stick in the price slots: both are closed, once each, and no"
+                    + " request screen is held for the owner; a click on the old pack and a hand-over on the old"
+                    + " request screen move nothing, the coal and stick are with the owner once and in no pack, it takes"
+                    + " job, and the new companion has the pack as it was; every item counted";
         }
 
         @Override
@@ -1113,15 +1114,20 @@ final class PutAwayChecks {
                 typed = true;
                 type("trade");
                 expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+                // A player has one view at a time: the pack is open for a viewer of its own.
+                StandInPlayer viewer = new StandInPlayer(arena.at(-6, 6, Arena.FACING_PLUS_X), "pack-viewer");
                 List<HumanEntity> viewers = pack().getViewers();
-                viewers.add(player.asPlayer());
-                ending.onEnd(() -> viewers.remove(player.asPlayer()));
-                expect(pack().getViewers().contains(player.asPlayer()), "cannot stage: not a viewer of the pack");
+                viewers.add(viewer.asPlayer());
+                ending.onEnd(() -> viewers.remove(viewer.asPlayer()));
+                expect(pack().getViewers().contains(viewer.asPlayer()), "cannot stage: not a viewer of the pack");
                 countAnew();
                 heard = heard();
                 typeFresh();
                 expect(companion != old, "fresh kept the old companion");
-                expectEqual(2, player.screensClosed(), "screens closed for its owner");
+                expectEqual(1, player.screensClosed(), "request screens closed for its owner");
+                expectEqual(1, viewer.screensClosed(), "pack windows closed for the viewer");
+                expect(demo.requests().merchantOf(player.asPlayer()) == null,
+                        "a request screen is still held for the owner");
                 InventoryClickEvent onThePack = new InventoryClickEvent(packScreen(player, old.pack().getInventory()),
                         InventoryType.SlotType.CONTAINER, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
                 screens.onPackClick(onThePack);
@@ -2721,19 +2727,23 @@ final class PutAwayChecks {
 
         @Override
         public String claim() {
-            return "Its pack and its request screen open as it leaves: each is told to close, once, and no click on"
-                    + " the pack is taken after that; a second player's request screen of another companion stays";
+            return "Its pack window, open for a viewer, and its request screen, open for its owner, as it leaves:"
+                    + " each is told to close, once, and no request screen is held for the owner any more; no click"
+                    + " on the pack is taken after that; a second player's request screen of another companion stays";
         }
 
         @Override
         Outcome play(int tick) {
             PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            // A player has one view at a time: the pack is open for a viewer of its own, the screen for the owner.
+            StandInPlayer viewer = new StandInPlayer(arena.at(-6, 6, Arena.FACING_PLUS_X), "pack-viewer");
             List<HumanEntity> viewers = pack().getViewers();
-            viewers.add(player.asPlayer());
-            ending.onEnd(() -> viewers.remove(player.asPlayer()));
-            expect(pack().getViewers().contains(player.asPlayer()), "cannot stage: not a viewer of the pack");
+            viewers.add(viewer.asPlayer());
+            ending.onEnd(() -> viewers.remove(viewer.asPlayer()));
+            expect(pack().getViewers().contains(viewer.asPlayer()), "cannot stage: not a viewer of the pack");
             type("trade");
             expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+            expect(demo.requests().merchantOf(player.asPlayer()) != null, "cannot stage: no request screen held");
             StandInPlayer other = new StandInPlayer(arena.at(-6, 3, Arena.FACING_PLUS_X), "another-stand-in");
             other.sleptIn(arena.at(-4, 3, 90.0F), arena.at(-4, 3, 90.0F));
             demo.onJoin(new PlayerJoinEvent(other.asPlayer(), Component.empty()));
@@ -2742,10 +2752,14 @@ final class PutAwayChecks {
             expectEqual(1, other.tradeScreensOpened(), "cannot stage: the other's request screens opened");
             leave();
             expect(demo.isPutAway(player.id()), "not put away");
-            expectEqual(2, player.screensClosed(), "screens closed for its owner");
+            expectEqual(1, player.screensClosed(), "request screens closed for its owner");
+            expectEqual(1, viewer.screensClosed(), "pack windows closed for the viewer");
+            expect(demo.requests().merchantOf(player.asPlayer()) == null, "a request screen is still held");
             expectEqual(0, other.screensClosed(), "screens closed for the other player");
+            expect(demo.requests().merchantOf(other.asPlayer()) != null, "the other's request screen is not held");
             expect(click(), "a click on the pack was taken");
-            seen.add("closed " + player.screensClosed() + " of 2, and " + other.screensClosed() + " of the other's");
+            seen.add("closed " + player.screensClosed() + " request screen and " + viewer.screensClosed()
+                    + " pack window, and " + other.screensClosed() + " of the other's");
             return finish();
         }
     }
@@ -2910,8 +2924,13 @@ final class PutAwayChecks {
             demo.tick();
             expectPutAway();
             expectNothingTaken("once it is put away");
+            // Each tick since has tried to close the screen out of reach and logged the failure once: the tick itself
+            // did not throw, and the entry was kept (issue 115). Closing works again: the next tick closes it, once.
+            expectEqual(0, player.screensClosed(), "screens closed while closing is refused");
             player.refuseToClose(false);
-            seen.add("a line and a hand-over refused, twice");
+            demo.tick();
+            expectEqual(1, player.screensClosed(), "screens closed once closing works again");
+            seen.add("a line and a hand-over refused, twice; closed once, by the tick, when it could be");
             return finish();
         }
 

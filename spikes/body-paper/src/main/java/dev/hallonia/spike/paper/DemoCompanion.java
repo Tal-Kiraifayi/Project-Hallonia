@@ -620,6 +620,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         appearance.dress(body);
     }
 
+    /** Dead or in its return: its owner is told what {@code come} tells them then, and this is true. */
+    boolean tellsItIsDead() {
+        return presence.tellsItIsDeadOrReturning();
+    }
+
     /**
      * At their owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
      * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
