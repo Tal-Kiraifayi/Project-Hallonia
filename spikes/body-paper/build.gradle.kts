@@ -264,12 +264,20 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
     commandLine(python, file("check_server.py"), serverDir.asFile)
 }
 
+// The same removal for a check server's installs: it depends on the guard, so that a refused folder keeps its jars also
+// under --continue (a task whose dependency failed does not run). Not mustRunAfter, which would not stop it.
+val removeEarlierJarsFromCheckServer = tasks.register<Exec>("removeEarlierJarsFromCheckServer") {
+    description = "Takes the earlier test builds' jars out of a check server's plugins folder, after the guard."
+    dependsOn(requireCheckServer)
+    commandLine(python, file("earlier_jars.py"), serverDir.dir("plugins").asFile, serverDir.dir("earlier-plugins").asFile)
+}
+
 // The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue. Under
 // the file name of the owner's jar, which it replaces: two jars of one plugin in a folder would be one too many.
 // At its start it says that it is the checks' build (SpikePlugin).
 val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
     description = "Puts the plugin with the checks in it in a check server's folder, for a run."
-    dependsOn(requireCheckServer, removeEarlierJars)
+    dependsOn(requireCheckServer, removeEarlierJarsFromCheckServer)
     from(checksJar) {
         rename { pluginFileName }
     }
@@ -413,7 +421,7 @@ val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
 // the next run of the checks puts the checks' jar back in this one's place.
 val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalStart") {
     description = "Puts the plugin a server owner installs in a check server's folder, for the normal start check."
-    dependsOn(requireCheckServer, removeEarlierJars)
+    dependsOn(requireCheckServer, removeEarlierJarsFromCheckServer)
     // Asked for together with a run of the checks: only once the run and its start checks are done with their jar.
     mustRunAfter("stopKillCheck", "headlessChecks")
     from(tasks.jar)
