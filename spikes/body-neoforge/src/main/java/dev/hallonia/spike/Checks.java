@@ -117,6 +117,10 @@ final class Checks {
          *
          * @platform.neoforge walk: Write the game's movement input (zza, xxa) and setSpeed; the game's own travel()
          *     does the rest. Tested on 26.1.2.
+         * @platform.neoforge sprint-like-a-player: Mannequin#setSprinting(true) makes the game's own travel() keep
+         *     0.9 in water, as for a player; it gives no 0.026 in the air, which only Player#getFlyingSpeed has (a
+         *     mannequin's stays 0.02), so the mod would add that push itself. Not built: this spike's walk is the
+         *     walking pace only.
          */
         INPUT {
             @Override
