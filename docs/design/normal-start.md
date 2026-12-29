@@ -1,0 +1,51 @@
+# The normal start of the Paper plugin
+
+Status: **Proposed**, 2026-12-29. First piece of a Paper prerelease; NeoForge is not touched.
+
+**Problem.** The plugin does nothing without `-Dhallonia.spike.mode=demo`, the demo changes the server to suit a
+tester, and the one JAR also holds the checks, whose mode builds arenas in the first world and stops the server.
+
+**Decision.** `CompanionPlugin` (`src/main`) starts the same companions in one of two modes (`StartMode`, core). The
+checks' `SpikePlugin` (`src/headless`) extends it and adds the mode `checks`. With no flag: the normal start. With
+`demo`: the demo, as before. `checks` in the owner's JAR, or any other value (`off`, a slip): nothing starts, one line.
+
+**JARs, both from `./gradlew check`.** `hallonia-body-spike.jar` (main, core) is the owner's; `installPlugin` and
+`redeploy.sh` use it, so testers play what an owner installs. `hallonia-body-spike-checks.jar` (all three layers) is
+for `headlessRun`, `demo_start_check.py` and `stop_kill_check.py`; it is installed under the owner's file name, so no
+folder holds two plugins of one name. The check totals stay.
+
+| Side effect of the demo | Normal start |
+|---|---|
+| Every world peaceful; joining players made operators, with a warning about `server-ip` | Gone |
+| Rights that a killed demo left are taken back | Kept: only ids in the demo's own file |
+| `kit`, `fresh`, `mob` | Operators only, as before |
+| `swing`, `pose`, `hunger <food>`, `hunger give` (free food): open to all | Operators only |
+| A companion for each player who joins, once with an iron kit and 8 bread | Kept; open point 2 |
+| Hostile mobs hunt companions too | Kept: it is how they fight |
+| `/summon` of a tagged body refused; saved tagged bodies and own bed marks cleaned up | Kept: Hallonia's own only |
+| Jobs change blocks, by an event a protection plugin can cancel; the pack is in the player's file | Kept |
+| The decision log, 30 days; the AI's port, 127.0.0.1:25580, with no token | Kept; open point 1 |
+
+**With monsters.** Food runs down; companions are hunted, fight, die and come back; a creeper hunting one can break
+blocks near its owner. Limits that then matter: hoglins, breezes, creakings, piglins and wardens don't hunt a
+companion; LIM-1 (effects are lost with a body); LIM-15 (a blast or arrow meant for someone else is not seen).
+
+**Settings.** `config.yml` is read if it is there; without it, safe defaults: `ai-loop` (on or off, port, whose
+companion, times, log days) and `companion` (two waits). The address (127.0.0.1) and the folder (the plugin's own) are
+fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an owner needs none.
+
+| Element | Standard | Disposition, reason |
+|---|---|---|
+| Descriptor | [`plugin.yml`](https://docs.papermc.io/paper/dev/plugin-yml/) | Adopt. `paper-plugin.yml` is experimental |
+| Settings | [`getConfig`, `saveDefaultConfig`](https://docs.papermc.io/paper/dev/plugin-configurations/) | Adapt: read only |
+| Mode | JVM system property | Adapt: for the project's own servers |
+| Operator commands | Bukkit permission nodes | Deviate for now: `isOp`, as the demo; nodes come next |
+
+**Open points for the project's owner**
+
+1. Decision record 7 accepts the port without a token for Epic 0 only, and proposes it off on a server for other
+   players. Is it on by default in a prerelease?
+2. Is the free kit right on a survival server?
+3. The new texts, listed in [the manual cases](../manualTest_normalStart.md).
+4. Public names: the plugin's (and so its folder's), the JAR's, `SPIKE|demo|` in the log.
+5. Next piece, not built: a commented default `config.yml`.
