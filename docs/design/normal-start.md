@@ -36,10 +36,13 @@ fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an ow
 
 | Element | Standard | Disposition, reason |
 |---|---|---|
-| Descriptor | [`plugin.yml`](https://docs.papermc.io/paper/dev/plugin-yml/) | Adopt. `paper-plugin.yml` is experimental |
-| Settings | [`getConfig`, `saveDefaultConfig`](https://docs.papermc.io/paper/dev/plugin-configurations/) | Adapt: read only |
+| Descriptor | [`plugin.yml`][yml] | Adopt. `paper-plugin.yml` is experimental |
+| Settings | [`getConfig`, `saveDefaultConfig`][config] | Adapt: read only |
 | Mode | JVM system property | Adapt: for the project's own servers |
 | Operator commands | Bukkit permission nodes | Deviate for now: `isOp`, as the demo; nodes come next |
+
+[yml]: https://docs.papermc.io/paper/dev/plugin-yml/
+[config]: https://docs.papermc.io/paper/dev/plugin-configurations/
 
 **Open points for the project's owner**
 

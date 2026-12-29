@@ -64,7 +64,7 @@ The three Paper layers each compile against the ones before them. Production cod
 
 ## 2. Feature areas
 
-Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, and `ItemBytes`, `ItemPlaces`, `ItemWords` and `Items`, in `paper.items`, and `Owner`, `RespawnPoint`, `Locations`, `PassingOwner`, `SeatedOwner`, `RecordingOwner`, `FullPackNotice` and `OwnerLines`, in `paper.owner` (the companion's owner: who and where they are, and what they are told), are public too (the first three steps of splitting the flat package, known issue M15).
+Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except the two start classes, `CompanionPlugin` in main and `SpikePlugin` in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, and `ItemBytes`, `ItemPlaces`, `ItemWords` and `Items`, in `paper.items`, and `Owner`, `RespawnPoint`, `Locations`, `PassingOwner`, `SeatedOwner`, `RecordingOwner`, `FullPackNotice` and `OwnerLines`, in `paper.owner` (the companion's owner: who and where they are, and what they are told), are public too (the first three steps of splitting the flat package, known issue M15).
 
 ### 2.1 Companion body, owner and roster
 
@@ -915,7 +915,7 @@ classDiagram
     DemoMode ..> MobHunting
 ```
 
-Notice that `ShieldRule` and `MobHunting` are event listeners, not parts of `DemoCompanion`: `SpikePlugin` registers `ShieldRule` in both modes and `DemoMode` registers `MobHunting`: they find companion bodies through the `Companions` tag.
+Notice that `ShieldRule` and `MobHunting` are event listeners, not parts of `DemoCompanion`: the plugin's start registers `ShieldRule` in every mode and `DemoMode` registers `MobHunting`: they find companion bodies through the `Companions` tag.
 
 Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.java), [ShieldArm](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldArm.java), [ShieldRule](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldRule.java), [MobHunting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MobHunting.java), [HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java), [CubeMobTouch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java), [HealthWatch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HealthWatch.java), [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Respawn.java).
 
@@ -1387,14 +1387,15 @@ Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/p
 
 ### 2.10 The headless check harness
 
-The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it first takes back the operator rights a stop left (`DemoMode.takeBackRightsLeftFromAStop`, which needs no settings and no demo), then starts the AI loop and `DemoMode` and registers `ShieldRule`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs up to 130 of them at a time, each started in the list's order once its arena's chunks tick, writes `spike-results.tsv` and stops the server. When that server has ended, `demo_start_check.py` starts it twice in `demo` mode, because no check inside a server can call the demo's own start, and adds a row for each start to the results. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
+The harness lives in `src/headless`. It is compiled after main and is only in the checks' JAR. The plugin starts in main's `CompanionPlugin`, which reads the system property `hallonia.spike.mode`: with none it makes the normal start, with `demo` the demo ([the design](design/normal-start.md)). In both it first takes back the operator rights a stop left (`DemoMode.takeBackRightsLeftFromAStop`, which needs no settings and no demo), then starts the AI loop and `DemoMode` and registers `ShieldRule`. `SpikePlugin`, the start class of the checks' JAR, extends it by the mode `checks`: there it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs up to 130 of them at a time, each started in the list's order once its arena's chunks tick, writes `spike-results.tsv` and stops the server. When that server has ended, `demo_start_check.py` starts it twice in `demo` mode, because no check inside a server can call the demo's own start, and adds a row for each start to the results. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
 
 ```mermaid
 classDiagram
-    class SpikePlugin {
+    class CompanionPlugin {
         +onEnable() void
         +onDisable() void
     }
+    class SpikePlugin
     class JavaPlugin
     class SpikeRun {
         +tick() void
@@ -1423,10 +1424,12 @@ classDiagram
     class WayRoundChecks
     class WayTerrainChecks
     class FollowFarChecks
-    JavaPlugin <|-- SpikePlugin
+    JavaPlugin <|-- CompanionPlugin
+    CompanionPlugin <|-- SpikePlugin
     SpikePlugin ..> SpikeRun
     SpikePlugin ..> Checks
-    SpikePlugin *-- DemoMode
+    CompanionPlugin *-- DemoMode
+    CompanionPlugin ..> ShieldRule
     SpikePlugin ..> ShieldRule
     SpikeRun o-- Check
     SpikeRun *-- Arena
@@ -1656,7 +1659,7 @@ Methods and lines, from the code:
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
 | Errand is weighed and held | `DemoCompanion.start` calls `take`, which calls `Workload.schedule` and escalates an errand the table cannot weigh; `CompanionOrders.gather` calls `DemoCompanion.schedule`, which calls `Workload.schedule` without that escalation. `Workload.schedule` asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
 | Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
-| Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
+| Per tick | `CompanionPlugin.startCompanions` schedules `demo::tick` every tick | [CompanionPlugin](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
 | Work step | `GatherWood.tick` switches on SEEK, APPROACH, WORK, COLLECT | [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java) |
 | At the trunk | `Felling.tick` calls `TreeHands.start` or `hit` | [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java) |
