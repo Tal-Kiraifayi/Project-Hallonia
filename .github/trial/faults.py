@@ -1,4 +1,4 @@
-# Not counted: thirteen planted faults, issues 115 (#501) and 195 (#503).
+# Not counted: ten planted faults, issue 115 (#501).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -79,7 +79,7 @@ STARTS = {
         ],
         'proofs': [
             ('A screen that can not be closed throws every tick',
-             'put_away_request_screen_left_open_takes_nothing', 'FAIL', r''),
+             'put_away_request_screen_left_open_takes_nothing', 'ERROR', r'IllegalStateException'),
         ],
     },
     '115f': {
@@ -146,32 +146,6 @@ STARTS = {
             ('The pick does not ask whether the body is there',
              'loop_request_screen_smelt_line_to_a_companion_away_throws_nothing', 'FAIL', r''),
         ],
-    },
-    '195a': {
-        'run': 2,
-        'only': True,
-        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/GaitPhysics.java', '    public static final double SPRINTING_WATER_KEEP = 0.9;\n',
-                   '    public static final double SPRINTING_WATER_KEEP = 0.8;\n')],
-        'proofs': [('Sprinting in water keeps 0.8', 'sprint_through_water_keeps_a_players_nine_tenths', 'FAIL', r'')],
-    },
-    '195b': {
-        'run': 3,
-        'only': True,
-        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/GaitPhysics.java', '    public static final double SPRINTING_AIR_PUSH = 0.026;\n',
-                   '    public static final double SPRINTING_AIR_PUSH = 0.02;\n')],
-        'proofs': [('Sprinting in the air pushes 0.02',
-                    'sprint_jump_pushes_a_players_twenty_six_thousandths', 'FAIL', r'')],
-    },
-    '195c': {
-        'run': 1,
-        'only': True,
-        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/WaterCarry.java',
-                   '        return Math.max(speedNow, Math.min(speedNow * carry, sprintKeep * speedSet)) / speedNow;\n',
-                   '        return carry;\n'),
-                  ('../../core/src/main/java/dev/hallonia/spike/core/WaterCarry.java',
-                   ' && inWater && inWaterSet;\n', ' && inWater;\n')],
-        'proofs': [('The tick of falling into water is scaled as a tick in water',
-                    'sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

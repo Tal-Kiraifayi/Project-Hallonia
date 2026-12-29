@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Main with #503 (issue 195) and #501 (issue 115: trading only when near) joined, at 6ab4ae93c384b8e822c704197552c7aa72f022a3. Five passes of Paper and five of NeoForge.
-  BASELINE: 6ab4ae93c384b8e822c704197552c7aa72f022a3
+  # #501 (issue 115: trading only when near), main merged in, at b21ebe30791d2fd8772fec0892f6e7edb4eefa50. Five passes of Paper and five of NeoForge.
+  BASELINE: b21ebe30791d2fd8772fec0892f6e7edb4eefa50
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 6ab4ae93c384b8e822c704197552c7aa72f022a3
+  RELOAD_COMMIT: b21ebe30791d2fd8772fec0892f6e7edb4eefa50
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
