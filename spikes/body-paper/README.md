@@ -63,15 +63,22 @@ A run of the checks installs the second under the first one's name, so a `plugin
 checks (`demo_start_check.py`, `stop_kill_check.py`) start what that run installed. The second jar is for a check
 server only. `PluginJarsTest` fails if a class of the checks is in the first.
 
+**To tell them apart** once installed (file name, plugin name and version are the same): `main` in the jar's
+`plugin.yml` is `dev.hallonia.spike.paper.CompanionPlugin` in the owner's and `dev.hallonia.spike.paper.SpikePlugin` in
+the checks', as `unzip -p <jar> plugin.yml` shows. In the server's log only the checks' says `SPIKE|checks build|...`.
+
 | `-Dhallonia.spike.mode` | What starts |
 |---|---|
-| not given | The normal start: companions, commands, saving and the AI loop, on the server as it is |
+| not given | The normal start: companions, commands, saving and the AI loop; what it changes as it starts is below |
 | `demo` | The [visual demo](#visual-demo), which changes the server for its testers |
 | `checks` | With the checks' jar, the checks: arenas in the first world, then the server stops. Else nothing |
 | anything else, as `off` | Nothing: one line, `SPIKE\|not started`, and no world is touched |
 
-**The normal start by itself** sets no difficulty, makes nobody an operator, builds nothing and stops nothing. In it
-the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words;
+**The normal start by itself** sets no difficulty, makes nobody an operator, builds nothing and stops nothing. What it
+does change is Hallonia's own: it takes back the operator rights a demo recorded and left, removes tagged bodies that
+came back from a save, and undoes bed marks a stop left.
+
+In it the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words;
 a new word is too, until it is put on the players' list (`TestWords`). What it keeps of the demo's side effects, and
 why, is the design's table. What a player sees is a [manual plan](../../docs/manualTest_normalStart.md).
 

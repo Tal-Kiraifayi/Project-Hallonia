@@ -16,10 +16,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * The plugin a server owner installs, through the public Paper API only. It gives each player who joins a companion,
- * and changes nothing of the server by itself (docs/design/normal-start.md). Started with
- * {@code -Dhallonia.spike.mode=demo} it is the demo of the project's own test servers, which does ({@link StartMode}).
- * With any other value it does nothing. The checks are not in this plugin: their JAR starts with a class that extends
- * this one and adds their mode.
+ * and by itself sets no difficulty and gives nobody a right (docs/design/normal-start.md). What it does change as it
+ * starts is Hallonia's own: it takes back the rights a demo recorded and left, and clears away tagged bodies that came
+ * back from a save and bed marks a stop left. Started with {@code -Dhallonia.spike.mode=demo} it is the demo of the
+ * project's own test servers, which prepares the server for its testers ({@link StartMode}). With any other value it
+ * does nothing. The checks are not in this plugin: their JAR starts with a class that extends this one and adds their
+ * mode.
  *
  * <p>In both modes the owners' records are live ({@link RecordUse#LIVE}), in every world and with no option, and the AI
  * loop's endpoint opens here, with the settings read once from the plugin's settings file, and closes when the plugin
@@ -58,10 +60,14 @@ public class CompanionPlugin extends JavaPlugin {
 
     @Override
     public final void onEnable() {
-        // Which build this is: the plugin's version ends in the commit it was built from.
-        getLogger().info("SPIKE|build|" + getPluginMeta().getVersion());
+        sayWhichBuild();
         String asked = System.getProperty(MODE_PROPERTY);
         StartMode.of(asked).ifPresentOrElse(this::startCompanions, () -> startInAnotherMode(asked));
+    }
+
+    /** The plugin's version ends in the commit it was built from. The checks' plugin says more. */
+    void sayWhichBuild() {
+        getLogger().info("SPIKE|build|" + getPluginMeta().getVersion());
     }
 
     /** The flag was given a value that is neither start: nothing starts. The checks' plugin knows one more. */

@@ -1,5 +1,5 @@
-"""Starts a real server with the plugin a server owner installs and no flag, and says whether that start changed
-anything of the server by itself (docs/design/normal-start.md).
+"""Starts a real server with the plugin a server owner installs and no flag, and says whether that start
+changed the server's difficulty or its operators, or ended it (docs/design/normal-start.md).
 
 How to call it: USAGE below; the Gradle task normalStartCheck puts the owner's jar in the folder and calls it. It is no
 part of a full run and adds no row to the checks' results: it says PASS or FAIL itself, by its exit status too.

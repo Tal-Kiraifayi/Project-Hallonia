@@ -256,6 +256,7 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
 
 // The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue. Under
 // the file name of the owner's jar, which it replaces: two jars of one plugin in a folder would be one too many.
+// At its start it says that it is the checks' build (SpikePlugin).
 val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
     description = "Puts the plugin with the checks in it in a check server's folder, for a run."
     dependsOn(requireCheckServer)
@@ -411,7 +412,7 @@ val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalSt
 
 tasks.register<Exec>("normalStartCheck") {
     group = "verification"
-    description = "Starts a check server with the plugin off, then with no flag, and fails if the plugin changed it."
+    description = "Starts a check server with the plugin off, then with no flag, and compares."
     dependsOn(putBackAfterStartCheck, installPluginForNormalStart)
     doFirst {
         commandLine(python, file("normal_start_check.py"), serverJava.get(), paperJar(),

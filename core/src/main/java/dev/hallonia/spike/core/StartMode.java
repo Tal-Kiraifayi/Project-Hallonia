@@ -7,7 +7,10 @@ import java.util.Optional;
  * companions are the same in both; the demo also prepares the server for a tester.
  */
 public enum StartMode {
-    /** A server somebody plays on: nothing of the server is changed by the start or by a join. */
+    /**
+     * A server somebody plays on: neither the start nor a join sets a difficulty or gives a right. The start does take
+     * back the rights a demo recorded and left, and clears away Hallonia's own tagged bodies and bed marks.
+     */
     NORMAL,
     /**
      * One of the project's own test servers: every world is made peaceful, a joining player is made an operator on a

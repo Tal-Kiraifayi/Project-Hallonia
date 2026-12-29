@@ -7,8 +7,9 @@ monsters. The design is [normal-start.md](design/normal-start.md).
   and what an operator can still do.
 - **Test rig:** `hallonia-body-spike.jar` in `plugins`, no `hallonia.spike` flag on the command line, a copy of a
   played world on `normal`, an unmodded client of the same Minecraft version. The companion is called "Ranger".
-- **Does not cover:** that the start by itself changes no difficulty and no operator, which `./gradlew normalStartCheck`
-  shows with nobody online, or anything the [headless checks](../spikes/body-paper/README.md#results) prove.
+- **Does not cover:** that the start by itself sets no difficulty and makes nobody an operator, which
+  `./gradlew normalStartCheck` shows with nobody online, or anything the
+  [headless checks](../spikes/body-paper/README.md#results) prove.
 - **Naming:** `docs/manualTest_<testname>.md`; this one is `normalStart`.
 
 ## Where it stands
@@ -26,7 +27,7 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 
 - **Steps:** Start the server. Read its log.
 - **Expected:** `SPIKE|normal start: ...`, then the ready line; `SPIKE|demo|difficulty|<world>|NORMAL` for the played
-  world. No line about `server-ip` or operators.
+  world. No warning about `server-ip`, and no line that says somebody was made an operator.
 - **Result:** Not run
 
 ### NS-02 A join gives a companion and no rights

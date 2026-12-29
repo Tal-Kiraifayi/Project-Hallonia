@@ -9,10 +9,10 @@ import org.bukkit.Bukkit;
  * build their arenas in the first world and shut the server down, which must never happen to a world by a slip of the
  * keyboard: so that mode has to be asked for by its exact name, and this class is in no JAR for a server owner.
  *
- * <p>In demo mode the start option {@code -Dhallonia.spike.records=live} lets the start check's driver answer the
- * console ({@link StartCheckDriver}), and only if the server's main world is the start check's own ({@link
- * #START_CHECK_WORLD}).
- * In any other world it is ignored, with one line.
+ * <p>Wherever companions start, in the demo and in the normal start alike, the start option
+ * {@code -Dhallonia.spike.records=live} lets the start check's driver answer the console ({@link StartCheckDriver}).
+ * Two things decide it, the option and the world, and not the mode: the server's main world has to be the start check's
+ * own ({@link #START_CHECK_WORLD}). In any other world the option is ignored, with one line.
  *
  * @platform.paper records-option: System.getProperty for the start option and World#getName of the first world, the
  *     main one, for where it counts. Tested in the stop and kill start check, a local run on 2026-12-27.
@@ -23,6 +23,13 @@ public final class SpikePlugin extends CompanionPlugin {
     private static final String RECORDS_PROPERTY = "hallonia.spike.records";
     /** The world name demo_start_check.py starts its servers with (WORLD there): the one the option counts in. */
     static final String START_CHECK_WORLD = "demo-start-check";
+
+    /** In every mode, because this JAR is installed under the file name, plugin name and version of the owner's. */
+    @Override
+    void sayWhichBuild() {
+        super.sayWhichBuild();
+        getLogger().info("SPIKE|checks build|this is the checks' build, not for a server people play on");
+    }
 
     @Override
     void startInAnotherMode(String asked) {

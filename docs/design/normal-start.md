@@ -6,13 +6,14 @@ Status: **Proposed**, 2026-12-29. First piece of a Paper prerelease; NeoForge is
 tester, and the one JAR also holds the checks, whose mode builds arenas in the first world and stops the server.
 
 **Decision.** `CompanionPlugin` (`src/main`) starts the same companions in one of two modes (`StartMode`, core). The
-checks' `SpikePlugin` (`src/headless`) extends it and adds the mode `checks`. With no flag: the normal start. With
+checks' `SpikePlugin` (`src/headless`) extends it and adds the mode `checks`. With no flag: the normal start, which
+sets no difficulty and gives no rights; at its start it only cleans up after Hallonia itself (the table). With
 `demo`: the demo, as before. `checks` in the owner's JAR, or any other value (`off`, a slip): nothing starts, one line.
 
 **JARs, both from `./gradlew check`.** `hallonia-body-spike.jar` (main, core) is the owner's; `installPlugin` and
 `redeploy.sh` use it, so testers play what an owner installs. `hallonia-body-spike-checks.jar` (all three layers) is
 for `headlessRun`, `demo_start_check.py` and `stop_kill_check.py`; it is installed under the owner's file name, so no
-folder holds two plugins of one name. The check totals stay.
+folder holds two plugins of one name, and says at its start that it is the checks' build. The check totals stay.
 
 | Side effect of the demo | Normal start |
 |---|---|
