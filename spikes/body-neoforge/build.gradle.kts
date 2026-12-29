@@ -9,7 +9,7 @@
 //   gradlew runServerModOff -PmodOffWorld=<name>
 //                                the same start with no mode, in the world named: the mod does nothing
 //
-// The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper spike does: demo
+// The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper plugin does: demo
 // plays, checks runs the checks and stops the server, anything else or nothing does nothing.
 import java.time.Duration
 import java.util.zip.ZipFile

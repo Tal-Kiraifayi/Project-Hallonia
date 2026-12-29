@@ -30,8 +30,9 @@ import org.slf4j.Logger;
  * ({@link CompanionSession}, driven by {@link DemoEvents}), and the rule that keeps a companion's body out of a level
  * unless the mod made it ({@link BodyEntry}). Both modes register that rule. With anything else, or nothing, it does
  * nothing and logs one line saying so: the checks build their arenas in the overworld and stop the server, which must
- * never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason as the Paper
- * spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
+ * never happen to a world by a slip of the keyboard. The same switch and values as the Paper plugin's
+ * {@code SpikePlugin}, which with nothing given makes its normal start (docs/design/normal-start.md). Which Gradle
+ * task sets which value is in the README.
  *
  * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
  *

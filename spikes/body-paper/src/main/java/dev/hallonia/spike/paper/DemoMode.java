@@ -18,6 +18,7 @@ import dev.hallonia.spike.core.SecondLoginNotes;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
+import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -58,9 +59,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 /**
- * The visual demo: everyone who joins gets one companion to look at. It exists because the headless checks
- * cannot say what an unmodded client draws (legs, arm swing, skin, name, pack and trade screens).
- * Constructing it changes nothing on the server; {@link #start()} wires it in.
+ * Companions for the players of a server: everyone who joins gets one. Made for the visual demo, which its name is
+ * from, and since the normal start (docs/design/normal-start.md) what an ordinary server runs too; {@link StartMode}
+ * says which, and the demo alone changes the server for its testers. Constructing it changes nothing on the server;
+ * {@link #start()} wires it in.
  *
  * <p>Who has which companion, and what a throw from one does, is the core's {@link CompanionSession}, the same one the
  * NeoForge mod uses. This is Paper's side of it: the handlers, the companions' maker, the server's log and the AI loop
@@ -69,7 +71,8 @@ import org.bukkit.plugin.Plugin;
  * @platform.paper session-trouble: What a companion threw is one severe line of the server's log, with its stack trace;
  *     what the session does about it is the core's.
  * @platform.paper join-operator-rights: VisitOperatorRights gives a joining tester operator rights for the visit, only
- *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
+ *     in the demo and on a server that listens on this machine only, and takes them back on quit, at the stop and at
+ *     the next start.
  * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the
  *     kept-place minutes among them.
  * @platform.paper second-login-cause: A leave caused by a second login of the same account is told by a
@@ -88,13 +91,13 @@ import org.bukkit.plugin.Plugin;
 final class DemoMode implements Listener, CompanionRoster {
     /**
      * The name the demo gives each companion it makes, on join and on {@code /companion fresh}: defined here, where
-     * companions are made, and read only by the makers. Every other part gets the name from what it holds: the companion,
-     * their worker, or the name it was made with (known issue M8).
+     * companions are made, and read only by the makers. Every other part gets the name from what it holds: the
+     * companion, their worker, or the name it was made with (known issue M8).
      */
     static final String COMPANION_NAME = "Ranger";
     /** The file, in the record folder, that holds the ids of the players this demo made operators. */
     static final String RIGHTS_RECORD = "operator-rights-given.txt";
-    private static final SessionWords WORDS = new SessionWords(COMPANION_NAME, "SPIKE|demo|", DemoMode::welcome);
+    private static final SessionWords WORDS = new SessionWords(COMPANION_NAME, "SPIKE|demo|", JoinLines::welcome);
     private final Plugin plugin;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
@@ -116,6 +119,7 @@ final class DemoMode implements Listener, CompanionRoster {
     private final VisitOperatorRights operators;
     private final RequestScreens requests;
     private final CompanionCommand command;
+    private final StartMode mode;
     private final boolean testersAreOperators;
     private final CompanionSettings settings;
     /** Who was kicked for a second login and has not quit or joined since: how their leave is told apart. */
@@ -137,9 +141,9 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /**
      * A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system
-     * clock. {@code recordFolder} is where it keeps the record of the operator rights it gives: the plugin's data folder
-     * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
-     * would take back each other's rights.
+     * clock. {@code recordFolder} is where it keeps the record of the operator rights it gives: the plugin's data
+     * folder in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a
+     * folder would take back each other's rights.
      */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, Path recordFolder, RecordUse use) {
         this(plugin, held, beds, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder, use);
@@ -153,14 +157,18 @@ final class DemoMode implements Listener, CompanionRoster {
         this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, use);
     }
 
-    /** As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. */
+    /**
+     * As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. The
+     * demo, as every constructor the checks use makes it; {@link #withSettingsFile} is told which start it is.
+     */
     DemoMode(Plugin plugin, StoredPackMaker maker, LoopCompanions loop, CompanionSettings settings,
              InstantSource clock, Path recordFolder, RecordUse use) {
-        this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker));
+        this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker), StartMode.DEMO);
     }
 
     private DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-                     Path recordFolder, Way way) {
+                     Path recordFolder, Way way, StartMode mode) {
+        this.mode = mode;
         this.records = way.records();
         this.settings = settings;
         this.plugin = plugin;
@@ -169,10 +177,10 @@ final class DemoMode implements Listener, CompanionRoster {
                 new SessionWords(WORDS.name(), WORDS.linePrefix(), this::welcomeAfterTheSeam),
                 closingScreensFirst(way.maker()), new JoinRule(settings, clock), recorded(telling(loop)),
                 logOf(plugin), settings.secondLoginWait(), clock);
-        this.command = new CompanionCommand(this, requests, loop);
+        this.command = new CompanionCommand(this, requests, loop, mode);
         loop.leavesBy(this::leaveFor);
         loop.returnsBy(this::returnFor);
-        this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
+        this.testersAreOperators = mode == StartMode.DEMO && listensOnThisMachineOnly(Bukkit.getIp());
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
                 operatorLines(plugin, Level.WARNING));
@@ -193,26 +201,22 @@ final class DemoMode implements Listener, CompanionRoster {
         };
     }
 
-    private static String welcome(String name) {
-        return JoinLines.welcome(name, CompanionCommand.HELP);
-    }
-
     private String welcomeAfterTheSeam(String name) {
         beforeWelcome.run();
-        return welcome(name);
+        return JoinLines.welcome(name, CompanionCommand.help(mode));
     }
 
     /**
-     * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
-     * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
-     * the operator rights it gives in {@code recordFolder}; its owners' records in the way {@code use} says
-     * ({@link RecordUse}): live for the plugin's own demo ({@link SpikePlugin}).
+     * What the plugin's start makes, in the {@code mode} it was started in: the companion's settings read from the
+     * plugin's settings file ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to
+     * {@code log}; its record of the operator rights it gives in {@code recordFolder}; its owners' records in the way
+     * {@code use} says ({@link RecordUse}): live for the plugin's own start ({@link CompanionPlugin}).
      */
     static DemoMode withSettingsFile(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop,
                                      Configuration settingsFile, Consumer<String> log, InstantSource clock,
-                                     Path recordFolder, RecordUse use) {
-        return new DemoMode(plugin, companionsOf(plugin, held, beds), loop,
-                CompanionSettingsFile.read(settingsFile, log), clock, recordFolder, use);
+                                     Path recordFolder, RecordUse use, StartMode mode) {
+        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder,
+                wayOf(use, plugin, companionsOf(plugin, held, beds)), mode);
     }
 
     /**
@@ -603,16 +607,14 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * Registers the demo's listeners and makes every world peaceful. The operator rights a stop left behind are taken
-     * back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
+     * Registers the listeners and, in the demo alone, makes every world peaceful. The operator rights a stop left
+     * behind are taken back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
      */
     void start() {
-        if (!testersAreOperators) {
-            plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
+        if (mode == StartMode.DEMO) {
+            prepareTheServerForTesters();
         }
         Bukkit.getPluginManager().registerEvents(requests, plugin);
-        // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
-        Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
         Bukkit.getPluginManager().registerEvents(this, plugin);
         windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         if (SavingSetting.isDisabledNow()) {
@@ -622,16 +624,26 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
     }
 
+    /** What a server somebody plays on must never have done to it by a plugin's start. */
+    private void prepareTheServerForTesters() {
+        if (!testersAreOperators) {
+            plugin.getLogger().warning(
+                    "SPIKE|demo|server-ip is not this machine only, so players are not made operators");
+        }
+        // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
+        Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
+    }
+
     /**
      * Reconciling: every id in the record is a right the demo gave and did not take back, because the server was
      * stopped without a quit or the plugin's stop. Each is taken back, whatever the server listens on now, the player
-     * online or not. The plugin's start calls this before anything else in demo mode, so that nothing which fails after
-     * it can leave a right behind: it needs the record's folder, the log and the game's operator list, and no settings
-     * and no demo. The plugin is enabled while the server loads its worlds, before its first tick, and a joining player
-     * is only handled in a tick (MinecraftServer#loadLevel and #tickChildren in the game's source), so nobody has joined
-     * yet. The rule made here finds nobody present and may give no right, and it is gone before a demo over the same
-     * folder is made: one record has one owner at a time. The headless check of a hard stop calls it directly; that the
-     * start calls it, and first, is shown by demo_start_check.py, which starts a server as the demo.
+     * online or not. The plugin's start calls this before anything else, in a normal start too, so that nothing which
+     * fails after it can leave a right behind: it needs the record's folder, the log and the game's operator list, and
+     * no settings and no demo. The plugin is enabled while the server loads its worlds, before its first tick, and a
+     * joining player is only handled in a tick (MinecraftServer#loadLevel and #tickChildren in the game's source), so
+     * nobody has joined yet. The rule made here finds nobody present and may give no right, and it is gone before a
+     * demo over the same folder is made: one record has one owner at a time. The headless check of a hard stop calls it
+     * directly; that the start calls it, and first, is shown by demo_start_check.py, which starts a server as the demo.
      */
     static void takeBackRightsLeftFromAStop(Plugin plugin, Path recordFolder) {
         new VisitOperatorRights(false, rightsRecord(recordFolder), new OperatorRightsById(nobody -> null),
@@ -751,8 +763,8 @@ final class DemoMode implements Listener, CompanionRoster {
         Player player = event.getPlayer();
         kicked.joined(player.getUniqueId());
         playersPresent.put(player.getUniqueId(), player);
-        // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
-        // reach, and only for the visit: they are taken back on quit, when the plugin stops, and at the next start
+        // Operator rights let the tester use /time, /gamemode and /summon. Only in the demo, on a server nobody else
+        // can reach, and only for the visit: they are taken back on quit, when the plugin stops, and at the next start
         // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
         operators.joined(player.getUniqueId(), player.isOp());
         UUID ownerId = player.getUniqueId();

@@ -463,8 +463,8 @@ class CommandTest(unittest.TestCase):
         sources = HERE / "src" / "headless" / "java" / "dev" / "hallonia" / "spike" / "paper"
         self.assertIn(f'LINE = "{start_check.DRIVER_ANSWERS}"',
                       (sources / "StartCheckDriver.java").read_text(encoding="utf-8"))
-        self.assertIn(f'"{start_check.LIVE_IN_USE.removesuffix("LIVE")}"',
-                      (sources / "SpikePlugin.java").read_text(encoding="utf-8"))
+        start_class = HERE / "src" / "main" / "java" / "dev" / "hallonia" / "spike" / "paper" / "CompanionPlugin.java"
+        self.assertIn(f'"{start_check.LIVE_IN_USE.removesuffix("LIVE")}"', start_class.read_text(encoding="utf-8"))
 
     def test_the_world_is_the_checks_own_and_is_given_on_the_command_line(self):
         command = start_check.demo_command("java", Path("server/paper-1.jar"))

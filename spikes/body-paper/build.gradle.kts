@@ -1,4 +1,4 @@
-// Throwaway spike: a Paper plugin that proves the companion body through the public Paper API only.
+// The Paper plugin, through the public Paper API only, and the checks that prove it in a real server.
 //
 //   gradlew check            builds everything and runs the unit tests of the core. No server needed.
 //   gradlew test             runs the adapter's own unit tests only; the core's run with check (or :core:test).
@@ -6,8 +6,12 @@
 //
 // Three layers, each compiled against the ones before it and nothing else:
 //   core      (core/, a build of its own that this one includes)   rules with no game class
-//   main      (src/main)           the Paper adapter and the demo, against the Paper API only
-//   headless  (src/headless)       the check harness, the checks and the plugin's entry point
+//   main      (src/main)           the Paper adapter, its normal start and its demo, against the Paper API only
+//   headless  (src/headless)       the check harness, the checks and the plugin's start class for them
+//
+// Two jars of one build (docs/design/normal-start.md):
+//   hallonia-body-spike.jar         core and main: what a server owner installs, and what testers play (redeploy.sh)
+//   hallonia-body-spike-checks.jar  all three layers: what a run of the checks installs, under the first one's name
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.Duration
@@ -77,6 +81,16 @@ tasks.test {
     systemProperty("hallonia.evaluationSet", evaluationSet.asFile.absolutePath)
     // The argument cases, which the game's argument checks must answer as each case expects.
     systemProperty("hallonia.orderArgumentCases", orderArgumentCases.asFile.absolutePath)
+    // The two jars and the checks' own classes: which jar holds what (PluginJarsTest).
+    val ownersJar = tasks.jar.flatMap { it.archiveFile }
+    val checksJar = tasks.named<Jar>("checksJar").flatMap { it.archiveFile }
+    inputs.files(ownersJar, checksJar)
+    val headlessClasses = headless.java.classesDirectory
+    doFirst {
+        systemProperty("hallonia.ownersJar", ownersJar.get().asFile.absolutePath)
+        systemProperty("hallonia.checksJar", checksJar.get().asFile.absolutePath)
+        systemProperty("hallonia.headlessClasses", headlessClasses.get().asFile.absolutePath)
+    }
     // The files are inputs, so an edit to any of them runs the tests again rather than leaving them up to date.
     inputs.file(toolList)
     inputs.file(evaluationSet)
@@ -108,19 +122,29 @@ val buildCommit: String by lazy {
     else buildStamp.take(7) + (if (buildStamp.endsWith("-dirty")) "-dirty" else "")
 }
 
-tasks.processResources {
-    val commit = buildCommit
-    inputs.property("buildCommit", commit)
+/** Fills in plugin.yml, which is written once: the build, and the class that jar's plugin starts with. */
+fun ProcessResources.fillInDescriptor(startClass: String) {
+    val values = mapOf("buildCommit" to buildCommit, "startClass" to startClass)
+    inputs.properties(values)
     filesMatching("plugin.yml") {
-        expand("buildCommit" to commit)
+        expand(values)
     }
+}
+
+tasks.processResources {
+    fillInDescriptor("dev.hallonia.spike.paper.CompanionPlugin")
     // Copied as it is, so the jar serves the file's words unchanged.
     from(toolList)
 }
 
-tasks.jar {
-    archiveFileName = "hallonia-body-spike.jar"
-    from(headless.output)
+// The checks' own copy of the descriptor, from the same file.
+tasks.named<ProcessResources>("processHeadlessResources") {
+    from(sourceSets.main.map { it.resources.matching { include("plugin.yml") } })
+    fillInDescriptor("dev.hallonia.spike.paper.SpikePlugin")
+}
+
+/** The core's classes, inside a plugin jar. */
+fun Jar.holdTheCore() {
     // Paper loads a plugin's libraries from Maven Central only, so the core travels inside the plugin jar, as its
     // classes; the core jar's own manifest is not one of them.
     from(coreJar.elements.map { jars -> jars.map { zipTree(it) } }) {
@@ -128,10 +152,27 @@ tasks.jar {
     }
 }
 
-// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them. It also
-// runs the core's unit tests, once: an included build's tasks run only when a task here depends on them.
+// What a server owner installs: no class of the checks is in it (PluginJarsTest).
+val pluginFileName = "hallonia-body-spike.jar"
+tasks.jar {
+    archiveFileName = pluginFileName
+    holdTheCore()
+}
+
+val checksJar = tasks.register<Jar>("checksJar") {
+    description = "Builds the plugin with the checks in it, for a check server only."
+    archiveFileName = "hallonia-body-spike-checks.jar"
+    from(sourceSets.main.map { it.output }) {
+        exclude("plugin.yml")
+    }
+    from(headless.output)
+    holdTheCore()
+}
+
+// "check" has to mean the whole plugin builds: the checks' jar holds all three layers, both start classes among them.
+// It also runs the core's unit tests, once: an included build's tasks run only when a task here depends on them.
 tasks.check {
-    dependsOn(tasks.jar)
+    dependsOn(tasks.jar, checksJar)
     dependsOn(gradle.includedBuild("core").task(":check"))
 }
 
@@ -213,11 +254,14 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
     commandLine(python, file("check_server.py"), serverDir.asFile)
 }
 
-// The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue.
+// The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue. Under
+// the file name of the owner's jar, which it replaces: two jars of one plugin in a folder would be one too many.
 val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
-    description = "Puts the plugin jar in a check server's folder, for a run."
+    description = "Puts the plugin with the checks in it in a check server's folder, for a run."
     dependsOn(requireCheckServer)
-    from(tasks.jar)
+    from(checksJar) {
+        rename { pluginFileName }
+    }
     into(serverDir.dir("plugins"))
 }
 

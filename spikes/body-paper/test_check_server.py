@@ -14,11 +14,13 @@ The Gradle tests build the plugin, as CI's job does before it runs these tests, 
 import builtins
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -205,6 +207,22 @@ class GradleTest(GradleCase):
     def test_with_continue_too_no_task_of_the_run_writes_in_a_refused_folder(self):
         # --continue runs every task that does not depend on the one that failed, so only a dependency holds here.
         self.assert_refused_and_untouched("--continue", "headlessChecks")
+
+    def start_class_installed(self):
+        """The start class of the one jar in the plugins folder."""
+        [jar] = (self.folder / "plugins").iterdir()
+        self.assertEqual(jar.name, "hallonia-body-spike.jar")
+        with zipfile.ZipFile(jar) as opened:
+            descriptor = opened.read("plugin.yml").decode("utf-8")
+        return re.search(r"^main: .*\.(\w+)\r?$", descriptor, re.MULTILINE).group(1)
+
+    def test_a_run_installs_the_checks_jar_in_the_owners_jars_place_and_back(self):
+        (self.folder / check_server.MARKER).touch()
+        for task, start_class in (("installPlugin", "CompanionPlugin"), ("installPluginForChecks", "SpikePlugin")):
+            with self.subTest(task=task):
+                done = self.gradle(task)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(self.start_class_installed(), start_class)
 
     def test_the_guard_runs_with_the_interpreter_it_is_given(self):
         (self.folder / check_server.MARKER).touch()

@@ -47,7 +47,9 @@ USAGE = ("usage: python prove_paper_world_conversion.py <java> <the Paper check 
 RUN_FOLDER = HERE / "run"
 LIMITS = Limits(start=600, stop=120)  # Gradle's first start of the day is the slow one.
 REPLY_LIMIT = 15
-NOT_STARTED = "SPIKE|not started"  # The mod and the plugin with the mode left unset: they do nothing and say so.
+# Paper's plugin starts companions when its mode is left unset, so it is given a value that is no mode of it.
+PAPER_MODE_OFF = "-Dhallonia.spike.mode=off"
+NOT_STARTED = "SPIKE|not started"  # The mod with no mode, the plugin with it off: they do nothing and say so.
 CHAT = "System chat: "  # How each server prints a console command's answer.
 MISSING_PACK = "Missing data pack paper"
 COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -70,7 +72,7 @@ NEOFORGE_ALLOWED = (
     ("Advanced terminal features are not available in this environment", f"the console is a pipe, {_SET_UP}"),
 )
 PAPER_ALLOWED = (
-    (NOT_STARTED, "the plugin with its mode property absent: it does nothing and says so at ERROR"),
+    (NOT_STARTED, "the plugin with its mode property off: it does nothing and says so at ERROR"),
     ("Failed to get system info for", f"the system report, {_SET_UP}"),
     ("Unable to locate English counter names", f"the performance counters, {_SET_UP}"),
     ("Invalid registry value type detected for PerfOS counters", f"the performance counters, {_SET_UP}"),
@@ -153,7 +155,7 @@ def refuse_checks_mode(command):
 
 
 def paper_command(java, jar, world):
-    return [java, "-Xmx2G", "-jar", jar.name, "--nogui", "--world", world]
+    return [java, "-Xmx2G", PAPER_MODE_OFF, "-jar", jar.name, "--nogui", "--world", world]
 
 
 # Windows' own bash.exe starts WSL, where this checkout's gradlew and Java are not the ones meant.

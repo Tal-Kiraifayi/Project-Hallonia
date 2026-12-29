@@ -16,7 +16,7 @@ import org.bukkit.event.server.ServerCommandEvent;
 /**
  * Refuses, before it runs, a summon of a mannequin whose data's tags hold the companion's tag: its sender is told the
  * core's line ({@link SummonLines#refused}) once, in red. Every other command is the game's; the entry rule
- * ({@link BodyEntry}) stays underneath. Registered in both modes ({@link SpikePlugin}).
+ * ({@link BodyEntry}) stays underneath. Registered in every mode ({@link CompanionPlugin}).
  *
  * @platform.paper summon-refusal: Paper's API has no event with the parsed command, so the core's SummonText reads
  *     the text. Three listeners at EventPriority.HIGHEST, so they read the text as every other plugin left it: ServerCommandEvent for

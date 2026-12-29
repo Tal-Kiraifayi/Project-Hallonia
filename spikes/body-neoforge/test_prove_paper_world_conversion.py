@@ -68,7 +68,7 @@ class AllowedLinesTest(unittest.TestCase):
                     self.assertEqual(proof.flagged([form.format("ERROR", text + " and the rest")], allowed), [])
 
     def test_paper_names_its_logger_or_plugin_in_brackets_before_the_text(self):
-        line = "[19:25:59 ERROR]: [HalloniaBodySpike] SPIKE|not started: -Dhallonia.spike.mode must be ..."
+        line = "[19:25:59 ERROR]: [HalloniaBodySpike] SPIKE|not started: -Dhallonia.spike.mode was ..."
         self.assertEqual(proof.flagged([line], proof.PAPER_ALLOWED), [])
 
     def test_the_log_setups_own_warning_is_at_a_level_too(self):
@@ -181,7 +181,9 @@ class CommandTest(unittest.TestCase):
     def test_neither_start_is_in_checks_mode_and_such_a_line_is_refused(self):
         for command in (proof.paper_command("java", Path("paper-26.3.jar"), "w"), proof.neoforge_command("w")):
             proof.refuse_checks_mode(command)
-            self.assertFalse(any("hallonia.spike.mode" in part for part in command))
+        self.assertFalse(any("hallonia.spike.mode" in part for part in proof.neoforge_command("w")))
+        # With no mode the plugin would start companions in the world being proved.
+        self.assertIn("-Dhallonia.spike.mode=off", proof.paper_command("java", Path("paper-26.3.jar"), "w"))
         with self.assertRaises(proof.Refused):
             proof.refuse_checks_mode(["bash", "gradlew", "runServer", "-Dhallonia.spike.mode=checks"])
 

@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.StandingPlace;
+import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.items.Items;
@@ -1319,7 +1320,7 @@ final class DemoChecks {
             return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
                     LoopCompanions.NONE,
                     yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder,
-                    CheckDemoRecord.DEFAULT);
+                    CheckDemoRecord.DEFAULT, StartMode.DEMO);
         }
 
         @Override

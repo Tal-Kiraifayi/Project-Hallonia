@@ -86,7 +86,7 @@ final class RecipeBook {
     /**
      * Reads the recipes again when the server's data has been reloaded (known issue HAL-DEF-17). An errand in hand or
      * waiting holds the same book: a craft plans with it as it is made, so it follows; a smelt that has begun keeps the
-     * inputs it looked up. Registered in both modes.
+     * inputs it looked up. Registered in every mode.
      */
     static final class Reloads implements Listener {
         @EventHandler

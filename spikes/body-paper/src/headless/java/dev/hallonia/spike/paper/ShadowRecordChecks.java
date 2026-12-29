@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordShadow;
+import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.items.Items;
 import java.nio.file.Path;
@@ -146,7 +147,8 @@ final class ShadowRecordChecks {
     /** A demo as the plugin's start makes it, from an empty settings file and with its owners' records live. */
     static DemoMode liveDemo(HeldBodies held, BedMarks beds, Path recordFolder) {
         return DemoMode.withSettingsFile(RealPlayerChecks.plugin(), held, beds, LoopCompanions.NONE,
-                new YamlConfiguration(), line -> { }, InstantSource.system(), recordFolder, RecordUse.LIVE);
+                new YamlConfiguration(), line -> { }, InstantSource.system(), recordFolder, RecordUse.LIVE,
+                StartMode.DEMO);
     }
 
     /**
