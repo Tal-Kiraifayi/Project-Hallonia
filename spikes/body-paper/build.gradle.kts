@@ -403,6 +403,8 @@ val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
 val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalStart") {
     description = "Puts the plugin a server owner installs in a check server's folder, for the normal start check."
     dependsOn(requireCheckServer)
+    // Asked for together with a run of the checks: only once the run and its start checks are done with their jar.
+    mustRunAfter("stopKillCheck", "headlessChecks")
     from(tasks.jar)
     into(serverDir.dir("plugins"))
 }

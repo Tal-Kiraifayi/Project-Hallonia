@@ -45,7 +45,7 @@ if how == "stops the server" and not off:
     sys.exit(0)
 for line in sys.stdin:
     if line.strip() == "difficulty":
-        say("The difficulty is " + difficulty)
+        say("The difficulty is " + difficulty + "\\x1b[m")
     if line.strip() == "stop":
         break
 '''

@@ -13,6 +13,7 @@ It writes only in a check server's folder (check_server.py). The settings file i
 closed, is kept and put back as the demo's start check does (demo_start_check.py: files_kept).
 """
 
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,8 +31,8 @@ WORLD = "demo-normal-start"
 MODE_OFF = "-Dhallonia.spike.mode=off"
 NOT_STARTED = "SPIKE|not started"
 NORMAL_START = "SPIKE|normal start"
-# The game's own answer to its command "difficulty" (its English text commands.difficulty.query).
-DIFFICULTY = "The difficulty is "
+# The game's own answer to its command "difficulty" (its English text commands.difficulty.query, read in 26.1.2).
+DIFFICULTY = re.compile(r"The difficulty is (\w+)")
 PEACEFUL = "Peaceful"
 # The checks' run would have begun its arenas by then; the server has to be up still.
 STAYS_UP_SECONDS = 5
@@ -86,8 +87,8 @@ def problems(off, normal):
 def ask_difficulty(running):
     since = len(running.lines)
     running.send("difficulty")
-    line = running.wait_for(lambda each: DIFFICULTY in each, since, ANSWER_LIMIT)
-    return None if line is None else line.split(DIFFICULTY, 1)[1].split()[0].rstrip(".")
+    line = running.wait_for(DIFFICULTY.search, since, ANSWER_LIMIT)
+    return None if line is None else DIFFICULTY.search(line).group(1)
 
 
 def observe(start, server, output, limits, stays_up):
