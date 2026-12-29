@@ -482,6 +482,9 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 | `knockback_from_one_hit_matches_the_rule`, blocks pushed by one zombie's plain hit on a bare mannequin standing still | Tested: passed in two full runs on 2026-12-26, 1.989 measured. The game's rule at 0.4 works out to 1.989 (5.169 at the 1.0 of the check above); the check asks for it within 0.10 | Not built |
 | `slide_after_walking_matches_the_rule`, blocks slid after 80 ticks of walking, ice and stone | Tested: passed in two full runs on 2026-12-26, 1.688 and 0.256 measured. The game's rule works out to 1.688 on ice and 0.256 on stone, each within 0.05, and ice at least 4 times as far as stone | Not built |
 | `walk_pushes_a_body_once_however_often_called`, horizontal velocity after the steering is asked ten times in one tick | At least one and at most one ordinary walking push (0.098 on stone) | Not built |
+| `sprint_through_water_keeps_a_players_nine_tenths`, blocks in 80 ticks walked at a sprint in water | Hypothesis (not run): a sprinting player's sum works out to 13.72 (push 0.0196, keep 0.9, 79 ticks moved), within 0.5; a body that kept 0.8 would cover 7.35 | Not built |
+| `sprint_jump_pushes_a_players_twenty_six_thousandths`, the speed in x after each tick of a sprinting jump in the air | Hypothesis (not run): 0.91 times (the speed before the call + 0.02548) on every tick that began and ended in the air, within 0.0005 (a walk's push would be 0.0053 off), at least 5 such ticks | Not built |
+| `sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player`, the mean speed across ticks 30 to 70 over water three deep, kept afloat | Hypothesis (not run): more than 0.15 (a walk afloat is under 0.138) and at most 0.283 (a sprint's top in the air), from the rule | Not built |
 | `step_up_slab` | PASS, crossed at tick 41 | tick 41 |
 | `jump_full_block` | PASS, crossed at tick 50 | tick 49 |
 

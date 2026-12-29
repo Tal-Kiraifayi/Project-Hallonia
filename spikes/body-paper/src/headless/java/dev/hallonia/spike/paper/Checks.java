@@ -33,6 +33,7 @@ final class Checks {
         List<Check> checks = new ArrayList<>();
         checks.addAll(TargetingChecks.all());
         checks.addAll(MovementChecks.all());
+        checks.addAll(SprintChecks.all());
         checks.addAll(CombatChecks.all());
         checks.addAll(DemoBodyChecks.all());
         checks.addAll(ItemUseChecks.all());
