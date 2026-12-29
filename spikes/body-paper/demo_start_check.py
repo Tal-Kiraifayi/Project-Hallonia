@@ -206,7 +206,8 @@ def row(case, facts):
             f" the right back: {yes_or_no(facts.said_taken_back)}; the right left,"
             f" in the record: {yes_or_no(facts.in_record)}, on the operator list: {yes_or_no(facts.on_list)} (operators on"
             f" it: {'not read' if facts.operators is None else facts.operators}); the live record in use:"
-            f" {yes_or_no(facts.live_in_use)}; the start check's driver answered: {yes_or_no(facts.driver_answered)};"
+            f" {yes_or_no(facts.live_in_use)}; the start check's driver answered (within {SILENCE} seconds, or while"
+            f" the server stopped): {yes_or_no(facts.driver_answered)};"
             f" the server started here is gone,"
             f" {ending}; the files changed are put back")
     detail = "; ".join(found) + ". Seen: " + seen if found else seen
@@ -432,10 +433,11 @@ class DemoServer:
 
 
 def driver_answers(running):
-    """Whether the start check's driver answers a line typed for it into the console of a server that is up."""
+    """Types a line for the start check's driver into the console of a server that is up. The place in the server's
+    lines where it was typed, and whether an answer came within the silence."""
     since = len(running.lines)
     running.send(f"startcheck join {uuid.uuid4()}")
-    return running.wait_for(lambda line: DRIVER_ANSWERS in line, since, SILENCE) is not None
+    return since, running.wait_for(lambda line: DRIVER_ANSWERS in line, since, SILENCE) is not None
 
 
 def observe(case, command, server, output, limits):
@@ -444,7 +446,7 @@ def observe(case, command, server, output, limits):
     player = uuid.uuid4()
     (server / SETTINGS).write_text(case.settings, encoding="utf-8", newline="\n")
     leave_a_right(server, player)
-    in_record = on_list = operators = driver_answered = None
+    in_record = on_list = operators = driver_answered = asked_at = None
     with DemoServer(command, server, output) as running:
         up = running.wait_until_up(limits.start)
         if up:
@@ -452,8 +454,11 @@ def observe(case, command, server, output, limits):
             operators = len(listed)
             on_list = any(entry.get("uuid") == str(player) for entry in listed)
             in_record = is_in_record(server, player)
-            driver_answered = driver_answers(running)
+            asked_at, driver_answered = driver_answers(running)
         ended_by_stop = running.stop(limits.stop)
+    if asked_at is not None and not driver_answered:
+        # A driver that answers late, while the server stops, is there all the same: its lines are read too.
+        driver_answered = any(DRIVER_ANSWERS in line for line in running.lines[asked_at:])
     failed = any(ENABLING_FAILED in line for line in running.lines)
     said_taken_back = any(TAKEN_BACK_AT_START in line for line in running.lines)
     return Facts(up=up, failed=failed, failed_on_settings=failed and any(OVERFLOWED in line for line in running.lines),
