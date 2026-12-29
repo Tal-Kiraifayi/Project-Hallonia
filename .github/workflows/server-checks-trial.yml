@@ -13,14 +13,163 @@ permissions:
   contents: read
 
 env:
-  # Issue 129, step 4 (homes and beds), at 8a7fbcd73cee40d38a03b500db5abea9926faf3f. Five passes of Paper and five of NeoForge.
-  BASELINE: 8a7fbcd73cee40d38a03b500db5abea9926faf3f
+  # The normal start and the two JARs, joined with step 4 of issue 129, at 0ee9fe473aa096a07861c5881a6eed8ea0e68837. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 0ee9fe473aa096a07861c5881a6eed8ea0e68837
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 8a7fbcd73cee40d38a03b500db5abea9926faf3f
+  RELOAD_COMMIT: 0ee9fe473aa096a07861c5881a6eed8ea0e68837
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
 jobs:
+  # No server: which JAR holds what, and whether the tested commit has a normal start at all.
+  jars:
+    if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
+    name: the JARs, no server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      normal_start: ${{ steps.tested.outputs.normal_start }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASELINE }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trial-branch
+          sparse-checkout: .github/trial
+          persist-credentials: false
+      - name: Take the scripts out of the tested tree
+        run: |
+          mv trial-branch/.github/trial/*.py "$RUNNER_TEMP/"
+          rm -rf trial-branch
+          [ -z "$(git status --porcelain)" ]
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: What the tested commit has
+        id: tested
+        working-directory: spikes/body-paper
+        run: |
+          if [ -f normal_start_check.py ]; then has=true; else has=false; echo "::notice::no normal start in this commit: its jobs are skipped"; fi
+          echo "normal_start=$has" >> "$GITHUB_OUTPUT"
+      - name: Build the JARs, and read what each holds
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          tasks=(jar)
+          if grep -q 'hallonia-body-spike-checks.jar' build.gradle.kts; then tasks+=(checksJar); fi
+          ./gradlew --console=plain "${tasks[@]}"
+          python3 "$RUNNER_TEMP/jars.py" pair . | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The normal start, with the JAR a server owner installs: five passes, each on a machine and in a world of its own, and
+  # two red proofs: the same check once more with a fault put in on purpose, where the CHECK must fail. Such a job is green
+  # only if the check failed by the line meant for that fault alone, and red if it passed or failed by another one.
+  normal-start:
+    needs: jars
+    # Also when the job above failed: these jobs build their own JAR and judge it themselves.
+    if: ${{ !cancelled() && github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi' && needs.jars.outputs.normal_start == 'true' }}
+    name: normal start ${{ matrix.red && format('red proof ({0}), the check must fail', matrix.red) || format('run {0}', matrix.case) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ['1', '2', '3', '4', '5']
+        include:
+          - { case: red-proof-peaceful, red: peaceful }
+          - { case: red-proof-operator, red: operator }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASELINE }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trial-branch
+          sparse-checkout: .github/trial
+          persist-credentials: false
+      - name: Take the scripts out of the tested tree
+        run: |
+          mv trial-branch/.github/trial/*.py "$RUNNER_TEMP/"
+          rm -rf trial-branch
+          [ -z "$(git status --porcelain)" ]
+          python3 "$RUNNER_TEMP/faults.py" spikes/body-paper --check
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      # As the checks' server below, with a difficulty that is not peaceful: on a peaceful one the check proves nothing.
+      - name: Set up a check server that is not peaceful
+        working-directory: spikes/body-paper
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(command -v python3)" "$RUNNER_TEMP/bin/python"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          mkdir -p server/plugins/bStats
+          cd server
+          curl -fsSL -o "$PAPER_JAR" "https://fill-data.papermc.io/v1/objects/$PAPER_SHA256/$PAPER_JAR"
+          echo "$PAPER_SHA256  $PAPER_JAR" | sha256sum --check
+          java -Dpaperclip.patchonly=true -jar "$PAPER_JAR"
+          echo 'eula=true' > eula.txt
+          printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25641' 'server-ip=127.0.0.1' 'online-mode=true' \
+            'pause-when-empty-seconds=0' 'level-name=world' 'difficulty=normal' > server.properties
+          echo 'enabled: false' > plugins/bStats/config.yml
+          touch .hallonia-check-server
+
+      # The check ends a server that does not come up (3 minutes) or does not stop (1 minute) itself, and fails. If the
+      # check itself never ends, the 12 minutes here fail the step, and the step's own limit stands behind them.
+      - name: The normal start check
+        if: ${{ !matrix.red }}
+        timeout-minutes: 15
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          out=build/normal-start; mkdir -p "$out"
+          ./gradlew --console=plain jar  # Not in the 12 minutes.
+          status=0
+          timeout --kill-after=30 12m ./gradlew --console=plain normalStartCheck > "$out/gradle.txt" 2>&1 || status=$?
+          cat "$out/gradle.txt"
+          said=$(grep '^normal start check: ' "$out/gradle.txt" || true)
+          echo "exit status $status; ${said:-the check said nothing}" | tee "$out/result.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then echo "::error::the normal start check did not end within 12 minutes"; fi
+          [ "$status" -eq 0 ]
+          [[ "$said" == 'normal start check: PASS. Seen: '* ]]
+          python3 "$RUNNER_TEMP/jars.py" installed . owners
+
+      - name: The red proof, the same check on a normal start with a fault
+        if: matrix.red
+        timeout-minutes: 15
+        working-directory: spikes/body-paper
+        env:
+          FAULT: ${{ matrix.red }}
+        run: |
+          set -euo pipefail
+          status=0
+          python3 "$RUNNER_TEMP/faults.py" . build/normal-start --normal-start "$FAULT" || status=$?
+          cat build/normal-start/result.txt >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the normal start's logs and result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: normal-start-${{ matrix.case }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            spikes/body-paper/build/normal-start
+            spikes/body-paper/build/normal_start_*.log
+            spikes/body-paper/server/logs
+            spikes/body-paper/server/crash-reports
+
   server-checks:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
@@ -70,15 +219,15 @@ jobs:
         with:
           ref: ${{ matrix.platform == 'reload' && env.RELOAD_COMMIT || env.BASELINE }}
           persist-credentials: false
-      # The script of the starts with faults is this branch's; it is moved out of the tested tree at once.
+      # The scripts are this branch's; they are moved out of the tested tree at once.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: trial-branch
           sparse-checkout: .github/trial
           persist-credentials: false
-      - name: Take the script out of the tested tree
+      - name: Take the scripts out of the tested tree
         run: |
-          mv trial-branch/.github/trial/faults.py "$RUNNER_TEMP/faults.py"
+          mv trial-branch/.github/trial/*.py "$RUNNER_TEMP/"
           rm -rf trial-branch
           [ -z "$(git status --porcelain)" ]
           python3 "$RUNNER_TEMP/faults.py" spikes/body-paper --check
@@ -119,6 +268,15 @@ jobs:
           } > spigot.yml
           echo 'enabled: false' > plugins/bStats/config.yml
           touch .hallonia-check-server
+
+      # The build itself puts the JAR with the checks in the folder: a JAR of its own where the commit makes one, the only
+      # one where it doesn't. With a JAR that lacks them the server would start nothing and never stop, so it is read first.
+      - name: Paper, the JAR installed for the checks holds them
+        if: matrix.platform == 'paper' || matrix.platform == 'reload'
+        working-directory: spikes/body-paper
+        run: |
+          ./gradlew --console=plain installPluginForChecks
+          python3 "$RUNNER_TEMP/jars.py" installed . checks
 
       # Meant to stay (trial run 4): the Paper check world is kept from run to run, as on a workstation. A fresh world stalls
       # the server in garbage collection (runs 1 to 3). The world comes from a cache; a miss makes it in pass 1, and the gate
