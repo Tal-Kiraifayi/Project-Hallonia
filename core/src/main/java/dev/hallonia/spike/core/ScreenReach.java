@@ -7,6 +7,9 @@ package dev.hallonia.spike.core;
  * {@code Player.isWithinBlockInteractionRange(pos, 4.0)}; the range is {@link Reach#BLOCK_REACH}). A companion is no
  * block, so the nearest point of their body's box stands for the block's cube. Another world is always too far.
  *
+ * <p>4.5 is the survival range. In creative the game's range is 5.0 and a chest allows 9 blocks; this rule takes the
+ * survival figure for both, and the creative figure is not asked for.
+ *
  * <p>The owner's decision, issue 115, 2026-12-25: the request screen opens only when near, "about as for a chest",
  * and closes if they walk away.
  */

@@ -101,6 +101,10 @@ final class AwayOrderChecks {
         volatile int dueAt = -1;
         private volatile boolean ticking = true;
 
+        /** Called in the tick the area is let go, just before it goes: the body is still there. Nothing by default. */
+        void beforeTheAreaGoes() {
+        }
+
         /** True to stop the companion's ticks on the tick their area is let go, so that their own tick never sees the body go. */
         abstract boolean freezesAsItsAreaGoes();
 
@@ -128,6 +132,7 @@ final class AwayOrderChecks {
             DemoCompanion companion = owner.companion();
             if (tick == LET_GO_AT) {
                 ticking = !freezesAsItsAreaGoes();
+                beforeTheAreaGoes();
                 area.letGo();
             }
             if (ticking) {
@@ -714,6 +719,9 @@ final class AwayOrderChecks {
         private static final int WATCH_TICKS = 5;
         private final List<String> thrown = Collections.synchronizedList(new ArrayList<>());
         private int smeltLine = -1;
+        private TradeSelectEvent pick;
+        private volatile int pickedAt = -1;
+        private volatile boolean picked;
 
         @Override
         public String id() {
@@ -722,9 +730,9 @@ final class AwayOrderChecks {
 
         @Override
         public String claim() {
-            return "The request screen open when their body goes with their area is closed, once, by their own "
-                    + "tick's end; a "
-                    + "smelt line picked then says nothing, starts no errand and throws nothing on the ticks after";
+            return "A smelt line picked on the request screen in the tick their area is let go, so that the next-tick "
+                    + "task of the pick meets a body that is not there (HAL-DEF-4), is taken on, closes the screen "
+                    + "once and throws nothing on the ticks after";
         }
 
         @Override
@@ -766,24 +774,25 @@ final class AwayOrderChecks {
             }
         }
 
+        /** Picked while the body still stands: the pick's task waits for the next tick, the one after the let-go. */
+        @Override
+        void beforeTheAreaGoes() {
+            pick = new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), smeltLine);
+            own.demo.requests().onLineChosen(pick);
+            pickedAt = lastTick;
+            picked = true;
+        }
+
         @Override
         void play() throws Exception {
             untilItsOwnTickSawTheBodyGo();
-            Typed picked = onMain(() -> {
-                int from = owner.player.heard().size();
-                own.demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), smeltLine));
-                return new Typed(lastTick, owner.heardSince(from));
-            });
-            // The tick read in the task that picked the line, so the watch runs five ticks from the pick itself.
-            int pickedAt = picked.afterTick();
-            List<String> heard = picked.heard();
-            until(() -> lastTick >= pickedAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
-                    "the scene did not reach tick " + (pickedAt + WATCH_TICKS));
-            expectEqual(1, onMain(owner.player::screensClosed), "screens closed once their own tick saw the body go");
-            expectEqual(List.of(), heard, "lines for the smelt line picked on a screen that closed");
+            expect(picked && onMain(() -> owner.companion().workload().hasErrand()),
+                    "not staged: the smelt line was not taken on before the body went");
+            until(() -> lastTick >= wentAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
+                    "the scene did not reach tick " + (wentAt + WATCH_TICKS));
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed (the task's, not the tick's too)");
             expectEqual(List.of(), List.copyOf(thrown), "what the request screens' next-tick task threw");
-            expectNothingChanged("the smelt line picked");
-            seen.add("smelt line " + smeltLine + " picked after tick " + pickedAt + ", heard " + heard + "; thrown " + thrown);
+            seen.add("smelt line " + smeltLine + " picked at tick " + pickedAt + "; thrown " + thrown);
         }
     }
 }

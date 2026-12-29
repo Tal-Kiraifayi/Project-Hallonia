@@ -71,6 +71,8 @@ final class RequestScreens implements Listener {
     private final Map<UUID, Screen> open = new HashMap<>();
 
     private final CompanionRoster companions;
+    /** True after a failed closing was logged, until a pass closes everything it meant to. */
+    private boolean closeFailureLogged;
 
     RequestScreens(Plugin plugin, LoopCompanions loop, CompanionRoster companions) {
         this.plugin = plugin;
@@ -98,7 +100,10 @@ final class RequestScreens implements Listener {
                     + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
-        player.openMerchant(menu.merchant(), true);
+        if (player.openMerchant(menu.merchant(), true) == null) {
+            // Another plugin cancelled the opening: no screen of ours is open, and none is recorded.
+            return;
+        }
         open.put(player.getUniqueId(), new Screen(menu, companion, player));
     }
 
@@ -122,26 +127,52 @@ final class RequestScreens implements Listener {
     }
 
     /**
-     * Every tick: a screen whose owner or companion has gone out of reach, or whose companion has no body, closes the
-     * way {@link #closeScreensOf} closes one: {@code closeInventory}, so that the game gives back what lies in its
-     * slots, as when the owner closes it. This class moves no item.
+     * Every tick: a screen whose owner or companion has gone out of reach, or whose companion has no body or is dead,
+     * closes the way {@link #closeScreensOf} closes one: {@code closeInventory}, so that the game gives back what lies
+     * in its slots, as when the owner closes it. This class moves no item. A screen that will not close stays recorded
+     * and is tried again each tick; the failure is logged once, not every tick, until a pass has none (so a screen that
+     * cannot be closed neither floods the log nor keeps the tick's other steps from running).
      */
     void closeScreensOutOfReach() {
-        closeScreens(screen -> !ScreenReaches.covers(screen.player(), screen.companion()));
+        try {
+            closeScreens(screen -> !ScreenReaches.keepsOpen(screen.player(), screen.companion()));
+            closeFailureLogged = false;
+        } catch (RuntimeException failed) {
+            if (!closeFailureLogged) {
+                closeFailureLogged = true;
+                plugin.getLogger().warning("a request screen out of reach could not be closed, tried again each tick: "
+                        + failed);
+            }
+        }
     }
 
-    /** The first throw goes on, after the rest were closed. */
+    /**
+     * The first throw goes on, after the rest were closed. A screen that did not close is not forgotten.
+     */
     private void closeScreens(Predicate<Screen> which) {
         TickParts parts = new TickParts();
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
             if (which.test(entry.getValue())) {
-                parts.run(() -> {
-                    entry.getValue().player().closeInventory();
-                    open.remove(entry.getKey());
-                });
+                parts.run(() -> closeIfStillShown(entry.getKey(), entry.getValue()));
             }
         }
         parts.finish();
+    }
+
+    /**
+     * Closes the player's open view only if it is this menu's: when it is another (a chest another plugin opened
+     * instead), the entry is forgotten and nothing is closed. Only the entry that was looked at is removed.
+     */
+    private void closeIfStillShown(UUID owner, Screen screen) {
+        if (showsMenuOf(screen)) {
+            screen.player().closeInventory();
+        }
+        open.remove(owner, screen);
+    }
+
+    private static boolean showsMenuOf(Screen screen) {
+        return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots
+                && slots.getMerchant() == screen.menu().merchant();
     }
 
     /** The screen opened for this very player; null for none, and for an older login of the same owner's. */
@@ -248,8 +279,10 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory() instanceof MerchantInventory && screenOf(event.getPlayer()) != null) {
-            open.remove(event.getPlayer().getUniqueId());
+        Screen screen = screenOf(event.getPlayer());
+        if (screen != null && event.getInventory() instanceof MerchantInventory slots
+                && slots.getMerchant() == screen.menu().merchant()) {
+            open.remove(event.getPlayer().getUniqueId(), screen);
         }
     }
 

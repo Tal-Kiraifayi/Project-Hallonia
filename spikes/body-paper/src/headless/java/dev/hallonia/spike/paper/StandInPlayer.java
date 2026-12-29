@@ -14,7 +14,10 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Merchant;
+import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.PlayerInventory;
 
 /**
@@ -35,6 +38,7 @@ import org.bukkit.inventory.PlayerInventory;
  */
 final class StandInPlayer implements InvocationHandler {
     private static final int STORAGE_SLOTS = 36;
+    private static final int PLAIN_SLOTS = 9;
     /** A standing player's eyes above their feet, as the game has it. */
     private static final double EYE_HEIGHT = 1.62;
 
@@ -58,6 +62,9 @@ final class StandInPlayer implements InvocationHandler {
     private String messageThrows;
     private int messagesThrown;
     private boolean refusesToClose;
+    private boolean cancelsOpenings;
+    /** What the game says the player has open: a plain inventory while nothing is. */
+    private InventoryView view = viewOf(Bukkit.createInventory(null, PLAIN_SLOTS));
     private boolean operator;
     private int tradeScreensOpened;
     private int screensClosed;
@@ -161,6 +168,32 @@ final class StandInPlayer implements InvocationHandler {
         refusesToClose = refuses;
     }
 
+    /** From now on every {@code openMerchant} is cancelled, as another plugin may: it answers null, shows nothing. */
+    void cancelOpenings(boolean cancels) {
+        cancelsOpenings = cancels;
+    }
+
+    /** As if another plugin had opened this inventory for the player in place of what was open. */
+    void showsInstead(Inventory inventory) {
+        view = viewOf(inventory);
+    }
+
+    private static InventoryView viewOf(Inventory top) {
+        return (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
+                new Class<?>[] {InventoryView.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getTopInventory" -> top;
+                    default -> emptyAnswer(proxy, method, args);
+                });
+    }
+
+    private static MerchantInventory merchantInventoryOf(Merchant merchant) {
+        return (MerchantInventory) Proxy.newProxyInstance(MerchantInventory.class.getClassLoader(),
+                new Class<?>[] {MerchantInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getMerchant" -> merchant;
+                    default -> emptyAnswer(proxy, method, args);
+                });
+    }
+
     Player asPlayer() {
         return player;
     }
@@ -251,16 +284,25 @@ final class StandInPlayer implements InvocationHandler {
             case "openInventory":
                 if (args[0] instanceof Inventory inventory) {
                     opened.add(inventory);
+                    view = viewOf(inventory);
                 }
                 return null;
             case "openMerchant":
+                if (cancelsOpenings) {
+                    // Another plugin cancelled the event: the game answers null and shows nothing.
+                    return null;
+                }
                 tradeScreensOpened++;
-                return null;
+                view = viewOf(merchantInventoryOf((Merchant) args[0]));
+                return view;
+            case "getOpenInventory":
+                return view;
             case "closeInventory":
                 if (refusesToClose) {
                     throw new IllegalStateException("staged: the screen does not close");
                 }
                 screensClosed++;
+                view = viewOf(Bukkit.createInventory(null, PLAIN_SLOTS));
                 return null;
             case "isDead":
                 return dead;

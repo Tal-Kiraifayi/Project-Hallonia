@@ -2910,8 +2910,13 @@ final class PutAwayChecks {
             demo.tick();
             expectPutAway();
             expectNothingTaken("once it is put away");
+            // Each tick since has tried to close the screen out of reach and logged the failure once: the tick itself
+            // did not throw, and the entry was kept (issue 115). Closing works again: the next tick closes it, once.
+            expectEqual(0, player.screensClosed(), "screens closed while closing is refused");
             player.refuseToClose(false);
-            seen.add("a line and a hand-over refused, twice");
+            demo.tick();
+            expectEqual(1, player.screensClosed(), "screens closed once closing works again");
+            seen.add("a line and a hand-over refused, twice; closed once, by the tick, when it could be");
             return finish();
         }
 

@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import java.util.List;
 import org.bukkit.Location;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -23,7 +25,7 @@ final class RequestReachChecks {
 
     static List<Check> all() {
         return List.of(new OpensWhenNear(), new DoesNotOpenFar(), new ClosesWhenTheOwnerWalksAway(),
-                new ClosesWhenTheCompanionIsPutAway());
+                new ClosesWhenTheCompanionIsPutAway(), new LeavesAnotherPluginsChestOpen());
     }
 
     /** A scene whose owner has 2 oak logs in the companion's pack and a coal and a stick of their own. */
@@ -115,14 +117,14 @@ final class RequestReachChecks {
 
         @Override
         public String id() {
-            return "request_screen_closes_when_the_owner_walks_away_and_keeps_every_item";
+            return "request_screen_closes_when_the_owner_walks_away_and_touches_no_item";
         }
 
         @Override
         public String claim() {
             return "The request screen open, the owner walks beyond the reach of a chest: the screen is closed once,"
-                    + " by closeInventory as when the owner closes it, and the owner's items, the pack's and the"
-                    + " ground are as they were: every item once";
+                    + " by closeInventory as when the owner closes it, and the plugin moves no item: the owner's, the"
+                    + " pack's and the ground are as they were (what the game gives back is manual case REQ-18)";
         }
 
         @Override
@@ -171,6 +173,43 @@ final class RequestReachChecks {
             expect(demo.isPutAway(player.id()), "not put away");
             expectEqual(1, player.screensClosed(), "screens closed");
             expectTheOwnerHoldsWhatHeld();
+            return finish();
+        }
+    }
+
+    private static final class LeavesAnotherPluginsChestOpen extends ReachScene {
+        private static final int CHEST_SLOTS = 27;
+        private Inventory chest;
+
+        @Override
+        public String id() {
+            return "request_screen_cancelled_opening_leaves_the_chest_open_when_out_of_reach";
+        }
+
+        @Override
+        public String claim() {
+            return "Another plugin cancels the opening of the request screen and opens a chest instead: no screen is"
+                    + " recorded, and when the companion is then out of reach the tick closes nothing, the chest stays"
+                    + " open for the owner";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == OPEN_AT) {
+                player.cancelOpenings(true);
+                type("trade");
+                player.cancelOpenings(false);
+                expectEqual(0, player.tradeScreensOpened(), "request screens opened");
+                chest = Bukkit.createInventory(null, CHEST_SLOTS);
+                player.showsInstead(chest);
+                ownerWalksAway();
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(0, player.screensClosed(), "screens closed: the chest was closed");
+            expect(player.asPlayer().getOpenInventory().getTopInventory() == chest, "the chest is not open any more");
             return finish();
         }
     }

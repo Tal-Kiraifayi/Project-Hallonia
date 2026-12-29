@@ -910,12 +910,16 @@ final class SecondLoginChecks {
                         nowThrowsAt(Throwing.READING, false);
                         bodiesStay = true;
                     }, () -> {
-                        bodiesStay = false;
+                        // The body stays until after the hand-over: with none, the request screen does not open
+                        // (issue 115), and the check would prove nothing of what it claims.
                         expectItThrew("the second login");
                         expectNobody("the second login");
                         expect(player.told().contains(told), "the owner was told " + player.told());
                     }),
-                    handOver(() -> waited, () -> { }, () -> expectNotHandedOver(waited)),
+                    handOver(() -> waited, () -> { }, () -> {
+                        bodiesStay = false;
+                        expectNotHandedOver(waited);
+                    }),
                     List.of(ticks(2), () -> verdict("the coal and the stick with their owner")));
         }
     }
