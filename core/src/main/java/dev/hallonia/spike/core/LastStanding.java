@@ -11,7 +11,8 @@ import java.util.Optional;
 public final class LastStanding {
     /**
      * Hallonia's own: moved further than this across, in blocks, between two looks, the body was put there. Walking
-     * or sprinting it moves under 0.3 blocks a tick (0.281 at most, measured by the long-walk checks).
+     * or sprinting it moves under 0.3 blocks a tick (0.283 at most: a sprint in the air; 0.281 on the ground,
+     * measured by the long-walk checks).
      */
     public static final double PUT_THERE = 1.0;
 

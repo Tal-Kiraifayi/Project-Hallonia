@@ -111,4 +111,48 @@ class WaterCarryTest {
         assertTrue(fastest <= TOP_SPEED, "fastest " + fastest);
         assertTrue(fastest > 0.19, "it still gets there " + fastest);
     }
+
+    /** The tick that falls into water kept the air's 0.91, read as in water afterwards: not scaled. */
+    @Test
+    void theTickOfFallingInIsNotScaledButTheNextIs() {
+        WaterCarry carry = new WaterCarry();
+        carry.factorAt(1, Gait.SPRINTING, false, CARRY);
+        assertEquals(1.0, carry.factorAt(2, Gait.SPRINTING, true, CARRY), 0.0, "the tick that fell in");
+        assertEquals(CARRY, carry.factorAt(3, Gait.SPRINTING, true, CARRY), 0.0, "the first tick in water");
+    }
+
+    /**
+     * A body bobbing at the surface for 200 ticks, eight in water, three in the air and one that falls in, over and
+     * over. The player's speed before each move is the model: the game's keep for the tick (0.9 in water at a
+     * sprint, 0.91 in the air) and the push of the tick after (0.02 in water, 0.026 in the air). The body keeps 0.8
+     * in water, and is read as in water after the tick that fell in. It is never faster than the player, and not
+     * more than 5 percent slower once it has settled.
+     */
+    @Test
+    void aBodyBobbingForTwoHundredTicksIsNeverFasterThanAPlayerAndNearlyAsFast() {
+        WaterCarry carry = new WaterCarry();
+        carry.factorAt(0, Gait.SPRINTING, true, CARRY);
+        double player = 0.02;
+        double body = 0.02;
+        for (int tick = 0; tick < 200; tick++) {
+            double playerKept = player * (startsInWater(tick) ? 0.9 : 0.91);
+            double bodyKept = body * (startsInWater(tick) ? 0.8 : 0.91);
+            boolean readInWater = startsInWater(tick) || fallsInAt(tick);
+            double factor = carry.factorAt(tick + 1, Gait.SPRINTING, readInWater, CARRY);
+            player = playerKept + (startsInWater(tick + 1) ? 0.02 : 0.026);
+            body = bodyKept * factor + (readInWater ? 0.02 : 0.026);
+            assertTrue(body <= player + 1e-12, "tick " + tick + ": body " + body + " player " + player);
+            if (tick > 30) {
+                assertTrue(body >= 0.95 * player, "tick " + tick + ": body " + body + " player " + player);
+            }
+        }
+    }
+
+    private static boolean startsInWater(int tick) {
+        return tick % 12 < 8;
+    }
+
+    private static boolean fallsInAt(int tick) {
+        return tick % 12 == 11;
+    }
 }

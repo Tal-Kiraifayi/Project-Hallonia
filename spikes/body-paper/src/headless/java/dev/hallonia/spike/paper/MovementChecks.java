@@ -47,12 +47,8 @@ final class MovementChecks {
 
     /** Full forward input along +X, through the same walking rule the demo companion uses. */
     private static void pushForward(Mannequin mannequin, Walker walker) {
-        pushForward(mannequin, walker, Gait.WALKING);
-    }
-
-    private static void pushForward(Mannequin mannequin, Walker walker, Gait gait) {
         mannequin.setRotation(Arena.FACING_PLUS_X, 0.0F);
-        walker.step(Arena.FACING_PLUS_X, gait);
+        walker.step(Arena.FACING_PLUS_X, Gait.WALKING);
     }
 
     private static final class Walk implements Check {
