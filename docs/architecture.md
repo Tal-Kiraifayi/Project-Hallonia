@@ -52,7 +52,7 @@ The core is a build of its own in `core/` that both platform builds include ([th
 | Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
 | core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` | 111 (108, and 3 in `paper.transport`; two of the 108 have moved to `paper.settings`) |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` | 111 (108, and 3 in `paper.transport`; two of the 108 have moved to `paper.settings` and three to `paper.items`) |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 54 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
@@ -64,7 +64,7 @@ The three Paper layers each compile against the ones before them. Production cod
 
 ## 2. Feature areas
 
-Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, are public too (the first step of splitting the flat package, known issue M15).
+Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, and `ItemBytes`, `ItemPlaces` and `ItemWords`, in `paper.items`, are public too (the first two steps of splitting the flat package, known issue M15); `Items` stays in the flat package and is public, with `id`, `material` and `isNothing` public, because `paper.items` reads them.
 
 ### 2.1 Companion body, owner and roster
 
@@ -1387,7 +1387,7 @@ classDiagram
 
 Notice that a new behaviour adds one `Subcommand` class and one entry in `CompanionCommand`'s map, and the command class itself does not change shape.
 
-Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [Subcommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Subcommand.java), [CraftCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java), [CompanionOrders](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionOrders.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java).
+Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [Subcommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Subcommand.java), [CraftCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java), [CompanionOrders](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionOrders.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/ItemWords.java).
 
 ### 2.10 The headless check harness
 
@@ -1583,7 +1583,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
 | [BlockChanges](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockChanges.java) | paper | asks whether a block may be changed |
-| [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java) | paper | an item name and a count read from a command |
+| [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/ItemWords.java) | paper | an item name and a count read from a command |
 
 ## 3. One flow end to end: gather wood, up to the companion's report
 
