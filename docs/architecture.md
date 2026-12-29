@@ -930,6 +930,7 @@ classDiagram
         +dress(Mannequin) void
         +giveIronKit(Owner, Consumer) List~Moved~
         +showHunger(int, float, boolean) void
+        +stockOf(slots) Stock
     }
     class InventoryHolder {
         <<interface>>
@@ -938,9 +939,6 @@ classDiagram
         +of(CompanionPack) PackStore
         +stock() Stock
         +hasRoomFor(Stock) boolean
-    }
-    class Items {
-        +stockOf(slots) Stock
     }
     class Stock {
         +add(String, int) void
@@ -966,9 +964,7 @@ classDiagram
     InventoryHolder <|.. CompanionPack
     PackStore ..> CompanionPack
     PackStore ..> Stock
-    PackStore ..> Items
-    Items ..> Stock
-    Items ..> CompanionPack
+    CompanionPack ..> Stock
     PackScreens --> CompanionRoster
     PackScreens --> RequestScreens
     PackScreens ..> CompanionPack
