@@ -107,7 +107,7 @@ The first row that applies is the answer, printed as one line. For each commit o
 1. Ask the rule without touching anything: `python ../deploy_gate.py HEAD .`. It prints the line it would deploy or refuse with. Asked by hand it takes any commit name; `redeploy.sh` always asks about its worktree's head.
 2. On "deploying …": stop the test server (`stop` in its console; Windows locks the plugin jar while it runs). **Not yet if its start log says `SPIKE|demo|records|in use: SHADOW`, or has no such line:** then what companions carry would be lost. Do steps 1 to 4 of [Updating](../../docs/companion-persistence-stored-record.md#7-updating-and-going-back) first, the fourth of which is this stop, with a backup; go on here with 3, which installs; the start in 4 is step 5 there.
 3. `bash redeploy.sh <the test server's folder>`. It prints the rule's line, builds the jar and pins its SHA-256, asks the rule again and prints that line, and only when the second answer is a deploy for the same commit keeps the installed jar aside as a sibling file in `<folder>/plugins`, copies the built jar to another sibling (not through Gradle's `installPlugin`, which can rebuild the jar after the rule was asked) and checks that staged file: its hash must be the pin (this run's build) and `python ../deploy_gate.py verify-jar <file> sha256:<pin> <commit>` must pass, so its `plugin.yml` version is `0.0.1+<first 7 characters of the commit>` with no "-dirty". It then replaces the installed jar by renaming the staged file over it, checks the installed jar the same way, and ends with "installed into …". The installed jar is only ever replaced by a rename; a failed copy or check leaves it as it was, and a rename that reports failure leaves it as it was unless the rename had taken effect, in which case it is put back as below. After the rename, a refused check or an INT/TERM puts the old jar back by rename (or removes the new one when none was installed). After the put-back the script compares the installed jar with the hash of the old one and says which of three holds: the old jar is back (also when the rename reported failure after it took effect), the old one is kept whole at the path it prints, or neither file could be shown to be the old jar (a mismatch, or a file that cannot be read) and both must be checked by hand; a kill that cannot be trapped is not covered (TD-10).
-4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the server and redeploy. The script's own check reads the same stamp from the installed jar, so this step now only confirms what the server loaded; what it still cannot catch is a file changed after the build was set up, as the stamp is read once ([TD-10](../../docs/known-issues.md), window 1: that is detected by the rule's second answer only while the change is still uncommitted, and is not prevented). Shown on `ba41a2a` (2026-12-26): a real `redeploy.sh` install into an empty scratch folder passed, and a refusal with the installed jar changed just before the check removed it and stopped the script. Not shown: starting the target server and reading its loaded version, and a real rebuild during `installPlugin`.
+4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the server and redeploy. The script's own check reads the same stamp from the installed jar, so this step now only confirms what the server loaded; what it still cannot catch is a file changed after the build was set up, as the stamp is read once ([TD-10](../../docs/known-issues.md), window 1: that is detected by the rule's second answer only while the change is still uncommitted, and is not prevented). Shown on `ba41a2a` (2026-12-26), for the script as it was then (`redeploy.sh` was rewritten on 2026-12-27 and the run has not been repeated on it): a real `redeploy.sh` install into an empty scratch folder passed, and a refusal with the installed jar changed just before the check removed it and stopped the script. Not shown: starting the target server and reading its loaded version, and a real rebuild during `installPlugin`.
 
 **On a refusal** nothing is built or changed, and the line says why. Run the checks on that commit, in a worktree with a check server of its own (`copy-server.sh`, a port of its own): `./gradlew check headlessChecks`. When they say "AS EXPECTED" the record has its line, and `redeploy.sh` deploys. A commit with uncommitted changes is never deployed: commit or discard them first.
 
@@ -421,20 +421,28 @@ The history of main's count: 570 checks; 565 are expected to pass, and the other
 
 **Runs on 2026-12-26, the join of thirteen drafts (#408):** GitHub run 51996715669 ([run](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/51996715669)), on the branch `integrate/next-ten` at 73aae51b, with #405 at 9623bd4f, #407 at 0faacaaa and #399 at d90cadc7. Paper five full runs, each "394 checks: 390 passed, 4 failed; 4 known gaps, 0 accepted either way"; the reload job four of four; NeoForge five of five. `follow_down_two_drops_walking_straight` passed 5 of 5 with no search; `sleep_not_in_deep_water` and `sleep_gives_the_bed_back_when_its_area_unloads` passed after their mends; `vex_hunt_goal` passed with its bound origin and closed room. The bed fix (#405, #407) gets one more round, and its next version runs again.
 
-**Which number a row means.** A row that says "run 116" or "GitHub run 120" gives our trial number, counted by us; GitHub's own run number for that run is a different one, and its run id is in the last column. The commit is the one the rows name.
+**Which number a row means.** A row that says "run 116" or "GitHub run 120" gives our trial number, counted by us; GitHub's own run number for that run is a different one, and its run id is in the last column. The commit is the source that was tested, the one the rows name; GitHub shows for the same run a commit of our trial branch, which only adds the run's own setup.
 
 | Trial number | Commit | GitHub run id |
 |---|---|---|
 | 111 (one check failed by its own fault, known issue HAL-CHK-27; its planted faults count) | 7182198c | 52204592244 |
+| 113 | de88f7c2 | 52225706437 |
 | 114 | 6b14c123 | 52228287306 |
 | 115 | b1199cac | 52230425278 |
 | 116 | 161f8364 | 52234429826 |
+| 117 (a trial over the live record, never merged) | 76e5ba9d | 52235587272 |
 | 118 | e58fb66d | 52240468865 |
 | 119 | 440f21c1 | 52243208553 |
 | 120 | 1bcec7ea | 52245923016 |
 | 121 | cf8912ba | 52248007337 |
 | 122 | 5872969e | 52330408864 |
 | 123 (one pass of five with a scene not staged, see the count above) | 64d85c06 | 52334997514 |
+| 124 (four clean passes of five, known issue HAL-CHK-29) | f9f64a46 | 52342172001 |
+| 125 | 55b46d09 | 52355255116 |
+| 127 | 37a291e2 | 52377913414 |
+| 131 | 42df22d8 | 52457967095 |
+| 133 | b21ebe30 | 52563747588 |
+| 134 | dcd8d2fa | 52567152778 |
 
 ### Passes so far
 
