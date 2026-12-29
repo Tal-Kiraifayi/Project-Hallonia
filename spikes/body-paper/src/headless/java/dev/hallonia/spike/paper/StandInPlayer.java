@@ -168,7 +168,7 @@ final class StandInPlayer implements InvocationHandler {
         refusesToClose = refuses;
     }
 
-    /** From now on every {@code openMerchant} is cancelled, as another plugin may: it answers null, shows nothing. */
+    /** From now on every {@code openMerchant} is cancelled, as another plugin may: the player's own view comes back. */
     void cancelOpenings(boolean cancels) {
         cancelsOpenings = cancels;
     }
@@ -289,8 +289,9 @@ final class StandInPlayer implements InvocationHandler {
                 return null;
             case "openMerchant":
                 if (cancelsOpenings) {
-                    // Another plugin cancelled the event: the game answers null and shows nothing.
-                    return null;
+                    // Another plugin cancelled the event: the server answers the player's own view, not null
+                    // (read in the bytecode by the coordinator, #501), and shows nothing new.
+                    return view;
                 }
                 tradeScreensOpened++;
                 view = viewOf(merchantInventoryOf((Merchant) args[0]));

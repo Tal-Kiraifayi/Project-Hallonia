@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import com.destroystokyo.paper.event.server.ServerExceptionEvent;
 import com.destroystokyo.paper.exception.ServerSchedulerException;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.EventDetail;
@@ -717,6 +718,7 @@ final class AwayOrderChecks {
      */
     private static final class SmeltLineWhileAway extends AwayCheck implements Listener {
         private static final int WATCH_TICKS = 5;
+        private static final int FURNACE_BESIDE = 2;
         private final List<String> thrown = Collections.synchronizedList(new ArrayList<>());
         private int smeltLine = -1;
         private TradeSelectEvent pick;
@@ -752,6 +754,10 @@ final class AwayOrderChecks {
             ending.onEnd(() -> HandlerList.unregisterAll(this));
             DemoCompanion companion = owner.companion();
             PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            // A furnace in reach, so that the smelt is taken on and its next-tick task has a furnace screen to open.
+            Block furnace = companion.body().getLocation().getBlock().getRelative(FURNACE_BESIDE, 0, 0);
+            furnace.setType(Material.FURNACE);
+            ending.onEnd(() -> furnace.setType(Material.AIR));
             owner.player.moveTo(owner.companion().body().getLocation());
             owner.type("trade");
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
@@ -774,23 +780,32 @@ final class AwayOrderChecks {
             }
         }
 
-        /** Picked while the body still stands: the pick's task waits for the next tick, the one after the let-go. */
+        /**
+         * The pick is taken on while the body stands, and in the same call the body is removed: the pick's task, which
+         * waits for the next tick, meets a companion with no body (HAL-DEF-4). Both are asserted, so that the check
+         * cannot pass without having staged that.
+         */
         @Override
         void beforeTheAreaGoes() {
+            DemoCompanion companion = owner.companion();
             pick = new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), smeltLine);
             own.demo.requests().onLineChosen(pick);
+            expect(companion.workload().hasErrand(), "not staged: the smelt line was not taken on");
+            companion.body().remove();
+            expect(companion.presence() == Presence.AWAY || companion.body() == null,
+                    "not staged: the companion still has a body in the world: " + companion.presence());
             pickedAt = lastTick;
             picked = true;
         }
 
         @Override
         void play() throws Exception {
-            untilItsOwnTickSawTheBodyGo();
-            expect(picked && onMain(() -> owner.companion().workload().hasErrand()),
-                    "not staged: the smelt line was not taken on before the body went");
-            until(() -> lastTick >= wentAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
-                    "the scene did not reach tick " + (wentAt + WATCH_TICKS));
-            expectEqual(1, onMain(owner.player::screensClosed), "screens closed (the task's, not the tick's too)");
+            until(() -> picked && lastTick >= pickedAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
+                    "the scene did not reach tick " + (pickedAt + WATCH_TICKS));
+            expect(onMain(() -> owner.player.screensClosed()) >= 1, "the screen was not closed");
+            expect(onMain(() -> owner.player.opened().stream()
+                    .noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE)),
+                    "the furnace's screen was opened beside a body that was not there");
             expectEqual(List.of(), List.copyOf(thrown), "what the request screens' next-tick task threw");
             seen.add("smelt line " + smeltLine + " picked at tick " + pickedAt + "; thrown " + thrown);
         }

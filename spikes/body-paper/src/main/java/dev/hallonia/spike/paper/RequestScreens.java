@@ -6,13 +6,17 @@ import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -72,8 +76,8 @@ final class RequestScreens implements Listener {
     private final Map<UUID, Screen> open = new HashMap<>();
 
     private final CompanionRoster companions;
-    /** True after a failed closing was logged, until a pass closes everything it meant to. */
-    private boolean closeFailureLogged;
+    /** The screens whose failed closing was logged, each once, until they close or are forgotten. */
+    private final Set<Screen> failureLogged = Collections.newSetFromMap(new IdentityHashMap<>());
 
     RequestScreens(Plugin plugin, LoopCompanions loop, CompanionRoster companions) {
         this.plugin = plugin;
@@ -89,6 +93,11 @@ final class RequestScreens implements Listener {
         if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
             return;
         }
+        if (companion.presence() == Presence.DEAD) {
+            // Nothing is said: main says nothing to a pick or a typed order while dead either, and no line fits
+            // (proposed in the report of issue 115). The screen would close at the next tick.
+            return;
+        }
         if (!ScreenReaches.covers(player, companion)) {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
@@ -101,11 +110,14 @@ final class RequestScreens implements Listener {
                     + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
-        if (player.openMerchant(menu.merchant(), true) == null) {
-            // Another plugin cancelled the opening: no screen of ours is open, and none is recorded.
+        Screen screen = new Screen(menu, companion, player);
+        player.openMerchant(menu.merchant(), true);
+        if (!showsMenuOf(screen)) {
+            // Another plugin cancelled the opening: the game then answers the player's own view, not null. No screen
+            // of ours is open, so none is recorded, and what is open instead is left alone.
             return;
         }
-        open.put(player.getUniqueId(), new Screen(menu, companion, player));
+        open.put(player.getUniqueId(), screen);
     }
 
     /**
@@ -131,18 +143,23 @@ final class RequestScreens implements Listener {
      * Every tick: a screen whose owner or companion has gone out of reach, or whose companion has no body or is dead,
      * closes the way {@link #closeScreensOf} closes one: {@code closeInventory}, so that the game gives back what lies
      * in its slots, as when the owner closes it. This class moves no item. A screen that will not close stays recorded
-     * and is tried again each tick; the failure is logged once, not every tick, until a pass has none (so a screen that
+     * and is tried again each tick; each screen's failure is logged once, with its exception (so a screen that
      * cannot be closed neither floods the log nor keeps the tick's other steps from running).
      */
     void closeScreensOutOfReach() {
-        try {
-            closeScreens(screen -> !ScreenReaches.keepsOpen(screen.player(), screen.companion()));
-            closeFailureLogged = false;
-        } catch (RuntimeException failed) {
-            if (!closeFailureLogged) {
-                closeFailureLogged = true;
-                plugin.getLogger().warning("a request screen out of reach could not be closed, tried again each tick: "
-                        + failed);
+        failureLogged.removeIf(screen -> !open.containsValue(screen));
+        for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
+            Screen screen = entry.getValue();
+            if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {
+                continue;
+            }
+            try {
+                closeIfStillShown(entry.getKey(), screen);
+            } catch (RuntimeException failed) {
+                if (failureLogged.add(screen)) {
+                    plugin.getLogger().log(Level.WARNING, "a request screen out of reach could not be closed;"
+                            + " it is tried again each tick", failed);
+                }
             }
         }
     }
@@ -311,7 +328,7 @@ final class RequestScreens implements Listener {
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
     private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
-        if (companion.presence() == Presence.AWAY) {
+        if (!ScreenReaches.covers(player, companion)) {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
