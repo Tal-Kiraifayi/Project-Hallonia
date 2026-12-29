@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper.owner;
 
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.bukkit.block.Block;
 
 /**
@@ -18,5 +20,16 @@ public interface ProtectedPlaces {
      */
     static String refusal(String companionName, String thing) {
         return companionName + " may not use " + thing + " here: this place is protected, or you may not build here.";
+    }
+
+    /**
+     * The same, for a job refused on resume after it had put items in: it adds how many of what stay there, in the order
+     * given, and leaves out what is back out (a count of 0). With nothing left there it is the sentence above.
+     */
+    static String refusal(String companionName, String thing, Map<String, Integer> leftThere) {
+        String left = leftThere.entrySet().stream().filter(item -> item.getValue() > 0)
+                .map(item -> item.getValue() + " " + item.getKey()).collect(Collectors.joining(", "));
+        return left.isEmpty() ? refusal(companionName, thing) : refusal(companionName, thing) + " Still in " + thing + ": "
+                + left + ".";
     }
 }

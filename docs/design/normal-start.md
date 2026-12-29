@@ -34,9 +34,10 @@ blocks near its owner. Limits that then matter: hoglins, breezes, creakings, pig
 companion; LIM-1 (effects are lost with a body); LIM-15 (a blast or arrow meant for someone else is not seen).
 
 **Settings.** `config.yml` is read if it is there; without it, safe defaults: `ai-loop` (on or off, port, whose
-companion, times, log days) and `companion` (two waits). In a normal start `ai-loop.enabled` is false when it is missing or wrong, and the log says how
-to switch it on; the demo and the checks start with it true. The address (127.0.0.1) and the folder (the plugin's own) are
-fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an owner needs none.
+companion, times, log days) and `companion` (two waits). In a normal start `ai-loop.enabled` is false when it is missing
+or wrong, and the log says how to switch it on; the demo and the checks start with it true. The address (127.0.0.1) and
+the folder (the plugin's own) are fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an owner
+needs none.
 
 | Element | Standard | Disposition, reason |
 |---|---|---|
@@ -56,5 +57,5 @@ fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an ow
 4. Settled by the owner on 2026-12-29 (relayed): everything shown says Hallonia: the plugin's name and so its folder,
    the JAR (`hallonia.jar`), the log prefix `HALLONIA|`, the saved keys. What an earlier test build saved is read
    still: the body's tag, the pack's filler marker and the bed marks under the old key, and the old data folder is
-   moved to the new one at the start. The system property `hallonia.spike.mode` is not renamed (open).
+   moved to the new one at the start; the plugin does not run beside the earlier one. The system property `hallonia.spike.mode` is not renamed (open).
 5. Next piece, not built: a commented default `config.yml`.

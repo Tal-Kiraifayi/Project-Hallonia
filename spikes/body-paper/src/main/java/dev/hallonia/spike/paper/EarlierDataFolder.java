@@ -2,7 +2,10 @@ package dev.hallonia.spike.paper;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -18,10 +21,48 @@ final class EarlierDataFolder {
     private EarlierDataFolder() {
     }
 
-    /** Moves the earlier folder to {@code dataFolder} if it is there and {@code dataFolder} is not; each outcome says so. */
-    static void moveTo(Path dataFolder, Consumer<String> log) {
+    /**
+     * The earlier folder, if it is still there after {@link #moveTo} (the new one was there, or the move failed) and may
+     * be looked into: its record of operator rights is then taken back too, so that no right a demo gave stays. A link,
+     * for the folder or the record, is not followed: it is left alone, and a line says so.
+     */
+    static Optional<Path> leftBehind(Path dataFolder, String rightsRecord, Consumer<String> log) {
         Path earlier = dataFolder.resolveSibling(NAME);
-        if (!Files.isDirectory(earlier)) {
+        if (!Files.exists(earlier, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        if (isOrHoldsALink(earlier, rightsRecord)) {
+            log.accept("HALLONIA|data folder|the folder " + NAME + " of an earlier build is or holds a link, and is left"
+                    + " as it is: a right it recorded is not taken back");
+            return Optional.empty();
+        }
+        return Files.isDirectory(earlier) ? Optional.of(earlier) : Optional.empty();
+    }
+
+    /**
+     * True if the folder, its rights record or that record's staging file ({@code .next}, which the write empties) is a
+     * link of any kind, a junction included: nothing is renamed or replayed through it.
+     */
+    static boolean isOrHoldsALink(Path earlier, String rightsRecord) {
+        return isLink(earlier) || isLink(earlier.resolve(rightsRecord)) || isLink(earlier.resolve(rightsRecord + ".next"));
+    }
+
+    private static boolean isLink(Path path) {
+        try {
+            return Files.isSymbolicLink(path) || Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                    && Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther();
+        } catch (IOException | RuntimeException unreadable) {
+            return true;
+        }
+    }
+
+    /**
+     * Moves the earlier folder to {@code dataFolder} if it is there and {@code dataFolder} is not; each outcome says so.
+     * Not if it is or holds a link: it is left alone, silently here, and {@link #leftBehind} says so once.
+     */
+    static void moveTo(Path dataFolder, String rightsRecord, Consumer<String> log) {
+        Path earlier = dataFolder.resolveSibling(NAME);
+        if (!Files.isDirectory(earlier, LinkOption.NOFOLLOW_LINKS) || isOrHoldsALink(earlier, rightsRecord)) {
             return;
         }
         if (Files.exists(dataFolder)) {

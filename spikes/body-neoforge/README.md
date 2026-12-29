@@ -135,7 +135,13 @@ It needs a Paper check server made by `../body-paper/copy-server.sh` and this sp
 | Both worlds' locks | Free after the stops (unit-tested only: never red in a real run) |
 | Both exit statuses | 0: Paper's, the server's own; NeoForge's, the Gradle wrapper's that runs it. Read from the process the proof started once its stop command has ended it; a row of its own beside "ended by its stop command" |
 
-Both servers must say `SPIKE|not started` before anything is read; a command line that would start either in checks mode is refused. Answers are read from each server's own output with colour codes stripped, never from a log file. The difficulty is asked and noted, never set here: it is this server's own setting. The spawn is stamped and read back with the location predicate at x 100 ("Test passed") and x 101 ("Test failed"), and recorded, not judged: nothing the tool does carries it (`level.dat` is copied as it is), so no fault of the tool could turn it red. Scheduled events and the wandering trader are on the tool's list by Paper's guide's word, and no value here proves them (Read).
+The mod must say `SPIKE|not started` and the Paper plugin `HALLONIA|not started` before anything is read; a command line
+that would start either in checks mode is refused. Answers are read from each server's own output with colour codes
+stripped, never from a log file. The difficulty is asked and noted, never set here: it is this server's own setting. The
+spawn is stamped and read back with the location predicate at x 100 ("Test passed") and x 101 ("Test failed"), and
+recorded, not judged: nothing the tool does carries it (`level.dat` is copied as it is), so no fault of the tool could
+turn it red. Scheduled events and the wandering trader are on the tool's list by Paper's guide's word, and no value here
+proves them (Read).
 
 The run prints one line per value and "proof: PASS" or "proof: FAIL". It removes its two worlds after a pass, and after a failure leaves them for reading and prints their name. If the clean-up after a pass fails or is interrupted, it looks in each folder and names where the world is still found, possibly partly removed; an interrupted clean-up writes "proof: FAIL" and its result first, then the interrupt goes on. The harness itself writes only its output folder and its own world in each folder; the servers it starts write their own files there (logs, caches, their lists), as any start does, and the `world` folder a first Paper start makes in a fresh check server is not the harness's (Not examined). It ends only the processes it started, with their children, and before it reports, it asks whether either world's lock is still held. Gradle's own daemon, which `gradlew` starts or reuses, is left running, as Gradle intends (Read). **Tests:** [test_prove_paper_world_conversion.py](test_prove_paper_world_conversion.py), against stand-in servers on a made-up world, which the checks workflow runs.
 

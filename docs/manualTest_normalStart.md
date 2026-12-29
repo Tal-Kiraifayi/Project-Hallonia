@@ -122,11 +122,14 @@ What a player or a server owner reads that the demo does not have. Each waits fo
 6. In `/version` and `/help`: "Gives each player who joins a companion. A prerelease, through the public Paper API
    only." and "Orders and looks for your companion.", with a usage line that names no test command. The demo shows
    these too: a plugin has one descriptor.
-7. In the server's log, with no `ai-loop.enabled` setting or a wrong one: "HALLONIA|ai-loop|off|ai-loop.enabled is false;
-   port 25580 not opened. To switch it on, put "enabled: true" under "ai-loop:" in the plugin's config.yml".
+7. In the server's log, with no `ai-loop.enabled` setting or a wrong one: "HALLONIA|ai-loop|off|ai-loop.enabled is
+   false; port 25580 not opened. To switch it on, put "enabled: true" under "ai-loop:" in the plugin's config.yml".
 8. In the server's log, when an earlier test build's folder is moved: "HALLONIA|data folder|the settings and records of
    an earlier build are now in the folder Hallonia (before: HalloniaBodySpike)", or, when it cannot be: "HALLONIA|data
    folder|the folder HalloniaBodySpike of an earlier build is left as it is: <reason>" or "... is left as it is: the
    folder Hallonia is there already".
-9. To a player who types `/companion ask <words>` with the AI port off, the line that exists: "No AI is attached to
+9. In the server's log, when the earlier test build is installed beside this plugin: "HALLONIA|not started: the earlier
+   test build HalloniaBodySpike is installed beside this plugin and would handle the same players. Delete
+   hallonia-body-spike.jar from the plugins folder and start the server again. Nothing in any world was touched."
+10. To a player who types `/companion ask <words>` with the AI port off, the line that exists: "No AI is attached to
    Ranger." (no new sentence).

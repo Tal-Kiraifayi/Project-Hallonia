@@ -27,7 +27,11 @@ enum StartingItems {
             return Optional.of(staged);
         }
     },
-    /** Empty hands and an empty pack, and nothing a companion already holds is taken away. */
+    /**
+     * Empty hands and an empty pack. A login with no record sets the pack to empty, as the kit used to replace it: what
+     * a player handed over and the quit save lost is then in no second place (owner ruling of 2026-12-26, nothing
+     * doubled). A companion with a record keeps what the record has.
+     */
     NOTHING {
         @Override
         void give(CompanionPack pack, Owner owner, Consumer<String> say) {
@@ -35,7 +39,7 @@ enum StartingItems {
 
         @Override
         Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say) {
-            return Optional.empty();
+            return Optional.of(new CompanionPack(name));
         }
     };
 
@@ -47,9 +51,6 @@ enum StartingItems {
     /** Puts a new companion's starting items into its own, new pack. */
     abstract void give(CompanionPack pack, Owner owner, Consumer<String> say);
 
-    /**
-     * The pack a companion that starts anew gets in place of the one it has, or empty: then it keeps what it has, since
-     * nothing it holds is ever removed.
-     */
+    /** The pack a companion that starts anew, with no record, gets in place of the one it has. */
     abstract Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say);
 }

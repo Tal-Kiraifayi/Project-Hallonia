@@ -872,8 +872,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * As {@link #becomes}, for a login with no record: a new companion's starting items instead of what it has, if the
-     * start gives any, and fed. A start that gives none leaves everything it holds in its pack.
+     * As {@link #becomes}, for a login with no record: a new companion's starting items instead of what it has (none
+     * in a normal start: an empty pack), and fed. Only without a record: with one, what it holds is the record's.
      */
     void startsAnew(PackHandOver.PackWrite write, PackHandOver.PackLook look, StartingItems starting) {
         starting.replacementPack(name, owner, this::say).ifPresent(staged -> hasOnly(staged, List.of(), write, look));

@@ -86,6 +86,8 @@ final class SmeltErrand implements Errand {
     private Approach furnace;
     private boolean decided;
     private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
+    /** What this errand has put into the furnace and not taken out again, by item id: told if the owner refuses later. */
+    private final Map<String, Integer> inTheFurnace = new LinkedHashMap<>();
     private final ArrivalAsk arrival = new ArrivalAsk();
     private boolean lookedInside;
     private int toLoad;
@@ -195,8 +197,20 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
-        if (!arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
-            return refuseProtectedPlace(worker);
+        switch (arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
+            case NO -> {
+                return refuseProtectedPlace(worker);
+            }
+            case CANCELLED -> {
+                // A listener set the errand aside inside the question: this tick moves nothing, and the next asks again.
+                return true;
+            }
+            case YES -> {
+            }
+        }
+        // Another plugin's listener ran inside the question and may have taken the furnace away, or its chunk.
+        if (!LoadedColumn.isLoaded(furnace.block()) || furnace.block().getType() != Material.FURNACE) {
+            return refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
         }
         // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
         // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
@@ -266,7 +280,9 @@ final class SmeltErrand implements Errand {
      */
     boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
         Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
+        ItemStack cooking = slots.getSmelting();
         if (pick.isEmpty() && takeBackOneToBurn(worker.pack(), slots, store)) {
+            inTheFurnace.merge(Items.id(cooking.getType()), -1, Integer::sum);
             pick = rule.next(PackFuel.kindsIn(store.stock()));
         }
         if (pick.isEmpty() || wouldBurnTheLastInput(pick.get(), slots, store)) {
@@ -281,6 +297,7 @@ final class SmeltErrand implements Errand {
             slots.setFuel(new ItemStack(fuel));
         }, asTheyAre(slots));
         fuelUsed.add(Items.id(fuel));
+        inTheFurnace.merge(Items.id(fuel), 1, Integer::sum);
         worker.say().accept("fuel: 1 " + Items.id(fuel));
         worker.body().swingMainHand();
         return true;
@@ -346,6 +363,7 @@ final class SmeltErrand implements Errand {
             return;
         }
         toLoad -= moved[0];
+        inTheFurnace.merge(Items.id(type), moved[0], Integer::sum);
         worker.say().accept("put " + moved[0] + " " + Items.id(type) + " in the furnace");
         worker.body().swingMainHand();
     }
@@ -422,7 +440,7 @@ final class SmeltErrand implements Errand {
         // The ending first: if telling the owner throws, the errand stays in hand and asks again, and is refused again.
         ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
         worker.say().accept("cannot smelt " + wanted + ": " + reason);
-        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace"));
+        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace", inTheFurnace));
         return false;
     }
 

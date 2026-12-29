@@ -41,18 +41,24 @@ from pathlib import Path
 how = sys.argv[1]
 settings = Path("plugins/Hallonia/config.yml").read_text(encoding="utf-8")
 record, listed = Path("plugins/Hallonia/operator-rights-given.txt"), Path("ops.json")
+earlier = Path("plugins/HalloniaBodySpike/operator-rights-given.txt")
+records = [record] + ([earlier] if earlier.exists() else [])
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
 def take_back(when):
-    owed = record.read_text(encoding="utf-8").split()
+    owed = [each for one in records for each in one.read_text(encoding="utf-8").split()]
     kept = [entry for entry in json.loads(listed.read_text(encoding="utf-8")) if entry["uuid"] not in owed]
+    said = [len(one.read_text(encoding="utf-8").split()) for one in records]
     listed.write_text(json.dumps(kept), encoding="utf-8")
-    record.write_text("", encoding="utf-8")
-    if owed:
-        say(f"[Hallonia] HALLONIA|demo|operators|{len(owed)} operator right given for a visit taken back {when}")
+    for one in records:
+        one.write_text("", encoding="utf-8")
+    for count in said:
+        if count:
+            say(f"[Hallonia] HALLONIA|demo|operators|{count} operator right given for a visit taken back {when}")
 if how == "loses the right":
     listed.write_text("[]", encoding="utf-8")
-    record.write_text("", encoding="utf-8")
+    for one in records:
+        one.write_text("", encoding="utf-8")
 if how == "dies":
     sys.exit(1)
 if how != "never takes back" and how != "settings first":

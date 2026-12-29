@@ -27,7 +27,7 @@ class EarlierDataFolderTest {
     @Test
     void theEarlierFolderWithItsFilesIsMovedToTheNewOne() throws IOException {
         Path old = earlier();
-        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), "operator-rights-given.txt", lines::add);
         assertFalse(Files.exists(old));
         assertEquals("ai-loop:\n  enabled: true\n", Files.readString(plugins.resolve("Hallonia").resolve("config.yml")));
         assertEquals(1, lines.size());
@@ -38,15 +38,72 @@ class EarlierDataFolderTest {
     void aNewFolderThatIsThereIsLeftAloneAndSoIsTheEarlierOne() throws IOException {
         Path old = earlier();
         Files.createDirectories(plugins.resolve("Hallonia"));
-        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), "operator-rights-given.txt", lines::add);
         assertTrue(Files.exists(old.resolve("config.yml")));
         assertEquals(1, lines.size());
     }
 
     @Test
     void withNoEarlierFolderNothingHappensAndNothingIsSaid() {
-        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), "operator-rights-given.txt", lines::add);
         assertFalse(Files.exists(plugins.resolve("Hallonia")));
         assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void anEarlierFolderLeftBehindIsLookedIntoForItsRightsRecord() throws IOException {
+        Path old = earlier();
+        Files.createDirectories(plugins.resolve("Hallonia"));
+        assertEquals(java.util.Optional.of(old), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void anEarlierFolderThatIsALinkIsNotFollowed() throws IOException {
+        Path target = Files.createDirectories(plugins.resolve("elsewhere"));
+        try {
+            Files.createSymbolicLink(plugins.resolve("HalloniaBodySpike"), target);
+        } catch (IOException | UnsupportedOperationException noLinksHere) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links on this machine");
+        }
+        assertEquals(java.util.Optional.empty(), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+        assertEquals(1, lines.size());
+    }
+
+    @Test
+    void withNoEarlierFolderThereIsNothingLeftBehind() {
+        assertEquals(java.util.Optional.empty(), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+    }
+
+    @Test
+    void anEarlierFolderWithALinkedRightsRecordIsNeitherRenamedNorReplayed() throws IOException {
+        Path old = earlier();
+        Path target = Files.writeString(plugins.resolve("elsewhere.txt"), "x");
+        try {
+            Files.createSymbolicLink(old.resolve("operator-rights-given.txt"), target);
+        } catch (IOException | UnsupportedOperationException noLinksHere) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links on this machine");
+        }
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), "operator-rights-given.txt", lines::add);
+        assertTrue(Files.exists(old));
+        assertFalse(Files.exists(plugins.resolve("Hallonia")));
+        assertEquals(java.util.Optional.empty(), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+        assertEquals(1, lines.size());
+    }
+
+    @Test
+    void aLinkedStagingFileIsALinkToo() throws IOException {
+        Path old = earlier();
+        Path target = Files.writeString(plugins.resolve("elsewhere.txt"), "x");
+        try {
+            Files.createSymbolicLink(old.resolve("operator-rights-given.txt.next"), target);
+        } catch (IOException | UnsupportedOperationException noLinksHere) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links on this machine");
+        }
+        assertTrue(EarlierDataFolder.isOrHoldsALink(old, "operator-rights-given.txt"));
     }
 }

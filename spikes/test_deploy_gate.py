@@ -1025,6 +1025,7 @@ class RedeployScriptTest(unittest.TestCase):
         self.spike = self.tmp / "spikes" / "body-paper"
         self.spike.mkdir(parents=True)
         shutil.copy(HERE / "body-paper" / "redeploy.sh", self.spike)
+        shutil.copy(HERE / "body-paper" / "earlier_jars.py", self.spike)
         self.write_executable(self.spike / "gradlew", STUB_GRADLEW)
         (self.spike.parent / "deploy_gate.py").write_text(STUB_RULE, encoding="utf-8")
         self.server = self.make_server("server")
@@ -1407,6 +1408,30 @@ class RedeployScriptTest(unittest.TestCase):
                 done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
                 self.assertNotEqual(done.returncode, 0)
                 self.assertNotIn("installed into", done.stdout + done.stderr)
+
+    def test_an_earlier_builds_jars_are_kept_outside_the_plugins_folder_before_the_new_one_is_put_in(self):
+        for name in ("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar"):
+            (self.server / "plugins" / name).write_text("earlier\n", encoding="utf-8")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(sorted(p.name for p in (self.server / "plugins").iterdir()), ["hallonia.jar", "old.jar"])
+        self.assertEqual(sorted(p.name for p in (self.server / "earlier-plugins").iterdir()),
+                         ["hallonia-body-spike-checks.jar", "hallonia-body-spike.jar"])
+
+    def test_a_later_failure_says_where_the_earlier_jar_lies(self):
+        (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
+        (self.spike.parent / "verify.json").write_text(json.dumps(["not verified", 1, 2]), encoding="utf-8")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("/earlier-plugins, not in", done.stderr)
+
+    def test_an_earlier_jar_that_cannot_be_taken_out_deploys_nothing(self):
+        (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
+        (self.server / "earlier-plugins").write_text("a file where the folder should be", encoding="utf-8")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("an earlier build's jar is still in", done.stderr)
+        self.assertFalse((self.server / "plugins" / "hallonia.jar").exists())
 
     def test_the_install_matrix_is_complete(self):
         for case, name in INSTALL_MATRIX.items():

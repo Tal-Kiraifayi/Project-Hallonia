@@ -223,7 +223,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * The maker play uses. Each companion's bodies' ids go in {@code held}, and the beds they lie in in {@code beds},
      * the plugin's one set of each; what a companion does is a line of the server's log.
      */
-    private static CompanionMaker companionsOf(Plugin plugin, HeldBodies held, BedMarks beds, StartMode mode) {
+    static CompanionMaker companionsOf(Plugin plugin, HeldBodies held, BedMarks beds, StartMode mode) {
         return new CompanionMaker(held, beds, COMPANION_NAME, event -> plugin.getLogger().info(WORDS.line(event)),
                 StartingItems.of(mode));
     }

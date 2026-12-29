@@ -29,6 +29,7 @@ final class ProtectedFurnaceChecks {
 
     static List<Check> all() {
         return List.of(new RefusedFurnaceIsLeftAlone(), new RefusedFurnaceOpensNoScreen(),
+                new FurnaceTakenAwayDuringTheAsk(), new ChestOpenedDuringTheAsk(), new PauseDuringTheAsk(),
                 new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside());
     }
 
@@ -46,7 +47,9 @@ final class ProtectedFurnaceChecks {
             furnace = arena.at(0, 2, 0.0F).getBlock();
             furnaces.add(furnace);
             ending.onEnd(() -> {
-                slots().clear();
+                if (furnace.getType() == Material.FURNACE) {
+                    slots().clear();
+                }
                 furnace.setType(Material.AIR);
             });
             plugin = RefusesOwner.guarding(furnace, player.id(), ending);
@@ -95,8 +98,9 @@ final class ProtectedFurnaceChecks {
         @Override
         public String claim() {
             return "A smelt of charcoal from 3 logs, the furnace in reach, where a protection plugin refuses the owner's"
-                    + " right click on it: the companion asks once on arrival, before looking inside; the furnace's"
-                    + " three slots are empty and the pack still holds the 3 logs; the owner is told once, \"Ranger may"
+                    + " right click on it, with 2 charcoal and 1 coal already in the furnace: the companion asks once on"
+                    + " arrival, before looking inside; the furnace's slots are unchanged (the 2 charcoal, the 1 coal, no"
+                    + " input) and the pack still holds the 3 logs and no charcoal; the owner is told once, \"Ranger may"
                     + " not use the furnace here: this place is protected, or you may not build here.\"; the smelt is over";
         }
 
@@ -130,8 +134,9 @@ final class ProtectedFurnaceChecks {
         @Override
         public String claim() {
             return "A smelt picked on the request screen where a protection plugin refuses the owner's right click on the"
-                    + " furnace: the request screen closes as ever, no furnace screen opens, the furnace and the pack are"
-                    + " as they were, and the owner is told once for the job";
+                    + " furnace: the request screen closes as ever, no furnace screen opens, the furnace's slots are"
+                    + " unchanged and the pack is as it was when the furnace refused (what the screen handed over before"
+                    + " is in the pack already and is no part of the refusal), and the owner is told once for the job";
         }
 
         @Override
@@ -205,7 +210,11 @@ final class ProtectedFurnaceChecks {
     }
 
     private static final class YesEndsWhenTheJobIsSetAside extends RefusedScene {
+        private static final int AFTER_RESUME = 40;
         private String packBefore;
+        private List<ItemStack> slotsBefore;
+        private int litAt = -1;
+        private int resumedAt = -1;
 
         @Override
         void stageTheFurnace() {
@@ -233,26 +242,174 @@ final class ProtectedFurnaceChecks {
                         FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
                 return null;
             }
-            if (packBefore == null) {
-                if (log.stream().anyMatch(line -> line.startsWith("put "))) {
-                    type("follow");
-                    expect(companion.workload().waitingJobs() == 1, "cannot stage: the smelt was not set aside");
-                    plugin.refuse();
-                    packBefore = CraftChecks.carried(companion);
-                    type("resume");
-                    expect(companion.workload().hasErrand(), "cannot stage: the smelt was not resumed");
-                    return null;
-                }
-                return tick < LOOK_AT ? null : Outcome.fail("cannot stage: nothing was put in the furnace; " + log);
+            if (resumedAt < 0) {
+                return setAsideOnceItHasLoadedAndFed(tick);
             }
-            if (tick < LOOK_AT + 60) {
+            if (tick < resumedAt + AFTER_RESUME) {
                 return null;
             }
             expect(plugin.allowed() >= 1, "the plugin never allowed");
             expect(plugin.refusals() >= 1, "the plugin was not asked again on resume");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
             expectEqual(packBefore, CraftChecks.carried(companion), "what the pack carries");
-            expectEqual(1L, heardSince(heard).stream().filter(refusal()::equals).count(), "times the owner was told");
+            expectEqual(slotsBefore, slotsNow(), "the furnace's slots");
+            expect(newItems().isEmpty(), "items lie on the ground: " + newItems());
+            List<String> told = heardSince(heard);
+            expectEqual(1L, told.stream().filter(line -> line.startsWith(refusal())).count(), "times the owner was told");
+            expect(told.stream().anyMatch(line -> line.startsWith(refusal() + " Still in the furnace: ")),
+                    "the owner was not told what stays in the furnace: " + told);
             expect(!companion.workload().hasErrand(), "the smelt goes on");
+            return finish();
+        }
+
+        /** Once the logs are in and the fuel is lit, a tick later: follow sets it aside, the plugin turns, resume. */
+        private Outcome setAsideOnceItHasLoadedAndFed(int tick) {
+            if (log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+                return tick < LOOK_AT ? null : Outcome.fail("cannot stage: no fuel was put in the furnace; " + log);
+            }
+            if (litAt < 0) {
+                litAt = tick;
+            }
+            if (tick < litAt + 3) {
+                return null;
+            }
+            type("follow");
+            expect(companion.workload().waitingJobs() == 1, "cannot stage: the smelt was not set aside");
+            plugin.refuse();
+            packBefore = CraftChecks.carried(companion);
+            slotsBefore = slotsNow();
+            type("resume");
+            expect(companion.workload().hasErrand(), "cannot stage: the smelt was not resumed");
+            resumedAt = tick;
+            return null;
+        }
+
+        private List<ItemStack> slotsNow() {
+            FurnaceInventory slots = slots();
+            return java.util.Arrays.asList(copy(slots.getSmelting()), copy(slots.getFuel()), copy(slots.getResult()));
+        }
+
+        private static ItemStack copy(ItemStack item) {
+            return item == null ? null : item.clone();
+        }
+    }
+
+    private static final class FurnaceTakenAwayDuringTheAsk extends RefusedScene {
+        @Override
+        public String id() {
+            return "furnace_taken_away_by_a_listener_during_the_ask_is_gone";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt the plugin allows, whose listener takes the furnace away inside the question: nothing is cast"
+                    + " or thrown, the errand ends as the furnace being gone, and the pack is as it was";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                heard = heard();
+                plugin.allow();
+                plugin.duringTheNextAsk(() -> furnace.setType(Material.AIR));
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expect(heardSince(heard).stream().anyMatch(line -> line.contains("the furnace is gone")),
+                    "the owner was not told the furnace is gone: " + heardSince(heard));
+            expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");
+            expect(!companion.workload().hasErrand(), "the smelt goes on");
+            return finish();
+        }
+    }
+
+    private static final class ChestOpenedDuringTheAsk extends RefusedScene {
+        private int closed;
+
+        @Override
+        public String id() {
+            return "furnace_screen_is_not_opened_over_a_chest_a_listener_opened_during_the_ask";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt picked on the request screen, allowed, whose listener opens a chest for the owner inside the"
+                    + " question about the screen: the chest stays, and no furnace screen opens over it";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                plugin.allow();
+                type("trade");
+                int line = firstSmelt();
+                expect(line >= 0, "cannot stage: no smelt from the pack alone is on the screen");
+                closed = player.screensClosed();
+                org.bukkit.inventory.Inventory chest = org.bukkit.Bukkit.createInventory(null, 27);
+                plugin.duringTheNextAsk(() -> player.showsInstead(chest));
+                demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), Math.max(line, 0)));
+                expect(companion.workload().hasErrand(), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (tick < START_AT + 4) {
+                return null;
+            }
+            expect(plugin.allowed() >= 1, "cannot stage: the plugin was never asked");
+            expect(player.opened().stream().noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE),
+                    "a furnace screen was opened over the chest");
+            expectEqual(27, player.asPlayer().getOpenInventory().getTopInventory().getSize(), "the owner's view");
+            return finish();
+        }
+
+        private int firstSmelt() {
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    CompanionPack.stockOf(player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer())
+                    .offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
+                    return line;
+                }
+            }
+            return -1;
+        }
+    }
+
+    private static final class PauseDuringTheAsk extends RefusedScene {
+        @Override
+        public String id() {
+            return "furnace_job_set_aside_by_a_listener_during_the_ask_moves_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt the plugin allows, whose listener sets the job aside (follow) inside the question, with 2"
+                    + " charcoal waiting in the furnace: the returning yes is not kept and that tick takes nothing out;"
+                    + " the furnace's slots and the pack are unchanged and the job waits on the backlog";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                plugin.allow();
+                plugin.duringTheNextAsk(() -> type("follow"));
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expectEqual(1, companion.workload().waitingJobs(), "jobs waiting on the backlog");
+            expect(!companion.workload().hasErrand(), "the smelt is still in hand");
+            expectEqual(0, inPack(Material.CHARCOAL), "charcoal in the pack");
+            expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");
+            expect(slots().getResult() != null && slots().getResult().getAmount() == 2, "the result slot changed");
             return finish();
         }
     }

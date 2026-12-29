@@ -100,8 +100,8 @@ plan](../../docs/manualTest_normalStart.md).
 
 `./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
-difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It is not part of `headlessChecks`, whose totals stay as they are. It needs a server
-whose difficulty is not peaceful.
+difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It
+is not part of `headlessChecks`, whose totals stay as they are. It needs a server whose difficulty is not peaceful.
 
 **Names.** The plugin is `Hallonia`, its folder `plugins/Hallonia`, its JAR `hallonia.jar` (the checks'
 `hallonia-checks.jar`) and its log lines start with `HALLONIA|`. An earlier test build's folder,
@@ -415,7 +415,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `planting_takes_a_named_sapling_or_seed_out_of_the_pack` | Issue 450: 8 named saplings and 8 named seeds, no plain ones: one of each planted, 7 of each left. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `planting_whose_block_throws_leaves_the_sapling_in_the_pack_only` | Issue 450: the block throws just after the sapling stands: 8 in the pack and air again; planted again, 7 and the sapling. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `meal_whose_pack_throws_as_the_food_is_taken_keeps_every_piece` | Issue 450: 3 bread and a pack that throws just after one was taken out: 3 in the pack, none in hand; on the next try one is eaten. Tested in run 94 on 2026-12-27 (at fd2479ca) |
-| `normal_start_new_companion_has_empty_hands_and_pack` | A normal start's new companion has nothing in its hands, on its body or in its pack, nothing more after 150 ticks (no bread comes later), and a login with no record leaves the 3 dirt it was given (`NormalStartChecks`; the owner decision of 2026-12-29, relayed). Hypothesis: not run yet |
+| `normal_start_new_companion_has_empty_hands_and_pack` | A normal start's new companion has nothing in its hands, on its body or in its pack, nothing more after 150 ticks (no bread comes later), and a login with no record sets a pack with 3 dirt in it to empty, as the kit used to replace it (`NormalStartChecks`; the owner decision of 2026-12-29, relayed). Hypothesis: not run yet |
 | `pickup_whose_ground_write_is_refused_leaves_every_log_on_the_ground` | Issue 450: the item on the ground throws as it is to be removed, and stays: 5 on the ground, none in the pack. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `drop_that_throws_once_the_item_lies_there_counts_as_dropped` | Issue 450: the world throws just after 5 snowballs lie there: nothing is thrown on, 5 on the ground. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `smelt_fuel_and_take_back_that_throw_leave_each_item_in_one_place` | Issue 450: a furnace slot that throws just after its write, as fuel goes in, as a log comes back to be burnt and as all logs come back: pack and furnace as they were each time. Tested in run 94 on 2026-12-27 (at fd2479ca) |
@@ -457,23 +457,26 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 
 ## Results
 
-The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
-Issue 511, steps 1 and 2 (a companion at a furnace does only what its owner may do), adds two checks
-(`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 717 in all: written and compiled, not yet run, so
+The game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result
+recorded before that quotes the lines as they read then.
+
+Issue 511, steps 1 and 2 (a companion at a furnace does only what its owner may do), adds seven checks
+(`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 722 in all: written and compiled, not yet run, so
 the 4 known gaps are the only expected failures: Hypothesis. The part is also in the unit tests (`AskedPlacesTest`,
-`ProtectedPlacesTest`), which ran.
-Issue 115 adds ten checks (`RequestReachChecks`), 713 in all (two checks of the normal start are added after that run, 715 in all: written and compiled, not yet run); 709 are expected to pass, and the other 4 are known gaps
-(Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of 713 in five of five passes, only the 4 known gaps
-failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten planted faults of the change were each caught in that
-run by the check named for it. It changes the expectations of three away checks and the staging of three older ones,
-which had two windows open for one player or clicked a screen that an accepted order had closed. The figures below are
-from before it.
-700 checks; 696 are expected to pass, and the other 4 are known gaps (Tested at eb227f4e, before main's #497 was
-joined: one local run on Windows, 2026-12-28, 696 of 700, only the 4 known gaps failed; Hypothesis with it). Seven are
-new: five on floors 156 to 160 and two at the end of the list
-([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)). The first three of them, with
-the 693 before them, ran at 6de8d39c (Tested: one local run on Windows, 2026-12-28, 692 of 696, only the 4 known gaps
-failed); at a23d9356, the same without the mend of HAL-DEF-30, exactly those three failed as well.
+`ArrivalAskTest`, `ProtectedPlacesTest`), which ran.
+
+Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
+(two checks of the normal start are added after that run, 715 in all: written and compiled, not yet run); 709 are
+expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of
+713 in five of five passes, only the 4 known gaps failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten
+planted faults of the change were each caught in that run by the check named for it. It changes the expectations of
+three away checks and the staging of three older ones, which had two windows open for one player or clicked a screen
+that an accepted order had closed. The figures below are from before it. 700 checks; 696 are expected to pass, and the
+other 4 are known gaps (Tested at eb227f4e, before main's #497 was joined: one local run on Windows, 2026-12-28, 696 of
+700, only the 4 known gaps failed; Hypothesis with it). Seven are new: five on floors 156 to 160 and two at the end of
+the list ([A call that throws after it gave an item](#a-call-that-throws-after-it-gave-an-item)). The first three of
+them, with the 693 before them, ran at 6de8d39c (Tested: one local run on Windows, 2026-12-28, 692 of 696, only the 4
+known gaps failed); at a23d9356, the same without the mend of HAL-DEF-30, exactly those three failed as well.
 
 Before it: 693 checks; 689 are expected to pass, and the other 4 are known gaps (Tested on 64d85c06: in
 four of the five full Paper passes of GitHub run 123 and in one local run on Windows only those 4 failed; in the first

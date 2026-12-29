@@ -1,9 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static dev.hallonia.spike.paper.ArrivalAsk.Answer.CANCELLED;
+import static dev.hallonia.spike.paper.ArrivalAsk.Answer.NO;
+import static dev.hallonia.spike.paper.ArrivalAsk.Answer.YES;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -15,11 +16,11 @@ class ArrivalAskTest {
     void aNoIsAskedAgainAndStaysANo() {
         ArrivalAsk ask = new ArrivalAsk();
         AtomicInteger asked = new AtomicInteger();
-        assertFalse(ask.allows(() -> {
+        assertEquals(NO, ask.allows(() -> {
             asked.incrementAndGet();
             return false;
         }));
-        assertFalse(ask.allows(() -> {
+        assertEquals(NO, ask.allows(() -> {
             asked.incrementAndGet();
             return false;
         }));
@@ -33,15 +34,15 @@ class ArrivalAskTest {
         assertThrows(IllegalStateException.class, () -> ask.allows(() -> {
             throw new IllegalStateException("staged");
         }));
-        assertFalse(ask.allows(() -> false));
+        assertEquals(NO, ask.allows(() -> false));
     }
 
     /** A yes is not asked again during the stay. */
     @Test
     void aYesIsKeptForTheStay() {
         ArrivalAsk ask = new ArrivalAsk();
-        assertTrue(ask.allows(() -> true));
-        assertTrue(ask.allows(() -> {
+        assertEquals(YES, ask.allows(() -> true));
+        assertEquals(YES, ask.allows(() -> {
             throw new AssertionError("asked again during the stay");
         }));
     }
@@ -50,8 +51,34 @@ class ArrivalAskTest {
     @Test
     void aYesExpiresWhenTheStayIsOver() {
         ArrivalAsk ask = new ArrivalAsk();
-        assertTrue(ask.allows(() -> true));
+        assertEquals(YES, ask.allows(() -> true));
         ask.forget();
-        assertFalse(ask.allows(() -> false));
+        assertEquals(NO, ask.allows(() -> false));
+    }
+
+    /** A listener that sets the errand aside inside the question: the returning yes is not kept, and it asks again. */
+    @Test
+    void aPauseDuringTheAskCancelsItAndItsYesIsNotKept() {
+        ArrivalAsk ask = new ArrivalAsk();
+        assertEquals(CANCELLED, ask.allows(() -> {
+            ask.forget();
+            return true;
+        }));
+        AtomicInteger asked = new AtomicInteger();
+        assertEquals(NO, ask.allows(() -> {
+            asked.incrementAndGet();
+            return false;
+        }));
+        assertEquals(1, asked.get());
+    }
+
+    /** The same for a no that returns after a pause: it is no refusal of the stay that has begun since. */
+    @Test
+    void aNoThatReturnsAfterAPauseIsCancelledToo() {
+        ArrivalAsk ask = new ArrivalAsk();
+        assertEquals(CANCELLED, ask.allows(() -> {
+            ask.forget();
+            return false;
+        }));
     }
 }

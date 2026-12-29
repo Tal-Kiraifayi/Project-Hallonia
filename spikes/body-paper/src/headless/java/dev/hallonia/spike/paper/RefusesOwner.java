@@ -30,6 +30,7 @@ final class RefusesOwner implements Listener {
     private int refusals;
     private int allowed;
     private final List<String> strays = new ArrayList<>();
+    private Runnable duringTheAsk = () -> { };
 
     private RefusesOwner(UUID owner, Block guarded) {
         this.owner = owner;
@@ -54,6 +55,14 @@ final class RefusesOwner implements Listener {
         refusing = true;
     }
 
+    /**
+     * What another plugin's listener does inside the question, once, as the next right question comes in: it may take the
+     * furnace away, open a chest for the player or set the errand aside.
+     */
+    void duringTheNextAsk(Runnable listenersWork) {
+        duringTheAsk = listenersWork;
+    }
+
     /** How often the right question was refused. */
     int refusals() {
         return refusals;
@@ -74,12 +83,17 @@ final class RefusesOwner implements Listener {
         if (!event.getPlayer().getUniqueId().equals(owner)) {
             return;
         }
+        Runnable work = duringTheAsk;
+        duringTheAsk = () -> { };
         boolean rightQuestion = event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getHand() == EquipmentSlot.HAND
                 && event.getItem() == null && guarded.equals(event.getClickedBlock());
         if (!rightQuestion) {
             strays.add(event.getAction() + " " + event.getHand() + " " + event.getItem() + " on "
                     + event.getClickedBlock());
-        } else if (refusing) {
+            return;
+        }
+        work.run();
+        if (refusing) {
             refusals++;
             event.setCancelled(true);
         } else {

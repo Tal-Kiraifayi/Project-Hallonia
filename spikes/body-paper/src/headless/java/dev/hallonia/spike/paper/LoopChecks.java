@@ -939,9 +939,9 @@ final class LoopChecks {
         /** True if nothing may listen on the port afterwards; false where the check itself holds it. */
         abstract boolean portStaysShut();
 
-        /** What the start's settings begin with: the demo's and the checks' (the loop on), unless a check says. */
-        LoopSettings defaults() {
-            return LoopSettings.DEFAULTS;
+        /** The mode the start is made in, as the plugin's own start-up names it: the demo's, unless a check says. */
+        StartMode mode() {
+            return StartMode.DEMO;
         }
 
         /** Starts the probe's line when nothing refused the connection to the port, so that nothing listening was not shown. */
@@ -980,8 +980,8 @@ final class LoopChecks {
             try {
                 Path logFolder = CheckRecordFolders.fresh();
                 tasks = TasksLeft.by(() ->
-                        attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, defaults(),
-                                logFolder));
+                        attempt[0] = CompanionPlugin.startLoop(JavaPlugin.getPlugin(SpikePlugin.class), file,
+                                mode(), logFolder));
             } catch (RuntimeException thrown) {
                 log.stop();
                 wrong.add("the plugin's start-up of the loop threw " + thrown);
@@ -1114,8 +1114,8 @@ final class LoopChecks {
         }
 
         @Override
-        LoopSettings defaults() {
-            return LoopSettings.startingFrom(StartMode.NORMAL);
+        StartMode mode() {
+            return StartMode.NORMAL;
         }
 
         @Override
