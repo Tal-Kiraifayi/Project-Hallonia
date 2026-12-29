@@ -6,8 +6,8 @@
 import re, sys, zipfile
 from pathlib import Path
 
-OWNERS_JAR = "hallonia-body-spike.jar"
-CHECKS_JAR = "hallonia-body-spike-checks.jar"
+OWNERS_JAR = "hallonia.jar"
+CHECKS_JAR = "hallonia-checks.jar"
 OWNERS_START = "dev.hallonia.spike.paper.CompanionPlugin"
 CHECKS_START = "dev.hallonia.spike.paper.SpikePlugin"
 # The class that runs the checks: without it a server started with mode "checks" would run nothing and never stop.

@@ -1,7 +1,7 @@
-# Not counted: ten planted faults, issue 115 (#501).
+# Not counted: three planted faults of the normal start (#510).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
-#        python3 faults.py <spikes/body-paper> <output folder> --normal-start peaceful|operator   (its red proofs)
+#        python3 faults.py <spikes/body-paper> <output folder> --normal-start peaceful|operator|ai-port   (its red proofs)
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -9,143 +9,43 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-TURNS = CORE + "WayTurns.java"
-COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
-SIX = "follow_six_asking_together_five_start_the_sixth_next_tick"
-SHARED = "follow_companions_of_one_server_share_one_search_queue"
-
-# WayTurns.take: ten may start on a tick, so all six do.
-TEN_AT_ONCE = (TURNS, "        if (position >= mostAtOnce - startedOnTick) {\n",
-               "        if (position >= 2 * mostAtOnce - startedOnTick) {\n")
-# DemoCompanion: each companion has turns of its own.
-ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
-                  "        this.wayTurns = WayTurns.unlimited();\n")
+STARTING_ITEMS = "src/main/java/dev/hallonia/spike/paper/StartingItems.java"
 
 STARTS = {
-    '115a': {
+    '510a': {
         'run': 1,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        }\n        if (!ScreenReaches.covers(player, companion)) {\n',
-             '        }\n        if (false) {\n'),
+            (CORE + "loop/LoopSettings.java",
+             "    public static final LoopSettings NORMAL_START = DEFAULTS.withEnabled(false);\n",
+             "    public static final LoopSettings NORMAL_START = DEFAULTS;\n"),
         ],
         'proofs': [
-            ('No check of the distance at opening',
-             'request_screen_does_not_open_when_the_owner_is_far', 'FAIL', r''),
+            ('The AI port is open in a normal start', 'loop_normal_start_with_no_setting_opens_no_port', 'FAIL', r''),
         ],
     },
-    '115b': {
-        'run': 2,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '                if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {\n',
-             '                if (true) {\n'),
-        ],
-        'proofs': [
-            ('No closing when far',
-             'request_screen_closes_when_the_owner_walks_away_and_touches_no_item', 'FAIL', r''),
-        ],
-    },
-    '115c': {
-        'run': 3,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        if (shown) {\n            screen.player().closeInventory();\n        }\n',
-             ''),
-        ],
-        'proofs': [
-            ('Forgotten without being closed',
-             'request_screen_closes_when_the_owner_walks_away_and_touches_no_item', 'FAIL', r''),
-        ],
-    },
-    '115d': {
-        'run': 4,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots\n                && slots.getMerchant() == screen.merchant();\n',
-             '        return true;\n'),
-        ],
-        'proofs': [
-            ('Whatever is open counts as ours',
-             'request_screen_cancelled_opening_leaves_the_chest_open_when_out_of_reach', 'FAIL', r''),
-        ],
-    },
-    '115e': {
-        'run': 5,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '                if (failureLogged.add(screen)) {\n                    plugin.getLogger().log(Level.WARNING, "a request screen out of reach could not be closed;"\n                            + " it is tried again each tick", failed);\n                }\n',
-             '                throw failed;\n'),
-        ],
-        'proofs': [
-            ('A screen that can not be closed throws every tick',
-             'put_away_request_screen_left_open_takes_nothing', 'ERROR', r'IllegalStateException'),
-        ],
-    },
-    '115f': {
-        'run': 1,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        if (shown) {\n',
-             '        if (shown) {\n            for (org.bukkit.inventory.ItemStack item : screen.player().getOpenInventory().getTopInventory().getContents()) {\n                if (item != null) {\n                    screen.player().getWorld().dropItem(screen.player().getLocation(), item.clone());\n                }\n            }\n'),
-        ],
-        'proofs': [
-            ('The items dropped as well as returned',
-             'request_screen_closed_by_the_tick_gives_every_item_back_once_with_room', 'FAIL', r''),
-            ('The items dropped as well as returned',
-             'request_screen_closed_by_the_tick_with_a_full_inventory_puts_the_rest_on_the_ground_once', 'FAIL', r''),
-        ],
-    },
-    '115g': {
+    '510b': {
         'run': 2,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        return companion.tellsItIsDead();\n',
-             '        return false;\n'),
+            (STARTING_ITEMS, "        return mode == StartMode.NORMAL ? NOTHING : KIT_AND_BREAD;\n",
+             "        return KIT_AND_BREAD;\n"),
         ],
         'proofs': [
-            ('A dead companion is not refused',
-             'request_screen_does_not_open_beside_a_dead_companion_and_tells_it_is_dead', 'FAIL', r''),
+            ('A normal start gives the kit and bread', 'normal_start_new_companion_has_empty_hands_and_pack', 'FAIL',
+             r'at the join: \[[^\]]*IRON'),
         ],
     },
-    '115h': {
+    '510c': {
         'run': 3,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/ScreenReaches.java',
-             '        return companion.presence() != Presence.DEAD && covers(owner, companion);\n',
-             '        return covers(owner, companion);\n'),
-        ],
-        'proofs': [
-            ('A dead companion keeps the screen open',
-             'request_screen_closed_by_the_tick_when_the_companion_dies_gives_every_item_back_once', 'FAIL', r''),
-        ],
-    },
-    '115i': {
-        'run': 4,
         'only': True,
         'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '                    if (!closeIfStillShown(player.getUniqueId(), screen)) {\n                        return;\n',
-             '                    player.closeInventory();\n                    if (false) {\n                        return;\n'),
+            (STARTING_ITEMS, "            return Optional.of(new CompanionPack(name));\n",
+             "            return Optional.empty();\n"),
         ],
         'proofs': [
-            ('The finished order closes whatever is open',
-             'request_screen_order_task_leaves_a_chest_open_that_replaced_the_screen', 'FAIL', r''),
-        ],
-    },
-    '115j': {
-        'run': 5,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        if (companion.presence() == Presence.AWAY || body == null) {\n',
-             '        if (false) {\n'),
-        ],
-        'proofs': [
-            ('The pick does not ask whether the body is there',
-             'loop_request_screen_smelt_line_to_a_companion_away_throws_nothing', 'FAIL', r''),
+            ('A login with no record leaves the pack as it was', 'normal_start_new_companion_has_empty_hands_and_pack',
+             'FAIL', r'at the join: \[\]; after the login with no record: \[3 DIRT\]'),
         ],
     },
 }
@@ -178,6 +78,17 @@ NORMAL_START_FAULTS = {
         ],
         'said': r'^normal start check: FAIL: the operator list changed with no flag\.'
                 r' Seen: difficulty (\w+) without the plugin and \1 with it; operators 0 and 1$',
+    },
+    # The plugin's own start-up opens the port as the demo's does: the check in the server's run doesn't go that way.
+    'ai-port': {
+        'what': 'The normal start opens the AI port as the demo does',
+        'line': 'AI port',
+        'edits': [
+            ("src/main/java/dev/hallonia/spike/paper/CompanionPlugin.java",
+             '        startAiLoop(mode);\n', '        startAiLoop(StartMode.DEMO);\n'),
+        ],
+        'said': r'^normal start check: FAIL: something listens on the AI port in a normal start with no setting'
+                r'(?!.*(the difficulty was|operator list changed))',
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

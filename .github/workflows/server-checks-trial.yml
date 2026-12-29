@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The normal start and the two JARs, joined with step 4 of issue 129, at 0ee9fe473aa096a07861c5881a6eed8ea0e68837. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 0ee9fe473aa096a07861c5881a6eed8ea0e68837
+  # The normal start with the port off, nothing free and the shown names, at ca76a7e354a6afef8647c6d62b82cbfc6c798ad4. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: ca76a7e354a6afef8647c6d62b82cbfc6c798ad4
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 0ee9fe473aa096a07861c5881a6eed8ea0e68837
+  RELOAD_COMMIT: ca76a7e354a6afef8647c6d62b82cbfc6c798ad4
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -62,12 +62,12 @@ jobs:
         run: |
           set -euo pipefail
           tasks=(jar)
-          if grep -q 'hallonia-body-spike-checks.jar' build.gradle.kts; then tasks+=(checksJar); fi
+          if grep -q 'hallonia-checks.jar' build.gradle.kts; then tasks+=(checksJar); fi
           ./gradlew --console=plain "${tasks[@]}"
           python3 "$RUNNER_TEMP/jars.py" pair . | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The normal start, with the JAR a server owner installs: five passes, each on a machine and in a world of its own, and
-  # two red proofs: the same check once more with a fault put in on purpose, where the CHECK must fail. Such a job is green
+  # three red proofs: the same check once more with a fault put in on purpose, where the CHECK must fail. Such a job is green
   # only if the check failed by the line meant for that fault alone, and red if it passed or failed by another one.
   normal-start:
     needs: jars
@@ -83,6 +83,7 @@ jobs:
         include:
           - { case: red-proof-peaceful, red: peaceful }
           - { case: red-proof-operator, red: operator }
+          - { case: red-proof-ai-port, red: ai-port }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
