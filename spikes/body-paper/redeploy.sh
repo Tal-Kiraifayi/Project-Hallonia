@@ -189,6 +189,12 @@ if ! file_is_this_runs_jar "$STAGED_JAR"; then
   echo "refused: the staged copy of the built jar was not verified; nothing is deployed" >&2
   exit 1
 fi
+# The earlier test builds' jars, named for the spike, are taken out into a folder the server does not load, before the new
+# one is put in place: beside it they would handle the same players twice. If one stays, nothing is deployed.
+if ! "$PYTHON" "$SPIKE/earlier_jars.py" "$PLUGINS" "$TARGET/earlier-plugins"; then
+  echo "refused: an earlier build's jar is still in $PLUGINS; nothing is deployed" >&2
+  exit 1
+fi
 ARMED=yes
 # A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
 # file whether anything was replaced, and says what it did.
@@ -201,10 +207,4 @@ if ! file_is_this_runs_jar "$INSTALLED_JAR"; then
   exit 1
 fi
 ARMED=no
-# The jar of the earlier test builds was named for the spike: beside this one it would load as a second plugin.
-EARLIER_JAR="$PLUGINS/hallonia-body-spike.jar"
-if [ -f "$EARLIER_JAR" ]; then
-  rm -f "$EARLIER_JAR" && echo "removed the earlier test build's jar, $EARLIER_JAR" \
-    || echo "warning: $EARLIER_JAR could not be removed: remove it, or two plugins load" >&2
-fi
 echo "installed into $TARGET; start the server there"

@@ -241,16 +241,18 @@ val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes"
 } ?: if (withLongCheck || measuringRun) longRunLimitMinutes else runLimitMinutes
 
 // The jars of the earlier test builds, named for the spike: left beside the plugin's own they would load as a second
-// plugin of another name, with the same command. Every install takes them away.
-val earlierJarNames = listOf("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar")
-fun removeEarlierJars() {
-    earlierJarNames.forEach { serverDir.file("plugins/$it").asFile.delete() }
+// plugin of another name, with the same command. Every install takes them out first, into a folder the server does not
+// load, and fails with a plain message if one stays (earlier_jars.py). A task of its own, so that it runs also when the
+// copy after it is up to date.
+val removeEarlierJars = tasks.register<Exec>("removeEarlierJars") {
+    description = "Takes the earlier test builds' jars out of the plugins folder, keeping them outside it."
+    commandLine(python, file("earlier_jars.py"), serverDir.dir("plugins").asFile, serverDir.dir("earlier-plugins").asFile)
 }
 
 // Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
     description = "Puts the plugin jar in the server folder."
-    doFirst { removeEarlierJars() }
+    dependsOn(removeEarlierJars)
     from(tasks.jar)
     into(serverDir.dir("plugins"))
 }
@@ -267,8 +269,7 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
 // At its start it says that it is the checks' build (SpikePlugin).
 val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
     description = "Puts the plugin with the checks in it in a check server's folder, for a run."
-    dependsOn(requireCheckServer)
-    doFirst { removeEarlierJars() }
+    dependsOn(requireCheckServer, removeEarlierJars)
     from(checksJar) {
         rename { pluginFileName }
     }
@@ -412,8 +413,7 @@ val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
 // the next run of the checks puts the checks' jar back in this one's place.
 val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalStart") {
     description = "Puts the plugin a server owner installs in a check server's folder, for the normal start check."
-    dependsOn(requireCheckServer)
-    doFirst { removeEarlierJars() }
+    dependsOn(requireCheckServer, removeEarlierJars)
     // Asked for together with a run of the checks: only once the run and its start checks are done with their jar.
     mustRunAfter("stopKillCheck", "headlessChecks")
     from(tasks.jar)

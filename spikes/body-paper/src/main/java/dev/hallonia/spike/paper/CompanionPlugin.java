@@ -24,9 +24,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * does nothing. The checks are not in this plugin: their JAR starts with a class that extends this one and adds their
  * mode.
  *
- * <p>In both modes the owners' records are live ({@link RecordUse#LIVE}), in every world and with no option, and the AI
- * loop's endpoint opens here, with the settings read once from the plugin's settings file, and closes when the plugin
- * stops ({@link AiLoop}).
+ * <p>In both modes the owners' records are live ({@link RecordUse#LIVE}), in every world and with no option. The AI
+ * loop's endpoint opens here only in the demo, and in a normal start only if the plugin's settings file switches it on
+ * ({@code ai-loop.enabled}); the settings are read once, and it closes when the plugin stops ({@link AiLoop}).
+ * The plugin does not run beside the earlier test build {@code HalloniaBodySpike} ({@link EarlierBuild}).
  *
  * @platform.paper start-mode: System.getProperty, read once as the plugin is enabled; with none the normal start.
  *     Hypothesis until a server has run normal_start_check.py.
@@ -59,15 +60,18 @@ public class CompanionPlugin extends JavaPlugin {
     /** What starting the AI loop left: the running loop, or none. */
     private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
 
-    /** Before the settings are read: what an earlier test build saved in its folder is moved to this plugin's. */
-    @Override
-    public final void onLoad() {
-        EarlierDataFolder.moveTo(getDataFolder().toPath(), getLogger()::info);
-    }
-
     @Override
     public final void onEnable() {
         sayWhichBuild();
+        Optional<String> refused = EarlierBuild.refusal(name -> Bukkit.getPluginManager().getPlugin(name) != null,
+                EarlierBuild.pluginsFolderOf(getDataFolder().toPath()));
+        if (refused.isPresent()) {
+            getLogger().severe(refused.get());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+        // Only now: what an earlier test build saved in its folder is moved to this plugin's, and its plugin is not there.
+        EarlierDataFolder.moveTo(getDataFolder().toPath(), getLogger()::info);
         String asked = System.getProperty(MODE_PROPERTY);
         StartMode.of(asked).ifPresentOrElse(this::startCompanions, () -> startInAnotherMode(asked));
     }
@@ -93,7 +97,9 @@ public class CompanionPlugin extends JavaPlugin {
         Path recordFolder = getDataFolder().toPath();
         // First, before anything that can fail: a settings file that refers to itself makes getConfig() throw.
         DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
-        startAiLoop(LoopSettings.startingFrom(mode));
+        EarlierDataFolder.leftBehind(recordFolder, DemoMode.RIGHTS_RECORD, getLogger()::info)
+                .ifPresent(earlier -> DemoMode.takeBackRightsLeftFromAStop(this, earlier));
+        startAiLoop(mode);
         refuseUnheldBodies();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
@@ -138,8 +144,17 @@ public class CompanionPlugin extends JavaPlugin {
      * The one start of the loop: the plugin hands in its configuration and the defaults of its start;
      * {@link AiLoop#start} does the rest.
      */
-    final void startAiLoop(LoopSettings defaults) {
-        aiLoop = AiLoop.start(this, getConfig(), defaults);
+    final void startAiLoop(StartMode mode) {
+        aiLoop = startLoop(this, getConfig(), mode, getDataFolder().toPath());
+    }
+
+    /**
+     * The one start of the loop for a mode, which the plugin's start-up and the checks of a normal start both go through:
+     * the mode gives the defaults ({@link LoopSettings#startingFrom}).
+     */
+    static AiLoop.Started startLoop(JavaPlugin plugin, org.bukkit.configuration.Configuration settings, StartMode mode,
+                                    Path dataFolder) {
+        return AiLoop.start(plugin, settings, LoopSettings.startingFrom(mode), dataFolder);
     }
 
     /**

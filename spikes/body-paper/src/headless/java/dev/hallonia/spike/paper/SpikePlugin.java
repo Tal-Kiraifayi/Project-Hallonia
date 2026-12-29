@@ -1,7 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.LiveRecordOption;
-import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.StartMode;
 import org.bukkit.Bukkit;
 
 /**
@@ -67,7 +67,7 @@ public final class SpikePlugin extends CompanionPlugin {
             startSearchCost(Integer.parseInt(searchCostJob));
             return;
         }
-        startAiLoop(LoopSettings.DEFAULTS);
+        startAiLoop(StartMode.DEMO);
         refuseUnheldBodies();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
