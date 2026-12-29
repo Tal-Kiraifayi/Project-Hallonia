@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.loop.McpEndpoint;
 import dev.hallonia.spike.core.loop.McpProtocol;
 import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
+import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
 import java.io.IOException;
