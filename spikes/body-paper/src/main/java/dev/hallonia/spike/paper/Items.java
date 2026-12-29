@@ -6,7 +6,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BundleMeta;
 
 /** Item ids as the planning rules know them ("oak_planks"), and the game's items behind them. */
-final class Items {
+public final class Items {
     private Items() {
     }
 
@@ -20,7 +20,7 @@ final class Items {
         return material != null && material.isItem() ? material : null;
     }
 
-    static boolean isNothing(ItemStack item) {
+    public static boolean isNothing(ItemStack item) {
         return item == null || item.isEmpty();
     }
 
