@@ -724,6 +724,7 @@ final class AwayOrderChecks {
         private TradeSelectEvent pick;
         private volatile int pickedAt = -1;
         private volatile boolean picked;
+        private volatile boolean bodyMissingAtTheTask;
 
         @Override
         public String id() {
@@ -739,7 +740,8 @@ final class AwayOrderChecks {
 
         @Override
         boolean freezesAsItsAreaGoes() {
-            return false;
+            // As the other away checks: no tick of the demo follows in this call to make the body anew at once.
+            return true;
         }
 
         @Override
@@ -794,6 +796,10 @@ final class AwayOrderChecks {
             companion.body().remove();
             expect(companion.presence() == Presence.AWAY || companion.body() == null,
                     "not staged: the companion still has a body in the world: " + companion.presence());
+            // Queued after the pick's own task, so it runs just after it in the same tick: the body must be missing
+            // at that moment, not only when it was taken away.
+            Bukkit.getScheduler().runTask(JavaPlugin.getPlugin(SpikePlugin.class), () -> bodyMissingAtTheTask =
+                    companion.presence() == Presence.AWAY || companion.body() == null);
             pickedAt = lastTick;
             picked = true;
         }
@@ -802,6 +808,7 @@ final class AwayOrderChecks {
         void play() throws Exception {
             until(() -> picked && lastTick >= pickedAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
                     "the scene did not reach tick " + (pickedAt + WATCH_TICKS));
+            expect(bodyMissingAtTheTask, "not staged: the body was there again when the pick's task ran");
             expect(onMain(() -> owner.player.screensClosed()) >= 1, "the screen was not closed");
             expect(onMain(() -> owner.player.opened().stream()
                     .noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE)),

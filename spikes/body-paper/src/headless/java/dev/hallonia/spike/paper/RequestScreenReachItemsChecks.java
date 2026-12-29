@@ -26,7 +26,7 @@ final class RequestScreenReachItemsChecks {
     private RequestScreenReachItemsChecks() {
     }
 
-    /** The floors 169 and 170 (70 and 71 and the live 99); no other check has them. */
+    /** The floors 169 to 171 (70 to 72 and the live 99); no other check has them. */
     static List<Check> all() {
         return List.of(new WithRoom(), new WithAFullInventory(), new CompanionDies());
     }

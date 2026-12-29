@@ -148,10 +148,10 @@ final class RequestScreens implements Listener {
         failureLogged.removeIf(screen -> !open.containsValue(screen));
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
             Screen screen = entry.getValue();
-            if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {
-                continue;
-            }
             try {
+                if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {
+                    continue;
+                }
                 closeIfStillShown(entry.getKey(), screen);
             } catch (RuntimeException failed) {
                 if (failureLogged.add(screen)) {
