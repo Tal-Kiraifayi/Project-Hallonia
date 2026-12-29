@@ -68,7 +68,7 @@ final class RequestScreens implements Listener {
     private static final int RESULT_SLOT = 2;
 
     /** A request screen, and the player it was opened for, who has it until its close event ({@link #onClose}). */
-    private record Screen(RequestMenu menu, DemoCompanion companion, Player player) {
+    private record Screen(RequestMenu menu, Merchant merchant, DemoCompanion companion, Player player) {
     }
 
     private final Plugin plugin;
@@ -108,8 +108,8 @@ final class RequestScreens implements Listener {
                     + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
-        Screen screen = new Screen(menu, companion, player);
-        player.openMerchant(menu.merchant(), true);
+        Screen screen = new Screen(menu, menu.newMerchant(), companion, player);
+        player.openMerchant(screen.merchant(), true);
         if (!showsMenuOf(screen)) {
             // Another plugin cancelled the opening: the game then answers the player's own view, not null. No screen
             // of ours is open, so none is recorded, and what is open instead is left alone.
@@ -190,13 +190,13 @@ final class RequestScreens implements Listener {
 
     private static boolean showsMenuOf(Screen screen) {
         return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots
-                && slots.getMerchant() == screen.menu().merchant();
+                && slots.getMerchant() == screen.merchant();
     }
 
     /** The merchant this player's screen was opened with; null for none. For the checks of issue 115. */
     Merchant merchantOf(HumanEntity who) {
         Screen screen = screenOf(who);
-        return screen == null ? null : screen.menu().merchant();
+        return screen == null ? null : screen.merchant();
     }
 
     /**
@@ -313,7 +313,7 @@ final class RequestScreens implements Listener {
     public void onClose(InventoryCloseEvent event) {
         Screen screen = screenOf(event.getPlayer());
         if (screen != null && event.getInventory() instanceof MerchantInventory slots
-                && slots.getMerchant() == screen.menu().merchant()) {
+                && slots.getMerchant() == screen.merchant()) {
             open.remove(event.getPlayer().getUniqueId(), screen);
         }
     }

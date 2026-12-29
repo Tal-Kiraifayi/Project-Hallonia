@@ -90,14 +90,17 @@ final class RequestMenu {
 
     /**
      * The screen's title, for example "Ranger can make": built here and nowhere else, and given to the trade list
-     * {@link #merchant} makes, so that what a check reads is the title the owner sees.
+     * {@link #newMerchant} makes, so that what a check reads is the title the owner sees.
      */
     String title() {
         return name + " can make";
     }
 
-    /** The trade list to open for the owner: one trade for each offer, in the same order. */
-    Merchant merchant() {
+    /**
+     * A new trade list to open for the owner: one trade for each offer, in the same order. Another object at each call,
+     * so whoever has to know its screen again keeps the one it opened.
+     */
+    Merchant newMerchant() {
         Merchant merchant = Bukkit.createMerchant(Component.text(title()));
         merchant.setRecipes(offers.stream().map(offer -> tradeFor(name, offer)).toList());
         return merchant;
