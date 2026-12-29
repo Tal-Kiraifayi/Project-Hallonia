@@ -40,7 +40,13 @@ def take_out(plugins, kept, list_file=None):
         try:
             os.replace(jar, target)
         except OSError as why:
-            target.unlink(missing_ok=True)  # The reservation this run made itself, and only that one.
+            # The reservation this run made is removed only if it is provably still empty and the source is still there:
+            # a move that took effect and then reported an error has made it the only kept copy.
+            if jar.exists() and target.exists() and target.stat().st_size == 0:
+                target.unlink()
+                why = f"{why}; nothing was kept"
+            else:
+                why = f"{why}; the copy kept is at {target}"
             sys.exit(f"{jar} could not be moved out of the plugins folder ({why}). Stop the server, take it out by hand "
                      "and install again: beside the new plugin it would handle the same players twice.")
         if jar.exists() or jar.is_symlink():
