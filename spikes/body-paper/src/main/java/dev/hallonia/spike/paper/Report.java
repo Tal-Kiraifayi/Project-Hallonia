@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
+import dev.hallonia.spike.paper.owner.OwnerLines;
 
 /**
  * How a crafting or smelting errand tells what happened: a line in the companion's log for whoever reads

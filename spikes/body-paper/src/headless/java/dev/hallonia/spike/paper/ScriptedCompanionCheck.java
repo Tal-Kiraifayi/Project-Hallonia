@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.paper.owner.Owner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;

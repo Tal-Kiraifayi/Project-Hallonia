@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.paper.owner.SeatedOwner;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;

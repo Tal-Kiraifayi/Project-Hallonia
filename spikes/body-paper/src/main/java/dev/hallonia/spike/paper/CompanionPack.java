@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.owner.Owner;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;

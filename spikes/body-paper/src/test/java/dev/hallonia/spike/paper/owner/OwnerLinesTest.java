@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.owner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

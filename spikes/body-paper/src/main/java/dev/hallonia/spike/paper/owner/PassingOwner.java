@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.owner;
 
 import java.util.Collection;
 import java.util.Optional;
@@ -8,9 +8,9 @@ import org.bukkit.entity.Mob;
 import org.bukkit.inventory.ItemStack;
 
 /** An owner that passes every ask on to another one, asked for each time. */
-abstract class PassingOwner implements Owner {
+public abstract class PassingOwner implements Owner {
     /** Who answers now. */
-    abstract Owner owner();
+    public abstract Owner owner();
 
     @Override
     public void tell(String message) {

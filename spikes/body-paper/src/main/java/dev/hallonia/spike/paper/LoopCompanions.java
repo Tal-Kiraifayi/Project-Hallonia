@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
+import dev.hallonia.spike.paper.owner.Owner;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;

@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.owner.Owner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

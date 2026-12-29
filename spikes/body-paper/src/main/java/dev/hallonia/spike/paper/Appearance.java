@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Posture;
+import dev.hallonia.spike.paper.owner.Owner;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Locale;
 import java.util.function.Consumer;

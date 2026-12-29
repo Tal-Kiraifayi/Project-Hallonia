@@ -10,6 +10,8 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Outcome;
+import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;

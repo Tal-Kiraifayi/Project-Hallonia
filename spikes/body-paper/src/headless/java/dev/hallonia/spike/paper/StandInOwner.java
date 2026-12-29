@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
