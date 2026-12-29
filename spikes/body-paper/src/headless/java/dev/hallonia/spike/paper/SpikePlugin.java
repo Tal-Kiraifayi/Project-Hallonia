@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.LiveRecordOption;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.paper.home.BedMarkUpkeep;
+import dev.hallonia.spike.paper.home.WorldBeds;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
