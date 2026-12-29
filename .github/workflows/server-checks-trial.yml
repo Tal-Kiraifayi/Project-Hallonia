@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The normal start with the port off, nothing free and the shown names, at 7e66d55da86d1d1f05f91b1e2bfe2be1f523a333. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 7e66d55da86d1d1f05f91b1e2bfe2be1f523a333
+  # The normal start with the port off, nothing free and the shown names, at bfa5ad55914f7f2e07e27f5cc8a5bc35cb6df207. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: bfa5ad55914f7f2e07e27f5cc8a5bc35cb6df207
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 7e66d55da86d1d1f05f91b1e2bfe2be1f523a333
+  RELOAD_COMMIT: bfa5ad55914f7f2e07e27f5cc8a5bc35cb6df207
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
