@@ -33,7 +33,7 @@ class ItemWordsTest {
         assertEquals(List.of("/companion craft <item> [count]. Items go by their game id, for example oak_planks."),
                 heardWithNoWords(1, "craft <item> [count]"));
         assertEquals(List.of("/companion smelt <item> [count]. Items go by their game id, for example oak_planks."),
-                heardWithNoWords(SmeltErrand.ALL, "smelt <item> [count]"));
+                heardWithNoWords(Integer.MAX_VALUE, "smelt <item> [count]"));
     }
 
     private static List<String> heardWithNoWords(int countIfNotGiven, String usage) {
