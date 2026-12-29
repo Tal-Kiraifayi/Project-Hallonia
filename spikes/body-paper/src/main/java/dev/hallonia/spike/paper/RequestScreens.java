@@ -233,7 +233,7 @@ final class RequestScreens implements Listener {
         }
         screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
-            ask(player, screen.companion, () -> Optional.of(errand));
+            ask(player, screen, () -> Optional.of(errand));
         });
     }
 
@@ -255,7 +255,7 @@ final class RequestScreens implements Listener {
             // The result slot is empty: there was nothing to click.
             return;
         }
-        ask(player, screen.companion, () -> handedOver(player, screen, chosen, tradeSlots));
+        ask(player, screen, () -> handedOver(player, screen, chosen, tradeSlots));
     }
 
     /** Its slots take no drag either while the companion stands still. */
@@ -335,7 +335,8 @@ final class RequestScreens implements Listener {
      *
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
-    private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
+    private void ask(Player player, Screen screen, Supplier<Optional<Errand>> order) {
+        DemoCompanion companion = screen.companion();
         if (!ScreenReaches.covers(player, companion)) {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
@@ -345,7 +346,6 @@ final class RequestScreens implements Listener {
                 Optional<TypedOrder> taken = companion.take(errand);
                 loop.ownerOrdered(player.getUniqueId(), taken);
                 int orderedUnder = companion.pack().number();
-                Screen ordered = screenOf(player);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()
                             || companion.pack().moves().inDoubt()) {
@@ -353,11 +353,8 @@ final class RequestScreens implements Listener {
                     }
                     // The same test as the tick's closing: only this screen is closed. If the tick closed it already
                     // and the owner has something else open (a chest), that stays, and no furnace is shown over it.
-                    if (ordered != null && !closeIfStillShown(player.getUniqueId(), ordered)) {
+                    if (!closeIfStillShown(player.getUniqueId(), screen)) {
                         return;
-                    }
-                    if (ordered == null) {
-                        player.closeInventory();
                     }
                     // A refused smelt has no furnace to show: the companion is not going to use one. Nor is one that
                     // stands still by now, also if closing the screen is what began that.
