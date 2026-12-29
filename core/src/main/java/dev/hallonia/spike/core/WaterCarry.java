@@ -8,8 +8,7 @@ package dev.hallonia.spike.core;
  * <p>The rule. With {@code s} the horizontal speed the walker itself set at the last ask, {@code v} the speed now and
  * {@code r} the sprint's keep over the walk's: the new speed is {@code max(v, min(v r, K s))}, its direction as it
  * was. Still water: {@code v} is 0.8 s, so it is 0.9 s, a player's, exactly. A tick that kept more than K s (an air
- * tick, 0.91; Dolphin's Grace, 0.96; a knock) is left as the game made it, so nothing is made faster than a player's
- * by it. A body a wall stopped is made good by {@code r} at most, and never above K s. A body the server did not tick
+ * tick, 0.91; Dolphin's Grace, 0.96; a knock) is left as the game made it. A body a wall stopped is made good by {@code r} at most, and never above K s. A body the server did not tick
  * has {@code v = s}, which is above K s: nothing happens.
  *
  * <p>What the bound cannot see, and so is a condition: a tick that began on land kept the ground's 0.546 or so, below
@@ -19,7 +18,9 @@ package dev.hallonia.spike.core;
  *
  * <p>Not exact: a current's push, added before the move, is made good only up to K s; a knock between the tick and
  * the ask is left as it is; a wall in the air is made good by {@code r} of what it left (it never adds more than
- * 12.5 percent of that).
+ * 12.5 percent of that). For one tick it can give up to 12.5 percent more than a player would keep, never above K s: one
+ * dry tick on the ground between two wet readings, an air tick against a current, Depth Strider as the body leaves the
+ * ground, and the first walk after ticks without one, when s is an old speed. Accepted (HAL-OBS-4).
  */
 public final class WaterCarry {
     private double speedSet;
