@@ -35,6 +35,13 @@ class CompanionCommandModesTest {
             + " | pack | trade | backlog | resume | drop | ask <words>." + REST_OF_THE_HELP
             + " Also: craft <item> [count] | gather <wood|crops> [count] | hunger | smelt <item> [count].";
 
+    /** Says that a word went past the refusal: the first thing after it is the look for the companion. */
+    private static final CompanionRoster ROSTER_NOBODY_MAY_ASK = (CompanionRoster) Proxy.newProxyInstance(
+            CompanionRoster.class.getClassLoader(), new Class<?>[] {CompanionRoster.class},
+            (self, method, arguments) -> {
+                throw new UnsupportedOperationException(method.getName());
+            });
+
     private final List<String> told = new ArrayList<>();
 
     @Test
@@ -55,6 +62,14 @@ class CompanionCommandModesTest {
         type(StartMode.NORMAL, false, "pose", "sneaking");
         assertEquals(List.of("Only an operator can set hunger or give food: it is a test command.",
                 "Only an operator can use /companion pose: it is a test command."), told);
+    }
+
+    /** A slip of the keyboard is refused as well, and told what there is: "a test command" would not be true of it. */
+    @Test
+    void inTheNormalStartAnUnknownWordOfAPlayerIsNotCarriedOutAndGetsTheHelp() {
+        assertTrue(new CompanionCommand(ROSTER_NOBODY_MAY_ASK, null, LoopCompanions.NONE, StartMode.NORMAL)
+                .onCommand(player(false), null, "companion", new String[] {"madeup"}));
+        assertEquals(List.of(NORMAL_HELP), told);
     }
 
     @Test
@@ -82,6 +97,8 @@ class CompanionCommandModesTest {
         List<String> offered = complete(StartMode.NORMAL, false, "");
         assertEquals(List.of("follow", "hold", "come", "skin", "pack", "trade", "backlog", "resume", "drop", "ask",
                 "craft", "gather", "hunger", "smelt"), offered);
+        assertEquals(List.of("follow"), complete(StartMode.NORMAL, false, "fo"));
+        assertTrue(complete(StartMode.NORMAL, false, "po").isEmpty());
         assertTrue(complete(StartMode.NORMAL, false, "hunger", "").isEmpty());
         assertTrue(complete(StartMode.NORMAL, false, "mob", "").isEmpty());
         assertFalse(complete(StartMode.NORMAL, false, "gather", "").isEmpty());

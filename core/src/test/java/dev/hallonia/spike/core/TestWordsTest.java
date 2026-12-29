@@ -21,10 +21,18 @@ class TestWordsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"follow", "hold", "come", "skin", "pack", "trade", "backlog", "resume", "drop", "ask",
-            "craft", "smelt", "gather", "nonsense"})
-    void anOrdinaryWordIsNone(String word) {
+            "craft", "smelt", "gather", "Follow"})
+    void aPlayersWordIsNone(String word) {
         assertFalse(TestWords.isTest(List.of(word)));
         assertFalse(TestWords.isTest(List.of(word, "pose")));
+    }
+
+    /** A word somebody adds later is an operator's until it is put on the players' list. */
+    @Test
+    void aWordOnNoListIsATestWordAndIsRefused() {
+        assertTrue(TestWords.isTest(List.of("madeup")));
+        assertEquals(Optional.of("Only an operator can use /companion madeup: it is a test command."),
+                TestWords.refusal(List.of("madeup", "now")));
     }
 
     @Test
@@ -59,7 +67,7 @@ class TestWordsTest {
     }
 
     @Test
-    void anOrdinaryWordIsNotRefused() {
+    void aPlayersWordIsNotRefused() {
         assertEquals(Optional.empty(), TestWords.refusal(List.of("hunger")));
         assertEquals(Optional.empty(), TestWords.refusal(List.of("follow")));
     }

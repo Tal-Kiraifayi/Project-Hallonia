@@ -178,6 +178,10 @@ final class CompanionCommand implements TabExecutor {
         return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream()).toList();
     }
 
+    private static boolean isAWord(String typed) {
+        return words().contains(typed.toLowerCase(Locale.ROOT));
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
@@ -187,7 +191,8 @@ final class CompanionCommand implements TabExecutor {
         if (keepsTestWordsFrom(player)) {
             Optional<String> refusal = TestWords.refusal(List.of(args));
             if (refusal.isPresent()) {
-                player.sendMessage(Component.text(refusal.get()));
+                // A slip of the keyboard is no test command: it is answered with what there is.
+                player.sendMessage(Component.text(isAWord(args[0]) ? refusal.get() : help(mode)));
                 return true;
             }
         }
@@ -470,7 +475,8 @@ final class CompanionCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (keepsTestWordsFrom(sender) && TestWords.isTest(List.of(args))) {
+        // The first word may be half typed: the words offered for it are filtered below.
+        if (args.length > 1 && keepsTestWordsFrom(sender) && TestWords.isTest(List.of(args))) {
             return List.of();
         }
         Stream<String> options = switch (args.length) {

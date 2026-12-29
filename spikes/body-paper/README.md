@@ -71,9 +71,9 @@ server only. `PluginJarsTest` fails if a class of the checks is in the first.
 | anything else, as `off` | Nothing: one line, `SPIKE\|not started`, and no world is touched |
 
 **The normal start by itself** sets no difficulty, makes nobody an operator, builds nothing and stops nothing. In it
-the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words. What it
-keeps of the demo's side effects, and why, is the design's table. What a player sees is a
-[manual plan](../../docs/manualTest_normalStart.md).
+the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words;
+a new word is too, until it is put on the players' list (`TestWords`). What it keeps of the demo's side effects, and
+why, is the design's table. What a player sees is a [manual plan](../../docs/manualTest_normalStart.md).
 
 `./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
