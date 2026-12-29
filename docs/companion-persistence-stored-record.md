@@ -644,8 +644,8 @@ New, 2026-12-27:
 
 - `RecordUse` is chosen once for a demo, where it is made: `LIVE`, or `SHADOW`. Nobody has an option, a command or a
   setting for it.
-- The plugin's own demo is `LIVE`, in every world (`CompanionPlugin.startCompanions`, the one place that makes it). `SHADOW` is
-  asked for by name in the checks alone: by the shadow's own (`ShadowRecordChecks`, two in `BodyCountChecks`), and by
+- The plugin's own demo is `LIVE`, in every world (`CompanionPlugin.startCompanions`, the one place that makes it).
+  `SHADOW` is asked for by name in the checks alone: by the shadow's own (`ShadowRecordChecks`, two in `BodyCountChecks`), and by
   two of `OldFileChecks` that need a server from before the switch, `old_file_left_by_the_shadow_gets_one_kit` and
   `record_off_and_on_again_brings_the_pack_once`. Whoever takes the shadow out (#478) must deal with those two as well:
   they check the update and the way back, not the shadow, and need another way to stage the older version.
@@ -793,7 +793,8 @@ the pack first.
 
 ## 11. The switch
 
-**What it is.** One line in the plugin's start (`CompanionPlugin`): the plugin's own demo uses `RecordUse.LIVE`. Before it the pack was kept in
+**What it is.** One line in the plugin's start (`CompanionPlugin`): the plugin's own demo uses `RecordUse.LIVE`.
+Before it the pack was kept in
 memory and a shadow only written; since it the record in the owner's player file is the pack.
 
 **State of slice 9:** built, merged in #498 on 2026-12-28 on the owner's yes, and Tested at 37a291e2 that day: GitHub

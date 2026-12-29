@@ -24,7 +24,8 @@ class CompanionCommandModesTest {
             + " A new order is weighed against the job in hand: follow and hold set the job aside, backlog lists what"
             + " waits, resume sends them back, drop forgets it.";
     private static final String DEMO_HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own,"
-            + " built-in or player name> | kit | pack | trade | mob <type> | backlog | resume | drop | ask <words> | fresh."
+            + " built-in or player name> | kit | pack | trade | mob <type> | backlog | resume | drop | ask <words>"
+            + " | fresh."
             + REST_OF_THE_HELP
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
             + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
