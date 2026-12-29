@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.DeathLines;
@@ -25,7 +25,7 @@ import org.bukkit.entity.Enemy;
  * @platform.paper death-return: Built: the companion comes back at their owner's respawn point or the world's spawn, or
  * beside their owner when the owner is more than 128 blocks from it or in the Nether or the End.
  */
-final class Respawn implements BodyPresence.DeathReturn {
+public final class Respawn implements BodyPresence.DeathReturn {
     private static final double RETURN_CLEARANCE = MonsterClearance.BLOCKS;
 
     /** The name of the companion it brings back, which every line it tells carries. */
@@ -48,7 +48,7 @@ final class Respawn implements BodyPresence.DeathReturn {
     }
 
     /** As above, with the place the return resolves in each try, which the arrival of the same try reads too. */
-    Respawn(String name, Owner owner, ReturnPlace place, Hunger hunger, Consumer<String> say, Runnable letGo,
+    public Respawn(String name, Owner owner, ReturnPlace place, Hunger hunger, Consumer<String> say, Runnable letGo,
             BooleanSupplier newBody) {
         this.place = place;
         this.name = name;

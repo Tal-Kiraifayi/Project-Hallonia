@@ -6,6 +6,7 @@ import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.paper.home.WorldBeds;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Chunk;

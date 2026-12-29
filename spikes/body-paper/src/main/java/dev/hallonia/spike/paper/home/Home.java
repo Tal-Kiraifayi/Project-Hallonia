@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.paper.owner.Owner;

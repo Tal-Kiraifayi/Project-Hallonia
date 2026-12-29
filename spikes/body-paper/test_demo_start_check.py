@@ -67,10 +67,14 @@ else:
     say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
 if how != "never up":
     say('Done (1.234s)! For help, type "help"')
+asked = False
 for line in sys.stdin:
     if line.startswith("startcheck ") and how == "driver there":
         say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
+    asked = asked or line.startswith("startcheck ")
     if line.strip() == "stop" and how != "does not stop":
+        if asked and how == "driver late":
+            say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
         take_back("as the plugin stops")
         break
 '''
@@ -364,6 +368,12 @@ class WholeStartTest(ServerFolderCase):
 
     def test_a_driver_that_is_there_without_the_option_fails_the_start(self):
         result, detail = self.start(ORDINARY, "driver there")
+        self.assertEqual(result, "FAIL")
+        self.assertTrue(detail.startswith("the start check's driver answered: it is there without its option. Seen"),
+                        detail)
+
+    def test_a_driver_that_answers_only_while_the_server_stops_fails_the_start(self):
+        result, detail = self.start(ORDINARY, "driver late")
         self.assertEqual(result, "FAIL")
         self.assertTrue(detail.startswith("the start check's driver answered: it is there without its option. Seen"),
                         detail)

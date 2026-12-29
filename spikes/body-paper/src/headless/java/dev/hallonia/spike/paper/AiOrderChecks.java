@@ -2047,18 +2047,30 @@ final class AiOrderChecks {
             String slotsAfter = onMain(this::inPriceSlots);
             // An accepted order closes its screen a tick later, as in the game: the line is picked on a screen opened
             // anew, in the same call that opens it, so that no tick comes between.
+            int[] jobsAroundTheLine = new int[2];
             boolean newLine = onMain(() -> {
                 owner.type("trade");
-                return isLineTaken(firstCraftFromThePackAlone());
+                jobsAroundTheLine[0] = jobsOf(owner.companion());
+                boolean taken = isLineTaken(firstCraftFromThePackAlone());
+                jobsAroundTheLine[1] = jobsOf(owner.companion());
+                return taken;
             });
             expectEqual(3, owner.player.tradeScreensOpened(), "request screens opened, the one for the line included");
             expect(newHandOver && newLine,
                     "the new screen took the hand-over: " + newHandOver + ", the line: " + newLine);
-            expect(onMain(() -> owner.companion().workload().hasErrand()), "no errand was started from the new screen");
+            // The hand-over before it may have started an errand: only a rise across the line's own pick shows that the
+            // pick itself was taken on (it fails if the pick is cancelled and nothing more).
+            expect(jobsAroundTheLine[1] > jobsAroundTheLine[0], "the line picked on the new screen added no job: "
+                    + jobsAroundTheLine[0] + " before, " + jobsAroundTheLine[1] + " after");
             expect(!slotsAfter.contains("coal") && !slotsAfter.contains("stick"),
                     "the price slots still held " + slotsAfter);
             seen.add("the screen open at the reload took neither line " + line
                     + " nor the torch's result; the screens after it both");
+        }
+
+        /** The errand in hand and the jobs set aside. */
+        private static int jobsOf(DemoCompanion companion) {
+            return (companion.workload().hasErrand() ? 1 : 0) + companion.workload().waitingJobs();
         }
 
         private int firstCraftFromThePackAlone() {

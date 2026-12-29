@@ -281,7 +281,7 @@ final class RealPlayerChecks {
             }
             List<String> left = RealPlayer.leftOf(login);
             Outcome named = outcome.pass() || disconnectedFor == null ? outcome
-                    : Outcome.fail("the player was disconnected: " + disconnectedFor + "; " + outcome.detail());
+                    : Outcome.fail("a kick was seen for this player: " + disconnectedFor + "; " + outcome.detail());
             return left.isEmpty() ? named : Outcome.fail("left behind: " + left + "; " + named.detail());
         }
 
