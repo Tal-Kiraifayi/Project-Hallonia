@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.settings;
 
 import dev.hallonia.spike.core.loop.LoopSettings;
 import java.util.LinkedHashMap;
@@ -15,12 +15,12 @@ import org.bukkit.configuration.ConfigurationSection;
  *     section's getValues(false) gives the plain map the core reads. saveDefaultConfig is never called. Tested headless
  *     (loop_setting_out_of_range_logged).
  */
-final class LoopSettingsFile {
+public final class LoopSettingsFile {
     private LoopSettingsFile() {
     }
 
     /** Each line about a refused value, an unknown key or a section that is no mapping goes to {@code log} as a warning. */
-    static LoopSettings read(Configuration config, Logger log) {
+    public static LoopSettings read(Configuration config, Logger log) {
         return LoopSettings.readSection(plain(config.get(LoopSettings.SECTION)), log::warning);
     }
 
@@ -28,7 +28,7 @@ final class LoopSettingsFile {
      * The platform's nested sections as plain maps, at every depth, so the core sees only plain Java values. The
      * companion's settings are made plain the same way ({@link CompanionSettingsFile}).
      */
-    static Object plain(Object value) {
+    public static Object plain(Object value) {
         if (value instanceof ConfigurationSection section) {
             Map<String, Object> map = new LinkedHashMap<>();
             section.getValues(false).forEach((key, nested) -> map.put(key, plain(nested)));

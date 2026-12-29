@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;

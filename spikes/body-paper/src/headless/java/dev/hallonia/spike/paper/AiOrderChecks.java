@@ -20,6 +20,7 @@ import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
+import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;

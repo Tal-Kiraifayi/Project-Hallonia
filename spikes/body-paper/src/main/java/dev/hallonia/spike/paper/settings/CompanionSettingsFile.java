@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.settings;
 
 import dev.hallonia.spike.core.CompanionSettings;
 import java.util.function.Consumer;
@@ -15,12 +15,12 @@ import org.bukkit.configuration.Configuration;
  * @platform.neoforge companion-settings: A mod's settings come from ModConfigSpec, which checks a value's type and
  *     range itself. Not built.
  */
-final class CompanionSettingsFile {
+public final class CompanionSettingsFile {
     private CompanionSettingsFile() {
     }
 
     /** Each line about a value missing or refused goes to {@code log}; the plugin's start-up gives it its warnings. */
-    static CompanionSettings read(Configuration config, Consumer<String> log) {
+    public static CompanionSettings read(Configuration config, Consumer<String> log) {
         return CompanionSettings.readSection(LoopSettingsFile.plain(config.get(CompanionSettings.SECTION)), log);
     }
 }
