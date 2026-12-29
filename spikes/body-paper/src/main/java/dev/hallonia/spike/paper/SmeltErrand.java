@@ -86,8 +86,11 @@ final class SmeltErrand implements Errand {
     private Approach furnace;
     private boolean decided;
     private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
-    /** What this errand has put into the furnace and not taken out again, by item id: told if the owner refuses later. */
-    private final Map<String, Integer> inTheFurnace = new LinkedHashMap<>();
+    /**
+     * What this errand has put into the furnace, by item id, in the order it went in: all of it, not what is there now.
+     * Told if the owner refuses later, as the companion does not look into the furnace again after a refusal.
+     */
+    private final Map<String, Integer> putIn = new LinkedHashMap<>();
     private final ArrivalAsk arrival = new ArrivalAsk();
     private boolean lookedInside;
     private int toLoad;
@@ -280,9 +283,7 @@ final class SmeltErrand implements Errand {
      */
     boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
         Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
-        ItemStack cooking = slots.getSmelting();
         if (pick.isEmpty() && takeBackOneToBurn(worker.pack(), slots, store)) {
-            inTheFurnace.merge(Items.id(cooking.getType()), -1, Integer::sum);
             pick = rule.next(PackFuel.kindsIn(store.stock()));
         }
         if (pick.isEmpty() || wouldBurnTheLastInput(pick.get(), slots, store)) {
@@ -297,7 +298,7 @@ final class SmeltErrand implements Errand {
             slots.setFuel(new ItemStack(fuel));
         }, asTheyAre(slots));
         fuelUsed.add(Items.id(fuel));
-        inTheFurnace.merge(Items.id(fuel), 1, Integer::sum);
+        putIn.merge(Items.id(fuel), 1, Integer::sum);
         worker.say().accept("fuel: 1 " + Items.id(fuel));
         worker.body().swingMainHand();
         return true;
@@ -363,7 +364,7 @@ final class SmeltErrand implements Errand {
             return;
         }
         toLoad -= moved[0];
-        inTheFurnace.merge(Items.id(type), moved[0], Integer::sum);
+        putIn.merge(Items.id(type), moved[0], Integer::sum);
         worker.say().accept("put " + moved[0] + " " + Items.id(type) + " in the furnace");
         worker.body().swingMainHand();
     }
@@ -440,7 +441,7 @@ final class SmeltErrand implements Errand {
         // The ending first: if telling the owner throws, the errand stays in hand and asks again, and is refused again.
         ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
         worker.say().accept("cannot smelt " + wanted + ": " + reason);
-        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace", inTheFurnace));
+        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace", putIn));
         return false;
     }
 

@@ -3,7 +3,14 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
@@ -70,6 +77,21 @@ final class ProtectedFurnaceChecks {
             return ProtectedPlaces.refusal(companion.name(), "the furnace");
         }
 
+        /** The sentence with what the errand put in before, read from the lines it said: "put 3 oak_log in the furnace". */
+        final String refusalWithWhatWasPutIn() {
+            Map<String, Integer> put = new LinkedHashMap<>();
+            java.util.regex.Pattern said = java.util.regex.Pattern.compile("^(?:put (\\d+) (\\S+) in the furnace|fuel: (1) (\\S+))$");
+            for (String line : log) {
+                java.util.regex.Matcher found = said.matcher(line);
+                if (found.matches()) {
+                    boolean load = found.group(1) != null;
+                    put.merge(load ? found.group(2) : found.group(4), Integer.parseInt(load ? found.group(1) : found.group(3)),
+                            Integer::sum);
+                }
+            }
+            return ProtectedPlaces.refusal(companion.name(), "the furnace", put);
+        }
+
         /** Everything the refusal leaves alone: the three slots, the pack, and what the owner was told. */
         final void expectLeftAloneAndToldOnce() {
             FurnaceInventory slots = slots();
@@ -81,7 +103,8 @@ final class ProtectedFurnaceChecks {
             expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");
             expectEqual(0, inPack(Material.CHARCOAL), "charcoal in the pack");
             List<String> told = heardSince(heard);
-            expectEqual(1L, told.stream().filter(refusal()::equals).count(), "times the owner was told \"" + refusal()
+            String sentence = refusal();
+            expectEqual(1L, told.stream().filter(sentence::equals).count(), "times the owner was told \"" + sentence
                     + "\" in " + told);
             expect(told.stream().noneMatch(line -> line.contains("cannot smelt")),
                     "the owner was told it cannot smelt as well: " + told);
@@ -255,9 +278,9 @@ final class ProtectedFurnaceChecks {
             expectEqual(slotsBefore, slotsNow(), "the furnace's slots");
             expect(newItems().isEmpty(), "items lie on the ground: " + newItems());
             List<String> told = heardSince(heard);
-            expectEqual(1L, told.stream().filter(line -> line.startsWith(refusal())).count(), "times the owner was told");
-            expect(told.stream().anyMatch(line -> line.startsWith(refusal() + " Still in the furnace: ")),
-                    "the owner was not told what stays in the furnace: " + told);
+            String sentence = refusalWithWhatWasPutIn();
+            expectEqual(1L, told.stream().filter(sentence::equals).count(), "times the owner was told \"" + sentence
+                    + "\" in " + told);
             expect(!companion.workload().hasErrand(), "the smelt goes on");
             return finish();
         }
@@ -295,6 +318,31 @@ final class ProtectedFurnaceChecks {
     }
 
     private static final class FurnaceTakenAwayDuringTheAsk extends RefusedScene {
+        private final List<String> logged = new ArrayList<>();
+
+        @Override
+        void setUp() {
+            super.setUp();
+            Handler capture = new Handler() {
+                @Override
+                public void publish(LogRecord entry) {
+                    if (entry.getThrown() != null || entry.getLevel().intValue() >= Level.WARNING.intValue()) {
+                        logged.add(entry.getLevel() + " " + entry.getMessage() + " " + entry.getThrown());
+                    }
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(capture);
+            ending.onEnd(() -> JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture));
+        }
+
         @Override
         public String id() {
             return "furnace_taken_away_by_a_listener_during_the_ask_is_gone";
@@ -320,6 +368,7 @@ final class ProtectedFurnaceChecks {
                 return null;
             }
             expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expectEqual(List.of(), logged, "errors thrown or logged (a cast that throws and is caught is one)");
             expect(heardSince(heard).stream().anyMatch(line -> line.contains("the furnace is gone")),
                     "the owner was not told the furnace is gone: " + heardSince(heard));
             expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");

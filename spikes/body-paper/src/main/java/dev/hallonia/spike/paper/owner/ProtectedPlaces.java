@@ -23,13 +23,14 @@ public interface ProtectedPlaces {
     }
 
     /**
-     * The same, for a job refused on resume after it had put items in: it adds how many of what stay there, in the order
-     * given, and leaves out what is back out (a count of 0). With nothing left there it is the sentence above.
+     * The same, for a job refused on resume after it had put items in: it adds how many of what it put in, in the order
+     * given, as it does not look inside again to see what is there now. Counts of 0 are left out; with nothing put in
+     * it is the sentence above.
      */
     static String refusal(String companionName, String thing, Map<String, Integer> leftThere) {
         String left = leftThere.entrySet().stream().filter(item -> item.getValue() > 0)
                 .map(item -> item.getValue() + " " + item.getKey()).collect(Collectors.joining(", "));
-        return left.isEmpty() ? refusal(companionName, thing) : refusal(companionName, thing) + " Still in " + thing + ": "
+        return left.isEmpty() ? refusal(companionName, thing) : refusal(companionName, thing) + " Put in before: "
                 + left + ".";
     }
 }
