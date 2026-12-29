@@ -1418,6 +1418,13 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.server / "earlier-plugins").iterdir()),
                          ["hallonia-body-spike-checks.jar", "hallonia-body-spike.jar"])
 
+    def test_a_later_failure_says_where_the_earlier_jar_lies(self):
+        (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
+        (self.spike.parent / "verify.json").write_text(json.dumps(["not verified", 1, 2]), encoding="utf-8")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("/earlier-plugins, not in", done.stderr)
+
     def test_an_earlier_jar_that_cannot_be_taken_out_deploys_nothing(self):
         (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
         (self.server / "earlier-plugins").write_text("a file where the folder should be", encoding="utf-8")

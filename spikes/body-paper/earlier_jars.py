@@ -5,12 +5,24 @@ the server does not load, so that going back to an earlier build still works. Fa
     python earlier_jars.py <plugins folder> <folder to keep them in>
 """
 
+import os
 import shutil
 import sys
-import time
 from pathlib import Path
 
 EARLIER_JARS = ("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar")
+
+
+def reserve(kept, name):
+    """A name in the folder that is surely free: made with O_EXCL, so that nothing kept is ever overwritten."""
+    for number in range(0, 10000):
+        target = kept / (name if number == 0 else f"{name}.{number}")
+        try:
+            os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            continue
+        return target
+    sys.exit(f"no free name for {name} in {kept}: nothing was moved")
 
 
 def take_out(plugins, kept):
@@ -21,11 +33,9 @@ def take_out(plugins, kept):
         if not jar.exists() and not jar.is_symlink():
             continue
         kept.mkdir(parents=True, exist_ok=True)
-        target = kept / name
-        if target.exists():
-            target = kept / f"{name}.{int(time.time())}"
+        target = reserve(kept, name)
         try:
-            shutil.move(str(jar), str(target))
+            os.replace(jar, target)
         except OSError as why:
             sys.exit(f"{jar} could not be moved out of the plugins folder ({why}). Stop the server, take it out by hand "
                      "and install again: beside the new plugin it would handle the same players twice.")

@@ -36,14 +36,14 @@ class TakeOutTest(unittest.TestCase):
 
     def test_a_jar_that_cannot_be_moved_fails_with_a_plain_message(self):
         (self.plugins / "hallonia-body-spike.jar").write_text("x", encoding="utf-8")
-        with mock.patch.object(earlier_jars.shutil, "move", side_effect=PermissionError("locked")):
+        with mock.patch.object(earlier_jars.os, "replace", side_effect=PermissionError("locked")):
             with self.assertRaises(SystemExit) as stopped:
                 earlier_jars.take_out(self.plugins, self.kept)
         self.assertIn("could not be moved out of the plugins folder", str(stopped.exception))
 
     def test_a_jar_that_is_still_there_after_the_move_fails(self):
         (self.plugins / "hallonia-body-spike-checks.jar").write_text("x", encoding="utf-8")
-        with mock.patch.object(earlier_jars.shutil, "move"):
+        with mock.patch.object(earlier_jars.os, "replace"):
             with self.assertRaises(SystemExit) as stopped:
                 earlier_jars.take_out(self.plugins, self.kept)
         self.assertIn("is still in the plugins folder", str(stopped.exception))
@@ -54,6 +54,16 @@ class TakeOutTest(unittest.TestCase):
         (self.plugins / "hallonia-body-spike.jar").write_text("second", encoding="utf-8")
         earlier_jars.take_out(self.plugins, self.kept)
         self.assertEqual(2, len(list(self.kept.iterdir())))
+
+    def test_a_kept_jar_is_never_overwritten_whatever_the_clock_says(self):
+        self.kept.mkdir()
+        (self.kept / "hallonia-body-spike.jar").write_text("kept", encoding="utf-8")
+        (self.kept / "hallonia-body-spike.jar.1").write_text("kept too", encoding="utf-8")
+        (self.plugins / "hallonia-body-spike.jar").write_text("new one", encoding="utf-8")
+        earlier_jars.take_out(self.plugins, self.kept)
+        self.assertEqual("kept", (self.kept / "hallonia-body-spike.jar").read_text(encoding="utf-8"))
+        self.assertEqual("kept too", (self.kept / "hallonia-body-spike.jar.1").read_text(encoding="utf-8"))
+        self.assertEqual("new one", (self.kept / "hallonia-body-spike.jar.2").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

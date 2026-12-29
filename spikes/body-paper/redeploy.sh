@@ -133,6 +133,9 @@ cleanup() {
   fi
   [ -z "$STAGED_JAR" ] || rm -f "$STAGED_JAR"
   if [ "$KEEP_BACKUP" != yes ] && [ -n "$BACKUP_JAR" ]; then rm -f "$BACKUP_JAR"; fi
+  if [ "$status" != 0 ] && [ "${EARLIER_OUT:-no}" = yes ]; then
+    echo "the earlier build's jars, if there were any, lie in $TARGET/earlier-plugins, not in $TARGET/plugins" >&2
+  fi
   exit "$status"
 }
 
@@ -195,6 +198,7 @@ if ! "$PYTHON" "$SPIKE/earlier_jars.py" "$PLUGINS" "$TARGET/earlier-plugins"; th
   echo "refused: an earlier build's jar is still in $PLUGINS; nothing is deployed" >&2
   exit 1
 fi
+EARLIER_OUT=yes
 ARMED=yes
 # A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
 # file whether anything was replaced, and says what it did.
