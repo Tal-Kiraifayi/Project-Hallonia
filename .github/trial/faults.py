@@ -1,4 +1,4 @@
-# Not counted: eight starts with one fault each in the reach of the request screen (issue 115, #501).
+# Not counted: three starts with one fault each in sprinting (issue 195, #503).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -21,105 +21,31 @@ ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
 STARTS = {
-    '115a': {
-        'run': 1,
-        'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        }\n        if (!ScreenReaches.covers(player, companion)) {\n',
-             '        }\n        if (false) {\n'),
-        ],
-        'proofs': [
-            ('No check of the distance at opening',
-             'request_screen_does_not_open_when_the_owner_is_far', 'FAIL', r''),
-        ],
-    },
-    '115b': {
-        'run': 2,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '            if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {\n',
-             '            if (true) {\n'),
-        ],
-        'proofs': [
-            ('No closing when far',
-             'request_screen_closes_when_the_owner_walks_away_and_touches_no_item', 'FAIL', r''),
-        ],
-    },
-    '115c': {
-        'run': 3,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        if (showsMenuOf(screen)) {\n            screen.player().closeInventory();\n        }\n',
-             ''),
-        ],
-        'proofs': [
-            ('Forgotten without being closed',
-             'request_screen_closes_when_the_owner_walks_away_and_touches_no_item', 'FAIL', r''),
-        ],
-    },
-    '115d': {
-        'run': 4,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots\n                && slots.getMerchant() == screen.menu().merchant();\n',
-             '        return true;\n'),
-        ],
-        'proofs': [
-            ('Whatever is open counts as ours',
-             'request_screen_cancelled_opening_leaves_the_chest_open_when_out_of_reach', 'FAIL', r''),
-        ],
-    },
-    '115e': {
-        'run': 5,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '                if (failureLogged.add(screen)) {\n                    plugin.getLogger().log(Level.WARNING, "a request screen out of reach could not be closed;"\n                            + " it is tried again each tick", failed);\n                }\n',
-             '                throw failed;\n'),
-        ],
-        'proofs': [
-            ('A screen that can not be closed throws every tick',
-             'put_away_request_screen_left_open_takes_nothing', 'FAIL', r''),
-        ],
-    },
-    '115f': {
-        'run': 1,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        if (showsMenuOf(screen)) {\n',
-             '        if (showsMenuOf(screen)) {\n            for (org.bukkit.inventory.ItemStack item : screen.player().getOpenInventory().getTopInventory().getContents()) {\n                if (item != null) {\n                    screen.player().getWorld().dropItem(screen.player().getLocation(), item.clone());\n                }\n            }\n'),
-        ],
-        'proofs': [
-            ('The items dropped as well as returned',
-             'request_screen_closed_by_the_tick_gives_every_item_back_once_with_room', 'FAIL', r''),
-            ('The items dropped as well as returned',
-             'request_screen_closed_by_the_tick_with_a_full_inventory_puts_the_rest_on_the_ground_once', 'FAIL', r''),
-        ],
-    },
-    '115g': {
+    '195a': {
         'run': 2,
         'only': True,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/RequestScreens.java',
-             '        return companion.tellsItIsDead();\n',
-             '        return false;\n'),
-        ],
-        'proofs': [
-            ('A dead companion is not refused',
-             'request_screen_does_not_open_beside_a_dead_companion_and_tells_it_is_dead', 'FAIL', r''),
-        ],
+        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/GaitPhysics.java', '    public static final double SPRINTING_WATER_KEEP = 0.9;\n',
+                   '    public static final double SPRINTING_WATER_KEEP = 0.8;\n')],
+        'proofs': [('Sprinting in water keeps 0.8', 'sprint_through_water_keeps_a_players_nine_tenths', 'FAIL', r'')],
     },
-    '115h': {
+    '195b': {
         'run': 3,
-        'edits': [
-            ('src/main/java/dev/hallonia/spike/paper/ScreenReaches.java',
-             '        return companion.presence() != Presence.DEAD && covers(owner, companion);\n',
-             '        return covers(owner, companion);\n'),
-        ],
-        'proofs': [
-            ('A dead companion keeps the screen open',
-             'request_screen_closed_by_the_tick_when_the_companion_dies_gives_every_item_back_once', 'FAIL', r''),
-        ],
+        'only': True,
+        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/GaitPhysics.java', '    public static final double SPRINTING_AIR_PUSH = 0.026;\n',
+                   '    public static final double SPRINTING_AIR_PUSH = 0.02;\n')],
+        'proofs': [('Sprinting in the air pushes 0.02',
+                    'sprint_jump_pushes_a_players_twenty_six_thousandths', 'FAIL', r'')],
+    },
+    '195c': {
+        'run': 1,
+        'only': True,
+        'edits': [('../../core/src/main/java/dev/hallonia/spike/core/WaterCarry.java',
+                   '        return Math.max(speedNow, Math.min(speedNow * carry, sprintKeep * speedSet)) / speedNow;\n',
+                   '        return carry;\n'),
+                  ('../../core/src/main/java/dev/hallonia/spike/core/WaterCarry.java',
+                   ' && inWater && inWaterSet;\n', ' && inWater;\n')],
+        'proofs': [('The tick of falling into water is scaled as a tick in water',
+                    'sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).

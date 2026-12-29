@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # #501 (issue 115: the request screen only when the owner is near) at 4aca93ef999a5e77458de888af8282ec2cd42d9e. Five passes of Paper and five of NeoForge.
-  BASELINE: 4aca93ef999a5e77458de888af8282ec2cd42d9e
+  # #503 (issue 195: sprinting like a player) at 42df22d8012f9a0fb2acc8f8ffb02d9612c884f2. Five passes of Paper and five of NeoForge.
+  BASELINE: 42df22d8012f9a0fb2acc8f8ffb02d9612c884f2
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 4aca93ef999a5e77458de888af8282ec2cd42d9e
+  RELOAD_COMMIT: 42df22d8012f9a0fb2acc8f8ffb02d9612c884f2
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
