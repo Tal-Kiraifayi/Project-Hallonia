@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.items.ItemWords;
 import java.util.List;
 import java.util.Optional;
 import org.bukkit.entity.Player;

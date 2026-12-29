@@ -10,12 +10,12 @@ public final class Items {
     private Items() {
     }
 
-    static String id(Material material) {
+    public static String id(Material material) {
         return material.getKey().getKey();
     }
 
     /** The item with this id, or null if there is none. */
-    static Material material(String id) {
+    public static Material material(String id) {
         Material material = Material.matchMaterial(id);
         return material != null && material.isItem() ? material : null;
     }

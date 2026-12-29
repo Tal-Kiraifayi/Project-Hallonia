@@ -1,19 +1,20 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.items;
 
+import dev.hallonia.spike.paper.Items;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 /** The words after {@code /companion craft} or {@code smelt}: an item id and, if given, how many. */
-record ItemWords(String item, int count) {
+public record ItemWords(String item, int count) {
     private static final int MOST = 64;
 
     /**
      * Reads {@code <item> [count]}. Tells the player what is wrong and returns null if the item is not
      * one the game has or the count is not a number from 1 to 64.
      */
-    static ItemWords read(Player player, List<String> words, int countIfNotGiven, String usage) {
+    public static ItemWords read(Player player, List<String> words, int countIfNotGiven, String usage) {
         if (words.isEmpty()) {
             player.sendMessage(Component.text("/companion " + usage + ". Items go by their game id, for example oak_planks."));
             return null;
