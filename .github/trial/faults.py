@@ -1,4 +1,4 @@
-# Not counted: three planted faults of the normal start (#510).
+# Not counted: planted faults of the asked furnace (#511, part 1), and the red proofs of the normal start (#510).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 #        python3 faults.py <spikes/body-paper> <output folder> --normal-start peaceful|operator|ai-port   (its red proofs)
@@ -9,43 +9,64 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-STARTING_ITEMS = "src/main/java/dev/hallonia/spike/paper/StartingItems.java"
+
+SMELT = "src/main/java/dev/hallonia/spike/paper/SmeltErrand.java"
+SCREENS = "src/main/java/dev/hallonia/spike/paper/RequestScreens.java"
+ARRIVAL = "src/main/java/dev/hallonia/spike/paper/ArrivalAsk.java"
 
 STARTS = {
-    '510a': {
+    '511a': {
         'run': 1,
-        'only': True,
         'edits': [
-            (CORE + "loop/LoopSettings.java",
-             "    public static final LoopSettings NORMAL_START = DEFAULTS.withEnabled(false);\n",
-             "    public static final LoopSettings NORMAL_START = DEFAULTS;\n"),
+            (SMELT, "arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))",
+             "arrival.allows(() -> true)"),
         ],
         'proofs': [
-            ('The AI port is open in a normal start', 'loop_normal_start_with_no_setting_opens_no_port', 'FAIL', r''),
+            ('The furnace is used without asking', 'refused_furnace_is_left_alone_and_the_owner_told_once', 'FAIL', r''),
         ],
     },
-    '510b': {
+    '511b': {
         'run': 2,
-        'only': True,
         'edits': [
-            (STARTING_ITEMS, "        return mode == StartMode.NORMAL ? NOTHING : KIT_AND_BREAD;\n",
-             "        return KIT_AND_BREAD;\n"),
+            (SCREENS, "if (new PlayerOwner(player).protectedPlaces().mayUse(nearest) && stillAsOnAsking(",
+             "if (stillAsOnAsking("),
+            (ARRIVAL, "    void forget() {\n        granted = false;\n", "    void forget() {\n"),
         ],
         'proofs': [
-            ('A normal start gives the kit and bread', 'normal_start_new_companion_has_empty_hands_and_pack', 'FAIL',
-             r'at the join: \[[^\]]*IRON'),
+            ('The screen opens without asking', 'refused_furnace_opens_no_screen_for_the_owner', 'FAIL', r''),
+            ('A yes outlives the stay', 'furnace_yes_ends_when_the_job_is_set_aside_and_asks_again_on_resume', 'FAIL', r''),
         ],
     },
-    '510c': {
+    '511c': {
         'run': 3,
-        'only': True,
         'edits': [
-            (STARTING_ITEMS, "            return Optional.of(new CompanionPack(name));\n",
-             "            return Optional.empty();\n"),
+            (SMELT, "        if (!LoadedColumn.isLoaded(furnace.block()) || furnace.block().getType() != Material.FURNACE) {\n",
+             "        if (false) {\n"),
+            (SCREENS, ".mayUse(nearest) && stillAsOnAsking(player, nearest, viewBefore)", ".mayUse(nearest)"),
         ],
         'proofs': [
-            ('A login with no record leaves the pack as it was', 'normal_start_new_companion_has_empty_hands_and_pack',
-             'FAIL', r'at the join: \[\]; after the login with no record: \[3 DIRT\]'),
+            ('The furnace is not looked at again', 'furnace_taken_away_by_a_listener_during_the_ask_is_gone', 'FAIL', r''),
+            ('The view is not looked at again',
+             'furnace_screen_is_not_opened_over_a_chest_a_listener_opened_during_the_ask', 'FAIL', r''),
+        ],
+    },
+    '511d': {
+        'run': 4,
+        'edits': [
+            (ARRIVAL, "        if (staying != stays) {\n            return Answer.CANCELLED;\n        }\n", ""),
+        ],
+        'proofs': [
+            ('A pause inside the question is undone by its answer',
+             'furnace_job_set_aside_by_a_listener_during_the_ask_moves_nothing', 'FAIL', r''),
+        ],
+    },
+    '511e': {
+        'run': 5,
+        'edits': [
+            (ARRIVAL, "        granted = answer;\n", "        granted = true;\n"),
+        ],
+        'proofs': [
+            ('A no is kept as a yes', 'refused_furnace_whose_refusal_cannot_be_told_is_refused_again', 'FAIL', r''),
         ],
     },
 }
