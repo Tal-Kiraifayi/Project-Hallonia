@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Small findings, collected (2026-12-29), at 795d21434460d2f6b85094d53347de2b076b8ee4. Five passes of Paper and five of NeoForge.
-  BASELINE: 795d21434460d2f6b85094d53347de2b076b8ee4
+  # Issue 129, step 4 (homes and beds), at 8a7fbcd73cee40d38a03b500db5abea9926faf3f. Five passes of Paper and five of NeoForge.
+  BASELINE: 8a7fbcd73cee40d38a03b500db5abea9926faf3f
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 795d21434460d2f6b85094d53347de2b076b8ee4
+  RELOAD_COMMIT: 8a7fbcd73cee40d38a03b500db5abea9926faf3f
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
