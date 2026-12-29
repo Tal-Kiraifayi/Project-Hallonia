@@ -29,7 +29,7 @@ public record CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds
     private static final int DEFAULT_WAIT_SECONDS = 120;
     /** The owner, 2026-12-08, of the default put to them as 30 minutes: "For number 1, I'm okay with 30 minutes." */
     public static final CompanionSettings DEFAULTS = new CompanionSettings(30, DEFAULT_WAIT_SECONDS);
-    private static final String LINE = "SPIKE|demo|setting|" + SECTION;
+    private static final String LINE = "HALLONIA|demo|setting|" + SECTION;
     private static final String ACCEPTED = "a whole number from 0 to " + MOST_MINUTES + "; 0 never uses a kept place";
     private static final String WAIT_ACCEPTED = "a whole number from 0 to " + MOST_SECONDS + "; 0 turns the rule off";
 

@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Which command texts are a summon of a mannequin carrying the tag; "TAG" in a row stands for the tag. */
 class SummonTextTest {
-    private static final String TAG = "hallonia_spike_companion";
+    private static final String TAG = "hallonia_companion";
 
     private static boolean refused(String typed) {
         return SummonText.summonsAMannequinTagged(TAG, typed.replace("TAG", TAG));

@@ -52,7 +52,7 @@ class NormalStartSettingsTest {
     @Test
     void aWrongValueIsOffAndTheLineSaysSo() {
         assertFalse(normalStartReads(Map.of("enabled", "yes")).enabled());
-        assertEquals(List.of("SPIKE|ai-loop|setting|enabled|yes is not accepted (true or false); using false"), lines);
+        assertEquals(List.of("HALLONIA|ai-loop|setting|enabled|yes is not accepted (true or false); using false"), lines);
     }
 
     @Test

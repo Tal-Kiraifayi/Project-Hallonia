@@ -22,8 +22,8 @@ import org.bukkit.event.server.ServerCommandEvent;
  */
 final class SummonRefusalChecks {
     private static final String LINE =
-            "No companion was summoned: the tag hallonia_spike_companion is kept for companions Hallonia makes.";
-    private static final String TAGS = " {Tags:[\"hallonia_spike_companion\"]}";
+            "No companion was summoned: the tag hallonia_companion is kept for companions Hallonia makes.";
+    private static final String TAGS = " {Tags:[\"hallonia_companion\"]}";
 
     private SummonRefusalChecks() {
     }

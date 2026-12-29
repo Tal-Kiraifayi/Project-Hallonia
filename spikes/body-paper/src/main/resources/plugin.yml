@@ -1,4 +1,4 @@
-name: HalloniaBodySpike
+name: Hallonia
 version: 0.0.1+${buildCommit}
 main: ${startClass}
 api-version: '26.3'

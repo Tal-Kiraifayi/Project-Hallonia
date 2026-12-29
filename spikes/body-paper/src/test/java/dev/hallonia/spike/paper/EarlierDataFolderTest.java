@@ -1,0 +1,52 @@
+package dev.hallonia.spike.paper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Saved data of an earlier test build is moved, never lost, never in the way of the plugin's start. */
+class EarlierDataFolderTest {
+    @TempDir
+    Path plugins;
+    private final List<String> lines = new ArrayList<>();
+
+    private Path earlier() throws IOException {
+        Path folder = Files.createDirectories(plugins.resolve("HalloniaBodySpike"));
+        Files.writeString(folder.resolve("config.yml"), "ai-loop:\n  enabled: true\n");
+        return folder;
+    }
+
+    @Test
+    void theEarlierFolderWithItsFilesIsMovedToTheNewOne() throws IOException {
+        Path old = earlier();
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        assertFalse(Files.exists(old));
+        assertEquals("ai-loop:\n  enabled: true\n", Files.readString(plugins.resolve("Hallonia").resolve("config.yml")));
+        assertEquals(1, lines.size());
+        assertTrue(lines.getFirst().startsWith("HALLONIA|data folder|"), lines.getFirst());
+    }
+
+    @Test
+    void aNewFolderThatIsThereIsLeftAloneAndSoIsTheEarlierOne() throws IOException {
+        Path old = earlier();
+        Files.createDirectories(plugins.resolve("Hallonia"));
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        assertTrue(Files.exists(old.resolve("config.yml")));
+        assertEquals(1, lines.size());
+    }
+
+    @Test
+    void withNoEarlierFolderNothingHappensAndNothingIsSaid() {
+        EarlierDataFolder.moveTo(plugins.resolve("Hallonia"), lines::add);
+        assertFalse(Files.exists(plugins.resolve("Hallonia")));
+        assertEquals(List.of(), lines);
+    }
+}

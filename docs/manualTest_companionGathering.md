@@ -48,7 +48,7 @@ Evidence, least effort first:
 
 | Evidence | How | Good for |
 |---|---|---|
-| Server log | Lines starting `SPIKE\|demo\|Ranger\|`. Gathering adds: `going to the oak tree at x y z`, `broke oak_log with iron_axe in 10 ticks`, `picked up 1 oak_log`, `replanted oak_sapling at x y z`, `finished the oak tree at x y z: cut 4 logs, left 0 out of reach`, `left 1 stick it could not get to`, `gather stopped: <reason>; N logs gathered` (with `, M left lying` when it cut logs it could not pick up), and the same for crops with `harvest stopped`. | Timing, counts, stop reasons |
+| Server log | Lines starting `HALLONIA\|demo\|Ranger\|`. Gathering adds: `going to the oak tree at x y z`, `broke oak_log with iron_axe in 10 ticks`, `picked up 1 oak_log`, `replanted oak_sapling at x y z`, `finished the oak tree at x y z: cut 4 logs, left 0 out of reach`, `left 1 stick it could not get to`, `gather stopped: <reason>; N logs gathered` (with `, M left lying` when it cut logs it could not pick up), and the same for crops with `harvest stopped`. | Timing, counts, stop reasons |
 | Recording | `Win`+`Alt`+`R` (Xbox Game Bar) | The arm swing, the cracks, the pickup, anything about motion |
 | Screenshot | `F2`; `F5` for third person | The tool in hand, a replanted sapling |
 | Tester's word | Say what you saw | Anything |

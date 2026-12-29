@@ -33,7 +33,7 @@ import org.bukkit.persistence.PersistentDataType;
  * @platform.neoforge stored-record: A player attachment with a serializer and copyOnDeath. Not built.
  */
 final class PlayerRecord {
-    /** The real key, written out here and not taken from the plugin's name, which is a spike's today. */
+    /** The real key, written out here and not taken from the plugin's name, which an earlier build named for a spike. */
     static final NamespacedKey KEY = new NamespacedKey("hallonia", "companion");
     /** The shadow's key (step 3 of the fix for #434): everything the real record will hold, and never read for play. */
     static final NamespacedKey TRIAL = new NamespacedKey("hallonia", "companion_trial");

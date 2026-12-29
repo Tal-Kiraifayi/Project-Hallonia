@@ -32,7 +32,7 @@ class CompanionSettingsTest {
     }
 
     private static String notAccepted(String shown) {
-        return "SPIKE|demo|setting|companion.kept-place-minutes|" + shown + " is not accepted " + ACCEPTED
+        return "HALLONIA|demo|setting|companion.kept-place-minutes|" + shown + " is not accepted " + ACCEPTED
                 + "; using 30";
     }
 
@@ -80,14 +80,14 @@ class CompanionSettingsTest {
     @Test
     void aSectionThatIsNoMappingGivesTheDefaultAndOneLine() {
         assertEquals(CompanionSettings.DEFAULTS, read(5));
-        assertEquals(List.of("SPIKE|demo|setting|companion|5 is not accepted (a mapping of settings); using every"
+        assertEquals(List.of("HALLONIA|demo|setting|companion|5 is not accepted (a mapping of settings); using every"
                 + " default"), lines);
     }
 
     @Test
     void aSectionThatIsATextIsNamedAsATextNeverShown() {
-        assertEquals(CompanionSettings.DEFAULTS, read("thirty\nSPIKE|forged"));
-        assertEquals(List.of("SPIKE|demo|setting|companion|a text is not accepted (a mapping of settings); using every"
+        assertEquals(CompanionSettings.DEFAULTS, read("thirty\nHALLONIA|forged"));
+        assertEquals(List.of("HALLONIA|demo|setting|companion|a text is not accepted (a mapping of settings); using every"
                 + " default"), lines);
     }
 
@@ -144,16 +144,16 @@ class CompanionSettingsTest {
         section.put("kept-place-minutes", 12);
         section.put("colour", "red");
         assertEquals(new CompanionSettings(12), read(section));
-        assertEquals(List.of("SPIKE|demo|setting|companion.colour|unknown key, ignored"), lines);
+        assertEquals(List.of("HALLONIA|demo|setting|companion.colour|unknown key, ignored"), lines);
     }
 
     /** The key's name is cleaned as the loop cleans text from the file: a control character becomes a space. */
     @Test
     void anUnknownKeysNameIsCleanedBeforeTheLog() {
         Map<String, Object> section = new HashMap<>();
-        section.put("bad\nSPIKE|forged", 1);
+        section.put("bad\nHALLONIA|forged", 1);
         read(section);
-        assertEquals(List.of("SPIKE|demo|setting|companion.bad SPIKE|forged|unknown key, ignored"), lines);
+        assertEquals(List.of("HALLONIA|demo|setting|companion.bad HALLONIA|forged|unknown key, ignored"), lines);
     }
 
     /** And cut to 64 characters, the loop's limit for a key from the file. */
@@ -162,7 +162,7 @@ class CompanionSettingsTest {
         Map<String, Object> section = new HashMap<>();
         section.put("k".repeat(70), 1);
         read(section);
-        assertEquals(List.of("SPIKE|demo|setting|companion." + "k".repeat(64) + "|unknown key, ignored"), lines);
+        assertEquals(List.of("HALLONIA|demo|setting|companion." + "k".repeat(64) + "|unknown key, ignored"), lines);
     }
 
     /** The range holds when the settings are made, not only when they are read. */
@@ -184,7 +184,7 @@ class CompanionSettingsTest {
     }
 
     private static String waitNotAccepted(String shown) {
-        return "SPIKE|demo|setting|companion.second-login-wait-seconds|" + shown + " is not accepted " + WAIT_ACCEPTED
+        return "HALLONIA|demo|setting|companion.second-login-wait-seconds|" + shown + " is not accepted " + WAIT_ACCEPTED
                 + "; using 120";
     }
 

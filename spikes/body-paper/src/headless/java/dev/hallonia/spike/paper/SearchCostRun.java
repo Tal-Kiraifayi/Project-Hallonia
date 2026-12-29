@@ -423,7 +423,7 @@ final class SearchCostRun {
         } catch (IOException e) {
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
-        logger.info("SPIKE|search cost|job " + job + (complete ? " done" : " stopped"));
+        logger.info("HALLONIA|search cost|job " + job + (complete ? " done" : " stopped"));
         Bukkit.shutdown();
     }
 }

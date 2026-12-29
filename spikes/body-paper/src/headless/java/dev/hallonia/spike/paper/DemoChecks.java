@@ -902,7 +902,7 @@ final class DemoChecks {
      * ignored with one line (decision 38, as ruled for its build on 2026-12-08).
      */
     private static final class KeptPlaceMinutesFromTheFile implements Check {
-        private static final String LINE = "SPIKE|demo|setting|companion.kept-place-minutes|";
+        private static final String LINE = "HALLONIA|demo|setting|companion.kept-place-minutes|";
         private static final String ACCEPTED = " is not accepted (a whole number from 0 to 1440; 0 never uses a kept"
                 + " place); using 30";
         private Outcome outcome;
@@ -934,10 +934,10 @@ final class DemoChecks {
             read("companion:\n  kept-place-minutes:\n    minutes: 5\n", 30, List.of(LINE + "a mapping" + ACCEPTED),
                     wrong, seen);
             read("ai-loop:\n  port: 25581\n", 30, List.of(), wrong, seen);
-            read("companion: 5\n", 30, List.of("SPIKE|demo|setting|companion|5 is not accepted (a mapping of settings);"
+            read("companion: 5\n", 30, List.of("HALLONIA|demo|setting|companion|5 is not accepted (a mapping of settings);"
                     + " using every default"), wrong, seen);
             read("companion:\n  kept-place-minutes: 5\n  colour: red\n", 5,
-                    List.of("SPIKE|demo|setting|companion.colour|unknown key, ignored"), wrong, seen);
+                    List.of("HALLONIA|demo|setting|companion.colour|unknown key, ignored"), wrong, seen);
             outcome = wrong.isEmpty() ? Outcome.pass(String.join("; ", seen)) : Outcome.fail("wrong: " + wrong);
         }
 
@@ -1635,7 +1635,7 @@ final class DemoChecks {
         /** The zombie is held while it has moved no more than this from where it was put (written here). */
         private static final double HELD_WITHIN = 0.01;
         /** The modifier that holds the zombie: movement speed times (1 + -1.0), so 0, until the first strike. */
-        private static final NamespacedKey HOLD = new NamespacedKey("hallonia_spike", "demo_fight_hold");
+        private static final NamespacedKey HOLD = new NamespacedKey("hallonia", "demo_fight_hold");
         /** "the log shows "struck ZOMBIE for 7.0"" (CMB-04); the comma ends the amount. */
         private static final String STRIKE_LINE = "struck ZOMBIE for 7.0,";
         /**
@@ -2597,7 +2597,7 @@ final class DemoChecks {
     private static final class MadeFresh extends DemoWithStandInPlayer {
         private static final int FRESH_AT = 10;
         private static final int VERDICT_AT = 15;
-        private static final String LOG_LINE = "SPIKE|demo|Ranger|";
+        private static final String LOG_LINE = "HALLONIA|demo|Ranger|";
         /**
          * The lines logged during this check's own {@code /companion fresh}, and no others. Every companion of the run is
          * named Ranger and up to 130 checks run at once, so a longer capture would hold the other checks' lines too,

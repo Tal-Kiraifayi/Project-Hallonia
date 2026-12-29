@@ -49,7 +49,10 @@ LIMITS = Limits(start=600, stop=120)  # Gradle's first start of the day is the s
 REPLY_LIMIT = 15
 # Paper's plugin starts companions when its mode is left unset, so it is given a value that is no mode of it.
 PAPER_MODE_OFF = "-Dhallonia.spike.mode=off"
-NOT_STARTED = "SPIKE|not started"  # The mod with no mode, the plugin with it off: they do nothing and say so.
+# The mod with no mode, the plugin with it off: they do nothing and say so. The mod's lines still start with SPIKE, the
+# plugin's with HALLONIA (owner decision of 2026-12-29, relayed: the plugin's shown name; the mod is not touched).
+NEOFORGE_NOT_STARTED = "SPIKE|not started"
+PAPER_NOT_STARTED = "HALLONIA|not started"
 CHAT = "System chat: "  # How each server prints a console command's answer.
 MISSING_PACK = "Missing data pack paper"
 COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -62,7 +65,7 @@ AT_LEVEL = re.compile(r"^(?:\[\d\d:\d\d:\d\d\] \[[^\]]*/(?:WARN|ERROR|FATAL)\] \
 # nothing else.
 _SET_UP = "every start on this machine, not about the world"
 NEOFORGE_ALLOWED = (
-    (NOT_STARTED, "the mod with its mode property absent: it does nothing and says so at ERROR"),
+    (NEOFORGE_NOT_STARTED, "the mod with its mode property absent: it does nothing and says so at ERROR"),
     (MISSING_PACK, "Paper's own data pack entry, dropped on the first start of a converted copy; asked once below"),
     ("Ambiguity between arguments", f"the game's command tree, {_SET_UP}"),
     ("Failed to get system info for", f"the system report, {_SET_UP}"),
@@ -72,7 +75,7 @@ NEOFORGE_ALLOWED = (
     ("Advanced terminal features are not available in this environment", f"the console is a pipe, {_SET_UP}"),
 )
 PAPER_ALLOWED = (
-    (NOT_STARTED, "the plugin with its mode property off: it does nothing and says so at ERROR"),
+    (PAPER_NOT_STARTED, "the plugin with its mode property off: it does nothing and says so at ERROR"),
     ("Failed to get system info for", f"the system report, {_SET_UP}"),
     ("Unable to locate English counter names", f"the performance counters, {_SET_UP}"),
     ("Invalid registry value type detected for PerfOS counters", f"the performance counters, {_SET_UP}"),
@@ -223,12 +226,12 @@ def answer(server, step):
     return None if line is None else plain(line).split(CHAT, 1)[1]
 
 
-def drive(command, cwd, output, steps):
+def drive(command, cwd, output, steps, not_started):
     """Starts one server, asks each step once it is up and has said it does nothing, and stops it."""
     refuse_checks_mode(command)
     with OwnServer(command, cwd, output) as server:
         up = server.wait_until_up(LIMITS.start)
-        idle = any(NOT_STARTED in plain(line) for line in server.lines)
+        idle = any(not_started in plain(line) for line in server.lines)
         answers = [answer(server, step) for step in steps] if up and idle else [None] * len(steps)
         stopped = server.stop(LIMITS.stop)
         status = server.exit_status()
@@ -248,10 +251,11 @@ def judge(paper, converted, neoforge, locks_free=True):
     def add(ok, what, expected, seen):
         rows.append(("noted" if ok is None else "PASS" if ok else "FAIL", what, expected, seen))
 
-    for side, run, steps, allowed in (("Paper", paper, PAPER_STEPS, PAPER_ALLOWED),
-                                      ("NeoForge", neoforge, NEOFORGE_STEPS, NEOFORGE_ALLOWED)):
+    for side, run, steps, allowed, not_started in (
+            ("Paper", paper, PAPER_STEPS, PAPER_ALLOWED, PAPER_NOT_STARTED),
+            ("NeoForge", neoforge, NEOFORGE_STEPS, NEOFORGE_ALLOWED, NEOFORGE_NOT_STARTED)):
         add(run["up"], f"{side} up", "Done", "yes" if run["up"] else "no")
-        add(run["idle"], f"{side} did nothing of its own", NOT_STARTED, "said" if run["idle"] else "not said")
+        add(run["idle"], f"{side} did nothing of its own", not_started, "said" if run["idle"] else "not said")
         if side == "NeoForge":
             add(converted["unchanged"], "the tool: source unchanged", "source unchanged", converted["said"])
         paper_seed = seed_of(paper["answers"][PAPER_SEED])
@@ -341,13 +345,15 @@ def left_for_reading(world, source, target, partly=False):
 
 def run_once(java, jar, world, source, target, output, paper_start, neoforge_start):
     """Stamp, convert, read back, judge: the lines of the judgement."""
-    paper = drive(paper_start(java, jar, world), jar.parent, output / "paper-console.txt", PAPER_STEPS)
+    paper = drive(paper_start(java, jar, world), jar.parent, output / "paper-console.txt", PAPER_STEPS,
+                  PAPER_NOT_STARTED)
     converted = convert(source, target) if paper["stopped"] else {"unchanged": False, "said": "not run", "lines": []}
     (output / "tool-output.txt").write_text("\n".join(converted["lines"]) + "\n", encoding="utf-8")
     neoforge = {"up": False, "idle": False, "answers": [None] * len(NEOFORGE_STEPS), "stopped": False, "status": None,
                 "lines": []}
     if converted["unchanged"]:
-        neoforge = drive(neoforge_start(world), HERE, output / "neoforge-console.txt", NEOFORGE_STEPS)
+        neoforge = drive(neoforge_start(world), HERE, output / "neoforge-console.txt", NEOFORGE_STEPS,
+                         NEOFORGE_NOT_STARTED)
     locks_free = not any(tool.lock_is_held(world_folder) for world_folder in (source, target))
     return [f"{verdict}  {what}: expected {expected}; seen {seen}"
             for verdict, what, expected, seen in judge(paper, converted, neoforge, locks_free)]

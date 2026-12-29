@@ -179,7 +179,8 @@ None of these changes in this story. A change that needs one of them to change s
 - The plugin's name, its main class, its version stamp and the plugin jar's name. The jar's list of files is unchanged by the first change (criterion 2); a later change adds to it only the classes it names, and a class it moves keeps its name.
 - The mod id, the mod jar's name, the key namespace.
 - The package names, on both sides and in the core.
-- The `/companion` command and every line of text a player or a log reader sees, the lines starting `SPIKE|` among them.
+- The `/companion` command and every line of text a player or a log reader sees, the lines starting `HALLONIA|` among
+  them.
 - The system properties, the check ids, the results file's name, the server folders.
 - The Gradle task names in use, and the commands in the READMEs.
 - The workflow's name and its three jobs' names.

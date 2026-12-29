@@ -11,7 +11,7 @@ import dev.hallonia.spike.core.LogText;
  * that no line can be forged or flooded.
  */
 public final class LoopLines {
-    private static final String PREFIX = "SPIKE|ai-loop|";
+    private static final String PREFIX = "HALLONIA|ai-loop|";
     /** Hallonia's own limits: a key or value from the settings file, and a failure's cause. */
     static final int LONGEST_FROM_THE_FILE = LogText.LONGEST_FROM_A_FILE;
     static final int LONGEST_CAUSE = 200;

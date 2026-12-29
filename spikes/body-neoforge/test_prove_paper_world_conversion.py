@@ -68,7 +68,7 @@ class AllowedLinesTest(unittest.TestCase):
                     self.assertEqual(proof.flagged([form.format("ERROR", text + " and the rest")], allowed), [])
 
     def test_paper_names_its_logger_or_plugin_in_brackets_before_the_text(self):
-        line = "[19:25:59 ERROR]: [HalloniaBodySpike] SPIKE|not started: -Dhallonia.spike.mode was ..."
+        line = "[19:25:59 ERROR]: [Hallonia] HALLONIA|not started: -Dhallonia.spike.mode was ..."
         self.assertEqual(proof.flagged([line], proof.PAPER_ALLOWED), [])
 
     def test_the_log_setups_own_warning_is_at_a_level_too(self):
@@ -301,7 +301,7 @@ class OwnServerTest(unittest.TestCase):
     def test_a_server_gone_before_its_values_are_asked_reads_none_for_each(self):
         (self.tmp / "gone.py").write_text(GONE_AT_ONCE, encoding="utf-8")
         run = proof.drive([sys.executable, "-B", str(self.tmp / "gone.py")], self.tmp, self.tmp / "out.log",
-                          proof.NEOFORGE_STEPS)
+                          proof.NEOFORGE_STEPS, proof.NEOFORGE_NOT_STARTED)
         self.assertEqual((run["up"], run["idle"], run["stopped"]), (True, True, False))
         self.assertEqual(run["answers"], [None] * len(proof.NEOFORGE_STEPS))
 
@@ -354,10 +354,10 @@ class WholeRunTest(unittest.TestCase):
 
     def prove(self, output="out", neoforge_says_idle=True, neoforge_exit=0, **neoforge_changed):
         paper = self.plan("paper", str(self.tmp / "template"),
-                          [PAPER.format("ERROR", "[HalloniaBodySpike] " + proof.NOT_STARTED + ": made up"),
+                          [PAPER.format("ERROR", "[Hallonia] " + proof.PAPER_NOT_STARTED + ": made up"),
                            PAPER.format("INFO", 'Done (1.0s)! For help, type "help"')], proof.PAPER_STEPS, PAPER)
         neoforge = self.plan("neoforge", None,
-                             [NEO.format("ERROR", (proof.NOT_STARTED if neoforge_says_idle else "SPIKE|demo") + ": x"),
+                             [NEO.format("ERROR", (proof.NEOFORGE_NOT_STARTED if neoforge_says_idle else "SPIKE|demo") + ": x"),
                               NEO.format("WARN", proof.MISSING_PACK),
                               NEO.format("INFO", 'Done (0.2s)! For help, type "help"')], proof.NEOFORGE_STEPS, NEO,
                              neoforge_exit, **neoforge_changed)

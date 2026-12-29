@@ -52,7 +52,7 @@ final class SummonRefusal implements Listener {
     }
 
     private static void judge(Cancellable event, CommandSender sender, String typed) {
-        if (SummonText.summonsAMannequinTagged(Companions.tag(), typed)) {
+        if (Companions.tags().stream().anyMatch(tag -> SummonText.summonsAMannequinTagged(tag, typed))) {
             event.setCancelled(true);
             sender.sendMessage(Component.text(SummonLines.refused(Companions.tag()), NamedTextColor.RED));
         }

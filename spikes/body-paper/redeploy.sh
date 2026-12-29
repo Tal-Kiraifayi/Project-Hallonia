@@ -148,9 +148,9 @@ trap 'exit 143' TERM
 
 ask_the_rule
 FIRST=$DEPLOYED
-BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
+BUILT_JAR="$SPIKE/build/libs/hallonia.jar"
 PLUGINS="$TARGET/plugins"
-INSTALLED_JAR="$PLUGINS/hallonia-body-spike.jar"
+INSTALLED_JAR="$PLUGINS/hallonia.jar"
 cd "$SPIKE"
 ./gradlew jar
 PINNED=$(sha_of "$BUILT_JAR") || { echo "refused: the built jar cannot be read" >&2; exit 1; }
@@ -166,7 +166,7 @@ if [ -d "$INSTALLED_JAR" ]; then
 fi
 # A sibling copy of the jar installed now: whole, checked against the original, and put back by rename.
 if [ -f "$INSTALLED_JAR" ]; then
-  BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.old.XXXXXX")
+  BACKUP_JAR=$(mktemp "$PLUGINS/.hallonia.jar.old.XXXXXX")
   if ! cp -p "$INSTALLED_JAR" "$BACKUP_JAR" || ! cmp -s "$INSTALLED_JAR" "$BACKUP_JAR"; then
     echo "refused: the jar installed now could not be kept aside; nothing is deployed" >&2
     exit 1
@@ -174,7 +174,7 @@ if [ -f "$INSTALLED_JAR" ]; then
   PRIOR_SHA=$(sha_of "$BACKUP_JAR") || { echo "refused: the kept jar cannot be read; nothing is deployed" >&2; exit 1; }
   HAD_PRIOR_JAR=yes
 fi
-STAGED_JAR=$(mktemp "$PLUGINS/.hallonia-body-spike.jar.new.XXXXXX")
+STAGED_JAR=$(mktemp "$PLUGINS/.hallonia.jar.new.XXXXXX")
 # mktemp makes files owner-only; the installed jar must stay readable as it was (or by others, when it is new).
 if [ "$HAD_PRIOR_JAR" = yes ]; then
   cp -p "$INSTALLED_JAR" "$STAGED_JAR" || { echo "refused: the staged file could not take the installed jar's mode; nothing is deployed" >&2; exit 1; }
@@ -201,4 +201,10 @@ if ! file_is_this_runs_jar "$INSTALLED_JAR"; then
   exit 1
 fi
 ARMED=no
+# The jar of the earlier test builds was named for the spike: beside this one it would load as a second plugin.
+EARLIER_JAR="$PLUGINS/hallonia-body-spike.jar"
+if [ -f "$EARLIER_JAR" ]; then
+  rm -f "$EARLIER_JAR" && echo "removed the earlier test build's jar, $EARLIER_JAR" \
+    || echo "warning: $EARLIER_JAR could not be removed: remove it, or two plugins load" >&2
+fi
 echo "installed into $TARGET; start the server there"

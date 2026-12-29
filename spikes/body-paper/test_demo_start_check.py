@@ -39,8 +39,8 @@ STAND_IN = '''
 import json, sys
 from pathlib import Path
 how = sys.argv[1]
-settings = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
-record, listed = Path("plugins/HalloniaBodySpike/operator-rights-given.txt"), Path("ops.json")
+settings = Path("plugins/Hallonia/config.yml").read_text(encoding="utf-8")
+record, listed = Path("plugins/Hallonia/operator-rights-given.txt"), Path("ops.json")
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
 def take_back(when):
@@ -49,7 +49,7 @@ def take_back(when):
     listed.write_text(json.dumps(kept), encoding="utf-8")
     record.write_text("", encoding="utf-8")
     if owed:
-        say(f"[HalloniaBodySpike] SPIKE|demo|operators|{len(owed)} operator right given for a visit taken back {when}")
+        say(f"[Hallonia] HALLONIA|demo|operators|{len(owed)} operator right given for a visit taken back {when}")
 if how == "loses the right":
     listed.write_text("[]", encoding="utf-8")
     record.write_text("", encoding="utf-8")
@@ -58,23 +58,23 @@ if how == "dies":
 if how != "never takes back" and how != "settings first":
     take_back("at start")
 if "*itself" in settings:
-    say("Error occurred while enabling HalloniaBodySpike v0.0.1 (Is it up to date?)")
+    say("Error occurred while enabling Hallonia v0.0.1 (Is it up to date?)")
     say("java.lang.StackOverflowError: null")
 else:
     if how == "settings first":
         take_back("at start")
-    say("[HalloniaBodySpike] SPIKE|demo|records|in use: " + ("SHADOW" if how == "on the shadow" else "LIVE"))
-    say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
+    say("[Hallonia] HALLONIA|demo|records|in use: " + ("SHADOW" if how == "on the shadow" else "LIVE"))
+    say("[Hallonia] HALLONIA|demo|ready: join and a companion appears beside you")
 if how != "never up":
     say('Done (1.234s)! For help, type "help"')
 asked = False
 for line in sys.stdin:
     if line.startswith("startcheck ") and how == "driver there":
-        say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
+        say("[Hallonia] HALLONIA|startcheck|join|companion=true")
     asked = asked or line.startswith("startcheck ")
     if line.strip() == "stop" and how != "does not stop":
         if asked and how == "driver late":
-            say("[HalloniaBodySpike] SPIKE|startcheck|join|companion=true")
+            say("[Hallonia] HALLONIA|startcheck|join|companion=true")
         take_back("as the plugin stops")
         break
 '''

@@ -10,8 +10,8 @@
 //   headless  (src/headless)       the check harness, the checks and the plugin's start class for them
 //
 // Two jars of one build (docs/design/normal-start.md):
-//   hallonia-body-spike.jar         core and main: what a server owner installs, and what testers play (redeploy.sh)
-//   hallonia-body-spike-checks.jar  all three layers: what a run of the checks installs, under the first one's name
+//   hallonia.jar         core and main: what a server owner installs, and what testers play (redeploy.sh)
+//   hallonia-checks.jar  all three layers: what a run of the checks installs, under the first one's name
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.Duration
@@ -153,7 +153,7 @@ fun Jar.holdTheCore() {
 }
 
 // What a server owner installs: no class of the checks is in it (PluginJarsTest).
-val pluginFileName = "hallonia-body-spike.jar"
+val pluginFileName = "hallonia.jar"
 tasks.jar {
     archiveFileName = pluginFileName
     holdTheCore()
@@ -161,7 +161,7 @@ tasks.jar {
 
 val checksJar = tasks.register<Jar>("checksJar") {
     description = "Builds the plugin with the checks in it, for a check server only."
-    archiveFileName = "hallonia-body-spike-checks.jar"
+    archiveFileName = "hallonia-checks.jar"
     from(sourceSets.main.map { it.output }) {
         exclude("plugin.yml")
     }
@@ -240,9 +240,17 @@ val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes"
         ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
 } ?: if (withLongCheck || measuringRun) longRunLimitMinutes else runLimitMinutes
 
+// The jars of the earlier test builds, named for the spike: left beside the plugin's own they would load as a second
+// plugin of another name, with the same command. Every install takes them away.
+val earlierJarNames = listOf("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar")
+fun removeEarlierJars() {
+    earlierJarNames.forEach { serverDir.file("plugins/$it").asFile.delete() }
+}
+
 // Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
     description = "Puts the plugin jar in the server folder."
+    doFirst { removeEarlierJars() }
     from(tasks.jar)
     into(serverDir.dir("plugins"))
 }
@@ -260,6 +268,7 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
 val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
     description = "Puts the plugin with the checks in it in a check server's folder, for a run."
     dependsOn(requireCheckServer)
+    doFirst { removeEarlierJars() }
     from(checksJar) {
         rename { pluginFileName }
     }
@@ -282,7 +291,7 @@ val serverJava = javaToolchains.launcherFor(java.toolchain).map { it.executableP
  */
 fun writeLoopPortForTheChecks() {
     val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-    val settings = serverDir.file("plugins/HalloniaBodySpike/config.yml").asFile
+    val settings = serverDir.file("plugins/Hallonia/config.yml").asFile
     settings.parentFile.mkdirs()
     settings.writeText("ai-loop:\n  port: $port\n")
 }
@@ -404,6 +413,7 @@ val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
 val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalStart") {
     description = "Puts the plugin a server owner installs in a check server's folder, for the normal start check."
     dependsOn(requireCheckServer)
+    doFirst { removeEarlierJars() }
     // Asked for together with a run of the checks: only once the run and its start checks are done with their jar.
     mustRunAfter("stopKillCheck", "headlessChecks")
     from(tasks.jar)

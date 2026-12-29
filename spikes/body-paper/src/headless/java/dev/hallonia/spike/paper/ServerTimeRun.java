@@ -847,7 +847,7 @@ final class ServerTimeRun implements Listener {
         for (Member member : members) {
             member.companion.remove();
         }
-        logger.info("SPIKE|server time|job " + job + (complete ? " done" : " stopped"));
+        logger.info("HALLONIA|server time|job " + job + (complete ? " done" : " stopped"));
         Bukkit.shutdown();
     }
 }

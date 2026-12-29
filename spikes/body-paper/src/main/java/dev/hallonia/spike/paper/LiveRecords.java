@@ -165,6 +165,6 @@ final class LiveRecords implements OwnerRecords {
 
     private void say(String line) {
         seams.lines().accept(line);
-        plugin.getLogger().warning("SPIKE|record|live|" + line);
+        plugin.getLogger().warning("HALLONIA|record|live|" + line);
     }
 }

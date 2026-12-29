@@ -30,29 +30,29 @@ off, how = sys.argv[1] == "off", sys.argv[2]
 difficulty = "Peaceful" if how == "peaceful anyway" else "Hard"
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
-config = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
+config = Path("plugins/Hallonia/config.yml").read_text(encoding="utf-8")
 assert "enabled" not in config
 port = int(re.search(r"port: (\\d+)", config).group(1))
 held = None
 if off:
-    say("[HalloniaBodySpike] SPIKE|not started: made up")
+    say("[Hallonia] HALLONIA|not started: made up")
 else:
     if how == "sets peaceful":
         difficulty = "Peaceful"
     if how == "makes operators":
         Path("ops.json").write_text(json.dumps([{"uuid": "a"}, {"uuid": "b"}]), encoding="utf-8")
-    say("[HalloniaBodySpike] SPIKE|normal start: made up")
-    say("[HalloniaBodySpike] SPIKE|demo|ready: made up")
+    say("[Hallonia] HALLONIA|normal start: made up")
+    say("[Hallonia] HALLONIA|demo|ready: made up")
     if how == "listens":
         held = socket.socket()
         held.bind(("127.0.0.1", port))
         held.listen()
-        say("[HalloniaBodySpike] SPIKE|ai-loop|listening|127.0.0.1:" + str(port))
+        say("[Hallonia] HALLONIA|ai-loop|listening|127.0.0.1:" + str(port))
     elif how != "says nothing of the loop":
-        say("[HalloniaBodySpike] SPIKE|ai-loop|off|ai-loop.enabled is false; port " + str(port) + " not opened."
+        say("[Hallonia] HALLONIA|ai-loop|off|ai-loop.enabled is false; port " + str(port) + " not opened."
             + ' To switch it on, put "enabled: true" under "ai-loop:" in the config.yml')
     if how == "writes a token":
-        Path("plugins/HalloniaBodySpike/token.txt").write_text("x", encoding="utf-8")
+        Path("plugins/Hallonia/token.txt").write_text("x", encoding="utf-8")
 say('Done (1.234s)! For help, type "help"')
 if how == "stops the server" and not off:
     sys.exit(0)

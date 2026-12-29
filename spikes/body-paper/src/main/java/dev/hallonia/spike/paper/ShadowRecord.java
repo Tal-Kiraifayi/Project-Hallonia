@@ -121,7 +121,7 @@ final class ShadowRecord implements OwnerRecord {
     /** One line of what the shadow cost this login, for the log at its end. */
     String costLine() {
         RecordShadow.Cost cost = cost();
-        return "SPIKE|record|shadow|cost: " + cost.writes() + " writes of " + cost.checks() + " checks, "
+        return "HALLONIA|record|shadow|cost: " + cost.writes() + " writes of " + cost.checks() + " checks, "
                 + cost.failures() + " failed, " + cost.bytes() + " bytes in all, " + cost.nanos() / 1_000
                 + " microseconds in all, the slowest " + cost.slowest() / 1_000 + " microseconds";
     }

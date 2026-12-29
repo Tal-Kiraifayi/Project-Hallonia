@@ -29,7 +29,7 @@ public final class SpikePlugin extends CompanionPlugin {
     @Override
     void sayWhichBuild() {
         super.sayWhichBuild();
-        getLogger().info("SPIKE|checks build|this is the checks' build, not for a server people play on");
+        getLogger().info("HALLONIA|checks build|this is the checks' build, not for a server people play on");
     }
 
     @Override
@@ -50,7 +50,7 @@ public final class SpikePlugin extends CompanionPlugin {
     void companionsStarted(DemoMode started) {
         LiveRecordOption option = LiveRecordOption.of(System.getProperty(RECORDS_PROPERTY, ""),
                 Bukkit.getWorlds().getFirst().getName(), START_CHECK_WORLD);
-        option.line().ifPresent(line -> getLogger().info("SPIKE|demo|records|" + line));
+        option.line().ifPresent(line -> getLogger().info("HALLONIA|demo|records|" + line));
         if (option.counts()) {
             Bukkit.getPluginManager().registerEvents(new StartCheckDriver(this, started), this);
         }

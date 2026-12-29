@@ -15,7 +15,7 @@ class EndpointStartTest {
         LoopSettings settings = LoopSettings.read(Map.of("enabled", false, "port", 25581), line -> { });
         EndpointStart start = EndpointStart.of(settings);
         assertFalse(start.opens());
-        assertEquals(Optional.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port 25581 not opened."
+        assertEquals(Optional.of("HALLONIA|ai-loop|off|ai-loop.enabled is false; port 25581 not opened."
                 + " To switch it on, put \"enabled: true\" under \"ai-loop:\" in the plugin's config.yml"),
                 start.offLine());
     }
@@ -45,8 +45,8 @@ class EndpointStartTest {
 
     @Test
     void theListeningAndNotStartedLinesNameTheAddressAndThePort() {
-        assertEquals("SPIKE|ai-loop|listening|127.0.0.1:25580", LoopLines.listening(25580));
-        assertEquals("SPIKE|ai-loop|not started|port 25580: Address already in use",
+        assertEquals("HALLONIA|ai-loop|listening|127.0.0.1:25580", LoopLines.listening(25580));
+        assertEquals("HALLONIA|ai-loop|not started|port 25580: Address already in use",
                 LoopLines.notStarted(25580, "Address already in use"));
     }
 }

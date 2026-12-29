@@ -272,7 +272,7 @@ final class LoopChecks {
         @Override
         public void publish(LogRecord record) {
             String message = record.getMessage();
-            int start = message == null ? -1 : message.indexOf("SPIKE|ai-loop|");
+            int start = message == null ? -1 : message.indexOf("HALLONIA|ai-loop|");
             if (start >= 0) {
                 lines.add(message.substring(start));
             }
@@ -417,7 +417,7 @@ final class LoopChecks {
 
         private Outcome step(Arena arena, int tick) {
             if (loop == null) {
-                return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
+                return Outcome.fail("the plugin's AI loop did not start; see HALLONIA|ai-loop| lines in the server log");
             }
             standIn.tick(arena);
             if (!turn.holdsTurn()) {
@@ -634,7 +634,7 @@ final class LoopChecks {
 
         private Outcome step(int tick) {
             if (loop == null) {
-                return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
+                return Outcome.fail("the plugin's AI loop did not start; see HALLONIA|ai-loop| lines in the server log");
             }
             if (!turn.holdsTurn()) {
                 if (!turn.takeTurn()) {
@@ -870,9 +870,9 @@ final class LoopChecks {
             LoopSettings settings = LoopSettingsFile.read(yaml(YAML), plugins);
             List<String> lines = log.stop();
             List<String> expected = List.of(
-                    "SPIKE|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); using 25580",
-                    "SPIKE|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45",
-                    "SPIKE|ai-loop|setting|colour|unknown key, ignored");
+                    "HALLONIA|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); using 25580",
+                    "HALLONIA|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45",
+                    "HALLONIA|ai-loop|setting|colour|unknown key, ignored");
             if (settings.waitSeconds() != 45 || settings.port() != 25580 || !lines.equals(expected)) {
                 wrong.add("wait " + settings.waitSeconds() + " seconds, port " + settings.port() + ", lines " + lines);
             }
@@ -880,7 +880,7 @@ final class LoopChecks {
             LoopSettings fromFive = LoopSettingsFile.read(yaml(NOT_A_MAPPING), plugins);
             List<String> fiveLines = log.stop();
             List<String> fiveExpected = List.of(
-                    "SPIKE|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default");
+                    "HALLONIA|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default");
             if (!fromFive.equals(LoopSettings.DEFAULTS) || !fiveLines.equals(fiveExpected)) {
                 wrong.add("ai-loop: 5 gave " + fromFive + ", lines " + fiveLines);
             }
@@ -1217,7 +1217,7 @@ final class LoopChecks {
         /** The listener is never opened: only the holder holds the port. */
         @Override
         void judgeLines(int port, List<String> lines) {
-            String prefix = "SPIKE|ai-loop|not started|port " + port + ": ";
+            String prefix = "HALLONIA|ai-loop|not started|port " + port + ": ";
             if (lines.size() != 1 || !lines.getFirst().startsWith(prefix) || lines.getFirst().length() == prefix.length()) {
                 wrong.add("lines " + lines);
             }

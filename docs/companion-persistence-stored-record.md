@@ -487,9 +487,9 @@ The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from
 **No change of version is promised to keep a pack. Empty the companion's pack before this update and before going back;
 the words and steps below say so.**
 
-"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records
-in the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
-version says `SPIKE|demo|records|in use: LIVE`.
+"The update" is the one to the first version whose companions keep their pack. You can tell by the line about records in
+the server's log at the start: the older versions say `HALLONIA|demo|records|in use: SHADOW`, or have no such line; this
+version says `HALLONIA|demo|records|in use: LIVE`.
 
 **The announcement, for the players:**
 
@@ -510,8 +510,8 @@ version says `SPIKE|demo|records|in use: LIVE`.
 3. Wait until those players have emptied their companions' packs and logged out. A companion that is put away must be
    brought back with `/companion come` first, or its pack can't be opened.
 4. Stop the server with `stop`. Keep a backup of the world **and** the player files, both of that one moment.
-5. Install the new version and start the server. The log says `SPIKE|demo|records|in use: LIVE`. No setting switches it
-   off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
+5. Install the new version and start the server. The log says `HALLONIA|demo|records|in use: LIVE`. No setting switches
+   it off. Redeploys may be resumed once this server's log has said so, and only with this version or a newer one.
 
 What to know with it:
 
@@ -652,7 +652,7 @@ New, 2026-12-27:
 - The start option `-Dhallonia.spike.records=live` no longer chooses the record. It only lets the driver of the stop
   and kill check (`StartCheckDriver`) answer the console, and only if the server's main world is the start check's own
   (`demo-start-check`). In any other world it is ignored, with one line. Only the checks' jar knows the option.
-- The plugin says which it uses in its own start line: `SPIKE|demo|records|in use: LIVE` or `SHADOW`.
+- The plugin says which it uses in its own start line: `HALLONIA|demo|records|in use: LIVE` or `SHADOW`.
 - These checks make their demos `LIVE` themselves: `JoinChecks`, `SecondLoginChecks`, `FreezeChecks`,
   `StandstillChecks`, `LeftOutPieceChecks`, `WorkerMoveChecks`, `OldFileChecks` and `DoubtChecks`. Three stop and kill
   rows use the option, for the driver. The entries of `ShadowRecordChecks.all()` run on the shadow, which they ask for,

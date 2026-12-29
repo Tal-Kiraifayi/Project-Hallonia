@@ -117,7 +117,9 @@ final class CompanionPack implements InventoryHolder {
     private static final int RATION_PIECES = 8;
     private static final List<Integer> FILLER_SLOTS = List.of(42, 43);
     static final int HUNGER_GAUGE_SLOT = 44;
-    private static final NamespacedKey MARKER = new NamespacedKey("hallonia_spike", "marker");
+    private static final NamespacedKey MARKER = new NamespacedKey("hallonia", "marker");
+    /** The key of the earlier test builds: a filler item saved under it is still a filler item. */
+    private static final NamespacedKey EARLIER_MARKER = new NamespacedKey("hallonia_spike", "marker");
 
     /** What the hunger gauge shows; saturation to one decimal place, as it is written. */
     private record GaugeReading(int foodLevel, int saturationTenths, boolean hungerEffect) {
@@ -267,7 +269,8 @@ final class CompanionPack implements InventoryHolder {
 
     static boolean isMarker(ItemStack item) {
         return item != null && item.hasItemMeta()
-                && item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE);
+                && (item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE)
+                || item.getItemMeta().getPersistentDataContainer().has(EARLIER_MARKER, PersistentDataType.BYTE));
     }
 
     /** Its companion is replaced and what it holds goes to the new one's: no screen or tidying writes to it again. */

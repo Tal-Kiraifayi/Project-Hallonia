@@ -60,12 +60,12 @@ WORLD = start_check.WORLD
 OTHER_WORLD = WORLD + "-other"
 
 # The lines the plugin and the driver write (StartCheckDriver, SpikePlugin).
-LIVE_IN_USE = "SPIKE|demo|records|in use: LIVE"
-SHADOW_IN_USE = "SPIKE|demo|records|in use: SHADOW"
-IGNORED = "SPIKE|demo|records|the option is ignored"
-PLUGIN_STOPS = "Disabling HalloniaBodySpike"
+LIVE_IN_USE = "HALLONIA|demo|records|in use: LIVE"
+SHADOW_IN_USE = "HALLONIA|demo|records|in use: SHADOW"
+IGNORED = "HALLONIA|demo|records|the option is ignored"
+PLUGIN_STOPS = "Disabling Hallonia"
 SAVED = "Saved the game"
-ANSWER = re.compile(r"SPIKE\|startcheck\|(\w+)\|(.*)$")
+ANSWER = re.compile(r"HALLONIA\|startcheck\|(\w+)\|(.*)$")
 
 # What the driver puts in, by name and amount (StartCheckDriver: PACK_AT_FIRST, INVENTORY_AT_FIRST, ADDED_LATER).
 BREAD, LOGS, COBBLESTONE, DIAMONDS, MORE_DIAMONDS, COAL = 8, 20, 10, 3, 5, 5

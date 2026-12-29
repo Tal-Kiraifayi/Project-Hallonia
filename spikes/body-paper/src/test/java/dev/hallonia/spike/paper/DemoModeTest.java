@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
  * among them. The join's line moved to the core with the join's lines ({@code JoinLinesTest}).
  */
 class DemoModeTest {
-    private static final String UP_TO_THE_COUNT = "SPIKE|demo|ready: join and a companion appears beside you, or where they"
+    private static final String UP_TO_THE_COUNT = "HALLONIA|demo|ready: join and a companion appears beside you, or where they"
             + " stood when you left if that is within 16 blocks and you left less than ";
 
     @Test
@@ -28,17 +28,17 @@ class DemoModeTest {
     /** A second line, so that the ready line stays as it is: what a leave for a second login does. */
     @Test
     void theSecondLoginLineCountsTheSecondsTheCompanionWaits() {
-        assertEquals("SPIKE|demo|second-login: a leave caused by a second login of the same account keeps the"
+        assertEquals("HALLONIA|demo|second-login: a leave caused by a second login of the same account keeps the"
                 + " companion for up to 120 seconds (companion.second-login-wait-seconds)",
                 DemoMode.secondLoginLine(CompanionSettings.DEFAULTS));
-        assertEquals("SPIKE|demo|second-login: a leave caused by a second login of the same account keeps the"
+        assertEquals("HALLONIA|demo|second-login: a leave caused by a second login of the same account keeps the"
                 + " companion for up to 1 second (companion.second-login-wait-seconds)",
                 DemoMode.secondLoginLine(new CompanionSettings(30, 1)));
     }
 
     @Test
     void theSecondLoginLineSaysAZeroIsAnOrdinaryLeave() {
-        assertEquals("SPIKE|demo|second-login: a leave caused by a second login of the same account is an ordinary"
+        assertEquals("HALLONIA|demo|second-login: a leave caused by a second login of the same account is an ordinary"
                 + " leave (companion.second-login-wait-seconds is 0)",
                 DemoMode.secondLoginLine(new CompanionSettings(30, 0)));
     }

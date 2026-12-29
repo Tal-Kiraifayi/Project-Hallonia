@@ -33,8 +33,8 @@ class CompanionSessionTest {
     private static final Facing NORTH = new Facing(0.0F, 0.0F);
     /** The companions' name and the log lines' prefix the tests give the session, as the mod's play start does. */
     private static final String NAME = "Ranger";
-    private static final String LINE_PREFIX = "SPIKE|demo|";
-    private static final String LINE = "SPIKE|demo|Ranger|";
+    private static final String LINE_PREFIX = "HALLONIA|demo|";
+    private static final String LINE = "HALLONIA|demo|Ranger|";
     private static final String JOINING = LINE + "joining: no kept place";
     private static final String STILL_HERE = LINE + "joining: their companion is still here";
     private static final String SPAWNED = LINE + "body spawned";

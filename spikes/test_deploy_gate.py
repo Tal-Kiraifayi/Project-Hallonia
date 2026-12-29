@@ -446,7 +446,7 @@ class CommandLineTest(RuleCase):
 # ---- the installed jar: the built one, stamped with the approved commit (TD-10) ----
 
 def plugin_yml(stamp):
-    return f"name: HalloniaBodySpike\nversion: 0.0.1+{stamp}\nmain: dev.hallonia.spike.paper.SpikePlugin\n"
+    return f"name: Hallonia\nversion: 0.0.1+{stamp}\nmain: dev.hallonia.spike.paper.SpikePlugin\n"
 
 
 class InstalledJarTest(unittest.TestCase):
@@ -515,7 +515,7 @@ class InstalledJarTest(unittest.TestCase):
 
     def test_no_stamp_refuses(self):
         for name, entries in (("no plugin.yml", {"other.txt": "x"}),
-                              ("no version line", {"plugin.yml": "name: HalloniaBodySpike\n"}),
+                              ("no version line", {"plugin.yml": "name: Hallonia\n"}),
                               ("a version without a stamp", {"plugin.yml": "version: 0.0.1\n"})):
             with self.subTest(name):
                 self.assert_refused(self.check(*self.pair(entries=entries)), "no stamp")
@@ -532,7 +532,7 @@ class InstalledJarTest(unittest.TestCase):
             with self.subTest(stamp):
                 text = plugin_yml(stamp).replace("\n", "\r\n")
                 self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), word)
-        text = "name: HalloniaBodySpike\r\nversion: 0.0.1\r\n"
+        text = "name: Hallonia\r\nversion: 0.0.1\r\n"
         self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), "no stamp")
 
     def test_a_missing_installed_jar_refuses(self):
@@ -913,7 +913,7 @@ line, status = answers[min(n, len(answers) - 1)]
 # A file rewrite-built makes the second answer come after a rewrite of the built jar (the window of TD-10).
 rewrite = here / "body-paper" / "rewrite-built"
 if n == 1 and rewrite.exists():
-    (here / "body-paper" / "build" / "libs" / "hallonia-body-spike.jar").write_bytes(rewrite.read_bytes())
+    (here / "body-paper" / "build" / "libs" / "hallonia.jar").write_bytes(rewrite.read_bytes())
 print(line)
 sys.exit(status)
 """
@@ -925,11 +925,11 @@ echo >> "$(dirname "$0")/gradle-was-run"
 # script must not run (TD-10), would install other bytes: a jar rebuilt after the rule was asked.
 if [ "$1" = jar ]; then
   mkdir -p "$(dirname "$0")/build/libs"
-  if [ -f "$(dirname "$0")/new.jar" ]; then cat "$(dirname "$0")/new.jar" > "$(dirname "$0")/build/libs/hallonia-body-spike.jar"
-  else printf 'built jar\\n' > "$(dirname "$0")/build/libs/hallonia-body-spike.jar"; fi
+  if [ -f "$(dirname "$0")/new.jar" ]; then cat "$(dirname "$0")/new.jar" > "$(dirname "$0")/build/libs/hallonia.jar"
+  else printf 'built jar\\n' > "$(dirname "$0")/build/libs/hallonia.jar"; fi
 fi
 if [ "$1" = installPlugin ]; then
-  printf 'rebuilt jar\\n' > "${2#-PserverDir=}/plugins/hallonia-body-spike.jar"
+  printf 'rebuilt jar\\n' > "${2#-PserverDir=}/plugins/hallonia.jar"
 fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
@@ -939,7 +939,7 @@ NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
 FAILING_INSTALL_CP = """#!/usr/bin/env bash
 echo "$*" >> "CP_LOG"
 case "$1:$2" in
-  */libs/hallonia-body-spike.jar:*hallonia-body-spike.jar*)
+  */libs/hallonia.jar:*hallonia.jar*)
     mode=$(cat "CP_MODE")
     if [ "$mode" = fail ]; then exit 1; fi
     if [ "$mode" = corrupt ]; then printf 'corrupt' > "$2"; exit 0; fi
@@ -960,16 +960,16 @@ STAND_IN_MV = """#!/usr/bin/env bash
 echo "$*" >> "MV_LOG"
 mode=$(cat "CP_MODE")
 case "$mode:$3" in
-  mv-fail:*/hallonia-body-spike.jar) exit 1 ;;
-  mv-reports-fail:*/hallonia-body-spike.jar)
+  mv-fail:*/hallonia.jar) exit 1 ;;
+  mv-reports-fail:*/hallonia.jar)
     case "$2" in *.new.*) "REAL_MV" "$@"; exit 1 ;; esac ;;
-  restore-fail:*/hallonia-body-spike.jar) case "$2" in *.old.*) exit 1 ;; esac ;;
-  restore-reports-fail:*/hallonia-body-spike.jar)
+  restore-fail:*/hallonia.jar) case "$2" in *.old.*) exit 1 ;; esac ;;
+  restore-reports-fail:*/hallonia.jar)
     case "$2" in *.old.*) "REAL_MV" "$@"; exit 1 ;; esac ;;
-  restore-loses:*/hallonia-body-spike.jar)
+  restore-loses:*/hallonia.jar)
     case "$2" in *.old.*) "REAL_MV" "$2" "$2.elsewhere"; exit 1 ;; esac ;;
-  term-before:*/hallonia-body-spike.jar) kill -TERM $PPID; sleep 5; exit 1 ;;
-  term-after:*/hallonia-body-spike.jar)
+  term-before:*/hallonia.jar) kill -TERM $PPID; sleep 5; exit 1 ;;
+  term-after:*/hallonia.jar)
     case "$2" in *.new.*) "REAL_MV" "$@"; kill -TERM $PPID; sleep 5; exit 0 ;; esac ;;
 esac
 exec "REAL_MV" "$@"
@@ -978,7 +978,7 @@ exec "REAL_MV" "$@"
 STAND_IN_RM = """#!/usr/bin/env bash
 mode=$(cat "CP_MODE")
 case "$mode:$2" in
-  rm-fail:*/hallonia-body-spike.jar) exit 1 ;;
+  rm-fail:*/hallonia.jar) exit 1 ;;
 esac
 exec "REAL_RM" "$@"
 """
@@ -989,7 +989,7 @@ exec "REAL_CHMOD" "$@"
 """
 FAILING_RESTORE_CP = """#!/usr/bin/env bash
 case "$2" in
-  *hallonia-body-spike.jar) case "$1" in */libs/*) ;; *) exit 1 ;; esac ;;
+  *hallonia.jar) case "$1" in */libs/*) ;; *) exit 1 ;; esac ;;
 esac
 exec "REAL_CP" "$@"
 """
@@ -1088,7 +1088,7 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual(self.times_asked(), 2)
         runs = self.gradle_runs()
         self.assertEqual([run[0] for run in runs], ["jar"])
-        self.assertEqual((self.server / "plugins" / "hallonia-body-spike.jar").read_bytes(), b"built jar\n")
+        self.assertEqual((self.server / "plugins" / "hallonia.jar").read_bytes(), b"built jar\n")
 
     def test_the_installed_jar_is_the_built_one_never_one_gradle_installs_afterwards(self):
         """TD-10, window 2: installPlugin would write a rebuilt jar (the stub does); the script must not ask it."""
@@ -1122,7 +1122,7 @@ class RedeployScriptTest(unittest.TestCase):
         spaced = self.make_server("test server")
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), args=[str(spaced)])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual((spaced / "plugins" / "hallonia-body-spike.jar").read_bytes(), b"built jar\n")
+        self.assertEqual((spaced / "plugins" / "hallonia.jar").read_bytes(), b"built jar\n")
 
     def test_a_missing_folder_is_refused_before_the_rule_is_asked(self):
         shutil.rmtree(self.server)
@@ -1160,10 +1160,10 @@ class RedeployScriptTest(unittest.TestCase):
         installed, built, commit = self.asked_to_verify()
         self.assertEqual(commit, C)
         self.assertEqual(built, "sha256:" + hashlib.sha256(b"built jar\n").hexdigest())
-        self.assertTrue(installed.replace("\\", "/").endswith("server/plugins/hallonia-body-spike.jar"), installed)
+        self.assertTrue(installed.replace("\\", "/").endswith("server/plugins/hallonia.jar"), installed)
         self.assertLess(done.stdout.index("verified:"), done.stdout.index("installed into"))
 
-    JAR = "hallonia-body-spike.jar"
+    JAR = "hallonia.jar"
 
     def installed_jar(self):
         path = self.server / "plugins" / self.JAR

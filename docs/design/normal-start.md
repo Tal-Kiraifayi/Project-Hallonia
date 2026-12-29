@@ -10,8 +10,8 @@ checks' `SpikePlugin` (`src/headless`) extends it and adds the mode `checks`. Wi
 sets no difficulty and gives no rights; at its start it only cleans up after Hallonia itself (the table). With
 `demo`: the demo, as before. `checks` in the owner's JAR, or any other value (`off`, a slip): nothing starts, one line.
 
-**JARs, both from `./gradlew check`.** `hallonia-body-spike.jar` (main, core) is the owner's; `installPlugin` and
-`redeploy.sh` use it, so testers play what an owner installs. `hallonia-body-spike-checks.jar` (all three layers) is
+**JARs, both from `./gradlew check`.** `hallonia.jar` (main, core) is the owner's; `installPlugin` and
+`redeploy.sh` use it, so testers play what an owner installs. `hallonia-checks.jar` (all three layers) is
 for `headlessRun`, `demo_start_check.py` and `stop_kill_check.py`; it is installed under the owner's file name, so no
 folder holds two plugins of one name, and says at its start that it is the checks' build. The check totals stay.
 
@@ -53,5 +53,8 @@ fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an ow
 1. Settled by the owner on 2026-12-29 (relayed): off by default; one line in the settings file switches it on.
 2. Settled by the owner on 2026-12-29 (relayed): nothing is free in a normal start.
 3. The new texts, listed in [the manual cases](../manualTest_normalStart.md).
-4. Public names: the plugin's (and so its folder's), the JAR's, `SPIKE|demo|` in the log.
+4. Settled by the owner on 2026-12-29 (relayed): everything shown says Hallonia: the plugin's name and so its folder,
+   the JAR (`hallonia.jar`), the log prefix `HALLONIA|`, the saved keys. What an earlier test build saved is read
+   still: the body's tag, the pack's filler marker and the bed marks under the old key, and the old data folder is
+   moved to the new one at the start. The system property `hallonia.spike.mode` is not renamed (open).
 5. Next piece, not built: a commented default `config.yml`.

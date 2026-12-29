@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.List;
 import org.bukkit.entity.Entity;
 
 /**
@@ -9,7 +10,9 @@ import org.bukkit.entity.Entity;
  * @platform.paper companion-tag: A scoreboard tag, Entity#addScoreboardTag. It is saved with the entity. Tested.
  */
 final class Companions {
-    private static final String BODY_TAG = "hallonia_spike_companion";
+    private static final String BODY_TAG = "hallonia_companion";
+    /** The tag of the earlier test builds, which may still be saved on a body in a world: read as the new one is. */
+    private static final String EARLIER_BODY_TAG = "hallonia_spike_companion";
 
     private Companions() {
     }
@@ -19,15 +22,20 @@ final class Companions {
         return BODY_TAG;
     }
 
+    /** Every tag that marks a body: the tag and the earlier test builds' tag, which a summon is refused for as well. */
+    static List<String> tags() {
+        return List.of(BODY_TAG, EARLIER_BODY_TAG);
+    }
+
     static void mark(Entity body) {
         body.addScoreboardTag(BODY_TAG);
     }
 
     static void unmark(Entity body) {
-        body.removeScoreboardTag(BODY_TAG);
+        tags().forEach(body::removeScoreboardTag);
     }
 
     static boolean isCompanion(Entity entity) {
-        return entity.getScoreboardTags().contains(BODY_TAG);
+        return tags().stream().anyMatch(entity.getScoreboardTags()::contains);
     }
 }

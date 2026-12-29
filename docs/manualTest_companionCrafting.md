@@ -66,7 +66,10 @@ Commands used here:
 | `/companion smelt <item> [count]` | Asks for what comes out of the furnace, for example `/companion smelt charcoal`. Everything it holds if the count is left out. |
 | `/companion follow`, `/companion hold` | A new order. It ends whatever Ranger was making. |
 
-Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, for example `crafted 4 oak_planks from 1 oak_log`, `fuel: 1 oak_planks`, `put 2 oak_log in the furnace`, `smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal`, `cannot craft stick: they need 2 more planks of any kind`. Ranger tells you the outcome in chat as well. Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
+Evidence: the server log records every step as `HALLONIA|demo|Ranger|...` lines, for example `crafted 4 oak_planks from
+1 oak_log`, `fuel: 1 oak_planks`, `put 2 oak_log in the furnace`, `smelted 2 charcoal, fuel used: 1 oak_planks, then 1
+charcoal`, `cannot craft stick: they need 2 more planks of any kind`. Ranger tells you the outcome in chat as well.
+Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
 
 ## Cases
 

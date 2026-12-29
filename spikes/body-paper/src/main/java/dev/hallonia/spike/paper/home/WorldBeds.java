@@ -22,7 +22,7 @@ import org.bukkit.util.BoundingBox;
  * The core's {@link MarkedBeds} over the server's loaded worlds: the bed's own "occupied" in its head block, and the
  * record of a mark in the persistent data of that block's chunk.
  *
- * @platform.paper bed-mark-record: Chunk#getPersistentDataContainer, an int array under hallonia_spike:bed_marks. The
+ * @platform.paper bed-mark-record: Chunk#getPersistentDataContainer, an int array under hallonia:bed_marks. The
  *     chunk's save holds it with the blocks (NewChunkHolder#saveChunk copies the whole chunk on the server thread), so
  *     a mark and its record are saved together or not at all: read in Paper's 26.3 source, Hypothesis. That both come
  *     back from a save: Tested by bed_mark_left_by_a_stop_is_undone_as_its_area_loads on 2026-12-26 (run 51996715669,
@@ -39,7 +39,9 @@ import org.bukkit.util.BoundingBox;
  */
 public final class WorldBeds implements MarkedBeds {
     /** Package-private for the check that puts one chunk's record into another. */
-    public static final NamespacedKey RECORD = new NamespacedKey("hallonia_spike", "bed_marks");
+    public static final NamespacedKey RECORD = new NamespacedKey("hallonia", "bed_marks");
+    /** The key of the earlier test builds: a record under it is read as one under {@link #RECORD}. */
+    private static final NamespacedKey EARLIER_RECORD = new NamespacedKey("hallonia_spike", "bed_marks");
 
     /** The mark that lying down in this bed makes, the head block of a bed in a loaded chunk. */
     public static BedMark markOf(Block head) {
@@ -103,7 +105,7 @@ public final class WorldBeds implements MarkedBeds {
 
     /** The marks of this chunk's own beds in its record; none if it has no record. The chunk is loaded. */
     public List<BedMark> recordedIn(Chunk chunk) {
-        int[] numbers = chunk.getPersistentDataContainer().get(RECORD, PersistentDataType.INTEGER_ARRAY);
+        int[] numbers = numbersOf(chunk.getPersistentDataContainer());
         World world = chunk.getWorld();
         return numbers == null ? List.of() : BedMark.fromNumbers(world.getName(), chunk.getX(), chunk.getZ(),
                 world.getMinHeight(), world.getMaxHeight(), numbers);
@@ -114,18 +116,27 @@ public final class WorldBeds implements MarkedBeds {
      * Only this chunk is touched, and only if it has a record.
      */
     void dropWhatIsFromElsewhere(Chunk chunk) {
-        if (chunk.getPersistentDataContainer().has(RECORD, PersistentDataType.INTEGER_ARRAY)) {
+        PersistentDataContainer kept = chunk.getPersistentDataContainer();
+        if (kept.has(RECORD, PersistentDataType.INTEGER_ARRAY)
+                || kept.has(EARLIER_RECORD, PersistentDataType.INTEGER_ARRAY)) {
             write(chunk, recordedIn(chunk));
         }
     }
 
     private static void write(Chunk chunk, List<BedMark> marks) {
         PersistentDataContainer kept = chunk.getPersistentDataContainer();
+        kept.remove(EARLIER_RECORD);
         if (marks.isEmpty()) {
             kept.remove(RECORD);
         } else {
             kept.set(RECORD, PersistentDataType.INTEGER_ARRAY, BedMark.toNumbers(marks));
         }
+    }
+
+    /** The record under the key, else the one under the earlier test builds' key; null if there is none. */
+    private static int[] numbersOf(PersistentDataContainer kept) {
+        int[] numbers = kept.get(RECORD, PersistentDataType.INTEGER_ARRAY);
+        return numbers != null ? numbers : kept.get(EARLIER_RECORD, PersistentDataType.INTEGER_ARRAY);
     }
 
     private static Block head(BedMark mark) {

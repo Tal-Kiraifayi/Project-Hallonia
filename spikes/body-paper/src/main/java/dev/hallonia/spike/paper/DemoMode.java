@@ -97,7 +97,7 @@ final class DemoMode implements Listener, CompanionRoster {
     static final String COMPANION_NAME = "Ranger";
     /** The file, in the record folder, that holds the ids of the players this demo made operators. */
     static final String RIGHTS_RECORD = "operator-rights-given.txt";
-    private static final SessionWords WORDS = new SessionWords(COMPANION_NAME, "SPIKE|demo|", JoinLines::welcome);
+    private static final SessionWords WORDS = new SessionWords(COMPANION_NAME, "HALLONIA|demo|", JoinLines::welcome);
     private final Plugin plugin;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
@@ -581,7 +581,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * 0, that the place they stood is never used.
      */
     static String readyLine(CompanionSettings settings) {
-        String start = "SPIKE|demo|ready: join and a companion appears beside you";
+        String start = "HALLONIA|demo|ready: join and a companion appears beside you";
         if (settings.keptPlaceMinutes() == 0) {
             return start + ", never where they stood when you left (companion.kept-place-minutes is 0)";
         }
@@ -594,7 +594,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * setting at 0, that it is an ordinary leave.
      */
     static String secondLoginLine(CompanionSettings settings) {
-        String start = "SPIKE|demo|second-login: a leave caused by a second login of the same account ";
+        String start = "HALLONIA|demo|second-login: a leave caused by a second login of the same account ";
         if (settings.secondLoginWaitSeconds() == 0) {
             return start + "is an ordinary leave (companion.second-login-wait-seconds is 0)";
         }
@@ -619,7 +619,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         if (SavingSetting.isDisabledNow()) {
-            plugin.getLogger().warning("SPIKE|record|saving is disabled (players.disable-saving): what a"
+            plugin.getLogger().warning("HALLONIA|record|saving is disabled (players.disable-saving): what a"
                     + " companion carries is written into each player, but the game does not save it");
         }
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
@@ -629,7 +629,7 @@ final class DemoMode implements Listener, CompanionRoster {
     private void prepareTheServerForTesters() {
         if (!testersAreOperators) {
             plugin.getLogger().warning(
-                    "SPIKE|demo|server-ip is not this machine only, so players are not made operators");
+                    "HALLONIA|demo|server-ip is not this machine only, so players are not made operators");
         }
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
@@ -730,7 +730,7 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /** Where the rule's lines go. They give counts only, never a player's name or id. */
     private static Consumer<String> operatorLines(Plugin plugin, Level level) {
-        return line -> plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
+        return line -> plugin.getLogger().log(level, "HALLONIA|demo|operators|" + line);
     }
 
     /**

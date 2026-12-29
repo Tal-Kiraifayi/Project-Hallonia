@@ -214,7 +214,7 @@ class GradleTest(GradleCase):
     def start_class_installed(self):
         """The start class of the one jar in the plugins folder."""
         [jar] = (self.folder / "plugins").iterdir()
-        self.assertEqual(jar.name, "hallonia-body-spike.jar")
+        self.assertEqual(jar.name, "hallonia.jar")
         with zipfile.ZipFile(jar) as opened:
             descriptor = opened.read("plugin.yml").decode("utf-8")
         return re.search(r"^main: .*\.(\w+)\r?$", descriptor, re.MULTILINE).group(1)
@@ -237,7 +237,7 @@ class GradleTest(GradleCase):
     def test_install_plugin_still_puts_the_plugin_into_any_folder(self):
         done = self.gradle("installPlugin")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
+        self.assertIn("plugins/hallonia.jar", self.everything())
         self.assertNotIn("requireCheckServer", done.stdout)
 
     def test_install_plugin_still_puts_the_plugin_into_a_folder_holding_a_played_world(self):
@@ -245,7 +245,7 @@ class GradleTest(GradleCase):
         (self.folder / check_server.PLAYED_WORLD).mkdir()
         done = self.gradle("installPlugin")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
+        self.assertIn("plugins/hallonia.jar", self.everything())
 
 
 if __name__ == "__main__":

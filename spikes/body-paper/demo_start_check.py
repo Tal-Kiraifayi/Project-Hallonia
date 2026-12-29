@@ -61,7 +61,7 @@ HEADER_STARTS = "id\tresult"
 WORLD = "demo-start-check"
 BACKUP = "demo-start-check-backup"
 
-PLUGIN_NAME = "HalloniaBodySpike"
+PLUGIN_NAME = "Hallonia"
 PLUGIN_FOLDER = f"plugins/{PLUGIN_NAME}"
 SETTINGS = f"{PLUGIN_FOLDER}/config.yml"
 RECORD = f"{PLUGIN_FOLDER}/operator-rights-given.txt"  # DemoMode.RIGHTS_RECORD
@@ -72,13 +72,13 @@ KEPT = (SETTINGS, RECORD, OPERATORS)
 SERVER_IS_UP = "Done ("
 ENABLING_FAILED = f"Error occurred while enabling {PLUGIN_NAME}"
 OVERFLOWED = "StackOverflowError"
-DEMO_IS_READY = "SPIKE|demo|ready"
+DEMO_IS_READY = "HALLONIA|demo|ready"
 # The rule's own line (VisitOperatorRights), for the one right left. At a stop it ends "as the plugin stops" instead.
-TAKEN_BACK_AT_START = "SPIKE|demo|operators|1 operator right given for a visit taken back at start"
-LIVE_IN_USE = "SPIKE|demo|records|in use: LIVE"
+TAKEN_BACK_AT_START = "HALLONIA|demo|operators|1 operator right given for a visit taken back at start"
+LIVE_IN_USE = "HALLONIA|demo|records|in use: LIVE"
 # How every answer of the start check's driver begins (StartCheckDriver: LINE), and how long to listen, in seconds, for
 # one that must not come.
-DRIVER_ANSWERS = "SPIKE|startcheck|"
+DRIVER_ANSWERS = "HALLONIA|startcheck|"
 SILENCE = 3
 
 # The loop is off in both, so neither start opens the AI loop's port.

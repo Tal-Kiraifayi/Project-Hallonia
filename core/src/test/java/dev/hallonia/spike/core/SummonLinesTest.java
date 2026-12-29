@@ -7,12 +7,12 @@ import org.junit.jupiter.api.Test;
 /** The refused summon's line, written out here in full, not read from the class: the owner's words exactly. */
 class SummonLinesTest {
     private static final String APPROVED =
-            "No companion was summoned: the tag hallonia_spike_companion is kept for companions Hallonia makes.";
+            "No companion was summoned: the tag hallonia_companion is kept for companions Hallonia makes.";
 
     /** The companion's tag gives the approved line. */
     @Test
     void theRefusedLineReadsAsApproved() {
-        assertEquals(APPROVED, SummonLines.refused("hallonia_spike_companion"));
+        assertEquals(APPROVED, SummonLines.refused("hallonia_companion"));
     }
 
     /** Another tag takes the companion's tag's place, and nothing else changes. */

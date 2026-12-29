@@ -47,7 +47,7 @@ final class SessionTroubleChecks {
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
     static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
-    static final String LINE = "SPIKE|demo|Ranger|";
+    static final String LINE = "HALLONIA|demo|Ranger|";
     private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; it is kept and taken out again";
     /** The event line of a companion whose errand ends with it, as it is taken out and before its body is. */
     private static final String AS_IT_IS_TAKEN_OUT = "errand ended early: chores";

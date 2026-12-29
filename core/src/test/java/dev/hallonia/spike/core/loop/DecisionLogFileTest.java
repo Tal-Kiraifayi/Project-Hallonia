@@ -88,7 +88,7 @@ class DecisionLogFileTest {
                 linesOf("2026-12-08.jsonl"));
         assertEquals(1, warnings.size());
         assertTrue(warnings.getFirst()
-                        .startsWith("SPIKE|ai-loop|decision log|companion_made line not written to 2026-12-08.jsonl"),
+                        .startsWith("HALLONIA|ai-loop|decision log|companion_made line not written to 2026-12-08.jsonl"),
                 warnings.getFirst());
     }
 

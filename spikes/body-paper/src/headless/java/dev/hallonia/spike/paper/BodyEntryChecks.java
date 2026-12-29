@@ -79,7 +79,7 @@ final class BodyEntryChecks {
 
     /** The console's summon of a tagged mannequin, at the arena: none counted after it. The answer is not judged. */
     private static final class Summoned implements Check {
-        private static final String SUMMON = "summon minecraft:mannequin ~ ~ ~ {Tags:[\"hallonia_spike_companion\"]}";
+        private static final String SUMMON = "summon minecraft:mannequin ~ ~ ~ {Tags:[\"hallonia_companion\"]}";
         private Location at;
         private long before = -1;
 

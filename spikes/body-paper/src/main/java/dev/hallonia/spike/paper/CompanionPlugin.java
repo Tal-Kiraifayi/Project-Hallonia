@@ -54,10 +54,16 @@ public class CompanionPlugin extends JavaPlugin {
     private final List<String> savedBodyLines = new ArrayList<>();
     private final SavedBodies savedBodies = new SavedBodies(heldBodies, line -> {
         savedBodyLines.add(line);
-        getLogger().warning("SPIKE|saved body|" + line);
+        getLogger().warning("HALLONIA|saved body|" + line);
     });
     /** What starting the AI loop left: the running loop, or none. */
     private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
+
+    /** Before the settings are read: what an earlier test build saved in its folder is moved to this plugin's. */
+    @Override
+    public final void onLoad() {
+        EarlierDataFolder.moveTo(getDataFolder().toPath(), getLogger()::info);
+    }
 
     @Override
     public final void onEnable() {
@@ -68,12 +74,12 @@ public class CompanionPlugin extends JavaPlugin {
 
     /** The plugin's version ends in the commit it was built from. The checks' plugin says more. */
     void sayWhichBuild() {
-        getLogger().info("SPIKE|build|" + getPluginMeta().getVersion());
+        getLogger().info("HALLONIA|build|" + getPluginMeta().getVersion());
     }
 
     /** The flag was given a value that is neither start: nothing starts. The checks' plugin knows one more. */
     void startInAnotherMode(String asked) {
-        getLogger().severe("SPIKE|not started: -D" + MODE_PROPERTY + " was \"" + asked + "\". Leave it out for the"
+        getLogger().severe("HALLONIA|not started: -D" + MODE_PROPERTY + " was \"" + asked + "\". Leave it out for the"
                 + " normal start; " + otherModes() + ". Nothing in any world was touched.");
         Bukkit.getPluginManager().disablePlugin(this);
     }
@@ -95,18 +101,18 @@ public class CompanionPlugin extends JavaPlugin {
         demo = DemoMode.withSettingsFile(this, heldBodies, bedMarks, aiLoop.companions(), getConfig(),
                 getLogger()::warning, InstantSource.system(), recordFolder, use, mode);
         demo.start();
-        getLogger().info("SPIKE|demo|records|in use: " + use);
+        getLogger().info("HALLONIA|demo|records|in use: " + use);
         companionsStarted(demo);
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
         if (mode == StartMode.NORMAL) {
-            getLogger().info("SPIKE|normal start: no difficulty was set and joining makes nobody an operator");
+            getLogger().info("HALLONIA|normal start: no difficulty was set and joining makes nobody an operator");
         }
         getLogger().info(DemoMode.readyLine(demo.settings()));
         getLogger().info(DemoMode.secondLoginLine(demo.settings()));
         Bukkit.getWorlds().forEach(world ->
-                getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
+                getLogger().info("HALLONIA|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
     }
 
     /** For the checks' plugin: the companions' listeners are registered, and their tick is not scheduled yet. */

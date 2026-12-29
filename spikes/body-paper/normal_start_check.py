@@ -32,11 +32,11 @@ The plugin must be in the server folder: the task normalStartCheck puts it there
 # Begins with "demo", which copy-server.sh leaves behind.
 WORLD = "demo-normal-start"
 MODE_OFF = "-Dhallonia.spike.mode=off"
-NOT_STARTED = "SPIKE|not started"
-NORMAL_START = "SPIKE|normal start"
+NOT_STARTED = "HALLONIA|not started"
+NORMAL_START = "HALLONIA|normal start"
 # LoopLines.off and LoopLines.listening; the first begins the line that says how to switch the port on.
-LOOP_IS_OFF = "SPIKE|ai-loop|off|"
-LOOP_IS_LISTENING = "SPIKE|ai-loop|listening|"
+LOOP_IS_OFF = "HALLONIA|ai-loop|off|"
+LOOP_IS_LISTENING = "HALLONIA|ai-loop|listening|"
 HOW_TO_SWITCH_ON = '"enabled: true" under "ai-loop:"'
 # A file of the loop's that would let an AI find its way in; none exists in the plugin (checked: nothing writes one).
 ENTRY_FILE_WORDS = ("token", "address", "endpoint")

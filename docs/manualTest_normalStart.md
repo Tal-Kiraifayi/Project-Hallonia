@@ -5,7 +5,7 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 
 - **Covers:** what a join, the chat, the commands and a night with monsters are like for a player who is no operator,
   and what an operator can still do.
-- **Test rig:** `hallonia-body-spike.jar` in `plugins`, no `hallonia.spike` flag on the command line, a copy of a
+- **Test rig:** `hallonia.jar` in `plugins`, no `hallonia.spike` flag on the command line, a copy of a
   played world on `normal`, an unmodded client of the same Minecraft version. The companion is called "Ranger".
 - **Does not cover:** that the start by itself sets no difficulty and makes nobody an operator, which
   `./gradlew normalStartCheck` shows with nobody online, or anything the
@@ -16,8 +16,8 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 
 | Result | Cases |
 |---|---|
-| Not run | 11 |
-| **Total** | **11** |
+| Not run | 12 |
+| **Total** | **12** |
 
 ## Cases
 
@@ -26,8 +26,8 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 ### NS-01 The start says what it is
 
 - **Steps:** Start the server. Read its log.
-- **Expected:** `SPIKE|normal start: ...`, then the ready line; `SPIKE|demo|difficulty|<world>|NORMAL` for the played
-  world. No warning about `server-ip`, and no line that says somebody was made an operator.
+- **Expected:** `HALLONIA|normal start: ...`, then the ready line; `HALLONIA|demo|difficulty|<world>|NORMAL` for the
+  played world. No warning about `server-ip`, and no line that says somebody was made an operator.
 - **Result:** Not run
 
 ### NS-02 A join gives a companion and no rights
@@ -95,6 +95,15 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 - **Expected:** The item is there once. No kit. Nothing in the world was made peaceful by the start.
 - **Result:** Not run
 
+### NS-12 The AI port is off until it is switched on
+
+- **Steps:** With no `config.yml`, start the server and read its log. Join and type `/companion ask build a house`. On
+  the server's machine list what listens on port 25580 (`netstat -an`). Then stop the server, put `ai-loop:` and
+  `  enabled: true` in `plugins/Hallonia/config.yml`, start again and list the ports again.
+- **Expected:** The first start logs text 7 and nothing listens on 25580; `ask` answers "No AI is attached to Ranger."
+  at once. After the switch the log says `HALLONIA|ai-loop|listening|127.0.0.1:25580` and the port is listed.
+- **Result:** Not run
+
 ## New texts (Proposed)
 
 What a player or a server owner reads that the demo does not have. Each waits for the project owner's word.
@@ -107,9 +116,17 @@ What a player or a server owner reads that the demo does not have. Each waits fo
    gather <wood|crops> [count] | hunger | smelt <item> [count]."
 2. "Only an operator can use /companion pose: it is a test command." The same for `swing`.
 3. "Only an operator can set hunger or give food: it is a test command."
-4. In the server's log: "SPIKE|normal start: no difficulty was set and joining makes nobody an operator".
-5. In the server's log, for a flag with a wrong value: "SPIKE|not started: -Dhallonia.spike.mode was "x". Leave it out
-   for the normal start; "demo" is for the project's own test servers. Nothing in any world was touched."
+4. In the server's log: "HALLONIA|normal start: no difficulty was set and joining makes nobody an operator".
+5. In the server's log, for a flag with a wrong value: "HALLONIA|not started: -Dhallonia.spike.mode was "x". Leave it
+   out for the normal start; "demo" is for the project's own test servers. Nothing in any world was touched."
 6. In `/version` and `/help`: "Gives each player who joins a companion. A prerelease, through the public Paper API
    only." and "Orders and looks for your companion.", with a usage line that names no test command. The demo shows
    these too: a plugin has one descriptor.
+7. In the server's log, with no `ai-loop.enabled` setting or a wrong one: "HALLONIA|ai-loop|off|ai-loop.enabled is false;
+   port 25580 not opened. To switch it on, put "enabled: true" under "ai-loop:" in the plugin's config.yml".
+8. In the server's log, when an earlier test build's folder is moved: "HALLONIA|data folder|the settings and records of
+   an earlier build are now in the folder Hallonia (before: HalloniaBodySpike)", or, when it cannot be: "HALLONIA|data
+   folder|the folder HalloniaBodySpike of an earlier build is left as it is: <reason>" or "... is left as it is: the
+   folder Hallonia is there already".
+9. To a player who types `/companion ask <words>` with the AI port off, the line that exists: "No AI is attached to
+   Ranger." (no new sentence).

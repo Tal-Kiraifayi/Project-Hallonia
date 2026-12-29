@@ -49,7 +49,7 @@ import org.bukkit.scheduler.BukkitTask;
  * in the first world, where some count the players or need that no mob spawns; the dragon's fight is nearer the middle.
  */
 final class RealPlayerChecks {
-    private static final NamespacedKey KEY = new NamespacedKey("hallonia_spike", "real_player_check");
+    private static final NamespacedKey KEY = new NamespacedKey("hallonia", "real_player_check");
     private static final String NOTHING = "nothing";
 
     private RealPlayerChecks() {
@@ -441,7 +441,7 @@ final class RealPlayerChecks {
      * saves the player, and that is not tried here.
      */
     private static final class ClickIsTidied extends RealPlayerCheck {
-        private static final NamespacedKey WRITTEN = new NamespacedKey("hallonia_spike", "real_player_check_tick");
+        private static final NamespacedKey WRITTEN = new NamespacedKey("hallonia", "real_player_check_tick");
         private static final String CLEAN = "clean";
         private static final String UNTIDY = "untidy";
         private static final String TIDY = "tidy";
