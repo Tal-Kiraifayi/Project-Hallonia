@@ -86,7 +86,7 @@ final class SmeltErrand implements Errand {
     private Approach furnace;
     private boolean decided;
     private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
-    private boolean asked;
+    private final ArrivalAsk arrival = new ArrivalAsk();
     private boolean lookedInside;
     private int toLoad;
     private int smelted;
@@ -142,7 +142,10 @@ final class SmeltErrand implements Errand {
             announcement.checksPassed();
         }
         return switch (furnace.tick(worker)) {
-            case WALKING -> true;
+            case WALKING -> {
+                arrival.forget();
+                yield true;
+            }
             case THERE -> tend(worker);
             case GONE -> refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
             case NO_WAY -> refuse(worker, Ending.NO_WAY_TO_FURNACE, "they cannot get to the furnace");
@@ -152,6 +155,15 @@ final class SmeltErrand implements Errand {
     @Override
     public ErrandEnding ending() {
         return Objects.requireNonNull(ending, "asked how it ended before it ended");
+    }
+
+    /**
+     * Set aside, in a fight, a meal, bed, a follow or a stay-away: the owner's yes for this furnace ends, as a neighbour
+     * may claim it before the errand goes on (resume, or back from a pause). Its next arrival asks again.
+     */
+    @Override
+    public void pause(Worker worker) {
+        arrival.forget();
     }
 
     /**
@@ -183,11 +195,8 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
-        if (!asked) {
-            asked = true;
-            if (!worker.owner().protectedPlaces().mayUse(furnace.block())) {
-                return refuseProtectedPlace(worker);
-            }
+        if (!arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
+            return refuseProtectedPlace(worker);
         }
         // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
         // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
@@ -410,9 +419,10 @@ final class SmeltErrand implements Errand {
      */
     private boolean refuseProtectedPlace(Worker worker) {
         String reason = "the owner may not use the furnace here";
+        // The ending first: if telling the owner throws, the errand stays in hand and asks again, and is refused again.
+        ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
         worker.say().accept("cannot smelt " + wanted + ": " + reason);
         worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace"));
-        ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
         return false;
     }
 

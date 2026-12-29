@@ -10,6 +10,8 @@ import org.bukkit.block.Furnace;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.FurnaceInventory;
+import org.bukkit.inventory.ItemStack;
+import dev.hallonia.spike.paper.items.Items;
 
 /**
  * A companion does only what its owner may do at a furnace (issue 511, the design of 2026-12-29, section 6, checks F1
@@ -26,13 +28,15 @@ final class ProtectedFurnaceChecks {
     }
 
     static List<Check> all() {
-        return List.of(new RefusedFurnaceIsLeftAlone(), new RefusedFurnaceOpensNoScreen());
+        return List.of(new RefusedFurnaceIsLeftAlone(), new RefusedFurnaceOpensNoScreen(),
+                new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside());
     }
 
     /** A scene with a furnace in reach, logs in the pack, and a plugin that refuses what the owner clicks on. */
     private abstract static class RefusedScene extends PutAwayChecks.Scene {
+        private static final int DONE = 2;
         RefusesOwner plugin;
-        private Block furnace;
+        Block furnace;
         int heard;
 
         @Override
@@ -45,10 +49,17 @@ final class ProtectedFurnaceChecks {
                 slots().clear();
                 furnace.setType(Material.AIR);
             });
-            plugin = RefusesOwner.listeningFor(player.id(), ending);
+            plugin = RefusesOwner.guarding(furnace, player.id(), ending);
+            stageTheFurnace();
         }
 
-        private FurnaceInventory slots() {
+        /** Finished pieces and fuel already in the furnace: what a companion that looked inside would take or use. */
+        void stageTheFurnace() {
+            slots().setResult(new ItemStack(Material.CHARCOAL, DONE));
+            slots().setFuel(new ItemStack(Material.COAL, 1));
+        }
+
+        final FurnaceInventory slots() {
             return ((Furnace) furnace.getState(false)).getInventory();
         }
 
@@ -59,9 +70,11 @@ final class ProtectedFurnaceChecks {
         /** Everything the refusal leaves alone: the three slots, the pack, and what the owner was told. */
         final void expectLeftAloneAndToldOnce() {
             FurnaceInventory slots = slots();
-            expect(slots.getSmelting() == null && slots.getFuel() == null && slots.getResult() == null,
-                    "the furnace's slots are not empty: " + slots.getSmelting() + ", " + slots.getFuel() + ", "
-                            + slots.getResult());
+            expect(Items.isNothing(slots.getSmelting()), "the furnace's input slot is not empty: " + slots.getSmelting());
+            expect(slots.getFuel() != null && slots.getFuel().getType() == Material.COAL
+                    && slots.getFuel().getAmount() == 1, "the furnace's fuel changed: " + slots.getFuel());
+            expect(slots.getResult() != null && slots.getResult().getType() == Material.CHARCOAL
+                    && slots.getResult().getAmount() == DONE, "the furnace's result changed: " + slots.getResult());
             expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");
             expectEqual(0, inPack(Material.CHARCOAL), "charcoal in the pack");
             List<String> told = heardSince(heard);
@@ -99,6 +112,7 @@ final class ProtectedFurnaceChecks {
                 return null;
             }
             expectEqual(1, plugin.refusals(), "times the plugin refused the owner's click");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
             expectLeftAloneAndToldOnce();
             seen.add("the plugin refused " + plugin.refusals() + " click");
             return finish();
@@ -139,6 +153,7 @@ final class ProtectedFurnaceChecks {
             expect(player.opened().stream().noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE),
                     "a furnace screen was opened for the owner");
             expect(plugin.refusals() >= 1, "the plugin was never asked");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
             expectLeftAloneAndToldOnce();
             seen.add("furnace screens opened " + player.opened().size());
             return finish();
@@ -154,6 +169,91 @@ final class ProtectedFurnaceChecks {
                 }
             }
             return -1;
+        }
+    }
+    private static final class RefusalThatCannotBeToldIsAskedAgain extends RefusedScene {
+        @Override
+        public String id() {
+            return "refused_furnace_whose_refusal_cannot_be_told_is_refused_again";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt where the plugin refuses the owner's click and the first message to the owner throws: the"
+                    + " errand stays in hand, asks again on the next tick, is refused again, and the furnace and the pack"
+                    + " are as they were; the owner is told once";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                heard = heard();
+                player.throwOnTheNextMessage("staged: the owner's chat throws");
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(1, player.messagesThrown(), "messages that threw");
+            expect(plugin.refusals() >= 2, "the plugin was asked " + plugin.refusals() + " times, not again");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
+            expectLeftAloneAndToldOnce();
+            return finish();
+        }
+    }
+
+    private static final class YesEndsWhenTheJobIsSetAside extends RefusedScene {
+        private String packBefore;
+
+        @Override
+        void stageTheFurnace() {
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, LOGS);
+        }
+
+        @Override
+        public String id() {
+            return "furnace_yes_ends_when_the_job_is_set_aside_and_asks_again_on_resume";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt the plugin allows, set aside by follow once logs are in the furnace, and then the furnace"
+                    + " claimed by a neighbour: on resume the companion asks again, is refused, moves nothing in the pack"
+                    + " and tells the owner once";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                heard = heard();
+                plugin.allow();
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (packBefore == null) {
+                if (log.stream().anyMatch(line -> line.startsWith("put "))) {
+                    type("follow");
+                    expect(companion.workload().waitingJobs() == 1, "cannot stage: the smelt was not set aside");
+                    plugin.refuse();
+                    packBefore = CraftChecks.carried(companion);
+                    type("resume");
+                    expect(companion.workload().hasErrand(), "cannot stage: the smelt was not resumed");
+                    return null;
+                }
+                return tick < LOOK_AT ? null : Outcome.fail("cannot stage: nothing was put in the furnace; " + log);
+            }
+            if (tick < LOOK_AT + 60) {
+                return null;
+            }
+            expect(plugin.allowed() >= 1, "the plugin never allowed");
+            expect(plugin.refusals() >= 1, "the plugin was not asked again on resume");
+            expectEqual(packBefore, CraftChecks.carried(companion), "what the pack carries");
+            expectEqual(1L, heardSince(heard).stream().filter(refusal()::equals).count(), "times the owner was told");
+            expect(!companion.workload().hasErrand(), "the smelt goes on");
+            return finish();
         }
     }
 }

@@ -29,7 +29,6 @@ final class StandInOwner implements Owner {
     private Location spawn;
     private int respawnPointReads;
     private Inventory carried;
-    private boolean mayUse = true;
 
     StandInOwner(Location at) {
         this.at = at;
@@ -116,15 +115,10 @@ final class StandInOwner implements Owner {
         return id.equals(entityId);
     }
 
-    /** From now on this owner may use no block: what a protection plugin would say to a player it refuses. */
-    void mayUseNothing() {
-        mayUse = false;
-    }
-
-    /** Yes, unless the check said {@link #mayUseNothing}. */
+    /** Yes: no protection plugin is asked of an owner that is no player. */
     @Override
     public ProtectedPlaces protectedPlaces() {
-        return block -> mayUse;
+        return block -> true;
     }
 
     /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */
