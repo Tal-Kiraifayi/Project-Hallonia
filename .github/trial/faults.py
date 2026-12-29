@@ -1,4 +1,4 @@
-# Not counted: three starts with one fault each in the reach of the request screen (issue 115, #501).
+# Not counted: two starts with one fault each in the sprinting companion's numbers (issue 195, #503).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -20,29 +20,24 @@ TEN_AT_ONCE = (TURNS, "        if (position >= mostAtOnce - startedOnTick) {\n",
 ONE_QUEUE_EACH = (COMPANION, "        this.wayTurns = beds.wayTurns();\n",
                   "        this.wayTurns = WayTurns.unlimited();\n")
 
-SCREENS = "src/main/java/dev/hallonia/spike/paper/RequestScreens.java"
-OUT_OF_REACH = "        closeScreens(screen -> !ScreenReaches.covers(screen.player(), screen.companion()));\n"
-WALKED_AWAY = "request_screen_closes_when_the_owner_walks_away_and_keeps_every_item"
+GAIT = CORE + "GaitPhysics.java"
 
 STARTS = {
-    # The three faults planted for #501, local commits 16619d46, b4d14598 and 66bc38e0.
-    '115a': {
+    # The sprint's numbers back to a walk's (#503).
+    '195a': {
         'run': 1,
         'only': True,
-        'edits': [(SCREENS, '        if (!ScreenReaches.covers(player, companion)) {\n', '        if (false) {\n')],
-        'proofs': [('No check of the distance at opening',
-                    'request_screen_does_not_open_when_the_owner_is_far', 'FAIL', r'')],
+        'edits': [(GAIT, '    public static final double SPRINTING_WATER_KEEP = 0.9;\n',
+                   '    public static final double SPRINTING_WATER_KEEP = 0.8;\n')],
+        'proofs': [('Sprinting in water keeps 0.8', 'sprint_through_water_keeps_a_players_nine_tenths', 'FAIL', r'')],
     },
-    '115b': {
+    '195b': {
         'run': 2,
-        'edits': [(SCREENS, OUT_OF_REACH, '        closeScreens(screen -> false);\n')],
-        'proofs': [('No closing when far', WALKED_AWAY, 'FAIL', r'')],
-    },
-    '115c': {
-        'run': 3,
-        'edits': [(SCREENS, OUT_OF_REACH,
-                   '        open.values().removeIf(screen -> !ScreenReaches.covers(screen.player(), screen.companion()));\n')],
-        'proofs': [('Forgotten without being closed', WALKED_AWAY, 'FAIL', r'')],
+        'only': True,
+        'edits': [(GAIT, '    public static final double SPRINTING_AIR_PUSH = 0.026;\n',
+                   '    public static final double SPRINTING_AIR_PUSH = 0.02;\n')],
+        'proofs': [('Sprinting in the air pushes 0.02',
+                    'sprint_jump_pushes_a_players_twenty_six_thousandths', 'FAIL', r'')],
     },
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
