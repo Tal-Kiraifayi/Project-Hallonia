@@ -577,7 +577,7 @@ final class AwayOrderChecks {
             owner.player.moveTo(owner.companion().body().getLocation());
             owner.type("trade");
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size() && craftLine < 0; line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
                     craftLine = line;
@@ -678,7 +678,7 @@ final class AwayOrderChecks {
         }
 
         private void clicked(String when, List<String> told) throws Exception {
-            String packBefore = onMain(() -> Items.stockOf(owner.companion().pack().storage()).toString());
+            String packBefore = onMain(() -> CompanionPack.stockOf(owner.companion().pack().storage()).toString());
             List<String> heard = onMain(() -> {
                 int from = owner.player.heard().size();
                 InventoryClickEvent click = new InventoryClickEvent(AiOrderChecks.screenWith(owner.player, priceSlots,
@@ -690,9 +690,9 @@ final class AwayOrderChecks {
                 return owner.heardSince(from);
             });
             expectEqual(told, heard, "lines for the hand-over " + when);
-            expectEqual("1 coal, 1 stick", onMain(() -> Items.stockOf(priceSlots.getContents()).toString()),
+            expectEqual("1 coal, 1 stick", onMain(() -> CompanionPack.stockOf(priceSlots.getContents()).toString()),
                     "the price slots after the hand-over " + when);
-            expectEqual(packBefore, onMain(() -> Items.stockOf(owner.companion().pack().storage()).toString()),
+            expectEqual(packBefore, onMain(() -> CompanionPack.stockOf(owner.companion().pack().storage()).toString()),
                     "the pack after the hand-over " + when);
             expectNothingChanged("the hand-over " + when);
             expectEqual(1, queued(), "requests queued after the hand-over " + when);
@@ -763,7 +763,7 @@ final class AwayOrderChecks {
             owner.player.moveTo(owner.companion().body().getLocation());
             owner.type("trade");
             List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
-                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+                    CompanionPack.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size() && smeltLine < 0; line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
                     smeltLine = line;

@@ -200,7 +200,7 @@ final class RequestMenu {
     }
 
     private static boolean holds(Inventory tradeSlots, Stock wanted) {
-        Stock there = Items.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
+        Stock there = CompanionPack.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
         return wanted.ids().stream().allMatch(id -> there.count(id) >= wanted.count(id));
     }
 

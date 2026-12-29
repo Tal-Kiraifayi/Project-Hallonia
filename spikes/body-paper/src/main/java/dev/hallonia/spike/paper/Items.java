@@ -27,15 +27,4 @@ public final class Items {
     static boolean isBundle(ItemStack item) {
         return item != null && item.getItemMeta() instanceof BundleMeta;
     }
-
-    /** Counts a row of slots by item id, skipping empty slots and the pack's slot markers. */
-    static Stock stockOf(ItemStack[] slots) {
-        Stock stock = new Stock();
-        for (ItemStack item : slots) {
-            if (!isNothing(item) && !CompanionPack.isMarker(item)) {
-                stock.add(id(item.getType()), item.getAmount());
-            }
-        }
-        return stock;
-    }
 }

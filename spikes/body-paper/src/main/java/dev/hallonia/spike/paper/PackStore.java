@@ -76,7 +76,7 @@ final class PackStore {
         for (int slot = 0; slot < slots; slot++) {
             carried[slot] = inventory.getItem(slot);
         }
-        return Items.stockOf(carried);
+        return CompanionPack.stockOf(carried);
     }
 
     /** Takes up to {@code wanted} of one kind of item and returns how many it took. */

@@ -112,7 +112,7 @@ final class CompanionSnapshot {
     }
 
     private static Map<String, Integer> pack(ItemStack[] storage) {
-        Stock stock = Items.stockOf(storage);
+        Stock stock = CompanionPack.stockOf(storage);
         Map<String, Integer> counts = new LinkedHashMap<>();
         stock.ids().stream().sorted().forEach(id -> counts.put(id, stock.count(id)));
         return counts;
