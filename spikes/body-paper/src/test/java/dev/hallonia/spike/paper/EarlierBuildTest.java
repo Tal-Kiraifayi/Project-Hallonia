@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -24,7 +25,9 @@ class EarlierBuildTest {
 
     @Test
     void anOldPluginLoadedRefusesEvenWithNoJarToBeFound() {
-        assertTrue(EarlierBuild.refusal("HalloniaBodySpike"::equals, plugins).isPresent());
+        String line = EarlierBuild.refusal("HalloniaBodySpike"::equals, plugins).orElseThrow();
+        assertTrue(line.contains("Remove the plugin HalloniaBodySpike from the plugins folder"), line);
+        assertFalse(line.contains(".jar"), line);
     }
 
     @Test

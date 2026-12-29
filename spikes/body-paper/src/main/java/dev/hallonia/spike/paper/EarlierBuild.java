@@ -28,12 +28,15 @@ final class EarlierBuild {
             return Optional.empty();
         }
         return Optional.of("HALLONIA|not started: the earlier test build " + PLUGIN_NAME + " is installed beside"
-                + " this plugin and would handle the same players. Delete " + String.join(" and ", namesToDelete(jars))
-                + " from the plugins folder and start the server again. Nothing in any world was touched.");
+                + " this plugin and would handle the same players. " + whatToRemove(jars)
+                + " and start the server again. Nothing in any world was touched.");
     }
 
-    private static List<String> namesToDelete(List<String> found) {
-        return found.isEmpty() ? JAR_NAMES.subList(0, 1) : found;
+    /** The file only if it is really there; a plugin loaded from a renamed file is named, and its file is not. */
+    private static String whatToRemove(List<String> found) {
+        return found.isEmpty()
+                ? "Remove the plugin " + PLUGIN_NAME + " from the plugins folder (its file has another name)"
+                : "Delete " + String.join(" and ", found) + " from the plugins folder";
     }
 
     /** For the unit test and the plugin alike: the plugins folder of a data folder. */

@@ -71,7 +71,7 @@ public class CompanionPlugin extends JavaPlugin {
             return;
         }
         // Only now: what an earlier test build saved in its folder is moved to this plugin's, and its plugin is not there.
-        EarlierDataFolder.moveTo(getDataFolder().toPath(), getLogger()::info);
+        EarlierDataFolder.moveTo(getDataFolder().toPath(), DemoMode.RIGHTS_RECORD, getLogger()::info);
         String asked = System.getProperty(MODE_PROPERTY);
         StartMode.of(asked).ifPresentOrElse(this::startCompanions, () -> startInAnotherMode(asked));
     }
