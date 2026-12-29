@@ -66,4 +66,9 @@ public abstract class PassingOwner implements Owner {
     public boolean isTargetOf(Mob mob) {
         return owner().isTargetOf(mob);
     }
+
+    @Override
+    public ProtectedPlaces protectedPlaces() {
+        return owner().protectedPlaces();
+    }
 }

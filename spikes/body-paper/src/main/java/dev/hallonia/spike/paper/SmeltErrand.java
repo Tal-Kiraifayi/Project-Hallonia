@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +64,8 @@ final class SmeltErrand implements Errand {
         NO_WAY_TO_FURNACE,
         /** The furnace holds something else. */
         FURNACE_IN_USE,
+        /** The owner may not use the furnace here: a protection plugin refused it, or the owner cannot be asked. */
+        PROTECTED_PLACE,
         /** The pack has no room for what is done; the rest stays in the furnace. */
         NO_ROOM,
         /** Nothing is left to burn. */
@@ -83,6 +86,7 @@ final class SmeltErrand implements Errand {
     private Approach furnace;
     private boolean decided;
     private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
+    private boolean asked;
     private boolean lookedInside;
     private int toLoad;
     private int smelted;
@@ -179,6 +183,12 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        if (!asked) {
+            asked = true;
+            if (!worker.owner().protectedPlaces().mayUse(furnace.block())) {
+                return refuseProtectedPlace(worker);
+            }
+        }
         // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
         // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
         Furnace state = (Furnace) furnace.block().getState(false);
@@ -392,6 +402,18 @@ final class SmeltErrand implements Errand {
             from = to;
         }
         return runs == 0 ? ItemLine.of("none of their own") : line;
+    }
+
+    /**
+     * The owner may not use this furnace, so the companion does not: nothing is looked at or moved. The owner is told
+     * once, in the sentence of {@link ProtectedPlaces#refusal}, not in the form of the other refusals. Always false.
+     */
+    private boolean refuseProtectedPlace(Worker worker) {
+        String reason = "the owner may not use the furnace here";
+        worker.say().accept("cannot smelt " + wanted + ": " + reason);
+        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace"));
+        ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
+        return false;
     }
 
     /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */

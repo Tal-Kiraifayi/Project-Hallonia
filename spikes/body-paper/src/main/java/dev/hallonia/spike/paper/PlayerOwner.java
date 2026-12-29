@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.util.Collection;
 import java.util.List;
@@ -86,6 +87,11 @@ record PlayerOwner(Player player) implements Owner {
     @Override
     public boolean isTargetOf(Mob mob) {
         return player.equals(mob.getTarget());
+    }
+
+    @Override
+    public ProtectedPlaces protectedPlaces() {
+        return new AskedPlaces(player);
     }
 
     @Override

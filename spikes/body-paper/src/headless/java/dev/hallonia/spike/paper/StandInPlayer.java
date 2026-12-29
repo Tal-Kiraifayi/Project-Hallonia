@@ -305,6 +305,8 @@ final class StandInPlayer implements InvocationHandler {
                 screensClosed++;
                 view = viewOf(Bukkit.createInventory(null, PLAIN_SLOTS));
                 return null;
+            case "isOnline":
+                return true;
             case "isDead":
                 return dead;
             case "isSleeping":

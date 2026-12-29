@@ -381,7 +381,10 @@ final class RequestScreens implements Listener {
             return;
         }
         Block nearest = Workplaces.nearest(body.getLocation(), Material.FURNACE);
-        if (nearest != null && nearest.getState(false) instanceof Furnace furnace) {
+        // Asked before it opens, in the owner's name; a refusal is silent here, as the smelt asks again on arrival and
+        // tells the owner once for the job.
+        if (nearest != null && new PlayerOwner(player).protectedPlaces().mayUse(nearest)
+                && nearest.getState(false) instanceof Furnace furnace) {
             player.openInventory(furnace.getInventory());
         }
     }

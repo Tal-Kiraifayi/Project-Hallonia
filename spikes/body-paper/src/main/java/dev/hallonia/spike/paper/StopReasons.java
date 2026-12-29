@@ -49,8 +49,8 @@ final class StopReasons {
             case SMELTED -> ReasonCode.COUNT_REACHED;
             case NO_ROOM -> ReasonCode.PACK_FULL;
             case NO_FURNACE_IN_REACH -> ReasonCode.NOTHING_IN_REACH;
-            case NOTHING_SMELTS_INTO_IT, NOTHING_TO_SMELT, FURNACE_GONE, NO_WAY_TO_FURNACE, FURNACE_IN_USE, NO_FUEL ->
-                    ReasonCode.OTHER;
+            case NOTHING_SMELTS_INTO_IT, NOTHING_TO_SMELT, FURNACE_GONE, NO_WAY_TO_FURNACE, FURNACE_IN_USE, NO_FUEL,
+                    PROTECTED_PLACE -> ReasonCode.OTHER;
         };
     }
 }

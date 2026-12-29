@@ -20,8 +20,8 @@ class PassingOwnerTest {
      */
     @Test
     void eachCallGoesToTheOwnerThatAnswersAtThatMoment() {
-        Stand a = new Stand(new ArrayList<>(), new Location(null, 1, 100, 1), true);
-        Stand b = new Stand(new ArrayList<>(), new Location(null, 50, 70, 50), false);
+        Stand a = new Stand(new ArrayList<>(), new Location(null, 1, 100, 1), true, true);
+        Stand b = new Stand(new ArrayList<>(), new Location(null, 50, 70, 50), false, false);
         Switching passing = new Switching(a);
 
         passing.tell("to A");
@@ -35,6 +35,23 @@ class PassingOwnerTest {
 
         assertEquals(List.of("to A"), a.told());
         assertEquals(List.of("to B"), b.told());
+    }
+
+    /**
+     * Owner.java, "protectedPlaces ... No default", and PassingOwner.protectedPlaces. Catches a passing owner that
+     * answers for itself, or keeps the first owner's answer after the switch: a refusal of the owner now seated is the
+     * refusal of the companion's job.
+     */
+    @Test
+    void whatTheOwnerMayDoIsAskedOfTheOwnerThatAnswersAtThatMoment() {
+        Stand allowing = new Stand(new ArrayList<>(), new Location(null, 1, 100, 1), false, true);
+        Stand refusing = new Stand(new ArrayList<>(), new Location(null, 1, 100, 1), false, false);
+        Switching passing = new Switching(allowing);
+
+        assertTrue(passing.protectedPlaces().mayUse(null));
+
+        passing.current = refusing;
+        assertFalse(passing.protectedPlaces().mayUse(null));
     }
 
     /** An owner whose answer can be changed between calls. */
@@ -52,7 +69,7 @@ class PassingOwnerTest {
     }
 
     /** An owner with no world, at one place, asleep or not, whose chat lines are kept. */
-    private record Stand(List<String> told, Location place, boolean asleep) implements Owner {
+    private record Stand(List<String> told, Location place, boolean asleep, boolean allows) implements Owner {
         @Override
         public Location location() {
             return place;
@@ -86,6 +103,11 @@ class PassingOwnerTest {
         @Override
         public boolean isTargetOf(Mob mob) {
             return false;
+        }
+
+        @Override
+        public ProtectedPlaces protectedPlaces() {
+            return block -> allows;
         }
 
         @Override

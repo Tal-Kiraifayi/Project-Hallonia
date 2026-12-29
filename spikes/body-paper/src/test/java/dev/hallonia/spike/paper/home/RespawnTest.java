@@ -220,6 +220,11 @@ class RespawnTest {
             }
 
             @Override
+            public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
+                return block -> true;
+            }
+
+            @Override
             public void tell(String message) {
                 living.tell(message);
             }
@@ -263,6 +268,11 @@ class RespawnTest {
             @Override
             public boolean isTargetOf(Mob mob) {
                 return false;
+            }
+
+            @Override
+            public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
+                return block -> true;
             }
 
             @Override
@@ -351,6 +361,11 @@ class RespawnTest {
             @Override
             public boolean isTargetOf(Mob mob) {
                 return living.isTargetOf(mob);
+            }
+
+            @Override
+            public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
+                return block -> true;
             }
 
             @Override

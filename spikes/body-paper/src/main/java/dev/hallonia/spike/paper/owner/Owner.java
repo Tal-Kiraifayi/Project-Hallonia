@@ -72,4 +72,10 @@ public interface Owner extends dev.hallonia.spike.core.Owner {
 
     /** True if this mob is after the owner. */
     boolean isTargetOf(Mob mob);
+
+    /**
+     * What the owner may do where a companion works, as the other plugins on the server answer it. No default: an owner
+     * that cannot be asked must say so, as a no ({@link ProtectedPlaces}), and none can forget it.
+     */
+    ProtectedPlaces protectedPlaces();
 }
