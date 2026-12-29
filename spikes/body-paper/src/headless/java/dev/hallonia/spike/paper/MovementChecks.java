@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Gait;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -45,9 +46,9 @@ final class MovementChecks {
     }
 
     /** Full forward input along +X, through the same walking rule the demo companion uses. */
-    private static void pushForward(Mannequin mannequin) {
+    private static void pushForward(Mannequin mannequin, Walker walker) {
         mannequin.setRotation(Arena.FACING_PLUS_X, 0.0F);
-        Walker.step(mannequin, Arena.FACING_PLUS_X, Walker.WALK_SPEED);
+        walker.step(Arena.FACING_PLUS_X, Gait.WALKING);
     }
 
     private static final class Walk implements Check {
@@ -56,6 +57,7 @@ final class MovementChecks {
         private final boolean flooded;
         private final double neoForgeBlocks;
         private Mannequin mannequin;
+        private Walker walker;
         private double xAt60;
 
         Walk(String id, Material floor, boolean flooded, double neoForgeBlocks) {
@@ -87,11 +89,12 @@ final class MovementChecks {
                 arena.flood();
             }
             mannequin = arena.mannequin(-10, 0);
+            walker = new Walker(mannequin);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            pushForward(mannequin);
+            pushForward(mannequin, walker);
             if (tick == 60) {
                 xAt60 = mannequin.getLocation().getX();
             }
@@ -112,6 +115,7 @@ final class MovementChecks {
         private final Material obstacle;
         private final boolean jump;
         private Mannequin mannequin;
+        private Walker walker;
         private double lastX;
 
         Obstacle(String id, Material obstacle, boolean jump) {
@@ -143,6 +147,7 @@ final class MovementChecks {
                 arena.block(-3, 1, dz, obstacle);
             }
             mannequin = arena.mannequin(-8, 0);
+            walker = new Walker(mannequin);
             lastX = mannequin.getLocation().getX();
         }
 
@@ -154,7 +159,7 @@ final class MovementChecks {
                 mannequin.setJumping(tick > 5 && x - lastX < 0.003);
             }
             lastX = x;
-            pushForward(mannequin);
+            pushForward(mannequin, walker);
             if (x > arena.x(0)) {
                 return Outcome.pass("crossed at tick " + tick);
             }
@@ -169,6 +174,7 @@ final class MovementChecks {
 
     private static final class Knockback implements Check {
         private Mannequin mannequin;
+        private Walker walker;
         private double maxSideways;
 
         @Override
@@ -189,11 +195,12 @@ final class MovementChecks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(-10, 0);
+            walker = new Walker(mannequin);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            pushForward(mannequin);
+            pushForward(mannequin, walker);
             if (tick == 20) {
                 mannequin.knockback(1.0, 0.0, -1.0);
             }
@@ -482,6 +489,7 @@ final class MovementChecks {
         /** One mannequin on one floor: walked until the stop, then watched. */
         private static final class Lane {
             private final Mannequin mannequin;
+            private final Walker walker;
             private final float friction;
             private double stoppedAtX = Double.NaN;
             private double speedAtStop = Double.NaN;
@@ -490,6 +498,7 @@ final class MovementChecks {
 
             Lane(Mannequin mannequin, float friction) {
                 this.mannequin = mannequin;
+                this.walker = new Walker(mannequin);
                 this.friction = friction;
             }
 
@@ -498,7 +507,7 @@ final class MovementChecks {
                 lastMove = x - lastX;
                 lastX = x;
                 if (tick <= WALK_TICKS) {
-                    pushForward(mannequin);
+                    pushForward(mannequin, walker);
                 } else if (tick == STOPPED_AT) {
                     stoppedAtX = x;
                     speedAtStop = mannequin.getVelocity().getX();
