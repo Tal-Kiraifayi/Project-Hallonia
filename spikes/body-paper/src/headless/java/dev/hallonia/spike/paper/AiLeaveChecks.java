@@ -38,7 +38,8 @@ final class AiLeaveChecks {
      * The loop's two clocks as a check moves them, forward and never back. The wall time ({@link #instant}), which
      * "gone" is judged by, starts at the system's and moves only when the check moves it. The monotonic time
      * ({@link #nanos}), which the loop's waits and the count of leaving run on, also moves while the loop waits on it:
-     * each slice of a wait moves it on by as long as the slice may block. So every wait ends by its own limit though
+     * each slice of a wait moves it on by as long as the slice may block (20 ms, also if the wait is woken earlier,
+     * so the sum can run ahead of the time really spent). So every wait ends by its own limit though
      * nobody moves the clock, and between waits it stands still, however long the server's ticks take.
      */
     static final class MovableClock implements InstantSource, LoopClock {
@@ -197,7 +198,8 @@ final class AiLeaveChecks {
         public String claim() {
             return "After \"gone\" at 120, a get_status call at 150 is contact: the companion is still there at 200 and"
                     + " at 349 (199 after the call was made), and has left once 200 seconds have passed since its"
-                    + " answer, once";
+                    + " answer, once; the count starts at the call's arrival, which a busy server may make one"
+                    + " hand-off later than 150, so the bounds allow that much drift";
         }
 
         @Override
@@ -250,7 +252,9 @@ final class AiLeaveChecks {
         public String claim() {
             return "With no app ever attached, 1000 seconds on the loop's clock tell the owner nothing and the"
                     + " companion stays; once an app attaches, 300 seconds of the game's time with one wait call open,"
-                    + " then two waits one after another 100 seconds apart, leave the companion there and tell nothing";
+                    + " then two waits one after another, each ended by its timer after the clocks moved 100 seconds"
+                    + " on (the loop's own clock moves 400 the first time, as it did not follow the 300 before),"
+                    + " leave the companion there and tell nothing";
         }
 
         /**
@@ -302,13 +306,15 @@ final class AiLeaveChecks {
                 clock.advance(100);
                 expectEqual(Map.of("nothing_yet", true, "companion", "here"),
                         next.get(WAIT_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS), "a later wait call, ended by its timer");
-                // The gap with no wait call open: the question is asked in it, 100 seconds after the last arrived.
+                // The gap with no wait call open: the question is asked in it, 100 seconds of game time after the last
+                // arrived (on the loop's own clock 400 in the first round, 100 in the second).
                 quietly();
             }
             List<String> told = lines(heard);
             expectEqual(List.of(), told, "the lines while the app kept calling");
             expectCompanionHere("while the app kept calling");
-            seen.add("never attached: 1000 seconds, no lines; attached: the first wait call answered " + first + " after 300 seconds, two waits 100 seconds apart each"
+            seen.add("never attached: 1000 seconds, no lines; attached: the first wait call answered " + first
+                    + " after 300 seconds, two waits, the clocks 100 seconds on each"
                     + " followed by a gap with no wait open; lines read " + told + "; companion there");
         }
     }
