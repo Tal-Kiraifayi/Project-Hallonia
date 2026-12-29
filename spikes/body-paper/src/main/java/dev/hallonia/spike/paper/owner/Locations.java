@@ -24,7 +24,7 @@ public final class Locations {
     }
 
     /** Which way this place faces: its yaw and pitch, as the game holds them. */
-    public static Facing facing(Location at) {
+    static Facing facing(Location at) {
         return new Facing(at.getYaw(), at.getPitch());
     }
 

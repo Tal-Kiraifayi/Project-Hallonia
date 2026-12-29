@@ -55,7 +55,7 @@ public final class OwnerLines {
     }
 
     /** The words of a component, with each translatable one as its key in braces. */
-    public static String flat(Component component) {
+    static String flat(Component component) {
         StringBuilder text = new StringBuilder();
         if (component instanceof TextComponent words) {
             text.append(words.content());

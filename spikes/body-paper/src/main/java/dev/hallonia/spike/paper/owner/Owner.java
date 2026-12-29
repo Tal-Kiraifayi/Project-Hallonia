@@ -13,7 +13,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * What a companion needs to know about the player it belongs to, and nothing else. The demo wraps a real
- * player in {@link PlayerOwner}. The headless checks use a stand-in they can script, so the follow, fight,
+ * player in {@code PlayerOwner}. The headless checks use a stand-in they can script, so the follow, fight,
  * sleep and return rules run with nobody online. What the core's rules ask of an owner is the core's own port; this
  * adds what only the Paper side asks, and answers the port's place and facing from {@link #location()}.
  */
