@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.KeptIds;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
@@ -19,6 +20,8 @@ import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.core.EarlierDataFolder;
+import dev.hallonia.spike.core.LinkSafeKeptIds;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -121,6 +124,7 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionCommand command;
     private final StartMode mode;
     private final boolean testersAreOperators;
+    private final boolean recordFolderIsALink;
     private final CompanionSettings settings;
     /** Who was kicked for a second login and has not quit or joined since: how their leave is told apart. */
     private final SecondLoginNotes kicked = new SecondLoginNotes();
@@ -180,7 +184,10 @@ final class DemoMode implements Listener, CompanionRoster {
         this.command = new CompanionCommand(this, requests, loop, mode);
         loop.leavesBy(this::leaveFor);
         loop.returnsBy(this::returnFor);
-        this.testersAreOperators = mode == StartMode.DEMO && listensOnThisMachineOnly(Bukkit.getIp());
+        // No right is given where the record that must take it back would be written through a link.
+        this.recordFolderIsALink = EarlierDataFolder.isOrHoldsALink(recordFolder, RIGHTS_RECORD);
+        this.testersAreOperators = mode == StartMode.DEMO && listensOnThisMachineOnly(Bukkit.getIp())
+                && !recordFolderIsALink;
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
                 operatorLines(plugin, Level.WARNING));
@@ -628,8 +635,9 @@ final class DemoMode implements Listener, CompanionRoster {
     /** What a server somebody plays on must never have done to it by a plugin's start. */
     private void prepareTheServerForTesters() {
         if (!testersAreOperators) {
-            plugin.getLogger().warning(
-                    "HALLONIA|demo|server-ip is not this machine only, so players are not made operators");
+            plugin.getLogger().warning(recordFolderIsALink
+                    ? "HALLONIA|demo|the record's folder or file is a link, so players are not made operators"
+                    : "HALLONIA|demo|server-ip is not this machine only, so players are not made operators");
         }
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
@@ -651,8 +659,9 @@ final class DemoMode implements Listener, CompanionRoster {
                 operatorLines(plugin, Level.INFO), operatorLines(plugin, Level.WARNING)).reconcile();
     }
 
-    private static KeptIdsFile rightsRecord(Path recordFolder) {
-        return new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD));
+    private static KeptIds rightsRecord(Path recordFolder) {
+        return new LinkSafeKeptIds(new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
+                recordFolder.resolve(RIGHTS_RECORD));
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */

@@ -3,6 +3,7 @@
     python test_earlier_jars.py
 """
 
+import os
 import sys
 import tempfile
 import unittest
@@ -64,6 +65,19 @@ class TakeOutTest(unittest.TestCase):
         self.assertEqual("kept", (self.kept / "hallonia-body-spike.jar").read_text(encoding="utf-8"))
         self.assertEqual("kept too", (self.kept / "hallonia-body-spike.jar.1").read_text(encoding="utf-8"))
         self.assertEqual("new one", (self.kept / "hallonia-body-spike.jar.2").read_text(encoding="utf-8"))
+
+    def test_a_move_that_took_effect_and_then_failed_keeps_the_only_copy(self):
+        (self.plugins / "hallonia-body-spike.jar").write_text("earlier", encoding="utf-8")
+        real = os.replace
+
+        def moves_then_fails(source, target):
+            real(source, target)
+            raise OSError("reported after the move")
+        with mock.patch.object(earlier_jars.os, "replace", side_effect=moves_then_fails):
+            with self.assertRaises(SystemExit) as stopped:
+                earlier_jars.take_out(self.plugins, self.kept)
+        self.assertEqual("earlier", (self.kept / "hallonia-body-spike.jar").read_text(encoding="utf-8"))
+        self.assertIn(str(self.kept / "hallonia-body-spike.jar"), str(stopped.exception))
 
 
 if __name__ == "__main__":

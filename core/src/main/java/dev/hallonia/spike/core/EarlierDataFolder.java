@@ -1,8 +1,9 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
@@ -14,9 +15,9 @@ import java.util.function.Consumer;
  * nothing saved is left behind; nothing is moved over a folder that is there, and nothing is thrown (owner decision of
  * 2026-12-29, relayed: saved data of earlier test builds leads to no error and no lost item).
  */
-final class EarlierDataFolder {
+public final class EarlierDataFolder {
     /** The earlier test builds' folder, beside the plugin's own. */
-    static final String NAME = "HalloniaBodySpike";
+    public static final String NAME = "HalloniaBodySpike";
 
     private EarlierDataFolder() {
     }
@@ -26,31 +27,56 @@ final class EarlierDataFolder {
      * be looked into: its record of operator rights is then taken back too, so that no right a demo gave stays. A link,
      * for the folder or the record, is not followed: it is left alone, and a line says so.
      */
-    static Optional<Path> leftBehind(Path dataFolder, String rightsRecord, Consumer<String> log) {
+    public static Optional<Path> leftBehind(Path dataFolder, String rightsRecord, Consumer<String> log) {
         Path earlier = dataFolder.resolveSibling(NAME);
         if (!Files.exists(earlier, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        if (isOrHoldsALink(earlier, rightsRecord)) {
-            log.accept("HALLONIA|data folder|the folder " + NAME + " of an earlier build is or holds a link, and is left"
-                    + " as it is: a right it recorded is not taken back");
+        if (!mayBeReplayed(earlier, rightsRecord, log)) {
             return Optional.empty();
         }
         return Files.isDirectory(earlier) ? Optional.of(earlier) : Optional.empty();
     }
 
     /**
+     * Whether the rights recorded in {@code folder} may be taken back: not if the folder, its record or the record's
+     * staging file is a link, because taking a right back writes the record and would write through the link. Says so,
+     * in one line, when not. The same for the plugin's own folder and the earlier one.
+     */
+    public static boolean mayBeReplayed(Path folder, String rightsRecord, Consumer<String> log) {
+        if (!isOrHoldsALink(folder, rightsRecord)) {
+            return true;
+        }
+        log.accept("HALLONIA|data folder|the folder " + folder.getFileName() + " is or holds a link, and is left as it is:"
+                + " a right it recorded is not taken back");
+        return false;
+    }
+
+    /**
      * True if the folder, its rights record or that record's staging file ({@code .next}, which the write empties) is a
      * link of any kind, a junction included: nothing is renamed or replayed through it.
      */
-    static boolean isOrHoldsALink(Path earlier, String rightsRecord) {
+    public static boolean isOrHoldsALink(Path earlier, String rightsRecord) {
         return isLink(earlier) || isLink(earlier.resolve(rightsRecord)) || isLink(earlier.resolve(rightsRecord + ".next"));
     }
 
     private static boolean isLink(Path path) {
+        return isLink(path, attributes -> Files.readAttributes(path, BasicFileAttributes.class,
+                LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /** What reads a path's own attributes (not the target's): a seam, so that "unreadable" can be tried. */
+    public interface Attributes {
+        BasicFileAttributes of(Path path) throws IOException;
+    }
+
+    /** Absent is not a link; a link, a junction or anything that cannot be read counts as one: unsafe. */
+    public static boolean isLink(Path path, Attributes attributes) {
         try {
-            return Files.isSymbolicLink(path) || Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther();
+            BasicFileAttributes read = attributes.of(path);
+            return read.isSymbolicLink() || read.isOther();
+        } catch (NoSuchFileException absent) {
+            return false;
         } catch (IOException | RuntimeException unreadable) {
             return true;
         }
@@ -60,7 +86,7 @@ final class EarlierDataFolder {
      * Moves the earlier folder to {@code dataFolder} if it is there and {@code dataFolder} is not; each outcome says so.
      * Not if it is or holds a link: it is left alone, silently here, and {@link #leftBehind} says so once.
      */
-    static void moveTo(Path dataFolder, String rightsRecord, Consumer<String> log) {
+    public static void moveTo(Path dataFolder, String rightsRecord, Consumer<String> log) {
         Path earlier = dataFolder.resolveSibling(NAME);
         if (!Files.isDirectory(earlier, LinkOption.NOFOLLOW_LINKS) || isOrHoldsALink(earlier, rightsRecord)) {
             return;

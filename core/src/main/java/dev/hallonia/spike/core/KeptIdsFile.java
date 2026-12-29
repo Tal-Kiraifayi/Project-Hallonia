@@ -52,11 +52,21 @@ public final class KeptIdsFile implements KeptIds {
     @Override
     public void write(Set<UUID> ids) throws IOException {
         Files.createDirectories(file.toAbsolutePath().getParent());
-        Path next = file.resolveSibling(file.getFileName() + ".next");
+        // A staging file of its own: created new, so that a .next that is already there (a leftover of an earlier build, or
+        // a hard link to somebody's file, which looks like any file) is left alone and never written through.
+        Path next = Files.createTempFile(file.toAbsolutePath().getParent(), file.getFileName() + ".", ".next");
+        try {
+            stageAndMove(next, ids);
+        } catch (IOException | RuntimeException notMoved) {
+            Files.deleteIfExists(next);
+            throw notMoved;
+        }
+    }
+
+    private void stageAndMove(Path next, Set<UUID> ids) throws IOException {
         StringBuilder text = new StringBuilder();
         ids.forEach(id -> text.append(id).append('\n'));
-        try (FileChannel channel = FileChannel.open(next, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                StandardOpenOption.TRUNCATE_EXISTING)) {
+        try (FileChannel channel = FileChannel.open(next, StandardOpenOption.WRITE)) {
             ByteBuffer bytes = ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.UTF_8));
             while (bytes.hasRemaining()) {
                 channel.write(bytes);

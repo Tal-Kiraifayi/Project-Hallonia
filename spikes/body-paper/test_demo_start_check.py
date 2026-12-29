@@ -224,6 +224,36 @@ class ServerFolderCase(unittest.TestCase):
         return said.getvalue()
 
 
+class PlantedEarlierFolderTest(ServerFolderCase):
+    def test_only_what_was_planted_goes_and_the_folder_only_if_empty(self):
+        planted = start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        self.assertTrue(planted)
+        folder = self.server / start_check.EARLIER_FOLDER
+        (folder / "saved-meanwhile.txt").write_text("keep", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertEqual([p.name for p in folder.iterdir()], ["saved-meanwhile.txt"])
+
+    def test_the_folder_goes_when_nothing_else_is_in_it_also_after_the_plugin_emptied_the_record(self):
+        start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        (self.server / start_check.EARLIER_RECORD).write_text("", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertFalse((self.server / start_check.EARLIER_FOLDER).exists())
+
+    def test_a_record_somebody_else_wrote_since_stays(self):
+        start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        record = self.server / start_check.EARLIER_RECORD
+        record.write_text("another-id\n", encoding="utf-8")
+        start_check.take_away_the_planted_right(self.server, "id-1")
+        self.assertEqual(record.read_text(encoding="utf-8"), "another-id\n")
+
+    def test_a_folder_that_was_there_is_not_staged_and_the_check_says_so(self):
+        (self.server / start_check.EARLIER_FOLDER).mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            planted = start_check.leave_a_right_in_the_earlier_folder(self.server, "id-1")
+        self.assertFalse(planted)
+        self.assertIn("was there already; no right was staged in it", said.getvalue())
+
+
 class PutBackTest(ServerFolderCase):
     def test_after_a_clean_run_every_file_is_as_found_and_one_that_was_not_there_is_gone(self):
         with start_check.files_kept(self.server):
