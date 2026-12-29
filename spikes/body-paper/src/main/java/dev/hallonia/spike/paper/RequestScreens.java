@@ -93,9 +93,7 @@ final class RequestScreens implements Listener {
         if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
             return;
         }
-        if (companion.presence() == Presence.DEAD) {
-            // Nothing is said: main says nothing to a pick or a typed order while dead either, and no line fits
-            // (proposed in the report of issue 115). The screen would close at the next tick.
+        if (refusedAsDead(companion)) {
             return;
         }
         if (!ScreenReaches.covers(player, companion)) {
@@ -197,6 +195,15 @@ final class RequestScreens implements Listener {
     Merchant merchantOf(HumanEntity who) {
         Screen screen = screenOf(who);
         return screen == null ? null : screen.menu().merchant();
+    }
+
+    /**
+     * The one place for a dead companion's refusal: nothing is said, as main says nothing to a pick or a typed order
+     * while they are dead either, and the screen would close at the next tick. A line the owner decides is told here
+     * and nowhere else (proposed in known-issues, HAL-OBS-1).
+     */
+    private static boolean refusedAsDead(DemoCompanion companion) {
+        return companion.presence() == Presence.DEAD;
     }
 
     /** The screen opened for this very player; null for none, and for an older login of the same owner's. */

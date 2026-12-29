@@ -25,7 +25,8 @@ final class RequestReachChecks {
 
     static List<Check> all() {
         return List.of(new OpensWhenNear(), new DoesNotOpenFar(), new ClosesWhenTheOwnerWalksAway(),
-                new ClosesWhenTheCompanionIsPutAway(), new LeavesAnotherPluginsChestOpen());
+                new ClosesWhenTheCompanionIsPutAway(), new LeavesAnotherPluginsChestOpen(),
+                new DoesNotOpenBesideACorpse());
     }
 
     /** A scene whose owner has 2 oak logs in the companion's pack and a coal and a stick of their own. */
@@ -210,6 +211,38 @@ final class RequestReachChecks {
             }
             expectEqual(0, player.screensClosed(), "screens closed: the chest was closed");
             expect(player.asPlayer().getOpenInventory().getTopInventory() == chest, "the chest is not open any more");
+            return finish();
+        }
+    }
+
+    private static final class DoesNotOpenBesideACorpse extends ReachScene {
+        private int heard;
+
+        @Override
+        public String id() {
+            return "request_screen_does_not_open_beside_a_dead_companion_and_says_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed trade with the companion dead, their corpse in reach, opens no screen and tells the owner"
+                    + " nothing (as main does for a pick or an order while dead); a line is the owner's to decide";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == OPEN_AT) {
+                companion.body().setHealth(0.0);
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expect(companion.presence() == dev.hallonia.spike.core.Presence.DEAD, "cannot stage: not dead");
+            heard = heard();
+            type("trade");
+            expectEqual(0, player.tradeScreensOpened(), "request screens opened");
+            expectEqual(List.of(), heardSince(heard), "lines told");
             return finish();
         }
     }

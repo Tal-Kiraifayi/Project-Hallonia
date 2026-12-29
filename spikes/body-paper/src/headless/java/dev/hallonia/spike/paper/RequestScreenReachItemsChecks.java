@@ -28,7 +28,7 @@ final class RequestScreenReachItemsChecks {
 
     /** The floors 169 and 170 (70 and 71 and the live 99); no other check has them. */
     static List<Check> all() {
-        return List.of(new WithRoom(), new WithAFullInventory());
+        return List.of(new WithRoom(), new WithAFullInventory(), new CompanionDies());
     }
 
     private abstract static class ClosedByTheTick extends ShadowRecordChecks.ShadowCheck {
@@ -87,6 +87,11 @@ final class RequestScreenReachItemsChecks {
             totalBefore = total();
             ownerBefore = inInventory(self());
             packBefore = new java.util.TreeMap<>(carried());
+            putOutOfReach();
+        }
+
+        /** What takes the companion out of the screen's keeping: their body sent 40 blocks away. */
+        void putOutOfReach() {
             Location far = floor.middle().clone().add(FAR, 0, 0);
             companion.body().teleport(far);
         }
@@ -162,6 +167,42 @@ final class RequestScreenReachItemsChecks {
             expect(inInventory(self()).equals(ownerBefore()), "the owner holds " + inInventory(self())
                     + ", and held " + ownerBefore());
             expect(onTheGround().equals(inTheSlots), "on the ground lies " + onTheGround() + ", not " + inTheSlots);
+        }
+    }
+
+    /** The companion dies with the screen open and their corpse in reach: the tick closes it all the same. */
+    private static final class CompanionDies extends ClosedByTheTick {
+        CompanionDies() {
+            super(72);
+        }
+
+        @Override
+        public String id() {
+            return "request_screen_closed_by_the_tick_when_the_companion_dies_gives_every_item_back_once";
+        }
+
+        @Override
+        public String claim() {
+            return "A request screen with 5 and 3 cobblestone in its price slots, the companion killed beside the"
+                    + " owner: the tick closes it, all 8 are in the owner's inventory once, none on the ground, none"
+                    + " left in the menu, the pack unchanged";
+        }
+
+        @Override
+        void putOutOfReach() {
+            companion.body().setHealth(0.0);
+        }
+
+        @Override
+        void stockTheOwner() {
+            self().getInventory().setItem(20, new ItemStack(Material.APPLE, 4));
+        }
+
+        @Override
+        void judgeWhereTheItemsAre(Map<Material, Integer> inTheSlots) {
+            expect(inInventory(self()).equals(ShadowRecordChecks.plus(ownerBefore(), inTheSlots)),
+                    "the owner holds " + inInventory(self()) + ", not what they held and the slots' items");
+            expect(onTheGround().isEmpty(), "on the ground lies " + onTheGround());
         }
     }
 }
