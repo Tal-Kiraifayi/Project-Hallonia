@@ -100,7 +100,7 @@ What limits scale is usage, not the rules. Sub-agents draw on the same plan allo
 | Stage | The owner gets | Example |
 |---|---|---|
 | **Proof of concept** | One companion on their own server, Claude Code on the same PC, four orders. | `/hero ask watch the entrance while I mine`. A few seconds later the companion guards and fights back. `/hero follow` works instantly with no AI. Close Claude Code and it keeps guarding. |
-| **V1** | Minion and Cohort on both platforms, with a link code, profiles and clear errors. Built in the confirmed order: 1 minion, then 2 to 5, then 5 sessions; then Cohort from 1 to 5 sessions. Claude first, then Codex. Each step up is gated on measured AI usage (section 8.1). | "Start my Ranger profile as a Cohort companion." It has the profile's personality, remembers what you said ten minutes ago, and speaks a line with each order. Later in V1: three minions guard the camp on one session. |
+| **V1** | Minion and Cohort on Paper (changed 2026-12-29, [decision record 13](decisions/0013-v1-comes-out-for-paper-first.md): NeoForge is the next release; was: both platforms), with a link code, profiles and clear errors. Built in the confirmed order: 1 minion, then 2 to 5, then 5 sessions; then Cohort from 1 to 5 sessions. Claude first, then Codex. Each step up is gated on measured AI usage (section 8.1). | "Start my Ranger profile as a Cohort companion." It has the profile's personality, remembers what you said ten minutes ago, and speaks a line with each order. Later in V1: three minions guard the camp on one session. |
 | **Long-term stable release** | Goal orders, all three AI apps, shared servers with operator caps, memory, and the limits proven on ordinary plans. | Three minions gather wood while your hero scouts and reports in chat. Next day the hero remembers where the base is. |
 | **Full vision** | Mixed modes on one connection, several AI apps at once, Auto. | Auto on Claude plays its own character and asks a Codex-driven squad to guard its build. |
 
@@ -522,7 +522,7 @@ Tools (T-01, Proposed): link, start companion, give order, get status, wait for 
 
 ## 8. Draft definition of done for V1
 
-Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
+Each line must pass with Claude connected, on Paper for V1, on NeoForge in the next release (Q-01, [decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)).
 
 1. **Install:** the plugin installs from the marketplace, the server side installs on each platform, and an unmodded client can join.
 2. **Link:** a valid code links, an invalid or expired code is refused with a clear message, and the link survives an app restart and a Minecraft name change.
