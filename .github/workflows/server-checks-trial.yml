@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The items package (issue 129, step 2) joined with #501, at dcd8d2fa9e24f463d64b6015f8cb590b47d37a67. Five passes of Paper and five of NeoForge.
-  BASELINE: dcd8d2fa9e24f463d64b6015f8cb590b47d37a67
+  # The owner package (issue 129, step 3), at 02659c9ab0639b2b4ebe76ad2f31a97ac9aaf54d. Five passes of Paper and five of NeoForge.
+  BASELINE: 02659c9ab0639b2b4ebe76ad2f31a97ac9aaf54d
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: dcd8d2fa9e24f463d64b6015f8cb590b47d37a67
+  RELOAD_COMMIT: 02659c9ab0639b2b4ebe76ad2f31a97ac9aaf54d
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
