@@ -522,7 +522,7 @@ Tools (T-01, Proposed): link, start companion, give order, get status, wait for 
 
 ## 8. Draft definition of done for V1
 
-Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
+Each line must pass with Claude connected, on Paper for V1, on NeoForge in the next release (Q-01, [decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)).
 
 1. **Install:** the plugin installs from the marketplace, the server side installs on each platform, and an unmodded client can join.
 2. **Link:** a valid code links, an invalid or expired code is refused with a clear message, and the link survives an app restart and a Minecraft name change.
