@@ -24,13 +24,16 @@ NORMAL = replace(OFF, not_started=False, normal_start=True, ready=True)
 
 # Plays the server. Its first argument says whether the plugin is off, the second how the plugin behaves.
 STAND_IN = '''
-import json, sys
+import json, re, socket, sys
 from pathlib import Path
 off, how = sys.argv[1] == "off", sys.argv[2]
 difficulty = "Peaceful" if how == "peaceful anyway" else "Hard"
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
-assert "enabled: false" in Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
+config = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
+assert "enabled" not in config
+port = int(re.search(r"port: (\\d+)", config).group(1))
+held = None
 if off:
     say("[HalloniaBodySpike] SPIKE|not started: made up")
 else:
@@ -40,6 +43,16 @@ else:
         Path("ops.json").write_text(json.dumps([{"uuid": "a"}, {"uuid": "b"}]), encoding="utf-8")
     say("[HalloniaBodySpike] SPIKE|normal start: made up")
     say("[HalloniaBodySpike] SPIKE|demo|ready: made up")
+    if how == "listens":
+        held = socket.socket()
+        held.bind(("127.0.0.1", port))
+        held.listen()
+        say("[HalloniaBodySpike] SPIKE|ai-loop|listening|127.0.0.1:" + str(port))
+    elif how != "says nothing of the loop":
+        say("[HalloniaBodySpike] SPIKE|ai-loop|off|ai-loop.enabled is false; port " + str(port) + " not opened."
+            + ' To switch it on, put "enabled: true" under "ai-loop:" in the config.yml')
+    if how == "writes a token":
+        Path("plugins/HalloniaBodySpike/token.txt").write_text("x", encoding="utf-8")
 say('Done (1.234s)! For help, type "help"')
 if how == "stops the server" and not off:
     sys.exit(0)
@@ -99,10 +112,13 @@ class WholeRunTest(unittest.TestCase):
     def test_a_plugin_that_does_what_the_demo_or_the_checks_do_fails(self):
         for how, said in (("sets peaceful", "the difficulty was Hard without the plugin and Peaceful with it"),
                           ("makes operators", "the operator list changed"), ("stops the server", "ended by itself"),
-                          ("peaceful anyway", "proves nothing")):
+                          ("peaceful anyway", "proves nothing"),
+                          ("listens", "something listens on the AI port"),
+                          ("says nothing of the loop", "does not say the AI loop is off"),
+                          ("writes a token", "token.txt")):
             with self.subTest(how=how):
-                [problem] = self.run_with(how)
-                self.assertIn(said, problem)
+                problems = self.run_with(how)
+                self.assertIn(said, " ".join(problems))
 
     def test_a_folder_that_is_no_check_servers_is_refused_and_nothing_is_written(self):
         (self.server / check_server.MARKER).unlink()

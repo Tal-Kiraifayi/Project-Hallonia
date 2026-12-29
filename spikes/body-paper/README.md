@@ -84,12 +84,14 @@ why, is the design's table. What a player sees is a [manual plan](../../docs/man
 
 `./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
-difficulty and the operator list. It is not part of `headlessChecks`, whose totals stay as they are. It needs a server
+difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It is not part of `headlessChecks`, whose totals stay as they are. It needs a server
 whose difficulty is not peaceful.
 
 **What a server owner can set** is in `plugins/HalloniaBodySpike/config.yml`, which the plugin reads if it is there and
-never writes: `ai-loop` ([settings](#ai-loop-endpoint)) and `companion` ([settings](#how-to-run-1)). With no file the
-AI connects at `127.0.0.1:25580`, on the server's own machine only. The address and the folder can't be set.
+never writes: `ai-loop` ([settings](#ai-loop-endpoint)) and `companion` ([settings](#how-to-run-1)). In a
+normal start nothing listens for an AI until `ai-loop` has `enabled: true` (owner decision of 2026-12-29, relayed): with no
+file, no key or a wrong value the loop is off, the log says so and how to switch it on, and no port is opened. Switched on,
+the AI connects at `127.0.0.1:25580`, on the server's own machine only. The demo and the checks start with it on. The address and the folder can't be set.
 
 `./gradlew headlessChecks -Plong` adds the one check that takes seven and a half minutes (45 spruce logs to charcoal).
 
@@ -171,13 +173,13 @@ Epic 0, stories S0.2.1 ("Waiting"), S0.2.2 ("A request becomes an order") and S0
 | Settings file | `plugins/HalloniaBodySpike/config.yml` in the server folder, section `ai-loop`. The plugin writes no default file. Read once, when the plugin starts |
 | Tool list words | The data file [`ai/loop-tools.json`](../../ai/loop-tools.json), copied into the jar; the endpoint serves its entries for the tools that exist, unchanged |
 | Decision log | `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` in the server folder, one JSON line for each line of the loop contract's section 5. Not in git. Day files older than `ai-loop.log-days` days are deleted when the loop starts |
-| Server log | `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`; `SPIKE\|ai-loop\|off\|...` with `enabled: false`; `SPIKE\|ai-loop\|not started\|port <n>: <reason>` when the port is taken or the tool list is missing; `SPIKE\|ai-loop\|setting\|<key>\|...` for each refused value or unknown key |
+| Server log | `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`; `SPIKE\|ai-loop\|off\|...` with `enabled: false`, a normal start's with no setting too, saying how to switch it on; `SPIKE\|ai-loop\|not started\|port <n>: <reason>` when the port is taken or the tool list is missing; `SPIKE\|ai-loop\|setting\|<key>\|...` for each refused value or unknown key |
 
 The settings (the Epic 0 design, the table under S0.2.1; the owner's decision 22, and the owner's rulings of 2026-12-06 for `enabled` and a port taken at start-up). A missing file or key gives the default with no line; a value of the wrong type or out of range gives the default and one line; an unknown key is ignored with one line.
 
 | Key under `ai-loop` | Default | Accepted |
 |---|---|---|
-| `enabled` | true | true or false. False: no port is opened and nothing of the loop runs |
+| `enabled` | false in a normal start, true in the demo and the checks | true or false. False: no port is opened and nothing of the loop runs. A missing or a wrong value gives the start's default |
 | `port` | 25580 | 1024 to 65535 |
 | `wait-seconds` | 45 | 5 to 45 |
 | `nudge-minutes` | 5 | 1 to 60: the interval of E-06 row 13, after which an attached AI is sent `timer` |

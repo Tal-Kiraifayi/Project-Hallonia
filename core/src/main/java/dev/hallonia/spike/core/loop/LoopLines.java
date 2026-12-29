@@ -35,9 +35,14 @@ public final class LoopLines {
         return settingNotAccepted(section, given, "a mapping of settings", "every default");
     }
 
-    /** {@code ai-loop.enabled} is false: nothing of the loop runs. Owner, 2026-12-06 ("EP yes"). */
+    /**
+     * {@code ai-loop.enabled} is false: nothing of the loop runs. Owner, 2026-12-06 ("EP yes"). Since the owner
+     * decision of 2026-12-29 (relayed) a normal start says it too when the setting is missing, and how to switch the
+     * port on.
+     */
     public static String off(int port) {
-        return PREFIX + "off|ai-loop.enabled is false; port " + port + " not opened";
+        return PREFIX + "off|ai-loop.enabled is false; port " + port + " not opened."
+                + " To switch it on, put \"enabled: true\" under \"ai-loop:\" in the plugin's config.yml";
     }
 
     public static String listening(int port) {

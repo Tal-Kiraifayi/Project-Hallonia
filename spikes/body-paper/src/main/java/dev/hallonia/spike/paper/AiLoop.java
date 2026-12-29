@@ -107,8 +107,23 @@ final class AiLoop {
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock,
                          LoopClock monotonic) {
+        return start(plugin, settingsFile, LoopSettings.DEFAULTS, dataFolder, clock, monotonic);
+    }
+
+    /**
+     * As {@link #start(JavaPlugin, Configuration)}, from the defaults of the start the plugin is in: the demo's and the
+     * checks' have the loop on, the normal start's ({@link LoopSettings#NORMAL_START}) off until the settings file
+     * switches it on. Only the plugin's own start-up gives the normal start's.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, LoopSettings defaults) {
+        return start(plugin, settingsFile, defaults, plugin.getDataFolder().toPath(), InstantSource.system(),
+                LoopClock.system());
+    }
+
+    private static Started start(JavaPlugin plugin, Configuration settingsFile, LoopSettings defaults,
+                                 Path dataFolder, InstantSource clock, LoopClock monotonic) {
         Logger log = plugin.getLogger();
-        LoopSettings settings = LoopSettingsFile.read(settingsFile, log);
+        LoopSettings settings = LoopSettingsFile.read(settingsFile, log, defaults);
         EndpointStart start = EndpointStart.of(settings);
         if (!start.opens()) {
             start.offLine().ifPresent(log::info);

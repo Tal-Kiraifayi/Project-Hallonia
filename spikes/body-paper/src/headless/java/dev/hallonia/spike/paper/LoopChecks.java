@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopLines;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.paper.settings.LoopSettingsFile;
@@ -1104,7 +1105,7 @@ final class LoopChecks {
 
         @Override
         void judgeLines(int port, List<String> lines) {
-            List<String> expected = List.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port " + port + " not opened");
+            List<String> expected = List.of(LoopLines.off(port));
             if (!lines.equals(expected)) {
                 wrong.add("lines " + lines);
             }

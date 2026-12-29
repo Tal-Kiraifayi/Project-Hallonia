@@ -21,7 +21,12 @@ public final class LoopSettingsFile {
 
     /** Each line about a refused value, an unknown key or a section that is no mapping goes to {@code log} as a warning. */
     public static LoopSettings read(Configuration config, Logger log) {
-        return LoopSettings.readSection(plain(config.get(LoopSettings.SECTION)), log::warning);
+        return read(config, log, LoopSettings.DEFAULTS);
+    }
+
+    /** As above, with the defaults of the start the plugin is in: the normal start's have the loop off. */
+    public static LoopSettings read(Configuration config, Logger log, LoopSettings defaults) {
+        return LoopSettings.readSection(plain(config.get(LoopSettings.SECTION)), log::warning, defaults);
     }
 
     /**

@@ -25,14 +25,16 @@ folder holds two plugins of one name, and says at its start that it is the check
 | Hostile mobs hunt companions too | Kept: it is how they fight |
 | `/summon` of a tagged body refused; saved tagged bodies and own bed marks cleaned up | Kept: Hallonia's own only |
 | Jobs change blocks, by an event a protection plugin can cancel; the pack is in the player's file | Kept |
-| The decision log, 30 days; the AI's port, 127.0.0.1:25580, with no token | Kept; open point 1 |
+| The decision log, 30 days | Kept |
+| The AI's port, 127.0.0.1:25580, with no token | Off until `ai-loop.enabled: true` (owner decision of 2026-12-29, relayed) |
 
 **With monsters.** Food runs down; companions are hunted, fight, die and come back; a creeper hunting one can break
 blocks near its owner. Limits that then matter: hoglins, breezes, creakings, piglins and wardens don't hunt a
 companion; LIM-1 (effects are lost with a body); LIM-15 (a blast or arrow meant for someone else is not seen).
 
 **Settings.** `config.yml` is read if it is there; without it, safe defaults: `ai-loop` (on or off, port, whose
-companion, times, log days) and `companion` (two waits). The address (127.0.0.1) and the folder (the plugin's own) are
+companion, times, log days) and `companion` (two waits). In a normal start `ai-loop.enabled` is false when it is missing or wrong, and the log says how
+to switch it on; the demo and the checks start with it true. The address (127.0.0.1) and the folder (the plugin's own) are
 fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an owner needs none.
 
 | Element | Standard | Disposition, reason |
@@ -47,8 +49,7 @@ fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an ow
 
 **Open points for the project's owner**
 
-1. Decision record 7 accepts the port without a token for Epic 0 only, and proposes it off on a server for other
-   players. Is it on by default in a prerelease?
+1. Settled by the owner on 2026-12-29 (relayed): off by default; one line in the settings file switches it on.
 2. Is the free kit right on a survival server?
 3. The new texts, listed in [the manual cases](../manualTest_normalStart.md).
 4. Public names: the plugin's (and so its folder's), the JAR's, `SPIKE|demo|` in the log.

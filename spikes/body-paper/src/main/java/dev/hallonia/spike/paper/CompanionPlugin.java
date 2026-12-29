@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.paper.home.BedMarkUpkeep;
 import dev.hallonia.spike.paper.home.WorldBeds;
 import java.nio.file.Path;
@@ -86,7 +87,7 @@ public class CompanionPlugin extends JavaPlugin {
         Path recordFolder = getDataFolder().toPath();
         // First, before anything that can fail: a settings file that refers to itself makes getConfig() throw.
         DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
-        startAiLoop();
+        startAiLoop(LoopSettings.startingFrom(mode));
         refuseUnheldBodies();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
@@ -127,9 +128,12 @@ public class CompanionPlugin extends JavaPlugin {
         parts.finish();
     }
 
-    /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
-    final void startAiLoop() {
-        aiLoop = AiLoop.start(this, getConfig());
+    /**
+     * The one start of the loop: the plugin hands in its configuration and the defaults of its start;
+     * {@link AiLoop#start} does the rest.
+     */
+    final void startAiLoop(LoopSettings defaults) {
+        aiLoop = AiLoop.start(this, getConfig(), defaults);
     }
 
     /**

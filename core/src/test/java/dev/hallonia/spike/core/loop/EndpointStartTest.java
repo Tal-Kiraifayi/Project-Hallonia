@@ -15,7 +15,9 @@ class EndpointStartTest {
         LoopSettings settings = LoopSettings.read(Map.of("enabled", false, "port", 25581), line -> { });
         EndpointStart start = EndpointStart.of(settings);
         assertFalse(start.opens());
-        assertEquals(Optional.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port 25581 not opened"), start.offLine());
+        assertEquals(Optional.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port 25581 not opened."
+                + " To switch it on, put \"enabled: true\" under \"ai-loop:\" in the plugin's config.yml"),
+                start.offLine());
     }
 
     @Test
