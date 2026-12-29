@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.OnePushPerAge;
 import dev.hallonia.spike.core.Position;
@@ -89,6 +90,7 @@ final class FollowSteering {
     private Location lastPosition;
     /** Walking adds to the body's velocity, so it is done only for a body that has been ticked since the last push. */
     private final OnePushPerAge pushes = new OnePushPerAge();
+    private final Walker walker;
 
     FollowSteering(Mannequin mannequin) {
         this(mannequin, () -> true);
@@ -102,6 +104,7 @@ final class FollowSteering {
     /** As above; {@code turns} are the server's, shared by every companion's search for a way. */
     FollowSteering(Mannequin mannequin, BooleanSupplier maySprint, WayTurns turns) {
         this.mannequin = mannequin;
+        this.walker = new Walker(mannequin);
         this.maySprint = maySprint;
         this.wayRound = new WayRound(new OnFoot(mannequin), new WorldGround(),
                 () -> mannequin.getWorld().getGameTime(), turns);
@@ -255,7 +258,7 @@ final class FollowSteering {
         jumpingObstacle = stride.jump() && !mannequin.isInWater();
         sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
         mannequin.setJumping(stride.jump() || mannequin.isInWater());
-        Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+        walker.step(yaw, sprinting ? Gait.SPRINTING : Gait.WALKING);
         pushes.record(mannequin.getTicksLived());
     }
 

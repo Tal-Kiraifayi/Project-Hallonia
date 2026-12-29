@@ -15,9 +15,12 @@ package dev.hallonia.spike.core;
  */
 public record StraightAhead(int dx, int dz) {
     /**
-     * Hallonia's own: how far ahead of its middle it looks, in blocks. More than a body walks or sprints in a tick
-     * (0.281 at most, measured by the long-walk checks), so its middle never crosses into a column before the step
-     * into it has been asked; less than a block, so the point ahead is in its own column or one beside it.
+     * Hallonia's own: how far ahead of its middle it looks, in blocks. More than a body walks or sprints in a tick in
+     * ordinary conditions (0.283 at most: a sprint in the air, 0.026 times 0.98 over 1 - 0.91 = 0.28311; 0.281 on the
+     * ground, measured by the long-walk checks; 0.196 in water), so its middle never crosses into a column before the
+     * step into it has been asked; less than a block, so the point ahead is in its own column or one beside it. Not
+     * in every condition: with Dolphin's Grace in still water a body keeps 0.96 and settles at 0.0196 / 0.04 = 0.49,
+     * which is under this 0.5 by 0.01 only, and a current adds to that. A walking body has the same limit.
      */
     public static final double LOOK_AHEAD = 0.5;
 

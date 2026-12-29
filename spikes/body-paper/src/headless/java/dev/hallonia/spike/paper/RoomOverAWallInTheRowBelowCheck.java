@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.WallWalk;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +54,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
     private static final int SETTLE_TICKS = 20;
 
     private Mannequin mannequin;
+    private Walker walker;
     private Block wall;
     private final List<double[]> post = new ArrayList<>();
     private boolean sweepGivesRoom;
@@ -90,6 +92,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
         Cell end = new Cell((int) Math.floor(arena.x(END_DX)), Arena.FLOOR_Y + 1, (int) Math.floor(arena.z(END_DZ)));
         sweepGivesRoom = new BlockTerrain(arena.world).hasRoomFrom(arena.x(0), arena.z(0), end, Arena.FLOOR_Y + 1);
         mannequin = arena.mannequin(0, 0);
+        walker = new Walker(mannequin);
     }
 
     @Override
@@ -109,7 +112,7 @@ final class RoomOverAWallInTheRowBelowCheck implements Check {
             return verdict(arena, true, tick);
         }
         mannequin.setRotation(FACING, 0.0F);
-        Walker.step(mannequin, FACING, Walker.WALK_SPEED);
+        walker.step(FACING, Gait.WALKING);
         driven++;
         return null;
     }
