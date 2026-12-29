@@ -52,7 +52,7 @@ The core is a build of its own in `core/` that both platform builds include ([th
 | Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
 | core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` | 111 (108, and 3 in `paper.transport`) |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` | 111 (108, and 3 in `paper.transport`; two of the 108 have moved to `paper.settings`) |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 54 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
@@ -64,7 +64,7 @@ The three Paper layers each compile against the ones before them. Production cod
 
 ## 2. Feature areas
 
-Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, are public too.
+Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, are public too (the first step of splitting the flat package, known issue M15).
 
 ### 2.1 Companion body, owner and roster
 
@@ -746,7 +746,7 @@ classDiagram
         +isWalking() boolean
     }
     class Walker {
-        +step(Mannequin, float, float) void
+        +step(float, Gait) void
     }
     class Approach {
         +tick(Worker) State
@@ -1578,7 +1578,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
 | [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying unless its owner is away from home (`ReturnPlace`) (used by `HomeArrival`, `Respawn`) |
 | [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
-| [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
+| [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/settings/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
@@ -1695,7 +1695,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
-| `FollowSteering`, `Walker`, `Sleep` | 12, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
+| `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach`, `put-body` and `sprint-like-a-player` Not built) |
 | `WayRound` (in core), `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
 | `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (NeoForge) | 1, 2, 1, 6, 4, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |

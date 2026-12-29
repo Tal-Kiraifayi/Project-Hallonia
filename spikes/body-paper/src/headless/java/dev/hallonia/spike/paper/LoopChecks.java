@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.PersonText;
+import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.NetworkInterface;

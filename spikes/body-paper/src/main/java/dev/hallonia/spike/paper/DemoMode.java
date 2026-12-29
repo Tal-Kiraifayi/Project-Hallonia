@@ -21,6 +21,7 @@ import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.VisitOperatorRights;
+import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
