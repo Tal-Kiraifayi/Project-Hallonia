@@ -52,14 +52,14 @@ Then the grammar of four lines in chat and a fifth in the server's log (known is
 
 | Result | Cases |
 |---|---|
-| Pass | 34 |
+| Pass | 33 |
 | Partial | 8 |
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 83 |
+| Not run | 85 |
 | Retired | 5 |
-| **Total** | **137** |
+| **Total** | **138** |
 
 ## How to keep this file
 

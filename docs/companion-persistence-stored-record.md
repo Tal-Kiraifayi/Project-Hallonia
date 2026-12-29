@@ -839,7 +839,7 @@ The number of checks stays as it was: no row came or went.
 | A job's pick-up and furnace moves, refused, merged and split, each item once | `record_pickup_by_the_worker`, `record_furnace_result_by_the_worker`, `record_furnace_one_back_to_burn`, `record_furnace_rest_comes_back` (#485) | [113](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52225706437), 639 of 643 pass |
 | A death ends the ask to be replaced: before, the healthy companion would have been replaced and its job dropped | `frozen_companion_that_asked_to_be_replaced_and_died_is_not_replaced` (#486) | [114](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52228287306), 642 of 646 |
 | A record asked to write for another login writes nothing | `record_of_a_wrong_login_is_skipped` (#486) | 114 |
-| An idle look at a pack near the bound writes nothing; the slowest took 1.7 ms, about 220 kB allocated a look, with no limit set (#478) | `record_idle_look_near_the_bound_time_and_bytes` (#486) | 114 |
+| An idle look at a pack near the bound writes nothing; the slowest took 1.7 ms, about 220 kB allocated a look, with no limit set (#478; why it is so large is open, Hypothesis: `CompanionPack.isMarker` reads the item meta of every filled slot) | `record_idle_look_near_the_bound_time_and_bytes` (#486) | 114 |
 | Players' files from before the record, of an older game version, of a newer format | The seven `old_file_` checks (#487) | [115](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52230425278), 651 of 655 |
 | The record off and on again | `record_off_and_on_again_brings_the_pack_once` (#487) | 115 |
 | The off-hand key is refused while items are in doubt | `record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done` (#488) | 115 |
