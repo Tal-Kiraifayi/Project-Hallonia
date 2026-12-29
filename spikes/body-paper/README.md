@@ -372,7 +372,7 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all; 709 are expected to pass, and the other 4 are known gaps
 (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of 713 in five of five passes, only the 4 known gaps
 failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten planted faults of the change were each caught in that
-run by the check written for them. It changes the expectations of three away checks and the staging of three older ones,
+run by the check named for it. It changes the expectations of three away checks and the staging of three older ones,
 which had two windows open for one player or clicked a screen that an accepted order had closed. The figures below are
 from before it.
 700 checks; 696 are expected to pass, and the other 4 are known gaps (Tested at eb227f4e, before main's #497 was
