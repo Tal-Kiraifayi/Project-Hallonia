@@ -179,11 +179,13 @@ final class RequestScreens implements Listener {
      * Closes the player's open view only if it is this menu's: when it is another (a chest another plugin opened
      * instead), the entry is forgotten and nothing is closed. Only the entry that was looked at is removed.
      */
-    private void closeIfStillShown(UUID owner, Screen screen) {
-        if (showsMenuOf(screen)) {
+    private boolean closeIfStillShown(UUID owner, Screen screen) {
+        boolean shown = showsMenuOf(screen);
+        if (shown) {
             screen.player().closeInventory();
         }
         open.remove(owner, screen);
+        return shown;
     }
 
     private static boolean showsMenuOf(Screen screen) {
@@ -343,12 +345,20 @@ final class RequestScreens implements Listener {
                 Optional<TypedOrder> taken = companion.take(errand);
                 loop.ownerOrdered(player.getUniqueId(), taken);
                 int orderedUnder = companion.pack().number();
+                Screen ordered = screenOf(player);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (companion.pack().number() != orderedUnder || companion.pack().takesNothing()
                             || companion.pack().moves().inDoubt()) {
                         return;
                     }
-                    player.closeInventory();
+                    // The same test as the tick's closing: only this screen is closed. If the tick closed it already
+                    // and the owner has something else open (a chest), that stays, and no furnace is shown over it.
+                    if (ordered != null && !closeIfStillShown(player.getUniqueId(), ordered)) {
+                        return;
+                    }
+                    if (ordered == null) {
+                        player.closeInventory();
+                    }
                     // A refused smelt has no furnace to show: the companion is not going to use one. Nor is one that
                     // stands still by now, also if closing the screen is what began that.
                     if (taken.isPresent() && errand instanceof SmeltErrand && companion.standstill().isEmpty()) {

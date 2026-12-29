@@ -35,6 +35,7 @@ final class RequestScreenReachItemsChecks {
         private Map<Material, Integer> totalBefore = Map.of();
         private Map<Material, Integer> ownerBefore = Map.of();
         private Map<Integer, ItemStack> packBefore = Map.of();
+        private MerchantInventory slots;
 
         ClosedByTheTick(int number) {
             super(number, RecordUse.LIVE);
@@ -80,6 +81,7 @@ final class RequestScreenReachItemsChecks {
         private void fillTheSlotsAndGoFar() {
             expect(((MerchantInventory) screen()).getMerchant() == demo.requests().merchantOf(self()),
                     "the menu's merchant is not the one the screen was opened with: the tick would never close it");
+            slots = (MerchantInventory) screen();
             self().getInventory().clear();
             stockTheOwner();
             screen().setItem(0, new ItemStack(PAID, IN_THE_SLOT));
@@ -102,6 +104,10 @@ final class RequestScreenReachItemsChecks {
                     + totalBefore + " with the items in the price slots");
             expect(carried().equals(packBefore), "the pack is " + carried() + ", and was " + packBefore);
             expect(onTheCursor().isEmpty(), "the cursor holds " + onTheCursor());
+            for (int slot = 0; slot < 2; slot++) {
+                ItemStack left = slots.getItem(slot);
+                expect(left == null || left.getType().isAir(), "price slot " + slot + " still holds " + left);
+            }
             judgeWhereTheItemsAre(inTheSlots);
         }
 

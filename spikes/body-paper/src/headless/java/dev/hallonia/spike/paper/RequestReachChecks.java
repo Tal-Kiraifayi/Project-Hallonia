@@ -1,9 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.RequestList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -26,7 +29,7 @@ final class RequestReachChecks {
     static List<Check> all() {
         return List.of(new OpensWhenNear(), new DoesNotOpenFar(), new ClosesWhenTheOwnerWalksAway(),
                 new ClosesWhenTheCompanionIsPutAway(), new LeavesAnotherPluginsChestOpen(),
-                new DoesNotOpenBesideACorpse());
+                new DoesNotOpenBesideACorpse(), new OrderThenAChestIsOpen());
     }
 
     /** A scene whose owner has 2 oak logs in the companion's pack and a coal and a stick of their own. */
@@ -246,6 +249,67 @@ final class RequestReachChecks {
             expect(told.size() == 1 && told.get(0).startsWith("Ranger is dead. Resurrection at "),
                     "lines told: " + told);
             return finish();
+        }
+    }
+
+    /** An order given on the screen queues a close for the next tick: it closes its own screen, not a chest. */
+    private static final class OrderThenAChestIsOpen extends ReachScene {
+        private static final int CHEST_SLOTS = 27;
+        private Inventory chest;
+
+        @Override
+        void setUp() {
+            super.setUp();
+            // A furnace in reach, so that the smelt is taken on and its task has a furnace screen to show.
+            org.bukkit.block.Block furnace = companion.body().getLocation().getBlock().getRelative(2, 0, 0);
+            furnace.setType(Material.FURNACE);
+            ending.onEnd(() -> furnace.setType(Material.AIR));
+        }
+
+        @Override
+        public String id() {
+            return "request_screen_order_task_leaves_a_chest_open_that_replaced_the_screen";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt picked on the request screen queues its close and its furnace screen for the next tick; the"
+                    + " screen is gone and the owner has a chest open when that task runs: the chest stays open, and no"
+                    + " furnace screen opens over it";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == OPEN_AT) {
+                type("trade");
+                expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
+                demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), smeltLine()));
+                chest = Bukkit.createInventory(null, CHEST_SLOTS);
+                player.showsInstead(chest);
+                return null;
+            }
+            if (tick < LOOK_AT) {
+                return null;
+            }
+            expectEqual(0, player.screensClosed(), "screens closed: the chest was closed");
+            expect(player.asPlayer().getOpenInventory().getTopInventory() == chest, "the chest is not open any more");
+            expect(player.opened().stream().noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE),
+                    "the furnace's screen was opened over the chest");
+            return finish();
+        }
+
+        /** The first line a smelt from the pack alone makes. */
+        private int smeltLine() {
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    Items.stockOf(player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer())
+                    .offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
+                    return line;
+                }
+            }
+            wrong.add("cannot stage: no smelt from the pack alone is on the screen");
+            return 0;
         }
     }
 }
