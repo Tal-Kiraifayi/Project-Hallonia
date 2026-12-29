@@ -140,7 +140,7 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | M-01 | One AI session drives 1 to 5 bots toward one shared goal. | Confirmed |
 | M-02 | Up to 5 Minion sessions per connection, so up to 25 bots. | Confirmed |
 | M-03 | How bots are grouped into sessions is a backend detail that Hallonia manages. | Confirmed |
-| M-04 | Build order: 1 bot, then 2, 3, 4 and 5. Each step is stable on both platforms before the next. | Confirmed |
+| M-04 | Build order: 1 bot, then 2, 3, 4 and 5. Each step is stable on both platforms before the next. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): for V1, stable on Paper before the next |
 | M-05 | A connection can pursue at most 5 different goals at once, one per session. | Follows from M-01 and M-02 |
 
 **Cohort**
