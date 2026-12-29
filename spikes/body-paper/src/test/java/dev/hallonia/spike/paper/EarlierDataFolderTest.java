@@ -49,4 +49,32 @@ class EarlierDataFolderTest {
         assertFalse(Files.exists(plugins.resolve("Hallonia")));
         assertEquals(List.of(), lines);
     }
+
+    @Test
+    void anEarlierFolderLeftBehindIsLookedIntoForItsRightsRecord() throws IOException {
+        Path old = earlier();
+        Files.createDirectories(plugins.resolve("Hallonia"));
+        assertEquals(java.util.Optional.of(old), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void anEarlierFolderThatIsALinkIsNotFollowed() throws IOException {
+        Path target = Files.createDirectories(plugins.resolve("elsewhere"));
+        try {
+            Files.createSymbolicLink(plugins.resolve("HalloniaBodySpike"), target);
+        } catch (IOException | UnsupportedOperationException noLinksHere) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links on this machine");
+        }
+        assertEquals(java.util.Optional.empty(), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+        assertEquals(1, lines.size());
+    }
+
+    @Test
+    void withNoEarlierFolderThereIsNothingLeftBehind() {
+        assertEquals(java.util.Optional.empty(), EarlierDataFolder.leftBehind(plugins.resolve("Hallonia"),
+                "operator-rights-given.txt", lines::add));
+    }
 }

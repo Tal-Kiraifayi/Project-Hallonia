@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -16,6 +18,24 @@ final class EarlierDataFolder {
     static final String NAME = "HalloniaBodySpike";
 
     private EarlierDataFolder() {
+    }
+
+    /**
+     * The earlier folder, if it is still there after {@link #moveTo} (the new one was there, or the move failed) and may
+     * be looked into: its record of operator rights is then taken back too, so that no right a demo gave stays. A link,
+     * for the folder or the record, is not followed: it is left alone, and a line says so.
+     */
+    static Optional<Path> leftBehind(Path dataFolder, String rightsRecord, Consumer<String> log) {
+        Path earlier = dataFolder.resolveSibling(NAME);
+        if (!Files.exists(earlier, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        if (Files.isSymbolicLink(earlier) || Files.isSymbolicLink(earlier.resolve(rightsRecord))) {
+            log.accept("HALLONIA|data folder|the folder " + NAME + " of an earlier build is a link, and is not looked"
+                    + " into: a right it recorded is not taken back");
+            return Optional.empty();
+        }
+        return Files.isDirectory(earlier) ? Optional.of(earlier) : Optional.empty();
     }
 
     /** Moves the earlier folder to {@code dataFolder} if it is there and {@code dataFolder} is not; each outcome says so. */
