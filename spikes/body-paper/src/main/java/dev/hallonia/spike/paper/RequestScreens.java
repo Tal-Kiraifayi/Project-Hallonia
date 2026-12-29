@@ -6,13 +6,17 @@ import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -29,6 +33,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
+import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.Plugin;
@@ -50,6 +55,9 @@ import org.bukkit.plugin.Plugin;
  * @platform.neoforge request-choice: The select-trade packet calls MerchantMenu.setSelectionHint and
  *     tryMoveItems with no event, so a menu subclass has to report the choice; a result slot subclass
  *     refuses the take. Not built.
+ * @platform.paper request-reach: the screen is opened only within {@link ScreenReaches}' distance and closed by a
+ *     per-tick check when it is out of it; Player#closeInventory gives the slots back. Not tested on a server.
+ * @platform.neoforge request-reach: no request screen is built, so no rule. Not built.
  * @platform.paper furnace-screen: Player.openInventory(the furnace's inventory) opens the real furnace
  *     screen from any distance. Untested.
  * @platform.neoforge furnace-screen: player.openMenu(the furnace block entity), which closes again beyond
@@ -60,7 +68,7 @@ final class RequestScreens implements Listener {
     private static final int RESULT_SLOT = 2;
 
     /** A request screen, and the player it was opened for, who has it until its close event ({@link #onClose}). */
-    private record Screen(RequestMenu menu, DemoCompanion companion, Player player) {
+    private record Screen(RequestMenu menu, Merchant merchant, DemoCompanion companion, Player player) {
     }
 
     private final Plugin plugin;
@@ -68,6 +76,8 @@ final class RequestScreens implements Listener {
     private final Map<UUID, Screen> open = new HashMap<>();
 
     private final CompanionRoster companions;
+    /** The screens whose failed closing was logged, each once, until they close or are forgotten. */
+    private final Set<Screen> failureLogged = Collections.newSetFromMap(new IdentityHashMap<>());
 
     RequestScreens(Plugin plugin, LoopCompanions loop, CompanionRoster companions) {
         this.plugin = plugin;
@@ -75,9 +85,19 @@ final class RequestScreens implements Listener {
         this.companions = companions;
     }
 
-    /** Not while the companion stands still: the owner is told why. */
+    /**
+     * Not while the companion stands still: the owner is told why. Not from beyond the reach of a chest either
+     * ({@link ScreenReaches}, issue 115): "Ranger is too far away", the line the screen's own orders get.
+     */
     void open(Player player, DemoCompanion companion) {
         if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
+            return;
+        }
+        if (refusedAsDead(companion)) {
+            return;
+        }
+        if (!ScreenReaches.covers(player, companion)) {
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
@@ -88,8 +108,14 @@ final class RequestScreens implements Listener {
                     + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
-        player.openMerchant(menu.merchant(), true);
-        open.put(player.getUniqueId(), new Screen(menu, companion, player));
+        Screen screen = new Screen(menu, menu.newMerchant(), companion, player);
+        player.openMerchant(screen.merchant(), true);
+        if (!showsMenuOf(screen)) {
+            // Another plugin cancelled the opening: the game then answers the player's own view, not null. No screen
+            // of ours is open, so none is recorded, and what is open instead is left alone.
+            return;
+        }
+        open.put(player.getUniqueId(), screen);
     }
 
     /**
@@ -111,18 +137,74 @@ final class RequestScreens implements Listener {
         closeScreens(screen -> true);
     }
 
-    /** The first throw goes on, after the rest were closed. */
+    /**
+     * Every tick: a screen whose owner or companion has gone out of reach, or whose companion has no body or is dead,
+     * closes the way {@link #closeScreensOf} closes one: {@code closeInventory}, so that the game gives back what lies
+     * in its slots, as when the owner closes it. This class moves no item. A screen that will not close stays recorded
+     * and is tried again each tick; each screen's failure is logged once, with its exception (so a screen that
+     * cannot be closed neither floods the log nor keeps the tick's other steps from running).
+     */
+    void closeScreensOutOfReach() {
+        failureLogged.removeIf(screen -> !open.containsValue(screen));
+        for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
+            Screen screen = entry.getValue();
+            try {
+                if (ScreenReaches.keepsOpen(screen.player(), screen.companion())) {
+                    continue;
+                }
+                closeIfStillShown(entry.getKey(), screen);
+            } catch (RuntimeException failed) {
+                if (failureLogged.add(screen)) {
+                    plugin.getLogger().log(Level.WARNING, "a request screen out of reach could not be closed;"
+                            + " it is tried again each tick", failed);
+                }
+            }
+        }
+    }
+
+    /**
+     * The first throw goes on, after the rest were closed. A screen that did not close is not forgotten.
+     */
     private void closeScreens(Predicate<Screen> which) {
         TickParts parts = new TickParts();
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
             if (which.test(entry.getValue())) {
-                parts.run(() -> {
-                    entry.getValue().player().closeInventory();
-                    open.remove(entry.getKey());
-                });
+                parts.run(() -> closeIfStillShown(entry.getKey(), entry.getValue()));
             }
         }
         parts.finish();
+    }
+
+    /**
+     * Closes the player's open view only if it is this menu's: when it is another (a chest another plugin opened
+     * instead), the entry is forgotten and nothing is closed. Only the entry that was looked at is removed.
+     */
+    private boolean closeIfStillShown(UUID owner, Screen screen) {
+        boolean shown = showsMenuOf(screen);
+        if (shown) {
+            screen.player().closeInventory();
+        }
+        open.remove(owner, screen);
+        return shown;
+    }
+
+    private static boolean showsMenuOf(Screen screen) {
+        return screen.player().getOpenInventory().getTopInventory() instanceof MerchantInventory slots
+                && slots.getMerchant() == screen.merchant();
+    }
+
+    /** The merchant this player's screen was opened with; null for none. For the checks of issue 115. */
+    Merchant merchantOf(HumanEntity who) {
+        Screen screen = screenOf(who);
+        return screen == null ? null : screen.merchant();
+    }
+
+    /**
+     * The one place for a dead companion's refusal: the owner is told what {@code come} tells them while the companion
+     * is dead (the owner's own DeathLines, 2026-12-07), and no screen opens, since it would close at the next tick.
+     */
+    private static boolean refusedAsDead(DemoCompanion companion) {
+        return companion.tellsItIsDead();
     }
 
     /** The screen opened for this very player; null for none, and for an older login of the same owner's. */
@@ -151,7 +233,7 @@ final class RequestScreens implements Listener {
         }
         screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
-            ask(player, screen.companion, () -> Optional.of(errand));
+            ask(player, screen, () -> Optional.of(errand));
         });
     }
 
@@ -173,7 +255,7 @@ final class RequestScreens implements Listener {
             // The result slot is empty: there was nothing to click.
             return;
         }
-        ask(player, screen.companion, () -> handedOver(player, screen, chosen, tradeSlots));
+        ask(player, screen, () -> handedOver(player, screen, chosen, tradeSlots));
     }
 
     /** Its slots take no drag either while the companion stands still. */
@@ -229,8 +311,10 @@ final class RequestScreens implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getInventory() instanceof MerchantInventory && screenOf(event.getPlayer()) != null) {
-            open.remove(event.getPlayer().getUniqueId());
+        Screen screen = screenOf(event.getPlayer());
+        if (screen != null && event.getInventory() instanceof MerchantInventory slots
+                && slots.getMerchant() == screen.merchant()) {
+            open.remove(event.getPlayer().getUniqueId(), screen);
         }
     }
 
@@ -251,8 +335,9 @@ final class RequestScreens implements Listener {
      *
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
-    private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
-        if (companion.presence() == Presence.AWAY) {
+    private void ask(Player player, Screen screen, Supplier<Optional<Errand>> order) {
+        DemoCompanion companion = screen.companion();
+        if (!ScreenReaches.covers(player, companion)) {
             player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
@@ -266,7 +351,11 @@ final class RequestScreens implements Listener {
                             || companion.pack().moves().inDoubt()) {
                         return;
                     }
-                    player.closeInventory();
+                    // The same test as the tick's closing: only this screen is closed. If the tick closed it already
+                    // and the owner has something else open (a chest), that stays, and no furnace is shown over it.
+                    if (!closeIfStillShown(player.getUniqueId(), screen)) {
+                        return;
+                    }
                     // A refused smelt has no furnace to show: the companion is not going to use one. Nor is one that
                     // stands still by now, also if closing the screen is what began that.
                     if (taken.isPresent() && errand instanceof SmeltErrand && companion.standstill().isEmpty()) {

@@ -669,6 +669,7 @@ final class DemoMode implements Listener, CompanionRoster {
     void tick() {
         EachTried steps = new EachTried();
         steps.run(session::tick);
+        steps.run(requests::closeScreensOutOfReach);
         steps.run(this::closeRecordsOfLoginsThatBroughtNobody);
         // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
         // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again

@@ -117,10 +117,14 @@ final class Checks {
         checks.addAll(BodyCountChecks.live());
         // After that one, so that its arena does not move: these use floors of their own in the End, no arena.
         checks.addAll(RequestScreenChecks.all());
+        // Floors 169 to 171, no arena: what a screen closed for being out of reach gives back (issue 115).
+        checks.addAll(RequestScreenReachItemsChecks.all());
         checks.addAll(WriteAfterAThrowChecks.all());
         // Two arenas of their own, after every other.
         checks.addAll(PutAwayChecks.last());
         checks.addAll(OneMoveChecks.last());
+        // After every other, so that no arena moves: the request screen's reach (issue 115).
+        checks.addAll(RequestReachChecks.all());
         return checks;
     }
 

@@ -887,7 +887,7 @@ final class CraftChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
                 RequestMenu menu = menu();
-                trades = describe(menu.merchant().getRecipes());
+                trades = describe(menu.newMerchant().getRecipes());
                 listAsExpected = trades.equals("4 oak_planks for 1 oak_log | 2 charcoal for 2 oak_log | 4 torch for 1 coal + 1 stick");
                 handOverLineNeedsItems = menu.choose(2).isEmpty();
                 companion.start(menu.choose(0).orElseThrow());
