@@ -283,7 +283,12 @@ final class RequestReachChecks {
             if (tick == OPEN_AT) {
                 type("trade");
                 expectEqual(1, player.tradeScreensOpened(), "cannot stage: request screens opened");
-                demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), smeltLine()));
+                TradeSelectEvent picked = new TradeSelectEvent(AiOrderChecks.screenOf(player), smeltLine());
+                demo.requests().onLineChosen(picked);
+                // The smelt was taken on (the event is cancelled and the errand stands): a pick that did nothing
+                // would leave the chest alone too.
+                expect(picked.isCancelled() && companion.workload().hasErrand(),
+                        "not staged: the smelt line was not taken on");
                 chest = Bukkit.createInventory(null, CHEST_SLOTS);
                 player.showsInstead(chest);
                 return null;
