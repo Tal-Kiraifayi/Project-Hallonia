@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.core.RecordShadow;
+import dev.hallonia.spike.paper.items.ItemBytes;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
