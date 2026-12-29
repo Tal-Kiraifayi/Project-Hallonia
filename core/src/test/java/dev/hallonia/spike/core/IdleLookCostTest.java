@@ -23,7 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * may not happen at any idle look (a record made, an item encoded, a whole record compared, bytes copied) is counted
  * over all of them; what one look allocates has a budget of its own. The looks run through the core's own classes, put
  * together as the platform's {@code PackDraft} and live record do; what the platform itself allocates as it reads its
- * inventory is not in these numbers.
+ * inventory is not in these numbers. The budget finds a full copy of the item bytes and an array that was replaced;
+ * a partial copy that stays under {@link #ALLOWED_A_LOOK} it does not find.
  */
 class IdleLookCostTest {
     /** Kept, since looking it up allocates too. */

@@ -53,16 +53,15 @@ class ReloadTurnTest {
 
     /**
      * Through {@link ReloadTurn#preflight()} itself, which reads the server's world and world folder: a stand-in server
-     * gives them. The roster's look is static and made once, so it is reset for this test and put back
-     * after it. A preflight that asked {@code refusal()} directly at each start would refuse the second start here, as the first check's pack
-     * is by then in its folder.
+     * gives them. The roster's look is static and made once, so it is reset for this test and put back after it. A
+     * preflight that asked {@code refusal()} directly at each start would refuse the second start here, as the first
+     * check's pack is by then in its folder; one that never looked would leave the roster's {@code looked} false.
      */
     @Test
     void preflightLooksOnceAndASecondStartAfterTheFirstChecksPackIsNotRefused(@TempDir Path container)
             throws Exception {
         // Bukkit.setServer asks more of a server than the stand-in answers (it threw NoSuchElementException):
         // the field is what Bukkit's statics read. The server and the roster's look are put back as they were.
-        // This shows "one look, kept": a preflight that never looked at all would pass it too.
         Field server = Bukkit.class.getDeclaredField("server");
         server.setAccessible(true);
         Object serverBefore = server.get(null);
@@ -76,6 +75,7 @@ class ReloadTurnTest {
             looked.set(roster, false);
             refusal.set(roster, null);
             askPreflightTwice(container);
+            assertTrue((boolean) looked.get(roster), "the first start made the roster's look");
         } finally {
             server.set(null, serverBefore);
             looked.set(roster, lookedBefore);
