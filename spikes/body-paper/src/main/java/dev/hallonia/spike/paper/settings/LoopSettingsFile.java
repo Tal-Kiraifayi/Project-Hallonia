@@ -28,7 +28,7 @@ public final class LoopSettingsFile {
      * The platform's nested sections as plain maps, at every depth, so the core sees only plain Java values. The
      * companion's settings are made plain the same way ({@link CompanionSettingsFile}).
      */
-    public static Object plain(Object value) {
+    static Object plain(Object value) {
         if (value instanceof ConfigurationSection section) {
             Map<String, Object> map = new LinkedHashMap<>();
             section.getValues(false).forEach((key, nested) -> map.put(key, plain(nested)));

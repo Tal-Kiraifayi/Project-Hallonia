@@ -1,11 +1,9 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.loop.LoopSettings;
-import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
-import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
