@@ -1,43 +1,44 @@
 package dev.hallonia.spike.core;
 
 /**
- * When a sprinting body's kept speed is scaled up to a sprinting player's. The game slows a body in water by its
- * walking share (0.8) after each tick; a sprinting player keeps 0.9. Walking the body adds the push to its velocity
- * between two of its ticks, so the speed it kept is scaled by the carry (0.9 over 0.8) first, and then the push is
- * added: the speed before the next move is the player's {@code 0.9 w + push}, equal, not near.
+ * Makes good what the game takes from a sprinting body in water. The game slows a body by its walking share (0.8)
+ * after each tick in water; a sprinting player keeps {@code K}, 0.9 for a bare one. The walker sets the body's speed
+ * between two of its ticks, so it can lift the speed the tick left to what a sprinting player has.
  *
- * <p>It scales only when the body was ticked once since the last ask (age one higher: a body the server holds, or
- * a second ask in one tick, has no slowdown to make good and is never scaled again), at a sprint both times and in
- * water both times. One instance belongs to one body. Nothing here knows a game class.
+ * <p>The rule. With {@code s} the horizontal speed the walker itself set at the last ask, {@code v} the speed now and
+ * {@code r} the sprint's keep over the walk's: the new speed is {@code max(v, min(v r, K s))}, its direction as it
+ * was. Still water: {@code v} is 0.8 s, so it is 0.9 s, a player's, exactly. A tick that kept more than K s (an air
+ * tick, 0.91; Dolphin's Grace, 0.96; a knock) is left as the game made it, so nothing is made faster than a player's
+ * by it. A body a wall stopped is made good by {@code r} at most, and never above K s. A body the server did not tick
+ * has {@code v = s}, which is above K s: nothing happens.
  *
- * <p>Why in water at the last ask too: the game decides at the start of a tick which way it travels, but
- * {@code LivingEntity.checkFallDamage}, inside the move, refreshes the water state of a body that was not in water.
- * A body that falls in water is read as in water right after a tick that kept the air's 0.91, not the water's 0.8;
- * scaling that tick's speed by 1.125 would be a gain (0.91 times 1.125 is 1.02). A tick that began in water is one
- * that began after an ask that read water, so that is the test.
+ * <p>What the bound cannot see, and so is a condition: a tick that began on land kept the ground's 0.546 or so, below
+ * K s, so the water has to have been read at the last ask too; the tick has to be read in water now (a dry read is
+ * an air tick); both asks have to be at a sprint (after a walk, the tick before kept the walk's 0.8 as a player's
+ * would). One instance belongs to one body. Nothing here knows a game class.
  *
- * <p>What is left: not exact where something else changes the speed between a tick and the ask (a knockback, a
- * plugin's push): that part is scaled too, once. On the ask after a body left the water, the push is the water's
- * 0.02, not the air's 0.026, because the body is read as in water one tick late: the body is short of a player by
- * that 0.006 once, and about 4 percent short at the worst for a body that bobs.
+ * <p>Not exact: a current's push, added before the move, is made good only up to K s; a knock between the tick and
+ * the ask is left as it is; a wall in the air is made good by {@code r} of what it left (it never adds more than
+ * 12.5 percent of that).
  */
 public final class WaterCarry {
-    private boolean asked;
-    private int ageAtLastAsk;
-    private Gait gaitAtLastAsk = Gait.WALKING;
-    private boolean inWaterAtLastAsk;
+    private double speedSet;
+    private Gait gaitSet = Gait.WALKING;
+    private boolean inWaterSet;
 
-    /** The factor for the speed the body kept: the carry, or 1. Ask once a push, with the body's age. */
-    public double factorAt(int ageInTicks, Gait gait, boolean inWater, double carry) {
-        if (asked && ageInTicks == ageAtLastAsk) {
+    /** The factor for the horizontal speed the tick left: 1 when nothing is made good. */
+    public double factor(double speedNow, Gait gait, boolean inWater, double sprintKeep, double carry) {
+        boolean sprintedInWater = gait == Gait.SPRINTING && gaitSet == Gait.SPRINTING && inWater && inWaterSet;
+        if (!sprintedInWater || speedNow <= 0.0) {
             return 1.0;
         }
-        boolean scaled = asked && ageInTicks == ageAtLastAsk + 1
-                && gait == Gait.SPRINTING && gaitAtLastAsk == Gait.SPRINTING && inWater && inWaterAtLastAsk;
-        asked = true;
-        ageAtLastAsk = ageInTicks;
-        gaitAtLastAsk = gait;
-        inWaterAtLastAsk = inWater;
-        return scaled ? carry : 1.0;
+        return Math.max(speedNow, Math.min(speedNow * carry, sprintKeep * speedSet)) / speedNow;
+    }
+
+    /** Remembers the horizontal speed the walker left the body at, once the push is added, and how it was read. */
+    public void remember(double speedSet, Gait gait, boolean inWater) {
+        this.speedSet = speedSet;
+        this.gaitSet = gait;
+        this.inWaterSet = inWater;
     }
 }

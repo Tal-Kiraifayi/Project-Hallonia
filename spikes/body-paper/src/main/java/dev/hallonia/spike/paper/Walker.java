@@ -14,13 +14,15 @@ import org.bukkit.util.Vector;
  * The only public way to walk a mannequin on Paper: turn it, then add to its velocity each tick by what
  * vanilla's travel() would add for a full forward input (water, ground friction or air).
  *
- * <p>Sprinting is walked as a sprinting player moves (issue 195): a bigger push in the air, and in water the speed
- * the game kept at its walking 0.8 is scaled up to a sprinting player's 0.9 before the push ({@link WaterCarry}).
+ * <p>Sprinting is walked as a sprinting player moves (issue 195): a bigger push in the air (not in lava, where the
+ * game gives a sprinting player the 0.02 of a walk), and in water the speed the game kept at its walking 0.8 is lifted
+ * to a sprinting player's 0.9 before the push ({@link WaterCarry}).
  *
  * @platform.paper sprint-like-a-player: The API cannot mark a mannequin as sprinting (only Player#setSprinting), and
  *     the game takes its sprinting numbers only for a body that is. So the plugin adds the air push of a sprint
- *     itself, and in water scales the horizontal speed the body kept by 0.9/0.8 (from the attribute for water
- *     movement efficiency, one for Dolphin's Grace) before adding the push. Hypothesis: no server has run it.
+ *     itself, and in water lifts the horizontal speed the body kept to at most 0.9 of the speed the walker set at the
+ *     last walk (the keep from the attribute for water movement efficiency, and Dolphin's Grace) before adding the
+ *     push. Hypothesis: no server has run it.
  * @platform.paper walk: The API can read the movement input but not set it, so the body is walked by adding
  *     to its velocity each tick, using the game's own acceleration rule. Tested: same distances as NeoForge.
  */
@@ -36,7 +38,7 @@ final class Walker {
     private final Mannequin mannequin;
     private final WaterCarry waterCarry = new WaterCarry();
 
-    /** One walker belongs to one body: it remembers the age at which it last walked it. */
+    /** One walker belongs to one body: it remembers the speed it set at the last walk. */
     Walker(Mannequin mannequin) {
         this.mannequin = mannequin;
     }
@@ -49,27 +51,34 @@ final class Walker {
     /** One tick of walking straight ahead in the direction of {@code yaw} (Minecraft degrees: 0 is +Z, -90 is +X). */
     void step(float yaw, Gait gait) {
         mannequin.setBodyYaw(yaw);
+        boolean inWater = mannequin.isInWater();
         double push = acceleration(gait) * INPUT_DAMPING;
         double radians = Math.toRadians(yaw);
-        double keep = waterCarry.factorAt(mannequin.getTicksLived(), gait, mannequin.isInWater(), carry());
         Vector velocity = mannequin.getVelocity();
-        mannequin.setVelocity(new Vector(velocity.getX() * keep - Math.sin(radians) * push, velocity.getY(),
-                velocity.getZ() * keep + Math.cos(radians) * push));
+        double keep = madeGood(velocity, gait, inWater);
+        double x = velocity.getX() * keep - Math.sin(radians) * push;
+        double z = velocity.getZ() * keep + Math.cos(radians) * push;
+        mannequin.setVelocity(new Vector(x, velocity.getY(), z));
+        waterCarry.remember(Math.hypot(x, z), gait, inWater);
     }
 
-    /** Sprint's share kept in water over the walk's, for what the body wears and is under now. */
-    private double carry() {
-        AttributeInstance efficiency = mannequin.getAttribute(Attribute.WATER_MOVEMENT_EFFICIENCY);
-        return GaitPhysics.waterCarry(efficiency == null ? 0.0 : efficiency.getValue(), mannequin.isOnGround(),
-                mannequin.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE));
+    /** The factor that makes good the water's walking slowdown of what the last tick left (see {@link WaterCarry}). */
+    private double madeGood(Vector velocity, Gait gait, boolean inWater) {
+        AttributeInstance attribute = mannequin.getAttribute(Attribute.WATER_MOVEMENT_EFFICIENCY);
+        double efficiency = attribute == null ? 0.0 : attribute.getValue();
+        boolean onGround = mannequin.isOnGround();
+        boolean grace = mannequin.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE);
+        return waterCarry.factor(Math.hypot(velocity.getX(), velocity.getZ()), gait, inWater,
+                GaitPhysics.waterKeep(Gait.SPRINTING, efficiency, onGround, grace),
+                GaitPhysics.waterCarry(efficiency, onGround, grace));
     }
 
     private double acceleration(Gait gait) {
         if (mannequin.isInWater()) {
-            return GaitPhysics.WATER_PUSH;
+            return GaitPhysics.FLUID_PUSH;
         }
         if (!mannequin.isOnGround()) {
-            return GaitPhysics.airPush(gait);
+            return mannequin.isInLava() ? GaitPhysics.FLUID_PUSH : GaitPhysics.airPush(gait);
         }
         // The body's own column: a valid body has its chunk at full load (MannequinBody), so this read loads nothing.
         Block below = mannequin.getLocation().subtract(0.0, 0.500001, 0.0).getBlock();

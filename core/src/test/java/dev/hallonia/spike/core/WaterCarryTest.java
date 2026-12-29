@@ -5,154 +5,212 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * The model: a tick, then an ask. The player keeps its share of the speed before the move (water 0.9 at a sprint,
+ * air 0.91, Dolphin's Grace 0.96) and gets the push of the tick after (water 0.02, air 0.026). The body is kept by
+ * the game's share (water 0.8, the others as the player's) and is asked what it reads: in water or not, and the keep
+ * and carry it works out then.
+ */
 class WaterCarryTest {
+    private static final double KEEP = 0.9;
     private static final double CARRY = 0.9 / 0.8;
-    private static final double PUSH = 0.02;
-    private static final double TOP_SPEED = PUSH / (1.0 - 0.9);
+    private static final double WATER_PUSH = 0.02;
+    private static final double AIR_PUSH = 0.026;
+    private static final double TOP_SPEED = WATER_PUSH / (1.0 - KEEP);
+    private static final double EXACT = 1e-12;
 
     @Test
-    void theFirstCallScalesNothing() {
-        assertEquals(1.0, new WaterCarry().factorAt(5, Gait.SPRINTING, true, CARRY), 0.0);
+    void whatTheFirstAskReadsIsNeverMadeGood() {
+        assertEquals(1.0, new WaterCarry().factor(0.1, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
     @Test
-    void aSprintOnTheNextAgeInWaterIsScaled() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.SPRINTING, true, CARRY);
-        assertEquals(CARRY, carry.factorAt(6, Gait.SPRINTING, true, CARRY), 0.0);
+    void aSprintedTickInStillWaterIsMadeGoodToAPlayersNineTenths() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(0.9 * 0.2, 0.8 * 0.2 * carry.factor(0.8 * 0.2, Gait.SPRINTING, true, KEEP, CARRY), EXACT);
     }
 
     @Test
-    void walkingIsNeverScaled() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.WALKING, true, CARRY);
-        assertEquals(1.0, carry.factorAt(6, Gait.WALKING, true, CARRY), 0.0);
+    void anAirTickIsLeftAsTheGameMadeIt() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.91 * 0.2, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
     @Test
-    void aSprintAfterAWalkIsNotScaled() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.WALKING, true, CARRY);
-        assertEquals(1.0, carry.factorAt(6, Gait.SPRINTING, true, CARRY), 0.0);
+    void aTickWithDolphinsGraceIsLeftEvenWhenTheGraceHasEndedByTheAsk() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.96 * 0.2, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
     @Test
-    void aWalkAfterASprintIsNotScaled() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.SPRINTING, true, CARRY);
-        assertEquals(1.0, carry.factorAt(6, Gait.WALKING, true, CARRY), 0.0);
+    void aKnockThatLeftMoreThanTheSprintKeepsIsLeftAsItIs() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.8 * 0.2 + 0.3, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
     @Test
-    void outOfWaterIsNotScaled() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.SPRINTING, true, CARRY);
-        assertEquals(1.0, carry.factorAt(6, Gait.SPRINTING, false, CARRY), 0.0);
+    void aBodyTheServerDidNotTickIsLeftAndSoIsOneAskedTwiceInATick() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.2, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
     @Test
-    void askedAgainAtTheSameAgeItScalesNothingAndKeepsTheFirstAnswer() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.SPRINTING, true, CARRY);
-        assertEquals(CARRY, carry.factorAt(6, Gait.SPRINTING, true, CARRY), 0.0);
-        for (int again = 0; again < 20; again++) {
-            assertEquals(1.0, carry.factorAt(6, Gait.SPRINTING, true, CARRY), 0.0, "call " + again);
-        }
-        assertEquals(CARRY, carry.factorAt(7, Gait.SPRINTING, true, CARRY), 0.0);
+    void aBodyAWallStoppedIsMadeGoodByTheCarryAtMost() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.0, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
+        assertEquals(0.9 * 0.1, 0.8 * 0.1 * carry.factor(0.8 * 0.1, Gait.SPRINTING, true, KEEP, CARRY), EXACT);
     }
 
     @Test
-    void aSkippedAgeIsNotScaledBecauseTheBodyWasSlowedMoreThanOnce() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(5, Gait.SPRINTING, true, CARRY);
-        assertEquals(1.0, carry.factorAt(7, Gait.SPRINTING, true, CARRY), 0.0);
+    void aTickThatBeganOnLandIsNotMadeGoodBecauseItsKeepWasNotTheWaters() {
+        WaterCarry carry = asked(Gait.SPRINTING, false, 0.28);
+        assertEquals(1.0, carry.factor(0.546 * 0.28, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
     }
 
-    /** The player: the push, the move, then the slowdown of 0.9; the speed before the move settles at 0.2. */
     @Test
-    void aHundredTicksOfACleanSprintGoTheSameWayAsAPlayersAndEndAtTheTopSpeed() {
-        WaterCarry carry = new WaterCarry();
-        double player = 0.0;
-        double stored = 0.0;
-        double body = 0.0;
-        for (int age = 0; age < 100; age++) {
-            player = player * 0.9 + PUSH;
-            body = stored * carry.factorAt(age, Gait.SPRINTING, true, CARRY) + PUSH;
-            stored = body * 0.8;
-            assertEquals(player, body, 1e-12, "age " + age);
-        }
-        assertTrue(body <= TOP_SPEED, "never above the top speed " + body);
-        assertEquals(TOP_SPEED, body, 1e-4);
+    void aDryReadIsAnAirTickAndNotMadeGood() {
+        WaterCarry carry = asked(Gait.SPRINTING, true, 0.2);
+        assertEquals(1.0, carry.factor(0.8 * 0.2, Gait.SPRINTING, false, KEEP, CARRY), 0.0);
     }
 
-    /** A body held by the server is asked many times at one age and spends no push; it must not grow. */
     @Test
-    void aBodyHeldAndAskedManyTimesNeverGoesAboveTheTopSpeed() {
-        WaterCarry carry = new WaterCarry();
-        double stored = 0.0;
-        double body = 0.0;
-        double fastest = 0.0;
-        int age = 0;
-        int pushedAge = -1;
+    void aWalkIsNeverMadeGoodNorIsASprintThatFollowsOne() {
+        assertEquals(1.0, asked(Gait.WALKING, true, 0.1).factor(0.08, Gait.WALKING, true, KEEP, CARRY), 0.0);
+        assertEquals(1.0, asked(Gait.WALKING, true, 0.1).factor(0.08, Gait.SPRINTING, true, KEEP, CARRY), 0.0);
+        assertEquals(1.0, asked(Gait.SPRINTING, true, 0.1).factor(0.08, Gait.WALKING, true, KEEP, CARRY), 0.0);
+    }
+
+    @Test
+    void aHundredTicksOfStillWaterGoTheSameWayAsAPlayersAndEndAtTheTopSpeed() {
+        Model model = new Model();
         for (int tick = 0; tick < 100; tick++) {
-            if (tick % 7 != 3) {
-                stored = body * 0.8;
-                age++;
-            }
-            for (int call = 0; call < 3; call++) {
-                double factor = carry.factorAt(age, Gait.SPRINTING, true, CARRY);
-                if (pushedAge != age) {
-                    body = stored * factor + PUSH;
-                    pushedAge = age;
-                }
-            }
-            fastest = Math.max(fastest, body);
+            model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+            assertEquals(model.player, model.body, EXACT, "tick " + tick);
         }
-        assertTrue(fastest <= TOP_SPEED, "fastest " + fastest);
-        assertTrue(fastest > 0.19, "it still gets there " + fastest);
+        assertTrue(model.body <= TOP_SPEED, "never above the top speed " + model.body);
+        assertEquals(TOP_SPEED, model.body, 1e-4);
     }
 
-    /** The tick that falls into water kept the air's 0.91, read as in water afterwards: not scaled. */
+    /** Ysera's case: out of the water read wet, one air tick, back in and read wet again, for 200 ticks. */
     @Test
-    void theTickOfFallingInIsNotScaledButTheNextIs() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(1, Gait.SPRINTING, false, CARRY);
-        assertEquals(1.0, carry.factorAt(2, Gait.SPRINTING, true, CARRY), 0.0, "the tick that fell in");
-        assertEquals(CARRY, carry.factorAt(3, Gait.SPRINTING, true, CARRY), 0.0, "the first tick in water");
-    }
-
-    /**
-     * A body bobbing at the surface for 200 ticks, eight in water, three in the air and one that falls in, over and
-     * over. The player's speed before each move is the model: the game's keep for the tick (0.9 in water at a
-     * sprint, 0.91 in the air) and the push of the tick after (0.02 in water, 0.026 in the air). The body keeps 0.8
-     * in water, and is read as in water after the tick that fell in. It is never faster than the player, and not
-     * more than 5 percent slower once it has settled.
-     */
-    @Test
-    void aBodyBobbingForTwoHundredTicksIsNeverFasterThanAPlayerAndNearlyAsFast() {
-        WaterCarry carry = new WaterCarry();
-        carry.factorAt(0, Gait.SPRINTING, true, CARRY);
-        double player = 0.02;
-        double body = 0.02;
+    void oneAirTickBetweenTwoWetReadsAlternatingForTwoHundredTicksIsNeverFasterThanAPlayer() {
+        Model model = new Model();
         for (int tick = 0; tick < 200; tick++) {
-            double playerKept = player * (startsInWater(tick) ? 0.9 : 0.91);
-            double bodyKept = body * (startsInWater(tick) ? 0.8 : 0.91);
-            boolean readInWater = startsInWater(tick) || fallsInAt(tick);
-            double factor = carry.factorAt(tick + 1, Gait.SPRINTING, readInWater, CARRY);
-            player = playerKept + (startsInWater(tick + 1) ? 0.02 : 0.026);
-            body = bodyKept * factor + (readInWater ? 0.02 : 0.026);
-            assertTrue(body <= player + 1e-12, "tick " + tick + ": body " + body + " player " + player);
-            if (tick > 30) {
-                assertTrue(body >= 0.95 * player, "tick " + tick + ": body " + body + " player " + player);
+            boolean waterTick = tick % 2 == 0;
+            double next = waterTick ? AIR_PUSH : WATER_PUSH;
+            model.tick(waterTick ? 0.9 : 0.91, waterTick ? 0.8 : 0.91, true, WATER_PUSH, next);
+            assertTrue(model.body <= model.player + EXACT, "tick " + tick + " " + model.body + " " + model.player);
+            if (tick > 20) {
+                assertTrue(model.body >= 0.85 * model.player, "tick " + tick + " " + model.body + " " + model.player);
             }
         }
     }
 
-    private static boolean startsInWater(int tick) {
-        return tick % 12 < 8;
+    @Test
+    void graceEndingBetweenTwoAsksIsNeverFasterThanAPlayer() {
+        Model model = new Model();
+        for (int tick = 0; tick < 20; tick++) {
+            model.tick(0.96, 0.96, true, WATER_PUSH, WATER_PUSH, 0.96, 1.0);
+            assertEquals(model.player, model.body, EXACT, "tick " + tick);
+        }
+        model.tick(0.96, 0.96, true, WATER_PUSH, WATER_PUSH);
+        assertEquals(model.player, model.body, EXACT, "the tick that had the grace, asked without it");
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertTrue(model.body <= model.player + EXACT);
     }
 
-    private static boolean fallsInAt(int tick) {
-        return tick % 12 == 11;
+    @Test
+    void aKnockInWaterIsNeverFasterThanAPlayer() {
+        Model model = settledInWater();
+        model.knock(0.3);
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertTrue(model.body <= model.player + EXACT, model.body + " " + model.player);
+    }
+
+    @Test
+    void aWallThatStopsTheBodyInWaterGivesAPlayersSpeedAndHalfAWallToo() {
+        Model model = settledInWater();
+        model.wall(0.5);
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertEquals(model.player, model.body, EXACT, "half a wall");
+        model.wall(0.0);
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertEquals(model.player, model.body, EXACT, "a whole wall");
+    }
+
+    @Test
+    void aCurrentWithTheBodyIsNeverFasterThanAPlayer() {
+        Model model = settledInWater();
+        model.current(0.014);
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertTrue(model.body <= model.player + EXACT, model.body + " " + model.player);
+    }
+
+    @Test
+    void aCurrentAgainstTheBodyIsMadeGoodExactly() {
+        Model model = settledInWater();
+        model.current(-0.014);
+        model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        assertEquals(model.player, model.body, EXACT);
+    }
+
+    private static Model settledInWater() {
+        Model model = new Model();
+        for (int tick = 0; tick < 30; tick++) {
+            model.tick(0.9, 0.8, true, WATER_PUSH, WATER_PUSH);
+        }
+        return model;
+    }
+
+    private static WaterCarry asked(Gait gait, boolean inWater, double speed) {
+        WaterCarry carry = new WaterCarry();
+        carry.remember(speed, gait, inWater);
+        return carry;
+    }
+
+    /** A sprinting player and a sprinting body, side by side, speeds before the move. */
+    private static final class Model {
+        private final WaterCarry carry = new WaterCarry();
+        private double player = WATER_PUSH;
+        private double body = WATER_PUSH;
+        private double current;
+        private double left = 1.0;
+        private double knock;
+
+        Model() {
+            carry.remember(body, Gait.SPRINTING, true);
+        }
+
+        void tick(double playerKeep, double bodyKeep, boolean readInWater, double bodyPush, double playerPush) {
+            tick(playerKeep, bodyKeep, readInWater, bodyPush, playerPush, KEEP, CARRY);
+        }
+
+        void tick(double playerKeep, double bodyKeep, boolean readInWater, double bodyPush, double playerPush,
+                double keepAtTheAsk, double carryAtTheAsk) {
+            double kept = bodyKeep * (body + current) * left + knock;
+            double playerKept = playerKeep * (player + current) * left + knock;
+            current = 0.0;
+            left = 1.0;
+            knock = 0.0;
+            double factor = carry.factor(kept, Gait.SPRINTING, readInWater, keepAtTheAsk, carryAtTheAsk);
+            body = kept * factor + bodyPush;
+            player = playerKept + playerPush;
+            carry.remember(body, Gait.SPRINTING, readInWater);
+        }
+
+        /** A current's push, added before the move of the next tick. */
+        void current(double speed) {
+            current = speed;
+        }
+
+        /** A knock, added after the next tick's slowdown and before the ask. */
+        void knock(double speed) {
+            knock = speed;
+        }
+
+        /** The share of the speed a wall leaves in the next tick's move, before its slowdown. */
+        void wall(double share) {
+            left = share;
+        }
     }
 }

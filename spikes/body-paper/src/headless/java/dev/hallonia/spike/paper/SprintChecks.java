@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Gait;
 import java.util.List;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.util.Vector;
 
 /**
  * Checks that a companion sprints as a player does (issue 195, the owner's ruling "Like a player"): the push in the
@@ -168,11 +169,13 @@ final class SprintChecks {
      * that bobs spends at most a third of its ticks in the air, so a walk's mean is under 0.098 + (0.218 - 0.098) / 3 =
      * 0.138. A sprint in water settles at {@code 0.0196 / (1 - 0.9)}, 0.196 and in the air at
      * {@code 0.02548 / (1 - 0.91)}, 0.283, so a sprinting player's mean is above 0.15 once up to speed, never above
-     * 0.283. (2) The walk after each fall into water (read as out of water at the walk before, in water now). The
-     * tick of the fall began in the air and kept 0.91, not the water's 0.8, so there is no slowdown to make good: the
-     * walk adds the water's push only, {@code 0.02 * 0.98 = 0.0196}, to the speed across (the tolerance 0.0001 is
-     * float rounding). A walk that scales it as well adds 0.0196 + 0.125 of the speed, about 0.045 more. At least one
-     * such fall must happen, or the check says so and fails: the drop in from above makes the first.
+     * 0.283. (2) Every tick that began out of the water, told by what the body did and not by what was read: it
+     * kept the air's 0.91 of the speed the walker had set (a share above 0.855, half way between 0.8 and 0.91), not
+     * the water's 0.8. There is no slowdown to make good after it, so the walk adds only its push to the speed
+     * (0.0196 read in water, 0.02548 in the air; the tolerance 0.0001 is float rounding). A walk that makes it good
+     * as well adds 0.125 of the speed more, about 0.02. At least one such tick must happen, or the check says so and
+     * fails: the drop in from above makes them. A body that leaves the water and falls straight back in, read wet
+     * both times, counts the same way if it happens.
      *
      * @platform.paper sprint-like-a-player: see Walker. Hypothesis: not run on a server.
      */
@@ -184,11 +187,13 @@ final class SprintChecks {
         private static final double ABOVE_A_WALK = 0.15;
         private static final double BELOW_THE_AIR_TOP = 0.283;
         private static final double TOLERANCE = 0.0001;
+        private static final double AIR_SHARE_FROM = 0.855;
+        private static final double MIN_SPEED_SET = 0.05;
         private Mannequin mannequin;
         private Walker walker;
         private double xAtStart;
-        private boolean wasInWater;
-        private int fallsIntoWater;
+        private double speedSet;
+        private int ticksBeganOutOfWater;
         private double mostOverThePush;
 
         @Override
@@ -230,14 +235,17 @@ final class SprintChecks {
             boolean inWater = mannequin.isInWater();
             mannequin.setJumping(inWater);
             mannequin.setRotation(Arena.FACING_PLUS_X, 0.0F);
-            double before = mannequin.getVelocity().getX();
+            Vector kept = mannequin.getVelocity();
+            double speedNow = Math.hypot(kept.getX(), kept.getZ());
             walker.step(Arena.FACING_PLUS_X, Gait.SPRINTING);
-            if (inWater && !wasInWater) {
-                fallsIntoWater++;
-                double added = mannequin.getVelocity().getX() - before;
-                mostOverThePush = Math.max(mostOverThePush, added - WATER_PUSH);
+            Vector set = mannequin.getVelocity();
+            double speedAfter = Math.hypot(set.getX(), set.getZ());
+            if (speedSet > MIN_SPEED_SET && speedNow / speedSet > AIR_SHARE_FROM && speedNow / speedSet < 1.0) {
+                ticksBeganOutOfWater++;
+                double push = inWater ? WATER_PUSH : SPRINTING_AIR_PUSH;
+                mostOverThePush = Math.max(mostOverThePush, speedAfter - speedNow - push);
             }
-            wasInWater = inWater;
+            speedSet = speedAfter;
             double x = mannequin.getLocation().getX();
             if (tick == FROM_TICK) {
                 xAtStart = x;
@@ -247,11 +255,11 @@ final class SprintChecks {
             }
             double mean = (x - xAtStart) / (AT_TICK - FROM_TICK);
             String detail = Checks.fmt("%.4f blocks a tick across ticks %d to %d (more than %.2f, at most %.3f); %d"
-                    + " falls into water, the walk after one added at most %.5f over the push %.4f (at most %.4f)",
-                    mean, FROM_TICK, AT_TICK, ABOVE_A_WALK, BELOW_THE_AIR_TOP, fallsIntoWater, mostOverThePush,
-                    WATER_PUSH, TOLERANCE);
-            if (fallsIntoWater == 0) {
-                return Outcome.fail("the body never fell into water, so the walk after a fall was not read: " + detail);
+                    + " ticks began out of the water, the walk after one added at most %.5f over its push (at most"
+                    + " %.4f)", mean, FROM_TICK, AT_TICK, ABOVE_A_WALK, BELOW_THE_AIR_TOP, ticksBeganOutOfWater,
+                    mostOverThePush, TOLERANCE);
+            if (ticksBeganOutOfWater == 0) {
+                return Outcome.fail("no tick began out of the water, so the walk after one was not read: " + detail);
             }
             boolean right = mean > ABOVE_A_WALK && mean <= BELOW_THE_AIR_TOP && mostOverThePush <= TOLERANCE;
             return right ? Outcome.pass(detail) : Outcome.fail(detail);

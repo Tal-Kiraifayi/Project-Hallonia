@@ -10,8 +10,8 @@ package dev.hallonia.spike.core;
  * Dolphin's Grace 0.96; water movement efficiency blends it towards 0.54600006, by half as much off the ground).
  */
 public final class GaitPhysics {
-    /** The push in water, at any pace ({@code travelInWater}'s own 0.02). */
-    public static final double WATER_PUSH = 0.02;
+    /** The push in water and in lava, at any pace ({@code travelInWater} and {@code travelInLava}'s own 0.02). */
+    public static final double FLUID_PUSH = 0.02;
     /** The push in the air of a walking player. */
     public static final double WALKING_AIR_PUSH = 0.02;
     /** The push in the air of a sprinting player. */
