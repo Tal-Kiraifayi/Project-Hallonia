@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.paper.owner.Locations;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Mannequin;

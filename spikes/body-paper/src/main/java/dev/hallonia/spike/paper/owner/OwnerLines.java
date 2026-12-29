@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper.lines;
+package dev.hallonia.spike.paper.owner;
 
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.paper.items.Items;

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.owner.Owner;
 import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.Location;

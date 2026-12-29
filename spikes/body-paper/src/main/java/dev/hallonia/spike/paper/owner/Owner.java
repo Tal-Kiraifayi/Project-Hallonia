@@ -1,8 +1,7 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.owner;
 
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Position;
-import dev.hallonia.spike.paper.lines.OwnerLines;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
  * sleep and return rules run with nobody online. What the core's rules ask of an owner is the core's own port; this
  * adds what only the Paper side asks, and answers the port's place and facing from {@link #location()}.
  */
-interface Owner extends dev.hallonia.spike.core.Owner {
+public interface Owner extends dev.hallonia.spike.core.Owner {
     /** Where the owner is and which way they look. A sleeping owner is in the head block of their bed. */
     Location location();
 

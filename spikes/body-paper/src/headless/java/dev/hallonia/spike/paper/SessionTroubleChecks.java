@@ -5,6 +5,9 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.PassingOwner;
+import dev.hallonia.spike.paper.owner.SeatedOwner;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -169,7 +172,7 @@ final class SessionTroubleChecks {
             Owner seated = new SeatedOwner(seat);
             return new PassingOwner() {
                 @Override
-                Owner owner() {
+                public Owner owner() {
                     fault.asked++;
                     if (fault.onEveryAsk) {
                         throw staged(fault);

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;

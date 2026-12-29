@@ -4,6 +4,7 @@ import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.paper.owner.Locations;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;

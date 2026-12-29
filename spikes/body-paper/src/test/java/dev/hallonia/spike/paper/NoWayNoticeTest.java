@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
