@@ -2006,8 +2006,9 @@ final class AiOrderChecks {
 
         @Override
         public String claim() {
-            return "On a request screen that was open when the server's data was reloaded, a line picked and a hand-over "
-                    + "clicked start no errand and move nothing; on one opened after it both are taken";
+            return "On a request screen that was open when the server's data was reloaded, a line picked and a "
+                    + "hand-over clicked start no errand and move nothing; on screens opened after it both are taken: "
+                    + "an order closes its screen, so the line is picked on one opened anew";
         }
 
         @Override
@@ -2044,14 +2045,20 @@ final class AiOrderChecks {
             expectEqual(2, owner.player.tradeScreensOpened(), "request screens opened, the one after the reload included");
             boolean newHandOver = onMain(this::isHandOverTaken);
             String slotsAfter = onMain(this::inPriceSlots);
-            boolean newLine = onMain(() -> isLineTaken(line));
+            // An accepted order closes its screen a tick later, as in the game: the line is picked on a screen opened
+            // anew, in the same call that opens it, so that no tick comes between.
+            boolean newLine = onMain(() -> {
+                owner.type("trade");
+                return isLineTaken(firstCraftFromThePackAlone());
+            });
+            expectEqual(3, owner.player.tradeScreensOpened(), "request screens opened, the one for the line included");
             expect(newHandOver && newLine,
                     "the new screen took the hand-over: " + newHandOver + ", the line: " + newLine);
             expect(onMain(() -> owner.companion().workload().hasErrand()), "no errand was started from the new screen");
             expect(!slotsAfter.contains("coal") && !slotsAfter.contains("stick"),
                     "the price slots still held " + slotsAfter);
             seen.add("the screen open at the reload took neither line " + line
-                    + " nor the torch's result; the one after it both");
+                    + " nor the torch's result; the screens after it both");
         }
 
         private int firstCraftFromThePackAlone() {

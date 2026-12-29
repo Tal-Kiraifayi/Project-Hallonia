@@ -327,7 +327,7 @@ From earlier play and the evaluation. None is a pass line.
 
 - Nothing is said in chat at the moment a request is typed with an AI attached; the first sign is the companion acting, or the line of the order. Did that feel broken?
 - One request colouring the next: in the evaluation one run carried a count from one request into the next. The loop is one session with many requests.
-- `/companion trade` opens the request screen only within the reach of a chest, 8.5 blocks, and a screen out of reach closes by itself (issue 115, Hypothesis until played; see `known-issues.md`).
+- `/companion trade` opens the request screen only within the reach of a chest, 8.5 blocks, and a screen out of reach closes by itself (issue 115, Tested on a server without a person playing; see `known-issues.md`).
 - A companion's work in hand and backlog are not kept across the owner's leaving or a server stop (known issues, LIM-5); their pack, health and hunger are.
 - A player who types `/companion fresh` loses their companion's AI until they start it again. This is how the contract has it; it goes to the gate as an observation.
 
