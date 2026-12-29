@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The owner package (issue 129, step 3), at 9a361ec2960ac249e391decaecfada9ac2d57dd3. Five passes of Paper and five of NeoForge.
-  BASELINE: 9a361ec2960ac249e391decaecfada9ac2d57dd3
+  # Small findings, collected (2026-12-29), at 795d21434460d2f6b85094d53347de2b076b8ee4. Five passes of Paper and five of NeoForge.
+  BASELINE: 795d21434460d2f6b85094d53347de2b076b8ee4
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 9a361ec2960ac249e391decaecfada9ac2d57dd3
+  RELOAD_COMMIT: 795d21434460d2f6b85094d53347de2b076b8ee4
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
