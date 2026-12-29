@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.EarlierBuild;
+import dev.hallonia.spike.core.EarlierDataFolder;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.StartMode;

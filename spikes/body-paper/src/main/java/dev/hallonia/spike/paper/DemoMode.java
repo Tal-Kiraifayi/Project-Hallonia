@@ -19,6 +19,7 @@ import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.core.EarlierDataFolder;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.OwnerLine;

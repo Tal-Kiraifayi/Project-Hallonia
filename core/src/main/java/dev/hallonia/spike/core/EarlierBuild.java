@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,16 +12,16 @@ import java.util.function.Predicate;
  * are all loaded before any is enabled, and the plugins folder is looked through as well, for a JAR the server could not
  * load.
  */
-final class EarlierBuild {
-    static final String PLUGIN_NAME = "HalloniaBodySpike";
+public final class EarlierBuild {
+    public static final String PLUGIN_NAME = "HalloniaBodySpike";
     /** The earlier builds' JARs: the owner's and the checks'. */
-    static final List<String> JAR_NAMES = List.of("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar");
+    public static final List<String> JAR_NAMES = List.of("hallonia-body-spike.jar", "hallonia-body-spike-checks.jar");
 
     private EarlierBuild() {
     }
 
     /** The one error line, with what to delete, or empty if the earlier build is not beside this plugin. */
-    static Optional<String> refusal(Predicate<String> pluginIsLoaded, Path pluginsFolder) {
+    public static Optional<String> refusal(Predicate<String> pluginIsLoaded, Path pluginsFolder) {
         boolean loaded = pluginIsLoaded.test(PLUGIN_NAME);
         List<String> jars = JAR_NAMES.stream().filter(name -> Files.exists(pluginsFolder.resolve(name))).toList();
         if (!loaded && jars.isEmpty()) {
@@ -40,7 +40,7 @@ final class EarlierBuild {
     }
 
     /** For the unit test and the plugin alike: the plugins folder of a data folder. */
-    static Path pluginsFolderOf(Path dataFolder) {
+    public static Path pluginsFolderOf(Path dataFolder) {
         Path parent = dataFolder.toAbsolutePath().getParent();
         return parent == null ? dataFolder : parent;
     }
