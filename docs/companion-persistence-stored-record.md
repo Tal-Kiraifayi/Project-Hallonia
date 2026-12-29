@@ -692,7 +692,7 @@ belongs to the login, not to the companion.
 - **What is said of it.** To the owner: "(name)'s saved pack can't be read: (cause). That isn't supported, so they came
   with an empty pack." With the cause "it was saved by a newer version of the server" the words are Confirmed: the
   owner, 2026-12-28, "Yes, keep them (Recommended)". The other cause's words, "it is not in a form this version of the
-  server knows", were not shown and are Proposed. At a join the line is tried from the first tick on, again at the next
+  server knows", were confirmed the same day, on a later button. At a join the line is tried from the first tick on, again at the next
   tick if sending it throws, and once it has not thrown it counts as told; at a second login it is tried once, after the
   welcome. That the owner has seen it is not sure. The log gets one line for the login: the reason code, the format
   found and the format known, the owner's id and what became of the old bytes.
@@ -884,10 +884,10 @@ switch's line.
 | The last lines: `JoinLines.cannotReadWhatTheyCarry` (with the cause of a newer version) and `asAtTheLastSave`, `WorkLines.playersNotSaved` and `cannotSaveOrHandBack` (LIM-20) | "Yes, keep them (Recommended)": word for word as they are |
 | [Decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md): the game's player file is read, never written, to look for the mark (10.5). Asked: if saving goes wrong the companion stops moving items until the save is proven; the plugin proves it by reading the player's save file; plugins normally don't touch that file; if a Minecraft update changes the file, the companion stays stopped until the log-out | "Yes, read it (Recommended)" |
 
-**The owner still decides:** only the words listed next. Decision 12 is Confirmed (above), and the switch is merged
+**The owner still decides:** none of the words is left. Decision 12 is Confirmed (above), and the switch is merged
 (#498, 2026-12-28, on the owner's yes).
 
-Not shown to the owner, so still Proposed, and no condition of the switch: the other cause's words of
+Confirmed by the owner on 2026-12-28, on a button ("Yes, keep them (Recommended)"): the other cause's words of
 `JoinLines.cannotReadWhatTheyCarry` ("it is not in a form this version of the server knows"), and the other lines of
 `PackDoor`: "... still keeps things this server can't read, so there is no room for this.", "... cannot be saved, so it
 is not taken in." and "...'s pack can't be saved right now, so nothing is taken in."
