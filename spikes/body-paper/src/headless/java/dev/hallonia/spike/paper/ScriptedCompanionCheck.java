@@ -34,6 +34,15 @@ abstract class ScriptedCompanionCheck implements Check {
         companion = makeCompanion(owner, this::heard, CompanionEvents.TABLE);
     }
 
+    /** As {@link #startCompanion(Location)}, with the starting items of a mode: the checks that ask are the mode's. */
+    void startCompanion(Location ownerAt, StartingItems starting) {
+        owner = new StandInOwner(ownerAt);
+        SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+        companion = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME, owner,
+                this::heard, starting, CompanionEvents.TABLE);
+        companion.arriveBesideOwner();
+    }
+
     /** As {@link #startCompanion(Location)}, with a name of the check's own for the companion. */
     void startCompanion(Location ownerAt, String name) {
         owner = new StandInOwner(ownerAt);
@@ -47,7 +56,7 @@ abstract class ScriptedCompanionCheck implements Check {
      */
     static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
         SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
-        DemoCompanion made = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), name, owner, events, table);
+        DemoCompanion made = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), name, owner, events, StartingItems.KIT_AND_BREAD, table);
         made.arriveBesideOwner();
         return made;
     }

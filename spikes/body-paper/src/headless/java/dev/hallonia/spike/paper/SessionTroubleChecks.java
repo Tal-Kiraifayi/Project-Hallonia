@@ -135,10 +135,10 @@ final class SessionTroubleChecks {
 
         private StoredPackMaker makers() {
             return new MakerLikePlays(new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, event -> { },
-                    UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK)) {
+                    StartingItems.KIT_AND_BREAD, UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK)) {
                 @Override
                 public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-                    return new DemoCompanion(arena.held, arena.beds, name(), ownerIn(seat), eventsOf(seat));
+                    return new DemoCompanion(arena.held, arena.beds, name(), ownerIn(seat), eventsOf(seat), StartingItems.KIT_AND_BREAD);
                 }
 
                 @Override

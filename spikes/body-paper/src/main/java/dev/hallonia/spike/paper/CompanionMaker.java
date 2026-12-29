@@ -23,6 +23,7 @@ final class CompanionMaker implements StoredPackMaker {
     private final BedMarks beds;
     private final String name;
     private final Consumer<String> events;
+    private final StartingItems starting;
     private final UnaryOperator<BodyMaker<MannequinBody>> making;
     private final PackHandOver.PackWrite write;
     private final PackHandOver.PackLook look;
@@ -32,9 +33,10 @@ final class CompanionMaker implements StoredPackMaker {
      * @param beds the plugin's one set of marked beds
      * @param name the name every companion made here is given
      * @param events where what a companion does goes: a line of the server's log
+     * @param starting what a new companion starts with, as its mode says ({@link StartingItems#of})
      */
-    CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events) {
-        this(held, beds, name, events, UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+    CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events, StartingItems starting) {
+        this(held, beds, name, events, starting, UnaryOperator.identity(), PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
     }
 
     /**
@@ -45,13 +47,14 @@ final class CompanionMaker implements StoredPackMaker {
      * @param write how a slot is put into the new pack
      * @param look how a slot of the new pack is looked at after it was written
      */
-    CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events,
+    CompanionMaker(HeldBodies held, BedMarks beds, String name, Consumer<String> events, StartingItems starting,
                    UnaryOperator<BodyMaker<MannequinBody>> making, PackHandOver.PackWrite write,
                    PackHandOver.PackLook look) {
         this.held = held;
         this.beds = beds;
         this.name = name;
         this.events = events;
+        this.starting = starting;
         this.making = making;
         this.write = write;
         this.look = look;
@@ -59,7 +62,7 @@ final class CompanionMaker implements StoredPackMaker {
 
     @Override
     public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-        return new DemoCompanion(held, beds, name, new SeatedOwner(seat), events, making);
+        return new DemoCompanion(held, beds, name, new SeatedOwner(seat), events, starting, making);
     }
 
     @Override
@@ -77,7 +80,7 @@ final class CompanionMaker implements StoredPackMaker {
 
     @Override
     public void startsAnew(DemoCompanion inMemory) {
-        inMemory.startsAnew(write, look);
+        inMemory.startsAnew(write, look, starting);
     }
 
     @Override

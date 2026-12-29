@@ -154,7 +154,7 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     DemoMode(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop, CompanionSettings settings,
              InstantSource clock, Path recordFolder, RecordUse use) {
-        this(plugin, companionsOf(plugin, held, beds), loop, settings, clock, recordFolder, use);
+        this(plugin, companionsOf(plugin, held, beds, StartMode.DEMO), loop, settings, clock, recordFolder, use);
     }
 
     /**
@@ -216,15 +216,16 @@ final class DemoMode implements Listener, CompanionRoster {
                                      Configuration settingsFile, Consumer<String> log, InstantSource clock,
                                      Path recordFolder, RecordUse use, StartMode mode) {
         return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder,
-                wayOf(use, plugin, companionsOf(plugin, held, beds)), mode);
+                wayOf(use, plugin, companionsOf(plugin, held, beds, mode)), mode);
     }
 
     /**
      * The maker play uses. Each companion's bodies' ids go in {@code held}, and the beds they lie in in {@code beds},
      * the plugin's one set of each; what a companion does is a line of the server's log.
      */
-    private static CompanionMaker companionsOf(Plugin plugin, HeldBodies held, BedMarks beds) {
-        return new CompanionMaker(held, beds, COMPANION_NAME, event -> plugin.getLogger().info(WORDS.line(event)));
+    private static CompanionMaker companionsOf(Plugin plugin, HeldBodies held, BedMarks beds, StartMode mode) {
+        return new CompanionMaker(held, beds, COMPANION_NAME, event -> plugin.getLogger().info(WORDS.line(event)),
+                StartingItems.of(mode));
     }
 
     /**

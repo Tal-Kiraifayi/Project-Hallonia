@@ -33,8 +33,8 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 ### NS-02 A join gives a companion and no rights
 
 - **Steps:** Join. Read the chat. Type `/time set day`, then `/gamemode creative`.
-- **Expected:** Ranger appears beside you with an iron kit. The welcome is text 1 below. Both commands are refused by
-  the game, as for any player.
+- **Expected:** Ranger appears beside you with empty hands, no armour and an empty pack, and none comes later (no
+  bread). The welcome is text 1 below. Both commands are refused by the game, as for any player.
 - **Result:** Not run
 
 ### NS-03 The world stays as it was
@@ -92,7 +92,7 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 ### NS-11 The pack over a stop
 
 - **Steps:** Put a named item in Ranger's pack, stop the server while you are online, start it, join.
-- **Expected:** The item is there once. No second kit. Nothing in the world was made peaceful by the start.
+- **Expected:** The item is there once. No kit. Nothing in the world was made peaceful by the start.
 - **Result:** Not run
 
 ## New texts (Proposed)

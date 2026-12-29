@@ -120,6 +120,11 @@ final class AiLoop {
                 LoopClock.system());
     }
 
+    /** As above, with the decision log's folder of a check's own, so the check sees what the start made there. */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, LoopSettings defaults, Path dataFolder) {
+        return start(plugin, settingsFile, defaults, dataFolder, InstantSource.system(), LoopClock.system());
+    }
+
     private static Started start(JavaPlugin plugin, Configuration settingsFile, LoopSettings defaults,
                                  Path dataFolder, InstantSource clock, LoopClock monotonic) {
         Logger log = plugin.getLogger();

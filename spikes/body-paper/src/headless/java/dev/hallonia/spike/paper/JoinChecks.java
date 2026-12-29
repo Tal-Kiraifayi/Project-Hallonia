@@ -170,7 +170,7 @@ final class JoinChecks {
         @Override
         final DemoMode demoOf(SpikePlugin plugin) {
             CompanionMaker maker = new CompanionMaker(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME,
-                    event -> { }, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
+                    event -> { }, StartingItems.KIT_AND_BREAD, this::bodies, this::put, PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
                     clock(), CheckRecordFolders.fresh(), use());
             if (use() == RecordUse.SHADOW) {

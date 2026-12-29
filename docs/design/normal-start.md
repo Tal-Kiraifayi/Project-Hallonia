@@ -21,7 +21,8 @@ folder holds two plugins of one name, and says at its start that it is the check
 | Rights that a killed demo left are taken back | Kept: only ids in the demo's own file |
 | `kit`, `fresh`, `mob` | Operators only, as before |
 | `swing`, `pose`, `hunger <food>`, `hunger give` (free food): open to all | Operators only |
-| A companion for each player who joins, once with an iron kit and 8 bread | Kept; open point 2 |
+| A companion for each player who joins | Kept |
+| That companion's iron kit and 8 bread | Gone: empty hands and pack, no bread (2026-12-29, relayed); `kit` stays |
 | Hostile mobs hunt companions too | Kept: it is how they fight |
 | `/summon` of a tagged body refused; saved tagged bodies and own bed marks cleaned up | Kept: Hallonia's own only |
 | Jobs change blocks, by an event a protection plugin can cancel; the pack is in the player's file | Kept |
@@ -50,7 +51,7 @@ fixed. Only system properties: `hallonia.spike.mode`, and the checks' own; an ow
 **Open points for the project's owner**
 
 1. Settled by the owner on 2026-12-29 (relayed): off by default; one line in the settings file switches it on.
-2. Is the free kit right on a survival server?
+2. Settled by the owner on 2026-12-29 (relayed): nothing is free in a normal start.
 3. The new texts, listed in [the manual cases](../manualTest_normalStart.md).
 4. Public names: the plugin's (and so its folder's), the JAR's, `SPIKE|demo|` in the log.
 5. Next piece, not built: a commented default `config.yml`.

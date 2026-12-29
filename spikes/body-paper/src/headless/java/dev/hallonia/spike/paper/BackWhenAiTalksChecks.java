@@ -228,7 +228,7 @@ final class BackWhenAiTalksChecks {
         void setUp(Arena arena) {
             this.arena = arena;
             CompanionMaker maker = new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, eventLog::add,
-                    this::watched, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
+                    StartingItems.KIT_AND_BREAD, this::watched, PackHandOver.PLAIN, PackHandOver.PLAIN_LOOK);
             staged = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), maker, own.started.companions(),
                     CompanionSettings.DEFAULTS, InstantSource.system(), CheckRecordFolders.fresh(),
                     CheckDemoRecord.DEFAULT);

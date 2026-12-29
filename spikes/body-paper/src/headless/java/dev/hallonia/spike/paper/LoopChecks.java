@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
@@ -69,6 +70,7 @@ final class LoopChecks {
                 new EndpointRefusesForeignOriginAndHost(),
                 new SettingOutOfRangeLogged(),
                 new OffOpensNoPort(),
+                new NormalStartWithNoSettingOpensNoPort(),
                 new PortTakenServerRunsOn(),
                 new ClockRunsWithTheLoop(),
                 new ClockTaskRunsToATimerEvent());
@@ -937,6 +939,11 @@ final class LoopChecks {
         /** True if nothing may listen on the port afterwards; false where the check itself holds it. */
         abstract boolean portStaysShut();
 
+        /** What the start's settings begin with: the demo's and the checks' (the loop on), unless a check says. */
+        LoopSettings defaults() {
+            return LoopSettings.DEFAULTS;
+        }
+
         /** Starts the probe's line when nothing refused the connection to the port, so that nothing listening was not shown. */
         private static final String NOT_SHOWN = "COULD NOT BE SHOWN that nothing listened: ";
 
@@ -973,7 +980,8 @@ final class LoopChecks {
             try {
                 Path logFolder = CheckRecordFolders.fresh();
                 tasks = TasksLeft.by(() ->
-                        attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, logFolder));
+                        attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, defaults(),
+                                logFolder));
             } catch (RuntimeException thrown) {
                 log.stop();
                 wrong.add("the plugin's start-up of the loop threw " + thrown);
@@ -1070,6 +1078,53 @@ final class LoopChecks {
 
     /** Ticks after a start before a task it left is judged: work handed over from a thread has run by then. */
     private static final int TICKS_FOR_TASKS_TO_RUN = 3;
+
+    /**
+     * Owner decision of 2026-12-29 (relayed): in a normal start nothing listens for an AI until the settings file
+     * switches it on. The settings file here names a port and no {@code enabled}; the start is the normal start's
+     * ({@link LoopSettings#NORMAL_START}), as the plugin's own start-up gives it. The port is then refused, and the one
+     * line says the port is not opened and how to switch it on.
+     */
+    private static final class NormalStartWithNoSettingOpensNoPort extends StartAttemptCheck {
+        @Override
+        public String id() {
+            return "loop_normal_start_with_no_setting_opens_no_port";
+        }
+
+        @Override
+        public String claim() {
+            return "In a normal start with no ai-loop.enabled setting, nothing listens on the AI port, the one off line "
+                    + "says how to switch it on, no task of the loop is left running, and the companion still obeys "
+                    + "typed orders";
+        }
+
+        @Override
+        String settingsFile(int port) {
+            return "ai-loop:\n  port: " + port + "\n";
+        }
+
+        @Override
+        int port() {
+            return freeLoopbackPort();
+        }
+
+        @Override
+        boolean portStaysShut() {
+            return true;
+        }
+
+        @Override
+        LoopSettings defaults() {
+            return LoopSettings.startingFrom(StartMode.NORMAL);
+        }
+
+        @Override
+        void judgeLines(int port, List<String> lines) {
+            if (!lines.equals(List.of(LoopLines.off(port)))) {
+                wrong.add("lines " + lines);
+            }
+        }
+    }
 
     private static final class OffOpensNoPort extends StartAttemptCheck {
         @Override

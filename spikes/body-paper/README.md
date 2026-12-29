@@ -78,9 +78,12 @@ the checks', as `unzip -p <jar> plugin.yml` shows. In the server's log only the 
 does change is Hallonia's own: it takes back the operator rights a demo recorded and left, removes tagged bodies that
 came back from a save, and undoes bed marks a stop left.
 
-In it the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words;
-a new word is too, until it is put on the players' list (`TestWords`). What it keeps of the demo's side effects, and
-why, is the design's table. What a player sees is a [manual plan](../../docs/manualTest_normalStart.md).
+In it the test commands are for operators only: `kit`, `fresh`, `mob`, `swing`, `pose`, and `hunger` with more words; a
+new word is too, until it is put on the players' list (`TestWords`). In it a new companion starts with empty hands and
+an empty pack: no iron kit, no 8 bread, and no bread later (owner decision of 2026-12-29, relayed); an operator's
+`/companion kit` still gives them, and the demo and the checks keep the kit as `StartingItems` says. What it keeps of
+the demo's side effects, and why, is the design's table. What a player sees is a [manual
+plan](../../docs/manualTest_normalStart.md).
 
 `./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the

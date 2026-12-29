@@ -58,7 +58,7 @@ final class WriteAfterAThrowChecks {
         @Override
         final DemoMode demoOf(SpikePlugin plugin) {
             CompanionMaker maker = new CompanionMaker(plugin.heldBodies(), plugin.bedMarks(), DemoMode.COMPANION_NAME,
-                    event -> { }, this::bodies, write(), PackHandOver.PLAIN_LOOK);
+                    event -> { }, StartingItems.KIT_AND_BREAD, this::bodies, write(), PackHandOver.PLAIN_LOOK);
             DemoMode made = new DemoMode(plugin, maker, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
                     InstantSource.system(), CheckRecordFolders.fresh(), RecordUse.LIVE);
             made.liveSeams(new LiveRecord.Seams(UnaryOperator.identity(), UnaryOperator.identity(), bound(),
