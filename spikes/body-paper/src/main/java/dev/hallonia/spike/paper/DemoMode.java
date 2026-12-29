@@ -180,7 +180,9 @@ final class DemoMode implements Listener, CompanionRoster {
         this.command = new CompanionCommand(this, requests, loop, mode);
         loop.leavesBy(this::leaveFor);
         loop.returnsBy(this::returnFor);
-        this.testersAreOperators = mode == StartMode.DEMO && listensOnThisMachineOnly(Bukkit.getIp());
+        // No right is given where the record that must take it back would be written through a link.
+        this.testersAreOperators = mode == StartMode.DEMO && listensOnThisMachineOnly(Bukkit.getIp())
+                && !EarlierDataFolder.isOrHoldsALink(recordFolder, RIGHTS_RECORD);
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
                 operatorLines(plugin, Level.WARNING));

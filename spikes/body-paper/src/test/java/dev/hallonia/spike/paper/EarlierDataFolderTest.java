@@ -122,4 +122,18 @@ class EarlierDataFolderTest {
         assertTrue(EarlierDataFolder.mayBeReplayed(Files.createDirectories(plugins.resolve("Plain")),
                 "operator-rights-given.txt", lines::add));
     }
+
+    @Test
+    void aPathThatCannotBeReadIsUnsafeAndOneThatIsAbsentIsNot() {
+        Path any = plugins.resolve("nothing");
+        assertTrue(EarlierDataFolder.isLink(any, path -> {
+            throw new java.nio.file.AccessDeniedException(path.toString());
+        }));
+        assertTrue(EarlierDataFolder.isLink(any, path -> {
+            throw new IOException("unreadable");
+        }));
+        assertFalse(EarlierDataFolder.isLink(any, path -> {
+            throw new java.nio.file.NoSuchFileException(path.toString());
+        }));
+    }
 }

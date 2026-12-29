@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
@@ -60,9 +61,22 @@ final class EarlierDataFolder {
     }
 
     private static boolean isLink(Path path) {
+        return isLink(path, attributes -> Files.readAttributes(path, BasicFileAttributes.class,
+                LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /** What reads a path's own attributes (not the target's): a seam, so that "unreadable" can be tried. */
+    interface Attributes {
+        BasicFileAttributes of(Path path) throws IOException;
+    }
+
+    /** Absent is not a link; a link, a junction or anything that cannot be read counts as one: unsafe. */
+    static boolean isLink(Path path, Attributes attributes) {
         try {
-            return Files.isSymbolicLink(path) || Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther();
+            BasicFileAttributes read = attributes.of(path);
+            return read.isSymbolicLink() || read.isOther();
+        } catch (NoSuchFileException absent) {
+            return false;
         } catch (IOException | RuntimeException unreadable) {
             return true;
         }

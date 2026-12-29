@@ -120,6 +120,24 @@ restore_prior_jar() {
   return 1
 }
 
+# After a failed or interrupted deploy: the earlier builds' jars go back to their paths, unless the new jar is installed
+# and verified (then the old ones stay out: never both in the plugins folder). One that cannot be put back is named.
+put_earlier_jars_back() {
+  local kept original
+  [ -s "$EARLIER_MOVES" ] || return 0
+  if [ -f "$INSTALLED_JAR" ] && [ "$(sha_of "$INSTALLED_JAR")" = "$PINNED" ]; then
+    echo "the earlier build's jars lie in $TARGET/earlier-plugins: the new jar is installed, so they stay out" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r kept original; do
+    if [ -e "$original" ] || ! mv "$kept" "$original"; then
+      echo "the earlier build's jar lies in $kept; it could not be put back at $original" >&2
+    else
+      echo "the earlier build's jar was put back at $original" >&2
+    fi
+  done < "$EARLIER_MOVES"
+}
+
 # On every exit. The staged file goes if it is still there; if the rename was armed and the staged file is gone while
 # the installed jar is not verified, the rename happened and is undone; the kept sibling goes unless it is the only
 # whole copy of the jar installed before.
@@ -133,13 +151,13 @@ cleanup() {
   fi
   [ -z "$STAGED_JAR" ] || rm -f "$STAGED_JAR"
   if [ "$KEEP_BACKUP" != yes ] && [ -n "$BACKUP_JAR" ]; then rm -f "$BACKUP_JAR"; fi
-  if [ "$status" != 0 ] && [ "${EARLIER_OUT:-no}" = yes ]; then
-    echo "the earlier build's jars, if there were any, lie in $TARGET/earlier-plugins, not in $TARGET/plugins" >&2
-  fi
+  if [ "$status" != 0 ] && [ -n "$EARLIER_MOVES" ]; then put_earlier_jars_back; fi
+  [ -z "$EARLIER_MOVES" ] || rm -f "$EARLIER_MOVES"
   exit "$status"
 }
 
 ARMED=no
+EARLIER_MOVES=""
 STAGED_JAR=""
 BACKUP_JAR=""
 KEEP_BACKUP=no
@@ -194,11 +212,11 @@ if ! file_is_this_runs_jar "$STAGED_JAR"; then
 fi
 # The earlier test builds' jars, named for the spike, are taken out into a folder the server does not load, before the new
 # one is put in place: beside it they would handle the same players twice. If one stays, nothing is deployed.
-if ! "$PYTHON" "$SPIKE/earlier_jars.py" "$PLUGINS" "$TARGET/earlier-plugins"; then
+EARLIER_MOVES=$(mktemp) || { echo "refused: no scratch file; nothing is deployed" >&2; exit 1; }
+if ! "$PYTHON" "$SPIKE/earlier_jars.py" "$PLUGINS" "$TARGET/earlier-plugins" "$EARLIER_MOVES"; then
   echo "refused: an earlier build's jar is still in $PLUGINS; nothing is deployed" >&2
   exit 1
 fi
-EARLIER_OUT=yes
 ARMED=yes
 # A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
 # file whether anything was replaced, and says what it did.

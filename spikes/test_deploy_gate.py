@@ -1418,12 +1418,32 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.server / "earlier-plugins").iterdir()),
                          ["hallonia-body-spike-checks.jar", "hallonia-body-spike.jar"])
 
-    def test_a_later_failure_says_where_the_earlier_jar_lies(self):
+    def test_a_later_failure_puts_the_earlier_jar_back_and_says_so(self):
         (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
         (self.spike.parent / "verify.json").write_text(json.dumps(["not verified", 1, 2]), encoding="utf-8")
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("/earlier-plugins, not in", done.stderr)
+        self.assertIn("the earlier build's jar was put back at", done.stderr)
+
+    def assert_earlier_jar_is_back_and_the_new_one_is_not_beside_it(self, done):
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        plugins = self.server / "plugins"
+        self.assertEqual((plugins / "hallonia-body-spike.jar").read_text(encoding="utf-8"), "earlier\n")
+        self.assertEqual(sorted(p.name for p in plugins.iterdir()), ["hallonia-body-spike.jar", "hallonia.jar", "old.jar"])
+        self.assertEqual(self.installed_jar(), b"prior good jar\n")
+        self.assertEqual(list((self.server / "earlier-plugins").iterdir()), [])
+
+    def test_a_failing_rename_puts_the_earlier_jars_back_too(self):
+        self.setup_install("mv-fail", b"prior good jar\n")
+        (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
+        self.assert_earlier_jar_is_back_and_the_new_one_is_not_beside_it(
+            self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0)))
+
+    def test_a_failing_verification_puts_the_earlier_jars_back_too(self):
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True, refuse_from=2)
+        (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
+        self.assert_earlier_jar_is_back_and_the_new_one_is_not_beside_it(
+            self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0)))
 
     def test_an_earlier_jar_that_cannot_be_taken_out_deploys_nothing(self):
         (self.server / "plugins" / "hallonia-body-spike.jar").write_text("earlier\n", encoding="utf-8")
