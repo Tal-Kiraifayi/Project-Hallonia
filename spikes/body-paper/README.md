@@ -468,8 +468,8 @@ the 4 known gaps are the only expected failures: Hypothesis. The part is also in
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 16
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 738 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
-in the companion's own name. Written and compiled, not yet run: Hypothesis, and so are their failures on the code before. The
-rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
+in the companion's own name. Written and compiled, not yet run: Hypothesis, and so are their failures on the code
+before. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
 `AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`).
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
