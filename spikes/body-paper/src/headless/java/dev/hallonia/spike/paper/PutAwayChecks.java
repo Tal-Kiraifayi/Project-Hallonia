@@ -1097,7 +1097,7 @@ final class PutAwayChecks {
                     + " owner) and the owner's coal and stick in the price slots: both are closed, once each, and no"
                     + " request screen is held for the owner; a click on the old pack and a hand-over on the old"
                     + " request screen move nothing, the coal and stick are with the owner once and in no pack, it takes"
-                    + " job, and the new companion has the pack as it was; every item counted";
+                    + " on no job, and the new companion has the pack as it was; every item counted";
         }
 
         @Override

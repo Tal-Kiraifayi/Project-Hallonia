@@ -49,7 +49,8 @@ final class PackScenes {
         scenes.add(new Scene("b. pick-up and put-down in one tick", () -> check.setSlot(0, bread.clone()), null, () -> {
             click(0, 0, "PICKUP");
             click(1, 0, "PICKUP");
-        }, null, null));
+        }, null, () -> unless(slot(0, null, 0) && slot(1, Material.BREAD, 3) && cursor(null, 0),
+                "b: the three bread should be in slot 1, slot 0 and the cursor empty")));
         // c. a drag inside the pack only
         scenes.add(new Scene("c. a drag inside the pack only", nothing, logs, twoSlots, null, null));
         // d. a drag over the pack and the owner's inventory

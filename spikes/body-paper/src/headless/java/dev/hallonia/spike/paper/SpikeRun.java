@@ -139,6 +139,11 @@ final class SpikeRun {
         }
     }
 
+    /** A cell holds one line and no tab: an item's text with line breaks would break its row in the results file. */
+    static String inOneCell(String text) {
+        return String.valueOf(text).replaceAll("\\r\\n|[\\r\\n]", " / ").replace('\t', ' ');
+    }
+
     private void finish() {
         finished = true;
         List<String> lines = new ArrayList<>();
@@ -147,7 +152,8 @@ final class SpikeRun {
             slot.failOnUntaughtCalls();
             String result = slot.crashed ? "ERROR" : slot.outcome.pass() ? "PASS" : "FAIL";
             logger.info("SPIKE|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
-            lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
+            lines.add(String.join("\t", slot.check.id(), result, inOneCell(slot.check.claim()),
+                    inOneCell(slot.outcome.detail())));
             letGoOfWhenDone(slot);
         }
         // No check can be named for these, so they get a row of their own, which is in no list of expected results.
