@@ -125,6 +125,8 @@ restore_prior_jar() {
 # whole copy of the jar installed before.
 cleanup() {
   local status=$?
+  # A second signal must not end the put-back half way: the lines it prints say which jar is installed.
+  trap '' INT TERM
   trap - EXIT
   if [ "$ARMED" = yes ] && [ -n "$STAGED_JAR" ] && [ ! -e "$STAGED_JAR" ]; then
     restore_prior_jar || { status=1; KEEP_BACKUP=yes; }
@@ -191,11 +193,11 @@ ARMED=yes
 # A nonzero status does not prove the rename did not happen: ARMED stays set and the exit trap decides from the staged
 # file whether anything was replaced, and says what it did.
 if ! mv -f "$STAGED_JAR" "$INSTALLED_JAR"; then
-  echo "refused: the rename reported failure; nothing is deployed" >&2
+  echo "refused: the rename reported failure; a put-back, if one is needed, is reported next" >&2
   exit 1
 fi
 if ! file_is_this_runs_jar "$INSTALLED_JAR"; then
-  echo "refused: the installed jar was not verified; nothing is deployed" >&2
+  echo "refused: the installed jar was not verified; a put-back, if one is needed, is reported next" >&2
   exit 1
 fi
 ARMED=no
