@@ -488,7 +488,7 @@ The update itself (SES-28) comes on top: 5 minutes (estimate), with a build from
 the words and steps below say so.**
 
 "The update" is the one to the first version whose companions keep their pack. You can tell by the line about records in
-the server's log at the start: the older versions say `HALLONIA|demo|records|in use: SHADOW`, or have no such line; this
+the server's log at the start: the older versions say `SPIKE|demo|records|in use: SHADOW`, or have no such line; this
 version says `HALLONIA|demo|records|in use: LIVE`.
 
 **The announcement, for the players:**
