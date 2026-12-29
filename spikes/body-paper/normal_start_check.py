@@ -1,0 +1,142 @@
+"""Starts a real server with the plugin a server owner installs and no flag, and says whether that start changed
+anything of the server by itself (docs/design/normal-start.md).
+
+How to call it: USAGE below; the Gradle task normalStartCheck puts the owner's jar in the folder and calls it. It is no
+part of a full run and adds no row to the checks' results: it says PASS or FAIL itself, by its exit status too.
+
+Two starts in a world of their own. The first has the plugin switched off (a mode it does not know), and shows what the
+server's difficulty and operators are without it. The second has no flag. The same answers, asked of the server's own
+console and read from its own operator list, are what "changed nothing" means here. A difficulty that is peaceful
+without the plugin proves nothing, and says so. What a join changes is not seen here, for nobody joins: a manual case.
+
+It writes only in a check server's folder (check_server.py). The settings file it changes, to keep the AI loop's port
+closed, is kept and put back as the demo's start check does (demo_start_check.py: files_kept).
+"""
+
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import demo_start_check as start_check
+
+USAGE = """Starts a server twice, once with the plugin off and once with no flag, and compares what they show.
+
+    python normal_start_check.py <java> <server jar> <folder for the servers' output>
+
+The plugin must be in the server folder: the task normalStartCheck puts it there.
+"""
+# Begins with "demo", which copy-server.sh leaves behind.
+WORLD = "demo-normal-start"
+MODE_OFF = "-Dhallonia.spike.mode=off"
+NOT_STARTED = "SPIKE|not started"
+NORMAL_START = "SPIKE|normal start"
+# The game's own answer to its command "difficulty" (its English text commands.difficulty.query).
+DIFFICULTY = "The difficulty is "
+PEACEFUL = "Peaceful"
+# The checks' run would have begun its arenas by then; the server has to be up still.
+STAYS_UP_SECONDS = 5
+ANSWER_LIMIT = 15
+
+
+@dataclass(frozen=True)
+class Shown:
+    """What one start showed."""
+    up: bool
+    stayed_up: bool
+    ended_by_stop: bool
+    not_started: bool
+    normal_start: bool
+    ready: bool
+    failed: bool
+    difficulty: str | None
+    operators: int
+    operators_changed: bool
+
+
+def command(java, jar, *flags):
+    return [java, "-Xmx2G", *flags, "-jar", jar.name, "--nogui", "--world", WORLD]
+
+
+def problems(off, normal):
+    """Everything that is not as it must be, one phrase each. Empty when the start changed nothing."""
+    found = []
+    for name, shown in (("with the plugin off", off), ("with no flag", normal)):
+        if not shown.up:
+            found.append(f"the server was not up in time {name}")
+        elif not shown.stayed_up:
+            found.append(f"the server ended by itself {name}")
+        elif not shown.ended_by_stop:
+            found.append(f"the server did not end by its stop command {name}")
+        elif shown.difficulty is None:
+            found.append(f"the server did not say its difficulty {name}")
+        if shown.operators_changed:
+            found.append(f"the operator list changed {name}")
+    if not off.not_started:
+        found.append("the plugin was not off in the first start, so there is nothing to compare with")
+    if off.difficulty == PEACEFUL:
+        found.append("the difficulty is peaceful without the plugin, so this proves nothing: give the check server"
+                     " another one")
+    if normal.failed or normal.not_started or not normal.normal_start or not normal.ready:
+        found.append("the plugin did not start its normal start")
+    if None not in (off.difficulty, normal.difficulty) and off.difficulty != normal.difficulty:
+        found.append(f"the difficulty was {off.difficulty} without the plugin and {normal.difficulty} with it")
+    return found
+
+
+def ask_difficulty(running):
+    since = len(running.lines)
+    running.send("difficulty")
+    line = running.wait_for(lambda each: DIFFICULTY in each, since, ANSWER_LIMIT)
+    return None if line is None else line.split(DIFFICULTY, 1)[1].split()[0].rstrip(".")
+
+
+def observe(start, server, output, limits, stays_up):
+    before = start_check.read_operators(server)
+    difficulty = None
+    stayed_up = False
+    with start_check.DemoServer(start, server, output) as running:
+        up = running.wait_until_up(limits.start)
+        if up:
+            stayed_up = not running.wait_until_gone(stays_up)
+        if stayed_up:
+            difficulty = ask_difficulty(running)
+        ended_by_stop = running.stop(limits.stop)
+    after = start_check.read_operators(server)
+
+    def said(text):
+        return any(text in line for line in running.lines)
+
+    return Shown(up=up, stayed_up=stayed_up, ended_by_stop=ended_by_stop, not_started=said(NOT_STARTED),
+                 normal_start=said(NORMAL_START), ready=said(start_check.DEMO_IS_READY),
+                 failed=said(start_check.ENABLING_FAILED), difficulty=difficulty, operators=len(after),
+                 operators_changed=after != before)
+
+
+def compare(starts, server, logs, limits=start_check.Limits(), stays_up=STAYS_UP_SECONDS):
+    """Both starts, the settings file put back whatever happens; the problems and what was seen."""
+    start_check.require_check_server(server)
+    logs.mkdir(parents=True, exist_ok=True)
+    with start_check.files_kept(server):
+        settings = server / start_check.SETTINGS
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(start_check.ORDINARY_SETTINGS, encoding="utf-8", newline="\n")
+        off, normal = (observe(start, server, logs / f"normal_start_{name}.log", limits, stays_up)
+                       for name, start in zip(("off", "no_flag"), starts))
+    return problems(off, normal), (f"difficulty {off.difficulty} without the plugin and {normal.difficulty} with it;"
+                                   f" operators {off.operators} and {normal.operators}")
+
+
+def main(args):
+    if len(args) != 3:
+        sys.exit(USAGE)
+    java, jar, logs = args[0], Path(args[1]).resolve(), Path(args[2]).resolve()
+    try:
+        found, seen = compare((command(java, jar, MODE_OFF), command(java, jar)), jar.parent, logs)
+    except start_check.NotACheckServer as why:
+        sys.exit(f"normal start check: {why}")
+    print(f"normal start check: {'FAIL: ' + '; '.join(found) if found else 'PASS'}. Seen: {seen}")
+    sys.exit(1 if found else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

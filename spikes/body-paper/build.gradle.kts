@@ -398,6 +398,25 @@ val stopKillCheck = tasks.register<Exec>("stopKillCheck") {
     }
 }
 
+// The normal start, with the jar a server owner installs. No part of headlessChecks: it adds no row to the results, and
+// the next run of the checks puts the checks' jar back in this one's place.
+val installPluginForNormalStart = tasks.register<Copy>("installPluginForNormalStart") {
+    description = "Puts the plugin a server owner installs in a check server's folder, for the normal start check."
+    dependsOn(requireCheckServer)
+    from(tasks.jar)
+    into(serverDir.dir("plugins"))
+}
+
+tasks.register<Exec>("normalStartCheck") {
+    group = "verification"
+    description = "Starts a check server with the plugin off, then with no flag, and fails if the plugin changed it."
+    dependsOn(putBackAfterStartCheck, installPluginForNormalStart)
+    doFirst {
+        commandLine(python, file("normal_start_check.py"), serverJava.get(), paperJar(),
+            layout.buildDirectory.get().asFile)
+    }
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."

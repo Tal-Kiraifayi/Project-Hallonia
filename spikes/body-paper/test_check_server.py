@@ -208,6 +208,9 @@ class GradleTest(GradleCase):
         # --continue runs every task that does not depend on the one that failed, so only a dependency holds here.
         self.assert_refused_and_untouched("--continue", "headlessChecks")
 
+    def test_the_normal_start_check_refuses_an_unmarked_folder_before_it_writes_anything(self):
+        self.assert_refused_and_untouched("--continue", "normalStartCheck")
+
     def start_class_installed(self):
         """The start class of the one jar in the plugins folder."""
         [jar] = (self.folder / "plugins").iterdir()
@@ -218,7 +221,8 @@ class GradleTest(GradleCase):
 
     def test_a_run_installs_the_checks_jar_in_the_owners_jars_place_and_back(self):
         (self.folder / check_server.MARKER).touch()
-        for task, start_class in (("installPlugin", "CompanionPlugin"), ("installPluginForChecks", "SpikePlugin")):
+        for task, start_class in (("installPlugin", "CompanionPlugin"), ("installPluginForChecks", "SpikePlugin"),
+                                  ("installPluginForNormalStart", "CompanionPlugin")):
             with self.subTest(task=task):
                 done = self.gradle(task)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
