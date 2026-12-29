@@ -1207,8 +1207,16 @@ classDiagram
         +bestFor(CompanionPack, Block) ItemStack
         +wear(Worker, ItemStack, float) void
     }
-    class BlockChanges {
-        +allowed(Mannequin, Block, BlockData) boolean
+    class ProtectedPlaces {
+        <<interface>>
+        +canBeAskedAbout(Block) boolean
+        +mayBreak(Block) BreakAnswer
+        +mayPlant(Block, BlockData, ItemStack) boolean
+    }
+    class RefusedWork {
+        +refused(Deed) void
+        +isTooMuch() boolean
+        +note() Optional
     }
     class BreakTime {
         +damagePerTick(hardness, toolSpeed, flags) float
@@ -1234,14 +1242,15 @@ classDiagram
     BlockBreaker *-- ToolHand
     BlockBreaker ..> BreakTime
     BlockBreaker ..> Toolbelt
-    BlockBreaker ..> BlockChanges
+    BlockBreaker ..> ProtectedPlaces
     BlockBreaker ..> HungerExertion
-    Planting ..> BlockChanges
+    Planting ..> ProtectedPlaces
+    HarvestCrops *-- RefusedWork
     NearbyDrops ..> Pickup
     Pickup ..> Toolbelt
 ```
 
-Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks `BlockChanges` whether it is allowed, and charges hunger.
+Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks the owner's `ProtectedPlaces` whether they may break it, looks at the block again, and charges hunger. `RefusedWork`, which `GatherWood` has too, counts what the owner may not and ends the errand at the third refusal.
 
 Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java), [HarvestCrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [Tree](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Tree.java), [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java), [PlayerFixtures](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerFixtures.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [BlockBreaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockBreaker.java), [Pickup](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Pickup.java), [NearbyDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Planting.java), [Crops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Crops.java), [WorkArea](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorkArea.java), [Reach](../core/src/main/java/dev/hallonia/spike/core/Reach.java), [KeptTrees](../core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), [BreakTime](../core/src/main/java/dev/hallonia/spike/core/BreakTime.java).
 
@@ -1582,7 +1591,8 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/Items.java) | paper | item and material ids, bundles and empty stacks (`CompanionPack.stockOf` makes the `Stock` of a slot array) |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
-| [BlockChanges](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockChanges.java) | paper | asks whether a block may be changed |
+| [AskedPlaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/AskedPlaces.java) | paper | asks the other plugins, in the owner's name, whether a block may be used, broken or planted |
+| [RefusedWork](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RefusedWork.java) | paper | what a gathering job was refused, and when that ends it |
 | [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/ItemWords.java) | paper | an item name and a count read from a command |
 
 ## 3. One flow end to end: gather wood, up to the companion's report
@@ -1704,7 +1714,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
-| `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 6, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |

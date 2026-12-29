@@ -1,13 +1,17 @@
 package dev.hallonia.spike.paper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
 import java.lang.reflect.Proxy;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +55,81 @@ class AskedPlacesTest {
         AskedPlaces places = new AskedPlaces(player(true, here));
         Block furnace = block(here, Material.FURNACE);
         assertThrows(RuntimeException.class, () -> places.mayUse(furnace));
+    }
+
+    /** The answer is no and no event is raised: here an event would throw for want of a server. */
+    @Test
+    void anOwnerWhoCannotBeAskedMayNeitherBreakNorPlant() {
+        Block spot = block(here, Material.AIR);
+        for (Player away : new Player[] {player(false, here), player(true, elsewhere)}) {
+            AskedPlaces places = new AskedPlaces(away);
+            assertFalse(places.canBeAskedAbout(spot));
+            assertEquals(BreakAnswer.NO, places.mayBreak(block(here, Material.OAK_LOG)));
+            assertFalse(places.mayPlant(spot, data(Material.OAK_SAPLING), null));
+        }
+    }
+
+    /** Control: a break by an owner who can be asked does reach the event. */
+    @Test
+    void aBreakOfAnOwnerWhoCanBeAskedIsAskedOfTheServer() {
+        AskedPlaces places = new AskedPlaces(player(true, here));
+        assertTrue(places.canBeAskedAbout(block(here, Material.OAK_LOG)));
+        assertThrows(RuntimeException.class, () -> places.mayBreak(block(here, Material.OAK_LOG)));
+    }
+
+    /**
+     * "Nothing may be lost or doubled on any path": the plant set for the question is gone again also when the asking
+     * throws, as it does here for want of a server.
+     */
+    @Test
+    void thePlantIsTakenBackAlsoWhenTheAskingThrows() {
+        BlockData ground = data(Material.AIR);
+        BlockData sapling = data(Material.OAK_SAPLING);
+        Spot spot = new Spot(here, ground);
+        assertThrows(RuntimeException.class,
+                () -> new AskedPlaces(player(true, here)).mayPlant(spot.asBlock(), sapling, null));
+        assertSame(sapling, spot.firstSet, "the plant stood there for the question");
+        assertSame(ground, spot.standing, "and is gone after it");
+    }
+
+    /** A block whose data can be set, as far as a planting asks. */
+    private static final class Spot {
+        private final World in;
+        private BlockData standing;
+        private BlockData firstSet;
+
+        Spot(World in, BlockData standing) {
+            this.in = in;
+            this.standing = standing;
+        }
+
+        Block asBlock() {
+            return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[] {Block.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getWorld" -> in;
+                        case "getType" -> standing.getMaterial();
+                        case "getBlockData" -> standing;
+                        case "getState" -> null;
+                        case "getRelative" -> proxy;
+                        case "setBlockData" -> {
+                            standing = (BlockData) args[0];
+                            firstSet = firstSet == null ? standing : firstSet;
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+    }
+
+    private static BlockData data(Material type) {
+        return (BlockData) Proxy.newProxyInstance(BlockData.class.getClassLoader(), new Class<?>[] {BlockData.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMaterial" -> type;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> type.name();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     private static World world() {

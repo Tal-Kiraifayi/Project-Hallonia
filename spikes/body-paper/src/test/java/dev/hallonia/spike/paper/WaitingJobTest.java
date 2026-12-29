@@ -145,7 +145,7 @@ class WaitingJobTest {
 
         @Override
         public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-            return block -> true;
+            return ScriptedPlaces.OPEN;
         }
 
         @Override

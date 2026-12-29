@@ -221,7 +221,7 @@ class RespawnTest {
 
             @Override
             public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-                return block -> true;
+                return dev.hallonia.spike.paper.ScriptedPlaces.OPEN;
             }
 
             @Override
@@ -272,7 +272,7 @@ class RespawnTest {
 
             @Override
             public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-                return block -> true;
+                return dev.hallonia.spike.paper.ScriptedPlaces.OPEN;
             }
 
             @Override
@@ -365,7 +365,7 @@ class RespawnTest {
 
             @Override
             public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-                return block -> true;
+                return dev.hallonia.spike.paper.ScriptedPlaces.OPEN;
             }
 
             @Override

@@ -4,23 +4,32 @@ import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The server's answer to what a player may do: the other plugins are asked in the player's name, with the event they
  * hear when that player acts. GriefPrevention and Towny listen for a player's click and ignore a mob's change of a block,
  * and WorldGuard judges a mob by where it stands, so only the owner's name asks them what the owner may do.
  *
- * <p>Asked as a player: no item in the hand, a right click on the top of the block, the main hand. Refused if any
- * plugin sets {@code useInteractedBlock()} to DENY, which cancelling the event does. The owner cannot be asked if they are
- * offline or in another world than the block (Towny first looks at the world the player is in, so an ask from elsewhere
- * could skip its rules): then the answer is no, and no event is raised. A crafting table is never asked (design of
- * 2026-12-29, section 4): a click on it with a golden shovel in hand could change a claim in GriefPrevention, and
- * using it harms nobody; the answer is yes and no event is raised.
+ * <p>Using a block is asked as a player does it: no item in the hand, a right click on the top of the block, the main
+ * hand. Refused if any plugin sets {@code useInteractedBlock()} to DENY, which cancelling the event does. The owner
+ * cannot be asked if they are offline or in another world than the block (Towny first looks at the world the player is
+ * in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is raised. A crafting table
+ * is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could change a claim in
+ * GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
+ *
+ * <p>Breaking and planting are asked with the events of a player's own breaking and placing, so what counts or pays for
+ * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29). The game's own spawn protection
+ * and the owner's game mode are not asked yet: they are rules of the game beside the event (design, step 6).
  *
  * @platform.paper protected-places: PlayerInteractEvent(owner, RIGHT_CLICK_BLOCK, no item, block, UP, HAND) raised with
  *     callEvent and read back through useInteractedBlock. Its constructor is marked internal by Paper (read in the API
@@ -29,6 +38,18 @@ import org.bukkit.inventory.EquipmentSlot;
  *     protection plugin: Hypothesis. Headless with a stand-in listener that cancels the owner's click.
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
  *     game's event bus and read back through isCanceled. Not built.
+ * @platform.paper owner-breaks-block: a marked subclass of BlockBreakEvent ({@link CompanionBreaksBlockEvent}) with the
+ *     owner as its player, raised with callEvent before Block#breakNaturally, which raises none itself. A cancel is a
+ *     no, isDropItems() false a yes without drops, and getExpToDrop() is ignored. The subclass has no handler list of
+ *     its own, so BlockBreakEvent's listeners hear it (read in the API of 26.3 build 273, whose constructor is marked
+ *     internal). Written and compiled, not run: Hypothesis.
+ * @platform.neoforge owner-breaks-block: the game's break event (BlockEvent.BreakEvent) for the owner's ServerPlayer,
+ *     posted before the block is removed and read back through isCanceled. Not looked up in full, not built.
+ * @platform.paper owner-plants-block: BlockPlaceEvent(spot, the state before, the block below, one seed, owner, true,
+ *     HAND), raised while the plant stands there, set without physics and taken back the same way. A cancel or
+ *     canBuild() false is a no. The constructor is marked internal too. Written and compiled, not run: Hypothesis.
+ * @platform.neoforge owner-plants-block: BlockEvent.EntityPlaceEvent with the owner's ServerPlayer as its entity and a
+ *     snapshot of the spot. Not looked up in full, not built.
  */
 record AskedPlaces(Player owner) implements ProtectedPlaces {
     @Override
@@ -39,8 +60,49 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
         return block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block);
     }
 
-    private boolean canBeAskedAbout(Block block) {
+    @Override
+    public BreakAnswer mayBreak(Block block) {
+        if (!canBeAskedAbout(block)) {
+            return BreakAnswer.NO;
+        }
+        BlockBreakEvent breaking = new CompanionBreaksBlockEvent(block, owner);
+        if (!breaking.callEvent()) {
+            return BreakAnswer.NO;
+        }
+        return breaking.isDropItems() ? BreakAnswer.YES : BreakAnswer.YES_WITHOUT_DROPS;
+    }
+
+    /**
+     * The plant is taken back whatever a listener did, also if it unloaded the chunk: a plant saved with the chunk
+     * would be one that no seed was paid for. Taking it back then loads the chunk once. A block of another kind that a
+     * listener put there is the listener's, and stays.
+     */
+    @Override
+    public boolean mayPlant(Block spot, BlockData plant, ItemStack seed) {
+        if (!canBeAskedAbout(spot)) {
+            return false;
+        }
+        BlockState before = spot.getState();
+        BlockData ground = spot.getBlockData();
+        try {
+            spot.setBlockData(plant, false);
+            return noPluginObjectsToPlacing(spot, before, seed);
+        } finally {
+            if (spot.getType() == plant.getMaterial()) {
+                spot.setBlockData(ground, false);
+            }
+        }
+    }
+
+    @Override
+    public boolean canBeAskedAbout(Block block) {
         return owner.isOnline() && owner.getWorld().equals(block.getWorld());
+    }
+
+    private boolean noPluginObjectsToPlacing(Block placed, BlockState before, ItemStack seed) {
+        BlockPlaceEvent placing = new BlockPlaceEvent(placed, before, placed.getRelative(BlockFace.DOWN), seed,
+                owner, true, EquipmentSlot.HAND);
+        return placing.callEvent() && placing.canBuild();
     }
 
     private boolean noPluginObjectsToAClickOn(Block block) {

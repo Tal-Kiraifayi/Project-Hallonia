@@ -20,12 +20,16 @@ class StopReasonsTest {
             GatherWood.Stop.COUNT_REACHED, ReasonCode.COUNT_REACHED,
             GatherWood.Stop.PACK_FULL, ReasonCode.PACK_FULL,
             GatherWood.Stop.NO_TREE, ReasonCode.NOTHING_IN_REACH,
-            GatherWood.Stop.OWNER_FAR, ReasonCode.OWNER_FAR);
+            GatherWood.Stop.OWNER_FAR, ReasonCode.OWNER_FAR,
+            GatherWood.Stop.OWNER_AWAY, ReasonCode.OWNER_FAR,
+            GatherWood.Stop.PROTECTED_PLACE, ReasonCode.OTHER);
     private static final Map<HarvestCrops.Stop, ReasonCode> CROPS = Map.of(
             HarvestCrops.Stop.COUNT_REACHED, ReasonCode.COUNT_REACHED,
             HarvestCrops.Stop.PACK_FULL, ReasonCode.PACK_FULL,
             HarvestCrops.Stop.NO_CROP, ReasonCode.NOTHING_IN_REACH,
-            HarvestCrops.Stop.OWNER_FAR, ReasonCode.OWNER_FAR);
+            HarvestCrops.Stop.OWNER_FAR, ReasonCode.OWNER_FAR,
+            HarvestCrops.Stop.OWNER_AWAY, ReasonCode.OWNER_FAR,
+            HarvestCrops.Stop.PROTECTED_PLACE, ReasonCode.OTHER);
     private static final Map<CraftErrand.Ending, ReasonCode> CRAFT = Map.of(
             CraftErrand.Ending.CRAFTED, ReasonCode.COUNT_REACHED,
             CraftErrand.Ending.CANNOT_PLAN, ReasonCode.OTHER,

@@ -434,14 +434,18 @@ final class SmeltErrand implements Errand {
 
     /**
      * The owner may not use this furnace, so the companion does not: nothing is looked at or moved. The owner is told
-     * once, in the sentence of {@link ProtectedPlaces#refusal}, not in the form of the other refusals. Always false.
+     * once, in the sentence of {@link ProtectedPlaces#refusal}, not in the form of the other refusals; if they could
+     * not be asked, in one that says so and nothing of the place. Always false.
      */
     private boolean refuseProtectedPlace(Worker worker) {
-        String reason = "the owner may not use the furnace here";
+        boolean asked = worker.owner().protectedPlaces().canBeAskedAbout(furnace.block());
+        String reason = asked ? "the owner may not use the furnace here" : "the owner cannot be asked about the"
+                + " furnace";
         // The ending first: if telling the owner throws, the errand stays in hand and asks again, and is refused again.
         ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
         worker.say().accept("cannot smelt " + wanted + ": " + reason);
-        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace", putIn));
+        worker.owner().tell(asked ? ProtectedPlaces.refusal(worker.name(), "the furnace", putIn)
+                : ProtectedPlaces.refusalWhileAway(worker.name(), "the furnace", putIn));
         return false;
     }
 

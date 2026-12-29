@@ -38,4 +38,15 @@ class ProtectedPlacesTest {
         assertEquals(ProtectedPlaces.refusal("Ada", "the furnace"),
                 ProtectedPlaces.refusal("Ada", "the furnace", Map.of("oak_log", 0)));
     }
+
+    /** An owner who cannot be asked reads a sentence of its own that says nothing of a protected place. */
+    @Test
+    void anOwnerWhoIsAwayReadsAnotherSentence() {
+        String away = "Ada may not use the furnace here while you are away: what you may do here can only be asked"
+                + " while"
+                + " you are in this world.";
+        assertEquals(away, ProtectedPlaces.refusalWhileAway("Ada", "the furnace", Map.of()));
+        assertEquals(away + " Put in before: 3 oak_log.",
+                ProtectedPlaces.refusalWhileAway("Ada", "the furnace", Map.of("oak_log", 3)));
+    }
 }

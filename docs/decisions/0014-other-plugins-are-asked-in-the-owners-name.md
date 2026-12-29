@@ -1,0 +1,55 @@
+# 14. Other plugins are asked in the owner's name
+
+- **Status:** Proposed. It follows two answers of the owner, 2026-12-29: plugins are asked with the owner's rights;
+  after three refusals in one job the companion stops the job and says so.
+- **Standard:** Bukkit's cancellable events, which protection plugins listen to; the public API only; fail-safe
+  defaults (Saltzer and Schroeder); a marked event class (mcMMO's practice).
+- **Disposition:** Adopt the events, the default and the marking. Deviate from the public API for the constructors,
+  and from the event the game raises for a change by something that is not a player (`EntityChangeBlockEvent`).
+- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 3 and 5.
+
+Labels: **Fact** is read in code or documentation. **Tested** is seen in a run. **Hypothesis** is not.
+
+## Context
+
+A companion used furnaces without asking anyone, and broke and planted blocks after asking in its own name. That
+protects almost nothing: GriefPrevention and Towny do not judge a mannequin's change of a block, and WorldGuard judges
+it by where the body stands (Fact, their code). They do judge the events of a player.
+
+## Decision (Proposed)
+
+A companion uses, breaks and plants only what its owner may. One unit behind the `Owner` port asks: `ProtectedPlaces`,
+answered on the server by `AskedPlaces`.
+
+| Question | Event, with the owner as its player | A no |
+|---|---|---|
+| May they use this furnace? | `PlayerInteractEvent`, a right click with nothing in the hand | the block's use denied |
+| May they break this block? | `CompanionBreaksBlockEvent`, a class of ours under `BlockBreakEvent` | cancelled; drops switched off is a yes without drops |
+| May they plant here? | `BlockPlaceEvent`, with the plant standing there for the question | cancelled, or `canBuild()` false |
+
+- **No answer is a no.** An owner who is offline or in another world cannot be asked. They read a sentence of its own.
+- **After the question everything is looked at again.** Other plugins' listeners run inside it: if the job was paused,
+  the block changed or the seed is gone, the answer is not used. No item has moved until then.
+- **Three refusals in one job end it.** A refused tree, plot or planting is one refusal; they are counted together,
+  also over a time set aside. The owner reads of refusals once, in the line that says the job has stopped.
+- Nothing is raised in the companion's own name for a block any more.
+
+## Consequences
+
+- Job, skill and logging plugins take the companion's blocks for the owner's: they may pay, give experience or log the
+  owner's name. They can tell a break by its class (Fact for Jobs Reborn, mcMMO and CoreProtect, their code). A
+  planting has no class of its own.
+- An anti-cheat, or a plugin that fells a whole tree for one break, may react to a break far from the owner
+  (Hypothesis).
+- A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
+- The constructors of the three events are marked internal by Paper and can change with a version. One unit holds
+  them. To be looked at with each new game version.
+- Not covered: picking up items, beds, doors, the game's spawn protection and the owner's game mode.
+- Headless checks are written and compiled, not run; nothing has been run beside a real protection plugin: Hypothesis.
+
+## Alternatives
+
+- **The companion's name, as before.** Two of the three plugins read ignore it.
+- **Both names.** WorldGuard would refuse a companion that stands outside its owner's region.
+- **`Player#breakBlock`.** It asks, but breaks with the item in the owner's hand and wears it.
+- **Each plugin's own interface.** No side effects, but one adapter for each plugin, and only those are asked.
