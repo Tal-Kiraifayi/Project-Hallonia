@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ReturnRule;
+import dev.hallonia.spike.paper.owner.Locations;
+import dev.hallonia.spike.paper.owner.Owner;
 import java.util.Optional;
 import org.bukkit.Location;
 import org.bukkit.World;

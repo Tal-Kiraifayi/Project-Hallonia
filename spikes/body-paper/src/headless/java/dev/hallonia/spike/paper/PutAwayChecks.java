@@ -16,6 +16,7 @@ import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.owner.SeatedOwner;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.InstantSource;

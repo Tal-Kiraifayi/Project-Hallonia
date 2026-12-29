@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.StandingPlace;
+import dev.hallonia.spike.paper.owner.Owner;
 import org.bukkit.Location;
 
 /**

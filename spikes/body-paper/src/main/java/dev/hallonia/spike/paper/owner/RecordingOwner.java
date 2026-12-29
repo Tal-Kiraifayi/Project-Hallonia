@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.owner;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,25 +10,25 @@ import java.util.function.Supplier;
  * was applied (loop contract, section 3, {@code said_to_owner}); the order is applied on the main server thread in one
  * go, so no line told by anything else comes in between.
  */
-final class RecordingOwner extends PassingOwner {
+public final class RecordingOwner extends PassingOwner {
     /** What the work returned, and the lines told while it ran, in the order sent. */
-    record Recorded<T>(T result, List<String> told) {
+    public record Recorded<T>(T result, List<String> told) {
     }
 
     private final Owner owner;
     private List<String> recording;
 
-    RecordingOwner(Owner owner) {
+    public RecordingOwner(Owner owner) {
         this.owner = owner;
     }
 
     @Override
-    Owner owner() {
+    public Owner owner() {
         return owner;
     }
 
     /** Runs the work, writing down every line the owner is told meanwhile. Not to be nested. */
-    <T> Recorded<T> recording(Supplier<T> work) {
+    public <T> Recorded<T> recording(Supplier<T> work) {
         List<String> told = new ArrayList<>();
         recording = told;
         try {

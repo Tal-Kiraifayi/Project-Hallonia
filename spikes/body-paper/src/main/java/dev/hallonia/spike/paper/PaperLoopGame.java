@@ -17,6 +17,7 @@ import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.owner.Owner;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;

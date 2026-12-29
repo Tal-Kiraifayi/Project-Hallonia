@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.paper.owner.Locations;
 
 /**
  * Makes a companion's body on Paper, one mannequin with the companion's name and skin ({@link CompanionBody#spawn}),
