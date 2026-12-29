@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.Ground;
@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  * ({@link Arrival#waitingAt}). The return tries once in {@link dev.hallonia.spike.core.Resurrection#TRY_EVERY_TICKS}
  * ticks, with no limit, for as long as there is no ground at its home (known issue HAL-DEF-18).
  */
-final class HomeArrival {
+public final class HomeArrival {
     private HomeArrival() {
     }
 
@@ -24,7 +24,7 @@ final class HomeArrival {
      * Each try: beside the owner as they are now, if they are away from home, else the nearest standing place to their
      * home, as the try's one answer ({@link ReturnPlace#last}, set by the enemy question that opens every try) has it.
      */
-    static Supplier<Arrival.Attempt> tries(String name, Owner owner, ReturnPlace place, Ground ground) {
+    public static Supplier<Arrival.Attempt> tries(String name, Owner owner, ReturnPlace place, Ground ground) {
         return () -> {
             ReturnPlace.Place now = place.last();
             if (now.isBesideTheOwner()) {

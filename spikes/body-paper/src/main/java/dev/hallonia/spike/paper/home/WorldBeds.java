@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
@@ -37,12 +37,12 @@ import org.bukkit.util.BoundingBox;
  *     bed_mark_left_by_a_stop_is_undone_at_the_start (Hypothesis: not run yet).
  * @platform.neoforge bed-slept-in: LivingEntity#getSleepingPos of the players and entities there. Not built.
  */
-final class WorldBeds implements MarkedBeds {
+public final class WorldBeds implements MarkedBeds {
     /** Package-private for the check that puts one chunk's record into another. */
-    static final NamespacedKey RECORD = new NamespacedKey("hallonia_spike", "bed_marks");
+    public static final NamespacedKey RECORD = new NamespacedKey("hallonia_spike", "bed_marks");
 
     /** The mark that lying down in this bed makes, the head block of a bed in a loaded chunk. */
-    static BedMark markOf(Block head) {
+    public static BedMark markOf(Block head) {
         Bed bed = (Bed) head.getBlockData();
         return new BedMark(head.getWorld().getName(), new Cell(head.getX(), head.getY(), head.getZ()),
                 bed.getFacing().getModX(), bed.getFacing().getModZ());
@@ -102,7 +102,7 @@ final class WorldBeds implements MarkedBeds {
     }
 
     /** The marks of this chunk's own beds in its record; none if it has no record. The chunk is loaded. */
-    List<BedMark> recordedIn(Chunk chunk) {
+    public List<BedMark> recordedIn(Chunk chunk) {
         int[] numbers = chunk.getPersistentDataContainer().get(RECORD, PersistentDataType.INTEGER_ARRAY);
         World world = chunk.getWorld();
         return numbers == null ? List.of() : BedMark.fromNumbers(world.getName(), chunk.getX(), chunk.getZ(),

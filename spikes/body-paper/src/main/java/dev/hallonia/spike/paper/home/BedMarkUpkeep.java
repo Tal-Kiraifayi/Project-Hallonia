@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.BedMarks;
 import org.bukkit.Chunk;
@@ -32,11 +32,11 @@ import org.bukkit.event.world.ChunkUnloadEvent;
  *     it starts, no check shows: Hypothesis.
  * @platform.neoforge bed-mark-load: ChunkEvent.Load. Not built.
  */
-final class BedMarkUpkeep implements Listener {
+public final class BedMarkUpkeep implements Listener {
     private final BedMarks marks;
     private final WorldBeds beds;
 
-    BedMarkUpkeep(BedMarks marks, WorldBeds beds) {
+    public BedMarkUpkeep(BedMarks marks, WorldBeds beds) {
         this.marks = marks;
         this.beds = beds;
     }
@@ -53,7 +53,7 @@ final class BedMarkUpkeep implements Listener {
     }
 
     /** The chunks that were full before the plugin started, once. */
-    void atStart(Iterable<World> worlds) {
+    public void atStart(Iterable<World> worlds) {
         for (World world : worlds) {
             for (Chunk chunk : world.getLoadedChunks()) {
                 undoWhatIsLeftIn(chunk);
@@ -62,7 +62,7 @@ final class BedMarkUpkeep implements Listener {
     }
 
     /** Gives back the beds that this loaded chunk's record names and nobody holds. Reads and writes no other chunk. */
-    void undoWhatIsLeftIn(Chunk chunk) {
+    public void undoWhatIsLeftIn(Chunk chunk) {
         beds.dropWhatIsFromElsewhere(chunk);
         marks.loaded(beds.recordedIn(chunk));
     }

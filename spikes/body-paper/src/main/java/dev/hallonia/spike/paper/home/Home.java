@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -14,7 +14,7 @@ import org.bukkit.Location;
  * @param at the spot; the body is put on the nearest standing place to it ({@link StandingPlace#nearest})
  * @param called how the owner is told of it: "your bed", "your respawn anchor", "the world's spawn"
  */
-record Home(Location at, String called) {
+public record Home(Location at, String called) {
     static final String WORLD_SPAWN = "the world's spawn";
 
     /**

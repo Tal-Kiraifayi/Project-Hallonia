@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.core.NightSteps;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.paper.home.WorldBeds;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

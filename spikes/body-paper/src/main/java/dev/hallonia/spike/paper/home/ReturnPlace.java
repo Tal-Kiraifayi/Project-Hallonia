@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ReturnRule;
@@ -15,7 +15,7 @@ import org.bukkit.World;
  * the ground and the arrival of the same try, and the lines told after it, read that one answer ({@link #last}) and look
  * nothing up. The owner in the Nether or the End needs no home question at all.
  */
-final class ReturnPlace {
+public final class ReturnPlace {
     /** What the owner hears for a place beside them, where a home's name stands: "your side". */
     static final String BESIDE_THE_OWNER = "your side";
 
@@ -37,7 +37,7 @@ final class ReturnPlace {
     private final Owner owner;
     private Place last;
 
-    ReturnPlace(Owner owner) {
+    public ReturnPlace(Owner owner) {
         this.owner = owner;
     }
 
