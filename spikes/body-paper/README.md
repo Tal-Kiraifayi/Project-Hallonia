@@ -901,7 +901,7 @@ Since #495 (Tested: GitHub run 123 on 64d85c06) a demo that a check makes withou
 is over the live record. `CheckDemoRecord.DEFAULT` is the one place that says so. `DemoMode`'s shorter constructors have
 no default any more: each caller passes a `RecordUse`. The checks of the shadow itself pass `SHADOW` by name:
 `ShadowRecordChecks.all()` and the two `shadow_demo_` checks of a hurt body. The plugin's own choice,
-in `SpikePlugin`, is `LIVE` too since the switch. `PutAwayChecks`, `SessionTroubleChecks` and
+in `CompanionPlugin`, is `LIVE` too since the switch. `PutAwayChecks`, `SessionTroubleChecks` and
 `BackWhenAiTalksChecks`, whose companions throw, give their own maker; the live record reads through an interface,
 `StoredPackMaker`, which play's `CompanionMaker` and theirs implement, so they are over the live record too. With their
 bases came seven checks of `TickPartsChecks`, `BodyLeftAtALogOutCheck`, `ComeWithAFaultyBodyCheck` and
