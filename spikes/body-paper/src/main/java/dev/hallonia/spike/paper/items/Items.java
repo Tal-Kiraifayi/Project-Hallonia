@@ -1,6 +1,5 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.items;
 
-import dev.hallonia.spike.core.Stock;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BundleMeta;
@@ -24,7 +23,7 @@ public final class Items {
         return item == null || item.isEmpty();
     }
 
-    static boolean isBundle(ItemStack item) {
+    public static boolean isBundle(ItemStack item) {
         return item != null && item.getItemMeta() instanceof BundleMeta;
     }
 }

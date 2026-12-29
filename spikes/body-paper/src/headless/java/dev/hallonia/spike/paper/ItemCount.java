@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.items.Items;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;

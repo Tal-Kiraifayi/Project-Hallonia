@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.items.ItemPlaces;
+import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.Arrays;

@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper.items;
 
-import dev.hallonia.spike.paper.Items;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;

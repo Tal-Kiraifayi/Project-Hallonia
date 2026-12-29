@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.items.Items;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;

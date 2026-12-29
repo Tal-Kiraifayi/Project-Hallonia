@@ -52,7 +52,7 @@ The core is a build of its own in `core/` that both platform builds include ([th
 | Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
 | core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` | 111 (108, and 3 in `paper.transport`; two of the 108 have moved to `paper.settings` and three to `paper.items`) |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` | 111 (108, and 3 in `paper.transport`; two of the 108 have moved to `paper.settings` and four to `paper.items`) |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 54 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
@@ -64,7 +64,7 @@ The three Paper layers each compile against the ones before them. Production cod
 
 ## 2. Feature areas
 
-Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, and `ItemBytes`, `ItemPlaces` and `ItemWords`, in `paper.items`, are public too (the first two steps of splitting the flat package, known issue M15); `Items` stays in the flat package and is public, with `id`, `material` and `isNothing` public, because `paper.items` reads them.
+Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionSettingsFile` and `LoopSettingsFile`, in `paper.settings`, and `ItemBytes`, `ItemPlaces`, `ItemWords` and `Items`, in `paper.items`, are public too (the first two steps of splitting the flat package, known issue M15).
 
 ### 2.1 Companion body, owner and roster
 
@@ -989,7 +989,7 @@ Notice that the pack is turned into a `Stock` (plain ids and counts) before any 
 
 A move of an item between two places, into or out of the pack, goes through the core's `GiveBack`, with a `PutBack` that holds each place the move writes to as it was (`ItemPlaces` makes them from slots, a cursor or a ground item). A throw puts every place back on its own; if one cannot be put back, `GiveBack.UndoFailed` says so. The companion's moves share one `ItemMoves`, kept by its pack: after the first `UndoFailed` items are in doubt, and no other move is begun with that pack, whoever has it; `/companion fresh` ends it, or the companion's own end (Confirmed: the owner, 2026-12-27, "Yes, finish (Recommended)", issue 450). What does not go this way, among it the hand over of a whole pack and the breaking of a block, is listed in the [spike's README](../spikes/body-paper/README.md#an-error-halfway-through-an-item-move).
 
-Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../core/src/main/java/dev/hallonia/spike/core/RequestList.java).
+Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../core/src/main/java/dev/hallonia/spike/core/RequestList.java).
 
 ### 2.6 Crafting and smelting
 
@@ -1579,7 +1579,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying unless its owner is away from home (`ReturnPlace`) (used by `HomeArrival`, `Respawn`) |
 | [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
 | [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/settings/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
-| [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |
+| [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/Items.java) | paper | item and material ids, bundles and empty stacks (`CompanionPack.stockOf` makes the `Stock` of a slot array) |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
 | [BlockChanges](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockChanges.java) | paper | asks whether a block may be changed |

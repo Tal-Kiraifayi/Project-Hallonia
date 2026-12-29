@@ -1,7 +1,6 @@
 package dev.hallonia.spike.paper.items;
 
 import dev.hallonia.spike.core.PutBack;
-import dev.hallonia.spike.paper.Items;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
