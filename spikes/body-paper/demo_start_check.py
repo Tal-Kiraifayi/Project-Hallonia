@@ -325,6 +325,8 @@ def leave_a_right_in_the_earlier_folder(server, player):
     """As after a hard stop of an earlier test build: its own record and the list. False, and nothing planted, if the
     earlier folder is there already: what is there is not this check's to change."""
     if (server / EARLIER_FOLDER).exists():
+        print(f"start check: {EARLIER_FOLDER} was there already; no right was staged in it, so the earlier folder's"
+              " rights are not tried in this start")
         return False
     (server / EARLIER_RECORD).parent.mkdir(parents=True)
     (server / EARLIER_RECORD).write_text(f"{player}\n", encoding="utf-8", newline="\n")
@@ -347,6 +349,19 @@ def is_in_record(server, player):
 def is_in_earlier_record(server, player):
     path = server / EARLIER_RECORD
     return path.exists() and str(player) in path.read_text(encoding="utf-8")
+
+
+def take_away_the_planted_right(server, player):
+    """Removes only what leave_a_right_in_the_earlier_folder made, and only while it is still that: the record, if it
+    holds this id or nothing (the plugin empties it when it takes the right back), then the folder if it is empty
+    (rmdir, which refuses a folder with anything else in it)."""
+    record = server / EARLIER_RECORD
+    try:
+        if record.read_text(encoding="utf-8").split() in ([], [str(player)]):
+            record.unlink()
+        (server / EARLIER_FOLDER).rmdir()
+    except OSError:
+        pass  # Not what was made, or something else is in the folder: left as it is.
 
 
 # ---- the server ----
@@ -474,7 +489,7 @@ def observe(case, command, server, output, limits):
         return observe_start(case, command, server, output, limits, (player, earlier_player, planted))
     finally:
         if planted:
-            shutil.rmtree(server / EARLIER_FOLDER, ignore_errors=True)
+            take_away_the_planted_right(server, earlier_player)
 
 
 def observe_start(case, command, server, output, limits, rights):
