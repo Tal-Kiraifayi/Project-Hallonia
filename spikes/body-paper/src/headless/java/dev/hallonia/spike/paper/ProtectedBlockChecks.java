@@ -71,7 +71,7 @@ final class ProtectedBlockChecks {
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
-    private abstract static class JudgedCheck extends GatherChecks.GatherCheck {
+    abstract static class JudgedCheck extends GatherChecks.GatherCheck {
         StandInPlayer player;
         JudgesOwnersBlocks plugin;
 
@@ -141,7 +141,7 @@ final class ProtectedBlockChecks {
     }
 
     /** The same with a row of ripe wheat and seeds enough in the pack. */
-    private abstract static class JudgedField extends JudgedCheck {
+    abstract static class JudgedField extends JudgedCheck {
         static final int SEEDS = 8;
         List<Block> plots;
 
