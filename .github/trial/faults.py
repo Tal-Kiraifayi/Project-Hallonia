@@ -26,58 +26,72 @@ LEAVES = "src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java"
 FELLING = "src/main/java/dev/hallonia/spike/paper/Felling.java"
 NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 
-# Planted faults of the daily batch of 2026-12-30 (#515); those of #511 ran in 146 to 149. A start holds two only where
-# they touch different rules and neither can hide the other. 'run' is the Paper job that makes the start.
+SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
+COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
+
+# Planted faults of the beds of #511 (#516), numbered as in the spike's README. A start holds two only where they touch
+# different rules and neither can hide the other. 'run' is the Paper job that makes the start.
 STARTS = {
-    's1+s4': {
+    'b1': {
         'run': 1,
         'edits': [
-            (GATHER, "        boolean unknown = drops.asksNoMore() || drops.saplingLiesNear(worker, tree);\n",
-             "        boolean unknown = drops.asksNoMore();\n"),
-            (GATHER, "            // Before the line is written: the tree it was about to leave is told of as the others are.\n"
-             "            noteKeptChangingAtTheTree();\n", ""),
+            (SLEEP, "        if (verdict == BedVerdict.CLOSED_FOR_THE_NIGHT) {\n            beds.closeForTheNight(cellOf(asked));\n",
+             "        if (verdict == BedVerdict.CLOSED_FOR_THE_NIGHT) {\n            beds.failed(cellOf(asked));\n"),
         ],
         'proofs': [
-            ('No sapling fell is said beside a refused sapling', 'refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell',
-             'FAIL', r''),
-            ('No sapling fell is said beside a reserved sapling', 'reserved_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell',
-             'FAIL', r''),
-            ('A tree that kept changing is not told of when the third item ends the job',
-             'third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left', 'FAIL', r''),
+            ('A refused bed is left for the round only', 'refused_only_bed_is_asked_about_once_a_night_and_left', 'FAIL', r''),
         ],
     },
-    's2': {
+    'b2+b8': {
         'run': 2,
         'edits': [
-            (FELLING, "        if (!needsSapling(worker, tree) || drops.asksNoMore()) {\n", "        if (!needsSapling(worker, tree)) {\n"),
+            (SLEEP, "stillGoingThere && isAt(body, stood) && isBedAsChosen()", "stillGoingThere && isBedAsChosen()"),
+            (SLEEP, "    private final BooleanSupplier isWanted;\n",
+             "    private final BooleanSupplier isWanted;\n    private Block onceAllowed;\n"),
+            (SLEEP, "        Answer answer = askedOfTheOwner(asked);\n",
+             "        Answer answer = asked.equals(onceAllowed) ? Answer.YES : askedOfTheOwner(asked);\n"
+             "        onceAllowed = answer == Answer.YES ? asked : onceAllowed;\n"),
         ],
         'proofs': [
-            ('A sapling is looked for after the last refusal',
-             'after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to', 'FAIL', r''),
+            ('A body moved during the question is put on the bed', 'body_a_listener_moves_during_the_ask_is_not_put_on_the_bed',
+             'FAIL', r''),
+            ('A bed once allowed is not asked about again', 'allowed_bed_is_asked_about_again_after_a_fight', 'FAIL', r''),
         ],
     },
-    's3': {
+    'b4+b9': {
         'run': 3,
         'edits': [
-            (NEARBY, "        return asksNoMore() ? List.of() : Pickup.walkableNear(worker, spot, radius, ignored());\n",
-             "        return Pickup.walkableNear(worker, spot, radius, ignored());\n"),
-            (NEARBY, "        return asksNoMore() ? List.of() : Pickup.lyingNear(worker, spot, radius, ignored());\n",
-             "        return Pickup.lyingNear(worker, spot, radius, ignored());\n"),
+            (SLEEP, "body.isValid() && !body.isDead() && doing == Doing.TO_BED && head.equals(bed)",
+             "body.isValid() && !body.isDead() && head.equals(bed)"),
+            (COMPANION, "        sleep.ownerInBed(owner.isSleeping());\n", "        sleep.ownerInBed(sleepsWithItsOwner());\n"),
         ],
         'proofs': [
-            ('Items are walked to after the last refusal',
-             'after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to', 'FAIL', r''),
+            ('A companion paused during the question still marks the bed',
+             'bed_is_not_marked_for_a_companion_paused_during_the_ask', 'FAIL', r''),
+            ('A hold makes it forget the refusal', 'refused_bed_stays_refused_through_a_hold_in_the_same_night', 'FAIL', r''),
         ],
     },
-    's5': {
+    'b5+b6': {
         'run': 4,
         'edits': [
-            (GATHER, "        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker)",
-             "        if (!tree.footStands() && !refusedWork.isTooMuch() && replant(worker)"),
+            (SLEEP, "head.equals(bed)\n                && isWanted.getAsBoolean();\n", "head.equals(bed);\n"),
+            (SLEEP, "return owners.canBeAskedAbout(head) ? Answer.NO : Answer.NO_ANSWER;", "return Answer.NO;"),
         ],
         'proofs': [
-            ('A sapling in the pack is not planted after the last refusal',
-             'after_the_last_refusal_a_sapling_in_the_pack_is_still_planted', 'FAIL', r''),
+            ('A hold during the question is not heard', 'bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask', 'FAIL', r''),
+            ('An owner who cannot be asked counts as a no for the night',
+             'bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round', 'FAIL', r''),
+        ],
+    },
+    'b10': {
+        'run': 5,
+        'edits': [
+            (SLEEP, "        boolean moved = steering.putAt(onIt);\n        if (!isStillGoingTo(chosen, body)) {\n"
+             "            return LyingDown.CALLED_OFF;\n        }\n", "        boolean moved = steering.putAt(onIt);\n"),
+        ],
+        'proofs': [
+            ('The sleep is not looked at again after the move', 'bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it',
+             'FAIL', r''),
         ],
     },
 }
