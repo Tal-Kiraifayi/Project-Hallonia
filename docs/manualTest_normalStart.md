@@ -76,9 +76,9 @@ is not the one of the release: its version is 0.0.1, and the release's is a late
 
 - **Steps:** Type `/companion pose sneaking`, `swing`, `hunger 20`, `hunger give golden_apple 64`, `kit`, `fresh`,
   `mob zombie`.
-- **Expected:** Each is refused with one line (texts 2 and 3 below; the demo's own for the last three). Ranger, their
+- **Expected:** Each is refused with one line (texts 2 and 3 below; the demo's own for `fresh` and `mob`). Ranger, their
   pack, their hunger and the difficulty are as before.
-- **Result:** Pass for the refusals: each of the seven gave one line and changed nothing. One line was wrong: for `kit` it said "Only an operator can give Ranger the kit again ... You have it once, with your first companion", though no kit had come. A new wording is proposed in its own commit.
+- **Result:** Pass for the refusals: each of the seven gave one line and changed nothing. One line was wrong: for `kit` it said "Only an operator can give Ranger the kit again ... You have it once, with your first companion", though no kit had come. A new wording for the normal start is proposed (new texts, 3); it waits for the owner's word.
 
 ### NS-08 Tab completion offers what you may use
 
@@ -127,6 +127,9 @@ What a player or a server owner reads that the demo does not have. Each waits fo
    gather <wood|crops> [count] | hunger | smelt <item> [count]."
 2. "Only an operator can use /companion pose: it is a test command." The same for `swing`.
 3. "Only an operator can set hunger or give food: it is a test command."
+   For `kit` in a normal start (Proposed, after the run of 2026-12-30): "Only an operator can give Ranger a kit: it is
+   a test command." The demo keeps "Only an operator can give Ranger the kit again: it is a test command. You have
+   it once, with your first companion.", which is false in a normal start, where no kit comes.
 4. In the server's log: "HALLONIA|normal start: no difficulty was set and joining makes nobody an operator".
 5. In the server's log, for a flag with a wrong value: "HALLONIA|not started: -Dhallonia.spike.mode was "x". Leave it
    out for the normal start; "demo" is for the project's own test servers. Nothing in any world was touched."

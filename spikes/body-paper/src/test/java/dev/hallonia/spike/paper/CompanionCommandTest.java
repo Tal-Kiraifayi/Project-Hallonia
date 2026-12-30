@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.StartMode;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +45,16 @@ class CompanionCommandTest {
                         + " with your first companion.", CompanionCommand.OPERATOR_ONLY_KIT.formatted("Wren")),
                 () -> assertTrue(CompanionCommand.HELP.contains("kit and fresh are test commands for operators"),
                         CompanionCommand.HELP));
+    }
+
+    /** Proposed: a normal start gives no kit, so its refusal does not say "once, with your first companion". */
+    @Test
+    void theKitRefusalOfANormalStartPromisesNoKit() {
+        assertAll(
+                () -> assertEquals("Only an operator can give Wren a kit: it is a test command.",
+                        CompanionCommand.operatorOnlyKit(StartMode.NORMAL, "Wren")),
+                () -> assertEquals(CompanionCommand.OPERATOR_ONLY_KIT.formatted("Wren"),
+                        CompanionCommand.operatorOnlyKit(StartMode.DEMO, "Wren")));
     }
 
     /** The help no longer says the pack is gone, and does not promise a kit. */
