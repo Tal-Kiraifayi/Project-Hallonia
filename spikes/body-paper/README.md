@@ -476,6 +476,14 @@ before. The rules that need no server are unit tests, which ran (`RefusedDeedsTe
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds four checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 758 in all: the owner's pickup refused (the item lies
+there with the same count, asked once for each item), only the companion's body refused (the pickup goes on, and no
+question names the companion), and a listener that removes the item or changes its stack inside the question (nothing
+doubled or lost). Written and compiled, not yet run: Hypothesis, and so are their failures on the code before. The rule
+that asks once for each item entity is a unit test, which ran (`AskedOnceTest`, in `core`); so are the answers that
+need no server (`AskedPlacesTest`).
+
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are
 expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of

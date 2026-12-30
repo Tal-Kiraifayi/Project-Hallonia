@@ -3,8 +3,7 @@
 What a person checks of a companion at places that another plugin protects. The design's rule: a companion does only
 what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511)).
 
-- **Covers:** furnaces, the furnace screen, and breaking and planting: trees and crops. Picking up comes with a later
-  part of #511.
+- **Covers:** furnaces, the furnace screen, breaking and planting (trees and crops), and picking up what drops.
 - **Test rig:** `hallonia.jar` and one real protection plugin in `plugins`, a copy of a played world, an unmodded client
   of the same Minecraft version. A furnace in a claim of another player, where you may not build or use anything, and
   one in the open. For PP-06 on: oaks of 4 logs and plots of ripe wheat, as many as the case says, in such a claim and
@@ -17,8 +16,8 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 | Result | Cases |
 |---|---|
-| Not run | 15 |
-| **Total** | **15** |
+| Not run | 17 |
+| **Total** | **17** |
 
 ## Cases
 
@@ -134,4 +133,20 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   another world before Ranger is at the oak. Come back, and do the same with `/companion gather crops 1`.
 - **Expected:** Nothing is broken or planted once you have left. If a line comes, it says that you are away or too
   far, and nothing of a protected place.
+- **Result:** Not run
+
+### PP-16 Items that are not yours to take
+
+- **Steps:** Where the plugin lets you break and not pick up (WorldGuard: `item-pickup deny` and
+  `block-break allow` for you in one region), one oak. Type `/companion gather wood 4`. Skip it if the plugin cannot
+  tell breaking from picking up.
+- **Expected:** The oak is felled. The 4 logs lie where they fell, with the count they dropped with, and none is in
+  Ranger's pack. Ranger does not walk to them again and again, and the job ends. The line that Ranger has stopped says
+  that they picked up 0 logs and cut 4 more that they had to leave lying. No line says that a tree may not be cut.
+- **Result:** Not run
+
+### PP-17 Items in the open
+
+- **Steps:** With the same plugin installed, one oak in the open. Order the same.
+- **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin.
 - **Result:** Not run

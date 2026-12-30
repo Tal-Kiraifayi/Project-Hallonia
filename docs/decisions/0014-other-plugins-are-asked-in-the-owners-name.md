@@ -6,7 +6,7 @@
   defaults (Saltzer and Schroeder); a marked event class (mcMMO's practice).
 - **Disposition:** Adopt the events, the default and the marking. Deviate from the public API for the constructors,
   and from the event the game raises for a change by something that is not a player (`EntityChangeBlockEvent`).
-- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 3 and 5.
+- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 5.
 
 Labels: **Fact** is read in code or documentation. **Tested** is seen in a run. **Hypothesis** is not.
 
@@ -26,6 +26,7 @@ answered on the server by `AskedPlaces`.
 | May they use this furnace? | `PlayerInteractEvent`, a right click with nothing in the hand | the block's use denied |
 | May they break this block? | `CompanionBreaksBlockEvent`, a class of ours under `BlockBreakEvent` | cancelled; drops switched off is a yes without drops |
 | May they plant here? | `BlockPlaceEvent`, with the plant standing there for the question | cancelled, or `canBuild()` false |
+| May they take this item off the ground? | `EntityPickupItemEvent`, the owner as its entity, never the companion | cancelled; the item stays where it lies |
 
 - **No answer is a no.** An owner who is offline or in another world cannot be asked. They read a sentence of its own.
   That is looked at again after the question: a listener may have moved them, and a later one judged the wrong place.
@@ -43,6 +44,17 @@ answered on the server by `AskedPlaces`.
   has cut is none; they are counted together, also over a time set aside. The owner reads of refusals once, in the
   line that says the job has stopped.
 - Nothing is raised in the companion's own name for a block any more.
+- **An item is asked about once for each item entity in a job,** on a gather or harvest job, after the cheap checks
+  (free, delay run out, room in the pack) and before anything is moved. The answer is remembered for the job, a no
+  above all: the pickup looks every tick. A refused item stays where it lies, is not counted as picked up, is not walked
+  to, and does not stand for a log lying without room. Nothing is added to the count of refusals: the sentences the
+  owner reads are those of the job, which already say what was cut and left lying.
+- **The item is looked at again after the question:** if it is gone, moved, or its stack changed, it is left for the
+  next tick, and the remembered answer is used for it as it is then. A listener that changes a stack inside the
+  question therefore gets the changed stack taken without a second question. The price: the owner was not asked about
+  that stack. A listener that removes the item costs nothing: it is not in the world to be taken.
+- An owner who cannot be asked is a no too, and is remembered like any no for the job; a job whose owner is away or
+  far has stopped before then.
 
 ## Consequences
 
@@ -54,7 +66,11 @@ answered on the server by `AskedPlaces`.
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
 - The constructors of the three events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
-- Not covered: picking up items, beds, doors, the game's spawn protection and the owner's game mode.
+- Not covered: beds, doors, the game's spawn protection and the owner's game mode.
+- A job whose items are all refused goes on until its other limits end it: it cuts or harvests what it can and leaves
+  the drops, with no limit of refusals of its own for items (known issue HAL-DEF-32).
+- A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or
+  skill plugin may count them (Hypothesis).
 - Headless checks are written and compiled, not run; nothing has been run beside a real protection plugin: Hypothesis.
 
 ## Alternatives
