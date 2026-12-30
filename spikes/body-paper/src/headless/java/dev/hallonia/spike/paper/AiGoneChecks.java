@@ -48,6 +48,10 @@ final class AiGoneChecks {
      * the check fails, as a server this slow has not shown that no line comes.
      */
     private static final long QUIET_LIMIT_SECONDS = 60;
+    /** The due tick as the server noted it ({@code NOT_YET} until it has), and the task that notes it. */
+    record DueTickNote(AtomicInteger tick, BukkitTask task) {
+    }
+
     /** The due tick before the server has ticked past the due moment. */
     private static final int NOT_YET = -1;
     /** How often a check looks whether the owner has heard a line. */
@@ -146,11 +150,14 @@ final class AiGoneChecks {
          */
         double firstLineDueIn(long dueSeconds, int heard, long since) throws Exception {
             long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
-            // The due tick is the server's, noted on its main thread by a task armed before the wait: the polling
-            // thread here may see it a tick or more late.
-            AtomicInteger dueTick = new AtomicInteger(NOT_YET);
-            BukkitTask noting = onMain(() -> Bukkit.getScheduler().runTaskTimer(
-                    JavaPlugin.getPlugin(SpikePlugin.class), () -> noteDueTick(dueTick, due), 1L, 1L));
+            return firstLineDueIn(dueSeconds, heard, since, noteDueTickFrom(due));
+        }
+
+        /** The same, with the due tick noted by a task armed earlier: right before what makes the line due is sent. */
+        double firstLineDueIn(long dueSeconds, int heard, long since, DueTickNote note) throws Exception {
+            long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
+            AtomicInteger dueTick = note.tick();
+            BukkitTask noting = note.task();
             StandInPlayer.Arrival line;
             try {
                 waitForALine(heard, () -> System.nanoTime() < due);
@@ -168,6 +175,17 @@ final class AiGoneChecks {
             expect(!isTooLate(line.nanos() - due, ticksPastDue), "the line came " + secondsBetween(due, line.nanos())
                     + " seconds and " + ticksPastDue + " ticks after it was due");
             return secondsBetween(since, line.nanos());
+        }
+
+        /**
+         * The due tick is the server's, noted on its main thread by a task armed before the wait: the polling thread
+         * here may see it a tick or more late. Arm it before the command that makes the line due is sent.
+         */
+        DueTickNote noteDueTickFrom(long due) throws Exception {
+            AtomicInteger dueTick = new AtomicInteger(NOT_YET);
+            BukkitTask noting = onMain(() -> Bukkit.getScheduler().runTaskTimer(
+                    JavaPlugin.getPlugin(SpikePlugin.class), () -> noteDueTick(dueTick, due), 1L, 1L));
+            return new DueTickNote(dueTick, noting);
         }
 
         /** On the main thread, every tick: the first tick at or past the due moment is kept. */
@@ -317,10 +335,16 @@ final class AiGoneChecks {
             expectEqual(1, queued(), "requests queued before stop");
             heard = heardCount(owner);
             long stopSent = System.nanoTime();
-            expectEqual(stopped, call("stop", Map.of()), "stop attached");
-            expect(!attached(), "still attached after stop");
-            expectEqual(0, queued(), "events queued after stop");
-            firstLineDueIn(0, heard, stopSent);
+            // Armed right before the send, so that the due tick is the send's and not the reply's.
+            DueTickNote note = noteDueTickFrom(stopSent);
+            try {
+                expectEqual(stopped, call("stop", Map.of()), "stop attached");
+                expect(!attached(), "still attached after stop");
+                expectEqual(0, queued(), "events queued after stop");
+                firstLineDueIn(0, heard, stopSent, note);
+            } finally {
+                note.task().cancel();
+            }
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after stop");

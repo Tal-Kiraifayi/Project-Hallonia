@@ -114,12 +114,14 @@ final class TreeDrops {
     }
 
     /**
-     * True if an item of the tree's sapling lies near the tree, as the drops look: one it has given up on or that its
-     * owner refused, or one it is not asked about any more, included.
+     * True if any item of the tree's sapling is near the tree, from below its foot up to the height the falling drops
+     * are looked at, whoever may take it: one refused, given up on, reserved, thrown or still falling included.
      */
     boolean saplingLiesNear(Worker worker, Tree tree) {
-        return Pickup.walkableNear(worker, tree.standPoint(), drops.radius(), Set.of()).stream()
-                .anyMatch(item -> item.getItemStack().getType() == tree.sapling());
+        double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
+        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(),
+                FALL_HEIGHT, item -> !item.isDead() && item.getItemStack().getType() == tree.sapling()
+                        && item.getLocation().getY() >= floor).isEmpty();
     }
 
     /**

@@ -79,7 +79,10 @@ answered on the server by `AskedPlaces`.
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
   here." After the third no item is asked about; they stay. The job ends before the
   first log of another tree, or another plot, is cut, also while the companion walks there. A tree it has cut from is
-  finished and a harvested plot planted again first: it is only a refused block that stops asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
+  finished and a harvested plot planted again first, unless the pack is full first, which ends the job as it always did:
+  it is only a refused block that stops asking for blocks. After the third refused item it also does not trim leaves
+  for a sapling, wait for one, or walk to a lying item; a sapling already in the pack is still planted.
+  An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
   ends at the same place with "they may not pick up items here while you are away: what you may do here can only be
   asked while you are in this world".
 - A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or

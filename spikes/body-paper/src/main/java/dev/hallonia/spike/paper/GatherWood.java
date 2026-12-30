@@ -153,7 +153,7 @@ final class GatherWood implements Errand {
         return gathered() + " of " + Plural.of(wanted, "log");
     }
 
-    /** A tree it has cut a log of and not yet finished: felled whole and replanted. */
+    /** A tree it has cut a log of and not yet finished: felled whole and replanted, unless its pack is full first. */
     @Override
     public Optional<PartDone> partDone() {
         if (tree == null || hands.cutFromTree() == 0) {
@@ -429,10 +429,14 @@ final class GatherWood implements Errand {
         return planted;
     }
 
-    /** "No sapling fell" only if none lies near the tree, one its owner may not pick up included. */
+    /**
+     * "No sapling fell" only when that is known: no sapling of the tree lies near it, whoever may take it, and the
+     * companion looked, which after the last refusal it did not.
+     */
     private String couldNotReplant(Worker worker) {
         String sentence = "They could not replant the " + tree.describeForOwner();
-        return drops.saplingLiesNear(worker, tree) ? sentence + "." : sentence + ": no sapling fell.";
+        boolean unknown = drops.asksNoMore() || drops.saplingLiesNear(worker, tree);
+        return unknown ? sentence + "." : sentence + ": no sapling fell.";
     }
 
     private boolean stop(Worker worker, Stop why) {
