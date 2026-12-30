@@ -87,8 +87,9 @@ final class Pickup {
 
     /**
      * {@code asked} is the job's memory of what its owner may not take; the job's drops look at it too.
-     * {@code refusedWork} hears of each item refused, once for each item entity, and of an owner who could not be asked.
-     * {@code pauses} is the job's: a listener that sets the job aside inside a question makes the answer worth nothing.
+     * {@code refusedWork} hears of each item refused, once for each item entity, and of an owner who could not be
+     * asked. {@code pauses} is the job's: a listener that sets the job aside inside a question makes the
+     * answer worth nothing.
      */
     Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
         this.onTaken = onTaken;
