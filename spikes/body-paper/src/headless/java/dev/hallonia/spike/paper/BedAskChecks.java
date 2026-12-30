@@ -793,8 +793,8 @@ final class BedAskChecks {
         @Override
         public String claim() {
             return "The only empty bed refused, then the demo companion stands still while its owner gets up, is"
-                    + " allowed the bed and lies down again: once it moves again it asks one more time, marks the bed once and"
-                    + " lies in it";
+                    + " allowed the bed and lies down again: once it moves again it asks one more time, marks the bed"
+                    + " once and lies in it";
         }
 
         @Override
@@ -833,8 +833,8 @@ final class BedAskChecks {
                     && plugin.asked().equals(List.of(emptyBed, emptyBed)), Checks.fmt("stood still from tick %d for %d"
                     + " ticks, questions by then: %d, 1 asked; asleep at tick %d, and %d ticks on in the bed: %b; beds"
                     + " asked about: %s, 2 questions asked; the bed was marked %d time(s), 1 asked; wrong questions:"
-                    + " %s; log: %s", frozenAt, 3 * STEP, askedBeforeTheThaw, asleepAt, ASLEEP_FOR, inIt, plugin.asked(),
-                    timesMarked, plugin.strays(), log()));
+                    + " %s; log: %s", frozenAt, 3 * STEP, askedBeforeTheThaw, asleepAt, ASLEEP_FOR, inIt,
+                    plugin.asked(), timesMarked, plugin.strays(), log()));
         }
     }
 
