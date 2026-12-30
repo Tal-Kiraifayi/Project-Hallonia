@@ -18,7 +18,8 @@ final class CompanionBody {
     /**
      * A skinned body with this name on its plate, that can deal weapon damage and is never saved with the world. Its id
      * is held in {@code held} before it is added, so the entry rule ({@link BodyEntry}) lets it in, and dropped again if
-     * it did not enter: the caller asks {@link #wasRefused}.
+     * it did not enter: the caller asks {@link #wasRefused}. A body called refused is taken out as well, so that
+     * none is left in the world with an id nobody holds.
      *
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
@@ -39,6 +40,7 @@ final class CompanionBody {
             fresh.registerAttribute(Attribute.ATTACK_DAMAGE);
         });
         if (wasRefused(made)) {
+            made.remove();
             held.drop(made.getUniqueId());
         }
         return made;
@@ -46,7 +48,10 @@ final class CompanionBody {
 
     /**
      * Whether the world refused the body {@link #spawn} has just given: a refused add discards the new body, and a
-     * fresh one has health, so dead means not added. Asked in the tick it was made only.
+     * fresh one has health, so a dead one is called refused. Not told apart: a body that did enter and was killed
+     * before the spawn returned, as by another plugin's listener. It is dead too, so it is called refused, and
+     * {@link #spawn} has taken it out. A body killed later is not asked about here: it is a death. Ask in the tick it
+     * was made only.
      *
      * @platform.paper body-refused: World#spawn gives the entity back also when a CreatureSpawnEvent listener cancelled
      *     its spawn; it is discarded then, so Entity#isDead is true. Read in the play test's log of 2026-12-30, where a

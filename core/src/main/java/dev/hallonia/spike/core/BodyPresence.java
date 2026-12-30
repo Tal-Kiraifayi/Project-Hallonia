@@ -269,14 +269,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         return true;
     }
 
-    /** A live body is still there: toward the end of a run, and with no run left a refusal may be told again. */
+    /** A live body is still there: counted toward the end of a run, and until a refusal may be told again. */
     private void stayedATick() {
         if (remakes.stayedATick()) {
             say.accept(STAYS_AGAIN_LINE);
         }
-        if (!remakes.inARun()) {
-            refusal.startOver();
-        }
+        refusal.stayedATick();
     }
 
     /**
@@ -327,13 +325,17 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * While they are dead or in their return ({@link #isDeadOrReturning}): their owner is told the come line
-     * ({@link DeathReturn#comeLine}), the one place that line is made, and this is true; otherwise nothing is told.
+     * ({@link DeathReturn#comeLine}), the one place that line is made, and this is true; otherwise nothing is told. If
+     * the last try to bring them back was refused by the world, they are told that they are dead and why there is no
+     * body.
      */
     public boolean tellsItIsDeadOrReturning() {
         if (!isDeadOrReturning()) {
             return false;
         }
-        owner.tell(deathReturn.comeLine());
+        owner.tell(refusal.line()
+                .map(why -> DeathLines.join(DeathLines.deathNotice.fill(DeathLines.Values.of(name)), why))
+                .orElseGet(deathReturn::comeLine));
         return true;
     }
 

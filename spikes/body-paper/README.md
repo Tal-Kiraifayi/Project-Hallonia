@@ -532,10 +532,6 @@ GitHub's server run 155 at 2a879140, 2026-12-30: 794 of 798 in five of five pass
 Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
 `Approach.MOST_WALKING_TICKS`; the two respawn point checks count exactly the strays they raise themselves.
 
-A body another plugin refuses (HAL-DEF-34) adds one check, `presence_waits_while_a_body_is_refused`
-(`PresenceWaitsWhileRefusedCheck`), so the list is 799 in all, 795 expected to pass and the same 4 known gaps. It has
-neither been compiled nor run yet (Hypothesis).
-
 Planted faults of the batch, each caught in run 155 by the checks named:
 
 | No. | File | Fault | Check that must fail |
@@ -598,6 +594,18 @@ which is what 6 changes. 1 makes the check named for 9 fail by itself, so 9 woul
 
 Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
 and a real protection plugin.
+
+A body another plugin refuses (HAL-DEF-34) adds one check, `presence_waits_while_a_body_is_refused`
+(`PresenceWaitsWhileRefusedCheck`), so the list is 799 in all, 795 expected to pass and the same 4 known gaps. It has
+neither been compiled nor run yet (Hypothesis).
+
+Planted faults for it, one to a start, each to be caught by that check; none has run yet:
+
+| No. | File | Fault |
+|---|---|---|
+| 18 | `MannequinMaker` | a refused body is given back as one that stands, as before |
+| 19 | `RemakeBackoff` | the next body does not wait after a refusal |
+| 20 | `RefusedBody` | each refusal is logged and told |
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

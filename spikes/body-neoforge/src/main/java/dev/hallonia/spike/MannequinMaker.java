@@ -48,7 +48,8 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * headless makes the game's add throw: Read, not tested.
      *
      * @platform.neoforge body-refused: ServerLevel#addFreshEntity answers false when an EntityJoinLevelEvent listener
-     *     cancelled the event; the entity is then in no section and not set removed. Read (26.3 source, as for
+     *     cancelled the event; the entity is then in no section and not set removed. A body that entered and was
+     *     killed in the same call is a dead body here, not a refused one as on Paper. Read (26.3 source, as for
      *     body-entry); the check presence_waits_while_a_body_is_refused has not run yet.
      * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
      *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch

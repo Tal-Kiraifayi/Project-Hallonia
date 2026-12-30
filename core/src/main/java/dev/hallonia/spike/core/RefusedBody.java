@@ -22,6 +22,8 @@ final class RefusedBody {
     private boolean isWhy;
     /** Whether this run of refusals is in the log and its owner has heard of it. */
     private boolean told;
+    /** Ticks in a row the body that stands has been found in the world. */
+    private int ticksStayed;
 
     RefusedBody(String name, Owner owner, Consumer<String> say) {
         this.name = name;
@@ -53,9 +55,24 @@ final class RefusedBody {
         owner.tell(JoinLines.bodyRefused(name));
     }
 
-    /** A body stands, or the last try found no place for one: a refusal is no longer why there is none. */
+    /**
+     * A new body stands, or the last try found no place for one: a refusal is no longer why there is none. How long a
+     * body stays is counted anew.
+     */
     void isNoLongerWhy() {
         isWhy = false;
+        ticksStayed = 0;
+    }
+
+    /**
+     * Call on each tick a live body is found in the world. The count is its own, as a death or a real unload ends
+     * {@link RemakeBackoff}'s run before the next body has stayed.
+     */
+    void stayedATick() {
+        ticksStayed++;
+        if (ticksStayed == RemakeBackoff.STAYED_TICKS) {
+            startOver();
+        }
     }
 
     /** A body has stayed, or the companion is put away: the next refusal is told again. */

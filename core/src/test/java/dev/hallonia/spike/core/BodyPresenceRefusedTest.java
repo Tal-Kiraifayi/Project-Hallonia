@@ -182,6 +182,50 @@ class BodyPresenceRefusedTest {
         assertEquals(List.of(OWNERS_LINE), owner.told());
     }
 
+    /** A real unload ends the run of waits, but the body that comes after it has not stayed yet. */
+    @Test
+    void aRealUnloadDoesNotMakeTheNextRefusalNews() {
+        BodyPresence<FakeBody> presence = arrivedRefused();
+        worldRefuses = false;
+        runTo(presence, 30);
+        FakeBody first = made.getFirst();
+        Cell stood = first.standing().at().cell();
+        ground.notLoaded(WORLD, stood.x() >> 4, stood.z() >> 4);
+        first.goneWithItsChunk();
+        runTo(presence, 31);
+        ground.loadedMeanwhile(WORLD, stood.x() >> 4, stood.z() >> 4);
+        while (made.size() < 2 && tick < 100) {
+            runTo(presence, tick + 1);
+        }
+        assertEquals(2, made.size(), "the scene: a second body once the chunk is loaded again");
+        refuseAfterFiveTicksMore(presence);
+        assertEquals(1, logged(RefusedBody.LOG_LINE));
+        assertEquals(List.of(OWNERS_LINE), owner.told());
+    }
+
+    /** A death ends the run of waits too, and again the new body has not stayed yet. */
+    @Test
+    void aDeathDoesNotMakeTheNextRefusalNews() {
+        BodyPresence<FakeBody> presence = arrivedRefused();
+        worldRefuses = false;
+        runTo(presence, 30);
+        made.getFirst().killed();
+        runTo(presence, 30 + Resurrection.COUNTDOWN_TICKS + 1);
+        assertEquals(2, made.size(), "the scene: back from the death");
+        refuseAfterFiveTicksMore(presence);
+        assertEquals(1, logged(RefusedBody.LOG_LINE));
+        assertEquals(List.of(OWNERS_LINE), owner.told());
+    }
+
+    private void refuseAfterFiveTicksMore(BodyPresence<FakeBody> presence) {
+        runTo(presence, tick + 5);
+        askedOn.clear();
+        worldRefuses = true;
+        made.getLast().goneWithItsChunk();
+        runTo(presence, tick + 5);
+        assertEquals(1, askedOn.size(), "the scene: one refused try");
+    }
+
     /** Away to the presence, as its last body went with its chunk, but not for being far: that is not told. */
     @Test
     void refusedAfterAnUnloadItIsNotToldTooFarAway() {
@@ -251,6 +295,19 @@ class BodyPresenceRefusedTest {
         assertEquals(Presence.HERE, presence.presence());
         assertEquals(List.of(DeathLines.noValidLocation, DeathLines.resurrectedStatus), deathReturn.told);
         assertEquals(List.of(SPAWNED, RefusedBody.LOG_LINE, SPAWNED), log);
+    }
+
+    @Test
+    void aComeWhileARefusedReturnWaitsNamesTheCause() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        runTo(presence, 10);
+        assertFalse(presence.comeToOwner(place -> true));
+        assertEquals(List.of("dead"), owner.told(), "in the countdown, the return's own line");
+        worldRefuses = true;
+        runTo(presence, Resurrection.COUNTDOWN_TICKS + 11);
+        assertFalse(presence.comeToOwner(place -> true));
+        assertEquals(List.of("dead", OWNERS_LINE, "Wren is dead. " + OWNERS_LINE), owner.told());
     }
 
     @Test
