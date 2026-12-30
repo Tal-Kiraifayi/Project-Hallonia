@@ -251,6 +251,7 @@ final class GatherWood implements Errand {
 
     private boolean approach(Worker worker) {
         BooleanSupplier paused = pauses.sinceNow();
+        boolean stoodAtALeaf = hands.isBusy();
         Approach.State state = walk.tick(worker);
         if (paused.getAsBoolean()) {
             // A leaf in the way was asked for, and a listener set the errand aside: this tick does nothing more.
@@ -263,10 +264,18 @@ final class GatherWood implements Errand {
             worker.say().accept("cannot get to the " + tree.describe());
             return leaveTree(worker);
         }
-        if (state == Approach.State.THERE && !hands.isBusy()) {
+        if (state == Approach.State.THERE && !hands.isBusy() && (!stoodAtALeaf || reachesALog(worker))) {
             go(Step.WORK);
         }
         return true;
+    }
+
+    /**
+     * It stands still while it cuts a leaf in the way, which reads as having arrived. It has only if a log is in
+     * reach from there; otherwise the tree would be left as one with nothing to cut, so it walks on.
+     */
+    private boolean reachesALog(Worker worker) {
+        return tree.lowestLogInReach(worker.body().getEyeLocation(), hands::leavesAlone) != null;
     }
 
     /** Back to the trunk, with a fresh allowance for the walk. */

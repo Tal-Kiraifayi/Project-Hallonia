@@ -479,8 +479,8 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds seventeen checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 773
-in all. Written, not yet run: Hypothesis, and so are their failures on the code before.
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and two more of the blocks (`ProtectedBlockChecks`), 774
+in all. Hypothesis until a run in which all of them pass, and so are their failures on the code before.
 
 | Check | What it shows |
 |---|---|
@@ -501,7 +501,8 @@ in all. Written, not yet run: Hypothesis, and so are their failures on the code 
 | `after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to` | The third refused item at the first cut: the tree is felled whole (a full pack would end the job first), its logs are told as left lying, no leaf is asked for, no wait for a sapling is said, the body never comes within 2 blocks of the far item, and the 3 logs counted as left lying are the 3 that lie. Hypothesis |
 | `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. Hypothesis |
 | `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. Hypothesis |
-| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
 (`@ApiStatus.Internal`, read with `javap` in the API 26.3.build.273-stable): it can change with a version.

@@ -2,9 +2,11 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.bukkit.Material;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
@@ -25,6 +27,10 @@ final class JudgesOwnersPickups implements Listener {
     record Asked(UUID item, Material kind, int amount) {
     }
 
+    /** Whom one event named for which item entity. */
+    private record Named(UUID item, UUID who) {
+    }
+
     private final UUID owner;
     private Predicate<Item> refusesOwner = item -> false;
     private boolean refusesBody;
@@ -33,7 +39,7 @@ final class JudgesOwnersPickups implements Listener {
     private Consumer<Item> duringTheQuestion = item -> { };
     private final List<Asked> asked = new ArrayList<>();
     private final List<String> strays = new ArrayList<>();
-    private final List<UUID> namedInEvents = new ArrayList<>();
+    private final List<Named> namedInEvents = new ArrayList<>();
 
     JudgesOwnersPickups(UUID owner) {
         this.owner = owner;
@@ -75,14 +81,14 @@ final class JudgesOwnersPickups implements Listener {
         return asked;
     }
 
-    /** The entity every pickup event named, the companion's too: a control for the rule that only the owner is named. */
-    List<UUID> namedInEvents() {
-        return namedInEvents;
-    }
-
-    /** True if at least one event was seen and each of them named the owner. */
+    /**
+     * True if the owner was asked about at least one item, and no event about any of those items named anybody else.
+     * Events about other items are other scenes': the listener hears the whole server, and checks run side by side.
+     */
     boolean onlyTheOwnerWasNamed() {
-        return !namedInEvents.isEmpty() && namedInEvents.stream().allMatch(owner::equals);
+        Set<UUID> itsItems = asked.stream().map(Asked::item).collect(Collectors.toSet());
+        return !itsItems.isEmpty() && namedInEvents.stream().filter(named -> itsItems.contains(named.item()))
+                .allMatch(named -> named.who().equals(owner));
     }
 
     List<String> strays() {
@@ -96,7 +102,7 @@ final class JudgesOwnersPickups implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPickup(EntityPickupItemEvent event) {
-        namedInEvents.add(event.getEntity().getUniqueId());
+        namedInEvents.add(new Named(event.getItem().getUniqueId(), event.getEntity().getUniqueId()));
         if (event.getEntity() instanceof Mannequin) {
             strays.add("EntityPickupItemEvent in a mannequin's name");
             event.setCancelled(refusesBody);
