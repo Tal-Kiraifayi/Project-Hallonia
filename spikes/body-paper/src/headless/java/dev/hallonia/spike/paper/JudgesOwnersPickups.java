@@ -84,6 +84,8 @@ final class JudgesOwnersPickups implements Listener {
     /**
      * True if the owner was asked about at least one item, and no event about any of those items named anybody else.
      * Events about other items are other scenes': the listener hears the whole server, and checks run side by side.
+     * An item asked about only in another player's name is not seen here: the claim reaches the items the owner
+     * was asked about, which in the checks that use it is the wheat.
      */
     boolean onlyTheOwnerWasNamed() {
         Set<UUID> itsItems = asked.stream().map(Asked::item).collect(Collectors.toSet());
