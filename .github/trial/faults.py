@@ -29,41 +29,36 @@ NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
 COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
 
-# Planted faults of the daily batch of 2026-12-30 (tests and documents), numbered as in the spike's README. 'run' is the
-# Paper job that makes the start.
+MAKER = "src/main/java/dev/hallonia/spike/paper/MannequinMaker.java"
+BACKOFF = CORE + "RemakeBackoff.java"
+REFUSED = CORE + "RefusedBody.java"
+REFUSED_CHECK = "presence_waits_while_a_body_is_refused"
+
+# Planted faults of the refused body (HAL-DEF-34), numbered as in the spike's README. All three are caught by one check,
+# so each has a start of its own. 'run' is the Paper job that makes the start.
 STARTS = {
-    'd15': {
+    'd18': {
         'run': 1,
-        'edits': [(GATHER, "(!stoodAtALeaf || reachesALog(worker))) {", "true) {")],
+        'edits': [(MAKER, "return CompanionBody.wasRefused(made) ? Optional.empty() : Optional.of(new MannequinBody(made, held));",
+                   "return Optional.of(new MannequinBody(made, held));")],
         'proofs': [
-            ('It goes to work after a leaf with no log in reach',
-             'leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing', 'FAIL', r''),
+            ('A refused body is given back as one that stands', REFUSED_CHECK, 'FAIL',
+             r'lines said: [^;]*unloaded with its chunk[^;]*\(not as expected\)'),
         ],
     },
-    'd16': {
+    'd19': {
         'run': 2,
-        'edits': [
-            (GATHER, "        if (state == Approach.State.NO_WAY) {\n            worker.say().accept(\"cannot get to the \" + tree.describe());\n",
-             "        if (state == Approach.State.NO_WAY || stoodAtALeaf && !hands.isBusy() && !reachesALog(worker)) {\n"
-             "            worker.say().accept(\"cannot get to the \" + tree.describe());\n"),
-        ],
+        'edits': [(BACKOFF, "        ticksToWait = waitTicks - 1;\n", "        ticksToWait = 0;\n")],
         'proofs': [
-            ('The walk is given up at once after a leaf', 'leaf_in_the_way_put_back_after_the_cut_is_asked_for_once', 'FAIL', r''),
-            ('The same on the way back', 'leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing', 'FAIL', r''),
+            ('The next body does not wait after a refusal', REFUSED_CHECK, 'FAIL',
+             r'a body asked for on ticks [^;]*\(not as expected\)'),
         ],
     },
-    'd17': {
+    'd20': {
         'run': 3,
-        'edits': [
-            (ASKED, "            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);\n",
-             "            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);\n"
-             "            new com.destroystokyo.paper.event.player.PlayerSetSpawnEvent(owner,\n"
-             "                    com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.Cause.PLUGIN, owner.getLocation(), false,\n"
-             "                    false, net.kyori.adventure.text.Component.empty()).callEvent();\n"),
-        ],
+        'edits': [(REFUSED, "        if (!told) {\n", "        if (true) {\n")],
         'proofs': [
-            ('A stray respawn event beside the question', 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
-            ('The same after the question', 'respawn_point_set_after_the_ask_is_not_touched', 'FAIL', r''),
+            ('Each refusal is logged and told', REFUSED_CHECK, 'FAIL', r'told: [^;]*\(not as expected\)'),
         ],
     },
 }
