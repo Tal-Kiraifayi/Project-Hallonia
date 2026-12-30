@@ -146,10 +146,11 @@ All numbers are in [known-issues.md](known-issues.md).
 
 At this commit:
 
-- The normal start, which is what this jar does: [10 of 12 manual cases passed in one run](manualTest_normalStart.md),
-  on 2026-12-30, by an AI agent on the owner's word. No person has played it. NS-06 (the full movement test for hunger) was
-  inconclusive, NS-10 (an AI app) was not run, and the run used a new world, not a played one. The jar of that run
-  was `main` at 949ebda8, version 0.0.1; the release's jar was not played.
+- The normal start, which is what this jar does: [0 of 12](manualTest_normalStart.md) in a copy of a played world, which
+  is what the plan asks for. No person has played it. An AI agent went through the cases once in a new world, on
+  2026-12-30, on the owner's word: 10 went as expected, NS-06 (the full movement test for hunger) was inconclusive and
+  NS-10 (an AI app) was not run. The jar of that run was `main` at 949ebda8, version 0.0.1; the release's jar was not
+  played.
 - Protected places: [0 of 23](manualTest_protectedPlaces.md).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).

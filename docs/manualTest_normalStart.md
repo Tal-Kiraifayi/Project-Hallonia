@@ -14,12 +14,17 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 
 ## Where it stands
 
-| Result | Cases |
-|---|---|
-| Pass | 10 |
-| Inconclusive | 1 (NS-06) |
-| Not run | 1 (NS-10) |
-| **Total** | **12** |
+**In a copy of a played world, as this plan asks: 0 of 12 run.** Run 1 was made in a new world, so its results are
+observations and do not count as passes of the plan:
+
+| Result | Cases in the plan's test rig | Observed in run 1, in a new world |
+|---|---|---|
+| Pass | 0 | 10 |
+| Inconclusive | 0 | 1 (NS-06) |
+| Not run | 12 | 1 (NS-10) |
+| **Total** | **12** | **12** |
+
+The "Result" line of each case below is what run 1 showed.
 
 **Run 1, 2026-12-30.** Played by an AI agent on the owner's word; no person has played it. Build: `main` at 949ebda8,
 `hallonia.jar` with SHA-256 `f7e88da82c8bda12c7ac283bd51ad77b38ff396f68f111637cb451a66e82b076`, whose log line was
@@ -78,7 +83,7 @@ is not the one of the release: its version is 0.0.1, and the release's is a late
   `mob zombie`.
 - **Expected:** Each is refused with one line (texts 2 and 3 below; the demo's own for `fresh` and `mob`). Ranger, their
   pack, their hunger and the difficulty are as before.
-- **Result:** Pass for the refusals: each of the seven gave one line and changed nothing. One line was wrong: for `kit` it said "Only an operator can give Ranger the kit again ... You have it once, with your first companion", though no kit had come. A new wording for the normal start is proposed (new texts, 3);.
+- **Result:** Pass for the refusals: each of the seven gave one line and changed nothing. One line was wrong: for `kit` it said "Only an operator can give Ranger the kit again ... You have it once, with your first companion", though no kit had come. A new wording for the normal start is under "The new texts", 3.
 
 ### NS-08 Tab completion offers what you may use
 

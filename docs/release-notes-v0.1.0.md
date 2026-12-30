@@ -12,8 +12,8 @@ Two files to download: `hallonia.jar` and `hallonia.jar.sha256`. GitHub also hol
 
 ## Not yet proven
 
-- No person has played it. An AI agent played the normal start on 2026-12-30, on the owner's word: 10 of 12
-  [manual cases](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/manualTest_normalStart.md) passed, one was inconclusive, one not run. That was an earlier jar (0.0.1), in a new world.
+- No person has played it. None of the 12 [manual cases](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/manualTest_normalStart.md) has run in a copy of a played world, as the plan asks.
+- An AI agent went through them once in a new world on 2026-12-30, on the owner's word, with an earlier jar (0.0.1): 10 went as expected, one was inconclusive, one was not run.
 - Protected land never ran beside a real protection plugin. Doors, spawn protection and game mode are not asked ([HAL-DEF-32](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/known-issues.md)).
 - Not seen in that play: a pack kept over a plain log-out (a server stop did keep it), and an attached AI app. The full movement test for hunger was inconclusive.
 - Not tried: other Paper builds than 273.
