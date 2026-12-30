@@ -50,7 +50,8 @@ Then a replacement for a companion whose tick still throws after its new body, w
 
 Then the grammar of four lines in chat and a fifth in the server's log (known issue HAL-DEF-6), with unit tests and server checks, not seen by a person (SES-13, new: the four chat lines, read from the server's output by decision 9; the line in the log is not played). Pass, read from the server's output.
 
-Then a server that does not allow the companion's body (HAL-DEF-34), with unit tests and a check on both platforms, none run yet and not seen by a person (SES-29, new).
+Then a server that does not allow the companion's body (HAL-DEF-34), with unit tests and a check on both platforms,
+none run yet and not seen by a person (SES-29, new).
 
 | Result | Cases |
 |---|---|

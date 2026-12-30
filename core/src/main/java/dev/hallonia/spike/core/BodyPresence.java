@@ -650,8 +650,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * With no body: whether a new one is tried on this tick. Not while the next body waits after a suspect loss or a
      * refused body. Once it may, in a run of suspect losses, the ground is asked whether the chunk where the last body
-     * stood is still loaded: if not, the wait from here on is a real one, and the run ends with nothing said (decision 10: the core has
-     * no chunk-load event and asks the ground at each try). Either way the arrival then tries as before.
+     * stood is still loaded: if not, the wait from here on is a real one, and the run ends with nothing said (decision
+     * 10: the core has no chunk-load event and asks the ground at each try). Either way the arrival then tries as
+     * before.
      */
     private boolean mayTryForABody() {
         if (!remakes.mayTry()) {
