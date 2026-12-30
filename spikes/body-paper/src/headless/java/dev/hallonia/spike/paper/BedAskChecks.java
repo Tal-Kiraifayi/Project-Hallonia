@@ -9,6 +9,7 @@ import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
 import static dev.hallonia.spike.paper.SleepScene.verdict;
 
+import com.destroystokyo.paper.event.player.PlayerSetSpawnEvent;
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.NightBeds;
@@ -17,6 +18,7 @@ import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -60,7 +62,8 @@ final class BedAskChecks {
                         "pauses the companion, which gets it up", scene -> scene.sleep.wake(scene.body)),
                 new HeldDuringTheAsk(), new OwnerAway(false), new OwnerAway(true), new YesIsNotKept(),
                 new HeldInTheNight(), new FrozenThroughTheMorning(), new WokenInsideTheMove(true),
-                new WokenInsideTheMove(false), new HeldInsideTheMove());
+                new WokenInsideTheMove(false), new HeldInsideTheMove(), new RespawnPointKeptDuringTheAsk(),
+                new RespawnPointSetAfterTheAsk(), new SleepEndedInsideTheWayBack());
     }
 
     /** Both halves of a bed that {@link SleepScene#bed} made, gone without a drop. */
@@ -940,6 +943,138 @@ final class BedAskChecks {
             return tick < heldAt + HOLDS_FOR ? null
                     : leftAlone(timesSaid(ON_GUARD) == 0, Checks.fmt("told to hold inside the move at tick %d; went on"
                             + " guard %d time(s) in the %d ticks after", heldAt, timesSaid(ON_GUARD), HOLDS_FOR));
+        }
+    }
+
+    /** A new respawn point for the owner or another player, as a plugin sets one: the event is raised and read back. */
+    private static PlayerSetSpawnEvent setsRespawnPoint(StandInPlayer who, Location at) {
+        PlayerSetSpawnEvent set = new PlayerSetSpawnEvent(who.asPlayer(), PlayerSetSpawnEvent.Cause.PLUGIN, at, false,
+                false, Component.empty());
+        set.callEvent();
+        return set;
+    }
+
+    /** Only spawn events of the owner are expected beside the right question: no other stray is allowed. */
+    private static boolean areOnlySpawnPointsSet(JudgesOwnersBeds plugin) {
+        return plugin.strays().stream().allMatch(stray -> stray.startsWith("PlayerSetSpawnEvent"));
+    }
+
+    /** What EssentialsX does with the click: a respawn point for the owner, and one for a player who is not. */
+    private static final class RespawnPointKeptDuringTheAsk extends OneBed {
+        private PlayerSetSpawnEvent ownersSet;
+        private PlayerSetSpawnEvent othersSet;
+
+        @Override
+        public String id() {
+            return "respawn_point_a_plugin_sets_during_the_ask_stays";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a listener of the click sets the owner's respawn point inside the question, that is"
+                    + " cancelled, while one it sets for another player at the same time is not";
+        }
+
+        @Override
+        void script(Arena arena) {
+            plugin.duringTheNextAsk(head -> {
+                ownersSet = setsRespawnPoint(player, body.getLocation());
+                othersSet = setsRespawnPoint(new StandInPlayer(body.getLocation()), body.getLocation());
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (plugin.asked().isEmpty()) {
+                return null;
+            }
+            boolean ownersKept = ownersSet != null && ownersSet.isCancelled();
+            boolean othersLeft = othersSet != null && !othersSet.isCancelled();
+            return verdict(ownersKept && othersLeft && areOnlySpawnPointsSet(plugin)
+                    && plugin.asked().equals(List.of(emptyBed)), Checks.fmt("asked at tick %d; the owner's respawn"
+                    + " point set inside the question was cancelled: %b; another player's was left alone: %b; beds"
+                    + " asked about: %s; wrong questions: %s; log: %s", tick, ownersKept, othersLeft, plugin.asked(),
+                    plugin.strays(), log()));
+        }
+    }
+
+    /** The owner's own respawn point, set when no question is open, is theirs to set. */
+    private static final class RespawnPointSetAfterTheAsk extends OneBed {
+        private int askedAt = -1;
+
+        @Override
+        public String id() {
+            return "respawn_point_set_after_the_ask_is_not_touched";
+        }
+
+        @Override
+        public String claim() {
+            return "A respawn point set for the owner on a tick after the question is not cancelled";
+        }
+
+        @Override
+        void script(Arena arena) {
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (askedAt < 0) {
+                askedAt = plugin.asked().isEmpty() ? -1 : tick;
+                return null;
+            }
+            if (tick == askedAt) {
+                return null;
+            }
+            PlayerSetSpawnEvent set = setsRespawnPoint(player, body.getLocation());
+            return verdict(!set.isCancelled() && areOnlySpawnPointsSet(plugin)
+                    && plugin.asked().equals(List.of(emptyBed)), Checks.fmt("asked at tick %d; the owner's respawn"
+                    + " point set at tick %d was cancelled: %b; beds asked about: %s; wrong questions: %s; log: %s",
+                    askedAt, tick, set.isCancelled(), plugin.asked(), plugin.strays(), log()));
+        }
+    }
+
+    /** The bed is turned round during the move onto it, so the body is put back, and the sleep ends in that move. */
+    private static final class SleepEndedInsideTheWayBack extends OneBed {
+        private boolean endedInTheWayBack;
+
+        @Override
+        public String id() {
+            return "bed_is_not_marked_when_the_sleep_ends_inside_the_way_back";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a listener turns the bed round inside the move onto it and allows it, and ends the"
+                    + " companion's sleep inside the move back to the floor, nothing throws, at the end of that tick"
+                    + " it is awake with its gravity and the bed is not marked";
+        }
+
+        @Override
+        void script(Arena arena) {
+            duringTheNextMove(event -> SleepWalkChecks.turnRound(emptyBed));
+        }
+
+        @EventHandler
+        public void onTeleportBack(EntityTeleportEvent event) {
+            if (movesOntoABed > 0 && !endedInTheWayBack && event.getEntity().equals(body) && event.getTo() != null
+                    && !(event.getTo().getBlock().getBlockData() instanceof Bed)) {
+                endedInTheWayBack = true;
+                sleep.ownerInBed(false);
+                sleep.wake(body);
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (!endedInTheWayBack) {
+                return null;
+            }
+            boolean marked = isMarked(emptyBed);
+            boolean awake = !sleep.isAsleep() && !everAsleep;
+            return judged(awake && body.hasGravity() && !marked && movesOntoABed == 1
+                    && plugin.asked().equals(List.of(emptyBed)), Checks.fmt("the sleep ended inside the way back at"
+                    + " tick %d; awake: %b; gravity: %b; the bed is marked: %b", tick, awake, body.hasGravity(),
+                    marked));
         }
     }
 }

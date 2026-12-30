@@ -10,6 +10,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -45,6 +46,12 @@ import org.bukkit.inventory.ItemStack;
  *     protection plugin: Hypothesis. Headless with a stand-in listener that cancels the owner's click.
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
  *     game's event bus and read back through isCanceled. Not built.
+ * @platform.paper respawn-point-kept: on a bed the click is raised inside {@link RespawnPointKept}, which cancels the
+ *     owner's PlayerSetSpawnEvent (Paper API, priority HIGHEST) while the question is open; EssentialsX sets a respawn
+ *     point on that click. A cancel makes ServerPlayer#setRespawnPosition return before it changes anything (read in
+ *     Paper 26.3). Not run beside EssentialsX: Hypothesis.
+ * @platform.neoforge respawn-point-kept: the game's own player set-spawn event, cancelled while the click on a bed is
+ *     posted. Not looked up, not built.
  * @platform.paper owner-takes-item: EntityPickupItemEvent(owner, the item, 0 remaining) raised with callEvent, the
  *     owner as the entity and never the companion; a cancel is a no. The item is not touched by asking. The constructor
  *     EntityPickupItemEvent(LivingEntity, Item, int) is marked internal by Paper too (@ApiStatus.Internal, read with
@@ -166,7 +173,11 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
     private boolean noPluginObjectsToAClickOn(Block block) {
         PlayerInteractEvent click = new PlayerInteractEvent(owner, Action.RIGHT_CLICK_BLOCK, null, block, BlockFace.UP,
                 EquipmentSlot.HAND);
-        click.callEvent();
+        if (block.getBlockData() instanceof Bed) {
+            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);
+        } else {
+            click.callEvent();
+        }
         return click.useInteractedBlock() != Event.Result.DENY;
     }
 }

@@ -515,9 +515,11 @@ is remembered, not a yes and not an owner who could not be asked, is a unit test
 the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`) and the add to a stack with no room
 (`PackStoreTest`).
 
-Issue 511, beds (a companion sleeps only in a bed its owner may use) adds twenty checks (`BedAskChecks`, with the
-stand-in `JudgesOwnersBeds`), 794 in all. Tested in GitHub's server run 151 at ad656a17, 2026-12-30: 790 of 794 in five
-of five passes, the other four the known gaps (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52815026154>).
+Issue 511, beds (a companion sleeps only in a bed its owner may use) adds twenty-three checks (`BedAskChecks`, with
+the stand-in `JudgesOwnersBeds`), 797 in all, of which 793 are expected to pass and the other 4 are the same known
+gaps. GitHub's server run 151 at ad656a17, 2026-12-30, saw 790 of 794 in five of five passes, the other four the known
+gaps (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52815026154>); the three new checks (the last
+three below) are Hypothesis until the next run.
 The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
 
 | Check | What it shows |
@@ -542,10 +544,13 @@ The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
 | `bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it` | The sleep ended inside the move, which is allowed: nothing throws, awake, the bed free, and not closed: sent there again it lies in it |
 | `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` | The same with the move cancelled |
 | `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | Told to hold inside the move: the demo companion holds, awake, and the bed is marked at the end of no tick |
+| `respawn_point_a_plugin_sets_during_the_ask_stays` | A listener of the click sets the owner's respawn point inside the question: that is cancelled, and one set for another player is not. Not run yet |
+| `respawn_point_set_after_the_ask_is_not_touched` | The owner's respawn point set on a tick after the question is not cancelled. Not run yet |
+| `bed_is_not_marked_when_the_sleep_ends_inside_the_way_back` | The bed turned round inside the move onto it (allowed) and the sleep ended inside the move back to the floor: nothing throws, awake, gravity on, the bed not marked. Not run yet |
 
 Planted faults, all eight caught in run 151. Numbers 3 and 7 are left out: `lieDown` reads the bed again after the
 move, so the bed left out of the look after the question is hidden; and with no question asked nearly every check here
-fails, which shows nothing.
+fails, which shows nothing. Numbers 11 and 12 are planted for the three new checks, and are not run yet.
 
 | No. | File | Fault | Check that failed | Start |
 |---|---|---|---|---|
@@ -557,6 +562,8 @@ fails, which shows nothing.
 | 8 | `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` | 2 |
 | 9 | `DemoCompanion` | `noteTheOwnersNight` gives `sleepsWithItsOwner()` to `ownerInBed` | `refused_bed_stays_refused_through_a_hold_in_the_same_night` | 3 |
 | 10 | `Sleep` | the look right after the move onto the bed left out of `lieDown` | `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` and `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | 5 |
+| 11 | `RespawnPointKept` | the listener is not registered | must fail `respawn_point_a_plugin_sets_during_the_ask_stays`; not run yet | not run yet |
+| 12 | `RespawnPointKept` | the owner's id is not compared | must fail `respawn_point_a_plugin_sets_during_the_ask_stays`; not run yet | not run yet |
 
 Number 10 was first expected to fail the check of the allowed move. It passes there: with the sleep ended the bed no
 longer reads as chosen, so the look after the way back catches it.
@@ -566,7 +573,7 @@ which is what 6 changes. 1 makes the check named for 9 fail by itself, so 9 woul
 8 makes the check of the allowed move fail, which counts two questions.
 
 Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
-a sleep ended inside the way back from a bed, and a real protection plugin.
+and a real protection plugin.
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

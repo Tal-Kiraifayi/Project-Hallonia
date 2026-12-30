@@ -194,5 +194,6 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 - **Steps:** With EssentialsX, its `update-bed-at-daytime` on, and `essentials.sethome.bed` given to you, do PP-22. Skip
   it if you do not use EssentialsX.
-- **Expected:** Note where you come back. At Ranger's bed is the known limit LIM-27, not a new fault.
+- **Expected:** You come back at your own bed, not at Ranger's. At Ranger's bed is a fault (LIM-27 was mended in
+  pull request 516).
 - **Result:** Not run

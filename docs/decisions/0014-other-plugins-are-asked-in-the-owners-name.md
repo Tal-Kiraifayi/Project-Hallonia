@@ -107,12 +107,15 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
 - Not covered: doors, the game's spawn protection and the owner's game mode.
-- **A plugin that acts on a right click on a bed acts for the owner.** EssentialsX moves the clicker's respawn point to
-  the clicked bed, if its `update-bed-at-daytime` is on (the default) and the player has `essentials.sethome.bed` (not
-  given by default), at any time of day and unless an earlier listener has cancelled the click (Fact, its code at
-  9e34175d). The owner, and the companion with them, would then come back after dying at the bed the companion slept in.
-  Not run: Hypothesis. See
-  LIM-27 in the [known issues](../known-issues.md).
+- **A plugin that acts on a right click on a bed acts for the owner, but cannot move their respawn point.** EssentialsX
+  moves the clicker's respawn point to the clicked bed, if its `update-bed-at-daytime` is on (the default) and the
+  player has `essentials.sethome.bed` (not given by default), at any time of day and unless an earlier listener has
+  cancelled the click (Fact, its code at 9e34175d). That is now prevented on Paper: while the question about a bed is
+  open, `RespawnPointKept` cancels every `PlayerSetSpawnEvent` for the owner (by unique id) at priority HIGHEST, and
+  takes its listener off when the question ends or throws. Other players' events, and the owner's own before and
+  after, are not touched. A cancelled event makes Paper's `ServerPlayer#setRespawnPosition` return before it changes
+  or says anything (Fact for the server's code, 26.3). Not run beside EssentialsX: Hypothesis. See LIM-27 in the
+  [known issues](../known-issues.md), mended in pull request 516.
 - A protection plugin that refuses a bed may tell the owner so, as they lie in their own bed: once for each refused bed
   and companion.
 - Limits for beds: a claim made while the companion sleeps does not wake it. A companion that gets a new body in the
@@ -122,7 +125,9 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - A companion's home and its return after a death are not asked about: they lie in no bed and mark none. They do read
   the block of the owner's own respawn bed, to find the place beside it and to call it "your bed"; that is unchanged.
 - The twenty checks of beds are Tested (GitHub server run 151 on ad656a17, 2026-12-30: 790 of 794 in five of five
-  passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four).
+  passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). Three more are written
+  (respawn point kept, and a sleep ended inside the way back): 797 in all, 793 expected to pass, the same 4 known gaps.
+  They are Hypothesis until the next run.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
