@@ -617,8 +617,8 @@ final class PickupAskChecks {
                     + " that nobody asked about: the tree is felled whole, its 3 logs lie and are"
                     + " told as left lying, the body never comes within 2 blocks of the far item, "
                     + (saplingInPack ? "and the sapling in the pack is planted where the trunk stood"
-                    : "no leaf is asked for, no wait for a sapling is said, and the lying sapling is not told as one that"
-                    + " did not fall");
+                    : "no leaf is asked for, no wait for a sapling is said, and the lying sapling is not told as one"
+                    + " that did not fall");
         }
 
         @Override
