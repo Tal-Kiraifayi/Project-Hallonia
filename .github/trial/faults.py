@@ -42,14 +42,17 @@ STARTS = {
              'FAIL', r''),
         ],
     },
-    'p14': {
+    'p14+p15': {
         'run': 4,
         'edits': [
+            (GATHER, "(!stoodAtALeaf || reachesALog(worker))", "(stoodAtALeaf || !hands.isBusy())"),
             (GATHER, "        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n",
              "        if (tree == null && hasStoppedForItsOwner(worker)) {\n"),
         ],
         'proofs': [
             ('A tree is cut after the last refusal', 'third_refused_item_on_the_way_to_a_tree_ends_the_gathering',
+             'FAIL', r''),
+            ('A leaf cut on the way counts as the arrival', 'leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on',
              'FAIL', r''),
         ],
     },
