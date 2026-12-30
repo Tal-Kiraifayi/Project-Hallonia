@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -23,9 +25,10 @@ import org.bukkit.inventory.ItemStack;
  * <p>Using a block is asked as a player does it: no item in the hand, a right click on the top of the block, the main
  * hand. Refused if any plugin sets {@code useInteractedBlock()} to DENY, which cancelling the event does. The owner
  * cannot be asked if they are offline or in another world than the block (Towny first looks at the world the player is
- * in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is raised. A crafting table
- * is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could change a claim in
- * GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
+ * in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is raised. A listener may
+ * move them away inside the question, and a later one then judges the wrong place: that answer is no too. A crafting
+ * table is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could change a
+ * claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
  *
  * <p>Breaking and planting are asked with the events of a player's own breaking and placing, so what counts or pays for
  * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29). The game's own spawn protection
@@ -54,17 +57,16 @@ import org.bukkit.inventory.ItemStack;
 record AskedPlaces(Player owner) implements ProtectedPlaces {
     @Override
     public boolean mayUse(Block block) {
-        if (!canBeAskedAbout(block)) {
-            return false;
-        }
-        return block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block);
+        return whileHere(block, false,
+                () -> block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block));
     }
 
     @Override
     public BreakAnswer mayBreak(Block block) {
-        if (!canBeAskedAbout(block)) {
-            return BreakAnswer.NO;
-        }
+        return whileHere(block, BreakAnswer.NO, () -> breakAnswer(block));
+    }
+
+    private BreakAnswer breakAnswer(Block block) {
         BlockBreakEvent breaking = new CompanionBreaksBlockEvent(block, owner);
         if (!breaking.callEvent()) {
             return BreakAnswer.NO;
@@ -72,26 +74,44 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
         return breaking.isDropItems() ? BreakAnswer.YES : BreakAnswer.YES_WITHOUT_DROPS;
     }
 
-    /**
-     * The plant is taken back whatever a listener did, also if it unloaded the chunk: a plant saved with the chunk
-     * would be one that no seed was paid for. Taking it back then loads the chunk once. A block of another kind that a
-     * listener put there is the listener's, and stays.
-     */
     @Override
-    public boolean mayPlant(Block spot, BlockData plant, ItemStack seed) {
+    public PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed) {
         if (!canBeAskedAbout(spot)) {
-            return false;
+            return PlantAnswer.NO;
         }
         BlockState before = spot.getState();
+        return onTrial(spot, plant, () -> whileHere(spot, false, () -> noPluginObjectsToPlacing(spot, before, seed)));
+    }
+
+    /**
+     * The plant stands on the spot while the question is asked, and is taken back whatever a listener did, also if it
+     * unloaded the chunk: a plant saved with the chunk would be one more than the seeds that were paid. Taking it back
+     * then loads the chunk once. A block of another kind that a listener left there is the listener's, and stays: the
+     * plant was broken or grew, and its seed is spent.
+     */
+    static PlantAnswer onTrial(Block spot, BlockData plant, BooleanSupplier question) {
         BlockData ground = spot.getBlockData();
+        boolean allowed;
+        boolean stillStands = false;
         try {
             spot.setBlockData(plant, false);
-            return noPluginObjectsToPlacing(spot, before, seed);
+            allowed = question.getAsBoolean();
         } finally {
-            if (spot.getType() == plant.getMaterial()) {
+            stillStands = spot.getType() == plant.getMaterial();
+            if (stillStands) {
                 spot.setBlockData(ground, false);
             }
         }
+        return new PlantAnswer(allowed, !stillStands);
+    }
+
+    /** The answer, or this no if the owner cannot be asked about the block, before the question or once it is over. */
+    <A> A whileHere(Block block, A no, Supplier<A> question) {
+        if (!canBeAskedAbout(block)) {
+            return no;
+        }
+        A answer = question.get();
+        return canBeAskedAbout(block) ? answer : no;
     }
 
     @Override

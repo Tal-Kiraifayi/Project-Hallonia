@@ -28,10 +28,20 @@ answered on the server by `AskedPlaces`.
 | May they plant here? | `BlockPlaceEvent`, with the plant standing there for the question | cancelled, or `canBuild()` false |
 
 - **No answer is a no.** An owner who is offline or in another world cannot be asked. They read a sentence of its own.
+  That is looked at again after the question: a listener may have moved them, and a later one judged the wrong place.
 - **After the question everything is looked at again.** Other plugins' listeners run inside it: if the job was paused,
-  the block changed or the seed is gone, the answer is not used. No item has moved until then.
-- **Three refusals in one job end it.** A refused tree, plot or planting is one refusal; they are counted together,
-  also over a time set aside. The owner reads of refusals once, in the line that says the job has stopped.
+  or the block changed, the answer is not used. A no is heard first, whatever became of the block. A block that a
+  listener allows and changes twice is left, and the owner reads why.
+- **The seed is out of the pack while the question is asked.** It goes back on a no; if it cannot, it falls on the spot.
+  If a listener broke the plant that stands there for the question, or grew it, the seed is spent. The
+  other way, to look at the spot and take a seed after a yes, was left: a listener can empty the pack in between, and
+  then the plant, or what it dropped, is had for nothing. The price: a listener that sets the spot to air itself, where
+  it should cancel, costs one seed.
+- **A log counts once.** A plugin may switch a log's drops off and drop it itself. Only a log of which nothing came is
+  told as one that dropped nothing.
+- **Three refusals in one job end it.** A refused tree, plot or planting is one refusal, a refused leaf at a tree it
+  has cut is none; they are counted together, also over a time set aside. The owner reads of refusals once, in the
+  line that says the job has stopped.
 - Nothing is raised in the companion's own name for a block any more.
 
 ## Consequences

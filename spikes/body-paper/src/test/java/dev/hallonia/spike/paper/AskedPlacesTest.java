@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.lang.reflect.Proxy;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -65,7 +66,7 @@ class AskedPlacesTest {
             AskedPlaces places = new AskedPlaces(away);
             assertFalse(places.canBeAskedAbout(spot));
             assertEquals(BreakAnswer.NO, places.mayBreak(block(here, Material.OAK_LOG)));
-            assertFalse(places.mayPlant(spot, data(Material.OAK_SAPLING), null));
+            assertEquals(PlantAnswer.NO, places.mayPlant(spot, data(Material.OAK_SAPLING), null));
         }
     }
 
@@ -90,6 +91,52 @@ class AskedPlacesTest {
                 () -> new AskedPlaces(player(true, here)).mayPlant(spot.asBlock(), sapling, null));
         assertSame(sapling, spot.firstSet, "the plant stood there for the question");
         assertSame(ground, spot.standing, "and is gone after it");
+    }
+
+    /** The plant stood untouched while the plugins were asked: it is taken back, and its seed with it. */
+    @Test
+    void anUntouchedPlantIsTakenBackAndItsSeedIsNotSpent() {
+        BlockData ground = data(Material.AIR);
+        for (boolean allowed : new boolean[] {true, false}) {
+            Spot spot = new Spot(here, ground);
+            assertEquals(new PlantAnswer(allowed, false),
+                    AskedPlaces.onTrial(spot.asBlock(), data(Material.OAK_SAPLING), () -> allowed));
+            assertSame(ground, spot.standing);
+        }
+    }
+
+    /**
+     * "One plant in the world costs one item from the pack, and no item appears from nothing": a listener broke the
+     * plant, which dropped it, or grew it into a tree. Whatever it answers then, the seed went with the plant, and
+     * what the listener left there stays.
+     */
+    @Test
+    void aPlantAListenerBrokeOrGrewHasSpentItsSeed() {
+        for (Material left : new Material[] {Material.AIR, Material.OAK_LOG}) {
+            for (boolean allowed : new boolean[] {true, false}) {
+                Spot spot = new Spot(here, data(Material.AIR));
+                BlockData listeners = data(left);
+                assertEquals(new PlantAnswer(allowed, true),
+                        AskedPlaces.onTrial(spot.asBlock(), data(Material.OAK_SAPLING), () -> {
+                            spot.standing = listeners;
+                            return allowed;
+                        }));
+                assertSame(listeners, spot.standing);
+            }
+        }
+    }
+
+    /** A listener that moves the owner to another world, or off the server, makes a later yes one about elsewhere. */
+    @Test
+    void aYesIsWorthNothingOnceTheOwnerHasGone() {
+        World[] ownersWorld = {here};
+        AskedPlaces places = new AskedPlaces(playerIn(ownersWorld));
+        Block furnace = block(here, Material.FURNACE);
+        assertEquals(BreakAnswer.YES, places.whileHere(furnace, BreakAnswer.NO, () -> BreakAnswer.YES), "control");
+        assertEquals(BreakAnswer.NO, places.whileHere(furnace, BreakAnswer.NO, () -> {
+            ownersWorld[0] = elsewhere;
+            return BreakAnswer.YES;
+        }));
     }
 
     /** A block whose data can be set, as far as a planting asks. */
@@ -148,6 +195,16 @@ class AskedPlacesTest {
                     case "getWorld" -> in;
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    /** A player online whose world changes with the array's one element. */
+    private static Player playerIn(World[] in) {
+        return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isOnline" -> true;
+                    case "getWorld" -> in[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

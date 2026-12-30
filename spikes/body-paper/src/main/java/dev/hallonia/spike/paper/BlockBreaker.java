@@ -5,7 +5,9 @@ import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Effect;
 import org.bukkit.Location;
@@ -54,6 +56,8 @@ final class BlockBreaker {
         OWNER_AWAY,
         /** The block changed into something else before it broke. */
         GONE,
+        /** The block still stands: another plugin allows the break and changes the block, for the second time. */
+        KEEPS_CHANGING,
         /**
          * The job was paused, or its body gone, while the owner was asked: the answer is not used and nothing broke.
          */
@@ -69,6 +73,8 @@ final class BlockBreaker {
 
     private final ToolHand hand = new ToolHand();
     private final Pauses pauses = new Pauses();
+    /** The blocks a listener changed while it was asked about them: no block is asked for a third time. */
+    private final Set<Block> changedOnce = new HashSet<>();
     private Block block;
     private Material kind;
     private float damage;
@@ -160,21 +166,21 @@ final class BlockBreaker {
         int took = ticks;
         letGo(worker);
         ProtectedPlaces owners = worker.owner().protectedPlaces();
-        if (!owners.canBeAskedAbout(asked)) {
-            return Result.OWNER_AWAY;
-        }
         BlockData before = asked.getBlockData();
         BooleanSupplier paused = pauses.sinceNow();
         BreakAnswer answer = owners.mayBreak(asked);
         if (paused.getAsBoolean() || !worker.body().isValid()) {
             return Result.CANCELLED;
         }
+        // The no before the look: a listener that refuses and turns the block each time would else never be heard.
+        if (answer == BreakAnswer.NO) {
+            return owners.canBeAskedAbout(asked) ? Result.PROTECTED : Result.OWNER_AWAY;
+        }
         // The whole data, not the kind: a listener that harvests a crop itself puts the same crop back, younger.
         if (!LoadedColumn.isLoaded(asked) || !asked.getBlockData().equals(before)) {
-            return Result.GONE;
+            return changedOnce.add(asked) ? Result.GONE : Result.KEEPS_CHANGING;
         }
-        return answer == BreakAnswer.NO ? Result.PROTECTED
-                : breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
+        return breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
     }
 
     /**

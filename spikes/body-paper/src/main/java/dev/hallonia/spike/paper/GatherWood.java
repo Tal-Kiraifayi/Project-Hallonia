@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.Compass;
+import dev.hallonia.spike.core.LogTally;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
@@ -47,8 +48,10 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>It cuts and plants only what its owner may (issue 511). A refused tree is left and another tried; the third
  * refusal, of a tree or of a planting, ends the errand, once it has picked up what it had cut there ({@link
- * RefusedWork}). A log that another plugin lets it cut without drops counts toward the logs asked for, as it would fell
- * the whole wood otherwise, and its last line says how many those were.
+ * RefusedWork}). A refused leaf at a tree it has cut is no refused tree. Of a log that another plugin lets it cut
+ * without drops nothing may come: that one counts toward the logs asked for, as it would fell the whole wood otherwise,
+ * and its last line says how many those were. One that the plugin drops itself counts when it is picked up, as any
+ * other ({@link LogTally}).
  *
  * <p>Known limits: it walks to a trunk in a straight line and gives up on a tree it cannot walk to that way (a walk to
  * a drop can go round, {@link TreeDrops}); it does not check that it can see a block before breaking it.
@@ -282,16 +285,18 @@ final class GatherWood implements Errand {
     }
 
     private boolean finishTree(Worker worker) {
+        // Counted before the replanting: a sapling that another plugin grows at once is not a tree left standing.
+        int standing = logsLeftInTreeInHand();
         // After the last refusal nothing more is asked, so nothing is planted either.
         if (!tree.footStands() && !refusedWork.isTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
             return true;
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
-                tree.describe(), Plural.of(hands.cutFromTree(), "log"), tree.logsStanding()));
+                tree.describe(), Plural.of(hands.cutFromTree(), "log"), standing));
         Material cut = tree.trunk();
         // Judged after the replanting, which needs no room and so comes first.
         boolean logLeftForWantOfRoom = drops.logLyingWithoutRoom(worker, tree);
-        if (!leaveTree(worker)) {
+        if (!leaveTree(worker, standing)) {
             return false;
         }
         // When this tree brought the count, leaveTree has already ended the errand on the count, which comes first.
@@ -304,16 +309,21 @@ final class GatherWood implements Errand {
 
     /** A tree left with its foot standing is not tried again in this errand. */
     private boolean leaveTree(Worker worker) {
+        return leaveTree(worker, logsLeftInTreeInHand());
+    }
+
+    private boolean leaveTree(Worker worker, int standing) {
         hands.pause(worker);
+        noteLogsLeft(worker);
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
         }
-        logsLeftStanding += logsLeftInTreeInHand();
+        logsLeftStanding += standing;
         tree = null;
         if (gathered() >= wanted) {
             return stop(worker, Stop.COUNT_REACHED);
         }
-        if (gathered() + hands.cutWithoutDrops() >= wanted) {
+        if (tally().towardTheOrder() >= wanted) {
             return stop(worker, Stop.COUNT_REACHED, CUT_BUT_NOT_DROPPED);
         }
         if (refusedWork.isOwnerAway()) {
@@ -327,12 +337,25 @@ final class GatherWood implements Errand {
     }
 
     /** Once for each tree refused. A block that cannot be broken at all is no refusal of the owner's. */
-    private void treeRefused(BlockBreaker.Result why) {
-        if (why == BlockBreaker.Result.OWNER_AWAY) {
+    private void treeRefused(TreeHands.Refusal refusal) {
+        if (refusal.why() == BlockBreaker.Result.OWNER_AWAY) {
             refusedWork.ownerIsAway();
-        } else if (why == BlockBreaker.Result.PROTECTED) {
+        } else if (refusal.why() == BlockBreaker.Result.PROTECTED && refusal.leavesTheTree()) {
             refusedWork.refused(CUT_TREE);
+        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.leavesTheTree()) {
+            notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
         }
+    }
+
+    /** Asked only where a log's drops were switched off: with them on, the counts tell what was left. */
+    private void noteLogsLeft(Worker worker) {
+        if (hands.cutWithoutDrops() > 0 && hands.cutFromTree() > 0) {
+            drops.noteLogsLeft(worker, tree);
+        }
+    }
+
+    private LogTally tally() {
+        return new LogTally(hands.cutInAll(), hands.cutWithoutDrops(), gathered(), drops.logsLeft());
     }
 
     /** One sapling of the tree's kind goes where its foot stood, if the pack has one and it can grow there. */
@@ -346,6 +369,7 @@ final class GatherWood implements Errand {
             case CANNOT_GROW_THERE -> "could not replant where the trunk stood";
             case PROTECTED, OWNER_AWAY -> "not allowed to replant where the trunk stood";
             case CANCELLED -> "set aside before it replanted";
+            case SEED_SPENT -> "another plugin changed the " + name + " as it was planted";
             case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
         if (planted == Planting.Result.NOTHING_TO_PLANT) {
@@ -367,9 +391,13 @@ final class GatherWood implements Errand {
      * reasons. Always returns false: the errand is over.
      */
     private boolean stop(Worker worker, Stop stop, GatherStop.Reason why) {
-        int logs = gathered();
-        int withoutDrops = hands.cutWithoutDrops();
-        int left = Math.max(0, hands.cutInAll() - withoutDrops - logs);
+        if (tree != null) {
+            noteLogsLeft(worker);
+        }
+        LogTally tally = tally();
+        int logs = tally.pickedUp();
+        int withoutDrops = tally.droppedNothing();
+        int left = tally.leftLying();
         int standing = logsLeftStanding + logsLeftInTreeInHand();
         List<String> forOwner = new ArrayList<>();
         forOwner.add("They picked up " + Plural.of(logs, "log") + ".");

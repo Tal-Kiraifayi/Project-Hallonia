@@ -29,7 +29,7 @@ public record ScriptedPlaces(boolean allows) implements ProtectedPlaces {
     }
 
     @Override
-    public boolean mayPlant(Block spot, BlockData plant, ItemStack seed) {
-        return allows;
+    public PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed) {
+        return new PlantAnswer(allows, false);
     }
 }

@@ -1,14 +1,18 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
+import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
 import java.util.ArrayList;
 import java.util.List;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Axis;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
+import org.bukkit.block.data.Orientable;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.Cancellable;
@@ -18,6 +22,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
@@ -48,8 +53,16 @@ final class ProtectedBlockChecks {
                 new WorksWhereOnlyItsBodyIsRefused(), new ThirdRefusedPlotEndsTheJob(),
                 new ThirdRefusedTreeEndsTheJob(), new CropReplantedDuringTheAsk(), new SetAsideDuringTheAskToCut(),
                 new SetAsideDuringTheAskToPlant(),
-                new ChangedDuringTheAskToPlant(true), new ChangedDuringTheAskToPlant(false), new OwnerAwayFromATree(),
-                new OwnerAwayFromAFurnace());
+                new SaplingSwappedDuringTheAsk(), new SoilTakenDuringTheAsk(),
+                new PlantChangedDuringTheAsk(Material.AIR, Verdict.ALLOW),
+                new PlantChangedDuringTheAsk(Material.AIR, Verdict.CANCEL),
+                new PlantChangedDuringTheAsk(Material.OAK_LOG, Verdict.ALLOW),
+                new PlantChangedDuringTheAsk(Material.STONE, Verdict.ALLOW),
+                new SeedThatCannotGoBack(true), new SeedThatCannotGoBack(false),
+                new LogsThePluginDropsItself(), new RefusedLeafAfterTheTree(),
+                new LogTurnedAtEachAsk(Verdict.CANCEL), new LogTurnedAtEachAsk(Verdict.ALLOW), new MixedRefusals(),
+                new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
+                new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true));
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -202,7 +215,8 @@ final class ProtectedBlockChecks {
         public String claim() {
             return "A ripe wheat plant where a plugin refuses its owner's breaking: asked once, it stands ripe,"
                     + " nothing lies or"
-                    + " is in the pack, and the owner reads one line, which ends \"They may not harvest 1 of the crops"
+                    + " is in the pack, and the owner reads one line, which says that no ripe crop is left"
+                    + " that they can harvest, not that there is none, and ends \"They may not harvest 1 of the crops"
                     + " here:"
                     + " this place is protected, or you may not build here.\"";
         }
@@ -221,9 +235,9 @@ final class ProtectedBlockChecks {
         @Override
         Outcome judge(Arena arena) {
             return judged(ages().equals(List.of(RIPE)) && nothingMoved(arena) && plugin.breaksAsked().equals(plots)
-                    && toldOnly("Ranger has stopped gathering crops: there is no ripe crop within 16 blocks of you."
-                            + " They"
-                    + " harvested 0 plants. They may not harvest 1 of the crops" + PROTECTED), fieldNow(arena));
+                    && toldOnly("Ranger has stopped gathering crops: there is no ripe crop they can harvest within 16"
+                            + " blocks of you. They harvested 0 plants. They may not harvest 1 of the crops"
+                            + PROTECTED), fieldNow(arena));
         }
     }
 
@@ -246,10 +260,8 @@ final class ProtectedBlockChecks {
         public String claim() {
             return "A 4-log oak the owner may cut, where a plugin " + (refusal == Verdict.CANCEL ? "cancels"
                     : "answers \"cannot build\" to") + " its owner's placing of the sapling: the sapling stands on the"
-                            + " dirt while"
-                    + " the plugin is asked and is still in the pack then; afterwards the spot is air again, the one"
-                    + " sapling"
-                    + " is in the pack, and the owner is told once";
+                            + " dirt while the plugin is asked, and is not in the pack as well; afterwards the spot is"
+                    + " air again, the one sapling is back in the pack, and the owner is told once";
         }
 
         @Override
@@ -261,7 +273,7 @@ final class ProtectedBlockChecks {
         @Override
         Outcome judge(Arena arena) {
             boolean askedRight = plugin.placesAsked().size() == 1 && isAsAPlayerPlaces(plugin.placesAsked().getFirst());
-            return judged(askedRight && saplingsDuringTheAsk == 1 && foot.getType() == Material.AIR
+            return judged(askedRight && saplingsDuringTheAsk == 0 && foot.getType() == Material.AIR
                             && inPack(Material.OAK_SAPLING) == 1 && lyingInArena(arena, Material.OAK_SAPLING) == 0
                             && inPack(Material.OAK_LOG) == LOGS
                             && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They"
@@ -614,39 +626,112 @@ final class ProtectedBlockChecks {
         }
     }
 
-    /**
-     * The listener allows the planting, but takes the sapling out of the pack, or puts a block of its own on the spot.
-     */
-    private static final class ChangedDuringTheAskToPlant extends JudgedTree {
-        private final boolean seedTaken;
-
-        ChangedDuringTheAskToPlant(boolean seedTaken) {
-            this.seedTaken = seedTaken;
-        }
+    private static final class SaplingSwappedDuringTheAsk extends JudgedTree {
+        private static final String NAME = "Keepsake";
 
         @Override
         public String id() {
-            return seedTaken ? "sapling_a_listener_takes_during_the_ask_is_not_planted"
-                    : "spot_a_listener_builds_on_during_the_ask_keeps_its_block";
+            return "sapling_swapped_for_a_named_one_during_the_ask_leaves_the_named_one";
         }
 
         @Override
         public String claim() {
-            return seedTaken ? "A listener takes the one sapling out of the pack inside the question and allows the"
-                    + " placing: no"
-                    + " sapling stands on the spot, so none was planted for nothing"
-                    : "A listener puts stone on the spot inside the question and allows the placing: the stone stays"
-                            + " and the one"
-                    + " sapling is in the pack";
+            return "Two plain saplings in the pack; a listener takes every sapling out of the pack inside the question,"
+                    + " puts one with a name there, and allows the placing: the sapling asked about is planted, and the"
+                    + " named one is still in the pack";
         }
 
         @Override
         void script() {
+            give(Material.OAK_SAPLING, 1);
             plugin.duringTheNextPlace(() -> {
-                if (seedTaken) {
-                    pack().remove(Material.OAK_SAPLING);
+                pack().remove(Material.OAK_SAPLING);
+                ItemStack named = new ItemStack(Material.OAK_SAPLING);
+                named.editMeta(meta -> meta.itemName(Component.text(NAME)));
+                pack().addItem(named);
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int slot = pack().first(Material.OAK_SAPLING);
+            boolean namedOneKept = slot >= 0 && pack().getItem(slot).getItemMeta().hasItemName();
+            return judged(plugin.placesAsked().size() == 1 && foot.getType() == Material.OAK_SAPLING && namedOneKept
+                            && inPack(Material.OAK_SAPLING) == 1 && lyingInArena(arena, Material.OAK_SAPLING) == 0,
+                    treeNow(arena) + "; the one in the pack has the name: " + namedOneKept);
+        }
+    }
+
+    private static final class SoilTakenDuringTheAsk extends JudgedTree {
+        @Override
+        public String id() {
+            return "sapling_whose_soil_a_listener_takes_during_the_ask_is_not_planted";
+        }
+
+        @Override
+        public String claim() {
+            return "One sapling in the pack; a listener turns the dirt under the spot to stone inside the question and"
+                    + " allows the placing: no sapling stands there, and the one sapling is back in the pack";
+        }
+
+        @Override
+        void script() {
+            plugin.duringTheNextPlace(() -> foot.getRelative(0, -1, 0).setType(Material.STONE, false));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(plugin.placesAsked().size() == 1 && foot.getType() == Material.AIR
+                    && inPack(Material.OAK_SAPLING) == 1 && lyingInArena(arena, Material.OAK_SAPLING) == 0,
+                    treeNow(arena));
+        }
+    }
+
+    /**
+     * The listener breaks the sapling that stands there for the question, so that it drops, grows it into a tree, or
+     * builds on the spot. The one sapling of the scene is then a sapling somewhere or spent, never both.
+     */
+    private static final class PlantChangedDuringTheAsk extends JudgedTree {
+        private final Material leaves;
+        private final Verdict verdict;
+
+        /** {@code leaves} is what stands there after the listener's work; air is a sapling broken with its drop. */
+        PlantChangedDuringTheAsk(Material leaves, Verdict verdict) {
+            this.leaves = leaves;
+            this.verdict = verdict;
+        }
+
+        @Override
+        public String id() {
+            return switch (leaves) {
+                case AIR -> verdict == Verdict.ALLOW ? "sapling_a_listener_breaks_during_the_ask_is_not_doubled"
+                        : "sapling_a_listener_breaks_and_refuses_is_not_doubled";
+                case OAK_LOG -> "sapling_a_listener_grows_during_the_ask_is_paid_for";
+                default -> "spot_a_listener_builds_on_during_the_ask_keeps_its_block";
+            };
+        }
+
+        @Override
+        public String claim() {
+            String work = switch (leaves) {
+                case AIR -> "breaks the sapling, which drops it,";
+                case OAK_LOG -> "puts a log in the sapling's place, as one that grows it at once does,";
+                default -> "puts stone in the sapling's place";
+            };
+            return "One sapling in the pack; a listener " + work + " inside the question and "
+                    + (verdict == Verdict.ALLOW ? "allows" : "cancels") + " the placing: " + (leaves == Material.AIR
+                    ? "there is one sapling afterwards, in the pack or lying, and none stands"
+                    : "what the listener put there stays, the sapling is spent, and no log is told as left standing");
+        }
+
+        @Override
+        void script() {
+            plugin.places(block -> verdict);
+            plugin.duringTheNextPlace(() -> {
+                if (leaves == Material.AIR) {
+                    foot.breakNaturally();
                 } else {
-                    foot.setType(Material.STONE);
+                    foot.setType(leaves, false);
                 }
             });
         }
@@ -655,9 +740,271 @@ final class ProtectedBlockChecks {
         Outcome judge(Arena arena) {
             Material spot = foot.getType();
             foot.setType(Material.AIR);
-            return judged(plugin.placesAsked().size() == 1 && spot == (seedTaken ? Material.AIR : Material.STONE)
-                            && inPack(Material.OAK_SAPLING) == (seedTaken ? 0 : 1) && inPack(Material.OAK_LOG) == LOGS,
+            int saplings = inPack(Material.OAK_SAPLING) + lyingInArena(arena, Material.OAK_SAPLING);
+            String line = "Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4 logs.";
+            return judged(plugin.placesAsked().size() == 1 && spot == leaves
+                            && saplings == (leaves == Material.AIR ? 1 : 0) && inPack(Material.OAK_LOG) == LOGS
+                            && toldOnly(verdict == Verdict.ALLOW ? line
+                                    : line + " They may not plant 1 of the saplings" + PROTECTED),
                     "the spot was " + spot + "; " + treeNow(arena));
+        }
+    }
+
+    /** Asked in one moment, beside the companion: the seed is out of the pack when its way back closes. */
+    private static final class SeedThatCannotGoBack extends JudgedCheck {
+        private static final int DX = 2;
+        private final boolean bodyGone;
+        private Planting.Result result;
+        private Block spot;
+
+        SeedThatCannotGoBack(boolean bodyGone) {
+            this.bodyGone = bodyGone;
+        }
+
+        @Override
+        public String id() {
+            return bodyGone ? "seed_of_a_body_gone_during_the_ask_falls_where_it_was_to_grow"
+                    : "seed_with_no_room_left_after_a_refusal_falls_where_it_was_to_grow";
+        }
+
+        @Override
+        public String claim() {
+            return "One sapling in the pack; a listener " + (bodyGone ? "takes the companion's body out of the world"
+                    + " and"
+                    + " allows the placing" : "fills the pack and cancels the placing")
+                    + ": nothing is planted, and the"
+                    + " one sapling lies on the spot and is not in the pack";
+        }
+
+        @Override
+        int wanted() {
+            return 1;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            arena.block(DX, 0, 0, Material.DIRT);
+            spot = blockAt(arena, DX, 1, 0);
+            startJudged(arena);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (result != null) {
+                return;
+            }
+            Mannequin worksHere = arena.mannequin(0, 0);
+            Worker worker = new Worker("Ranger", worksHere, null, companion.pack(), null, owner, line -> { }, null);
+            plugin.places(block -> bodyGone ? Verdict.ALLOW : Verdict.CANCEL);
+            plugin.duringTheNextPlace(bodyGone ? worksHere::remove : this::fillThePack);
+            result = Planting.plant(worker, spot, Material.OAK_SAPLING, Material.OAK_SAPLING.createBlockData(),
+                    new Pauses());
+            inPackThen = inPack(Material.OAK_SAPLING);
+            lyingThen = lyingInArena(arena, Material.OAK_SAPLING);
+            spotThen = spot.getType();
+        }
+
+        private int inPackThen;
+        private int lyingThen;
+        private Material spotThen;
+
+        private void fillThePack() {
+            for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+                if (pack().getItem(slot) == null) {
+                    pack().setItem(slot, new ItemStack(Material.STONE, Material.STONE.getMaxStackSize()));
+                }
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            Planting.Result expected = bodyGone ? Planting.Result.CANCELLED : Planting.Result.PROTECTED;
+            return judged(result == expected && spotThen == Material.AIR && inPackThen == 0 && lyingThen == 1,
+                    Checks.fmt("the planting ended %s; the spot %s; saplings in the pack %d, lying %d",
+                            result, spotThen,
+                            inPackThen, lyingThen));
+        }
+    }
+
+    /** As a plugin with drops of its own does: it switches the game's off and drops the log itself. */
+    private static final class LogsThePluginDropsItself extends JudgedCheck {
+        private static final int LOW = 2;
+        private final List<Block> feet = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "logs_a_plugin_drops_itself_count_once";
+        }
+
+        @Override
+        public String claim() {
+            return "Two 2-log oaks and 4 logs asked for, where a plugin switches the drops off and drops each log"
+                    + " itself:"
+                    + " both trees are felled, 4 logs are in the pack, and the owner reads that they have the logs"
+                    + " asked"
+                    + " for and picked up 4, and nothing of logs that dropped nothing";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOW;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1000;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            feet.add(plantTree(arena, 0, -3, LOW));
+            feet.add(plantTree(arena, 0, 3, LOW));
+            startJudged(arena);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 2);
+            plugin.breaks(block -> {
+                block.getWorld().dropItemNaturally(block.getLocation(), new ItemStack(block.getType()));
+                return Verdict.NO_DROPS;
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int standing = feet.stream().mapToInt(foot -> logsStanding(foot, LOW)).sum();
+            return judged(standing == 0 && inPack(Material.OAK_LOG) == wanted()
+                            && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They"
+                                    + " picked"
+                                    + " up 4 logs."),
+                    Checks.fmt("%d of 4 logs standing, %d in the pack", standing, inPack(Material.OAK_LOG)));
+        }
+    }
+
+    /** The logs may be cut and the leaves may not, and there is no sapling to replant with. */
+    private static final class RefusedLeafAfterTheTree extends JudgedCheck {
+        private static final int LOW = 3;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "refused_leaf_after_a_felled_tree_is_no_refused_tree";
+        }
+
+        @Override
+        public String claim() {
+            return "A 3-log oak whose logs a plugin lets the owner cut and whose leaves it does not, with no sapling in"
+                    + " the pack: the tree is felled, one leaf is asked for, and the owner's one line says nothing of a"
+                    + " tree they may not cut";
+        }
+
+        @Override
+        int wanted() {
+            return LOW;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOW);
+            startJudged(arena);
+            give(Material.IRON_AXE, 1);
+            plugin.breaks(block -> Tree.isGrownLeaf(block) ? Verdict.CANCEL : Verdict.ALLOW);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long leaves = plugin.breaksAsked().stream().filter(Tree::isGrownLeaf).count();
+            return judged(logsStanding(foot, LOW) == 0 && inPack(Material.OAK_LOG) == LOW && leaves == 1
+                            && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They"
+                                    + " picked"
+                                    + " up 3 logs. They could not replant the oak at " + place(foot)
+                                    + ": no sapling fell."),
+                    Checks.fmt("%d of 3 logs standing, %d in the pack, %d leaves asked for", logsStanding(foot, LOW),
+                            inPack(Material.OAK_LOG), leaves));
+        }
+    }
+
+    /** The listener turns the log it is asked about, each time, so that it is never the block that was asked about. */
+    private static final class LogTurnedAtEachAsk extends JudgedTree {
+        private final Verdict verdict;
+
+        LogTurnedAtEachAsk(Verdict verdict) {
+            this.verdict = verdict;
+        }
+
+        @Override
+        public String id() {
+            return verdict == Verdict.CANCEL ? "log_refused_and_turned_at_each_ask_is_a_refused_tree"
+                    : "log_allowed_and_turned_at_each_ask_ends_too";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak where a listener turns the log on its side or upright again at each question and "
+                    + (verdict == Verdict.CANCEL ? "refuses it: it is asked once, and the owner reads that 1 tree may"
+                    + " not"
+                    + " be cut" : "allows it: it is asked twice, and the owner reads that the tree was left, and why")
+                    + "; the 4 logs stand and the job ends";
+        }
+
+        @Override
+        void script() {
+            plugin.breaks(block -> {
+                Orientable log = (Orientable) block.getBlockData();
+                log.setAxis(log.getAxis() == Axis.Y ? Axis.X : Axis.Y);
+                block.setBlockData(log, false);
+                return verdict;
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean refused = verdict == Verdict.CANCEL;
+            String why = refused ? " They may not cut 1 of the trees" + PROTECTED : " They left the oak at "
+                    + place(foot) + " standing: another plugin changed it each time they were about to break it.";
+            return judged(plugin.breaksAsked().equals(refused ? List.of(foot) : List.of(foot, foot))
+                    && logsStanding(foot, LOGS) == LOGS && inPack(Material.OAK_LOG) == 0
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && axeWear() == 0 && owner.told().size() == 1
+                    && lastTold().startsWith(NO_TREE) && lastTold().endsWith(" They picked up 0 logs." + why),
+                    treeNow(arena));
+        }
+    }
+
+    private static final class MixedRefusals extends JudgedField {
+        private Block harvested;
+
+        @Override
+        public String id() {
+            return "refused_planting_and_two_refused_plots_end_the_harvest";
+        }
+
+        @Override
+        public String claim() {
+            return "Four ripe plots where a plugin lets the owner harvest the first asked for, not plant it again, and"
+                    + " not harvest any other: the third refusal ends the job with 2 plots refused and the fourth never"
+                    + " asked for, and the owner reads both kinds in one line";
+        }
+
+        @Override
+        int wanted() {
+            return 4;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            field(arena, RIPE, RIPE, RIPE, RIPE);
+            plugin.breaks(block -> {
+                harvested = harvested == null ? block : harvested;
+                return block.equals(harvested) ? Verdict.ALLOW : Verdict.CANCEL;
+            });
+            plugin.places(block -> Verdict.CANCEL);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(plugin.breaksAsked().size() == 3 && plugin.placesAsked().size() == 1
+                    && ages().stream().filter(age -> age == RIPE).count() == 3
+                    && toldOnly("Ranger has stopped gathering crops: they may not plant 1 of the crops or harvest 2 of"
+                            + " the crops" + PROTECTED + " They harvested 1 plant."), fieldNow(arena));
         }
     }
 
@@ -666,49 +1013,86 @@ final class ProtectedBlockChecks {
         return Bukkit.getWorlds().stream().filter(world -> !world.equals(here)).findFirst().orElse(null);
     }
 
+    /** Away before the companion asks, or taken away by a listener inside the question that then allows. */
     private static final class OwnerAwayFromATree extends JudgedTree {
+        private final boolean duringTheAsk;
         private World elsewhere;
+
+        OwnerAwayFromATree(boolean duringTheAsk) {
+            this.duringTheAsk = duringTheAsk;
+        }
 
         @Override
         public String id() {
-            return "tree_of_an_owner_who_cannot_be_asked_stands";
+            return duringTheAsk ? "tree_of_an_owner_moved_away_during_the_ask_stands"
+                    : "tree_of_an_owner_who_cannot_be_asked_stands";
         }
 
         @Override
         public String claim() {
-            return "The player whose rights are asked is in another world while the companion reaches a tree: no event"
-                    + " is raised,"
-                    + " the 4 logs stand, and the owner reads that it can only be asked while they are in this world";
+            return (duringTheAsk ? "A listener moves the player whose rights are asked to another world inside the"
+                    + " first"
+                    + " question about a tree, and allows the break:" : "The player whose rights are asked is in"
+                    + " another"
+                    + " world while the companion reaches a tree: no event is raised,") + " the 4 logs stand, and the"
+                    + " owner reads that it can only be asked while they are in this world";
         }
 
         @Override
         void script() {
             elsewhere = anotherWorldThan(foot.getWorld());
-            if (elsewhere != null) {
+            if (elsewhere != null && duringTheAsk) {
+                plugin.duringTheNextBreak(() -> player.moveTo(elsewhere.getSpawnLocation()));
+            } else if (elsewhere != null) {
                 player.moveTo(elsewhere.getSpawnLocation());
             }
         }
 
         @Override
         Outcome judge(Arena arena) {
-            return judged(elsewhere != null && logsStanding(foot, LOGS) == LOGS && plugin.breaksAsked().isEmpty()
+            return judged(elsewhere != null && logsStanding(foot, LOGS) == LOGS
+                    && plugin.breaksAsked().size() == (duringTheAsk ? 1 : 0)
                     && toldOnly("Ranger has stopped gathering wood: they may not cut trees" + AWAY
                     + " They picked up 0 logs."), treeNow(arena) + "; another world: " + elsewhere);
         }
     }
 
-    private static final class OwnerAwayFromAFurnace extends JudgedCheck {
+    /** The same at a furnace. */
+    private static final class OwnerAwayFromAFurnace extends JudgedCheck implements Listener {
+        private final boolean duringTheAsk;
         private Block furnace;
         private World elsewhere;
+        private int clicks;
+
+        OwnerAwayFromAFurnace(boolean duringTheAsk) {
+            this.duringTheAsk = duringTheAsk;
+        }
+
+        @EventHandler
+        public void onClick(PlayerInteractEvent event) {
+            if (event.getPlayer().getUniqueId().equals(player.id())) {
+                clicks++;
+                player.moveTo(elsewhere.getSpawnLocation());
+            }
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            HandlerList.unregisterAll(this);
+        }
 
         @Override
         public String id() {
-            return "furnace_of_an_owner_who_cannot_be_asked_is_left_alone";
+            return duringTheAsk ? "furnace_of_an_owner_moved_away_during_the_ask_is_left_alone"
+                    : "furnace_of_an_owner_who_cannot_be_asked_is_left_alone";
         }
 
         @Override
         public String claim() {
-            return "The player whose rights are asked is in another world while the companion smelts: the furnace"
+            return (duringTheAsk ? "A listener moves the player whose rights are asked to another world inside the"
+                    + " question about the furnace, and does not refuse:" : "The player whose rights are asked is in"
+                    + " another world while the companion smelts:") + " the furnace"
                     + " stays empty,"
                     + " the 3 logs stay in the pack, and the owner is told once, in a sentence that says nothing of a"
                     + " protected"
@@ -732,7 +1116,9 @@ final class ProtectedBlockChecks {
             startJudged(arena);
             give(Material.OAK_LOG, wanted());
             elsewhere = anotherWorldThan(arena.world);
-            if (elsewhere != null) {
+            if (elsewhere != null && duringTheAsk) {
+                Checks.listen(this);
+            } else if (elsewhere != null) {
                 player.moveTo(elsewhere.getSpawnLocation());
             }
         }
@@ -744,7 +1130,8 @@ final class ProtectedBlockChecks {
             boolean empty = slots.isEmpty();
             slots.clear();
             furnace.setType(Material.AIR);
-            return judged(elsewhere != null && empty && inPack(Material.OAK_LOG) == wanted()
+            return judged(elsewhere != null && clicks == (duringTheAsk ? 1 : 0) && empty
+                            && inPack(Material.OAK_LOG) == wanted()
                             && owner.told().stream().filter(told::equals).count() == 1
                             && owner.told().stream().noneMatch(line -> line.contains("protected")),
                     Checks.fmt("the furnace empty: %b; %d logs in the pack; another world: %s", empty,

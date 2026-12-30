@@ -11,9 +11,26 @@ import org.bukkit.block.Block;
  * a walk or a drop starts again. A refusal ends its work at that tree, so each tree is refused at most once.
  */
 final class TreeHands {
+    /**
+     * A block of a tree that would not break.
+     *
+     * @param why the hand's answer
+     * @param aLog false for a leaf
+     * @param cutBefore how many logs of the tree it had cut by then
+     */
+    record Refusal(BlockBreaker.Result why, boolean aLog, int cutBefore) {
+        /**
+         * True if the tree, or what is left of it, stays standing because of it. A leaf refused once the tree is being
+         * felled, one trimmed for a sapling or with a drop on it, is no refused tree.
+         */
+        boolean leavesTheTree() {
+            return aLog || cutBefore == 0;
+        }
+    }
+
     private final BlockBreaker breaker = new BlockBreaker();
     private final Runnable onHeadway;
-    private final Consumer<BlockBreaker.Result> onRefused;
+    private final Consumer<Refusal> onRefused;
     private Tree tree;
     private boolean breakingLog;
     private int cutFromTree;
@@ -23,9 +40,9 @@ final class TreeHands {
 
     /**
      * {@code onHeadway} is run on the tick a leaf breaks, {@code onRefused} once for a tree at which a log or a leaf
-     * would not break, with the hand's answer.
+     * would not break.
      */
-    TreeHands(Runnable onHeadway, Consumer<BlockBreaker.Result> onRefused) {
+    TreeHands(Runnable onHeadway, Consumer<Refusal> onRefused) {
         this.onHeadway = onHeadway;
         this.onRefused = onRefused;
     }
@@ -71,12 +88,12 @@ final class TreeHands {
         return cutFromTree;
     }
 
-    /** The logs cut in this errand, those that dropped nothing among them. */
+    /** The logs cut in this errand, those cut without drops among them. */
     int cutInAll() {
         return cutInAll;
     }
 
-    /** The logs cut in this errand that dropped nothing, as another plugin wanted it. */
+    /** The logs cut in this errand whose drops another plugin switched off; it may have dropped them itself. */
     int cutWithoutDrops() {
         return cutWithoutDrops;
     }
@@ -84,10 +101,11 @@ final class TreeHands {
     private void note(Worker worker, BlockBreaker.Result result) {
         switch (result) {
             case BROKE, BROKE_WITHOUT_DROPS -> noteBroken(result == BlockBreaker.Result.BROKE_WITHOUT_DROPS);
-            case REFUSED, PROTECTED, OWNER_AWAY -> {
+            case REFUSED, PROTECTED, OWNER_AWAY, KEEPS_CHANGING -> {
                 refused = true;
-                worker.say().accept("not allowed to cut the " + tree.describe());
-                onRefused.accept(result);
+                worker.say().accept("not allowed to cut " + (breakingLog ? "the " : "a leaf at the ")
+                        + tree.describe());
+                onRefused.accept(new Refusal(result, breakingLog, cutFromTree));
             }
             case WORKING, RESTING, GONE, CANCELLED -> { }
         }

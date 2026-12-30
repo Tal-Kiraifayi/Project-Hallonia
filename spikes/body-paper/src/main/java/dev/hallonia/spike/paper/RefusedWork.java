@@ -53,6 +53,14 @@ final class RefusedWork {
         return mayNot("They").map(sentence -> sentence + ".");
     }
 
+    /**
+     * For something left alone because another plugin allows its breaking and changes it, time and again: "They left
+     * the oak at 1 2 3 standing: ...".
+     */
+    static String keptChanging(String thing) {
+        return "They left " + thing + " standing: another plugin changed it each time they were about to break it.";
+    }
+
     private Optional<String> mayNot(String who) {
         return refused.told().map(deeds -> ProtectedPlaces.mayNot(who, deeds));
     }

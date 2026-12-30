@@ -23,12 +23,24 @@ public interface ProtectedPlaces {
         YES_WITHOUT_DROPS
     }
 
+    /**
+     * What came of asking whether the owner may plant.
+     *
+     * @param seedSpent true if a listener broke the plant that stood there for the question, or made something else of
+     *     it, a tree for one: what it grew from has gone with it, whatever the answer
+     */
+    record PlantAnswer(boolean allowed, boolean seedSpent) {
+        /** Refused, and nothing has become of the seed. */
+        public static final PlantAnswer NO = new PlantAnswer(false, false);
+    }
+
     /** Why a place is refused, as far as an event tells: it does not say which plugin refused. */
     String WHY_REFUSED = "this place is protected, or you may not build here";
 
     /**
      * False while the owner cannot be asked about this block: they are offline or in another world. Every question
-     * below is then answered no. Asks nobody, so nothing changes while it is answered.
+     * below is then answered no, also if they went while it was asked, as a listener may have judged the place they
+     * went to. Asks nobody, so nothing changes while it is answered.
      */
     boolean canBeAskedAbout(Block block);
 
@@ -41,11 +53,12 @@ public interface ProtectedPlaces {
     BreakAnswer mayBreak(Block block);
 
     /**
-     * True if the owner may plant this on this spot. The plant stands there while the plugins are asked, as they expect
-     * of a block just placed, and is gone again afterwards, whatever the answer. {@code seed} is the one piece it grows
-     * from, a copy: asking takes nothing out of any pack.
+     * Whether the owner may plant this on this spot. The plant stands there while the plugins are asked, as they expect
+     * of a block just placed, and is taken back afterwards, whatever the answer. {@code seed} is the one piece it grows
+     * from: whoever asks has taken it out of the pack, as a listener can turn the plant into an item or a tree, and
+     * gives it back unless it was planted or {@link PlantAnswer#seedSpent}.
      */
-    boolean mayPlant(Block spot, BlockData plant, ItemStack seed);
+    PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed);
 
     /**
      * "Ada may not use the furnace here: this place is protected, or you may not build here", without its full stop.

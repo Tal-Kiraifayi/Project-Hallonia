@@ -57,6 +57,13 @@ class RefusedWorkTest {
         assertTrue(work.isTooMuch());
     }
 
+    /** The owner's rule of 2026-12-27: what is not supported is said, with why. */
+    @Test
+    void whatAnotherPluginKeepsChangingIsLeftWithAReason() {
+        assertEquals("They left the oak at 1 2 3 standing: another plugin changed it each time they were about to break"
+                + " it.", RefusedWork.keptChanging("the oak at 1 2 3"));
+    }
+
     /** "An owner who can't be asked ... gets its own sentence, not the one for a protected place." */
     @Test
     void anOwnerWhoCannotBeAskedReadsASentenceOfItsOwn() {

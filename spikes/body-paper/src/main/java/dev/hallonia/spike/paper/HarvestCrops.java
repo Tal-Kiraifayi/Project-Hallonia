@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +31,8 @@ import org.bukkit.inventory.ItemStack;
  * again, its owner walking away sets the errand aside instead, to be finished later ({@link Workload}).
  *
  * <p>It harvests and plants only what its owner may (issue 511). A refused plot is left and another tried; the third
- * refusal, of a harvest or of a planting, ends the errand ({@link RefusedWork}).
+ * refusal, of a harvest or of a planting, ends the errand ({@link RefusedWork}). With only refused crops left ripe it
+ * does not say that there is none.
  *
  * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
  * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
@@ -69,6 +71,9 @@ final class HarvestCrops implements Errand {
 
     private enum Step { SEEK, APPROACH, HARVEST, COLLECT }
 
+    /** Ripe crops are left, and each of them it may not harvest, or cannot. */
+    private static final GatherStop.Reason NO_CROP_FOR_THEM = new GatherStop.Reason("no ripe crop it may harvest",
+            "there is no ripe crop they can harvest within " + (int) WorkArea.SEARCH_RANGE + " blocks of you");
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 2.5;
@@ -84,6 +89,10 @@ final class HarvestCrops implements Errand {
     private final Pauses pauses = new Pauses();
     private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedPlots = new HashSet<>();
+    /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
+    private final Set<Block> refusedPlots = new HashSet<>();
+    /** Sentences for the owner's last line, about plants it had to leave. */
+    private final List<String> notesForOwner = new ArrayList<>();
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private Step step = Step.SEEK;
     private int stepTicks;
@@ -184,12 +193,17 @@ final class HarvestCrops implements Errand {
         }
         plot = Crops.nearestRipe(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedPlots);
         if (plot == null) {
-            return stop(worker, Stop.NO_CROP);
+            return stop(worker, Stop.NO_CROP, noCropLeft(refusedPlots.stream().anyMatch(Crops::isRipe)));
         }
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
         walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
+    }
+
+    /** Why it stops with no crop to go to; {@code refusedOnesStandRipe} if one it may not harvest is still ripe. */
+    static GatherStop.Reason noCropLeft(boolean refusedOnesStandRipe) {
+        return refusedOnesStandRipe ? NO_CROP_FOR_THEM : Stop.NO_CROP.reason;
     }
 
     private boolean approach(Worker worker) {
@@ -226,6 +240,10 @@ final class HarvestCrops implements Errand {
                 refusedWork.ownerIsAway();
                 yield leavePlotUnharvested(worker);
             }
+            case KEEPS_CHANGING -> {
+                notesForOwner.add(RefusedWork.keptChanging("the " + describe()));
+                yield leavePlotUnharvested(worker);
+            }
             case REFUSED -> leavePlotUnharvested(worker);
             // CANCELLED: the pause has already sent it back to the walk.
             case WORKING, RESTING, GONE, CANCELLED -> true;
@@ -234,6 +252,7 @@ final class HarvestCrops implements Errand {
 
     private boolean leavePlotUnharvested(Worker worker) {
         worker.say().accept("not allowed to harvest the " + describe());
+        refusedPlots.add(plot);
         return giveUpOnPlot();
     }
 
@@ -249,7 +268,7 @@ final class HarvestCrops implements Errand {
             worker.steering().closeIn(lying.getFirst().getLocation(), PICKUP_DISTANCE);
             return true;
         }
-        // Set aside inside the question: the seed is still in the pack, and it plants when it is taken up again.
+        // Set aside inside the question: the seed is back in the pack, and it plants when it is taken up again.
         if (replant(worker) != Planting.Result.CANCELLED) {
             go(Step.SEEK);
         }
@@ -265,6 +284,7 @@ final class HarvestCrops implements Errand {
             case CANNOT_GROW_THERE -> "could not replant the " + describe();
             case PROTECTED, OWNER_AWAY -> "not allowed to replant the " + describe();
             case CANCELLED -> "set aside before it replanted the " + describe();
+            case SEED_SPENT -> "another plugin changed what was planted: the " + describe();
             case PLANTED -> "replanted the " + describe();
         });
         if (planted == Planting.Result.PROTECTED) {
@@ -288,9 +308,13 @@ final class HarvestCrops implements Errand {
     /** Tells why it stopped, in these words, and keeps that as its ending. Always returns false: the errand is over. */
     private boolean stop(Worker worker, Stop stop, GatherStop.Reason why) {
         String plants = Plural.of(harvested, "plant");
-        String refused = stop == Stop.PROTECTED_PLACE ? "" : refusedWork.note().map(note -> " " + note).orElse("");
+        List<String> forOwner = new ArrayList<>(List.of("They harvested " + plants + "."));
+        forOwner.addAll(notesForOwner);
+        if (stop != Stop.PROTECTED_PLACE) {
+            refusedWork.note().ifPresent(forOwner::add);
+        }
         ending = STOPPED.report(worker, breaker::pause, StopReasons.of(stop), why, plants + " harvested",
-                "They harvested " + plants + "." + refused);
+                String.join(" ", forOwner));
         return false;
     }
 

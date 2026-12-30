@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Material;
@@ -14,6 +16,9 @@ import org.bukkit.inventory.ItemStack;
 /**
  * Puts a young plant back where a gathering errand took one: a sapling where a trunk stood, a crop on its
  * plot. One item of what it grows from is taken from the pack. Each errand words what happened its own way.
+ *
+ * <p>The seed is taken before other plugins are asked and given back on a no, and not taken after a yes: a listener can
+ * turn the plant into an item or a tree, or empty the pack, and a seed not yet paid would then be had for nothing.
  *
  * @platform.paper sapling-place: Block#canPlace(BlockData) for the game's own "can this grow here", then
  *     setBlockData and the block's place sound. Tested for the block; the sound and the arm swing are untested.
@@ -38,6 +43,8 @@ final class Planting {
          * The job was paused, or its body gone, while the owner was asked: the answer is not used, nothing is planted.
          */
         CANCELLED,
+        /** Another plugin allowed it, but broke the plant or made something else of it: the seed went with it. */
+        SEED_SPENT,
         PLANTED
     }
 
@@ -47,14 +54,14 @@ final class Planting {
     /**
      * Plants {@code young} at {@code spot}, taking one {@code from} out of the pack. The spot is a tree's foot or a crop's
      * plot, found loaded by its search some ticks before; a spot whose column is no longer loaded cannot be grown on, and
-     * is not read ({@link LoadedColumn}). The one it takes is of that kind whatever its name, and it is gone from the
-     * pack only if the plant stands. Other plugins are asked as the owner before anything is moved, and as their
-     * listeners may move items or change the spot, both are looked at again after a yes. {@code pauses} are the job's.
+     * is not read ({@link LoadedColumn}). The one it takes is of that kind whatever its name: that very piece is what
+     * the other plugins are asked about, as the owner, and what is planted, and no other is taken in its place. As
+     * their listeners may change the spot, it is looked at again after a yes. {@code pauses} are the job's.
      */
     static Result plant(Worker worker, Block spot, Material from, BlockData young, Pauses pauses) {
         Inventory pack = worker.pack().getInventory();
-        int seed = pack.first(from);
-        if (seed < 0) {
+        int slot = pack.first(from);
+        if (slot < 0) {
             return Result.NOTHING_TO_PLANT;
         }
         if (!canGrowAt(spot, young)) {
@@ -65,31 +72,74 @@ final class Planting {
             return Result.OWNER_AWAY;
         }
         BooleanSupplier paused = pauses.sinceNow();
-        boolean allowed = owners.mayPlant(spot, young, pack.getItem(seed).asQuantity(1));
-        if (paused.getAsBoolean() || !worker.body().isValid()) {
-            return Result.CANCELLED;
+        ItemStack seed = takeOne(worker, slot);
+        boolean seedIsOurs = true;
+        try {
+            PlantAnswer answer = owners.mayPlant(spot, young, seed.clone());
+            seedIsOurs = !answer.seedSpent();
+            if (paused.getAsBoolean() || !worker.body().isValid()) {
+                return Result.CANCELLED;
+            }
+            if (!answer.allowed()) {
+                return owners.canBeAskedAbout(spot) ? Result.PROTECTED : Result.OWNER_AWAY;
+            }
+            if (answer.seedSpent()) {
+                return Result.SEED_SPENT;
+            }
+            if (!canGrowAt(spot, young)) {
+                return Result.CANNOT_GROW_THERE;
+            }
+            putInTheGround(worker, spot, young);
+            seedIsOurs = false;
+            worker.body().swingMainHand();
+            spot.getWorld().playSound(spot.getLocation(), young.getSoundGroup().getPlaceSound(), 1.0F, 1.0F);
+            return Result.PLANTED;
+        } catch (GiveBack.UndoFailed inDoubt) {
+            // Whether the plant stands is not known, so its seed is not given back as well.
+            seedIsOurs = false;
+            throw inDoubt;
+        } finally {
+            if (seedIsOurs) {
+                giveBack(worker, seed, spot);
+            }
         }
-        return allowed ? plantAllowed(worker, spot, from, young) : Result.PROTECTED;
     }
 
-    private static Result plantAllowed(Worker worker, Block spot, Material from, BlockData young) {
+    private static ItemStack takeOne(Worker worker, int slot) {
         Inventory pack = worker.pack().getInventory();
-        int slot = pack.first(from);
-        if (slot < 0) {
-            return Result.NOTHING_TO_PLANT;
-        }
-        if (!canGrowAt(spot, young)) {
-            return Result.CANNOT_GROW_THERE;
-        }
         ItemStack held = pack.getItem(slot).clone();
-        worker.pack().moves().run("1 of " + held + " into the ground", () -> {
-            pack.setItem(slot, held.getAmount() == 1 ? null : held.asQuantity(held.getAmount() - 1));
-            spot.setBlockData(young);
-        }, worker.pack().asItIs().and(new PutBack(List.of(new PutBack.Place<BlockData>("the ground it grows on",
-                spot.getBlockData(), spot::getBlockData, spot::setBlockData, BlockData::equals)))));
-        worker.body().swingMainHand();
-        spot.getWorld().playSound(spot.getLocation(), young.getSoundGroup().getPlaceSound(), 1.0F, 1.0F);
-        return Result.PLANTED;
+        worker.pack().moves().run("1 of " + held + " out of the pack, to be planted",
+                () -> pack.setItem(slot, held.getAmount() == 1 ? null : held.asQuantity(held.getAmount() - 1)),
+                worker.pack().asItIs());
+        return held.asQuantity(1);
+    }
+
+    private static void putInTheGround(Worker worker, Block spot, BlockData young) {
+        worker.pack().moves().run(young.getMaterial() + " into the ground", () -> spot.setBlockData(young),
+                new PutBack(List.of(new PutBack.Place<BlockData>("the ground it grows on", spot.getBlockData(),
+                        spot::getBlockData, spot::setBlockData, BlockData::equals))));
+    }
+
+    /**
+     * Back into the pack. Where that cannot be, the pack full, not to be moved into, or its companion's body gone, it
+     * falls where it was to grow: never lost, and never in two places.
+     */
+    private static void giveBack(Worker worker, ItemStack seed, Block spot) {
+        boolean[] isIn = {false};
+        if (worker.body().isValid()) {
+            PackStore pack = PackStore.of(worker.pack());
+            try {
+                worker.pack().moves().run(seed + " back into the pack", () -> isIn[0] = pack.add(seed) == 0,
+                        pack.snapshot());
+            } catch (GiveBack.UndoFailed inDoubt) {
+                throw inDoubt;
+            } catch (RuntimeException notMoved) {
+                isIn[0] = false;
+            }
+        }
+        if (!isIn[0]) {
+            PackHandOver.drop(spot.getLocation().add(0.5, 0.0, 0.5), seed);
+        }
     }
 
     private static boolean canGrowAt(Block spot, BlockData young) {

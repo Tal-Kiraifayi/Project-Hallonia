@@ -1211,7 +1211,7 @@ classDiagram
         <<interface>>
         +canBeAskedAbout(Block) boolean
         +mayBreak(Block) BreakAnswer
-        +mayPlant(Block, BlockData, ItemStack) boolean
+        +mayPlant(Block, BlockData, ItemStack) PlantAnswer
     }
     class RefusedWork {
         +refused(Deed) void
@@ -1250,7 +1250,7 @@ classDiagram
     Pickup ..> Toolbelt
 ```
 
-Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks the owner's `ProtectedPlaces` whether they may break it, looks at the block again, and charges hunger. `RefusedWork`, which `GatherWood` has too, counts what the owner may not and ends the errand at the third refusal.
+Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks the owner's `ProtectedPlaces` whether they may break it, looks at the block again, and charges hunger. `RefusedWork`, which `GatherWood` has too, counts what the owner may not and ends the errand at the third refusal. `Planting` takes the seed out of the pack before it asks and gives it back unless it was planted, so that what a listener makes of the plant in the meantime is paid for. For `GatherWood`, core `LogTally` counts each log once, whoever dropped it.
 
 Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java), [HarvestCrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [Tree](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Tree.java), [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java), [PlayerFixtures](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerFixtures.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [BlockBreaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockBreaker.java), [Pickup](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Pickup.java), [NearbyDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Planting.java), [Crops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Crops.java), [WorkArea](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorkArea.java), [Reach](../core/src/main/java/dev/hallonia/spike/core/Reach.java), [KeptTrees](../core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), [BreakTime](../core/src/main/java/dev/hallonia/spike/core/BreakTime.java).
 
