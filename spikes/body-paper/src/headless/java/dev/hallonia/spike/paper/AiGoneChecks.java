@@ -139,9 +139,10 @@ final class AiGoneChecks {
          * {@code dueSeconds} from {@code since} (a {@link System#nanoTime} reading). It may be
          * {@link #LINE_LATE_LIMIT_SECONDS} late by the clock, or {@link #QUIET_TICKS} of the server's own ticks where
          * those last longer: on a busy machine 5 seconds may hold no run of the question that tells it. Judged by the
-         * moment the line came, not by when it was seen here, and from the first server tick at or past the due moment, noted
-         * by a task on the main thread ({@link #isTooLate}); the check fails if it came later or not at all. Returns
-         * the seconds from {@code since} to that moment, or to the end of the wait if none came (not a measurement).
+         * moment the line came, not by when it was seen here, and from the first server tick at or past the due
+         * moment, noted by a task on the main thread ({@link #isTooLate}); the check fails if it came later or not at
+         * all. Returns the seconds from {@code since} to that moment, or to the end of the wait if none came (not a
+         * measurement).
          */
         double firstLineDueIn(long dueSeconds, int heard, long since) throws Exception {
             long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
