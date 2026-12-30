@@ -29,69 +29,49 @@ NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
 COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
 
-# Planted faults of the beds of #511 (#516), numbered as in the spike's README. A start holds two only where they touch
-# different rules and neither can hide the other. 'run' is the Paper job that makes the start.
+KEPT = "src/main/java/dev/hallonia/spike/paper/RespawnPointKept.java"
+
+# Planted faults of the beds of #511 (#516), numbered as in the spike's README; 1 to 10 ran in 151. 'run' is the Paper
+# job that makes the start.
 STARTS = {
-    'b1': {
+    'b11': {
         'run': 1,
         'edits': [
-            (SLEEP, "        if (verdict == BedVerdict.CLOSED_FOR_THE_NIGHT) {\n            beds.closeForTheNight(cellOf(asked));\n",
-             "        if (verdict == BedVerdict.CLOSED_FOR_THE_NIGHT) {\n            beds.failed(cellOf(asked));\n"),
+            (KEPT, "        Bukkit.getPluginManager().registerEvents(keeping, JavaPlugin.getProvidingPlugin(RespawnPointKept.class));\n",
+             ""),
         ],
         'proofs': [
-            ('A refused bed is left for the round only', 'refused_only_bed_is_asked_about_once_a_night_and_left', 'FAIL', r''),
+            ('The respawn point is not kept during the question', 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
         ],
     },
-    'b2+b8': {
+    'b12': {
         'run': 2,
         'edits': [
-            (SLEEP, "stillGoingThere && isAt(body, stood) && isBedAsChosen()", "stillGoingThere && isBedAsChosen()"),
-            (SLEEP, "    private final BooleanSupplier isWanted;\n",
-             "    private final BooleanSupplier isWanted;\n    private Block onceAllowed;\n"),
-            (SLEEP, "        Answer answer = askedOfTheOwner(asked);\n",
-             "        Answer answer = asked.equals(onceAllowed) ? Answer.YES : askedOfTheOwner(asked);\n"
-             "        onceAllowed = answer == Answer.YES ? asked : onceAllowed;\n"),
+            (KEPT, "if (event.getPlayer().getUniqueId().equals(player)) {", "if (player != null) {"),
         ],
         'proofs': [
-            ('A body moved during the question is put on the bed', 'body_a_listener_moves_during_the_ask_is_not_put_on_the_bed',
-             'FAIL', r''),
-            ('A bed once allowed is not asked about again', 'allowed_bed_is_asked_about_again_after_a_fight', 'FAIL', r''),
+            ("Another player's respawn point is kept too", 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
         ],
     },
-    'b4+b9': {
+    'b13': {
         'run': 3,
         'edits': [
-            (SLEEP, "body.isValid() && !body.isDead() && doing == Doing.TO_BED && head.equals(bed)",
-             "body.isValid() && !body.isDead() && head.equals(bed)"),
-            (COMPANION, "        sleep.ownerInBed(owner.isSleeping());\n", "        sleep.ownerInBed(sleepsWithItsOwner());\n"),
+            (SLEEP, "            boolean movedBack = steering.putAt(stood);\n            if (!isStillGoingTo(chosen, body)) {\n"
+             "                return LyingDown.CALLED_OFF;\n            }\n",
+             "            boolean movedBack = steering.putAt(stood);\n"),
         ],
         'proofs': [
-            ('A companion paused during the question still marks the bed',
-             'bed_is_not_marked_for_a_companion_paused_during_the_ask', 'FAIL', r''),
-            ('A hold makes it forget the refusal', 'refused_bed_stays_refused_through_a_hold_in_the_same_night', 'FAIL', r''),
+            ('The sleep is not looked at again after the way back',
+             'bed_is_not_marked_when_the_sleep_ends_inside_the_way_back', 'ERROR', r''),
         ],
     },
-    'b5+b6': {
+    'b14': {
         'run': 4,
         'edits': [
-            (SLEEP, "head.equals(bed)\n                && isWanted.getAsBoolean();\n", "head.equals(bed);\n"),
-            (SLEEP, "return owners.canBeAskedAbout(head) ? Answer.NO : Answer.NO_ANSWER;", "return Answer.NO;"),
+            (KEPT, "            HandlerList.unregisterAll(keeping);\n", ""),
         ],
         'proofs': [
-            ('A hold during the question is not heard', 'bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask', 'FAIL', r''),
-            ('An owner who cannot be asked counts as a no for the night',
-             'bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round', 'FAIL', r''),
-        ],
-    },
-    'b10': {
-        'run': 5,
-        'edits': [
-            (SLEEP, "        boolean moved = steering.putAt(onIt);\n        if (!isStillGoingTo(chosen, body)) {\n"
-             "            return LyingDown.CALLED_OFF;\n        }\n", "        boolean moved = steering.putAt(onIt);\n"),
-        ],
-        'proofs': [
-            ('The sleep is not looked at again after the move', 'bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it',
-             'FAIL', r''),
+            ('The respawn point is still kept after the question', 'respawn_point_set_after_the_ask_is_not_touched', 'FAIL', r''),
         ],
     },
 }
