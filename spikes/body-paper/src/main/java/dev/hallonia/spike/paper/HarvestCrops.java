@@ -160,6 +160,9 @@ final class HarvestCrops implements Errand {
             return stop(worker, Stop.OWNER_FAR);
         }
         stepTicks++;
+        if ((step == Step.APPROACH || step == Step.HARVEST) && hasStoppedForItsOwner(worker)) {
+            return false;
+        }
         return switch (step) {
             case SEEK -> seek(worker);
             case APPROACH -> approach(worker);
@@ -189,14 +192,8 @@ final class HarvestCrops implements Errand {
         if (harvested >= wanted) {
             return stop(worker, Stop.COUNT_REACHED);
         }
-        if (refusedWork.isOwnerAway()) {
-            return stop(worker, Stop.OWNER_AWAY);
-        }
-        if (refusedWork.isOwnerAwayForItems()) {
-            return stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
-        }
-        if (refusedWork.isTooMuch()) {
-            return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        if (hasStoppedForItsOwner(worker)) {
+            return false;
         }
         if (worker.pack().getInventory().firstEmpty() < 0) {
             return stop(worker, Stop.PACK_FULL);
@@ -208,6 +205,20 @@ final class HarvestCrops implements Errand {
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
         walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
+        return true;
+    }
+
+    /** Stops the errand, and is true, if its owner cannot be asked or its last refusal has come. */
+    private boolean hasStoppedForItsOwner(Worker worker) {
+        if (refusedWork.isOwnerAway()) {
+            stop(worker, Stop.OWNER_AWAY);
+        } else if (refusedWork.isOwnerAwayForItems()) {
+            stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
+        } else if (refusedWork.isTooMuch()) {
+            stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        } else {
+            return false;
+        }
         return true;
     }
 

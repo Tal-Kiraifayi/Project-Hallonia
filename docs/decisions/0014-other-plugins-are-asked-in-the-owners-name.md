@@ -77,10 +77,9 @@ answered on the server by `AskedPlaces`.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
-  here." After the third no item is asked about; they stay. The job ends where the third refused tree ends it, before
-  another tree or plot is looked for and after the tree in hand is finished: a planting is still asked, as it is only a
-  refused block that stops
-  asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
+  here." After the third no item is asked about; they stay. The job ends before the
+  first log of another tree, or another plot, is cut, also while the companion walks there. A tree it has cut from is
+  finished and a harvested plot planted again first: it is only a refused block that stops asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
   ends at the same place with "they may not pick up items here while you are away: what you may do here can only be
   asked while you are in this world".
 - A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or

@@ -172,6 +172,10 @@ final class GatherWood implements Errand {
         if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
         }
+        // Asked as a tree was left too, but an item refused since then, or before the first, counts as well.
+        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {
+            return false;
+        }
         return switch (step) {
             case SEEK -> seek(worker);
             case APPROACH -> approach(worker);
@@ -203,10 +207,6 @@ final class GatherWood implements Errand {
     }
 
     private boolean seek(Worker worker) {
-        // Asked as the last tree was left too, but an item refused since then, or before the first, counts as well.
-        if (hasStoppedForItsOwner(worker)) {
-            return false;
-        }
         tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
             return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
@@ -347,6 +347,11 @@ final class GatherWood implements Errand {
         }
         go(Step.SEEK);
         return true;
+    }
+
+    /** With no log of a tree cut yet; one that was refused is still to be left with its line ({@link #leaveTree}). */
+    private boolean hasNoTreeBegun() {
+        return tree == null || (hands.cutFromTree() == 0 && !hands.refused());
     }
 
     /** Stops the errand, and is true, if its owner cannot be asked or its last refusal has come. */

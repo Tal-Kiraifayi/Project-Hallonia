@@ -37,6 +37,7 @@ final class PickupAskChecks {
                 new ItemReservedDuringTheAsk("pickup_item_a_listener_reserves_during_the_ask_lies_there",
                         "reserves the wheat for somebody else", item -> item.setOwner(UUID.randomUUID())),
                 new ItemMovedToARefusedPlaceDuringTheAsk(), new ThreeRefusedItemsBeforeTheFirstTree(),
+                new ThirdRefusedItemOnTheWayToATree(),
                 new OtherItemMovedAwayDuringTheAsk());
     }
 
@@ -347,6 +348,8 @@ final class PickupAskChecks {
      */
     private abstract static class LaidItemsCheck extends ProtectedBlockChecks.JudgedCheck {
         static final int LOGS = 4;
+        static final String THREE_REFUSED_ITEMS = "Ranger has stopped gathering wood: they may not pick up 3 of the"
+                + " items here: this place is protected, or you may not build here. They picked up 0 logs.";
         final List<Item> laid = new ArrayList<>();
         JudgesOwnersPickups pickups;
 
@@ -359,10 +362,14 @@ final class PickupAskChecks {
             startJudged(arena);
             pickups = new JudgesOwnersPickups(player.id()).listen();
             for (Material kind : kinds) {
-                Item item = lay(arena, arena.at(OWNER_DX + 2.0, 0, 0.0F), new ItemStack(kind));
-                item.setPickupDelay(0);
-                laid.add(item);
+                layAt(arena, OWNER_DX + 2.0, kind);
             }
+        }
+
+        final void layAt(Arena arena, double dx, Material kind) {
+            Item item = lay(arena, arena.at(dx, 0, 0.0F), new ItemStack(kind));
+            item.setPickupDelay(0);
+            laid.add(item);
         }
 
         final List<Item> stillLying() {
@@ -412,8 +419,43 @@ final class PickupAskChecks {
             int standing = logsStanding(foot, LOGS);
             return judgedItems(standing == LOGS && plugin.breaksAsked().isEmpty() && timesSaid("going to the ") == 0
                     && pickups.asked().size() == 3 && stillLying().size() == 3
-                    && toldOnly("Ranger has stopped gathering wood: they may not pick up 3 of the items here: this"
-                            + " place is protected, or you may not build here. They picked up 0 logs."),
+                    && toldOnly(THREE_REFUSED_ITEMS),
+                    standing + " of 4 logs standing");
+        }
+    }
+
+    /** The third lies on its straight way to the tree, out of reach from its start and from the trunk. */
+    private static final class ThirdRefusedItemOnTheWayToATree extends LaidItemsCheck {
+        private static final double ON_THE_WAY_DX = -1.5;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "third_refused_item_on_the_way_to_a_tree_ends_the_gathering";
+        }
+
+        @Override
+        public String claim() {
+            return "Two items at the companion's feet and a third on the way to a whole 4-log oak, none of which a"
+                    + " plugin lets its owner pick up: the job goes to the tree, and the third refusal ends it before"
+                    + " the first cut: the 4 logs stand, nothing was asked for them, and the owner reads the one line"
+                    + " of three refused items";
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startWithItemsAtItsFeet(arena, Material.FLINT, Material.BRICK);
+            layAt(arena, ON_THE_WAY_DX, Material.FEATHER);
+            give(Material.IRON_AXE, 1);
+            pickups.refusesOwner(item -> true);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int standing = logsStanding(foot, LOGS);
+            return judgedItems(standing == LOGS && plugin.breaksAsked().isEmpty() && timesSaid("going to the ") == 1
+                    && pickups.asked().size() == 3 && stillLying().size() == 3 && toldOnly(THREE_REFUSED_ITEMS),
                     standing + " of 4 logs standing");
         }
     }

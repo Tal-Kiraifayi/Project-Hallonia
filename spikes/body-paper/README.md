@@ -325,7 +325,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 
 | Check | What an AI app or the owner would see |
 |---|---|
-| `loop_attached_ai_gone_tells_the_owner_once` | Criterion 2: one wait call over HTTP, then nothing. 60 to 65 seconds after the call the owner hears "Ranger's AI has gone. They keep their last order." once and nothing else, the AI is no longer attached, and the companion keeps `hold`. With the clock never saying gone it failed, the owner hearing nothing |
+| `loop_attached_ai_gone_tells_the_owner_once` | Criterion 2: one wait call over HTTP, then nothing. 60 to 65 seconds after the call (on a slow server 41 of its ticks after the 60) the owner hears "Ranger's AI has gone. They keep their last order." once and nothing else, the AI is no longer attached, and the companion keeps `hold`. With the clock never saying gone it failed, the owner hearing nothing |
 | `loop_never_attached_no_gone_line` | Criterion 2: no AI ever attached. In 65 seconds and the server's next 41 ticks the owner hears nothing and nothing is attached; the companion keeps `hold`. With the clock saying gone though no AI had attached it failed, the line told again every second |
 | `loop_ai_app_closed_companion_leaves_after_the_count` | Issue 420: one wait call, then nothing, on a clock the check moves. Nothing is told at 119 seconds; at 120 the gone line and the companion keeps `hold`; still there at 199; at 200 the line that they left with their pack, and they are put away; 600 more seconds of silence bring nothing back. Tested in run 52039644966 on 84c7c91f, and again in run 99 on 2026-12-27 (at 305c56bf) |
 | `loop_ai_app_contact_during_the_count_moves_it_on` | Issue 420: gone at 120, a `get_status` at 150; the companion is there at 200 and at 349 and has left at 350. Tested in run 52039644966 on 84c7c91f, and again in run 99 on 2026-12-27 (at 305c56bf) |
@@ -478,8 +478,8 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
-Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds eleven checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 767
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds twelve checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 768
 in all. Written, not yet run: Hypothesis, and so are their failures on the code before.
 
 | Check | What it shows |
@@ -495,6 +495,7 @@ in all. Written, not yet run: Hypothesis, and so are their failures on the code 
 | `pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there` | A listener allows and moves the item to where pickups are refused: no yes is kept, so it is asked about once more, and lies there |
 | `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
 | `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
+| `third_refused_item_on_the_way_to_a_tree_ends_the_gathering` | Two refused items at its feet and a third on the way to a whole tree: the job ends before the first cut, the tree stands, nothing was asked for its logs |
 | `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way that a plugin puts back is cut once, and the walk ends when its own time is up |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
