@@ -33,8 +33,9 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 ### PP-02 No screen opens
 
-- **Steps:** As PP-01, and watch your screen until the job has ended.
-- **Expected:** No furnace screen opens at any time.
+- **Steps:** As PP-01, but order it on the request screen: sneak and right-click Ranger, and choose the charcoal offer.
+  Watch your screen until the job has ended.
+- **Expected:** The request screen closes, and no furnace screen opens at any time. The refusal of PP-01 is told once.
 - **Result:** Not run
 
 ### PP-03 A furnace in the open
