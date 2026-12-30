@@ -13,6 +13,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -139,6 +140,33 @@ class AskedPlacesTest {
         }));
     }
 
+    /** Pickup, "the owner can't be asked: no": no yes for an item then, and no event is raised. */
+    @Test
+    void anOwnerWhoCannotBeAskedMayTakeNothing() {
+        Item lying = item(here);
+        assertFalse(new AskedPlaces(player(false, here)).mayTake(lying));
+        assertFalse(new AskedPlaces(player(true, elsewhere)).mayTake(lying));
+    }
+
+    /** Control: an item of an owner who can be asked does reach the event, which needs a server. */
+    @Test
+    void anItemOfAnOwnerWhoCanBeAskedIsAskedOfTheServer() {
+        AskedPlaces places = new AskedPlaces(player(true, here));
+        assertThrows(RuntimeException.class, () -> places.mayTake(item(here)));
+    }
+
+    /** A listener that moves the owner away inside the question makes a later yes one about elsewhere. */
+    @Test
+    void aYesToATakeIsWorthNothingOnceTheOwnerHasGone() {
+        World[] ownersWorld = {here};
+        AskedPlaces places = new AskedPlaces(playerIn(ownersWorld));
+        assertTrue(places.stillHere(here, () -> true), "control");
+        assertFalse(places.stillHere(here, () -> {
+            ownersWorld[0] = elsewhere;
+            return true;
+        }));
+    }
+
     /** A block whose data can be set, as far as a planting asks. */
     private static final class Spot {
         private final World in;
@@ -216,6 +244,14 @@ class AskedPlacesTest {
                     case "getType" -> type;
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static Item item(World in) {
+        return (Item) Proxy.newProxyInstance(Item.class.getClassLoader(), new Class<?>[] {Item.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getWorld" -> in;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

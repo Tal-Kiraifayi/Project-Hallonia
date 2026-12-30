@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Article;
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.LogTally;
 import dev.hallonia.spike.core.Pauses;
@@ -99,10 +100,11 @@ final class GatherWood implements Errand {
     private static final GatherStop STOPPED = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
 
     private final int wanted;
-    private final Pickup pickup = new Pickup(this::pickedUp);
+    private final AskedOnce asked = new AskedOnce();
+    private final Pickup pickup = new Pickup(this::pickedUp, asked);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
-    private final TreeDrops drops = new TreeDrops(hands, leaves);
+    private final TreeDrops drops = new TreeDrops(hands, leaves, asked);
     private final Felling felling = new Felling(hands, drops);
     private final Pauses pauses = new Pauses();
     private final RefusedWork refusedWork = new RefusedWork();

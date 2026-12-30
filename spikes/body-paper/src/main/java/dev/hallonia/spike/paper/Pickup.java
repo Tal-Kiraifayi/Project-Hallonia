@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
@@ -49,7 +50,9 @@ import org.bukkit.util.BoundingBox;
  *     item entity; the animation is untested, no client has looked. The animation needs the item entity still
  *     there, so the order stays; an animation that throws is let out after the removal, so it leaves the item in the
  *     pack only, not on the ground as well. Read in the code and staged with a stand-in body; never seen in play.
- *     No EntityPickupItemEvent is raised: not built.
+ *     Before an item is taken the owner is asked, once for each item entity in a job, through
+ *     {@code ProtectedPlaces#mayTake}: EntityPickupItemEvent with the owner as its entity (issue 511). A refusal is
+ *     remembered for the job. Written and compiled, not run: Hypothesis.
  * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
  *     block's or a mob's drop. Tested with a thrower set by a check, not with an item a client threw.
  * @platform.neoforge item-thrower: ItemEntity.getOwner() is the entity that threw it; the target a drop is
@@ -66,6 +69,7 @@ final class Pickup {
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
     private final ObjIntConsumer<UUID> onTaken;
+    private final AskedOnce asked;
 
     Pickup() {
         this((item, amount) -> { });
@@ -73,7 +77,13 @@ final class Pickup {
 
     /** {@code onTaken} hears of each item on the ground it took from, and how many. */
     Pickup(ObjIntConsumer<UUID> onTaken) {
+        this(onTaken, new AskedOnce());
+    }
+
+    /** {@code asked} is the job's memory of what its owner may take; the job's drops look at it too. */
+    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked) {
         this.onTaken = onTaken;
+        this.asked = asked;
     }
 
     /** Call every tick the companion is free to pick things up. */
@@ -170,6 +180,9 @@ final class Pickup {
             // The stored record's door (section 5 of its page): the "no room" a job knows; it stays lying.
             return;
         }
+        if (!ownerMayTake(worker, item, lying)) {
+            return;
+        }
         // The home first, in the carried slots only: never a worn or held stack.
         PackStore store = PackStore.of(worker.pack());
         PutBack undo = store.snapshot().and(new PutBack(List.of(ItemPlaces.place("the item on the ground",
@@ -191,6 +204,18 @@ final class Pickup {
         onTaken.accept(item.getUniqueId(), picked);
         late.finish();
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
+    }
+
+    /**
+     * The owner's answer, asked once for this item entity in this job. Other plugins' listeners run inside the
+     * question: the item is looked at again, and one that is gone, moved or changed is left for the next tick, by
+     * which the answer is known. A no leaves it where it lies.
+     */
+    private boolean ownerMayTake(Worker worker, Item item, ItemStack lying) {
+        Location was = item.getLocation();
+        boolean yes = asked.allowed(item.getUniqueId(), () -> worker.owner().protectedPlaces().mayTake(item));
+        return yes && !item.isDead() && item.isValid() && was.equals(item.getLocation())
+                && lying.equals(item.getItemStack());
     }
 
     private static void leaveOnGround(Item item, ItemStack lying, int left) {

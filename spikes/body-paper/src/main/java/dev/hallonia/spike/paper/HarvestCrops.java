@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
@@ -85,7 +86,8 @@ final class HarvestCrops implements Errand {
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
-    private final Pickup pickup = new Pickup();
+    private final AskedOnce asked = new AskedOnce();
+    private final Pickup pickup = new Pickup((item, amount) -> { }, asked);
     private final Pauses pauses = new Pauses();
     private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedPlots = new HashSet<>();
@@ -95,7 +97,7 @@ final class HarvestCrops implements Errand {
     private final Map<Block, String> goneAgain = new LinkedHashMap<>();
     /** Sentences for the owner's last line, about plants it had to leave. */
     private final List<String> notesForOwner = new ArrayList<>();
-    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS, asked);
     private Step step = Step.SEEK;
     private int stepTicks;
     private Block plot;

@@ -4,15 +4,18 @@ import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -41,6 +44,12 @@ import org.bukkit.inventory.ItemStack;
  *     protection plugin: Hypothesis. Headless with a stand-in listener that cancels the owner's click.
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
  *     game's event bus and read back through isCanceled. Not built.
+ * @platform.paper owner-takes-item: EntityPickupItemEvent(owner, the item, 0 remaining) raised with callEvent, the
+ *     owner as the entity and never the companion; a cancel is a no. The item is not touched by asking. Whether Paper
+ *     marks its constructor internal, as for the other events here, is not read. Written and compiled, not run on a
+ *     server with a protection plugin: Hypothesis.
+ * @platform.neoforge owner-takes-item: ItemEntityPickupEvent.Pre for the owner's ServerPlayer, read back through its
+ *     result. Not looked up in full, not built.
  * @platform.paper owner-breaks-block: a marked subclass of BlockBreakEvent ({@link CompanionBreaksBlockEvent}) with the
  *     owner as its player, raised with callEvent before Block#breakNaturally, which raises none itself. A cancel is a
  *     no, isDropItems() false a yes without drops, and getExpToDrop() is ignored. The subclass has no handler list of
@@ -118,8 +127,22 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     @Override
+    public boolean mayTake(Item item) {
+        return stillHere(item.getWorld(), () -> new EntityPickupItemEvent(owner, item, 0).callEvent());
+    }
+
+    /** A yes only if the owner could be asked before the question and still can be after it. */
+    boolean stillHere(World where, BooleanSupplier question) {
+        return canBeAskedIn(where) && question.getAsBoolean() && canBeAskedIn(where);
+    }
+
+    @Override
     public boolean canBeAskedAbout(Block block) {
-        return owner.isOnline() && owner.getWorld().equals(block.getWorld());
+        return canBeAskedIn(block.getWorld());
+    }
+
+    private boolean canBeAskedIn(World where) {
+        return owner.isOnline() && owner.getWorld().equals(where);
     }
 
     private boolean noPluginObjectsToPlacing(Block placed, BlockState before, ItemStack seed) {
