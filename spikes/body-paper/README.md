@@ -434,6 +434,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `backlog_typed_as_items_get_in_doubt_tells_of_no_old_work` | Issue 450: a job set aside, items in doubt, and `/companion backlog` before the next tick: the owner hears that nothing waits. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `drop_typed_as_items_get_in_doubt_tells_of_no_old_work` | Issue 450: the same with `/companion drop`: nothing waits, and no old job is said to be forgotten. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `loop_stop_over_http` | `stop` with no AI attached answers `{"stopped": true}` and tells nothing. After a wait call, with a typed request queued: `stop` answers the same, the AI is gone at once, the queue is empty, the owner hears the line once and the companion keeps `hold`. `stop` again tells nothing. The next wait call attaches again and gets the next request typed. With `stop` not served it failed |
+| `logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing` | Issue 511: a 4-log oak cut with the drops on, one log put by the check into a walled pocket where it is given up and lies; then a 2-log oak where a plugin switches the drops off and drops one log itself; 6 logs asked for. The owner reads "picked up 4 logs", 1 left lying and 1 that dropped nothing, and the job ends for want of a tree, not at the count (`ProtectedBlockChecks`). Hypothesis: not run yet; written to fail on the code that noted the logs left only after a log was cut with its drops off |
 
 
 The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through the game `DecisionLogGameChecks`), read the day files back and parse every line. Each was seen failing on a broken copy of the code.
@@ -468,7 +469,7 @@ test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedP
 `core`) and `ProtectedPlacesTest`.
 
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 32
-checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 754 in all, and change the expectations of
+checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 755 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
 in the companion's own name. Tested: GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five of five
 passes, only the 4 known gaps failed; NeoForge 82 in five of five; reload 3 in four of four. Their failures on the code
@@ -478,7 +479,7 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds four checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 759 in all (the fifth is below): the owner's pickup
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 760 in all (the fifth is below): the owner's pickup
 refused (the item lies there with the same count, asked once for each item, and the owner reads that they may not pick
 up N of the items), only the companion's body refused (the pickup goes on, and no question names the companion), and a
 listener that removes the item or changes its stack inside the question (nothing doubled or lost). The fifth is the

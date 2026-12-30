@@ -6,9 +6,11 @@ import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Axis;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -29,6 +31,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.util.Vector;
 
 /**
  * A companion breaks and plants only what its owner may (issue 511, the design of 2026-12-29, section 6, checks B1 to
@@ -67,7 +70,8 @@ final class ProtectedBlockChecks {
                 new LogsThePluginDropsItself(), new RefusedLeafAfterTheTree(),
                 new LogTurnedAtEachAsk(Verdict.CANCEL), new LogTurnedAtEachAsk(Verdict.ALLOW), new MixedRefusals(),
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
-                new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true));
+                new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true),
+                new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing());
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -905,6 +909,128 @@ final class ProtectedBlockChecks {
                                     + " picked up 4 logs."),
                     Checks.fmt("%d of 4 logs standing, %d in the pack, %d of the plugin's own", standing,
                             inPack(Material.OAK_LOG), own));
+        }
+    }
+
+    /**
+     * The first tree is cut with the drops on, and one of its logs is put by the check into a walled pocket the
+     * companion cannot walk into, where it gives that log up and leaves it lying. Only at the second tree does a plugin
+     * switch the drops off, and for that tree's first log it drops the log itself, which is picked up. The logs of
+     * the first tree that lie must not be counted as logs that dropped nothing, nor bring the order's end. Written
+     * to fail on the code that noted the logs left only once some log of the job had been cut with its drops off:
+     * Hypothesis until run.
+     */
+    private static final class LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing extends JudgedCheck {
+        private static final int FIRST_LOGS = 4;
+        private static final int SECOND_LOGS = 2;
+        private static final int FIRST_DZ = -2;
+        private static final int SECOND_DZ = 5;
+        private static final int POCKET_DX = TREE_DX + 3;
+        private static final int WALL_HEIGHT = 2;
+        private static final double NEAR_THE_TRUNK = 2.5;
+        private static final double AT_THE_POCKET = 1.5;
+        private static final String GOING = "going to the ";
+        private final List<UUID> moved = new ArrayList<>();
+        private Block firstFoot;
+        private Block secondFoot;
+        private Location pocket;
+        private boolean secondTreeDropsItself;
+        private int treesGoneTo;
+        private int lyingAtTheSecondTree = -1;
+
+        @Override
+        public String id() {
+            return "logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak cut with the drops on, one log of which lies out of reach and is given up, and then a"
+                    + " 2-log oak where a plugin switches the drops off and drops one log itself, with 6 logs asked"
+                    + " for: the owner reads that 1 log dropped nothing and 1 was left lying, the order's end is not"
+                    + " reached, and the job ends for want of a tree, with 4 logs picked up";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1500;
+        }
+
+        @Override
+        int wanted() {
+            return FIRST_LOGS + SECOND_LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            firstFoot = plantTree(arena, TREE_DX, FIRST_DZ, FIRST_LOGS);
+            secondFoot = plantTree(arena, TREE_DX, SECOND_DZ, SECOND_LOGS);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
+                        arena.block(POCKET_DX + dx, dy, FIRST_DZ + dz, Material.STONE);
+                    }
+                }
+            }
+            pocket = arena.at(POCKET_DX, FIRST_DZ, 0.0F);
+            startJudged(arena);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 2);
+            plugin.breaks(block -> {
+                if (block.getZ() != secondFoot.getZ()) {
+                    return Verdict.ALLOW;
+                }
+                if (!secondTreeDropsItself) {
+                    secondTreeDropsItself = true;
+                    block.getWorld().dropItemNaturally(block.getLocation(), new ItemStack(block.getType()));
+                }
+                return Verdict.NO_DROPS;
+            });
+        }
+
+        /** On the tick the first log breaks, its drop is put down in the pocket, at rest. */
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (moved.isEmpty() && !breakTicks(fresh, "oak_log").isEmpty()) {
+                Location trunk = firstFoot.getLocation().add(0.5, 0.5, 0.5);
+                for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
+                        item -> item.getItemStack().getType() == Material.OAK_LOG)) {
+                    drop.teleport(pocket);
+                    drop.setVelocity(new Vector());
+                    moved.add(drop.getUniqueId());
+                }
+            }
+            for (String line : fresh) {
+                if (line.startsWith(GOING) && ++treesGoneTo == 2) {
+                    lyingAtTheSecondTree = logsInThePocket(arena);
+                }
+            }
+        }
+
+        private int logsInThePocket(Arena arena) {
+            return arena.world.getNearbyEntitiesByType(Item.class, pocket, AT_THE_POCKET,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG).stream()
+                    .mapToInt(item -> item.getItemStack().getAmount()).sum();
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String told = " They picked up 4 logs. They cut 1 more that they had to leave lying. They cut 1 more that"
+                    + " dropped nothing.";
+            int lying = lyingInArena(arena, Material.OAK_LOG);
+            String detail = Checks.fmt("drops the check put out of reach: %d; trees gone to: %d; logs lying in the"
+                            + " pocket when it went to the second: %d; logs standing: %d and %d; %d logs in the"
+                            + " pack; %d lying, %d of them in the pocket; the plugin dropped one itself: %b",
+                    moved.size(), treesGoneTo, lyingAtTheSecondTree, logsStanding(firstFoot, FIRST_LOGS),
+                    logsStanding(secondFoot, SECOND_LOGS), inPack(Material.OAK_LOG), lying, logsInThePocket(arena),
+                    secondTreeDropsItself);
+            return judged(moved.size() == 1 && treesGoneTo == 2 && lyingAtTheSecondTree == 1
+                    && timesSaid("left 1 oak_log it could not get to") == 1
+                    && logsStanding(firstFoot, FIRST_LOGS) == 0 && logsStanding(secondFoot, SECOND_LOGS) == 0
+                    && secondTreeDropsItself && inPack(Material.OAK_LOG) == 4 && lying == 1
+                    && logsInThePocket(arena) == 1 && leftLyingAsToldAtTheStop() == 1
+                    && owner.told().size() == 1 && lastTold().startsWith(NO_TREE) && lastTold().endsWith(told)
+                    && !lastTold().contains("as many logs"), detail);
         }
     }
 
