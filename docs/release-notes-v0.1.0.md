@@ -8,7 +8,7 @@ This is a prerelease: make a backup of the world first. Paper 26.3 only, Java 25
 Each player who joins gets one companion. It follows, fights, eats, sleeps, crafts, smelts and gathers. Players order it with `/companion`. An AI app on the same computer can order it too, once you switch the AI
 port on. The plugin sets no difficulty and makes nobody an operator.
 
-Files: `hallonia.jar`, `hallonia.jar.sha256` and a build attestation.
+Two files to download: `hallonia.jar` and `hallonia.jar.sha256`. GitHub also holds a build attestation for the jar; the install page says how to check it.
 
 ## Not yet proven
 

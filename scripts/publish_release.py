@@ -12,8 +12,8 @@ The release workflow's publish job runs it, from the checked-out commit. The rul
 - Both assets are read back by their asset ids; the bytes and the SHA-256 must be those given. Right before publishing
   exactly these two assets, by id and name, stand on the draft.
 - The last call is the PATCH on the id. The SHA-256 block is added to the notes once only: a retry does not add it twice.
-- The token is read from GH_TOKEN, sent only to api.github.com and uploads.github.com, and never printed. A redirect to
-  another host (the download of an asset) carries no token.
+- The token is read from GH_TOKEN, sent only to api.github.com and uploads.github.com over HTTPS, and never printed. A
+  redirect (the download of an asset) carries no token.
 
 Exit codes: 0 published; 1 stopped by a rule, the reason printed, nothing published; 2 a call to GitHub failed.
 Standard library only.
@@ -51,7 +51,7 @@ class GitHub:
 
     def __init__(self, token, opener=None):
         self.token = token
-        self.opener = opener or urllib.request.build_opener(_NoTokenOnOtherHosts(token))
+        self.opener = opener or urllib.request.build_opener()
 
     def releases(self, repo):
         found, page = [], 1
@@ -91,13 +91,14 @@ class GitHub:
             raise CallFailed(f"{method} {url.split('?')[0]}: HTTP {error.code}") from None
 
     def _call(self, method, url, data=None, headers=None):
-        host = urllib.parse.urlsplit(url).hostname
-        if host not in TOKEN_HOSTS:
-            raise CallFailed(f"refused: {host} is not a host the token may go to")
-        sent = {"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "hallonia-release"}
+        if not may_carry_the_token(url):
+            raise CallFailed(f"refused: {urllib.parse.urlsplit(url).hostname} is not where the token may go")
+        sent = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "hallonia-release"}
         sent.update(headers or {})
         request = urllib.request.Request(url, data=data, method=method, headers=sent)
+        # An unredirected header is not carried over to the address a redirect names.
+        request.add_unredirected_header("Authorization", f"Bearer {self.token}")
         try:
             with self.opener.open(request, timeout=120) as reply:
                 return reply.read()
@@ -107,22 +108,9 @@ class GitHub:
             raise CallFailed(f"{method} {url.split('?')[0]}: {type(error.reason).__name__}") from None
 
 
-class _NoTokenOnOtherHosts(urllib.request.HTTPRedirectHandler):
-    """A redirect to a host that is not GitHub's API or upload host carries no token."""
-
-    def __init__(self, token):
-        self.token = token
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and urllib.parse.urlsplit(newurl).hostname not in TOKEN_HOSTS:
-            for name in list(new.headers):
-                if name.lower() == "authorization":
-                    del new.headers[name]
-            for name in list(new.unredirected_hdrs):
-                if name.lower() == "authorization":
-                    del new.unredirected_hdrs[name]
-        return new
+def may_carry_the_token(url):
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "https" and parts.port in (None, 443) and parts.hostname in TOKEN_HOSTS
 
 
 # ---- the rules --------------------------------------------------------------------------------------------------
@@ -140,7 +128,7 @@ def publish(github, repo, tag, commit, jar_bytes, expected_sha256, say=print):
         foreign = [a["name"] for a in draft["assets"] if a["name"] not in wanted]
         if foreign:
             raise Stop(f"the draft holds other assets ({', '.join(foreign)}). Remove them from the draft by hand "
-                       "and run the job again. Nothing was changed.")
+                       "and run the job again. Nothing more was changed.")
         there = [a for a in draft["assets"] if a["name"] == name]
         if there:
             asset = there[0]

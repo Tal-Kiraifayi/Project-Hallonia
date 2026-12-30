@@ -7,11 +7,13 @@ named call, to make something happen between two steps (a hand publishing the dr
 """
 
 import contextlib
+import email.message
 import hashlib
 import io
 import sys
 import tempfile
 import unittest
+import urllib.response
 import urllib.request
 from pathlib import Path
 
@@ -395,13 +397,31 @@ class TheToken(unittest.TestCase):
         with self.assertRaises(pub.CallFailed):
             github._call("GET", "https://objects.example.com/asset")
 
-    def test_a_redirect_to_another_host_carries_no_token(self):
-        handler = pub._NoTokenOnOtherHosts(TOKEN)
-        original = urllib.request.Request("https://api.github.com/x", headers={"Authorization": f"Bearer {TOKEN}"})
-        other = handler.redirect_request(original, None, 302, "Found", {}, "https://objects.example.com/blob")
-        self.assertNotIn("authorization", [k.lower() for k in other.headers] + [k.lower() for k in other.unredirected_hdrs])
-        same = handler.redirect_request(original, None, 302, "Found", {}, "https://api.github.com/y")
-        self.assertIn("authorization", [k.lower() for k in same.headers])
+    def test_a_redirect_is_followed_without_the_token(self):
+        """Through the real opener, with only the network replaced."""
+        asked = []
+
+        class Network(urllib.request.HTTPSHandler):
+            def https_open(self, request):
+                asked.append((request.host, request.get_header("Authorization")))
+                first = len(asked) == 1
+                headers = email.message.Message()
+                if first:
+                    headers["Location"] = "https://objects.example.com/blob"
+                reply = urllib.response.addinfourl(io.BytesIO(b"" if first else b"jar"), headers, request.full_url,
+                                                   302 if first else 200)
+                reply.msg = "Found" if first else "OK"
+                return reply
+
+        github = pub.GitHub(TOKEN, opener=urllib.request.build_opener(Network()))
+        self.assertEqual(github.asset_bytes("o/r", 7), b"jar")
+        self.assertEqual(asked, [("api.github.com", f"Bearer {TOKEN}"), ("objects.example.com", None)])
+
+    def test_the_token_goes_over_https_to_githubs_own_port_only(self):
+        for url in ("http://api.github.com/x", "https://api.github.com:8443/x", "https://api.github.com.example.com/x",
+                    "https://example.com/x"):
+            self.assertFalse(pub.may_carry_the_token(url), url)
+        self.assertTrue(pub.may_carry_the_token("https://uploads.github.com/x"))
 
     def test_no_token_and_no_fake_exits_2(self):
         with contextlib.redirect_stderr(io.StringIO()):
