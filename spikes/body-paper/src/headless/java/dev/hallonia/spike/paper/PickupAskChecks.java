@@ -19,7 +19,7 @@ final class PickupAskChecks {
 
     static List<Check> all() {
         return List.of(new RefusedPickupLeavesTheItem(), new PickupGoesOnWhereOnlyItsBodyIsRefused(),
-                new ItemRemovedDuringTheAsk(), new ItemChangedDuringTheAsk());
+                new ItemRemovedDuringTheAsk(), new ItemChangedDuringTheAsk(), new ThirdRefusedItemEndsTheJob());
     }
 
     /** One ripe plant, an owner whose pickups a stand-in plugin judges. */
@@ -91,7 +91,51 @@ final class PickupAskChecks {
             JudgesOwnersPickups.Asked wheat = wheatAsked();
             return picked(arena, wheat != null && wheatAskedAbout() == 1 && stillLyingAsAsked(wheat)
                     && inPack(Material.WHEAT) == 0 && lyingInArena(arena, Material.WHEAT) == wheat.amount()
-                    && lastTold().endsWith("They harvested 1 plant."));
+                    && lastTold().endsWith(" They harvested 1 plant. They may not pick up " + pickups.asked().size()
+                            + " of the items here: this place is protected, or you may not build here."));
+        }
+    }
+
+    /** Three plots of ripe wheat, each dropping wheat and seeds, none of which the owner may take. */
+    private static final class ThirdRefusedItemEndsTheJob extends PickupCheck {
+        private static final int RIPE = 7;
+
+        @Override
+        public String id() {
+            return "third_refused_item_ends_the_harvest_with_one_line";
+        }
+
+        @Override
+        public String claim() {
+            return "Three ripe plots where a plugin cancels every pickup of the owner: the third item refused ends the"
+                    + " job, each item entity was asked about once, the third plot still stands ripe, nothing is in"
+                    + " the pack, and the owner reads one line: \"Ranger has stopped gathering crops: they may not"
+                    + " pick up 3 of the items here: this place is protected, or you may not build here.\" and what"
+                    + " was harvested";
+        }
+
+        @Override
+        int wanted() {
+            return 3;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            field(arena, RIPE, RIPE, RIPE);
+            pickups = new JudgesOwnersPickups(player.id()).refusesOwner(item -> true);
+            pickups.listen();
+        }
+
+        @Override
+        void script() {
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return picked(arena, pickups.asked().size() == 3 && toldOnly(lastTold())
+                    && lastTold().startsWith("Ranger has stopped gathering crops: they may not pick up 3 of the items"
+                            + " here: this place is protected, or you may not build here. They harvested ")
+                    && ages().contains(RIPE) && inPack(Material.WHEAT) == 0);
         }
     }
 

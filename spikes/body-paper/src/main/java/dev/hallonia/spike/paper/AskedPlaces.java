@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -127,13 +128,23 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     @Override
-    public boolean mayTake(Item item) {
-        return stillHere(item.getWorld(), () -> new EntityPickupItemEvent(owner, item, 0).callEvent());
+    public Answer mayTake(Item item) {
+        return taken(item.getWorld(), () -> new EntityPickupItemEvent(owner, item, 0).callEvent());
     }
 
-    /** A yes only if the owner could be asked before the question and still can be after it. */
-    boolean stillHere(World where, BooleanSupplier question) {
-        return canBeAskedIn(where) && question.getAsBoolean() && canBeAskedIn(where);
+    /**
+     * No answer if the owner cannot be asked before the question, or has gone by the time it is over (a later listener
+     * judged the wrong place); else a yes or a real no.
+     */
+    Answer taken(World where, BooleanSupplier question) {
+        if (!canBeAskedIn(where)) {
+            return Answer.NO_ANSWER;
+        }
+        boolean allowed = question.getAsBoolean();
+        if (!canBeAskedIn(where)) {
+            return Answer.NO_ANSWER;
+        }
+        return allowed ? Answer.YES : Answer.NO;
     }
 
     @Override

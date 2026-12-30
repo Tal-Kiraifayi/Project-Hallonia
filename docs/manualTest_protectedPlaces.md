@@ -141,8 +141,11 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   `block-break allow` for you in one region), one oak. Type `/companion gather wood 4`. Skip it if the plugin cannot
   tell breaking from picking up.
 - **Expected:** The oak is felled. The 4 logs lie where they fell, with the count they dropped with, and none is in
-  Ranger's pack. Ranger does not walk to them again and again, and the job ends. The line that Ranger has stopped says
-  that they picked up 0 logs and cut 4 more that they had to leave lying. No line says that a tree may not be cut.
+  Ranger's pack. Ranger does not walk to them again and again. With more trees, once three items were refused the line says:
+  "Ranger has stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not
+  build here." With one oak it ends for another reason, and its line adds "They may not pick up N of the items here:
+  this place is protected, or you may not build here." It says that they picked up 0 logs and cut 4 more that they had
+  to leave lying. No line says that a tree may not be cut.
 - **Result:** Not run
 
 ### PP-17 Items in the open

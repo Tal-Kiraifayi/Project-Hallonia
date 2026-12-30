@@ -470,19 +470,26 @@ test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedP
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 32
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 754 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
-in the companion's own name. Written and compiled, not yet run: Hypothesis, and so are their failures on the code
-before. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
+in the companion's own name. Tested: GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five of five
+passes, only the 4 known gaps failed; NeoForge 82 in five of five; reload 3 in four of four. Their failures on the code
+before are not seen. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
 `AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`, `LogTallyTest`, `TreeRefusalTest`, `HarvestCropsTest`,
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds four checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 758 in all: the owner's pickup refused (the item lies
-there with the same count, asked once for each item), only the companion's body refused (the pickup goes on, and no
-question names the companion), and a listener that removes the item or changes its stack inside the question (nothing
-doubled or lost). Written and compiled, not yet run: Hypothesis, and so are their failures on the code before. The rule
-that asks once for each item entity is a unit test, which ran (`AskedOnceTest`, in `core`); so are the answers that
-need no server (`AskedPlacesTest`).
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 759 in all (the fifth is below): the owner's pickup
+refused (the item lies there with the same count, asked once for each item, and the owner reads that they may not pick
+up N of the items), only the companion's body refused (the pickup goes on, and no question names the companion), and a
+listener that removes the item or changes its stack inside the question (nothing doubled or lost). The fifth is the
+third refused item: three ripe plots whose drops the owner may not take end the harvest with one line, "they may not
+pick up 3 of the items here: ...", and the third plot stands. Not covered by any check: a leaf under a high drop that a
+plugin takes and restores is asked once (the per-position limit of `TreeHands#canBreak`, a point of the review of part
+2): the scene needs a drop resting on a leaf and a plugin that restores it after the break, and could not be written
+without a server to try it on. Written and compiled, not yet run: Hypothesis, and so are their failures on the code before. The rule
+that asks once for each item entity, and does not remember an owner who could not be asked as a refusal, is a unit test
+(`AskedOnceTest`, in `core`); so are the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`)
+and the add to a stack with no room (`PackStoreTest`).
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

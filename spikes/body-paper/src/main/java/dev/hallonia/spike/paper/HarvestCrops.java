@@ -87,9 +87,9 @@ final class HarvestCrops implements Errand {
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
     private final AskedOnce asked = new AskedOnce();
-    private final Pickup pickup = new Pickup((item, amount) -> { }, asked);
-    private final Pauses pauses = new Pauses();
     private final RefusedWork refusedWork = new RefusedWork();
+    private final Pickup pickup = new Pickup((item, amount) -> { }, asked, refusedWork);
+    private final Pauses pauses = new Pauses();
     private final Set<Block> skippedPlots = new HashSet<>();
     /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
     private final Set<Block> refusedPlots = new HashSet<>();
@@ -188,6 +188,9 @@ final class HarvestCrops implements Errand {
         }
         if (refusedWork.isOwnerAway()) {
             return stop(worker, Stop.OWNER_AWAY);
+        }
+        if (refusedWork.isOwnerAwayForItems()) {
+            return stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
         }
         if (refusedWork.isTooMuch()) {
             return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());

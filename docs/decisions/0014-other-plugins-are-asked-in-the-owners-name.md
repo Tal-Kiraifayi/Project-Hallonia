@@ -67,11 +67,20 @@ answered on the server by `AskedPlaces`.
 - The constructors of the three events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
 - Not covered: beds, doors, the game's spawn protection and the owner's game mode.
-- A job whose items are all refused goes on until its other limits end it: it cuts or harvests what it can and leaves
-  the drops, with no limit of refusals of its own for items (known issue HAL-DEF-32).
+- **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
+  is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
+  stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
+  here." The items asked about after the third are not asked; they stay. The job ends where the third refused tree
+  ends it, after the tree in hand is finished: a planting is still asked, as it is only a refused block that stops
+  asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
+  ends at the same place with "they may not pick up items here while you are away: what you may do here can only be
+  asked while you are in this world".
 - A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or
   skill plugin may count them (Hypothesis).
-- Headless checks are written and compiled, not run; nothing has been run beside a real protection plugin: Hypothesis.
+- Headless checks of steps 1 to 3 and 5 are Tested (GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five
+  of five passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). The checks of step 4
+  (pickup) are written and compiled, not run: Hypothesis. Nothing has been run beside a real protection plugin:
+  Hypothesis.
 
 ## Alternatives
 

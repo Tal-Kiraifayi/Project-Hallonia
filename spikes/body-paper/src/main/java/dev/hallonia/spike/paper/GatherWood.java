@@ -101,13 +101,13 @@ final class GatherWood implements Errand {
 
     private final int wanted;
     private final AskedOnce asked = new AskedOnce();
-    private final Pickup pickup = new Pickup(this::pickedUp, asked);
+    private final RefusedWork refusedWork = new RefusedWork();
+    private final Pickup pickup = new Pickup(this::pickedUp, asked, refusedWork);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
     private final TreeDrops drops = new TreeDrops(hands, leaves, asked);
     private final Felling felling = new Felling(hands, drops);
     private final Pauses pauses = new Pauses();
-    private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedFeet = new HashSet<>();
     /** The trees of which the owner has been told that they kept changing, by foot. */
     private final Set<Block> toldKeptChanging = new HashSet<>();
@@ -293,7 +293,7 @@ final class GatherWood implements Errand {
         // Counted before the replanting: a sapling that another plugin grows at once is not a tree left standing.
         int standing = logsLeftInTreeInHand();
         // After the last refusal nothing more is asked, so nothing is planted either.
-        if (!tree.footStands() && !refusedWork.isTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
+        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
             return true;
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
@@ -336,6 +336,9 @@ final class GatherWood implements Errand {
         }
         if (refusedWork.isOwnerAway()) {
             return stop(worker, Stop.OWNER_AWAY);
+        }
+        if (refusedWork.isOwnerAwayForItems()) {
+            return stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
         }
         if (refusedWork.isTooMuch()) {
             return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());

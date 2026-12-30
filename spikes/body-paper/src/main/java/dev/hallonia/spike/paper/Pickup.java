@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.AskedOnce;
+import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PutBack;
@@ -70,6 +71,7 @@ final class Pickup {
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
     private final ObjIntConsumer<UUID> onTaken;
     private final AskedOnce asked;
+    private final RefusedWork refusedWork;
 
     Pickup() {
         this((item, amount) -> { });
@@ -77,13 +79,17 @@ final class Pickup {
 
     /** {@code onTaken} hears of each item on the ground it took from, and how many. */
     Pickup(ObjIntConsumer<UUID> onTaken) {
-        this(onTaken, new AskedOnce());
+        this(onTaken, new AskedOnce(), new RefusedWork());
     }
 
-    /** {@code asked} is the job's memory of what its owner may take; the job's drops look at it too. */
-    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked) {
+    /**
+     * {@code asked} is the job's memory of what its owner may take; the job's drops look at it too. {@code refusedWork}
+     * hears of each item refused, once for each item entity, and of an owner who could not be asked.
+     */
+    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork) {
         this.onTaken = onTaken;
         this.asked = asked;
+        this.refusedWork = refusedWork;
     }
 
     /** Call every tick the companion is free to pick things up. */
@@ -213,9 +219,26 @@ final class Pickup {
      */
     private boolean ownerMayTake(Worker worker, Item item, ItemStack lying) {
         Location was = item.getLocation();
-        boolean yes = asked.allowed(item.getUniqueId(), () -> worker.owner().protectedPlaces().mayTake(item));
-        return yes && !item.isDead() && item.isValid() && was.equals(item.getLocation())
+        Answer answer = asked.ask(item.getUniqueId(), () -> askOwner(worker, item));
+        return answer == Answer.YES && !item.isDead() && item.isValid() && was.equals(item.getLocation())
                 && lying.equals(item.getItemStack());
+    }
+
+    /**
+     * The question, only when it comes first: a refusal is told to the job, an owner who could not be asked too, and
+     * neither is remembered as more than it was. After the job's last refusal nothing more is asked: the item stays.
+     */
+    private Answer askOwner(Worker worker, Item item) {
+        if (refusedWork.isTooMuch()) {
+            return Answer.NO;
+        }
+        Answer answer = worker.owner().protectedPlaces().mayTake(item);
+        if (answer == Answer.NO) {
+            refusedWork.refused(RefusedWork.PICK_UP);
+        } else if (answer == Answer.NO_ANSWER) {
+            refusedWork.ownerIsAwayForItems();
+        }
+        return answer;
     }
 
     private static void leaveOnGround(Item item, ItemStack lying, int left) {

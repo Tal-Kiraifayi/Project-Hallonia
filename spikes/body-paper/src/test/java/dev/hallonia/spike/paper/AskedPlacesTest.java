@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.lang.reflect.Proxy;
@@ -144,8 +145,8 @@ class AskedPlacesTest {
     @Test
     void anOwnerWhoCannotBeAskedMayTakeNothing() {
         Item lying = item(here);
-        assertFalse(new AskedPlaces(player(false, here)).mayTake(lying));
-        assertFalse(new AskedPlaces(player(true, elsewhere)).mayTake(lying));
+        assertEquals(Answer.NO_ANSWER, new AskedPlaces(player(false, here)).mayTake(lying));
+        assertEquals(Answer.NO_ANSWER, new AskedPlaces(player(true, elsewhere)).mayTake(lying));
     }
 
     /** Control: an item of an owner who can be asked does reach the event, which needs a server. */
@@ -160,11 +161,12 @@ class AskedPlacesTest {
     void aYesToATakeIsWorthNothingOnceTheOwnerHasGone() {
         World[] ownersWorld = {here};
         AskedPlaces places = new AskedPlaces(playerIn(ownersWorld));
-        assertTrue(places.stillHere(here, () -> true), "control");
-        assertFalse(places.stillHere(here, () -> {
+        assertEquals(Answer.YES, places.taken(here, () -> true), "control");
+        assertEquals(Answer.NO, places.taken(here, () -> false), "a real no");
+        assertEquals(Answer.NO_ANSWER, places.taken(here, () -> {
             ownersWorld[0] = elsewhere;
-            return true;
-        }));
+            return false;
+        }), "gone inside the question: no answer, not a refusal");
     }
 
     /** A block whose data can be set, as far as a planting asks. */

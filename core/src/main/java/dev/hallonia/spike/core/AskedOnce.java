@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -12,29 +12,40 @@ import java.util.stream.Collectors;
  * looks every tick, and each item entity is asked about once, a refusal above all. A new job starts with none.
  */
 public final class AskedOnce {
-    private final Map<UUID, Boolean> answers = new HashMap<>();
+    /** What came of a question. */
+    public enum Answer {
+        YES,
+        /** A real refusal: the owner was asked and a plugin said no. */
+        NO,
+        /** The owner could not be asked (offline, in another world): a no for now, not remembered. */
+        NO_ANSWER
+    }
+
+    private final Map<UUID, Answer> answers = new HashMap<>();
 
     /**
-     * The answer for this item: remembered if there is one, else the question is asked now and its answer remembered.
-     * A question that throws leaves nothing remembered.
+     * The answer for this item: remembered if there is one, else the question is asked now. A yes and a no are
+     * remembered, {@link Answer#NO_ANSWER} is not, and neither is a question that throws.
      */
-    public boolean allowed(UUID item, BooleanSupplier question) {
-        Boolean known = answers.get(item);
+    public Answer ask(UUID item, Supplier<Answer> question) {
+        Answer known = answers.get(item);
         if (known != null) {
             return known;
         }
-        boolean answer = question.getAsBoolean();
-        answers.put(item, answer);
+        Answer answer = question.get();
+        if (answer != Answer.NO_ANSWER) {
+            answers.put(item, answer);
+        }
         return answer;
     }
 
     public boolean isRefused(UUID item) {
-        return Boolean.FALSE.equals(answers.get(item));
+        return answers.get(item) == Answer.NO;
     }
 
     /** The items refused so far. */
     public Set<UUID> refused() {
-        return answers.entrySet().stream().filter(answer -> !answer.getValue()).map(Map.Entry::getKey)
+        return answers.entrySet().stream().filter(answer -> answer.getValue() == Answer.NO).map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }
 }
