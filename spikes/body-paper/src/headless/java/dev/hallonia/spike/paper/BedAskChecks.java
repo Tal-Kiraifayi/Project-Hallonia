@@ -15,6 +15,7 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -954,9 +955,9 @@ final class BedAskChecks {
         return set;
     }
 
-    /** Only spawn events of the owner are expected beside the right question: no other stray is allowed. */
-    private static boolean areOnlySpawnPointsSet(JudgesOwnersBeds plugin) {
-        return plugin.strays().stream().allMatch(stray -> stray.startsWith("PlayerSetSpawnEvent"));
+    /** Exactly the owner's respawn points the check itself raised are strays: {@code raised} of them, no other. */
+    private static boolean areOnlySpawnPointsSet(JudgesOwnersBeds plugin, int raised) {
+        return plugin.strays().equals(Collections.nCopies(raised, "PlayerSetSpawnEvent in the owner's name"));
     }
 
     /** What EssentialsX does with the click: a respawn point for the owner, and one for a player who is not. */
@@ -990,7 +991,7 @@ final class BedAskChecks {
             }
             boolean ownersKept = ownersSet != null && ownersSet.isCancelled();
             boolean othersLeft = othersSet != null && !othersSet.isCancelled();
-            return verdict(ownersKept && othersLeft && areOnlySpawnPointsSet(plugin)
+            return verdict(ownersKept && othersLeft && areOnlySpawnPointsSet(plugin, 1)
                     && plugin.asked().equals(List.of(emptyBed)), Checks.fmt("asked at tick %d; the owner's respawn"
                     + " point set inside the question was cancelled: %b; another player's was left alone: %b; beds"
                     + " asked about: %s; wrong questions: %s; log: %s", tick, ownersKept, othersLeft, plugin.asked(),
@@ -1026,7 +1027,7 @@ final class BedAskChecks {
                 return null;
             }
             PlayerSetSpawnEvent set = setsRespawnPoint(player, body.getLocation());
-            return verdict(!set.isCancelled() && areOnlySpawnPointsSet(plugin)
+            return verdict(!set.isCancelled() && areOnlySpawnPointsSet(plugin, 1)
                     && plugin.asked().equals(List.of(emptyBed)), Checks.fmt("asked at tick %d; the owner's respawn"
                     + " point set at tick %d was cancelled: %b; beds asked about: %s; wrong questions: %s; log: %s",
                     askedAt, tick, set.isCancelled(), plugin.asked(), plugin.strays(), log()));
