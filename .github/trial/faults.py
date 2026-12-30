@@ -14,59 +14,155 @@ SMELT = "src/main/java/dev/hallonia/spike/paper/SmeltErrand.java"
 SCREENS = "src/main/java/dev/hallonia/spike/paper/RequestScreens.java"
 ARRIVAL = "../../core/src/main/java/dev/hallonia/spike/core/ArrivalAsk.java"
 
+BREAKER = "src/main/java/dev/hallonia/spike/paper/BlockBreaker.java"
+PLANTING = "src/main/java/dev/hallonia/spike/paper/Planting.java"
+ASKED = "src/main/java/dev/hallonia/spike/paper/AskedPlaces.java"
+TREE_HANDS = "src/main/java/dev/hallonia/spike/paper/TreeHands.java"
+CROPS = "src/main/java/dev/hallonia/spike/paper/HarvestCrops.java"
+
+# Planted faults of Hallonia #511, part 2: the ones only a server run catches. A start holds several faults only where they
+# touch different rules and their proofs are different checks. 'run' is the Paper job that makes the start.
 STARTS = {
-    '511a': {
+    'f20': {
         'run': 1,
         'edits': [
-            (SMELT, "arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))",
-             "arrival.allows(() -> true)"),
+            (BREAKER, "        BreakAnswer answer = owners.mayBreak(asked);\n",
+             "        BreakAnswer answer = new org.bukkit.event.entity.EntityChangeBlockEvent(worker.body(), asked,\n"
+             "                Material.AIR.createBlockData()).callEvent() ? BreakAnswer.YES : BreakAnswer.NO;\n"),
         ],
         'proofs': [
-            ('The furnace is used without asking', 'refused_furnace_is_left_alone_and_the_owner_told_once', 'FAIL', r''),
+            ('The break is asked in the body\'s name', 'refused_tree_stands_and_the_owner_is_told_once', 'FAIL', r''),
         ],
     },
-    '511b': {
+    'f21': {
+        'run': 1,
+        'edits': [
+            (ASKED, "BlockBreakEvent breaking = new CompanionBreaksBlockEvent(block, owner);",
+             "BlockBreakEvent breaking = new BlockBreakEvent(block, owner);"),
+        ],
+        'proofs': [
+            ('The break event is not marked as the companion\'s', 'gather_asks_before_block_change', 'FAIL', r''),
+        ],
+    },
+    'f22': {
         'run': 2,
         'edits': [
-            (SCREENS, "if (new PlayerOwner(player).protectedPlaces().mayUse(nearest) && stillAsOnAsking(",
-             "if (stillAsOnAsking("),
-            (ARRIVAL, "    public void forget() {\n        granted = false;\n", "    public void forget() {\n"),
+            (PLANTING, "            if (seedIsOurs) {\n                giveBack(worker, seed, spot);",
+             "            if (false) {\n                giveBack(worker, seed, spot);"),
         ],
         'proofs': [
-            ('The screen opens without asking', 'refused_furnace_opens_no_screen_for_the_owner', 'FAIL', r''),
-            ('A yes outlives the stay', 'furnace_yes_ends_when_the_job_is_set_aside_and_asks_again_on_resume', 'FAIL', r''),
+            ('A refused seed is lost', 'refused_planting_keeps_the_sapling_and_the_soil', 'FAIL', r''),
         ],
     },
-    '511c': {
+    'f27': {
+        'run': 2,
+        'edits': [
+            (PLANTING, "        ItemStack seed = takeOne(worker, slot);\n        boolean seedIsOurs = true;\n",
+             "        ItemStack seed = pack.getItem(slot).asQuantity(1);\n        boolean seedIsOurs = false;\n"),
+            (PLANTING, "            seedIsOurs = !answer.seedSpent();\n", ""),
+            (PLANTING, "            putInTheGround(worker, spot, young);\n            seedIsOurs = false;\n",
+             "            int now = pack.first(from);\n            if (now < 0) {\n                return Result.NOTHING_TO_PLANT;\n"
+             "            }\n            takeOne(worker, now);\n            putInTheGround(worker, spot, young);\n"
+             "            seedIsOurs = false;\n"),
+        ],
+        'proofs': [
+            ('The seed is paid after the answer', 'sapling_swapped_for_a_named_one_during_the_ask_leaves_the_named_one',
+             'FAIL', r''),
+        ],
+    },
+    'f24+f25': {
         'run': 3,
         'edits': [
-            (SMELT, "        if (!LoadedColumn.isLoaded(furnace.block()) || furnace.block().getType() != Material.FURNACE) {\n",
-             "        if (false) {\n"),
-            (SCREENS, ".mayUse(nearest) && stillAsOnAsking(player, nearest, viewBefore)", ".mayUse(nearest)"),
+            (BREAKER, "if (!LoadedColumn.isLoaded(asked) || !asked.getBlockData().equals(before)) {",
+             "if (!LoadedColumn.isLoaded(asked)) {"),
+            (BREAKER, "        if (paused.getAsBoolean() || !worker.body().isValid()) {\n            return Result.CANCELLED;",
+             "        if (!worker.body().isValid()) {\n            return Result.CANCELLED;"),
         ],
         'proofs': [
-            ('The furnace is not looked at again', 'furnace_taken_away_by_a_listener_during_the_ask_is_gone', 'FAIL', r''),
-            ('The view is not looked at again',
-             'furnace_screen_is_not_opened_over_a_chest_a_listener_opened_during_the_ask', 'FAIL', r''),
+            ('The block is not looked at again after the ask', 'crop_a_listener_replants_during_the_ask_is_left_alone',
+             'FAIL', r''),
+            ('A pause inside the question to break is not seen',
+             'gather_set_aside_by_a_listener_during_the_ask_cuts_nothing_until_resumed', 'FAIL', r''),
         ],
     },
-    '511d': {
+    'f26+f28': {
+        'run': 3,
+        'edits': [
+            (PLANTING, "            if (!canGrowAt(spot, young)) {\n                return Result.CANNOT_GROW_THERE;\n            }\n",
+             ""),
+            (PLANTING, "            if (paused.getAsBoolean() || !worker.body().isValid()) {\n                return Result.CANCELLED;",
+             "            if (!worker.body().isValid()) {\n                return Result.CANCELLED;"),
+        ],
+        'proofs': [
+            ('The spot is not looked at again after the ask',
+             'sapling_whose_soil_a_listener_takes_during_the_ask_is_not_planted', 'FAIL', r''),
+            ('A pause inside the question to plant is not seen',
+             'gather_set_aside_by_a_listener_during_the_ask_plants_nothing_until_resumed', 'FAIL', r''),
+        ],
+    },
+    'f42+f23+f34': {
         'run': 4,
         'edits': [
-            (ARRIVAL, "        if (staying != stays) {\n            return Answer.CANCELLED;\n        }\n", ""),
+            (BREAKER, "        if (answer == BreakAnswer.NO) {\n",
+             "        if (answer == BreakAnswer.NO && asked.getBlockData().equals(before)) {\n"),
+            (ASKED, "return breaking.isDropItems() ? BreakAnswer.YES : BreakAnswer.YES_WITHOUT_DROPS;",
+             "return BreakAnswer.YES;"),
+            (SMELT, "boolean asked = worker.owner().protectedPlaces().canBeAskedAbout(furnace.block());",
+             "boolean asked = true;"),
         ],
         'proofs': [
-            ('A pause inside the question is undone by its answer',
-             'furnace_job_set_aside_by_a_listener_during_the_ask_moves_nothing', 'FAIL', r''),
+            ('A look at the block comes before the no', 'log_refused_and_turned_at_each_ask_is_a_refused_tree', 'FAIL', r''),
+            ('Drops switched off are not kept', 'tree_cut_without_drops_drops_nothing_and_counts', 'FAIL', r''),
+            ('An owner who cannot be asked is told as protected', 'furnace_of_an_owner_who_cannot_be_asked_is_left_alone',
+             'FAIL', r''),
         ],
     },
-    '511e': {
-        'run': 5,
+    'f37+f45+f32': {
+        'run': 4,
         'edits': [
-            (ARRIVAL, "        granted = answer;\n", "        granted = true;\n"),
+            (PLANTING, "            seedIsOurs = !answer.seedSpent();\n", ""),
+            (PLANTING, "        if (!isIn[0]) {\n", "        if (false) {\n"),
+            (ASKED, "return placing.callEvent() && placing.canBuild();", "return placing.callEvent();"),
         ],
         'proofs': [
-            ('A no is kept as a yes', 'refused_furnace_whose_refusal_cannot_be_told_is_refused_again', 'FAIL', r''),
+            ('A spent seed is given back', 'sapling_a_listener_breaks_during_the_ask_is_not_doubled', 'FAIL', r''),
+            ('A seed with no way back is lost', 'seed_with_no_room_left_after_a_refusal_falls_where_it_was_to_grow', 'FAIL',
+             r''),
+            ('"May not build" is ignored', 'planting_where_the_owner_cannot_build_keeps_the_sapling_and_the_soil', 'FAIL',
+             r''),
+        ],
+    },
+    'f43+f30+f31': {
+        'run': 5,
+        'edits': [
+            (BREAKER, "return stands ? Result.KEEPS_CHANGING : Result.GONE_AGAIN;",
+             "return stands ? Result.GONE : Result.GONE_AGAIN;"),
+            (TREE_HANDS, "                onRefused.accept(new Refusal(result, breakingLog, cutFromTree));\n",
+             "                onRefused.accept(new Refusal(result, breakingLog, cutFromTree));\n"
+             "                worker.owner().tell(dev.hallonia.spike.paper.owner.ProtectedPlaces.mayNot(worker.name(),\n"
+             "                        \"cut the \" + tree.describeForOwner()) + \".\");\n"),
+            (CROPS, "                refusedWork.refused(HARVEST_CROP);\n                yield leavePlotUnharvested(worker);",
+             "                refusedWork.refused(HARVEST_CROP);\n"
+             "                worker.owner().tell(ProtectedPlaces.mayNot(worker.name(), \"harvest the \" + describe()) + \".\");\n"
+             "                yield leavePlotUnharvested(worker);"),
+        ],
+        'proofs': [
+            ('A block that keeps changing ends the job at once', 'log_allowed_and_turned_at_each_ask_ends_too', 'FAIL', r''),
+            ('A tree refusal is told every time', 'third_refused_tree_ends_the_gathering_with_one_line', 'FAIL', r''),
+            ('A crop refusal is told every time', 'third_refused_plot_ends_the_harvest_with_one_line', 'FAIL', r''),
+        ],
+    },
+    # f46 (a stack larger than a stack is) and f48 (a log picked up later) fail a unit test each, so they need no start.
+    'f47+f49': {
+        'run': 5,
+        'edits': [
+            (TREE_HANDS, "return broken.contains(block) || goneAgain.contains(block);", "return goneAgain.contains(block);"),
+            (TREE_HANDS, "case GONE_AGAIN -> goneAgain.add(inHand);", "case GONE_AGAIN -> { }"),
+        ],
+        'proofs': [
+            ('A log put back is cut again', 'logs_put_back_at_each_ask_are_cut_once_each', 'FAIL', r''),
+            ('A log that goes at each question is asked for without end',
+             'logs_taken_and_put_back_at_each_ask_are_asked_for_twice_each', 'FAIL', r''),
         ],
     },
 }
