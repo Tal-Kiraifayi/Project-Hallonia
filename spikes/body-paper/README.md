@@ -504,7 +504,7 @@ known gaps. 22 planted faults in runs 149 and 150 were each caught by the check 
 | `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. |
 | `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. |
 | `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk is given up at least `Approach.MOST_WALKING_TICKS` (200) ticks after the cut |
-| `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing` | A 4-log oak all cut and its logs picked up, the body moved 4 blocks from the trunk by the check, and a leaf in the way back that a plugin puts back: the leaf is asked for once, the walk is given up at least 200 ticks later, no planting is asked for and the sapling stays in the pack. Hypothesis: not run yet |
+| `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing` | A 4-log oak all cut and its logs picked up, the body moved 4 blocks from the trunk by the check, and a leaf in the way back that a plugin puts back: the leaf is asked for once, the walk is given up at least 200 ticks later, no planting is asked for and the sapling stays in the pack. Tested, GitHub server run 155 at 2a879140, 2026-12-30 |
 | `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
@@ -526,11 +526,12 @@ The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
 
 Daily batch of 2026-12-30 (tests and documents only): one new check,
 `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing`
-(`ProtectedBlockChecks`), so the list is 798 in all, 794 expected to pass and the same 4 known gaps. Hypothesis until the
-next server run. Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
+(`ProtectedBlockChecks`), so the list is 798 in all, 794 expected to pass and the same 4 known gaps. Tested in
+GitHub's server run 155 at 2a879140, 2026-12-30: 794 of 798 in five of five passes, and the three faults below caught
+(<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52835669339>). Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
 `Approach.MOST_WALKING_TICKS`; the two respawn point checks count exactly the strays they raise themselves.
 
-Planted faults of the batch, not run yet (the check that must fail is Hypothesis until a server run):
+Planted faults of the batch, each caught in run 155 by the checks named:
 
 | No. | File | Fault | Check that must fail |
 |---|---|---|---|
