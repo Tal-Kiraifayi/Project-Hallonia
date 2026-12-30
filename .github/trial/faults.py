@@ -19,156 +19,127 @@ PLANTING = "src/main/java/dev/hallonia/spike/paper/Planting.java"
 ASKED = "src/main/java/dev/hallonia/spike/paper/AskedPlaces.java"
 TREE_HANDS = "src/main/java/dev/hallonia/spike/paper/TreeHands.java"
 GATHER = "src/main/java/dev/hallonia/spike/paper/GatherWood.java"
+PICKUP = "src/main/java/dev/hallonia/spike/paper/Pickup.java"
+ONCE = CORE + "AskedOnce.java"
 CROPS = "src/main/java/dev/hallonia/spike/paper/HarvestCrops.java"
+LEAVES = "src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java"
 
-# Planted faults of Hallonia #511, part 2: the ones only a server run catches. A start holds several faults only where they
-# touch different rules and their proofs are different checks. 'run' is the Paper job that makes the start.
+# Planted faults of Hallonia #511, part 3 (picking up items): the ones only a server run catches; those of part 2 ran in 146
+# and 147. A start holds two only where they touch different rules and neither can hide the other. 'run' is the Paper job
+# that makes the start.
 STARTS = {
-    'f20': {
+    'p1+p13': {
         'run': 1,
         'edits': [
-            (BREAKER, "        BreakAnswer answer = owners.mayBreak(asked);\n",
-             "        BreakAnswer answer = new org.bukkit.event.entity.EntityChangeBlockEvent(worker.body(), asked,\n"
-             "                Material.AIR.createBlockData()).callEvent() ? BreakAnswer.YES : BreakAnswer.NO;\n"),
+            (PICKUP, "        Answer answer = worker.owner().protectedPlaces().mayTake(item);\n",
+             "        Answer answer = Answer.YES;\n"),
+            (LEAVES, "            if (leaf != null && !hands.leavesAlone(leaf)) {\n", "            if (leaf != null) {\n"),
         ],
         'proofs': [
-            ('The break is asked in the body\'s name', 'refused_tree_stands_and_the_owner_is_told_once', 'FAIL', r''),
+            ('The owner is not asked before an item is taken', 'refused_pickup_leaves_the_item_and_asks_once_per_item',
+             'FAIL', r''),
+            ('A leaf that was put back is cut again', 'leaf_in_the_way_put_back_after_the_cut_is_asked_for_once',
+             'FAIL', r''),
         ],
     },
-    'f21': {
+    'p14': {
+        'run': 4,
+        'edits': [
+            (GATHER, "        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n",
+             "        if (tree == null && hasStoppedForItsOwner(worker)) {\n"),
+        ],
+        'proofs': [
+            ('A tree is cut after the last refusal', 'third_refused_item_on_the_way_to_a_tree_ends_the_gathering',
+             'FAIL', r''),
+        ],
+    },
+    'p9+p10': {
         'run': 1,
         'edits': [
-            (ASKED, "BlockBreakEvent breaking = new CompanionBreaksBlockEvent(block, owner);",
-             "BlockBreakEvent breaking = new BlockBreakEvent(block, owner);"),
+            (GATHER, "        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n",
+             "        if (tree != null && hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n"),
+            (PICKUP, " && lying.equals(item.getItemStack())\n                && isTakeableNow(worker, item);",
+             " && lying.equals(item.getItemStack());"),
         ],
         'proofs': [
-            ('The break event is not marked as the companion\'s', 'gather_asks_before_block_change', 'FAIL', r''),
+            ('A tree is looked for after the last refusal', 'three_refused_items_before_the_first_tree_end_the_gathering',
+             'FAIL', r''),
+            ('An item given a delay during the ask is taken', 'pickup_item_a_listener_delays_during_the_ask_lies_there',
+             'FAIL', r''),
+            ('An item reserved during the ask is taken', 'pickup_item_a_listener_reserves_during_the_ask_lies_there',
+             'FAIL', r''),
         ],
     },
-    'f22': {
+    'p2+p6': {
         'run': 2,
         'edits': [
-            (PLANTING, "            if (seedIsOurs) {\n                giveBack(worker, seed, spot);",
-             "            if (false) {\n                giveBack(worker, seed, spot);"),
+            (ONCE, "        if (answer == Answer.NO) {\n", "        if (false) {\n"),
+            (PICKUP, "        return isAlive(worker.body())\n                && item.isValid()\n",
+             "        return item.isValid()\n"),
         ],
         'proofs': [
-            ('A refused seed is lost', 'refused_planting_keeps_the_sapling_and_the_soil', 'FAIL', r''),
-        ],
-    },
-    'f27': {
-        'run': 2,
-        'edits': [
-            (PLANTING, "        ItemStack seed = takeOne(worker, slot);\n        boolean seedIsOurs = true;\n",
-             "        ItemStack seed = pack.getItem(slot).asQuantity(1);\n        boolean seedIsOurs = false;\n"),
-            (PLANTING, "            seedIsOurs = !answer.seedSpent();\n", ""),
-            (PLANTING, "            putInTheGround(worker, spot, young);\n            seedIsOurs = false;\n",
-             "            int now = pack.first(from);\n            if (now < 0) {\n                return Result.NOTHING_TO_PLANT;\n"
-             "            }\n            takeOne(worker, now);\n            putInTheGround(worker, spot, young);\n"
-             "            seedIsOurs = false;\n"),
-        ],
-        'proofs': [
-            ('The seed is paid after the answer', 'sapling_swapped_for_a_named_one_during_the_ask_leaves_the_named_one',
+            ('A refusal is not remembered', 'refused_pickup_leaves_the_item_and_asks_once_per_item', 'FAIL', r''),
+            ('The body is not looked at again after the ask', 'pickup_a_listener_kills_the_body_during_the_ask_loses_no_item',
              'FAIL', r''),
         ],
     },
-    'f24+f25': {
+    'p3': {
         'run': 3,
         'edits': [
-            (BREAKER, "if (!LoadedColumn.isLoaded(asked) || !asked.getBlockData().equals(before)) {",
-             "if (!LoadedColumn.isLoaded(asked)) {"),
-            (BREAKER, "        if (paused.getAsBoolean() || !worker.body().isValid()) {\n            return Result.CANCELLED;",
-             "        if (!worker.body().isValid()) {\n            return Result.CANCELLED;"),
+            (ASKED, "new EntityPickupItemEvent(owner, item, 0).callEvent()",
+             "new EntityPickupItemEvent(item.getWorld().getNearbyEntitiesByType(org.bukkit.entity.Mannequin.class,"
+             " item.getLocation(), 8).iterator().next(), item, 0).callEvent()"),
         ],
         'proofs': [
-            ('The block is not looked at again after the ask', 'crop_a_listener_replants_during_the_ask_is_left_alone',
+            ('The pickup is asked in the body\'s name', 'pickup_goes_on_where_a_plugin_refuses_only_the_companions_body',
              'FAIL', r''),
-            ('A pause inside the question to break is not seen',
-             'gather_set_aside_by_a_listener_during_the_ask_cuts_nothing_until_resumed', 'FAIL', r''),
         ],
     },
-    'f26+f28': {
+    'p11+p12': {
         'run': 3,
         'edits': [
-            (PLANTING, "            if (!canGrowAt(spot, young)) {\n                return Result.CANNOT_GROW_THERE;\n            }\n",
-             ""),
-            (PLANTING, "            if (paused.getAsBoolean() || !worker.body().isValid()) {\n                return Result.CANCELLED;",
-             "            if (!worker.body().isValid()) {\n                return Result.CANCELLED;"),
+            (PICKUP, "                && isInReach(worker.body(), item)\n", ""),
+            (ONCE, "    private final Set<UUID> refused = new HashSet<>();\n",
+             "    private final Set<UUID> refused = new HashSet<>();\n"
+             "    private final Set<UUID> allowed = new HashSet<>();\n"),
+            (ONCE, "        Answer answer = question.get();\n",
+             "        if (allowed.contains(item)) {\n            return Answer.YES;\n        }\n"
+             "        Answer answer = question.get();\n"
+             "        if (answer == Answer.YES) {\n            allowed.add(item);\n        }\n"),
         ],
         'proofs': [
-            ('The spot is not looked at again after the ask',
-             'sapling_whose_soil_a_listener_takes_during_the_ask_is_not_planted', 'FAIL', r''),
-            ('A pause inside the question to plant is not seen',
-             'gather_set_aside_by_a_listener_during_the_ask_plants_nothing_until_resumed', 'ERROR',
-             r'"ended" is null'),  # without the look, the next line needs an errand that has ended
+            ('An item moved out of reach is taken', 'pickup_other_item_a_listener_moves_away_during_the_ask_lies_there',
+             'FAIL', r''),
+            ('A yes is remembered',
+             'pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there', 'FAIL', r''),
         ],
     },
-    'f42+f23+f34': {
+    'p4+p7': {
         'run': 4,
         'edits': [
-            (BREAKER, "        if (answer == BreakAnswer.NO) {\n",
-             "        if (answer == BreakAnswer.NO && asked.getBlockData().equals(before)) {\n"),
-            (ASKED, "return breaking.isDropItems() ? BreakAnswer.YES : BreakAnswer.YES_WITHOUT_DROPS;",
-             "return BreakAnswer.YES;"),
-            (SMELT, "boolean asked = worker.owner().protectedPlaces().canBeAskedAbout(furnace.block());",
-             "boolean asked = true;"),
+            # Two edits for one fault: an item that is gone is neither valid nor alive.
+            (PICKUP, "                && item.isValid()\n", ""),
+            (PICKUP, "        return !item.isDead() && item.getOwner() == null", "        return item.getOwner() == null"),
+            (PICKUP, "        if (refusedWork.isTooMuch()) {\n            return Answer.NO_ANSWER;\n        }\n", ""),
         ],
         'proofs': [
-            ('A look at the block comes before the no', 'log_refused_and_turned_at_each_ask_is_a_refused_tree', 'FAIL', r''),
-            ('Drops switched off are not kept', 'tree_cut_without_drops_drops_nothing_and_counts', 'FAIL', r''),
-            ('An owner who cannot be asked is told as protected', 'furnace_of_an_owner_who_cannot_be_asked_is_left_alone',
+            ('An item that is gone after the ask is taken', 'pickup_item_a_listener_removes_during_the_ask_is_not_doubled',
+             'FAIL', r''),
+            ('Items are asked about after the third refusal', 'third_refused_item_ends_the_harvest_with_one_line',
              'FAIL', r''),
         ],
     },
-    'f37+f45+f32': {
-        'run': 4,
-        'edits': [
-            (PLANTING, "            seedIsOurs = !answer.seedSpent();\n", ""),
-            (PLANTING, "        if (!isIn[0]) {\n", "        if (false) {\n"),
-            (ASKED, "return placing.callEvent() && placing.canBuild();", "return placing.callEvent();"),
-        ],
-        'proofs': [
-            ('A spent seed is given back', 'sapling_a_listener_breaks_during_the_ask_is_not_doubled', 'FAIL', r''),
-            ('A seed with no way back is lost', 'seed_with_no_room_left_after_a_refusal_falls_where_it_was_to_grow', 'FAIL',
-             r''),
-            ('"May not build" is ignored', 'planting_where_the_owner_cannot_build_keeps_the_sapling_and_the_soil', 'FAIL',
-             r''),
-        ],
-    },
-    'f43+f30+f31': {
+    'p5+p8': {
         'run': 5,
         'edits': [
-            (BREAKER, "return stands ? Result.KEEPS_CHANGING : Result.GONE_AGAIN;",
-             "return stands ? Result.GONE : Result.GONE_AGAIN;"),
-            (TREE_HANDS, "                onRefused.accept(new Refusal(result, breakingLog, cutFromTree));\n",
-             "                onRefused.accept(new Refusal(result, breakingLog, cutFromTree));\n"
-             "                worker.owner().tell(dev.hallonia.spike.paper.owner.ProtectedPlaces.mayNot(worker.name(),\n"
-             "                        \"cut the \" + tree.describeForOwner()) + \".\");\n"),
-            (CROPS, "                refusedWork.refused(HARVEST_CROP);\n                yield leavePlotUnharvested(worker);",
-             "                refusedWork.refused(HARVEST_CROP);\n"
-             "                worker.owner().tell(ProtectedPlaces.mayNot(worker.name(), \"harvest the \" + describe()) + \".\");\n"
-             "                yield leavePlotUnharvested(worker);"),
+            (PICKUP, "was.equals(item.getLocation()) && lying.equals(item.getItemStack())\n",
+             "was.equals(item.getLocation())\n"),
+            (CROPS, "        } else if (refusedWork.isTooMuch()) {\n", "        } else if (false) {\n"),
         ],
         'proofs': [
-            ('A block that keeps changing ends the job at once', 'log_allowed_and_turned_at_each_ask_ends_too', 'FAIL', r''),
-            ('A tree refusal is told every time', 'third_refused_tree_ends_the_gathering_with_one_line', 'FAIL', r''),
-            ('A crop refusal is told every time', 'third_refused_plot_ends_the_harvest_with_one_line', 'FAIL', r''),
-        ],
-    },
-    # f46 (a stack larger than a stack is) and f48 (a log picked up later) fail a unit test each, so they need no start.
-    'f47+f49+f50': {
-        'run': 5,
-        'edits': [
-            (TREE_HANDS, "return broken.contains(block) || goneAgain.contains(block);", "return goneAgain.contains(block);"),
-            (TREE_HANDS, "case GONE_AGAIN -> goneAgain.add(inHand);", "case GONE_AGAIN -> { }"),
-            (GATHER, "        if (hands.cutFromTree() > 0) {\n            drops.noteLogsLeft(worker, tree);",
-             "        if (hands.cutFromTree() > 0 && hands.cutWithoutDrops() > 0) {\n            drops.noteLogsLeft(worker, tree);"),
-        ],
-        'proofs': [
-            ('A log put back is cut again', 'logs_put_back_at_each_ask_are_cut_once_each', 'FAIL', r''),
-            ('A log that goes at each question is asked for without end',
-             'logs_taken_and_put_back_at_each_ask_are_asked_for_twice_each', 'FAIL', r''),
-            ('Logs left before the first cut without drops are not noted',
-             'logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing', 'FAIL', r''),
+            ('A stack changed during the ask is taken as it was',
+             'pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is', 'FAIL', r''),
+            ('Three refused items do not end the job', 'third_refused_item_ends_the_harvest_with_one_line', 'FAIL', r''),
         ],
     },
 }
