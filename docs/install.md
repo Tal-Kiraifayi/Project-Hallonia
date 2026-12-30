@@ -157,7 +157,8 @@ At this commit:
   [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 14.
 - The saving of packs was not seen by a person ([HAL-DEF-21](known-issues.md)).
 - What a machine has run: the project's headless checks on a test server, 770 of 774 passing in five of five runs, with
-  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 150). The start check for the normal start has not been run.
+  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 150). The same run started the server
+  the way you do and found no difficulty changed, nobody made an operator and the AI port closed.
 
 ## Report a fault
 
