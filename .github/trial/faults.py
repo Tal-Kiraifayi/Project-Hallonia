@@ -12,7 +12,7 @@ CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
 
 SMELT = "src/main/java/dev/hallonia/spike/paper/SmeltErrand.java"
 SCREENS = "src/main/java/dev/hallonia/spike/paper/RequestScreens.java"
-ARRIVAL = "src/main/java/dev/hallonia/spike/paper/ArrivalAsk.java"
+ARRIVAL = "../../core/src/main/java/dev/hallonia/spike/core/ArrivalAsk.java"
 
 STARTS = {
     '511a': {
@@ -30,7 +30,7 @@ STARTS = {
         'edits': [
             (SCREENS, "if (new PlayerOwner(player).protectedPlaces().mayUse(nearest) && stillAsOnAsking(",
              "if (stillAsOnAsking("),
-            (ARRIVAL, "    void forget() {\n        granted = false;\n", "    void forget() {\n"),
+            (ARRIVAL, "    public void forget() {\n        granted = false;\n", "    public void forget() {\n"),
         ],
         'proofs': [
             ('The screen opens without asking', 'refused_furnace_opens_no_screen_for_the_owner', 'FAIL', r''),
