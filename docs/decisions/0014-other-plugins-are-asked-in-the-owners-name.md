@@ -35,8 +35,8 @@ answered on the server by `AskedPlaces`.
 - **The seed is out of the pack while the question is asked.** It goes back on a no; if it cannot, it falls on the spot.
   If a listener broke the plant that stands there for the question, or grew it, the seed is spent. The
   other way, to look at the spot and take a seed after a yes, was left: a listener can empty the pack in between, and
-  then the plant, or what it dropped, is had for nothing. The price: a listener that sets the spot to air itself, where
-  it should cancel, costs one seed.
+  then the plant, or what it dropped, is had for nothing. The price: a listener that sets the spot to air itself costs
+  one seed each time, whether it cancels as well or not; with a cancel that is three in a job at most.
 - **A log counts once.** A plugin may switch a log's drops off and drop it itself. Only a log of which nothing came is
   told as one that dropped nothing.
 - **Three refusals in one job end it.** A refused tree, plot or planting is one refusal, a refused leaf at a tree it

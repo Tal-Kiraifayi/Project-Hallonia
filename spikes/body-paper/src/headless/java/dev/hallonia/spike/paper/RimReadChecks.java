@@ -251,13 +251,14 @@ final class RimReadChecks {
             Tree found = Tree.nearest(at, at, WorkArea.SEARCH_RANGE, Set.of());
             String first = found == null ? "no tree" : Checks.fmt("a tree with its foot at %s, %d logs, trunk %d high,"
                     + " a leaf in reach at %s", place(found.foot()), found.logs().size(), found.trunkHeight(),
-                    place(found.leafInReach(eye)));
+                    place(found.leafInReach(eye, block -> false)));
             List<Block> heldLogs = List.of(at(0, 1, 8), at(0, 2, 8), at(0, 3, 8));
             Tree held = new Tree(heldLogs.getFirst(), Material.OAK_LOG, heldLogs);
             Location heldEye = new Location(world, x + 0.5, GROUND_Y + 2.62, RIM_Z + 7.5);
             return first + Checks.fmt("; held in chunk z 4: foot standing %b, %d logs standing, lowest log in reach %s,"
                     + " trunk %d high, a leaf in reach at %s", held.footStands(), held.logsStanding(),
-                    place(held.lowestLogInReach(heldEye)), held.trunkHeight(), place(held.leafInReach(heldEye)));
+                    place(held.lowestLogInReach(heldEye, block -> false)), held.trunkHeight(),
+                    place(held.leafInReach(heldEye, block -> false)));
         }
 
         @Override

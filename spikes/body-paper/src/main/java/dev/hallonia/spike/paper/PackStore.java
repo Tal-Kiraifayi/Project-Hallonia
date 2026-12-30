@@ -95,13 +95,18 @@ final class PackStore {
         return taken;
     }
 
+    /** How many more a stack takes: none if another plugin made it larger than a stack is. */
+    static int roomOn(int held, int most) {
+        return Math.max(0, most - held);
+    }
+
     /** Adds to stacks of the same item first, then to empty slots. Returns how many did not fit. */
     int add(ItemStack item) {
         int left = item.getAmount();
         for (int slot = 0; slot < slots && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
             if (!Items.isNothing(there) && there.isSimilar(item)) {
-                int added = Math.min(left, there.getMaxStackSize() - there.getAmount());
+                int added = Math.min(left, roomOn(there.getAmount(), there.getMaxStackSize()));
                 inventory.setItem(slot, there.asQuantity(there.getAmount() + added));
                 left -= added;
             }

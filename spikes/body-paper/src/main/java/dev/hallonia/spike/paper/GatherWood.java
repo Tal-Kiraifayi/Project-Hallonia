@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -47,11 +48,11 @@ import org.bukkit.inventory.ItemStack;
  * planting, with its platform notes, {@link Planting}. This class is the order of the work.
  *
  * <p>It cuts and plants only what its owner may (issue 511). A refused tree is left and another tried; the third
- * refusal, of a tree or of a planting, ends the errand, once it has picked up what it had cut there ({@link
- * RefusedWork}). A refused leaf at a tree it has cut is no refused tree. Of a log that another plugin lets it cut
- * without drops nothing may come: that one counts toward the logs asked for, as it would fell the whole wood otherwise,
- * and its last line says how many those were. One that the plugin drops itself counts when it is picked up, as any
- * other ({@link LogTally}).
+ * refusal, of a tree or of a planting, ends the errand at once: what still lies there of a log it cut stays
+ * ({@link RefusedWork}). A refused leaf at a tree it has cut is no refused tree. Of a log that another plugin lets it
+ * cut without drops nothing may come: that one counts toward the logs asked for, as it would fell the whole wood
+ * otherwise, and its last line says how many those were. One that the plugin drops itself counts when it is picked up,
+ * as any other ({@link LogTally}).
  *
  * <p>Known limits: it walks to a trunk in a straight line and gives up on a tree it cannot walk to that way (a walk to
  * a drop can go round, {@link TreeDrops}); it does not check that it can see a block before breaking it.
@@ -98,7 +99,7 @@ final class GatherWood implements Errand {
     private static final GatherStop STOPPED = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
 
     private final int wanted;
-    private final Pickup pickup = new Pickup();
+    private final Pickup pickup = new Pickup(this::pickedUp);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
     private final TreeDrops drops = new TreeDrops(hands, leaves);
@@ -317,6 +318,9 @@ final class GatherWood implements Errand {
         noteLogsLeft(worker);
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
+            if (hands.cutFromTree() == 0 && hands.leavesAlone(tree.foot())) {
+                notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
+            }
         }
         logsLeftStanding += standing;
         tree = null;
@@ -342,7 +346,7 @@ final class GatherWood implements Errand {
             refusedWork.ownerIsAway();
         } else if (refusal.why() == BlockBreaker.Result.PROTECTED && refusal.leavesTheTree()) {
             refusedWork.refused(CUT_TREE);
-        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.leavesTheTree()) {
+        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.leavesTheTreeWhole()) {
             notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
         }
     }
@@ -436,6 +440,10 @@ final class GatherWood implements Errand {
      */
     boolean isHandBusy() {
         return hands.isBusy();
+    }
+
+    private void pickedUp(UUID item, int amount) {
+        drops.pickedUp(item, amount);
     }
 
     private int gathered() {

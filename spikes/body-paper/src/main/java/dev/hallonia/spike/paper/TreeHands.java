@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Reach;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -24,7 +26,11 @@ final class TreeHands {
          * felled, one trimmed for a sapling or with a drop on it, is no refused tree.
          */
         boolean leavesTheTree() {
-            return aLog || cutBefore == 0;
+            return aLog || leavesTheTreeWhole();
+        }
+
+        boolean leavesTheTreeWhole() {
+            return cutBefore == 0;
         }
     }
 
@@ -33,6 +39,11 @@ final class TreeHands {
     private final Consumer<Refusal> onRefused;
     private Tree tree;
     private boolean breakingLog;
+    private Block inHand;
+    /** What it broke at this tree: another plugin can put a block back without end. */
+    private final Set<Block> broken = new HashSet<>();
+    /** What went at two questions in this errand: it may stand again, and is not asked for a third time. */
+    private final Set<Block> goneAgain = new HashSet<>();
     private int cutFromTree;
     private int cutInAll;
     private int cutWithoutDrops;
@@ -52,6 +63,7 @@ final class TreeHands {
         tree = next;
         cutFromTree = 0;
         refused = false;
+        broken.clear();
     }
 
     boolean isBusy() {
@@ -65,6 +77,7 @@ final class TreeHands {
     /** The first tick on a log or a leaf. */
     void start(Worker worker, Block block, boolean isLog) {
         breakingLog = isLog;
+        inHand = block;
         note(worker, breaker.start(worker, block));
     }
 
@@ -78,6 +91,11 @@ final class TreeHands {
     boolean canBreak(Worker worker, Block block) {
         Location eye = worker.body().getEyeLocation();
         return !refused && Reach.covers(eye.getX(), eye.getY(), eye.getZ(), block.getX(), block.getY(), block.getZ());
+    }
+
+    /** True for a block that is not tried again though it stands: it was put back. */
+    boolean leavesAlone(Block block) {
+        return broken.contains(block) || goneAgain.contains(block);
     }
 
     boolean refused() {
@@ -107,16 +125,18 @@ final class TreeHands {
                         + tree.describe());
                 onRefused.accept(new Refusal(result, breakingLog, cutFromTree));
             }
+            case GONE_AGAIN -> goneAgain.add(inHand);
             case WORKING, RESTING, GONE, CANCELLED -> { }
         }
     }
 
     private void noteBroken(boolean withoutDrops) {
+        boolean wasPutBack = !broken.add(inHand);
         if (breakingLog) {
             cutFromTree++;
             cutInAll++;
             cutWithoutDrops += withoutDrops ? 1 : 0;
-        } else {
+        } else if (!wasPutBack) {
             // A leaf out of the way is headway: the time allowed for the walk or the drop starts again.
             onHeadway.run();
         }

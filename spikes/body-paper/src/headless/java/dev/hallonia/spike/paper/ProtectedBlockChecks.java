@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Axis;
@@ -14,6 +15,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
@@ -22,6 +24,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.ItemStack;
@@ -58,7 +61,9 @@ final class ProtectedBlockChecks {
                 new PlantChangedDuringTheAsk(Material.AIR, Verdict.CANCEL),
                 new PlantChangedDuringTheAsk(Material.OAK_LOG, Verdict.ALLOW),
                 new PlantChangedDuringTheAsk(Material.STONE, Verdict.ALLOW),
-                new SeedThatCannotGoBack(true), new SeedThatCannotGoBack(false),
+                new SeedThatCannotGoBack(true, false), new SeedThatCannotGoBack(false, false),
+                new SeedThatCannotGoBack(false, true), new LogsPutBackAtEachAsk(false),
+                new LogsPutBackAtEachAsk(true),
                 new LogsThePluginDropsItself(), new RefusedLeafAfterTheTree(),
                 new LogTurnedAtEachAsk(Verdict.CANCEL), new LogTurnedAtEachAsk(Verdict.ALLOW), new MixedRefusals(),
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
@@ -694,6 +699,7 @@ final class ProtectedBlockChecks {
     private static final class PlantChangedDuringTheAsk extends JudgedTree {
         private final Material leaves;
         private final Verdict verdict;
+        private int droppedAtTheSpot;
 
         /** {@code leaves} is what stands there after the listener's work; air is a sapling broken with its drop. */
         PlantChangedDuringTheAsk(Material leaves, Verdict verdict) {
@@ -730,6 +736,7 @@ final class ProtectedBlockChecks {
             plugin.duringTheNextPlace(() -> {
                 if (leaves == Material.AIR) {
                     foot.breakNaturally();
+                    droppedAtTheSpot = lyingAt(foot);
                 } else {
                     foot.setType(leaves, false);
                 }
@@ -743,37 +750,47 @@ final class ProtectedBlockChecks {
             int saplings = inPack(Material.OAK_SAPLING) + lyingInArena(arena, Material.OAK_SAPLING);
             String line = "Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4 logs.";
             return judged(plugin.placesAsked().size() == 1 && spot == leaves
-                            && saplings == (leaves == Material.AIR ? 1 : 0) && inPack(Material.OAK_LOG) == LOGS
+                            && saplings == (leaves == Material.AIR ? 1 : 0) && droppedAtTheSpot == saplings
+                            && inPack(Material.OAK_LOG) == LOGS
                             && toldOnly(verdict == Verdict.ALLOW ? line
                                     : line + " They may not plant 1 of the saplings" + PROTECTED),
-                    "the spot was " + spot + "; " + treeNow(arena));
+                    "the spot was " + spot + ", dropped there " + droppedAtTheSpot + "; " + treeNow(arena));
         }
     }
 
     /** Asked in one moment, beside the companion: the seed is out of the pack when its way back closes. */
-    private static final class SeedThatCannotGoBack extends JudgedCheck {
+    private static final class SeedThatCannotGoBack extends JudgedCheck implements Listener {
         private static final int DX = 2;
         private final boolean bodyGone;
+        private final boolean dropRefused;
+        private final List<String> logged = new ArrayList<>();
         private Planting.Result result;
         private Block spot;
 
-        SeedThatCannotGoBack(boolean bodyGone) {
+        SeedThatCannotGoBack(boolean bodyGone, boolean dropRefused) {
             this.bodyGone = bodyGone;
+            this.dropRefused = dropRefused;
+        }
+
+        @EventHandler
+        public void onSpawn(ItemSpawnEvent event) {
+            event.setCancelled(event.getEntity().getItemStack().getType() == Material.OAK_SAPLING);
         }
 
         @Override
         public String id() {
-            return bodyGone ? "seed_of_a_body_gone_during_the_ask_falls_where_it_was_to_grow"
+            return dropRefused ? "seed_with_no_way_back_whose_drop_is_refused_is_told_as_lost_in_the_log"
+                    : bodyGone ? "seed_of_a_body_gone_during_the_ask_falls_where_it_was_to_grow"
                     : "seed_with_no_room_left_after_a_refusal_falls_where_it_was_to_grow";
         }
 
         @Override
         public String claim() {
             return "One sapling in the pack; a listener " + (bodyGone ? "takes the companion's body out of the world"
-                    + " and"
-                    + " allows the placing" : "fills the pack and cancels the placing")
-                    + ": nothing is planted, and the"
-                    + " one sapling lies on the spot and is not in the pack";
+                    + " and allows the placing" : "fills the pack and cancels the placing") + ": nothing is planted,"
+                    + " and " + (dropRefused ? "with the drop refused too the planting ends without a throw and one log"
+                    + " line says that 1 sapling is lost, and why" : "the one sapling lies on the spot and is not in"
+                    + " the pack");
         }
 
         @Override
@@ -795,13 +812,17 @@ final class ProtectedBlockChecks {
                 return;
             }
             Mannequin worksHere = arena.mannequin(0, 0);
-            Worker worker = new Worker("Ranger", worksHere, null, companion.pack(), null, owner, line -> { }, null);
+            Worker worker = new Worker("Ranger", worksHere, null, companion.pack(), null, owner, logged::add, null);
             plugin.places(block -> bodyGone ? Verdict.ALLOW : Verdict.CANCEL);
             plugin.duringTheNextPlace(bodyGone ? worksHere::remove : this::fillThePack);
+            if (dropRefused) {
+                Checks.listen(this);
+            }
             result = Planting.plant(worker, spot, Material.OAK_SAPLING, Material.OAK_SAPLING.createBlockData(),
                     new Pauses());
+            HandlerList.unregisterAll(this);
             inPackThen = inPack(Material.OAK_SAPLING);
-            lyingThen = lyingInArena(arena, Material.OAK_SAPLING);
+            lyingThen = lyingAt(spot);
             spotThen = spot.getType();
         }
 
@@ -820,10 +841,12 @@ final class ProtectedBlockChecks {
         @Override
         Outcome judge(Arena arena) {
             Planting.Result expected = bodyGone ? Planting.Result.CANCELLED : Planting.Result.PROTECTED;
-            return judged(result == expected && spotThen == Material.AIR && inPackThen == 0 && lyingThen == 1,
+            return judged(result == expected && spotThen == Material.AIR && inPackThen == 0
+                            && lyingThen == (dropRefused ? 0 : 1)
+                            && logged.stream().filter(line -> line.startsWith("lost 1 oak_sapling: ")).count()
+                            == (dropRefused ? 1 : 0),
                     Checks.fmt("the planting ended %s; the spot %s; saplings in the pack %d, lying %d",
-                            result, spotThen,
-                            inPackThen, lyingThen));
+                            result, spotThen, inPackThen, lyingThen));
         }
     }
 
@@ -864,7 +887,9 @@ final class ProtectedBlockChecks {
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 2);
             plugin.breaks(block -> {
-                block.getWorld().dropItemNaturally(block.getLocation(), new ItemStack(block.getType()));
+                ItemStack own = new ItemStack(block.getType());
+                own.editMeta(meta -> meta.itemName(Component.text("Dropped by the plugin")));
+                block.getWorld().dropItemNaturally(block.getLocation(), own);
                 return Verdict.NO_DROPS;
             });
         }
@@ -872,11 +897,67 @@ final class ProtectedBlockChecks {
         @Override
         Outcome judge(Arena arena) {
             int standing = feet.stream().mapToInt(foot -> logsStanding(foot, LOW)).sum();
-            return judged(standing == 0 && inPack(Material.OAK_LOG) == wanted()
+            int own = Arrays.stream(pack().getContents()).filter(item -> item != null
+                    && item.getType() == Material.OAK_LOG && item.getItemMeta().hasItemName())
+                    .mapToInt(ItemStack::getAmount).sum();
+            return judged(standing == 0 && own == wanted() && inPack(Material.OAK_LOG) == wanted()
                             && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They"
-                                    + " picked"
-                                    + " up 4 logs."),
-                    Checks.fmt("%d of 4 logs standing, %d in the pack", standing, inPack(Material.OAK_LOG)));
+                                    + " picked up 4 logs."),
+                    Checks.fmt("%d of 4 logs standing, %d in the pack, %d of the plugin's own", standing,
+                            inPack(Material.OAK_LOG), own));
+        }
+    }
+
+    /** At each question the log asked for before stands again, so that two would be asked for in turn without end. */
+    private static final class LogsPutBackAtEachAsk extends JudgedTree {
+        private final boolean takesThemItself;
+        private Block askedBefore;
+
+        /** {@code takesThemItself} if the listener takes each log away inside the question, so that none is cut. */
+        LogsPutBackAtEachAsk(boolean takesThemItself) {
+            this.takesThemItself = takesThemItself;
+        }
+
+        @Override
+        public String id() {
+            return takesThemItself ? "logs_taken_and_put_back_at_each_ask_are_asked_for_twice_each"
+                    : "logs_put_back_at_each_ask_are_cut_once_each";
+        }
+
+        @Override
+        public String claim() {
+            return takesThemItself ? "A 4-log oak whose listener takes the log away at each question and puts back the"
+                    + " one before: each is asked for twice, none is cut, and the owner reads that the oak was left,"
+                    + " and why" : "A 4-log oak that a plugin lets the owner cut without drops, putting the log cut"
+                    + " before back at each question: each log is asked for once, and the job ends with 3 told as left"
+                    + " standing";
+        }
+
+        @Override
+        void script() {
+            plugin.breaks(block -> {
+                if (askedBefore != null) {
+                    askedBefore.setType(Material.OAK_LOG, false);
+                }
+                askedBefore = block;
+                if (takesThemItself) {
+                    block.setType(Material.AIR, false);
+                }
+                return takesThemItself ? Verdict.ALLOW : Verdict.NO_DROPS;
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean told = takesThemItself ? owner.told().size() == 1 && lastTold().startsWith(NO_TREE)
+                    && lastTold().endsWith(" They picked up 0 logs. They left the oak at " + place(foot)
+                            + " standing: another plugin changed it each time they were about to break it.")
+                    : toldOnly("Ranger has stopped gathering wood: they have cut as many logs as you"
+                            + " asked for. They picked up 0 logs. They cut 4 more that dropped nothing. They left 3"
+                            + " logs standing in a tree they cut.");
+            return judged(told && plugin.breaksAsked().size() == (takesThemItself ? 2 : 1) * LOGS
+                    && plugin.breaksAsked().stream().distinct().count() == LOGS
+                    && logsStanding(foot, LOGS) == LOGS - 1, treeNow(arena));
         }
     }
 
@@ -1001,11 +1082,18 @@ final class ProtectedBlockChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            return judged(plugin.breaksAsked().size() == 3 && plugin.placesAsked().size() == 1
-                    && ages().stream().filter(age -> age == RIPE).count() == 3
+            return judged(plugin.breaksAsked().size() == 3 && plugin.breaksAsked().stream().distinct().count() == 3
+                    && plugin.placesAsked().size() == 1 && ages().stream().filter(age -> age == RIPE).count() == 3
                     && toldOnly("Ranger has stopped gathering crops: they may not plant 1 of the crops or harvest 2 of"
                             + " the crops" + PROTECTED + " They harvested 1 plant."), fieldNow(arena));
         }
+    }
+
+    /** The saplings lying on this block, not elsewhere in the arena. */
+    private static int lyingAt(Block spot) {
+        return spot.getWorld().getNearbyEntitiesByType(Item.class, spot.getLocation().add(0.5, 0.5, 0.5), 1.0).stream()
+                .map(Item::getItemStack).filter(item -> item.getType() == Material.OAK_SAPLING)
+                .mapToInt(ItemStack::getAmount).sum();
     }
 
     /** A world other than the arena's, or null if the server has only one: the check then fails and says so. */

@@ -127,10 +127,19 @@ final class TreeDrops {
     void noteLogsLeft(Worker worker, Tree tree) {
         worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
                         item -> Pickup.isFree(item, worker.owner()) && Tree.isTrunk(item.getItemStack().getType()))
-                .forEach(log -> logsLeft.put(log.getUniqueId(), log.getItemStack().getAmount()));
+                .forEach(log -> noteLogsLeft(log.getUniqueId(), log.getItemStack().getAmount()));
     }
 
-    /** How many logs lay at the trees noted. */
+    void noteLogsLeft(UUID item, int amount) {
+        logsLeft.put(item, amount);
+    }
+
+    /** What is picked up after all, on the way to another tree, is no longer left. */
+    void pickedUp(UUID item, int amount) {
+        logsLeft.computeIfPresent(item, (same, left) -> left > amount ? left - amount : null);
+    }
+
+    /** How many logs lay at the trees noted, and were not picked up since. */
     int logsLeft() {
         return logsLeft.values().stream().mapToInt(Integer::intValue).sum();
     }

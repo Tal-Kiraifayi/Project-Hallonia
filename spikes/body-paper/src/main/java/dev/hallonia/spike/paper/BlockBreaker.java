@@ -56,6 +56,8 @@ final class BlockBreaker {
         OWNER_AWAY,
         /** The block changed into something else before it broke. */
         GONE,
+        /** The block went while the owner was asked, for the second time: a plugin can put it back without end. */
+        GONE_AGAIN,
         /** The block still stands: another plugin allows the break and changes the block, for the second time. */
         KEEPS_CHANGING,
         /**
@@ -178,9 +180,20 @@ final class BlockBreaker {
         }
         // The whole data, not the kind: a listener that harvests a crop itself puts the same crop back, younger.
         if (!LoadedColumn.isLoaded(asked) || !asked.getBlockData().equals(before)) {
-            return changedOnce.add(asked) ? Result.GONE : Result.KEEPS_CHANGING;
+            boolean stands = LoadedColumn.isLoaded(asked) && !asked.isEmpty() && !asked.isLiquid();
+            return changedDuringTheAsk(stands, !changedOnce.add(asked));
         }
         return breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
+    }
+
+    /**
+     * The second time ends it: no block is asked for a third time. Only one that stands there changed keeps changing.
+     */
+    static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
+        if (!notTheFirstTime) {
+            return Result.GONE;
+        }
+        return stands ? Result.KEEPS_CHANGING : Result.GONE_AGAIN;
     }
 
     /**

@@ -187,17 +187,20 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return false;
     }
 
-    /** The lowest log still standing that these eyes can reach, the nearest of them first. Null if none. */
-    Block lowestLogInReach(Location eye) {
+    /**
+     * The lowest log still standing that these eyes can reach, the nearest of them first. Null if none but {@code
+     * left}.
+     */
+    Block lowestLogInReach(Location eye, Predicate<Block> left) {
         return logs.stream()
-                .filter(log -> typeOf(log) == trunk && inReach(eye, log))
+                .filter(log -> typeOf(log) == trunk && inReach(eye, log) && !left.test(log))
                 .min(Comparator.<Block>comparingInt(Block::getY)
                         .thenComparingDouble(log -> middle(log).distanceSquared(eye)))
                 .orElse(null);
     }
 
-    /** The nearest grown leaf block of this tree's crown that these eyes can reach. Null if none. */
-    Block leafInReach(Location eye) {
+    /** The nearest grown leaf block of this tree's crown that these eyes can reach. Null if none but {@code left}. */
+    Block leafInReach(Location eye, Predicate<Block> left) {
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         for (int dx = -CROWN_SIDEWAYS; dx <= CROWN_SIDEWAYS; dx++) {
@@ -205,7 +208,8 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
                 for (int dy = 0; dy < CROWN_HEIGHT; dy++) {
                     Block block = foot.getRelative(dx, dy, dz);
                     double distance = middle(block).distanceSquared(eye);
-                    if (distance < nearestDistance && isGrownLeaf(block) && inReach(eye, block)) {
+                    if (distance < nearestDistance && isGrownLeaf(block) && inReach(eye, block)
+                            && !left.test(block)) {
                         nearest = block;
                         nearestDistance = distance;
                     }

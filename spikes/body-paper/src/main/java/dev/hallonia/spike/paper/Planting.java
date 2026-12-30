@@ -7,6 +7,7 @@ import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -122,7 +123,8 @@ final class Planting {
 
     /**
      * Back into the pack. Where that cannot be, the pack full, not to be moved into, or its companion's body gone, it
-     * falls where it was to grow: never lost, and never in two places.
+     * falls where it was to grow, and is never in two places. Lost, and said so in the log, only if another plugin
+     * refuses the drop as well: not supported (known issue LIM-25).
      */
     private static void giveBack(Worker worker, ItemStack seed, Block spot) {
         boolean[] isIn = {false};
@@ -138,7 +140,13 @@ final class Planting {
             }
         }
         if (!isIn[0]) {
-            PackHandOver.drop(spot.getLocation().add(0.5, 0.0, 0.5), seed);
+            Location where = spot.getLocation().add(0.5, 0.0, 0.5);
+            try {
+                PackHandOver.drop(where, seed);
+            } catch (IllegalStateException notInTheWorld) {
+                worker.say().accept("lost 1 " + Toolbelt.name(seed) + ": it was not planted, could not go back into"
+                        + " the pack, and could not be dropped, as when another plugin refuses that: not supported");
+            }
         }
     }
 

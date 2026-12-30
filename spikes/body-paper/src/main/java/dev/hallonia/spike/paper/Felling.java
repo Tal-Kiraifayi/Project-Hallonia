@@ -66,7 +66,7 @@ final class Felling {
 
     private Next choose(Worker worker, Tree tree) {
         Location eye = worker.body().getEyeLocation();
-        Block log = tree.lowestLogInReach(eye);
+        Block log = tree.lowestLogInReach(eye, hands::leavesAlone);
         List<Item> lying = drops.lyingAround(worker, tree);
         if (log != null && drops.hasRoomForOneMoreLog(worker, tree, lying)) {
             hands.start(worker, log, true);
@@ -91,7 +91,7 @@ final class Felling {
         if (!Pickup.hasRoomFor(worker.pack(), tree.sapling(), 1)) {
             return Next.PACK_FULL;
         }
-        Block leaf = tree.leafInReach(eye);
+        Block leaf = tree.leafInReach(eye, hands::leavesAlone);
         if (leaf != null) {
             hands.start(worker, leaf, false);
             return Next.WORKING;

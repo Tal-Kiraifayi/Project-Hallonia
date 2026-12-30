@@ -91,6 +91,8 @@ final class HarvestCrops implements Errand {
     private final Set<Block> skippedPlots = new HashSet<>();
     /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
     private final Set<Block> refusedPlots = new HashSet<>();
+    /** Those that went at two questions, and what each was: told at the end if it stands there again. */
+    private final Map<Block, String> goneAgain = new LinkedHashMap<>();
     /** Sentences for the owner's last line, about plants it had to leave. */
     private final List<String> notesForOwner = new ArrayList<>();
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
@@ -244,6 +246,10 @@ final class HarvestCrops implements Errand {
                 notesForOwner.add(RefusedWork.keptChanging("the " + describe()));
                 yield leavePlotUnharvested(worker);
             }
+            case GONE_AGAIN -> {
+                goneAgain.put(plot, describe());
+                yield leavePlotUnharvested(worker);
+            }
             case REFUSED -> leavePlotUnharvested(worker);
             // CANCELLED: the pause has already sent it back to the walk.
             case WORKING, RESTING, GONE, CANCELLED -> true;
@@ -310,6 +316,11 @@ final class HarvestCrops implements Errand {
         String plants = Plural.of(harvested, "plant");
         List<String> forOwner = new ArrayList<>(List.of("They harvested " + plants + "."));
         forOwner.addAll(notesForOwner);
+        goneAgain.forEach((block, crop) -> {
+            if (Crops.isRipe(block)) {
+                forOwner.add(RefusedWork.keptChanging("the " + crop));
+            }
+        });
         if (stop != Stop.PROTECTED_PLACE) {
             refusedWork.note().ifPresent(forOwner::add);
         }

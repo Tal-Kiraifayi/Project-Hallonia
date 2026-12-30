@@ -467,12 +467,13 @@ caught). With a real protection plugin and a client it is not tested: [manual
 test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
 `core`) and `ProtectedPlacesTest`.
 
-Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 29
-checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 751 in all, and change the expectations of
+Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 32
+checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 754 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
 in the companion's own name. Written and compiled, not yet run: Hypothesis, and so are their failures on the code
 before. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
-`AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`, `LogTallyTest`, `TreeRefusalTest`, `HarvestCropsTest`). Not
+`AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`, `LogTallyTest`, `TreeRefusalTest`, `HarvestCropsTest`,
+`PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all

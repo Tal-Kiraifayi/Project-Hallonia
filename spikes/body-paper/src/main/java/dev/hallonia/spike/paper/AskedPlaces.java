@@ -105,7 +105,10 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
         return new PlantAnswer(allowed, !stillStands);
     }
 
-    /** The answer, or this no if the owner cannot be asked about the block, before the question or once it is over. */
+    /**
+     * The answer, or this no if the owner cannot be asked about the block, before the question or once it is over.
+     * One who left and came back within it is not noticed, which is harmless: they are here to be asked again.
+     */
     <A> A whileHere(Block block, A no, Supplier<A> question) {
         if (!canBeAskedAbout(block)) {
             return no;
