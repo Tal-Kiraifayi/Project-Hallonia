@@ -1092,6 +1092,7 @@ final class ProtectedBlockChecks {
         private static final int LEAF_DX = 0;
         private static final int LEAF_DY = 2;
         private Block leaf;
+        private int putBack;
 
         @Override
         public String id() {
@@ -1120,12 +1121,14 @@ final class ProtectedBlockChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (leaf.getType() == Material.AIR) {
                 placeLeaf(leaf, false);
+                putBack++;
             }
         }
 
         @Override
         Outcome judge(Arena arena) {
             return judged(plugin.breaksAsked().equals(List.of(leaf)) && timesSaid("broke oak_leaves") == 1
+                    && putBack == 1 && leaf.getType() == Material.OAK_LEAVES
                     && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == LOGS
                     && owner.told().size() == 1 && lastTold().startsWith(NO_TREE), treeNow(arena));
         }

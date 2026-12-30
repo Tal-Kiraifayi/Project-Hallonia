@@ -48,6 +48,8 @@ final class StandInPlayer implements InvocationHandler {
     private final UUID id;
     private final String name;
     private final List<String> heard = new ArrayList<>();
+    /** When each line of {@link #heard} came, in the same order. */
+    private final List<Arrival> arrivals = new ArrayList<>();
     private final List<String> heardOffTheMainThread = new ArrayList<>();
     private final List<Inventory> opened = new ArrayList<>();
     private final Player player;
@@ -220,6 +222,15 @@ final class StandInPlayer implements InvocationHandler {
         respawnAt = standAt;
     }
 
+    /** The moment a line came: a {@link System#nanoTime} reading and the server's own tick. */
+    record Arrival(long nanos, int tick) {
+    }
+
+    /** When the line at {@code index} of {@link #heard} came. */
+    Arrival arrivalOf(int index) {
+        return arrivals.get(index);
+    }
+
     /** Every chat line sent to this player, as plain text, oldest first. */
     List<String> heard() {
         return heard;
@@ -339,6 +350,7 @@ final class StandInPlayer implements InvocationHandler {
     }
 
     private void hear(Object said) {
+        Arrival now = new Arrival(System.nanoTime(), Bukkit.getCurrentTick());
         List<String> lines = new ArrayList<>();
         if (said instanceof ComponentLike line) {
             lines.add(PlainTextComponentSerializer.plainText().serialize(line.asComponent()));
@@ -348,6 +360,7 @@ final class StandInPlayer implements InvocationHandler {
             lines.addAll(List.of(several));
         }
         heard.addAll(lines);
+        lines.forEach(line -> arrivals.add(now));
         if (!Bukkit.isPrimaryThread()) {
             heardOffTheMainThread.addAll(lines);
         }

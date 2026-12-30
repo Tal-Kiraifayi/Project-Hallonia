@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.GameTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.bukkit.Bukkit;
@@ -118,36 +119,40 @@ final class AiGoneChecks {
         }
 
         /**
-         * Waiting for a line that must come: the first line the owner hears after the first {@code heard} lines, due
+         * Waits for a line that must come: the first the owner hears after the first {@code heard} lines, due
          * {@code dueSeconds} from {@code since} (a {@link System#nanoTime} reading). It may be
          * {@link #LINE_LATE_LIMIT_SECONDS} late by the clock, or {@link #QUIET_TICKS} of the server's own ticks where
-         * those last longer: on a busy machine 5 seconds may hold no run of the question that tells it. The check fails,
-         * naming both limits, if none came by then. Returns the seconds from {@code since} to when it was seen, or to
-         * the limit on a miss (not a measurement).
+         * those last longer: on a busy machine 5 seconds may hold no run of the question that tells it. Judged by the
+         * moment the line came, not by when it was seen here; the check fails if it came later or not at all. Returns
+         * the seconds from {@code since} to that moment, or to the end of the wait if none came (not a measurement).
          */
         double firstLineDueIn(long dueSeconds, int heard, long since) throws Exception {
             long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
             long lateByTheClock = due + TimeUnit.SECONDS.toNanos(LINE_LATE_LIMIT_SECONDS);
-            boolean came = heardBefore(due, heard);
+            waitForALine(heard, () -> System.nanoTime() < due);
             int dueTick = onMain(Bukkit::getCurrentTick);
-            came = came || heardBefore(lateByTheClock, heard);
-            while (!came && onMain(Bukkit::getCurrentTick) - dueTick < QUIET_TICKS) {
-                came = heardBefore(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(POLL_MILLIS), heard);
+            waitForALine(heard, () -> System.nanoTime() < lateByTheClock
+                    || onMain(Bukkit::getCurrentTick) - dueTick <= QUIET_TICKS);
+            if (heardCount(owner) == heard) {
+                expect(false, "no line within " + LINE_LATE_LIMIT_SECONDS + " seconds and " + QUIET_TICKS
+                        + " ticks of when it was due");
+                return secondsBetween(since, System.nanoTime());
             }
-            expect(came, "no line within " + (dueSeconds + LINE_LATE_LIMIT_SECONDS) + " seconds and " + QUIET_TICKS
-                    + " ticks");
-            return (System.nanoTime() - since) / 1.0e9;
+            StandInPlayer.Arrival line = onMain(() -> owner.arrivalOf(heard));
+            expect(line.nanos() <= lateByTheClock || line.tick() - dueTick <= QUIET_TICKS, "the line came "
+                    + secondsBetween(due, line.nanos()) + " seconds and " + (line.tick() - dueTick)
+                    + " ticks after it was due");
+            return secondsBetween(since, line.nanos());
         }
 
-        /** True as soon as the owner has heard a line after the first {@code heard}; false once it is {@code until}. */
-        private boolean heardBefore(long until, int heard) throws Exception {
-            while (System.nanoTime() < until) {
-                if (!heardSince(owner, heard).isEmpty()) {
-                    return true;
-                }
+        private void waitForALine(int heard, Callable<Boolean> mayStillCome) throws Exception {
+            while (heardCount(owner) == heard && mayStillCome.call()) {
                 Thread.sleep(POLL_MILLIS);
             }
-            return !heardSince(owner, heard).isEmpty();
+        }
+
+        private static double secondsBetween(long from, long to) {
+            return (to - from) / 1.0e9;
         }
     }
 

@@ -491,9 +491,13 @@ final class PickupAskChecks {
         @Override
         Outcome judge(Arena arena) {
             List<Item> lying = stillLying();
-            int inPack = inPack(Material.FLINT) + inPack(Material.BRICK);
-            return judgedItems(pickups.asked().size() == 1 && inPack == 1 && lying.size() == 1
-                    && lying.getFirst().getLocation().distance(away) < AT_THE_PLACE, inPack + " of the 2 in the pack");
+            int flint = inPack(Material.FLINT);
+            int bricks = inPack(Material.BRICK);
+            boolean onlyTheAskedOne = pickups.asked().size() == 1
+                    && flint == (pickups.asked().getFirst().kind() == Material.FLINT ? 1 : 0) && flint + bricks == 1
+                    && lying.size() == 1 && !lying.getFirst().getUniqueId().equals(pickups.asked().getFirst().item());
+            return judgedItems(onlyTheAskedOne && lying.getFirst().getLocation().distance(away) < AT_THE_PLACE,
+                    flint + " flint and " + bricks + " bricks in the pack");
         }
     }
 }

@@ -468,7 +468,7 @@ caught). With a real protection plugin and a client it is not tested: [manual
 test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
 `core`) and `ProtectedPlacesTest`.
 
-Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 32
+Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 33
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 755 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
 in the companion's own name. Tested: GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five of five
