@@ -19,7 +19,8 @@ final class PickupAskChecks {
 
     static List<Check> all() {
         return List.of(new RefusedPickupLeavesTheItem(), new PickupGoesOnWhereOnlyItsBodyIsRefused(),
-                new ItemRemovedDuringTheAsk(), new ItemChangedDuringTheAsk(), new ThirdRefusedItemEndsTheJob());
+                new ItemRemovedDuringTheAsk(), new ItemChangedDuringTheAsk(), new ThirdRefusedItemEndsTheJob(),
+                new BodyKilledDuringTheAsk());
     }
 
     /** One ripe plant, an owner whose pickups a stand-in plugin judges. */
@@ -147,8 +148,8 @@ final class PickupAskChecks {
 
         @Override
         public String claim() {
-            return "Where a plugin cancels each pickup in the companion's own name but lets its owner pick up, the wheat"
-                    + " is picked up, and no question names the companion";
+            return "A control: where a plugin cancels each pickup in the companion's own name but lets its owner pick up,"
+                    + " the wheat is picked up, and every question names the owner and none the companion";
         }
 
         @Override
@@ -159,7 +160,7 @@ final class PickupAskChecks {
         @Override
         Outcome judge(Arena arena) {
             return picked(arena, wheatAskedAbout() == 1 && inPack(Material.WHEAT) == 1
-                    && lyingInArena(arena, Material.WHEAT) == 0);
+                    && lyingInArena(arena, Material.WHEAT) == 0 && pickups.onlyTheOwnerWasNamed());
         }
     }
 
@@ -197,8 +198,9 @@ final class PickupAskChecks {
 
         @Override
         public String claim() {
-            return "Where a listener makes the wheat 3 inside the question and allows the pickup: it is asked about"
-                    + " once, and the 3 are in the pack once, none lies there";
+            return "Where a listener makes the wheat 3 inside the question and allows the pickup: a yes holds for the"
+                    + " stack it was given for, so the 3 are asked about again, and are in the pack once, none lies"
+                    + " there";
         }
 
         @Override
@@ -209,8 +211,34 @@ final class PickupAskChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            return picked(arena, wheatAskedAbout() == 1 && inPack(Material.WHEAT) == MADE
-                    && lyingInArena(arena, Material.WHEAT) == 0);
+            return judged(wheatAskedAbout() == 2 && inPack(Material.WHEAT) == MADE
+                    && lyingInArena(arena, Material.WHEAT) == 0 && pickups.strays().isEmpty(),
+                    fieldNow(arena) + "; asked of the owner: " + pickups.asked());
+        }
+    }
+
+    private static final class BodyKilledDuringTheAsk extends PickupCheck {
+        @Override
+        public String id() {
+            return "pickup_a_listener_kills_the_body_during_the_ask_loses_no_item";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a listener kills the companion's body inside the question and allows the pickup: the wheat"
+                    + " is not written into the dead body's pack and taken off the ground, so that on the ground, in"
+                    + " the pack and in what the death dropped there is exactly the 1 wheat there was";
+        }
+
+        @Override
+        void script() {
+            pickups.duringTheFirstQuestionAbout(Material.WHEAT, item -> companion.body().setHealth(0.0));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return picked(arena, wheatAskedAbout() == 1 && inPack(Material.WHEAT) == 0
+                    && lyingInArena(arena, Material.WHEAT) == 1);
         }
     }
 }

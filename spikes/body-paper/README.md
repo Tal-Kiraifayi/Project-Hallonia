@@ -478,11 +478,14 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
-Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds four checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 760 in all (the fifth is below): the owner's pickup
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds six checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 761 in all (the fifth and sixth are below): the owner's pickup
 refused (the item lies there with the same count, asked once for each item, and the owner reads that they may not pick
-up N of the items), only the companion's body refused (the pickup goes on, and no question names the companion), and a
-listener that removes the item or changes its stack inside the question (nothing doubled or lost). The fifth is the
+up N of the items), only the companion's body refused (a control, not a test of a new rule: the pickup goes on, and every question names
+the owner and none the companion), and a listener that removes the item, or changes its stack inside the question (a
+yes holds for the stack it was given for, so the changed stack is asked about again; nothing doubled or lost). The
+sixth kills the body inside the question and allows the pickup: the wheat is neither in the dead body's pack nor gone
+from the ground, counted over ground, pack and what the death dropped. The fifth is the
 third refused item: three ripe plots whose drops the owner may not take end the harvest with one line, "they may not
 pick up 3 of the items here: ...", and the third plot stands. Not covered by any check: a leaf under a high drop that a
 plugin takes and restores is asked once (the per-position limit of `TreeHands#canBreak`, a point of the review of part

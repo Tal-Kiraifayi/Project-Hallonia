@@ -68,6 +68,16 @@ class AskedOnceTest {
         assertEquals(Answer.YES, asked.ask(item, () -> ask(Answer.YES)));
     }
 
+    /** A yes holds for the stack it was given for: the pickup forgets it when the stack is another, and asks again. */
+    @Test
+    void aForgottenYesIsAskedAgain() {
+        asked.ask(item, () -> ask(Answer.YES));
+        asked.forget(item);
+        assertEquals(Answer.NO, asked.ask(item, () -> ask(Answer.NO)));
+        assertEquals(2, questions);
+        assertTrue(asked.isRefused(item));
+    }
+
     /** An item nobody asked about is not refused. */
     @Test
     void anItemNotAskedAboutIsNotRefused() {

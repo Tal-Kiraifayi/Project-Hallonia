@@ -102,12 +102,12 @@ final class GatherWood implements Errand {
     private final int wanted;
     private final AskedOnce asked = new AskedOnce();
     private final RefusedWork refusedWork = new RefusedWork();
-    private final Pickup pickup = new Pickup(this::pickedUp, asked, refusedWork);
+    private final Pauses pauses = new Pauses();
+    private final Pickup pickup = new Pickup(this::pickedUp, asked, refusedWork, pauses);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
     private final TreeDrops drops = new TreeDrops(hands, leaves, asked);
     private final Felling felling = new Felling(hands, drops);
-    private final Pauses pauses = new Pauses();
     private final Set<Block> skippedFeet = new HashSet<>();
     /** The trees of which the owner has been told that they kept changing, by foot. */
     private final Set<Block> toldKeptChanging = new HashSet<>();
@@ -292,7 +292,8 @@ final class GatherWood implements Errand {
     private boolean finishTree(Worker worker) {
         // Counted before the replanting: a sapling that another plugin grows at once is not a tree left standing.
         int standing = logsLeftInTreeInHand();
-        // After the last refusal nothing more is asked, so nothing is planted either.
+        // After the last refusal of a tree, a plot or a planting nothing more is asked of blocks, so nothing is planted
+        // either; refused items alone do not stop it, and a planting is still asked.
         if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
             return true;
         }

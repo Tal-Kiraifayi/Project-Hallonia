@@ -49,10 +49,12 @@ answered on the server by `AskedPlaces`.
   above all: the pickup looks every tick. A refused item stays where it lies, is not counted as picked up, is not walked
   to, and does not stand for a log lying without room. Nothing is added to the count of refusals: the sentences the
   owner reads are those of the job, which already say what was cut and left lying.
-- **The item is looked at again after the question:** if it is gone, moved, or its stack changed, it is left for the
-  next tick, and the remembered answer is used for it as it is then. A listener that changes a stack inside the
-  question therefore gets the changed stack taken without a second question. The price: the owner was not asked about
-  that stack. A listener that removes the item costs nothing: it is not in the world to be taken.
+- **Everything is looked at again after the question:** the body valid and not dead, the job not paused or set aside
+  by a listener, the item valid, where it was and as it was. If not, nothing is taken, and the item lies where it is.
+  The tick's loop ends when the body or the job is gone. A yes holds for the stack it was given for: an item whose
+  amount or kind is another later (two drops merged, a listener changed it) is asked about again; a no holds for the
+  entity, and an entity counts once toward the three. After the limit the answer is none, and nothing is remembered.
+- **Items the owner threw are asked about too,** as a player's own pickup of them is by the same event.
 - An owner who cannot be asked is a no too, and is remembered like any no for the job; a job whose owner is away or
   far has stopped before then.
 

@@ -39,6 +39,11 @@ public final class AskedOnce {
         return answer;
     }
 
+    /** Forgets what was answered for this item, so that it is asked about again: a yes for a stack that is no more. */
+    public void forget(UUID item) {
+        answers.remove(item);
+    }
+
     public boolean isRefused(UUID item) {
         return answers.get(item) == Answer.NO;
     }

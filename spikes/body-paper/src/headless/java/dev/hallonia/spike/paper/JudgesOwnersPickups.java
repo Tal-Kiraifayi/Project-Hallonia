@@ -32,6 +32,7 @@ final class JudgesOwnersPickups implements Listener {
     private Consumer<Item> duringTheQuestion = item -> { };
     private final List<Asked> asked = new ArrayList<>();
     private final List<String> strays = new ArrayList<>();
+    private final List<UUID> namedInEvents = new ArrayList<>();
 
     JudgesOwnersPickups(UUID owner) {
         this.owner = owner;
@@ -68,6 +69,16 @@ final class JudgesOwnersPickups implements Listener {
         return asked;
     }
 
+    /** The entity every pickup event named, the companion's too: a control for the rule that only the owner is named. */
+    List<UUID> namedInEvents() {
+        return namedInEvents;
+    }
+
+    /** True if at least one event was seen and each of them named the owner. */
+    boolean onlyTheOwnerWasNamed() {
+        return !namedInEvents.isEmpty() && namedInEvents.stream().allMatch(owner::equals);
+    }
+
     List<String> strays() {
         return strays;
     }
@@ -79,6 +90,7 @@ final class JudgesOwnersPickups implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPickup(EntityPickupItemEvent event) {
+        namedInEvents.add(event.getEntity().getUniqueId());
         if (event.getEntity() instanceof Mannequin) {
             strays.add("EntityPickupItemEvent in a mannequin's name");
             event.setCancelled(refusesBody);

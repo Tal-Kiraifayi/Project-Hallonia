@@ -88,8 +88,8 @@ final class HarvestCrops implements Errand {
     private final BlockBreaker breaker = new BlockBreaker();
     private final AskedOnce asked = new AskedOnce();
     private final RefusedWork refusedWork = new RefusedWork();
-    private final Pickup pickup = new Pickup((item, amount) -> { }, asked, refusedWork);
     private final Pauses pauses = new Pauses();
+    private final Pickup pickup = new Pickup((item, amount) -> { }, asked, refusedWork, pauses);
     private final Set<Block> skippedPlots = new HashSet<>();
     /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
     private final Set<Block> refusedPlots = new HashSet<>();

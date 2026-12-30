@@ -4,16 +4,20 @@ import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.owner.Owner;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
 import org.bukkit.Location;
@@ -72,6 +76,11 @@ final class Pickup {
     private final ObjIntConsumer<UUID> onTaken;
     private final AskedOnce asked;
     private final RefusedWork refusedWork;
+    private final Pauses pauses;
+    /** The stack each yes was given for: a yes holds for that stack only, a no for the entity. */
+    private final Map<UUID, ItemStack> allowedFor = new HashMap<>();
+    /** The items already counted as a refusal: a no that is asked again is not counted again. */
+    private final Set<UUID> counted = new HashSet<>();
 
     Pickup() {
         this((item, amount) -> { });
@@ -79,24 +88,30 @@ final class Pickup {
 
     /** {@code onTaken} hears of each item on the ground it took from, and how many. */
     Pickup(ObjIntConsumer<UUID> onTaken) {
-        this(onTaken, new AskedOnce(), new RefusedWork());
+        this(onTaken, new AskedOnce(), new RefusedWork(), new Pauses());
     }
 
     /**
      * {@code asked} is the job's memory of what its owner may take; the job's drops look at it too. {@code refusedWork}
-     * hears of each item refused, once for each item entity, and of an owner who could not be asked.
+     * hears of each item refused, once for each item entity, and of an owner who could not be asked. {@code pauses} is
+     * the job's: a listener that sets the job aside inside a question makes the answer worth nothing.
      */
-    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork) {
+    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
         this.onTaken = onTaken;
         this.asked = asked;
         this.refusedWork = refusedWork;
+        this.pauses = pauses;
     }
 
     /** Call every tick the companion is free to pick things up. */
     void tick(Worker worker) {
         Mannequin body = worker.body();
         BoundingBox range = body.getBoundingBox().expand(REACH_SIDEWAYS, REACH_UP_AND_DOWN, REACH_SIDEWAYS);
+        BooleanSupplier paused = pauses.sinceNow();
         for (Entity near : body.getWorld().getNearbyEntities(range, Item.class::isInstance)) {
+            if (paused.getAsBoolean() || !isAlive(body)) {
+                return;
+            }
             take(worker, (Item) near);
         }
     }
@@ -218,22 +233,38 @@ final class Pickup {
      * which the answer is known. A no leaves it where it lies.
      */
     private boolean ownerMayTake(Worker worker, Item item, ItemStack lying) {
+        UUID id = item.getUniqueId();
         Location was = item.getLocation();
-        Answer answer = asked.ask(item.getUniqueId(), () -> askOwner(worker, item));
-        return answer == Answer.YES && !item.isDead() && item.isValid() && was.equals(item.getLocation())
-                && lying.equals(item.getItemStack());
+        if (allowedFor.containsKey(id) && !allowedFor.get(id).equals(lying)) {
+            asked.forget(id);
+            allowedFor.remove(id);
+        }
+        BooleanSupplier paused = pauses.sinceNow();
+        Answer answer = asked.ask(id, () -> askOwner(worker, item));
+        if (answer == Answer.YES) {
+            allowedFor.putIfAbsent(id, lying.clone());
+        }
+        // After the question all of it is looked at again: a listener may have killed or unloaded the body, set the
+        // job aside, or taken, moved or changed the item.
+        return answer == Answer.YES && !paused.getAsBoolean() && isAlive(worker.body()) && !item.isDead()
+                && item.isValid() && was.equals(item.getLocation()) && lying.equals(item.getItemStack());
+    }
+
+    private static boolean isAlive(Mannequin body) {
+        return body.isValid() && !body.isDead();
     }
 
     /**
      * The question, only when it comes first: a refusal is told to the job, an owner who could not be asked too, and
-     * neither is remembered as more than it was. After the job's last refusal nothing more is asked: the item stays.
+     * neither is remembered as more than it was. After the job's last refusal nothing more is asked, and the answer is
+     * none: the item stays, and nothing is remembered of it.
      */
     private Answer askOwner(Worker worker, Item item) {
         if (refusedWork.isTooMuch()) {
-            return Answer.NO;
+            return Answer.NO_ANSWER;
         }
         Answer answer = worker.owner().protectedPlaces().mayTake(item);
-        if (answer == Answer.NO) {
+        if (answer == Answer.NO && counted.add(item.getUniqueId())) {
             refusedWork.refused(RefusedWork.PICK_UP);
         } else if (answer == Answer.NO_ANSWER) {
             refusedWork.ownerIsAwayForItems();
