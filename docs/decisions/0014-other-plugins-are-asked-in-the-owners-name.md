@@ -107,15 +107,17 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
 - Not covered: doors, the game's spawn protection and the owner's game mode.
-- **A plugin that acts on a right click on a bed acts for the owner, but cannot move their respawn point.** EssentialsX
+- **A plugin that acts on a right click on a bed acts for the owner. Hallonia cancels the owner's synchronous Paper
+  spawn change during the bed question.** EssentialsX
   moves the clicker's respawn point to the clicked bed, if its `update-bed-at-daytime` is on (the default) and the
   player has `essentials.sethome.bed` (not given by default), at any time of day and unless an earlier listener has
   cancelled the click (Fact, its code at 9e34175d). That is now prevented on Paper: while the question about a bed is
   open, `RespawnPointKept` cancels every `PlayerSetSpawnEvent` for the owner (by unique id) at priority HIGHEST, and
   takes its listener off when the question ends or throws. Other players' events, and the owner's own before and
   after, are not touched. A cancelled event makes Paper's `ServerPlayer#setRespawnPosition` return before it changes
-  or says anything (Fact for the server's code, 26.3). Not run beside EssentialsX: Hypothesis. See LIM-27 in the
-  [known issues](../known-issues.md), mended in pull request 516.
+  or says anything (Fact for the server's code, 26.3). Not covered: a plugin that sets the point a tick later, or that
+  keeps a home of its own or counts the click; Paper raises `PlayerSpawnChangeEvent` first, which it could note. Not run
+  beside EssentialsX: Hypothesis. See LIM-27 in the [known issues](../known-issues.md), mended in pull request 516.
 - A protection plugin that refuses a bed may tell the owner so, as they lie in their own bed: once for each refused bed
   and companion.
 - Limits for beds: a claim made while the companion sleeps does not wake it. A companion that gets a new body in the
