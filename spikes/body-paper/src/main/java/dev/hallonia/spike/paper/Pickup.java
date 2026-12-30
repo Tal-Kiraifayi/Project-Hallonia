@@ -114,6 +114,11 @@ final class Pickup {
         return !paused.getAsBoolean() && isAlive(body);
     }
 
+    /** True once the job's last refusal has come: no item is asked about any more, so none is taken or walked to. */
+    boolean asksNoMore() {
+        return refusedWork.isTooMuch();
+    }
+
     private static BoundingBox reachOf(Mannequin body) {
         return body.getBoundingBox().expand(REACH_SIDEWAYS, REACH_UP_AND_DOWN, REACH_SIDEWAYS);
     }
@@ -268,7 +273,7 @@ final class Pickup {
      * none: the item stays, and nothing is remembered of it.
      */
     private Answer askOwner(Worker worker, Item item) {
-        if (refusedWork.isTooMuch()) {
+        if (asksNoMore()) {
             return Answer.NO_ANSWER;
         }
         Answer answer = worker.owner().protectedPlaces().mayTake(item);

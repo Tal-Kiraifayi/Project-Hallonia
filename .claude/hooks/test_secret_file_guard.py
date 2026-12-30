@@ -131,9 +131,11 @@ class RuleTableTest(GuardTestCase):
 
     def test_a_very_long_ordinary_command_is_judged_quickly(self):
         import time
-        start = time.monotonic()
+        # The guard runs in this process, so the processor time it uses is counted: a busy machine delays the clock
+        # but not this.
+        start = time.process_time()
         self.assertAllowed("echo " + "word " * 200000)
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.process_time() - start, 5)
 
     def test_a_name_inside_quotes_is_refused(self):
         self.assertRefusedByRow('cat "my folder/server.properties"', 4)

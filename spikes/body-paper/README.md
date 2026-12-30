@@ -478,8 +478,8 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
-Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds twelve checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 768
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds sixteen checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 772
 in all. Written, not yet run: Hypothesis, and so are their failures on the code before.
 
 | Check | What it shows |
@@ -496,6 +496,10 @@ in all. Written, not yet run: Hypothesis, and so are their failures on the code 
 | `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
 | `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
 | `third_refused_item_on_the_way_to_a_tree_ends_the_gathering` | Two refused items at its feet and a third on the way to a whole tree: the job ends before the first cut, the tree stands, nothing was asked for its logs |
+| `refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell` | A felled tree, no sapling in the pack, and a sapling lying at it that the owner may not pick up: the line says they could not replant, and not that no sapling fell. Hypothesis |
+| `after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to` | The third refused item at the first cut: the tree is felled whole, its logs are told as left lying, no leaf is asked for, no wait for a sapling is said, no item is walked to. Hypothesis |
+| `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. Hypothesis |
+| `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. Hypothesis |
 | `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way that a plugin puts back is cut once, and the walk ends when its own time is up |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
