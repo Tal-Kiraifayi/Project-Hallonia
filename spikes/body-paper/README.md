@@ -98,7 +98,7 @@ an empty pack: no iron kit, no 8 bread, and no bread later (owner decision of 20
 the demo's side effects, and why, is the design's table. What a player sees is a [manual
 plan](../../docs/manualTest_normalStart.md).
 
-`./gradlew normalStartCheck` (Hypothesis: not run yet), on a check server, shows the first half:
+`./gradlew normalStartCheck` (Tested, GitHub run 153 at af0e991b, 2026-12-30, five times), on a check server, shows the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
 difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It
 is not part of `headlessChecks`, whose totals stay as they are. It needs a server whose difficulty is not peaceful.
@@ -257,7 +257,7 @@ the plugin started with, and send their requests from threads of their own, neve
 | `loop_endpoint_refuses_foreign_origin` | A foreign `Origin` gets 403 and no body; no `Origin` and a `localhost` one are answered; a wrong `Host` gets 403, a body over 64 KiB 413, a `GET` 405 |
 | `loop_setting_out_of_range_logged` | `wait-seconds: 90` gives 45 and one line naming the key, 90 and 45; a mapping where the port goes gives 25580 and a line that says "a mapping"; an unknown key one line of its own; `ai-loop: 5` gives every default and one line |
 | `loop_off_opens_no_port` | With the AI endpoint turned off, the plugin starts, nothing listens on its port, the off line naming the port is logged, no task of the loop is left running on the server's scheduler (no clock, so no timer), and the companion still obeys typed orders (`hold`, then `follow`). With the clock started before the setting was read it failed. The port is picked as the check starts, just before it is probed; picked when the checks were built, another program could take it in between (known issue HAL-CHK-17) |
-| `loop_normal_start_with_no_setting_opens_no_port` | In a normal start with no `ai-loop.enabled` setting, nothing listens on the AI port, the one off line says how to switch it on, no task of the loop is left and the companion still obeys typed orders. Hypothesis: not run yet |
+| `loop_normal_start_with_no_setting_opens_no_port` | In a normal start with no `ai-loop.enabled` setting, nothing listens on the AI port, the one off line says how to switch it on, no task of the loop is left and the companion still obeys typed orders. Tested, GitHub server run 153 at af0e991b, 2026-12-30 (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52825003158>): the whole list in five of five passes |
 | `loop_tools_list_matches_the_file` | `tools/list` over HTTP serves the four tools, `wait_for_event`, `give_order`, `get_status` and `stop`, word for word as the repository's `ai/loop-tools.json` has them; the Gradle task passes the server that file's path, so the copy in the jar is not the reference |
 | `loop_refreshed_request_after_ai_order` | A request queued before an order from the AI comes back with the new version, a snapshot taken at delivery through the main-thread hand-off, and its `made_at` unchanged |
 | `loop_snapshot_reads_the_live_companion` | The snapshot's `held` is the item in the companion's hand (bread put there, not the sword in its pack's slot); it has no `walking` while the companion walks to work, and `following` while it walks after its owner; a waiting job has no `blocks_from_owner` once its owner is in another world; while dead, `hunger_state` reads as with no body and `owner.blocks_away` is left out |
@@ -415,7 +415,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `planting_takes_a_named_sapling_or_seed_out_of_the_pack` | Issue 450: 8 named saplings and 8 named seeds, no plain ones: one of each planted, 7 of each left. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `planting_whose_block_throws_leaves_the_sapling_in_the_pack_only` | Issue 450: the block throws just after the sapling stands: 8 in the pack and air again; planted again, 7 and the sapling. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `meal_whose_pack_throws_as_the_food_is_taken_keeps_every_piece` | Issue 450: 3 bread and a pack that throws just after one was taken out: 3 in the pack, none in hand; on the next try one is eaten. Tested in run 94 on 2026-12-27 (at fd2479ca) |
-| `normal_start_new_companion_has_empty_hands_and_pack` | A normal start's new companion has nothing in its hands, on its body or in its pack, nothing more after 150 ticks (no bread comes later), and a login with no record sets a pack with 3 dirt in it to empty, as the kit used to replace it (`NormalStartChecks`; the owner decision of 2026-12-29, relayed). Hypothesis: not run yet |
+| `normal_start_new_companion_has_empty_hands_and_pack` | A normal start's new companion has nothing in its hands, on its body or in its pack, nothing more after 150 ticks (no bread comes later), and a login with no record sets a pack with 3 dirt in it to empty, as the kit used to replace it (`NormalStartChecks`; the owner decision of 2026-12-29, relayed). Tested, GitHub server run 153 at af0e991b, 2026-12-30 (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52825003158>): the whole list in five of five passes |
 | `pickup_whose_ground_write_is_refused_leaves_every_log_on_the_ground` | Issue 450: the item on the ground throws as it is to be removed, and stays: 5 on the ground, none in the pack. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `drop_that_throws_once_the_item_lies_there_counts_as_dropped` | Issue 450: the world throws just after 5 snowballs lie there: nothing is thrown on, 5 on the ground. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `smelt_fuel_and_take_back_that_throw_leave_each_item_in_one_place` | Issue 450: a furnace slot that throws just after its write, as fuel goes in, as a log comes back to be burnt and as all logs come back: pack and furnace as they were each time. Tested in run 94 on 2026-12-27 (at fd2479ca) |
@@ -434,7 +434,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `backlog_typed_as_items_get_in_doubt_tells_of_no_old_work` | Issue 450: a job set aside, items in doubt, and `/companion backlog` before the next tick: the owner hears that nothing waits. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `drop_typed_as_items_get_in_doubt_tells_of_no_old_work` | Issue 450: the same with `/companion drop`: nothing waits, and no old job is said to be forgotten. Tested in run 94 on 2026-12-27 (at fd2479ca) |
 | `loop_stop_over_http` | `stop` with no AI attached answers `{"stopped": true}` and tells nothing. After a wait call, with a typed request queued: `stop` answers the same, the AI is gone at once, the queue is empty, the owner hears the line once and the companion keeps `hold`. `stop` again tells nothing. The next wait call attaches again and gets the next request typed. With `stop` not served it failed |
-| `logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing` | Issue 511: a 4-log oak cut with the drops on, one log put by the check into a walled pocket where it is given up and lies; then a 2-log oak where a plugin switches the drops off and drops one log itself; 6 logs asked for. The owner reads "picked up 4 logs", 1 left lying and 1 that dropped nothing, and the job ends for want of a tree, not at the count (`ProtectedBlockChecks`). Hypothesis: not run yet; written to fail on the code that noted the logs left only after a log was cut with its drops off |
+| `logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing` | Issue 511: a 4-log oak cut with the drops on, one log put by the check into a walled pocket where it is given up and lies; then a 2-log oak where a plugin switches the drops off and drops one log itself; 6 logs asked for. The owner reads "picked up 4 logs", 1 left lying and 1 that dropped nothing, and the job ends for want of a tree, not at the count (`ProtectedBlockChecks`). Tested, GitHub server run 153 at af0e991b, 2026-12-30 (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52825003158>): the whole list in five of five passes; written to fail on the code that noted the logs left only after a log was cut with its drops off |
 
 
 The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through the game `DecisionLogGameChecks`), read the day files back and parse every line. Each was seen failing on a broken copy of the code.
@@ -486,7 +486,7 @@ known gaps. 22 planted faults in runs 149 and 150 were each caught by the check 
 | Check | What it shows |
 |---|---|
 | `refused_pickup_leaves_the_item_and_asks_once_per_item` | The owner's pickup refused: the item lies there with the same count, each is asked about once, and the owner reads that they may not pick up N of the items |
-| `pickup_goes_on_where_a_plugin_refuses_only_the_companions_body` | A control, not a test of a new rule: the pickup goes on, and every question names the owner and none the companion |
+| `pickup_goes_on_where_a_plugin_refuses_only_the_companions_body` | A control, not a test of a new rule: the pickup goes on, and every question about the wheat names the owner and none the companion |
 | `pickup_item_a_listener_removes_during_the_ask_is_not_doubled` | A listener removes the item inside the question and allows: it is nowhere |
 | `pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is` | A listener changes the stack inside the question and allows: the changed stack is asked about again, nothing doubled or lost |
 | `third_refused_item_ends_the_harvest_with_one_line` | Three ripe plots whose drops the owner may not take: one line, "they may not pick up 3 of the items here: ...", and the third plot stands |
@@ -502,7 +502,8 @@ known gaps. 22 planted faults in runs 149 and 150 were each caught by the check 
 | `after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to` | The third refused item at the first cut: the tree is felled whole (a full pack would end the job first), its logs are told as left lying, no leaf is asked for, no wait for a sapling is said, the body never comes within 2 blocks of the far item, and the 3 logs counted as left lying are the 3 that lie. |
 | `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. |
 | `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. |
-| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up, not before `Approach.MOST_WALKING_TICKS` ticks after the cut |
+| `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing` | A 4-log oak all cut, its logs lying 3 blocks from the trunk, and a leaf in the way back that a plugin puts back: the leaf is asked for once, the walk ends when its own time is up, nothing is planted and the sapling stays in the pack. Hypothesis: not run yet |
 | `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
@@ -521,6 +522,20 @@ five of five passes, the other four the known gaps
 (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52825003158>). Run 151 at ad656a17 came before the last
 three below (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52815026154>).
 The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
+
+Daily batch of 2026-12-30 (tests and documents only): one new check,
+`leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing`
+(`ProtectedBlockChecks`), so the list is 798 in all, 794 expected to pass and the same 4 known gaps. Hypothesis until the
+next server run. Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
+`Approach.MOST_WALKING_TICKS`; the two respawn point checks count exactly the strays they raise themselves.
+
+Planted faults of the batch, not run yet (the check that must fail is Hypothesis until a server run):
+
+| No. | File | Fault | Check that must fail |
+|---|---|---|---|
+| 15 | `GatherWood` | after a cut leaf it goes to work on arriving whether or not a log is in reach | `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing` |
+| 16 | `GatherWood` | the walk is given up at once when a leaf was cut and no log is in reach | `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` and `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing` |
+| 17 | `AskedPlaces` | a `PlayerSetSpawnEvent` for the owner is raised after the click on a bed | `respawn_point_a_plugin_sets_during_the_ask_stays` and `respawn_point_set_after_the_ask_is_not_touched` |
 
 | Check | What it shows |
 |---|---|

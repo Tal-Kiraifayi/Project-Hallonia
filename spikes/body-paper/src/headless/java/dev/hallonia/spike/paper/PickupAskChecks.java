@@ -172,7 +172,8 @@ final class PickupAskChecks {
         @Override
         public String claim() {
             return "A control: where a plugin cancels each pickup in the companion's own name but lets its owner pick up,"
-                    + " the wheat is picked up, and every question names the owner and none the companion";
+                    + " the wheat is picked up, and every question about the wheat names the owner and none the"
+                    + " companion";
         }
 
         @Override

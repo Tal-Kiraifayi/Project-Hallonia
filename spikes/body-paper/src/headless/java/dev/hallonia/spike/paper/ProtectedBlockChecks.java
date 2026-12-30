@@ -72,7 +72,7 @@ final class ProtectedBlockChecks {
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
                 new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true),
                 new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafFarFromTheTree(true),
-                new LeafFarFromTheTree(false));
+                new LeafFarFromTheTree(false), new LeafOnTheWayBackAfterTheLastLog());
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -99,6 +99,11 @@ final class ProtectedBlockChecks {
                             + " placings; wrong questions: %s; owner told: %s; log: %s", detail,
                     plugin.breaksAsked().size(),
                     plugin.placesAsked().size(), plugin.strays(), owner.told(), log()));
+        }
+
+        /** The tick of the first line that starts so: {@code before} if one was seen already, else -1. */
+        final int firstTickOf(String start, int before, int tick, List<String> fresh) {
+            return before >= 0 || fresh.stream().noneMatch(line -> line.startsWith(start)) ? before : tick;
         }
 
         final boolean toldOnly(String line) {
@@ -1103,6 +1108,8 @@ final class ProtectedBlockChecks {
         private final boolean isPutBack;
         private Block leaf;
         private int putBack;
+        private int brokeAt = -1;
+        private int gaveUpAt = -1;
 
         LeafFarFromTheTree(boolean isPutBack) {
             this.isPutBack = isPutBack;
@@ -1145,6 +1152,8 @@ final class ProtectedBlockChecks {
                 placeLeaf(leaf, false);
                 putBack++;
             }
+            brokeAt = firstTickOf("broke oak_leaves", brokeAt, tick, fresh);
+            gaveUpAt = firstTickOf("cannot get to the ", gaveUpAt, tick, fresh);
         }
 
         @Override
@@ -1159,7 +1168,10 @@ final class ProtectedBlockChecks {
             return judged(plugin.breaksAsked().equals(List.of(leaf)) && timesSaid("broke oak_leaves") == 1
                     && putBack == 1 && leaf.getType() == Material.OAK_LEAVES
                     && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == LOGS
-                    && owner.told().size() == 1 && lastTold().startsWith(NO_TREE), treeNow(arena));
+                    && brokeAt >= 0 && gaveUpAt - brokeAt >= Approach.MOST_WALKING_TICKS
+                    && owner.told().size() == 1 && lastTold().startsWith(NO_TREE),
+                    treeNow(arena) + Checks.fmt("; leaf broke at tick %d, the walk was given up at tick %d (at least"
+                            + " %d ticks after)", brokeAt, gaveUpAt, Approach.MOST_WALKING_TICKS));
         }
 
         @Override
@@ -1167,6 +1179,106 @@ final class ProtectedBlockChecks {
             super.tidyUp(arena);
             leaf.setType(Material.AIR);
             arena.block(LEAF_DX, LEAF_DY + 1, 0, Material.AIR);
+        }
+    }
+
+    /**
+     * Every log of the tree is cut and the logs lie 3 blocks from the trunk, out of its work distance. When the last
+     * is picked up, a leaf appears at head height between the body and the trunk, under a spruce log so that it does
+     * not decay. Walking back, the body cuts it, a plugin puts it back each time, and the walk ends when its time is
+     * up: with the tree felled that is no tree to work at, so nothing is planted and the sapling stays in the pack
+     * ({@code GatherWood#approach}: it goes to work after a leaf only if a log is in reach). Written to fail on the
+     * code that goes to work after the leaf whether or not a log is in reach: Hypothesis until run.
+     */
+    private static final class LeafOnTheWayBackAfterTheLastLog extends JudgedTree {
+        private static final int LAID_DX = 3;
+        private static final double NEAR_THE_TRUNK = 2.5;
+        private Block leaf;
+        private Block keeper;
+        private int putBack;
+        private int brokeAt = -1;
+        private int gaveUpAt = -1;
+
+        @Override
+        public String id() {
+            return "leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak all of whose logs are cut, their drops lying 3 blocks from the trunk, and a leaf in"
+                    + " the way back to it that a plugin lets the owner cut and puts back each time: the leaf is asked"
+                    + " for once, the walk ends when its own time is up, nothing is planted and the sapling stays in"
+                    + " the pack";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        void script() {
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            Location trunk = foot.getLocation().add(0.5, 0.5, 0.5);
+            Location laid = foot.getRelative(LAID_DX, 0, 0).getLocation().add(0.5, 0.0, 0.5);
+            for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG)) {
+                drop.teleport(laid);
+                drop.setVelocity(new Vector());
+            }
+            if (leaf == null && inPack(Material.OAK_LOG) == LOGS) {
+                putLeafBetween();
+            }
+            if (leaf != null && leaf.getType() == Material.AIR) {
+                placeLeaf(leaf, false);
+                putBack++;
+            }
+            brokeAt = firstTickOf("broke oak_leaves", brokeAt, tick, fresh);
+            gaveUpAt = firstTickOf("cannot get to the ", gaveUpAt, tick, fresh);
+        }
+
+        /** One block towards the trunk from where the body stands, at head height; none if it stands by the trunk. */
+        private void putLeafBetween() {
+            Block here = body().getLocation().getBlock();
+            if (Math.abs(foot.getX() - here.getX()) < 2) {
+                return;
+            }
+            leaf = here.getRelative(Integer.signum(foot.getX() - here.getX()), 1, 0);
+            keeper = leaf.getRelative(0, 1, 0);
+            placeLeaf(leaf, false);
+            keeper.setType(Material.SPRUCE_LOG, false);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean walkEnded = brokeAt >= 0 && gaveUpAt - brokeAt >= Approach.MOST_WALKING_TICKS;
+            return judged(leaf != null && plugin.breaksAsked().size() == LOGS + 1
+                    && plugin.breaksAsked().getLast().equals(leaf) && timesSaid("broke oak_leaves") == 1
+                    && putBack == 1 && leaf.getType() == Material.OAK_LEAVES && walkEnded
+                    && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == 0
+                    && foot.getType() == Material.AIR && inPack(Material.OAK_SAPLING) == 1
+                    && inPack(Material.OAK_LOG) == LOGS && owner.told().size() == 1 && lastTold().startsWith(NO_TREE),
+                    treeNow(arena) + Checks.fmt("; leaf laid: %b, put back %d time(s), broke at tick %d, the walk was"
+                            + " given up at tick %d (at least %d ticks after)", leaf != null, putBack, brokeAt,
+                            gaveUpAt, Approach.MOST_WALKING_TICKS));
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            if (leaf != null) {
+                leaf.setType(Material.AIR);
+                keeper.setType(Material.AIR);
+            }
         }
     }
 
