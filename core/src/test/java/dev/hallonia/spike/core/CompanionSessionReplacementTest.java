@@ -65,7 +65,7 @@ class CompanionSessionReplacementTest {
                 FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);
                 made.add(body);
                 staging.accept(body);
-                return body;
+                return Optional.of(body);
             }, new FakeGround().with(WORLD, new BlockWorld().floor(-20, -20, 20, 20)), body -> onBodyMade.accept(body),
             lines::add);
     private final MemberMaker<Owner, SessionCompanion<FakeBody>> staged = new MemberMaker<>() {
