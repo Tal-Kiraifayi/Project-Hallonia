@@ -71,11 +71,12 @@ final class ProtectedBlockChecks {
                 new LogTurnedAtEachAsk(Verdict.CANCEL), new LogTurnedAtEachAsk(Verdict.ALLOW), new MixedRefusals(),
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
                 new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true),
-                new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing());
+                new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafFarFromTheTree(true),
+                new LeafFarFromTheTree(false));
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
-    private abstract static class JudgedCheck extends GatherChecks.GatherCheck {
+    abstract static class JudgedCheck extends GatherChecks.GatherCheck {
         StandInPlayer player;
         JudgesOwnersBlocks plugin;
 
@@ -125,11 +126,15 @@ final class ProtectedBlockChecks {
 
         @Override
         void scene(Arena arena) {
-            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            foot = plantTree(arena, treeDx(), 0, LOGS);
             startJudged(arena);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
             script();
+        }
+
+        int treeDx() {
+            return TREE_DX;
         }
 
         /** What the plugin says, and what happens while it is asked. */
@@ -145,7 +150,7 @@ final class ProtectedBlockChecks {
     }
 
     /** The same with a row of ripe wheat and seeds enough in the pack. */
-    private abstract static class JudgedField extends JudgedCheck {
+    abstract static class JudgedField extends JudgedCheck {
         static final int SEEDS = 8;
         List<Block> plots;
 
@@ -1084,6 +1089,84 @@ final class ProtectedBlockChecks {
             return judged(told && plugin.breaksAsked().size() == (takesThemItself ? 2 : 1) * LOGS
                     && plugin.breaksAsked().stream().distinct().count() == LOGS
                     && logsStanding(foot, LOGS) == LOGS - 1, treeNow(arena));
+        }
+    }
+
+    /**
+     * A leaf at head height on the way to a tree no log of which is in reach from there, under a spruce log so that it
+     * does not decay. Cutting it is not arriving: with the way clear it walks on, with the leaf put back it can't.
+     */
+    private static final class LeafFarFromTheTree extends JudgedTree {
+        private static final int FAR_TREE_DX = 6;
+        private static final int LEAF_DX = 0;
+        private static final int LEAF_DY = 2;
+        private final boolean isPutBack;
+        private Block leaf;
+        private int putBack;
+
+        LeafFarFromTheTree(boolean isPutBack) {
+            this.isPutBack = isPutBack;
+        }
+
+        @Override
+        public String id() {
+            return isPutBack ? "leaf_in_the_way_put_back_after_the_cut_is_asked_for_once"
+                    : "leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on";
+        }
+
+        @Override
+        public String claim() {
+            return "A leaf at head height on the way to a 4-log oak that is out of reach from there, "
+                    + (isPutBack ? "which a plugin lets the owner cut and puts back each time: it is asked for once,"
+                    + " the walk ends when its own time is up, and the 4 logs stand"
+                    : "which the owner may cut: it is cut, the walk goes on, and the oak is felled whole");
+        }
+
+        @Override
+        int treeDx() {
+            return FAR_TREE_DX;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            super.scene(arena);
+            leaf = blockAt(arena, LEAF_DX, LEAF_DY, 0);
+            placeLeaf(leaf, false);
+            arena.block(LEAF_DX, LEAF_DY + 1, 0, Material.SPRUCE_LOG);
+        }
+
+        @Override
+        void script() {
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (isPutBack && leaf.getType() == Material.AIR) {
+                placeLeaf(leaf, false);
+                putBack++;
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return isPutBack ? judgePutBack(arena) : judged(plugin.breaksAsked().size() == 1 + LOGS
+                    && plugin.breaksAsked().getFirst().equals(leaf) && timesSaid("broke oak_leaves") == 1
+                    && timesSaid("cannot get to the ") == 0 && logsStanding(foot, LOGS) == 0
+                    && foot.getType() == Material.OAK_SAPLING && owner.told().size() == 1, treeNow(arena));
+        }
+
+        private Outcome judgePutBack(Arena arena) {
+            return judged(plugin.breaksAsked().equals(List.of(leaf)) && timesSaid("broke oak_leaves") == 1
+                    && putBack == 1 && leaf.getType() == Material.OAK_LEAVES
+                    && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == LOGS
+                    && owner.told().size() == 1 && lastTold().startsWith(NO_TREE), treeNow(arena));
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            leaf.setType(Material.AIR);
+            arena.block(LEAF_DX, LEAF_DY + 1, 0, Material.AIR);
         }
     }
 

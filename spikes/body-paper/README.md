@@ -325,7 +325,7 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 
 | Check | What an AI app or the owner would see |
 |---|---|
-| `loop_attached_ai_gone_tells_the_owner_once` | Criterion 2: one wait call over HTTP, then nothing. 60 to 65 seconds after the call the owner hears "Ranger's AI has gone. They keep their last order." once and nothing else, the AI is no longer attached, and the companion keeps `hold`. With the clock never saying gone it failed, the owner hearing nothing |
+| `loop_attached_ai_gone_tells_the_owner_once` | Criterion 2: one wait call over HTTP, then nothing. 60 to 65 seconds after the call (on a slow server 41 of its ticks after the 60) the owner hears "Ranger's AI has gone. They keep their last order." once and nothing else, the AI is no longer attached, and the companion keeps `hold`. With the clock never saying gone it failed, the owner hearing nothing |
 | `loop_never_attached_no_gone_line` | Criterion 2: no AI ever attached. In 65 seconds and the server's next 41 ticks the owner hears nothing and nothing is attached; the companion keeps `hold`. With the clock saying gone though no AI had attached it failed, the line told again every second |
 | `loop_ai_app_closed_companion_leaves_after_the_count` | Issue 420: one wait call, then nothing, on a clock the check moves. Nothing is told at 119 seconds; at 120 the gone line and the companion keeps `hold`; still there at 199; at 200 the line that they left with their pack, and they are put away; 600 more seconds of silence bring nothing back. Tested in run 52039644966 on 84c7c91f, and again in run 99 on 2026-12-27 (at 305c56bf) |
 | `loop_ai_app_contact_during_the_count_moves_it_on` | Issue 420: gone at 120, a `get_status` at 150; the companion is there at 200 and at 349 and has left at 350. Tested in run 52039644966 on 84c7c91f, and again in run 99 on 2026-12-27 (at 305c56bf) |
@@ -468,14 +468,46 @@ caught). With a real protection plugin and a client it is not tested: [manual
 test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
 `core`) and `ProtectedPlacesTest`.
 
-Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 32
+Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 33
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 755 in all, and change the expectations of
 three: `gather_asks_before_block_change`, `gather_tells_logs_left_standing` and `harvest_crops`, which counted events
-in the companion's own name. Written and compiled, not yet run: Hypothesis, and so are their failures on the code
-before. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
+in the companion's own name. Tested: GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five of five
+passes, only the 4 known gaps failed; NeoForge 82 in five of five; reload 3 in four of four. Their failures on the code
+before are not seen. The rules that need no server are unit tests, which ran (`RefusedDeedsTest`, `PausesTest`, `RefusedWorkTest`,
 `AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`, `LogTallyTest`, `TreeRefusalTest`, `HarvestCropsTest`,
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
+
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds twelve checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and two more of the blocks (`ProtectedBlockChecks`), 769
+in all. Hypothesis until a run in which all of them pass, and so are their failures on the code before.
+
+| Check | What it shows |
+|---|---|
+| `refused_pickup_leaves_the_item_and_asks_once_per_item` | The owner's pickup refused: the item lies there with the same count, each is asked about once, and the owner reads that they may not pick up N of the items |
+| `pickup_goes_on_where_a_plugin_refuses_only_the_companions_body` | A control, not a test of a new rule: the pickup goes on, and every question names the owner and none the companion |
+| `pickup_item_a_listener_removes_during_the_ask_is_not_doubled` | A listener removes the item inside the question and allows: it is nowhere |
+| `pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is` | A listener changes the stack inside the question and allows: the changed stack is asked about again, nothing doubled or lost |
+| `third_refused_item_ends_the_harvest_with_one_line` | Three ripe plots whose drops the owner may not take: one line, "they may not pick up 3 of the items here: ...", and the third plot stands |
+| `pickup_a_listener_kills_the_body_during_the_ask_loses_no_item` | The body killed inside the question, the pickup allowed: the wheat is neither in the dead body's pack nor gone from the ground. Judged as the death ends the job |
+| `pickup_item_a_listener_delays_during_the_ask_lies_there` | A listener allows and sets a pickup delay: the item lies there |
+| `pickup_item_a_listener_reserves_during_the_ask_lies_there` | A listener allows and reserves the item for somebody else: it lies there |
+| `pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there` | A listener allows and moves the item to where pickups are refused: no yes is kept, so it is asked about once more, and lies there |
+| `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
+| `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
+| `third_refused_item_on_the_way_to_a_tree_ends_the_gathering` | Two refused items at its feet and a third on the way to a whole tree: the job ends before the first cut, the tree stands, nothing was asked for its logs |
+| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
+
+Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
+(`@ApiStatus.Internal`, read with `javap` in the API 26.3.build.273-stable): it can change with a version.
+
+Not covered by any check: a leaf under a high drop that a plugin takes and restores is asked once (the per-position
+limit of `TreeHands#canBreak`, a point of the review of part 2): the scene needs a drop resting on a leaf and a plugin
+that restores it after the break, and could not be written without a server to try it on. The rule that only a refusal
+is remembered, not a yes and not an owner who could not be asked, is a unit test (`AskedOnceTest`, in `core`); so are
+the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`) and the add to a stack with no room
+(`PackStoreTest`).
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

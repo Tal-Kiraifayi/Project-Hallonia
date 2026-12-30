@@ -128,6 +128,7 @@ final class Checks {
         checks.addAll(RequestReachChecks.all());
         checks.addAll(ProtectedFurnaceChecks.all());
         checks.addAll(ProtectedBlockChecks.all());
+        checks.addAll(PickupAskChecks.all());
         return checks;
     }
 

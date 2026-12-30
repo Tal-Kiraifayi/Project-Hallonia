@@ -6,7 +6,7 @@
   defaults (Saltzer and Schroeder); a marked event class (mcMMO's practice).
 - **Disposition:** Adopt the events, the default and the marking. Deviate from the public API for the constructors,
   and from the event the game raises for a change by something that is not a player (`EntityChangeBlockEvent`).
-- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 3 and 5.
+- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 5.
 
 Labels: **Fact** is read in code or documentation. **Tested** is seen in a run. **Hypothesis** is not.
 
@@ -26,6 +26,7 @@ answered on the server by `AskedPlaces`.
 | May they use this furnace? | `PlayerInteractEvent`, a right click with nothing in the hand | the block's use denied |
 | May they break this block? | `CompanionBreaksBlockEvent`, a class of ours under `BlockBreakEvent` | cancelled; drops switched off is a yes without drops |
 | May they plant here? | `BlockPlaceEvent`, with the plant standing there for the question | cancelled, or `canBuild()` false |
+| May they take this item off the ground? | `EntityPickupItemEvent`, the owner as its entity, never the companion | cancelled; the item stays where it lies |
 
 - **No answer is a no.** An owner who is offline or in another world cannot be asked. They read a sentence of its own.
   That is looked at again after the question: a listener may have moved them, and a later one judged the wrong place.
@@ -43,6 +44,24 @@ answered on the server by `AskedPlaces`.
   has cut is none; they are counted together, also over a time set aside. The owner reads of refusals once, in the
   line that says the job has stopped.
 - Nothing is raised in the companion's own name for a block any more.
+- **An item is asked about before it is taken,** on a gather or harvest job, once it is one to take (free, its delay
+  run out, in reach, room in the pack) and before anything is moved. A no is remembered for the job and the item
+  entity, as the pickup looks every tick: a refused item is asked about once, stays where it lies, is not counted as
+  picked up, is not walked to, does not stand for a log lying without room, and counts once toward the three refusals
+  that end the job.
+- **A yes is never remembered.** It holds for that tick, for the item where it lay and as it was. One that a listener
+  allowed and moved, changed or reserved is not taken then, and is asked about again if it can be taken later. Without
+  such a listener no item is asked about twice after a yes: some of it is taken at once, and what still lies there
+  found no room, which is looked at before the question. A listener that allows and moves or changes an item at every
+  question is asked on every tick while the item is in reach: not supported.
+- **Everything is looked at again after the question:** the body valid and not dead, the job not paused or set aside
+  by a listener, and all that made the item one to take, its reach, owner, thrower and delay among them. If not,
+  nothing is taken, and the item lies where it is. The next item of the same tick is looked at in the same way before
+  it is asked about. The tick ends, the job's own step too, when the body or the job is gone. After the limit the answer
+  is none, and nothing is remembered.
+- **Items the owner threw are asked about too,** as a player's own pickup of them is by the same event.
+- An owner who cannot be asked is a no for that moment, not a refusal: it is not remembered for the item and does not
+  count toward the three. The job ends with a sentence of its own (below).
 
 ## Consequences
 
@@ -52,10 +71,23 @@ answered on the server by `AskedPlaces`.
 - An anti-cheat, or a plugin that fells a whole tree for one break, may react to a break far from the owner
   (Hypothesis).
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
-- The constructors of the three events are marked internal by Paper and can change with a version. One unit holds
+- The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
-- Not covered: picking up items, beds, doors, the game's spawn protection and the owner's game mode.
-- Headless checks are written and compiled, not run; nothing has been run beside a real protection plugin: Hypothesis.
+- Not covered: beds, doors, the game's spawn protection and the owner's game mode.
+- **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
+  is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
+  stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
+  here." After the third no item is asked about; they stay. The job ends before the
+  first log of another tree, or another plot, is cut, also while the companion walks there. A tree it has cut from is
+  finished and a harvested plot planted again first: it is only a refused block that stops asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
+  ends at the same place with "they may not pick up items here while you are away: what you may do here can only be
+  asked while you are in this world".
+- A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or
+  skill plugin may count them (Hypothesis).
+- Headless checks of steps 1 to 3 and 5 are Tested (GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five
+  of five passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). The checks of step 4
+  (pickup) are written and compiled, not run: Hypothesis. Nothing has been run beside a real protection plugin:
+  Hypothesis.
 
 ## Alternatives
 

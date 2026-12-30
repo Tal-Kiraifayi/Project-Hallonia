@@ -1085,7 +1085,7 @@ classDiagram
         +pause(Worker) void
     }
     class Pickup {
-        +tick(Worker) void
+        +tick(Worker) boolean
         +taken(Predicate) int
     }
     class TreeHands {

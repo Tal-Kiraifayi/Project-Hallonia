@@ -14,12 +14,42 @@ final class RefusedWork {
     /** The stop's reason for the log once the refusals are too many. */
     static final String TOO_MANY_FOR_LOG = "refused " + RefusedDeeds.LIMIT + " times";
 
-    private final RefusedDeeds refused = new RefusedDeeds();
-    private boolean ownerAway;
+    /** An item on the ground the owner may not take: one refusal for each item entity, as a tree is one for a tree. */
+    static final Deed PICK_UP = new Deed("pick up", "items");
+    /** Why the job stops when the owner could not be asked about an item (the owner's wording of 2026-12-30). */
+    static final GatherStop.Reason ITEMS_AWAY = new GatherStop.Reason("owner cannot be asked",
+            ProtectedPlaces.mayNotWhileAway("they", "pick up items"));
 
-    /** Another plugin does not let the owner do this here. */
+    private final RefusedDeeds refused = new RefusedDeeds();
+    /** The same without the items: whether a planting may still be asked. */
+    private final RefusedDeeds blocks = new RefusedDeeds();
+    private boolean ownerAway;
+    private boolean ownerAwayForItems;
+
+    /** Another plugin does not let the owner do this here. Items after the limit are not counted. */
     void refused(Deed deed) {
+        if (PICK_UP.equals(deed)) {
+            if (!refused.limitReached()) {
+                refused.refused(deed);
+            }
+            return;
+        }
         refused.refused(deed);
+        blocks.refused(deed);
+    }
+
+    /** The owner could not be asked about an item. */
+    void ownerIsAwayForItems() {
+        ownerAwayForItems = true;
+    }
+
+    boolean isOwnerAwayForItems() {
+        return ownerAwayForItems;
+    }
+
+    /** True once trees, plots and plantings alone are refused too often: nothing more is asked of the blocks. */
+    boolean blocksAreTooMuch() {
+        return blocks.limitReached();
     }
 
     /** The owner could not be asked. */
@@ -30,6 +60,7 @@ final class RefusedWork {
     /** The job was set aside: whether its owner can be asked is looked at afresh. What was refused stays counted. */
     void pause() {
         ownerAway = false;
+        ownerAwayForItems = false;
     }
 
     boolean isOwnerAway() {

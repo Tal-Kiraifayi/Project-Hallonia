@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
@@ -85,9 +86,10 @@ final class HarvestCrops implements Errand {
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
-    private final Pickup pickup = new Pickup();
-    private final Pauses pauses = new Pauses();
+    private final AskedOnce asked = new AskedOnce();
     private final RefusedWork refusedWork = new RefusedWork();
+    private final Pauses pauses = new Pauses();
+    private final Pickup pickup = new Pickup((item, amount) -> { }, asked, refusedWork, pauses);
     private final Set<Block> skippedPlots = new HashSet<>();
     /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
     private final Set<Block> refusedPlots = new HashSet<>();
@@ -95,7 +97,7 @@ final class HarvestCrops implements Errand {
     private final Map<Block, String> goneAgain = new LinkedHashMap<>();
     /** Sentences for the owner's last line, about plants it had to leave. */
     private final List<String> notesForOwner = new ArrayList<>();
-    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS, asked);
     private Step step = Step.SEEK;
     private int stepTicks;
     private Block plot;
@@ -150,11 +152,17 @@ final class HarvestCrops implements Errand {
 
     @Override
     public boolean tick(Worker worker) {
-        pickup.tick(worker);
+        if (!pickup.tick(worker)) {
+            // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
+            return true;
+        }
         if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
         }
         stepTicks++;
+        if ((step == Step.APPROACH || step == Step.HARVEST) && hasStoppedForItsOwner(worker)) {
+            return false;
+        }
         return switch (step) {
             case SEEK -> seek(worker);
             case APPROACH -> approach(worker);
@@ -184,11 +192,8 @@ final class HarvestCrops implements Errand {
         if (harvested >= wanted) {
             return stop(worker, Stop.COUNT_REACHED);
         }
-        if (refusedWork.isOwnerAway()) {
-            return stop(worker, Stop.OWNER_AWAY);
-        }
-        if (refusedWork.isTooMuch()) {
-            return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        if (hasStoppedForItsOwner(worker)) {
+            return false;
         }
         if (worker.pack().getInventory().firstEmpty() < 0) {
             return stop(worker, Stop.PACK_FULL);
@@ -200,6 +205,20 @@ final class HarvestCrops implements Errand {
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
         walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
+        return true;
+    }
+
+    /** Stops the errand, and is true, if its owner cannot be asked or its last refusal has come. */
+    private boolean hasStoppedForItsOwner(Worker worker) {
+        if (refusedWork.isOwnerAway()) {
+            stop(worker, Stop.OWNER_AWAY);
+        } else if (refusedWork.isOwnerAwayForItems()) {
+            stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
+        } else if (refusedWork.isTooMuch()) {
+            stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        } else {
+            return false;
+        }
         return true;
     }
 

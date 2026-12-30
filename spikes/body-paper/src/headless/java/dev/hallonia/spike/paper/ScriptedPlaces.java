@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -31,5 +33,10 @@ public record ScriptedPlaces(boolean allows) implements ProtectedPlaces {
     @Override
     public PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed) {
         return new PlantAnswer(allows, false);
+    }
+
+    @Override
+    public Answer mayTake(Item item) {
+        return allows ? Answer.YES : Answer.NO;
     }
 }

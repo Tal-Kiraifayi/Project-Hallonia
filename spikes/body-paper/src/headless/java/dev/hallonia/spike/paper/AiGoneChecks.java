@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.GameTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.bukkit.Bukkit;
@@ -30,7 +31,8 @@ final class AiGoneChecks {
     private static final String LEAST_GONE_AFTER = "  gone-after-seconds: " + GONE_AFTER_SECONDS + "\n";
     /**
      * Clock time the line may take beyond the limit, or after a stop: the question is asked once a second, on the main
-     * server thread, so a slow server's scheduling has 5 seconds.
+     * server thread, so a slow server's scheduling has 5 seconds, or {@link #QUIET_TICKS} of its ticks where those
+     * last longer.
      */
     private static final long LINE_LATE_LIMIT_SECONDS = 5;
     /**
@@ -43,6 +45,8 @@ final class AiGoneChecks {
      * the check fails, as a server this slow has not shown that no line comes.
      */
     private static final long QUIET_LIMIT_SECONDS = 60;
+    /** How often a check looks whether the owner has heard a line. */
+    private static final long POLL_MILLIS = 100;
 
     private AiGoneChecks() {
     }
@@ -115,21 +119,40 @@ final class AiGoneChecks {
         }
 
         /**
-         * Clock time, waiting for a line that must come: the first line the owner hears after the first {@code heard}
-         * lines, by {@code limitSeconds} from {@code since} (a {@link System#nanoTime} reading). The check fails, naming
-         * the limit, if none came by then. Returns the seconds from {@code since} to when it was seen, or to the limit
-         * on a miss (not a measurement).
+         * Waits for a line that must come: the first the owner hears after the first {@code heard} lines, due
+         * {@code dueSeconds} from {@code since} (a {@link System#nanoTime} reading). It may be
+         * {@link #LINE_LATE_LIMIT_SECONDS} late by the clock, or {@link #QUIET_TICKS} of the server's own ticks where
+         * those last longer: on a busy machine 5 seconds may hold no run of the question that tells it. Judged by the
+         * moment the line came, not by when it was seen here; the check fails if it came later or not at all. Returns
+         * the seconds from {@code since} to that moment, or to the end of the wait if none came (not a measurement).
          */
-        double firstLineWithin(int heard, long since, long limitSeconds) throws Exception {
-            long giveUp = since + TimeUnit.SECONDS.toNanos(limitSeconds);
-            while (System.nanoTime() < giveUp) {
-                if (!heardSince(owner, heard).isEmpty()) {
-                    return (System.nanoTime() - since) / 1.0e9;
-                }
-                Thread.sleep(100);
+        double firstLineDueIn(long dueSeconds, int heard, long since) throws Exception {
+            long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
+            long lateByTheClock = due + TimeUnit.SECONDS.toNanos(LINE_LATE_LIMIT_SECONDS);
+            waitForALine(heard, () -> System.nanoTime() < due);
+            int dueTick = onMain(Bukkit::getCurrentTick);
+            waitForALine(heard, () -> System.nanoTime() < lateByTheClock
+                    || onMain(Bukkit::getCurrentTick) - dueTick <= QUIET_TICKS);
+            if (heardCount(owner) == heard) {
+                expect(false, "no line within " + LINE_LATE_LIMIT_SECONDS + " seconds and " + QUIET_TICKS
+                        + " ticks of when it was due");
+                return secondsBetween(since, System.nanoTime());
             }
-            expect(false, "no line within " + limitSeconds + " seconds");
-            return (System.nanoTime() - since) / 1.0e9;
+            StandInPlayer.Arrival line = onMain(() -> owner.arrivalOf(heard));
+            expect(line.nanos() <= lateByTheClock || line.tick() - dueTick <= QUIET_TICKS, "the line came "
+                    + secondsBetween(due, line.nanos()) + " seconds and " + (line.tick() - dueTick)
+                    + " ticks after it was due");
+            return secondsBetween(since, line.nanos());
+        }
+
+        private void waitForALine(int heard, Callable<Boolean> mayStillCome) throws Exception {
+            while (heardCount(owner) == heard && mayStillCome.call()) {
+                Thread.sleep(POLL_MILLIS);
+            }
+        }
+
+        private static double secondsBetween(long from, long to) {
+            return (to - from) / 1.0e9;
         }
     }
 
@@ -144,8 +167,8 @@ final class AiGoneChecks {
         @Override
         public String claim() {
             return "With gone-after-seconds 60, an AI that made one wait call over HTTP and then nothing is gone"
-                    + " within 60 to 65 seconds of that call: the owner gets \"" + GONE_LINE + "\" once and nothing"
-                    + " else, and the companion keeps the order hold";
+                    + " within 60 to 65 seconds of that call, or 41 server ticks after the 60: the owner gets \""
+                    + GONE_LINE + "\" once and nothing else, and the companion keeps the order hold";
         }
 
         @Override
@@ -161,7 +184,7 @@ final class AiGoneChecks {
             Map<String, Object> first = call("wait_for_event", Map.of());
             expectEqual(Map.of("nothing_yet", true, "companion", "here"), first, "the one wait call");
             expect(attached(), "not attached after the wait call");
-            double after = firstLineWithin(heard, called, GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS);
+            double after = firstLineDueIn(GONE_AFTER_SECONDS, heard, called);
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after the wait call");
@@ -250,7 +273,7 @@ final class AiGoneChecks {
             expectEqual(stopped, call("stop", Map.of()), "stop attached");
             expect(!attached(), "still attached after stop");
             expectEqual(0, queued(), "events queued after stop");
-            firstLineWithin(heard, stopSent, LINE_LATE_LIMIT_SECONDS);
+            firstLineDueIn(0, heard, stopSent);
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after stop");

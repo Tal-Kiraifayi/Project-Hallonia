@@ -100,15 +100,22 @@ final class PackStore {
         return Math.max(0, most - held);
     }
 
+    /** How many of {@code left} a stack of {@code held} takes; 0 means the slot is not written. */
+    static int addedTo(int held, int most, int left) {
+        return Math.min(left, roomOn(held, most));
+    }
+
     /** Adds to stacks of the same item first, then to empty slots. Returns how many did not fit. */
     int add(ItemStack item) {
         int left = item.getAmount();
         for (int slot = 0; slot < slots && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
             if (!Items.isNothing(there) && there.isSimilar(item)) {
-                int added = Math.min(left, roomOn(there.getAmount(), there.getMaxStackSize()));
-                inventory.setItem(slot, there.asQuantity(there.getAmount() + added));
-                left -= added;
+                int added = addedTo(there.getAmount(), there.getMaxStackSize(), left);
+                if (added > 0) {
+                    inventory.setItem(slot, there.asQuantity(there.getAmount() + added));
+                    left -= added;
+                }
             }
         }
         for (int slot = 0; slot < slots && left > 0; slot++) {

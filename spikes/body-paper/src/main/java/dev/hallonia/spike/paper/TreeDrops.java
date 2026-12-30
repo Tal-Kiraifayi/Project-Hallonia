@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
 import dev.hallonia.spike.core.Terrain;
@@ -72,7 +73,7 @@ final class TreeDrops {
     /** How near the body's box a block must be to count as pressed against, for the log's line only. */
     private static final double TOUCH = 0.05;
 
-    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
+    private final NearbyDrops drops;
     private final TreeHands hands;
     private final ThroughLeaves walk;
     private UUID collecting;
@@ -82,12 +83,23 @@ final class TreeDrops {
     private int walksRound;
     private int dropTicks;
     private int waitedForDrops;
-    /** The logs that lay at the trees it left, by their item, so that one between two trees counts once. */
+    /**
+     * The logs that lay at the trees it left, by their item, so that one between two trees counts once. Known limit:
+     * two drops that lie close merge, and the game keeps one of the two entities and removes the other; the removed
+     * one's entry stays here, and a pickup of the merged stack clears the kept one's only, so the logs left can read
+     * too high (known issue HAL-DEF-32).
+     */
     private final Map<UUID, Integer> logsLeft = new HashMap<>();
 
     TreeDrops(TreeHands hands, ThroughLeaves walk) {
+        this(hands, walk, new AskedOnce());
+    }
+
+    /** {@code asked} is the job's memory of what its owner may take: a drop it refused is not walked to. */
+    TreeDrops(TreeHands hands, ThroughLeaves walk, AskedOnce asked) {
         this.hands = hands;
         this.walk = walk;
+        this.drops = new NearbyDrops(COLLECT_RADIUS, asked);
     }
 
     /**

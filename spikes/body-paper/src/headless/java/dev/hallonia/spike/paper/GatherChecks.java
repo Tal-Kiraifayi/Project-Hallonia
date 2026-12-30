@@ -162,6 +162,11 @@ final class GatherChecks {
             return 1;
         }
 
+        /** The start of the line that says the errand is over: it finished, unless the scene ends it another way. */
+        String overLine() {
+            return "errand finished: ";
+        }
+
         abstract Outcome judge(Arena arena);
 
         /** Called once, on a verdict or a timeout. */
@@ -187,7 +192,7 @@ final class GatherChecks {
                 companion.start(errand);
             }
             watch(arena, tick, fresh);
-            String finished = "errand finished: " + errand.name();
+            String finished = overLine() + errand.name();
             if (finishedAt < 0 && said.stream().filter(finished::equals).count() >= endingsBeforeVerdict()) {
                 finishedAt = tick;
             }

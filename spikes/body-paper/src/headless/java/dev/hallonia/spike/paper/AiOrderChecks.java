@@ -298,6 +298,10 @@ final class AiOrderChecks {
             demo.command().onCommand(player.asPlayer(), null, "companion", words);
         }
 
+        StandInPlayer.Arrival arrivalOf(int line) {
+            return player.arrivalOf(line);
+        }
+
         /** The lines the owner heard from index {@code from} on. */
         List<String> heardSince(int from) {
             return List.copyOf(player.heard().subList(from, player.heard().size()));

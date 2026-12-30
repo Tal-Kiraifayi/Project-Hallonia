@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Article;
+import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.LogTally;
 import dev.hallonia.spike.core.Pauses;
@@ -99,14 +100,17 @@ final class GatherWood implements Errand {
     private static final GatherStop STOPPED = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
 
     private final int wanted;
-    private final Pickup pickup = new Pickup(this::pickedUp);
+    private final AskedOnce asked = new AskedOnce();
+    private final RefusedWork refusedWork = new RefusedWork();
+    private final Pauses pauses = new Pauses();
+    private final Pickup pickup = new Pickup(this::pickedUp, asked, refusedWork, pauses);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
-    private final TreeDrops drops = new TreeDrops(hands, leaves);
+    private final TreeDrops drops = new TreeDrops(hands, leaves, asked);
     private final Felling felling = new Felling(hands, drops);
-    private final Pauses pauses = new Pauses();
-    private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedFeet = new HashSet<>();
+    /** The trees of which the owner has been told that they kept changing, by foot. */
+    private final Set<Block> toldKeptChanging = new HashSet<>();
     /** Sentences for the owner's last line, about trees it could not finish as it should. */
     private final List<String> notesForOwner = new ArrayList<>();
     private int logsLeftStanding;
@@ -161,9 +165,16 @@ final class GatherWood implements Errand {
 
     @Override
     public boolean tick(Worker worker) {
-        pickup.tick(worker);
+        if (!pickup.tick(worker)) {
+            // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
+            return true;
+        }
         if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
+        }
+        // Asked as a tree was left too, but an item refused since then, or before the first, counts as well.
+        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {
+            return false;
         }
         return switch (step) {
             case SEEK -> seek(worker);
@@ -240,6 +251,7 @@ final class GatherWood implements Errand {
 
     private boolean approach(Worker worker) {
         BooleanSupplier paused = pauses.sinceNow();
+        boolean stoodAtALeaf = hands.isBusy();
         Approach.State state = walk.tick(worker);
         if (paused.getAsBoolean()) {
             // A leaf in the way was asked for, and a listener set the errand aside: this tick does nothing more.
@@ -252,10 +264,18 @@ final class GatherWood implements Errand {
             worker.say().accept("cannot get to the " + tree.describe());
             return leaveTree(worker);
         }
-        if (state == Approach.State.THERE && !hands.isBusy()) {
+        if (state == Approach.State.THERE && !hands.isBusy() && (!stoodAtALeaf || reachesALog(worker))) {
             go(Step.WORK);
         }
         return true;
+    }
+
+    /**
+     * It stands still while it cuts a leaf in the way, which reads as having arrived. It has only if a log is in
+     * reach from there; otherwise the tree would be left as one with nothing to cut, so it walks on.
+     */
+    private boolean reachesALog(Worker worker) {
+        return tree.lowestLogInReach(worker.body().getEyeLocation(), hands::leavesAlone) != null;
     }
 
     /** Back to the trunk, with a fresh allowance for the walk. */
@@ -288,8 +308,9 @@ final class GatherWood implements Errand {
     private boolean finishTree(Worker worker) {
         // Counted before the replanting: a sapling that another plugin grows at once is not a tree left standing.
         int standing = logsLeftInTreeInHand();
-        // After the last refusal nothing more is asked, so nothing is planted either.
-        if (!tree.footStands() && !refusedWork.isTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
+        // After the last refusal of a tree, a plot or a planting nothing more is asked of blocks, so nothing is planted
+        // either; refused items alone do not stop it, and a planting is still asked.
+        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
             return true;
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
@@ -319,7 +340,7 @@ final class GatherWood implements Errand {
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
             if (hands.cutFromTree() == 0 && hands.leavesAlone(tree.foot())) {
-                notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
+                noteKeptChanging();
             }
         }
         logsLeftStanding += standing;
@@ -330,13 +351,29 @@ final class GatherWood implements Errand {
         if (tally().towardTheOrder() >= wanted) {
             return stop(worker, Stop.COUNT_REACHED, CUT_BUT_NOT_DROPPED);
         }
-        if (refusedWork.isOwnerAway()) {
-            return stop(worker, Stop.OWNER_AWAY);
-        }
-        if (refusedWork.isTooMuch()) {
-            return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        if (hasStoppedForItsOwner(worker)) {
+            return false;
         }
         go(Step.SEEK);
+        return true;
+    }
+
+    /** With no log of a tree cut yet; one that was refused is still to be left with its line ({@link #leaveTree}). */
+    private boolean hasNoTreeBegun() {
+        return tree == null || (hands.cutFromTree() == 0 && !hands.refused());
+    }
+
+    /** Stops the errand, and is true, if its owner cannot be asked or its last refusal has come. */
+    private boolean hasStoppedForItsOwner(Worker worker) {
+        if (refusedWork.isOwnerAway()) {
+            stop(worker, Stop.OWNER_AWAY);
+        } else if (refusedWork.isOwnerAwayForItems()) {
+            stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
+        } else if (refusedWork.isTooMuch()) {
+            stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        } else {
+            return false;
+        }
         return true;
     }
 
@@ -346,7 +383,15 @@ final class GatherWood implements Errand {
             refusedWork.ownerIsAway();
         } else if (refusal.why() == BlockBreaker.Result.PROTECTED && refusal.leavesTheTree()) {
             refusedWork.refused(CUT_TREE);
-        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.leavesTheTreeWhole()) {
+        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.aLog()
+                && refusal.leavesTheTreeWhole()) {
+            noteKeptChanging();
+        }
+    }
+
+    /** "They left the oak standing: ..." at most once for a tree, and only for a log that kept changing. */
+    private void noteKeptChanging() {
+        if (toldKeptChanging.add(tree.foot())) {
             notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
         }
     }

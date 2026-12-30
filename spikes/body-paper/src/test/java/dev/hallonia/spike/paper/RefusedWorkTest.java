@@ -72,6 +72,52 @@ class RefusedWorkTest {
         assertEquals("they may not harvest crops" + away, reasonOf(HarvestCrops.Stop.OWNER_AWAY));
     }
 
+    /** The owner's wording of 2026-12-30, word for word: three refused items end the job as three trees do. */
+    @Test
+    void theThirdRefusedItemIsTheReasonTheJobStops() {
+        for (int time = 0; time < 3; time++) {
+            work.refused(RefusedWork.PICK_UP);
+        }
+        assertTrue(work.isTooMuch());
+        assertEquals("Ranger has stopped gathering wood: they may not pick up 3 of the items here: this place is"
+                + " protected, or you may not build here.", new GatherStop("gather", "gathering wood")
+                .ownerLine("Ranger", work.tooMany(), "").strip());
+    }
+
+    /** "Count each item entity once": the ones that come after the limit are not told, so the line says 3. */
+    @Test
+    void itemsAfterTheLimitAreNotCounted() {
+        for (int time = 0; time < 5; time++) {
+            work.refused(RefusedWork.PICK_UP);
+        }
+        assertEquals(Optional.of("They may not pick up 3 of the items here: this place is protected, or you may not"
+                + " build here."), work.note());
+    }
+
+    /** Items count toward the same three, but a planting is still asked after them: no replant is lost. */
+    @Test
+    void refusedItemsCountToTheLimitButNotToThatOfBlocks() {
+        work.refused(CUT);
+        work.refused(CUT);
+        assertFalse(work.isTooMuch());
+        work.refused(RefusedWork.PICK_UP);
+        assertTrue(work.isTooMuch());
+        assertFalse(work.blocksAreTooMuch());
+        assertEquals("they may not cut 2 of the trees or pick up 1 of the items here: this place is protected, or you"
+                + " may not build here", work.tooMany().forOwner());
+    }
+
+    /** The owner's wording of 2026-12-30 for an owner who cannot be asked about an item. */
+    @Test
+    void anOwnerWhoCannotBeAskedAboutAnItemReadsASentenceOfItsOwn() {
+        assertEquals("they may not pick up items here while you are away: what you may do here can only be asked while"
+                + " you are in this world", RefusedWork.ITEMS_AWAY.forOwner());
+        work.ownerIsAwayForItems();
+        assertTrue(work.isOwnerAwayForItems());
+        work.pause();
+        assertFalse(work.isOwnerAwayForItems());
+    }
+
     private static String reasonOf(GatherWood.Stop stop) {
         return stop.reason().forOwner();
     }

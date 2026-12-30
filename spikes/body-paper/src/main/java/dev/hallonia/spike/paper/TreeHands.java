@@ -87,10 +87,14 @@ final class TreeHands {
         note(worker, breaker.tick(worker));
     }
 
-    /** True if nothing at this tree was refused and the block is within a player's reach of its eyes. */
+    /**
+     * True if nothing at this tree was refused, the block is not one that was put back ({@link #leavesAlone}: a plugin
+     * that takes a leaf and restores it would be asked without end) and it is within a player's reach of its eyes.
+     */
     boolean canBreak(Worker worker, Block block) {
         Location eye = worker.body().getEyeLocation();
-        return !refused && Reach.covers(eye.getX(), eye.getY(), eye.getZ(), block.getX(), block.getY(), block.getZ());
+        return !refused && !leavesAlone(block)
+                && Reach.covers(eye.getX(), eye.getY(), eye.getZ(), block.getX(), block.getY(), block.getZ());
     }
 
     /** True for a block that is not tried again though it stands: it was put back. */

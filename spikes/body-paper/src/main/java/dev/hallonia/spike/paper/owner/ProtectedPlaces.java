@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper.owner;
 
+import dev.hallonia.spike.core.AskedOnce.Answer;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -59,6 +61,13 @@ public interface ProtectedPlaces {
      * gives it back unless it was planted or {@link PlantAnswer#seedSpent}.
      */
     PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed);
+
+    /**
+     * Whether the owner may pick this item up off the ground. The item is not touched by asking: whoever asks looks at
+     * it again afterwards, as a listener may have removed it, changed its stack or moved it. An owner who cannot be
+     * asked, or who went while it was asked, gives {@link Answer#NO_ANSWER}: a no for now, and no refusal.
+     */
+    Answer mayTake(Item item);
 
     /**
      * "Ada may not use the furnace here: this place is protected, or you may not build here", without its full stop.
