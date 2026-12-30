@@ -28,10 +28,8 @@ import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockPhysicsEvent;
-import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
@@ -110,6 +108,16 @@ final class GatherChecks {
     static final String HEARD_LONG = "Ranger: My inventory is full. I cannot carry anymore. Take some things from me if I need"
             + " to carry something else.";
     static final String HEARD_SHORT = "Ranger: Aren't you gonna get that?";
+
+    /**
+     * From now on what this stand-in owner may do is asked of the server in a player's name, standing where the owner
+     * stands, and a plugin that lets it all through listens. The check stops it.
+     */
+    private static JudgesOwnersBlocks askedAsAPlayer(StandInOwner owner) {
+        StandInPlayer player = new StandInPlayer(owner.location());
+        owner.asksAs(player.asPlayer());
+        return new JudgesOwnersBlocks(player.id()).listen();
+    }
 
     /**
      * Sends the companion on a gathering errand at tick 5, wood unless the subclass says otherwise, and judges
@@ -2237,8 +2245,8 @@ final class GatherChecks {
     }
 
     /**
-     * What other plugins hear of a companion's block changes: one entity-change-block event per block, which
-     * they can cancel, and none of the events a player's breaking raises.
+     * What other plugins hear of a companion's block changes: the event of its owner's breaking or placing, one per
+     * block, which they can cancel, and none in the companion's own name (issue 511).
      */
     private static final class AsksBeforeItChangesABlock extends GatherCheck implements Listener {
         private static final int LOGS = 2;
@@ -2246,9 +2254,7 @@ final class GatherChecks {
         private static final int REFUSED_DX = 5;
         private Block allowedFoot;
         private Block refusedFoot;
-        private int changeEvents;
-        private int refusals;
-        private int playerBreakEvents;
+        private JudgesOwnersBlocks plugin;
         private int destroyEvents;
         private int dropEvents;
 
@@ -2259,8 +2265,11 @@ final class GatherChecks {
 
         @Override
         public String claim() {
-            return "The demo companion raises one entity-change-block event for each block it breaks or plants and none of "
-                    + "the events a player's breaking raises, and leaves alone a tree where a plugin cancels the event";
+            return "The demo companion raises one block-break event, of a class of its own, for each block it breaks"
+                    + " and one "
+                    + "block-place event for each it plants, all in its owner's name and none in its own, and leaves"
+                    + " alone a "
+                    + "tree where a plugin cancels the event";
         }
 
         @Override
@@ -2275,24 +2284,9 @@ final class GatherChecks {
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
+            plugin = askedAsAPlayer(owner).breaks(block -> inColumn(block, refusedFoot)
+                    ? JudgesOwnersBlocks.Verdict.CANCEL : JudgesOwnersBlocks.Verdict.ALLOW);
             Checks.listen(this);
-        }
-
-        @EventHandler
-        public void onChange(EntityChangeBlockEvent event) {
-            if (!event.getEntity().equals(body())) {
-                return;
-            }
-            changeEvents++;
-            if (inColumn(event.getBlock(), refusedFoot)) {
-                refusals++;
-                event.setCancelled(true);
-            }
-        }
-
-        @EventHandler
-        public void onPlayerBreak(BlockBreakEvent event) {
-            playerBreakEvents += isOurs(event.getBlock()) ? 1 : 0;
         }
 
         @EventHandler
@@ -2317,12 +2311,19 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             int allowedStanding = logsStanding(allowedFoot, LOGS);
             int refusedStanding = logsStanding(refusedFoot, LOGS);
-            String detail = Checks.fmt("entity-change-block events for the companion: %d (2 logs, 1 sapling, 1 refused), cancelled: %d; "
-                            + "block-break events: %d; block-destroy events: %d; block-drop-item events: %d; allowed tree: %d of 2 logs "
-                            + "standing, foot now %s; refused tree: %d of 2 standing; %d logs in the pack; log: %s",
-                    changeEvents, refusals, playerBreakEvents, destroyEvents, dropEvents, allowedStanding, allowedFoot.getType(),
-                    refusedStanding, inPack(Material.OAK_LOG), log());
-            return verdict(changeEvents == 4 && refusals == 1 && playerBreakEvents == 0 && destroyEvents == 0 && dropEvents == 0
+            long refusals = plugin.breaksAsked().stream().filter(block -> inColumn(block, refusedFoot)).count();
+            String detail = Checks.fmt("block-break events in the owner's name: %d (2 logs, 1 refused), cancelled: %d;"
+                    + " block-place "
+                            + "events: %d; events with a wrong name or class: %s; block-destroy events: %d;"
+                            + " block-drop-item "
+                            + "events: %d; allowed tree: %d of 2 logs standing, foot now %s; refused tree: %d of 2"
+                            + " standing; "
+                            + "%d logs in the pack; owner told: %s; log: %s",
+                    plugin.breaksAsked().size(), refusals, plugin.placesAsked().size(), plugin.strays(), destroyEvents,
+                    dropEvents, allowedStanding, allowedFoot.getType(), refusedStanding, inPack(Material.OAK_LOG),
+                    owner.told(), log());
+            return verdict(plugin.breaksAsked().size() == 3 && refusals == 1 && plugin.placesAsked().size() == 1
+                    && plugin.strays().isEmpty() && destroyEvents == 0 && dropEvents == 0
                     && allowedStanding == 0 && allowedFoot.getType() == Material.OAK_SAPLING && refusedStanding == LOGS
                     && inPack(Material.OAK_LOG) == LOGS && timesSaid("not allowed to cut") == 1
                     && stoppedFor(GatherWood.Stop.NO_TREE, LOGS), detail);
@@ -2330,6 +2331,7 @@ final class GatherChecks {
 
         @Override
         void tidyUp(Arena arena) {
+            plugin.stop();
             HandlerList.unregisterAll(this);
         }
     }
@@ -2575,13 +2577,14 @@ final class GatherChecks {
     }
 
     /**
-     * A tree it started and could not finish: a plugin refuses the change to its top log. The log it had to
+     * A tree it started and could not finish: a plugin refuses its owner the top log. The log it had to
      * leave standing is in the owner's last line, not only in its log.
      */
-    private static final class TellsOfLogsLeftStanding extends GatherCheck implements Listener {
+    private static final class TellsOfLogsLeftStanding extends GatherCheck {
         private static final int LOGS = 4;
         private Block foot;
         private Block top;
+        private JudgesOwnersBlocks plugin;
 
         @Override
         public String id() {
@@ -2606,14 +2609,8 @@ final class GatherChecks {
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
-            Checks.listen(this);
-        }
-
-        @EventHandler
-        public void onChange(EntityChangeBlockEvent event) {
-            if (event.getEntity().equals(body()) && event.getBlock().equals(top)) {
-                event.setCancelled(true);
-            }
+            plugin = askedAsAPlayer(owner).breaks(block -> block.equals(top) ? JudgesOwnersBlocks.Verdict.CANCEL
+                    : JudgesOwnersBlocks.Verdict.ALLOW);
         }
 
         @Override
@@ -2629,7 +2626,7 @@ final class GatherChecks {
 
         @Override
         void tidyUp(Arena arena) {
-            HandlerList.unregisterAll(this);
+            plugin.stop();
         }
     }
 
@@ -3163,11 +3160,11 @@ final class GatherChecks {
     }
 
     /** Three ripe plants and a young one: the ripe ones are harvested and planted again, the young one is left. */
-    private static final class HarvestsAndReplants extends HarvestCheck implements Listener {
+    private static final class HarvestsAndReplants extends HarvestCheck {
         private static final int RIPE = 7;
         private static final int YOUNG = 3;
         private List<Block> plots;
-        private int changeEvents;
+        private JudgesOwnersBlocks plugin;
 
         @Override
         public String id() {
@@ -3178,7 +3175,8 @@ final class GatherChecks {
         public String claim() {
             return "Sent to gather 3 crops at a row of three ripe wheat plants and a young one, the demo companion harvests the "
                     + "three ripe ones, picks up the wheat, plants each plot again from its seeds, leaves the young plant and "
-                    + "the farmland as they were, raises one entity-change-block event per harvest and per planting, and tells its owner";
+                    + "the farmland as they were, asks once in its owner's name per harvest and per planting, and"
+                    + " tells its owner";
         }
 
         @Override
@@ -3191,28 +3189,27 @@ final class GatherChecks {
             plots = plantWheat(arena, RIPE, RIPE, RIPE, YOUNG);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.WHEAT_SEEDS, 3);
-            Checks.listen(this);
-        }
-
-        @EventHandler
-        public void onChange(EntityChangeBlockEvent event) {
-            changeEvents += event.getEntity().equals(body()) ? 1 : 0;
+            plugin = askedAsAPlayer(owner);
         }
 
         @Override
         Outcome judge(Arena arena) {
             long farmland = plots.stream().filter(plot -> plot.getRelative(0, -1, 0).getType() == Material.FARMLAND).count();
             String detail = Checks.fmt("wheat ages along the row are now %s (were [7, 7, 7, 3]); farmland under %d of 4; "
-                            + "in the pack: %d wheat, %d seeds (3 before); entity-change-block events: %d; in hand at the end: %s; "
+                            + "in the pack: %d wheat, %d seeds (3 before); asked of the owner: %d breaks, %d placings;"
+                            + " wrong questions: %s; in hand at the end: %s; "
                             + "owner told: %s; log: %s",
-                    agesOf(plots), farmland, inPack(Material.WHEAT), inPack(Material.WHEAT_SEEDS), changeEvents, inHand(),
+                    agesOf(plots), farmland, inPack(Material.WHEAT), inPack(Material.WHEAT_SEEDS),
+                    plugin.breaksAsked().size(), plugin.placesAsked().size(), plugin.strays(), inHand(),
                     owner.told(), log());
             // The game grows crops at random: a plant put back a few seconds ago can already be a stage on.
             List<Integer> ages = agesOf(plots);
             boolean threePutBack = ages.subList(0, 3).stream().allMatch(age -> age < YOUNG);
             boolean youngOneLeft = ages.get(3) >= YOUNG && ages.get(3) < RIPE;
             return verdict(threePutBack && youngOneLeft && farmland == plots.size()
-                    && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
+                    && inPack(Material.WHEAT) == 3 && plugin.breaksAsked().size() == 3
+                    && plugin.placesAsked().size() == 3 && plugin.strays().isEmpty()
+                    && timesSaid("replanted the wheat") == 3
                     && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3,
                     "Ranger has stopped gathering crops: they have harvested the plants you asked for. They harvested 3 plants."), detail);
         }
@@ -3220,7 +3217,7 @@ final class GatherChecks {
         @Override
         void tidyUp(Arena arena) {
             super.tidyUp(arena);
-            HandlerList.unregisterAll(this);
+            plugin.stop();
         }
     }
 

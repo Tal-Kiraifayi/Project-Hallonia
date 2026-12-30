@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -64,6 +65,16 @@ final class Pickup {
     private static final double LYING_ABOVE = 2.0;
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
+    private final ObjIntConsumer<UUID> onTaken;
+
+    Pickup() {
+        this((item, amount) -> { });
+    }
+
+    /** {@code onTaken} hears of each item on the ground it took from, and how many. */
+    Pickup(ObjIntConsumer<UUID> onTaken) {
+        this.onTaken = onTaken;
+    }
 
     /** Call every tick the companion is free to pick things up. */
     void tick(Worker worker) {
@@ -126,7 +137,7 @@ final class Pickup {
             if (held == null) {
                 room += plain.getMaxStackSize();
             } else if (held.isSimilar(plain)) {
-                room += held.getMaxStackSize() - held.getAmount();
+                room += PackStore.roomOn(held.getAmount(), held.getMaxStackSize());
             }
         }
         return room >= amount;
@@ -177,6 +188,7 @@ final class Pickup {
         moves.run(what, () -> GiveBack.write(() -> leaveOnGround(item, lying, left[0]),
                 () -> amountOnGround(item) == left[0], late), undo);
         taken.merge(lying.getType(), picked, Integer::sum);
+        onTaken.accept(item.getUniqueId(), picked);
         late.finish();
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
     }

@@ -127,6 +127,7 @@ final class Checks {
         // After every other, so that no arena moves: the request screen's reach (issue 115).
         checks.addAll(RequestReachChecks.all());
         checks.addAll(ProtectedFurnaceChecks.all());
+        checks.addAll(ProtectedBlockChecks.all());
         return checks;
     }
 

@@ -107,7 +107,7 @@ class PassingOwnerTest {
 
         @Override
         public ProtectedPlaces protectedPlaces() {
-            return block -> allows;
+            return new dev.hallonia.spike.paper.ScriptedPlaces(allows);
         }
 
         @Override

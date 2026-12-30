@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -29,6 +30,7 @@ final class StandInOwner implements Owner {
     private Location spawn;
     private int respawnPointReads;
     private Inventory carried;
+    private ProtectedPlaces places = ScriptedPlaces.OPEN;
 
     StandInOwner(Location at) {
         this.at = at;
@@ -115,10 +117,17 @@ final class StandInOwner implements Owner {
         return id.equals(entityId);
     }
 
-    /** Yes: no protection plugin is asked of an owner that is no player. */
+    /**
+     * Yes: no protection plugin is asked of an owner that is no player, unless a check gives it one ({@link #asksAs}).
+     */
     @Override
     public ProtectedPlaces protectedPlaces() {
-        return block -> true;
+        return places;
+    }
+
+    /** From now on what this owner may do is asked of the server in this player's name, as in play. */
+    void asksAs(Player player) {
+        places = new AskedPlaces(player);
     }
 
     /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */

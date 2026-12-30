@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -10,6 +12,20 @@ import org.junit.jupiter.api.Test;
  * nearer than it starts, so it does not start and stop on the same distance.
  */
 class TreeDropsTest {
+    /** Issue 511, "a log counts once": of 3 left at a tree 2 are picked up later, and then the last. */
+    @Test
+    void aLogPickedUpAfterItWasLeftIsNoLongerLeft() {
+        TreeDrops drops = new TreeDrops(null, null);
+        UUID stack = UUID.randomUUID();
+        drops.noteLogsLeft(stack, 3);
+        drops.pickedUp(UUID.randomUUID(), 5);
+        assertEquals(3, drops.logsLeft());
+        drops.pickedUp(stack, 2);
+        assertEquals(1, drops.logsLeft());
+        drops.pickedUp(stack, 1);
+        assertEquals(0, drops.logsLeft());
+    }
+
     @Test
     void aStandingBodyStartsAWalkRoundBeforeTheDropIsOutOfReach() {
         assertTrue(TreeDrops.ROUND_START_DISTANCE <= TreeDrops.PICKUP_CERTAIN_REACH - TreeDrops.ROUND_START_MARGIN,

@@ -22,7 +22,8 @@ final class StopReasons {
             case COUNT_REACHED -> ReasonCode.COUNT_REACHED;
             case PACK_FULL -> ReasonCode.PACK_FULL;
             case NO_TREE -> ReasonCode.NOTHING_IN_REACH;
-            case OWNER_FAR -> ReasonCode.OWNER_FAR;
+            case OWNER_FAR, OWNER_AWAY -> ReasonCode.OWNER_FAR;
+            case PROTECTED_PLACE -> ReasonCode.OTHER;
         };
     }
 
@@ -31,7 +32,8 @@ final class StopReasons {
             case COUNT_REACHED -> ReasonCode.COUNT_REACHED;
             case PACK_FULL -> ReasonCode.PACK_FULL;
             case NO_CROP -> ReasonCode.NOTHING_IN_REACH;
-            case OWNER_FAR -> ReasonCode.OWNER_FAR;
+            case OWNER_FAR, OWNER_AWAY -> ReasonCode.OWNER_FAR;
+            case PROTECTED_PLACE -> ReasonCode.OTHER;
         };
     }
 

@@ -3,10 +3,13 @@
 What a person checks of a companion at places that another plugin protects. The design's rule: a companion does only
 what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511)).
 
-- **Covers:** furnaces, and the furnace screen. Breaking, planting and picking up come with the later parts of #511.
+- **Covers:** furnaces, the furnace screen, and breaking and planting: trees and crops. Picking up comes with a later
+  part of #511.
 - **Test rig:** `hallonia.jar` and one real protection plugin in `plugins`, a copy of a played world, an unmodded client
   of the same Minecraft version. A furnace in a claim of another player, where you may not build or use anything, and
-  one in the open. The companion is called "Ranger", the player "Ada". Note the protection plugin and its version.
+  one in the open. For PP-06 on: oaks of 4 logs and plots of ripe wheat, as many as the case says, in such a claim and
+  in the open, with no other tree or ripe crop within 16 blocks of you. Ranger has an axe, 8 oak saplings and 8 wheat
+  seeds. The companion is called "Ranger", the player "Ada". Note the protection plugin and its version.
 - **Does not cover:** what the [headless checks](../spikes/body-paper/README.md#results) prove with a stand-in plugin.
 - **Naming:** `docs/manualTest_<testname>.md`; this one is `protectedPlaces`.
 
@@ -14,8 +17,8 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 | Result | Cases |
 |---|---|
-| Not run | 5 |
-| **Total** | **5** |
+| Not run | 15 |
+| **Total** | **15** |
 
 ## Cases
 
@@ -53,4 +56,82 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 - **Steps:** After PP-04 let the other player give you the right to use the place. Order the smelt again.
 - **Expected:** Ranger works at the furnace again, with no start of the server between.
+- **Result:** Not run
+
+### PP-06 A tree that is not yours
+
+- **Steps:** One oak in the claim. Type `/companion gather wood 4`.
+- **Expected:** All 4 logs stand and Ranger's axe is not worn. Once in the chat, in the line that Ranger has stopped:
+  "there is no tree they can cut within 16 blocks of you" and "They may not cut 1 of the trees here: this place is
+  protected, or you may not build here."
+- **Result:** Not run
+
+### PP-07 A tree in the open
+
+- **Steps:** With the same plugin installed, one oak in the open. Order the same.
+- **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin. No refusal is told.
+- **Result:** Not run
+
+### PP-08 Some trees yours, some not
+
+- **Steps:** One oak in the claim and one in the open, the one in the claim nearer to Ranger. Type
+  `/companion gather wood 4`.
+- **Expected:** The oak in the claim stands. The one in the open is felled and replanted. Told once, at the end: "they
+  have the logs you asked for", and "They may not cut 1 of the trees here: this place is protected, or you may not
+  build here."
+- **Result:** Not run
+
+### PP-09 Three trees refused
+
+- **Steps:** Four oaks in the claim. Type `/companion gather wood 16`.
+- **Expected:** Ranger goes to three of them and not to the fourth. All stand. One line: "Ranger has stopped gathering
+  wood: they may not cut 3 of the trees here: this place is protected, or you may not build here. They picked up 0
+  logs."
+- **Result:** Not run
+
+### PP-10 A crop that is not yours
+
+- **Steps:** One plot of ripe wheat in the claim. Type `/companion gather crops 1`.
+- **Expected:** The wheat stands ripe. One line: "Ranger has stopped gathering crops: there is no ripe crop they can
+  harvest within 16 blocks of you. They harvested 0 plants. They may not harvest 1 of the crops here: this place is
+  protected, or you may not build here."
+- **Result:** Not run
+
+### PP-11 Some crops yours, some not
+
+- **Steps:** One plot in the claim and two in the open. Type `/companion gather crops 3`.
+- **Expected:** The two in the open are harvested and planted again. The one in the claim stands ripe. One line at the
+  end, with "They harvested 2 plants." and that they may not harvest 1 of the crops.
+- **Result:** Not run
+
+### PP-12 Three crops refused
+
+- **Steps:** Five plots in the claim. Type `/companion gather crops 5`.
+- **Expected:** Ranger goes to three of them and no further. All stand ripe. One line: "Ranger has stopped gathering
+  crops: they may not harvest 3 of the crops here: this place is protected, or you may not build here. They harvested
+  0 plants."
+- **Result:** Not run
+
+### PP-13 Breaking allowed, planting not
+
+- **Steps:** In a region where the plugin lets you break and not place (WorldGuard: `block-break allow`,
+  `block-place deny`), one oak. Count the saplings in the pack. Type `/companion gather wood 4`.
+- **Expected:** The oak is felled and nothing is planted. The saplings in the pack are as many as before, and those
+  picked up under the tree. Told once: "They may not plant 1 of the saplings here: this place is protected, or you may
+  not build here."
+- **Result:** Not run
+
+### PP-14 Leaves refused after the tree
+
+- **Steps:** Where the plugin lets you break logs and not leaves, one oak, and no sapling in the pack. Type
+  `/companion gather wood 4`. Skip it if the plugin cannot tell them apart.
+- **Expected:** The oak is felled. No line says that a tree may not be cut.
+- **Result:** Not run
+
+### PP-15 You are away
+
+- **Steps:** One oak and one ripe plot in the open. Type `/companion gather wood 4`, and go through a portal to
+  another world before Ranger is at the oak. Come back, and do the same with `/companion gather crops 1`.
+- **Expected:** Nothing is broken or planted once you have left. If a line comes, it says that you are away or too
+  far, and nothing of a protected place.
 - **Result:** Not run

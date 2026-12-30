@@ -2,10 +2,19 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BreakTime;
 import dev.hallonia.spike.core.HungerExertion;
+import dev.hallonia.spike.core.Pauses;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -37,13 +46,24 @@ final class BlockBreaker {
         RESTING,
         /** The block broke this tick. */
         BROKE,
-        /**
-         * The block still stands and this hand will not break it: another plugin refused, the block cannot
-         * be broken at all, or the game left it where it was.
-         */
+        /** The block broke this tick and nothing dropped, as a plugin that let it be broken asked. */
+        BROKE_WITHOUT_DROPS,
+        /** The block still stands and this hand will not break it: it cannot be broken, or the game left it there. */
         REFUSED,
+        /** The block still stands: another plugin does not let the owner break it. */
+        PROTECTED,
+        /** The block still stands: the owner cannot be asked now, offline or in another world. */
+        OWNER_AWAY,
         /** The block changed into something else before it broke. */
-        GONE
+        GONE,
+        /** The block went while the owner was asked, for the second time: a plugin can put it back without end. */
+        GONE_AGAIN,
+        /** The block still stands: another plugin allows the break and changes the block, for the second time. */
+        KEEPS_CHANGING,
+        /**
+         * The job was paused, or its body gone, while the owner was asked: the answer is not used and nothing broke.
+         */
+        CANCELLED
     }
 
     /** The game restarts a swing once it is half over, which is every fourth tick of mining. */
@@ -54,6 +74,9 @@ final class BlockBreaker {
     private static final int CRACK_STAGES = 9;
 
     private final ToolHand hand = new ToolHand();
+    private final Pauses pauses = new Pauses();
+    /** The blocks a listener changed while it was asked about them: no block is asked for a third time. */
+    private final Set<Block> changedOnce = new HashSet<>();
     private Block block;
     private Material kind;
     private float damage;
@@ -116,6 +139,7 @@ final class BlockBreaker {
 
     /** Drops the block it was on, as a player who looks away loses their progress, and puts the tool away. */
     void pause(Worker worker) {
+        pauses.note();
         if (block != null) {
             letGo(worker);
         }
@@ -135,9 +159,44 @@ final class BlockBreaker {
     }
 
     /**
-     * The one place an errand breaks a block: ask the other plugins, break it, see that it is gone, wear the
-     * tool, report. Nothing is charged for a block that still stands.
-     *
+     * The one place an errand breaks a block: ask as the owner, look again, break it, see that it is gone, wear the
+     * tool, report. Nothing is charged for a block that still stands. The hand lets go before it asks, so that a pause
+     * inside the question finds nothing half done.
+     */
+    private Result finish(Worker worker, int restAfter) {
+        Block asked = block;
+        int took = ticks;
+        letGo(worker);
+        ProtectedPlaces owners = worker.owner().protectedPlaces();
+        BlockData before = asked.getBlockData();
+        BooleanSupplier paused = pauses.sinceNow();
+        BreakAnswer answer = owners.mayBreak(asked);
+        if (paused.getAsBoolean() || !worker.body().isValid()) {
+            return Result.CANCELLED;
+        }
+        // The no before the look: a listener that refuses and turns the block each time would else never be heard.
+        if (answer == BreakAnswer.NO) {
+            return owners.canBeAskedAbout(asked) ? Result.PROTECTED : Result.OWNER_AWAY;
+        }
+        // The whole data, not the kind: a listener that harvests a crop itself puts the same crop back, younger.
+        if (!LoadedColumn.isLoaded(asked) || !asked.getBlockData().equals(before)) {
+            boolean stands = LoadedColumn.isLoaded(asked) && !asked.isEmpty() && !asked.isLiquid();
+            return changedDuringTheAsk(stands, !changedOnce.add(asked));
+        }
+        return breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
+    }
+
+    /**
+     * The second time ends it: no block is asked for a third time. Only one that stands there changed keeps changing.
+     */
+    static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
+        if (!notTheFirstTime) {
+            return Result.GONE;
+        }
+        return stands ? Result.KEEPS_CHANGING : Result.GONE_AGAIN;
+    }
+
+    /**
      * @platform.paper block-break-result: Block#breakNaturally answers false both for a block it could not
      *     remove and for one it removed without drops (the wrong tool), so its answer is not used: the block
      *     is looked at again. Read from Paper's CraftBlock; the still-standing case is Tested with a block
@@ -146,17 +205,15 @@ final class BlockBreaker {
      * @platform.neoforge block-break-result: level.removeBlock answers only whether the block changed, so the
      *     adapter looks at the block again in the same way. Not built.
      */
-    private Result finish(Worker worker, int restAfter) {
-        Block broken = block;
-        int took = ticks;
-        letGo(worker);
-        if (!BlockChanges.allowed(worker.body(), broken, Material.AIR.createBlockData())) {
-            return Result.REFUSED;
-        }
+    private Result breakAllowed(Worker worker, Block broken, boolean drops, int took, int restAfter) {
         ItemStack tool = Toolbelt.bestFor(worker.pack(), broken);
         String with = tool == null ? "by hand" : "with " + Toolbelt.name(tool);
-        // Wood, leaves and crops hold no experience; an errand that mines ore will have to decide who gets it.
-        broken.breakNaturally(tool == null ? ItemStack.empty() : tool, true, false);
+        if (drops) {
+            // Wood, leaves and crops hold no experience; an errand that mines ore will have to decide who gets it.
+            broken.breakNaturally(tool == null ? ItemStack.empty() : tool, true, false);
+        } else {
+            removeWithoutDrops(broken);
+        }
         if (broken.getType() == kind) {
             return Result.REFUSED;
         }
@@ -165,8 +222,22 @@ final class BlockBreaker {
             Toolbelt.wear(worker, tool, kind.getHardness());
         }
         rest = restAfter;
-        worker.say().accept(String.format(Locale.ROOT, "broke %s %s in %d ticks", name(kind), with, took));
-        return Result.BROKE;
+        worker.say().accept(String.format(Locale.ROOT, "broke %s %s in %d ticks%s", name(kind), with, took,
+                drops ? "" : ", without drops"));
+        return drops ? Result.BROKE : Result.BROKE_WITHOUT_DROPS;
+    }
+
+    /**
+     * @platform.paper block-break-no-drops: the API has no break without drops, so the effect breakNaturally plays
+     *     (Effect.DESTROY_BLOCK, the game's level event 2014, read in CraftBlock of 26.3) and then setType with
+     *     physics. A waterlogged leaf leaves its water, as removeBlock does. Written and compiled, not run: Hypothesis.
+     * @platform.neoforge block-break-no-drops: the same level event, then level.removeBlock without dropResources. Not
+     *     built.
+     */
+    private static void removeWithoutDrops(Block broken) {
+        BlockData data = broken.getBlockData();
+        broken.getWorld().playEffect(broken.getLocation(), Effect.DESTROY_BLOCK, data);
+        broken.setType(data instanceof Waterlogged wet && wet.isWaterlogged() ? Material.WATER : Material.AIR);
     }
 
     private void letGo(Worker worker) {

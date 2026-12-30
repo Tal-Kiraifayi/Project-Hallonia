@@ -1,13 +1,18 @@
 package dev.hallonia.spike.paper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.lang.reflect.Proxy;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +58,127 @@ class AskedPlacesTest {
         assertThrows(RuntimeException.class, () -> places.mayUse(furnace));
     }
 
+    /** The answer is no and no event is raised: here an event would throw for want of a server. */
+    @Test
+    void anOwnerWhoCannotBeAskedMayNeitherBreakNorPlant() {
+        Block spot = block(here, Material.AIR);
+        for (Player away : new Player[] {player(false, here), player(true, elsewhere)}) {
+            AskedPlaces places = new AskedPlaces(away);
+            assertFalse(places.canBeAskedAbout(spot));
+            assertEquals(BreakAnswer.NO, places.mayBreak(block(here, Material.OAK_LOG)));
+            assertEquals(PlantAnswer.NO, places.mayPlant(spot, data(Material.OAK_SAPLING), null));
+        }
+    }
+
+    /** Control: a break by an owner who can be asked does reach the event. */
+    @Test
+    void aBreakOfAnOwnerWhoCanBeAskedIsAskedOfTheServer() {
+        AskedPlaces places = new AskedPlaces(player(true, here));
+        assertTrue(places.canBeAskedAbout(block(here, Material.OAK_LOG)));
+        assertThrows(RuntimeException.class, () -> places.mayBreak(block(here, Material.OAK_LOG)));
+    }
+
+    /**
+     * "Nothing may be lost or doubled on any path": the plant set for the question is gone again also when the asking
+     * throws, as it does here for want of a server.
+     */
+    @Test
+    void thePlantIsTakenBackAlsoWhenTheAskingThrows() {
+        BlockData ground = data(Material.AIR);
+        BlockData sapling = data(Material.OAK_SAPLING);
+        Spot spot = new Spot(here, ground);
+        assertThrows(RuntimeException.class,
+                () -> new AskedPlaces(player(true, here)).mayPlant(spot.asBlock(), sapling, null));
+        assertSame(sapling, spot.firstSet, "the plant stood there for the question");
+        assertSame(ground, spot.standing, "and is gone after it");
+    }
+
+    /** The plant stood untouched while the plugins were asked: it is taken back, and its seed with it. */
+    @Test
+    void anUntouchedPlantIsTakenBackAndItsSeedIsNotSpent() {
+        BlockData ground = data(Material.AIR);
+        for (boolean allowed : new boolean[] {true, false}) {
+            Spot spot = new Spot(here, ground);
+            assertEquals(new PlantAnswer(allowed, false),
+                    AskedPlaces.onTrial(spot.asBlock(), data(Material.OAK_SAPLING), () -> allowed));
+            assertSame(ground, spot.standing);
+        }
+    }
+
+    /**
+     * "One plant in the world costs one item from the pack, and no item appears from nothing": a listener broke the
+     * plant, which dropped it, or grew it into a tree. Whatever it answers then, the seed went with the plant, and
+     * what the listener left there stays.
+     */
+    @Test
+    void aPlantAListenerBrokeOrGrewHasSpentItsSeed() {
+        for (Material left : new Material[] {Material.AIR, Material.OAK_LOG}) {
+            for (boolean allowed : new boolean[] {true, false}) {
+                Spot spot = new Spot(here, data(Material.AIR));
+                BlockData listeners = data(left);
+                assertEquals(new PlantAnswer(allowed, true),
+                        AskedPlaces.onTrial(spot.asBlock(), data(Material.OAK_SAPLING), () -> {
+                            spot.standing = listeners;
+                            return allowed;
+                        }));
+                assertSame(listeners, spot.standing);
+            }
+        }
+    }
+
+    /** A listener that moves the owner to another world, or off the server, makes a later yes one about elsewhere. */
+    @Test
+    void aYesIsWorthNothingOnceTheOwnerHasGone() {
+        World[] ownersWorld = {here};
+        AskedPlaces places = new AskedPlaces(playerIn(ownersWorld));
+        Block furnace = block(here, Material.FURNACE);
+        assertEquals(BreakAnswer.YES, places.whileHere(furnace, BreakAnswer.NO, () -> BreakAnswer.YES), "control");
+        assertEquals(BreakAnswer.NO, places.whileHere(furnace, BreakAnswer.NO, () -> {
+            ownersWorld[0] = elsewhere;
+            return BreakAnswer.YES;
+        }));
+    }
+
+    /** A block whose data can be set, as far as a planting asks. */
+    private static final class Spot {
+        private final World in;
+        private BlockData standing;
+        private BlockData firstSet;
+
+        Spot(World in, BlockData standing) {
+            this.in = in;
+            this.standing = standing;
+        }
+
+        Block asBlock() {
+            return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[] {Block.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getWorld" -> in;
+                        case "getType" -> standing.getMaterial();
+                        case "getBlockData" -> standing;
+                        case "getState" -> null;
+                        case "getRelative" -> proxy;
+                        case "setBlockData" -> {
+                            standing = (BlockData) args[0];
+                            firstSet = firstSet == null ? standing : firstSet;
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+    }
+
+    private static BlockData data(Material type) {
+        return (BlockData) Proxy.newProxyInstance(BlockData.class.getClassLoader(), new Class<?>[] {BlockData.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMaterial" -> type;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> type.name();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private static World world() {
         return (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[] {World.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -69,6 +195,16 @@ class AskedPlacesTest {
                     case "getWorld" -> in;
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    /** A player online whose world changes with the array's one element. */
+    private static Player playerIn(World[] in) {
+        return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isOnline" -> true;
+                    case "getWorld" -> in[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

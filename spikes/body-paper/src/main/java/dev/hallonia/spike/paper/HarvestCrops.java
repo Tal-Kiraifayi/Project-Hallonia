@@ -1,7 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.RefusedDeeds.Deed;
 import dev.hallonia.spike.core.loop.Order;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +30,10 @@ import org.bukkit.inventory.ItemStack;
  * ripe crop is left in range, or when its owner has walked away; between harvesting a plot and planting it
  * again, its owner walking away sets the errand aside instead, to be finished later ({@link Workload}).
  *
+ * <p>It harvests and plants only what its owner may (issue 511). A refused plot is left and another tried; the third
+ * refusal, of a harvest or of a planting, ends the errand ({@link RefusedWork}). With only refused crops left ripe it
+ * does not say that there is none.
+ *
  * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
  * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
  * The planting itself, and its platform notes, are in {@link Planting}.
@@ -36,7 +44,11 @@ final class HarvestCrops implements Errand {
         COUNT_REACHED("count reached", "they have harvested the plants you asked for"),
         PACK_FULL("pack full", "their pack has no empty slot left"),
         NO_CROP("no ripe crop in range", "there is no ripe crop within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
-        OWNER_FAR(GatherStop.OWNER_FAR);
+        OWNER_FAR(GatherStop.OWNER_FAR),
+        /** The owner is offline or in another world, so nobody can be asked what they may do here. */
+        OWNER_AWAY("owner cannot be asked", ProtectedPlaces.mayNotWhileAway("they", "harvest crops")),
+        /** The last refusal the job takes; the owner reads what was refused ({@link RefusedWork#tooMany}). */
+        PROTECTED_PLACE(RefusedWork.TOO_MANY_FOR_LOG, ProtectedPlaces.WHY_REFUSED);
 
         private final GatherStop.Reason reason;
 
@@ -48,6 +60,10 @@ final class HarvestCrops implements Errand {
             this.reason = reason;
         }
 
+        GatherStop.Reason reason() {
+            return reason;
+        }
+
         String forLog() {
             return reason.forLog();
         }
@@ -55,17 +71,30 @@ final class HarvestCrops implements Errand {
 
     private enum Step { SEEK, APPROACH, HARVEST, COLLECT }
 
+    /** Ripe crops are left, and each of them it may not harvest, or cannot. */
+    private static final GatherStop.Reason NO_CROP_FOR_THEM = new GatherStop.Reason("no ripe crop it may harvest",
+            "there is no ripe crop they can harvest within " + (int) WorkArea.SEARCH_RANGE + " blocks of you");
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 2.5;
     /** For all that dropped from one plant together, not for each drop as in {@link TreeDrops}. */
     private static final int COLLECT_BUDGET = 60;
+    private static final Deed HARVEST_CROP = new Deed("harvest", "crops");
+    private static final Deed PLANT_CROP = new Deed("plant", "crops");
     private static final GatherStop STOPPED = new GatherStop(GatherStop.HARVEST_WORD, "gathering crops");
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
     private final Pickup pickup = new Pickup();
+    private final Pauses pauses = new Pauses();
+    private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedPlots = new HashSet<>();
+    /** Those of the skipped plots that would not be harvested, not the ones it could not get to. */
+    private final Set<Block> refusedPlots = new HashSet<>();
+    /** Those that went at two questions, and what each was: told at the end if it stands there again. */
+    private final Map<Block, String> goneAgain = new LinkedHashMap<>();
+    /** Sentences for the owner's last line, about plants it had to leave. */
+    private final List<String> notesForOwner = new ArrayList<>();
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private Step step = Step.SEEK;
     private int stepTicks;
@@ -142,6 +171,8 @@ final class HarvestCrops implements Errand {
     /** Whatever interrupted it may have walked it away from the plant, so it walks back before it goes on. */
     @Override
     public void pause(Worker worker) {
+        pauses.note();
+        refusedWork.pause();
         breaker.pause(worker);
         if (step == Step.HARVEST) {
             walk.restartClock();
@@ -153,17 +184,28 @@ final class HarvestCrops implements Errand {
         if (harvested >= wanted) {
             return stop(worker, Stop.COUNT_REACHED);
         }
+        if (refusedWork.isOwnerAway()) {
+            return stop(worker, Stop.OWNER_AWAY);
+        }
+        if (refusedWork.isTooMuch()) {
+            return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        }
         if (worker.pack().getInventory().firstEmpty() < 0) {
             return stop(worker, Stop.PACK_FULL);
         }
         plot = Crops.nearestRipe(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedPlots);
         if (plot == null) {
-            return stop(worker, Stop.NO_CROP);
+            return stop(worker, Stop.NO_CROP, noCropLeft(refusedPlots.stream().anyMatch(Crops::isRipe)));
         }
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
         walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
+    }
+
+    /** Why it stops with no crop to go to; {@code refusedOnesStandRipe} if one it may not harvest is still ripe. */
+    static GatherStop.Reason noCropLeft(boolean refusedOnesStandRipe) {
+        return refusedOnesStandRipe ? NO_CROP_FOR_THEM : Stop.NO_CROP.reason;
     }
 
     private boolean approach(Worker worker) {
@@ -186,14 +228,38 @@ final class HarvestCrops implements Errand {
             return true;
         }
         BlockBreaker.Result result = breaker.isBusy() ? breaker.tick(worker) : breaker.start(worker, plot);
-        if (result == BlockBreaker.Result.BROKE) {
-            harvested++;
-            go(Step.COLLECT);
-        } else if (result == BlockBreaker.Result.REFUSED) {
-            worker.say().accept("not allowed to harvest the " + describe());
-            return giveUpOnPlot();
-        }
-        return true;
+        return switch (result) {
+            case BROKE, BROKE_WITHOUT_DROPS -> {
+                harvested++;
+                go(Step.COLLECT);
+                yield true;
+            }
+            case PROTECTED -> {
+                refusedWork.refused(HARVEST_CROP);
+                yield leavePlotUnharvested(worker);
+            }
+            case OWNER_AWAY -> {
+                refusedWork.ownerIsAway();
+                yield leavePlotUnharvested(worker);
+            }
+            case KEEPS_CHANGING -> {
+                notesForOwner.add(RefusedWork.keptChanging("the " + describe()));
+                yield leavePlotUnharvested(worker);
+            }
+            case GONE_AGAIN -> {
+                goneAgain.put(plot, describe());
+                yield leavePlotUnharvested(worker);
+            }
+            case REFUSED -> leavePlotUnharvested(worker);
+            // CANCELLED: the pause has already sent it back to the walk.
+            case WORKING, RESTING, GONE, CANCELLED -> true;
+        };
+    }
+
+    private boolean leavePlotUnharvested(Worker worker) {
+        worker.say().accept("not allowed to harvest the " + describe());
+        refusedPlots.add(plot);
+        return giveUpOnPlot();
     }
 
     /** Walks to what dropped, nearest first, then plants the plot again and looks for the next plant. */
@@ -208,19 +274,31 @@ final class HarvestCrops implements Errand {
             worker.steering().closeIn(lying.getFirst().getLocation(), PICKUP_DISTANCE);
             return true;
         }
-        replant(worker);
-        go(Step.SEEK);
+        // Set aside inside the question: the seed is back in the pack, and it plants when it is taken up again.
+        if (replant(worker) != Planting.Result.CANCELLED) {
+            go(Step.SEEK);
+        }
         return true;
     }
 
     /** The same crop goes back on the plot, if the pack has its seed and the game lets it grow there. */
-    private void replant(Worker worker) {
+    private Planting.Result replant(Worker worker) {
         Material seed = Crops.seedFor(crop);
-        worker.say().accept(switch (Planting.plant(worker, plot, seed, crop.createBlockData())) {
+        Planting.Result planted = Planting.plant(worker, plot, seed, crop.createBlockData(), pauses);
+        worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + Toolbelt.name(new ItemStack(seed)) + " to replant the " + describe();
             case CANNOT_GROW_THERE -> "could not replant the " + describe();
+            case PROTECTED, OWNER_AWAY -> "not allowed to replant the " + describe();
+            case CANCELLED -> "set aside before it replanted the " + describe();
+            case SEED_SPENT -> "another plugin changed what was planted: the " + describe();
             case PLANTED -> "replanted the " + describe();
         });
+        if (planted == Planting.Result.PROTECTED) {
+            refusedWork.refused(PLANT_CROP);
+        } else if (planted == Planting.Result.OWNER_AWAY) {
+            refusedWork.ownerIsAway();
+        }
+        return planted;
     }
 
     private boolean giveUpOnPlot() {
@@ -229,11 +307,25 @@ final class HarvestCrops implements Errand {
         return true;
     }
 
-    /** Tells why it stopped and keeps that as its ending. Always returns false: the errand is over. */
     private boolean stop(Worker worker, Stop why) {
+        return stop(worker, why, why.reason);
+    }
+
+    /** Tells why it stopped, in these words, and keeps that as its ending. Always returns false: the errand is over. */
+    private boolean stop(Worker worker, Stop stop, GatherStop.Reason why) {
         String plants = Plural.of(harvested, "plant");
-        ending = STOPPED.report(worker, breaker::pause, StopReasons.of(why), why.reason, plants + " harvested",
-                "They harvested " + plants + ".");
+        List<String> forOwner = new ArrayList<>(List.of("They harvested " + plants + "."));
+        forOwner.addAll(notesForOwner);
+        goneAgain.forEach((block, crop) -> {
+            if (Crops.isRipe(block)) {
+                forOwner.add(RefusedWork.keptChanging("the " + crop));
+            }
+        });
+        if (stop != Stop.PROTECTED_PLACE) {
+            refusedWork.note().ifPresent(forOwner::add);
+        }
+        ending = STOPPED.report(worker, breaker::pause, StopReasons.of(stop), why, plants + " harvested",
+                String.join(" ", forOwner));
         return false;
     }
 

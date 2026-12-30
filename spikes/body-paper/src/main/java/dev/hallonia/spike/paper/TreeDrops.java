@@ -6,8 +6,10 @@ import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -80,6 +82,8 @@ final class TreeDrops {
     private int walksRound;
     private int dropTicks;
     private int waitedForDrops;
+    /** The logs that lay at the trees it left, by their item, so that one between two trees counts once. */
+    private final Map<UUID, Integer> logsLeft = new HashMap<>();
 
     TreeDrops(TreeHands hands, ThroughLeaves walk) {
         this.hands = hands;
@@ -117,6 +121,27 @@ final class TreeDrops {
         return drops.lyingNear(worker, tree.standPoint()).stream()
                 .sorted(Comparator.comparing(item -> !Tree.isTrunk(item.getItemStack().getType())))
                 .toList();
+    }
+
+    /** Notes the logs that lie or fall at this tree as it is left, those given up on among them. */
+    void noteLogsLeft(Worker worker, Tree tree) {
+        worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
+                        item -> Pickup.isFree(item, worker.owner()) && Tree.isTrunk(item.getItemStack().getType()))
+                .forEach(log -> noteLogsLeft(log.getUniqueId(), log.getItemStack().getAmount()));
+    }
+
+    void noteLogsLeft(UUID item, int amount) {
+        logsLeft.put(item, amount);
+    }
+
+    /** What is picked up after all, on the way to another tree, is no longer left. */
+    void pickedUp(UUID item, int amount) {
+        logsLeft.computeIfPresent(item, (same, left) -> left > amount ? left - amount : null);
+    }
+
+    /** How many logs lay at the trees noted, and were not picked up since. */
+    int logsLeft() {
+        return logsLeft.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /**

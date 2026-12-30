@@ -239,7 +239,7 @@ Everything in this section is Proposed. The three V2 behaviours were built overn
 | G9 | It picks up anything within a player's pickup range while working, and walks to drops near the trunk, logs first. A drop on a leaf within reach is brought down by breaking the leaf. A drop it makes no headway towards for 4 seconds is left, and the owner is told how many logs were left lying. |
 | G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
 | G11 | Leaves in its way are broken, as a player breaks them. |
-| G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |
+| G12 | Other plugins are asked before a block changes, in the owner's name, with the events of a player's own breaking and placing (changed 2026-12-29, [decision record 14](decisions/0014-other-plugins-are-asked-in-the-owners-name.md); was: in the mannequin's name, through the event the server raises for a villager's harvest). |
 | G13 | When the owner goes too far it stops at once and leaves any drop on the ground. A unit half done (a tree, a plot) is set aside and finished later (heuristics X4 and X5). |
 | G14 | The pack is full for wood when there is no room for the next log, and for crops when there is no empty slot. |
 | G15 | Crops are what a farmer villager harvests: a fully grown plant on farmland. Stems are left. |

@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -1671,9 +1672,9 @@ final class OneMoveChecks {
             Block foot = spot(arena, 2, 2);
             Block plot = spot(arena, 2, -2);
             Planting.Result sapling = Planting.plant(worker, foot, Material.OAK_SAPLING,
-                    Material.OAK_SAPLING.createBlockData());
+                    Material.OAK_SAPLING.createBlockData(), new Pauses());
             Planting.Result wheat = Planting.plant(worker, plot, Material.WHEAT_SEEDS,
-                    Material.WHEAT.createBlockData());
+                    Material.WHEAT.createBlockData(), new Pauses());
             boolean left = named(Material.OAK_SAPLING, 7).equals(pack.getInventory().getItem(0))
                     && named(Material.WHEAT_SEEDS, 7).equals(pack.getInventory().getItem(1));
             return verdict(sapling == Planting.Result.PLANTED && wheat == Planting.Result.PLANTED && left
@@ -1718,7 +1719,7 @@ final class OneMoveChecks {
             pack.getInventory().setItem(0, new ItemStack(Material.OAK_SAPLING, 8));
             Worker worker = workerOf(body(), pack, owner, new ArrayList<>());
             Runnable plant = () -> Planting.plant(worker, throwing, Material.OAK_SAPLING,
-                    Material.OAK_SAPLING.createBlockData());
+                    Material.OAK_SAPLING.createBlockData(), new Pauses());
             boolean threw = threw(plant);
             int kept = amountAt(pack.getInventory(), 0, Material.OAK_SAPLING);
             Material spot = real.getType();

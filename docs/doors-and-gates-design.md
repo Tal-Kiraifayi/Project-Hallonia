@@ -163,8 +163,8 @@ not closed on a stop.
 
 **The adapter raises `EntityInteractEvent` before it opens, and leaves the door shut if a plugin cancels.** That is a refusal (D3): for 200 ticks after it the event is not raised again for this body and this door. A door that was opened and closed behind the body is no refusal: coming back at once, it asks again. Nothing is raised for the closing.
 
-- This follows the adapter's own rule: raise the event the server raises when something that is not a player does the same (`paper/BlockChanges.java:11-15`). For blocks that is `EntityChangeBlockEvent`; for doors it is this one.
-- Whether plugins should be asked in the owner's name is an open product question already (`paper/BlockChanges.java:17-20`). It is one question for blocks and doors, and is not answered here.
+- Overtaken in part, 2026-12-29: this followed the adapter's rule for blocks at the time, to raise the event the server raises when something that is not a player does the same. Blocks and furnaces are now asked in the owner's name instead ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-name.md), Proposed), because GriefPrevention and Towny do not judge a mannequin.
+- `EntityInteractEvent` has the same weakness, so when doors are built they should ask `ProtectedPlaces.mayUse` (the design of issue #511, section 4). To be settled with this design.
 
 ### D7. Which doors
 
