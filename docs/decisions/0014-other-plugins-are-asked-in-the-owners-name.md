@@ -121,7 +121,8 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
   a standstill, inside the question is seen on the next tick, by when the companion may lie in the bed.
 - A companion's home and its return after a death are not asked about: they lie in no bed and mark none. They do read
   the block of the owner's own respawn bed, to find the place beside it and to call it "your bed"; that is unchanged.
-- The twenty checks of beds are written, not run: Hypothesis.
+- The twenty checks of beds are Tested (GitHub server run 151 on ad656a17, 2026-12-30: 790 of 794 in five of five
+  passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four).
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
@@ -136,9 +137,9 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - A plugin that listens for `EntityPickupItemEvent` hears the owner's name for items the companion takes, and a job or
   skill plugin may count them (Hypothesis).
 - Headless checks of steps 1 to 3 and 5 are Tested (GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five
-  of five passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). The checks of step 4
-  (pickup) are written and compiled, not run: Hypothesis. Nothing has been run beside a real protection plugin:
-  Hypothesis.
+  of five passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). Those of step 4
+  (pickup) are Tested too (run 150 on b6c9aca3, 2026-12-30: 770 of 774 in five of five, the same 4 gaps). Nothing has
+  been run beside a real protection plugin: Hypothesis.
 
 ## Alternatives
 

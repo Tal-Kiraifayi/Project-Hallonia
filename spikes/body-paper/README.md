@@ -516,9 +516,9 @@ the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest
 (`PackStoreTest`).
 
 Issue 511, beds (a companion sleeps only in a bed its owner may use) adds twenty checks (`BedAskChecks`, with the
-stand-in `JudgesOwnersBeds`), 794 in all; 790 are expected to pass, and the other four are the known gaps. Written and
-compiled, not run: Hypothesis. The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`), which
-ran.
+stand-in `JudgesOwnersBeds`), 794 in all. Tested in GitHub's server run 151 at ad656a17, 2026-12-30: 790 of 794 in five
+of five passes, the other four the known gaps (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52815026154>).
+The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
 
 | Check | What it shows |
 |---|---|
@@ -543,27 +543,30 @@ ran.
 | `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` | The same with the move cancelled |
 | `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | Told to hold inside the move: the demo companion holds, awake, and the bed is marked at the end of no tick |
 
-Planted faults for the first run, not run yet. Numbers 3 and 7 are left out: `lieDown` reads the bed again after the
+Planted faults, all eight caught in run 151. Numbers 3 and 7 are left out: `lieDown` reads the bed again after the
 move, so the bed left out of the look after the question is hidden; and with no question asked nearly every check here
 fails, which shows nothing.
 
-| No. | File | Fault | Check that must fail | Run |
+| No. | File | Fault | Check that failed | Start |
 |---|---|---|---|---|
-| 1 | `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` | A |
-| 2 | `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` | A |
-| 4 | `Sleep` | `doing == Doing.TO_BED` left out of `isStillGoingTo` | `bed_is_not_marked_for_a_companion_paused_during_the_ask` | A |
-| 5 | `Sleep` | `isWanted.getAsBoolean()` left out of `isStillGoingTo` | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` | A |
-| 6 | `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | B |
-| 8 | `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` | B |
-| 9 | `DemoCompanion` | `noteTheOwnersNight` gives `sleepsWithItsOwner()` to `ownerInBed` | `refused_bed_stays_refused_through_a_hold_in_the_same_night` | B |
-| 10 | `Sleep` | the look right after the move onto the bed left out of `lieDown` | `bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it` | A |
+| 1 | `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` | 1 |
+| 2 | `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` | 2 |
+| 4 | `Sleep` | `doing == Doing.TO_BED` left out of `isStillGoingTo` | `bed_is_not_marked_for_a_companion_paused_during_the_ask` | 3 |
+| 5 | `Sleep` | `isWanted.getAsBoolean()` left out of `isStillGoingTo` | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` | 4 |
+| 6 | `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | 4 |
+| 8 | `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` | 2 |
+| 9 | `DemoCompanion` | `noteTheOwnersNight` gives `sleepsWithItsOwner()` to `ownerInBed` | `refused_bed_stays_refused_through_a_hold_in_the_same_night` | 3 |
+| 10 | `Sleep` | the look right after the move onto the bed left out of `lieDown` | `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` and `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | 5 |
 
-Faults that hide each other are not planted in one run. 1 hides 6: with 1 a NO is left for the round only, which is what
-6 changes. 1 makes the check named for 9 fail by itself, so 9 would not be shown. In the same way
-8 makes the check named for 10 fail, which counts two questions.
+Number 10 was first expected to fail the check of the allowed move. It passes there: with the sleep ended the bed no
+longer reads as chosen, so the look after the way back catches it.
+
+Faults that hide each other are not planted in one start. 1 hides 6: with 1 a NO is left for the round only,
+which is what 6 changes. 1 makes the check named for 9 fail by itself, so 9 would not be shown. In the same way
+8 makes the check of the allowed move fail, which counts two questions.
 
 Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
-and a real protection plugin.
+a sleep ended inside the way back from a bed, and a real protection plugin.
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are
