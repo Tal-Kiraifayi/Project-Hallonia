@@ -479,8 +479,8 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds twelve checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 768
-in all. Written, not yet run: Hypothesis, and so are their failures on the code before.
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and two more of the blocks (`ProtectedBlockChecks`), 769
+in all. Hypothesis until a run in which all of them pass, and so are their failures on the code before.
 
 | Check | What it shows |
 |---|---|
@@ -496,7 +496,8 @@ in all. Written, not yet run: Hypothesis, and so are their failures on the code 
 | `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
 | `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
 | `third_refused_item_on_the_way_to_a_tree_ends_the_gathering` | Two refused items at its feet and a third on the way to a whole tree: the job ends before the first cut, the tree stands, nothing was asked for its logs |
-| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up |
+| `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
 
 Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
 (`@ApiStatus.Internal`, read with `javap` in the API 26.3.build.273-stable): it can change with a version.
