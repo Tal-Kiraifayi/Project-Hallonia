@@ -528,7 +528,8 @@ Daily batch of 2026-12-30 (tests and documents only): one new check,
 `leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing`
 (`ProtectedBlockChecks`), so the list is 798 in all, 794 expected to pass and the same 4 known gaps. Tested in
 GitHub's server run 155 at 2a879140, 2026-12-30: 794 of 798 in five of five passes, and the three faults below caught
-(<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52835669339>). Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
+(<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52835669339>).
+Changed checks: the two leaf checks now count the ticks from the cut to the walk's end against
 `Approach.MOST_WALKING_TICKS`; the two respawn point checks count exactly the strays they raise themselves.
 
 Planted faults of the batch, each caught in run 155 by the checks named:
