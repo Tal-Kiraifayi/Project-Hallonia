@@ -110,7 +110,7 @@ final class CompanionCommand implements TabExecutor {
                     + " You have it once, with your first companion.";
 
     /**
-     * What a player who is not an operator is told for kit in a normal start (Proposed): no kit comes in that start,
+     * What a player who is not an operator is told for kit in a normal start (owner, 2026-12-30, "Use it"): no kit comes in that start,
      * so the demo's second sentence would be false there. The demo and the checks keep {@link #OPERATOR_ONLY_KIT}.
      */
     static final String OPERATOR_ONLY_KIT_NORMAL_START = "Only an operator can give %s a kit: it is a test command.";

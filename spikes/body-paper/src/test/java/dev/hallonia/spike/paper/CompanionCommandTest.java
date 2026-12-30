@@ -47,7 +47,7 @@ class CompanionCommandTest {
                         CompanionCommand.HELP));
     }
 
-    /** Proposed: a normal start gives no kit, so its refusal does not say "once, with your first companion". */
+    /** Confirmed by the owner, 2026-12-30: a normal start gives no kit, so its refusal does not say "once, with your first companion". */
     @Test
     void theKitRefusalOfANormalStartPromisesNoKit() {
         assertAll(
