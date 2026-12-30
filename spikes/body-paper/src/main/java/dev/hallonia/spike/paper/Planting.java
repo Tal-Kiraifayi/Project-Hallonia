@@ -144,8 +144,10 @@ final class Planting {
             try {
                 PackHandOver.drop(where, seed);
             } catch (IllegalStateException notInTheWorld) {
+                Throwable cause = notInTheWorld.getCause() == null ? notInTheWorld : notInTheWorld.getCause();
                 worker.say().accept("lost 1 " + Toolbelt.name(seed) + ": it was not planted, could not go back into"
-                        + " the pack, and could not be dropped, as when another plugin refuses that: not supported");
+                        + " the pack, and could not be dropped, as when another plugin refuses that: not supported;"
+                        + " cause: " + cause);
             }
         }
     }

@@ -109,6 +109,8 @@ final class GatherWood implements Errand {
     private final Pauses pauses = new Pauses();
     private final RefusedWork refusedWork = new RefusedWork();
     private final Set<Block> skippedFeet = new HashSet<>();
+    /** The trees of which the owner has been told that they kept changing, by foot. */
+    private final Set<Block> toldKeptChanging = new HashSet<>();
     /** Sentences for the owner's last line, about trees it could not finish as it should. */
     private final List<String> notesForOwner = new ArrayList<>();
     private int logsLeftStanding;
@@ -321,7 +323,7 @@ final class GatherWood implements Errand {
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
             if (hands.cutFromTree() == 0 && hands.leavesAlone(tree.foot())) {
-                notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
+                noteKeptChanging();
             }
         }
         logsLeftStanding += standing;
@@ -348,7 +350,15 @@ final class GatherWood implements Errand {
             refusedWork.ownerIsAway();
         } else if (refusal.why() == BlockBreaker.Result.PROTECTED && refusal.leavesTheTree()) {
             refusedWork.refused(CUT_TREE);
-        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.leavesTheTreeWhole()) {
+        } else if (refusal.why() == BlockBreaker.Result.KEEPS_CHANGING && refusal.aLog()
+                && refusal.leavesTheTreeWhole()) {
+            noteKeptChanging();
+        }
+    }
+
+    /** "They left the oak standing: ..." at most once for a tree, and only for a log that kept changing. */
+    private void noteKeptChanging() {
+        if (toldKeptChanging.add(tree.foot())) {
             notesForOwner.add(RefusedWork.keptChanging("the " + tree.describeForOwner()));
         }
     }
