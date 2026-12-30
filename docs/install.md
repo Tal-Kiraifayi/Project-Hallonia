@@ -118,8 +118,8 @@ proven ([HAL-DEF-32](known-issues.md), open, High).
 From a play of the normal start by an AI agent ([the run](manualTest_normalStart.md)).
 
 - **A new companion has nothing.** Open its pack (right-click it). The window has slots for armour, the main hand
-  and the off hand: put a sword and a shield there. Put food in the pack rows. Operators can give the iron kit once
-  with `kit`; a player who is no operator cannot.
+  and the off hand: put a sword and a shield there. Put food in the pack rows. An operator can give the iron kit with
+  `kit`, as often as they like; the 8 bread come only if the pack holds none. A player who is no operator cannot.
 - **Jobs.** `gather` takes only a tree it can take whole, so it can bring more logs than you asked for. A tree of 7
   or more logs is left standing, and the companion says so. `follow` sets a job aside and `resume` sends it back.
 - **A row on the request screen places the order at once.** There is no second click.
@@ -146,7 +146,7 @@ All numbers are in [known-issues.md](known-issues.md).
 At this commit:
 
 - The normal start, which is what this jar does: [10 of 12 manual cases passed in one run](manualTest_normalStart.md),
-  on 2026-12-30, by an AI agent on the owner's word. No person has played it. NS-06 (hunger over time) was
+  on 2026-12-30, by an AI agent on the owner's word. No person has played it. NS-06 (the full movement test for hunger) was
   inconclusive, NS-10 (an AI app) was not run, and the run used a new world, not a played one. The jar of that run
   was `main` at 949ebda8, version 0.0.1; the release's jar was not played.
 - Protected places: [0 of 17](manualTest_protectedPlaces.md).

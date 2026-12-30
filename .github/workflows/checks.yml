@@ -52,6 +52,7 @@ jobs:
           python3 spikes/body-neoforge/test_name_files.py
           python3 scripts/test_read_server_property.py
           python3 scripts/test_check_release_version.py
+          python3 scripts/test_publish_release.py
           python3 ai/evaluation/test_standin_endpoint.py
           python3 ai/evaluation/test_score.py
           python3 ai/evaluation/test_set.py

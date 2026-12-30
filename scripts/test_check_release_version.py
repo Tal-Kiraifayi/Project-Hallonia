@@ -160,14 +160,20 @@ class RepositoryTest(unittest.TestCase):
             if "uses:" in line:
                 self.assertRegex(line, r"@[0-9a-f]{40} # v", line)
 
-    def test_the_release_is_bound_to_the_tagged_commit_and_to_the_drafts_id(self):
+    def test_publishing_is_done_by_the_script_and_the_jobs_stay_apart(self):
         workflow = self.read(".github/workflows/release.yml")
-        self.assertGreaterEqual(workflow.count("commits/tags/$TAG"), 3)
-        self.assertIn("RELEASE_ID", workflow)
-        self.assertIn("--method PATCH", workflow)
-        self.assertNotIn("gh release edit", workflow)
+        self.assertIn("python3 scripts/publish_release.py", workflow)
+        self.assertNotIn("gh release", workflow)
+        self.assertNotIn("--clobber", workflow)
+        self.assertIn("!github.event.deleted", workflow)
+        self.assertGreaterEqual(workflow.count("commits/tags/$TAG"), 1)
         self.assertIn("--event push --branch main", workflow)
         self.assertIn('--commit "$GITHUB_SHA"', workflow)
+        publish = workflow.split("\n  publish:")[1]
+        self.assertIn("persist-credentials: false", publish)
+        self.assertIn("contents: write", publish)
+        self.assertNotIn("contents: write", workflow.split("\n  publish:")[0])
+        self.assertIn("HOW TO PUBLISH", workflow)
 
     def test_the_notes_are_named_for_the_version(self):
         version = self.read("VERSION").strip()

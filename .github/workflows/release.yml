@@ -5,8 +5,19 @@
 # The version is the tag: scripts/check_release_version.py refuses a tag that VERSION does not name.
 # The server checks do not run here (decision 3); the owner's release gate is theirs to hold before tagging.
 # The tag must still exist and name the tested commit, when the build starts and again right before publishing.
-# A retry (re-run the failed jobs) works: the two assets are replaced. If the draft holds any other asset, or is no
-# longer a draft, the job says so and stops; remove that asset by hand, or the release is published already.
+# Publishing is done by scripts/publish_release.py (tested with a fake GitHub): it finds the draft once, then holds
+# only its id, reads it again before every change, uploads through the draft's own upload URL, never deletes or
+# overwrites an asset, reads both assets back by their ids, and publishes by the id. A retry (re-run the failed jobs)
+# reuses an asset that is there with the same bytes; any other asset on the draft stops it with a message.
+#
+# HOW TO PUBLISH (whoever does it)
+#   1. VERSION holds the version, the commit is on main and its Checks run passed, and the server checks were run.
+#   2. Make ONE draft release for the tag, a plain draft: the "prerelease" box unchecked, no assets, notes written.
+#      The workflow ticks the box itself when it publishes.
+#   3. Push the tag, v<VERSION>, on that commit. Do not move or delete the tag, and do not touch the draft by hand
+#      (no edit, no upload, no publishing), until the workflow has finished.
+#   4. If it stops, read its message. Fix what it names, then re-run the failed jobs. If the draft was published or
+#      replaced by hand, or the tag moved, make a new tag instead.
 name: Release
 
 on:
@@ -24,7 +35,7 @@ concurrency:
 jobs:
   # Reads and builds only. It holds no right to write, so what the build runs cannot change the repository or the release.
   build:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -90,7 +101,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Writes to the release and signs the jar, and builds nothing: it takes the jar the build job made, and proves it is that jar.
+  # Writes to the release and signs the jar, and builds nothing: it takes the jar the build job made and publishes that one.
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -102,9 +113,13 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
       BUILT_SHA256: ${{ needs.build.outputs.sha256 }}
     steps:
+      # Only to have scripts/publish_release.py from the tagged commit; no credentials are kept in the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hallonia-jar
@@ -116,56 +131,13 @@ jobs:
           echo "$BUILT_SHA256  dist/hallonia.jar" | sha256sum --check --strict
           test "$(ls dist | wc -l)" -eq 1
 
-      - name: The tag still exists and names the tested commit
-        run: |
-          set -euo pipefail
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
-          test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA."; exit 1; }
-
-      # The draft is found by its tag once, and from here on by its id.
-      - name: One draft release for this tag, holding no asset but the two
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .id")
-          test "$(echo "$ids" | wc -w)" -eq 1 || { echo "Expected one release for $TAG, found: ${ids:-none}. Make one draft for the tag."; exit 1; }
-          state=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ids" --jq '[.draft, .prerelease] | @tsv')
-          test "$state" = "$(printf 'true\tfalse')" || { echo "Release $ids is not a plain draft (draft, prerelease: $state). If it is published, there is nothing to do."; exit 1; }
-          others=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ids" --jq '[.assets[].name | select(. != "hallonia.jar" and . != "hallonia.jar.sha256")] | join(" ")')
-          test -z "$others" || { echo "The draft holds other assets ($others). Remove them from the draft, then re-run the failed jobs."; exit 1; }
-          echo "RELEASE_ID=$ids" >> "$GITHUB_ENV"
-
       - name: Attest the jar
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/hallonia.jar
 
-      - name: Upload, read back, and compare
-        run: |
-          set -euo pipefail
-          gh attestation verify dist/hallonia.jar --repo "$GITHUB_REPOSITORY"
-          (cd dist && sha256sum hallonia.jar > hallonia.jar.sha256)
-          gh release upload "$TAG" dist/hallonia.jar dist/hallonia.jar.sha256 --clobber
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)" = "$TAG"
-          back=$(mktemp -d)
-          gh release download "$TAG" --pattern 'hallonia.jar' --pattern 'hallonia.jar.sha256' --dir "$back"
-          test "$(ls "$back" | wc -l)" -eq 2
-          cmp dist/hallonia.jar "$back/hallonia.jar"
-          cmp dist/hallonia.jar.sha256 "$back/hallonia.jar.sha256"
-          (cd "$back" && sha256sum --check --strict hallonia.jar.sha256)
-          test "$(sha256sum "$back/hallonia.jar" | cut -d' ' -f1)" = "$BUILT_SHA256"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.assets | length')" -eq 2
+      - name: The attestation verifies
+        run: gh attestation verify dist/hallonia.jar --repo "$GITHUB_REPOSITORY"
 
-      - name: Publish that draft, by its id, as a prerelease
-        run: |
-          set -euo pipefail
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
-          test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA. Nothing was published."; exit 1; }
-          state=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '[.draft, .tag_name] | @tsv')
-          test "$state" = "$(printf 'true\t%s' "$TAG")"
-          notes=$(mktemp)
-          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .body > "$notes"
-          printf '\n## SHA-256\n\n```text\n%s  hallonia.jar\n```\n' "$BUILT_SHA256" >> "$notes"
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
-            -F "body=@$notes" -F draft=false -F prerelease=true -f "tag_name=$TAG"
+      - name: Upload, read back, and publish the draft as a prerelease
+        run: python3 scripts/publish_release.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$GITHUB_SHA" --jar dist/hallonia.jar --sha256 "$BUILT_SHA256"

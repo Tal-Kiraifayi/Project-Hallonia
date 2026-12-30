@@ -337,7 +337,7 @@ final class CompanionCommand implements TabExecutor {
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
-                // A test command like fresh and mob: a player has the kit once, with their first companion.
+                // A test command like fresh and mob: an operator may give the kit again; the bread only if the pack has none.
                 if (player.isOp()) {
                     if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
                         return Optional.empty();
