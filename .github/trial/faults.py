@@ -29,49 +29,41 @@ NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
 COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
 
-KEPT = "src/main/java/dev/hallonia/spike/paper/RespawnPointKept.java"
-
-# Planted faults of the beds of #511 (#516), numbered as in the spike's README; 1 to 10 ran in 151. 'run' is the Paper
-# job that makes the start.
+# Planted faults of the daily batch of 2026-12-30 (tests and documents), numbered as in the spike's README. 'run' is the
+# Paper job that makes the start.
 STARTS = {
-    'b11': {
+    'd15': {
         'run': 1,
-        'edits': [
-            (KEPT, "        Bukkit.getPluginManager().registerEvents(keeping, JavaPlugin.getProvidingPlugin(RespawnPointKept.class));\n",
-             ""),
-        ],
+        'edits': [(GATHER, "(!stoodAtALeaf || reachesALog(worker))) {", "true) {")],
         'proofs': [
-            ('The respawn point is not kept during the question', 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
+            ('It goes to work after a leaf with no log in reach',
+             'leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing', 'FAIL', r''),
         ],
     },
-    'b12': {
+    'd16': {
         'run': 2,
         'edits': [
-            (KEPT, "if (event.getPlayer().getUniqueId().equals(player)) {", "if (player != null) {"),
+            (GATHER, "        if (state == Approach.State.NO_WAY) {\n            worker.say().accept(\"cannot get to the \" + tree.describe());\n",
+             "        if (state == Approach.State.NO_WAY || stoodAtALeaf && !hands.isBusy() && !reachesALog(worker)) {\n"
+             "            worker.say().accept(\"cannot get to the \" + tree.describe());\n"),
         ],
         'proofs': [
-            ("Another player's respawn point is kept too", 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
+            ('The walk is given up at once after a leaf', 'leaf_in_the_way_put_back_after_the_cut_is_asked_for_once', 'FAIL', r''),
+            ('The same on the way back', 'leaf_in_the_way_back_put_back_after_the_last_log_plants_nothing', 'FAIL', r''),
         ],
     },
-    'b13': {
+    'd17': {
         'run': 3,
         'edits': [
-            (SLEEP, "            boolean movedBack = steering.putAt(stood);\n            if (!isStillGoingTo(chosen, body)) {\n"
-             "                return LyingDown.CALLED_OFF;\n            }\n",
-             "            boolean movedBack = steering.putAt(stood);\n"),
+            (ASKED, "            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);\n",
+             "            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);\n"
+             "            new com.destroystokyo.paper.event.player.PlayerSetSpawnEvent(owner,\n"
+             "                    com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.Cause.PLUGIN, owner.getLocation(), false,\n"
+             "                    false, net.kyori.adventure.text.Component.empty()).callEvent();\n"),
         ],
         'proofs': [
-            ('The sleep is not looked at again after the way back',
-             'bed_is_not_marked_when_the_sleep_ends_inside_the_way_back', 'ERROR', r''),
-        ],
-    },
-    'b14': {
-        'run': 4,
-        'edits': [
-            (KEPT, "            HandlerList.unregisterAll(keeping);\n", ""),
-        ],
-        'proofs': [
-            ('The respawn point is still kept after the question', 'respawn_point_set_after_the_ask_is_not_touched', 'FAIL', r''),
+            ('A stray respawn event beside the question', 'respawn_point_a_plugin_sets_during_the_ask_stays', 'FAIL', r''),
+            ('The same after the question', 'respawn_point_set_after_the_ask_is_not_touched', 'FAIL', r''),
         ],
     },
 }
