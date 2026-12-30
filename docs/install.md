@@ -1,0 +1,150 @@
+# Install Hallonia on a Paper server
+
+**This is a prerelease.** Make a backup of the world before you install it. It is for Paper only. No person has
+played this build: [what was and was not played](#what-has-been-played).
+
+## What it is
+
+Hallonia gives each player who joins one companion: a body in the world that follows them, fights, eats, sleeps,
+crafts, smelts and gathers wood and crops. The player orders it with `/companion` commands. An AI app on the same
+computer can give it orders too, but that is off until you switch it on.
+
+## What you need
+
+| Need | Detail |
+|---|---|
+| Paper | Minecraft 26.3, Paper build 273 (stable). Other builds were not tried. Not Spigot, not Bukkit, not NeoForge. |
+| Java | 25. The plugin is built with it, and the project's test servers run on it. |
+| Players | An unmodded Minecraft 26.3 client. |
+| Saving | `players.disable-saving` in `spigot.yml` must be `false`. A server that does not save its players is not supported. |
+
+## Install, start, stop, update, remove
+
+**Install.**
+
+1. Back up the server folder. Stop the server.
+2. Download `hallonia.jar` and `hallonia.jar.sha256` from the release. Check the SHA-256 of the jar against the
+   file. The release also carries a build attestation: `gh attestation verify hallonia.jar --repo Tal-Kiraifayi/Project-Hallonia`.
+3. Put `hallonia.jar` in the server's `plugins` folder. Use no other jar of Hallonia.
+
+**Start.** Start the server as usual, with no extra start option. Read the log. You should see
+`HALLONIA|build|<version>+<commit>` and `HALLONIA|normal start: no difficulty was set and joining makes nobody an operator`.
+The plugin does not change the difficulty and does not make anyone an operator. A new companion has empty hands and
+an empty pack.
+
+**Stop.** Type `stop` in the console. A server that is killed instead can lose an item or give it twice
+([LIM-19](known-issues.md)).
+
+**Update.** Stop the server, back up, replace `hallonia.jar`, start. Going back to an older version is not supported
+([LIM-18](known-issues.md)).
+
+**Remove.** Stop the server and delete `hallonia.jar`. Whatever a companion's pack still holds stays in its owner's
+player file, where only a tool that edits player files can reach it. You can delete the folder `plugins/Hallonia`.
+
+## Where its data lives, and what to back up
+
+| What | Where |
+|---|---|
+| A companion's pack, health and hunger | In its owner's player file, in the world folder |
+| Bed marks | In the world's chunks |
+| Your settings | `plugins/Hallonia/config.yml`, which you write yourself; the plugin only reads it |
+| The AI's decision log, only with the AI port on | `plugins/Hallonia/decision-log/<date>.jsonl`; files older than 30 days are deleted when the AI port starts |
+
+Back up the world folders and `plugins/Hallonia` at the same moment. A single player's older file put back on its own
+gives items twice or loses them ([LIM-21](known-issues.md)).
+
+## Commands
+
+Only `/companion` exists. Everyone can use the first group. There are no permission nodes; the second group is for
+operators. The console is told to join the server and run it as a player.
+
+| Command | What it does |
+|---|---|
+| `/companion follow`, `hold` | Follow you, or stand still. Either sets aside the job in hand. |
+| `/companion come` | Brings the companion to you. |
+| `/companion backlog` | Lists the jobs set aside. |
+| `/companion resume` | Goes back to the oldest job set aside, if it is within 16 blocks of you. |
+| `/companion drop` | Forgets the jobs set aside. |
+| `/companion skin <choice>` | `own` copies your skin. Built in: `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri`. Any other word is looked up as a player name. |
+| `/companion pack` | Opens its pack. Right-click the companion does the same. |
+| `/companion trade` | Opens the request screen: what it can make from its pack. Sneak and right-click does the same. |
+| `/companion craft <item> [count]` | Makes an item from its pack, by game id. Needs a crafting table within 8 blocks if the recipe asks for one. |
+| `/companion smelt <item> [count]` | Smelts at a furnace within 8 blocks. |
+| `/companion gather <wood\|crops> [count]` | Fells trees or harvests ripe crops within 16 blocks of you. A count from 1 to 256; 8 if you give none. |
+| `/companion hunger` | Reads its food, saturation and health. |
+| `/companion ask <words>` | Sends your words to the AI app. With no AI attached it says so and keeps nothing. |
+| Operators only: `swing`, `pose <pose>`, `hunger <0-20>`, `hunger give <food>`, `kit`, `fresh`, `mob <type>` | Test commands. `kit` gives the iron kit and 8 bread, `fresh` makes the companion as new, `mob` spawns a mob and sets a peaceful world to easy. |
+
+## The AI port
+
+It is off. With no `config.yml`, or with no `enabled` line, nothing listens and the log says how to switch it on.
+
+To switch it on, stop the server, create `plugins/Hallonia/config.yml` and put this in it:
+
+```yaml
+ai-loop:
+  enabled: true
+```
+
+Start the server. The log then says `HALLONIA|ai-loop|listening|127.0.0.1:25580`. Other keys, such as `port` and
+`owner`, are in [the AI loop settings](../spikes/body-paper/README.md#ai-loop-endpoint). The file is read once, at start.
+
+It answers on the server's own machine only, at `127.0.0.1`, and it asks for no password or token. So any program on
+that machine can read the companion's state and your request words, and can send it the orders `follow`, `hold`,
+`gather` and `resume`. Do not switch it on on a machine where you do not trust every program that runs
+([decision 7](decisions/0007-ai-endpoint-loopback-no-token-for-epic-0.md)). The Claude Code package that drives it is
+in the repository's folder `ai/claude-code`, not in the jar.
+
+## Protected land
+
+A companion is meant to do only what its owner may do. Other plugins are asked in the owner's name, with the events
+of a player ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-name.md), Proposed).
+
+| Asked in the owner's name | Not asked |
+|---|---|
+| Using a furnace, and its screen | Beds |
+| Breaking blocks and planting (trees, crops) | Opening doors |
+| Picking up items, on gather and harvest jobs | Spawn protection |
+| | Game mode: it is not copied from the owner |
+
+Three refusals in one gather job end the job, and the owner is told once.
+
+It was never run beside a real protection plugin. Only a stand-in plugin in the project's own checks answered. The
+manual cases for it, [17 of them](manualTest_protectedPlaces.md), have not been run. Treat protected land as not
+proven ([HAL-DEF-32](known-issues.md), open, High).
+
+## Limits you may notice
+
+| What you may notice | Number |
+|---|---|
+| After a log-out or a stop it comes back with its pack, what it wears, its health and hunger, and it follows. The job in hand, the jobs set aside, hold, potion effects and a skin set by command are lost. | LIM-5 |
+| Potion effects are lost when a body is replaced. | LIM-1 |
+| Hoglins, breezes, creakings, piglins and wardens do not hunt a companion. | [normal start design](design/normal-start.md) |
+| A blast or an arrow meant for someone else is not seen as an attack on the companion's owner. | LIM-15 |
+| If the server crashes, an item that moved between the pack and the world can be there twice or be gone. | LIM-19, LIM-17 |
+| On the request screen and in the lines of a job set aside, items are shown by game id, such as `oak_planks`. | HAL-DEF-11 |
+| Monsters are not switched off. A creeper that hunts a companion can break blocks near its owner. | [normal start design](design/normal-start.md) |
+
+All numbers are in [known-issues.md](known-issues.md).
+
+## What has been played
+
+At this commit:
+
+- The normal start, which is what this jar does: [0 of 12 manual cases run](manualTest_normalStart.md).
+- Protected places: [0 of 17](manualTest_protectedPlaces.md).
+- Hunger and eating: [0 of 42](manualTest_companionHunger.md).
+- An hour of an AI playing: [0 of 4](manualTest_theHour.md).
+- Earlier builds, started as the project's demo and not as a normal start, were played in a client: the
+  [body](manualTest_companionBody.md) plan has 33 cases passed of 138, [crafting](manualTest_companionCrafting.md) 23 of 50,
+  [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 14.
+- The saving of packs was not seen by a person ([HAL-DEF-21](known-issues.md)).
+- What a machine has run: the project's headless checks on a test server, 770 of 774 passing in five of five runs, with
+  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 150). The start check for the normal start has not been run.
+
+## Report a fault
+
+Open an issue on [the project's issues page](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues). Say the
+version line from your log (`HALLONIA|build|...`), what you did and what you saw. Post only the log lines that start
+with `HALLONIA|`, and take out player names and addresses first. Do not post `server.properties`, the decision log, or
+a whole server log. Do not post a password, token or key; if one leaks, see [SECURITY.md](../SECURITY.md).

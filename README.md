@@ -12,7 +12,7 @@ The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today the
 
 ## What exists today
 
-Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. None of it is a release.
+Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. None of it is a release. For a server owner's view of the Paper plugin, with what is not proven: [install page](docs/install.md).
 
 | Behaviour | Where it is described |
 |---|---|

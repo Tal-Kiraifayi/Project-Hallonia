@@ -1,0 +1,139 @@
+# The Paper plugin's release: builds hallonia.jar on a tag, attests it, uploads it to a draft release that the owner
+# made first, reads it back, and only then publishes the draft as a PRERELEASE.
+# It starts on a tag push and on nothing else: no pull request, no manual start, no schedule.
+# Only hallonia.jar (what a server owner installs) goes up, never hallonia-checks.jar.
+# The version is the tag: scripts/check_release_version.py refuses a tag that VERSION does not name.
+# The server checks do not run here (decision 3); the owner's release gate is theirs to hold before tagging.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Nothing by default; each job names what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Reads and builds only. It holds no right to write, so what the build runs cannot change the repository or the release.
+  build:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag names the version in VERSION
+        run: python3 scripts/check_release_version.py "$TAG"
+
+      - name: The tagged commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
+      - name: The Checks workflow passed on the tagged commit
+        run: |
+          set -euo pipefail
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow checks.yml --commit "$GITHUB_SHA" \
+            --status success --json databaseId --jq length)
+          test "$passed" -ge 1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # "check" builds both jars and runs the core's unit tests; only the owner's jar is used below.
+      - name: Build the plugin
+        working-directory: spikes/body-paper
+        run: ./gradlew check
+
+      - name: The jar is the owner's, at this version and this commit
+        run: python3 scripts/check_release_version.py "$TAG" --jar spikes/body-paper/build/libs/hallonia.jar
+
+      - name: Its SHA-256
+        id: hash
+        run: |
+          set -euo pipefail
+          echo "sha256=$(sha256sum spikes/body-paper/build/libs/hallonia.jar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hallonia-jar
+          path: spikes/body-paper/build/libs/hallonia.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Writes to the release and signs the jar, and builds nothing: it takes the jar the build job made, and proves it is that jar.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILT_SHA256: ${{ needs.build.outputs.sha256 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hallonia-jar
+          path: dist
+
+      - name: The jar is the one that was built
+        run: |
+          set -euo pipefail
+          echo "$BUILT_SHA256  dist/hallonia.jar" | sha256sum --check --strict
+          test "$(ls dist | wc -l)" -eq 1
+
+      - name: A draft release for this tag exists, and nothing is on it yet
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" -eq 0
+
+      - name: Attest the jar
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/hallonia.jar
+
+      - name: Upload, read back, compare, and publish as a prerelease
+        run: |
+          set -euo pipefail
+          gh attestation verify dist/hallonia.jar --repo "$GITHUB_REPOSITORY"
+          (cd dist && sha256sum hallonia.jar > hallonia.jar.sha256)
+          gh release upload "$TAG" dist/hallonia.jar dist/hallonia.jar.sha256
+          back=$(mktemp -d)
+          gh release download "$TAG" --pattern 'hallonia.jar' --pattern 'hallonia.jar.sha256' --dir "$back"
+          test "$(ls "$back" | wc -l)" -eq 2
+          cmp dist/hallonia.jar "$back/hallonia.jar"
+          cmp dist/hallonia.jar.sha256 "$back/hallonia.jar.sha256"
+          (cd "$back" && sha256sum --check --strict hallonia.jar.sha256)
+          test "$(sha256sum "$back/hallonia.jar" | cut -d' ' -f1)" = "$BUILT_SHA256"
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" -eq 2
+          notes=$(mktemp)
+          gh release view "$TAG" --json body --jq .body > "$notes"
+          printf '\n## SHA-256\n\n```text\n%s\n```\n' "$(cat dist/hallonia.jar.sha256)" >> "$notes"
+          gh release edit "$TAG" --notes-file "$notes" --prerelease --draft=false
