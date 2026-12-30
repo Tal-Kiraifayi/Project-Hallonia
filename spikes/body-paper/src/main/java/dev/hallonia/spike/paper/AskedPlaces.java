@@ -46,9 +46,10 @@ import org.bukkit.inventory.ItemStack;
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
  *     game's event bus and read back through isCanceled. Not built.
  * @platform.paper owner-takes-item: EntityPickupItemEvent(owner, the item, 0 remaining) raised with callEvent, the
- *     owner as the entity and never the companion; a cancel is a no. The item is not touched by asking. Whether Paper
- *     marks its constructor internal, as for the other events here, is not read. Written and compiled, not run on a
- *     server with a protection plugin: Hypothesis.
+ *     owner as the entity and never the companion; a cancel is a no. The item is not touched by asking. The constructor
+ *     EntityPickupItemEvent(LivingEntity, Item, int) is marked internal by Paper too (@ApiStatus.Internal, read with
+ *     javap in the API 26.3.build.273-stable). Written and compiled, not run on a server with a protection plugin:
+ *     Hypothesis.
  * @platform.neoforge owner-takes-item: ItemEntityPickupEvent.Pre for the owner's ServerPlayer, read back through its
  *     result. Not looked up in full, not built.
  * @platform.paper owner-breaks-block: a marked subclass of BlockBreakEvent ({@link CompanionBreaksBlockEvent}) with the

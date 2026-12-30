@@ -152,7 +152,10 @@ final class HarvestCrops implements Errand {
 
     @Override
     public boolean tick(Worker worker) {
-        pickup.tick(worker);
+        if (!pickup.tick(worker)) {
+            // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
+            return true;
+        }
         if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
         }

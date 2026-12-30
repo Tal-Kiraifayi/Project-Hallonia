@@ -28,7 +28,8 @@ final class JudgesOwnersPickups implements Listener {
     private final UUID owner;
     private Predicate<Item> refusesOwner = item -> false;
     private boolean refusesBody;
-    private Material duringKind;
+    /** Whose question the staged work waits for; none once it is done. */
+    private Predicate<Item> staged = item -> false;
     private Consumer<Item> duringTheQuestion = item -> { };
     private final List<Asked> asked = new ArrayList<>();
     private final List<String> strays = new ArrayList<>();
@@ -61,7 +62,12 @@ final class JudgesOwnersPickups implements Listener {
 
     /** What another plugin's listener does inside the first question about an item of this kind, once. */
     void duringTheFirstQuestionAbout(Material kind, Consumer<Item> listenersWork) {
-        duringKind = kind;
+        duringTheFirstQuestion(item -> item.getItemStack().getType() == kind, listenersWork);
+    }
+
+    /** The same for the first question about an item this says yes to. */
+    void duringTheFirstQuestion(Predicate<Item> about, Consumer<Item> listenersWork) {
+        staged = about;
         duringTheQuestion = listenersWork;
     }
 
@@ -101,11 +107,12 @@ final class JudgesOwnersPickups implements Listener {
         }
         Item item = event.getItem();
         asked.add(new Asked(item.getUniqueId(), item.getItemStack().getType(), item.getItemStack().getAmount()));
-        if (item.getItemStack().getType() == duringKind) {
-            Consumer<Item> work = duringTheQuestion;
-            duringKind = null;
-            work.accept(item);
+        // Judged as the item lies there when it is asked about, before what the staged listener does to it.
+        boolean refused = refusesOwner.test(item);
+        if (staged.test(item)) {
+            staged = other -> false;
+            duringTheQuestion.accept(item);
         }
-        event.setCancelled(refusesOwner.test(item));
+        event.setCancelled(refused);
     }
 }

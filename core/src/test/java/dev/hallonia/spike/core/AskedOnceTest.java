@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Issue 511, pickup: a job asks once for each item entity and remembers a real answer, a refusal above all. */
+/** Issue 511, pickup: a job remembers a real refusal of an item entity, and nothing else. */
 class AskedOnceTest {
     private final AskedOnce asked = new AskedOnce();
     private final UUID item = UUID.randomUUID();
@@ -31,13 +31,14 @@ class AskedOnceTest {
         assertEquals(Set.of(item), asked.refused());
     }
 
-    /** Asked once is asked once, also for a yes. */
+    /** A yes holds for the moment it was given in: an item that still lies there is asked about again. */
     @Test
-    void aYesIsRememberedToo() {
+    void aYesIsNeverRemembered() {
         assertEquals(Answer.YES, asked.ask(item, () -> ask(Answer.YES)));
-        assertEquals(Answer.YES, asked.ask(item, () -> ask(Answer.NO)));
-        assertEquals(1, questions);
         assertFalse(asked.isRefused(item));
+        assertEquals(Answer.NO, asked.ask(item, () -> ask(Answer.NO)));
+        assertEquals(2, questions);
+        assertTrue(asked.isRefused(item));
     }
 
     /** Each item entity is its own question. */
@@ -66,16 +67,6 @@ class AskedOnceTest {
         }));
         assertFalse(asked.isRefused(item));
         assertEquals(Answer.YES, asked.ask(item, () -> ask(Answer.YES)));
-    }
-
-    /** A yes holds for the stack it was given for: the pickup forgets it when the stack is another, and asks again. */
-    @Test
-    void aForgottenYesIsAskedAgain() {
-        asked.ask(item, () -> ask(Answer.YES));
-        asked.forget(item);
-        assertEquals(Answer.NO, asked.ask(item, () -> ask(Answer.NO)));
-        assertEquals(2, questions);
-        assertTrue(asked.isRefused(item));
     }
 
     /** An item nobody asked about is not refused. */

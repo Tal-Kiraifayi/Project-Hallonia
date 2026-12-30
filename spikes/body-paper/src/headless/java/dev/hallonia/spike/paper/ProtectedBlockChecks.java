@@ -71,7 +71,7 @@ final class ProtectedBlockChecks {
                 new LogTurnedAtEachAsk(Verdict.CANCEL), new LogTurnedAtEachAsk(Verdict.ALLOW), new MixedRefusals(),
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
                 new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true),
-                new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing());
+                new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafPutBackInTheWay());
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -1084,6 +1084,57 @@ final class ProtectedBlockChecks {
             return judged(told && plugin.breaksAsked().size() == (takesThemItself ? 2 : 1) * LOGS
                     && plugin.breaksAsked().stream().distinct().count() == LOGS
                     && logsStanding(foot, LOGS) == LOGS - 1, treeNow(arena));
+        }
+    }
+
+    /** A leaf at head height on the way to the tree, under a spruce log so that it does not decay. */
+    private static final class LeafPutBackInTheWay extends JudgedTree {
+        private static final int LEAF_DX = 0;
+        private static final int LEAF_DY = 2;
+        private Block leaf;
+
+        @Override
+        public String id() {
+            return "leaf_in_the_way_put_back_after_the_cut_is_asked_for_once";
+        }
+
+        @Override
+        public String claim() {
+            return "A leaf at head height on the way to a 4-log oak, which a plugin lets the owner cut and puts back"
+                    + " each time: it is asked for once, the walk ends when its own time is up, and the 4 logs stand";
+        }
+
+        @Override
+        void scene(Arena arena) {
+            super.scene(arena);
+            leaf = blockAt(arena, LEAF_DX, LEAF_DY, 0);
+            placeLeaf(leaf, false);
+            arena.block(LEAF_DX, LEAF_DY + 1, 0, Material.SPRUCE_LOG);
+        }
+
+        @Override
+        void script() {
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (leaf.getType() == Material.AIR) {
+                placeLeaf(leaf, false);
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(plugin.breaksAsked().equals(List.of(leaf)) && timesSaid("broke oak_leaves") == 1
+                    && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == LOGS
+                    && owner.told().size() == 1 && lastTold().startsWith(NO_TREE), treeNow(arena));
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            leaf.setType(Material.AIR);
+            arena.block(LEAF_DX, LEAF_DY + 1, 0, Material.AIR);
         }
     }
 

@@ -44,19 +44,24 @@ answered on the server by `AskedPlaces`.
   has cut is none; they are counted together, also over a time set aside. The owner reads of refusals once, in the
   line that says the job has stopped.
 - Nothing is raised in the companion's own name for a block any more.
-- **An item is asked about once for each item entity in a job,** on a gather or harvest job, after the cheap checks
-  (free, delay run out, room in the pack) and before anything is moved. The answer is remembered for the job, a no
-  above all: the pickup looks every tick. A refused item stays where it lies, is not counted as picked up, is not walked
-  to, and does not stand for a log lying without room. Nothing is added to the count of refusals: the sentences the
-  owner reads are those of the job, which already say what was cut and left lying.
+- **An item is asked about before it is taken,** on a gather or harvest job, once it is one to take (free, its delay
+  run out, in reach, room in the pack) and before anything is moved. A no is remembered for the job and the item
+  entity, as the pickup looks every tick: a refused item is asked about once, stays where it lies, is not counted as
+  picked up, is not walked to, does not stand for a log lying without room, and counts once toward the three refusals
+  that end the job.
+- **A yes is never remembered.** It holds for that tick, for the item where it lay and as it was. One that a listener
+  allowed and moved, changed or reserved is not taken then, and is asked about again if it can be taken later. Without
+  such a listener no item is asked about twice after a yes: some of it is taken at once, and what still lies there
+  found no room, which is looked at before the question. A listener that allows and moves or changes an item at every
+  question is asked on every tick while the item is in reach: not supported.
 - **Everything is looked at again after the question:** the body valid and not dead, the job not paused or set aside
-  by a listener, the item valid, where it was and as it was. If not, nothing is taken, and the item lies where it is.
-  The tick's loop ends when the body or the job is gone. A yes holds for the stack it was given for: an item whose
-  amount or kind is another later (two drops merged, a listener changed it) is asked about again; a no holds for the
-  entity, and an entity counts once toward the three. After the limit the answer is none, and nothing is remembered.
+  by a listener, and all that made the item one to take, its reach, owner, thrower and delay among them. If not,
+  nothing is taken, and the item lies where it is. The next item of the same tick is looked at in the same way before
+  it is asked about. The tick ends, the job's own step too, when the body or the job is gone. After the limit the answer
+  is none, and nothing is remembered.
 - **Items the owner threw are asked about too,** as a player's own pickup of them is by the same event.
-- An owner who cannot be asked is a no too, and is remembered like any no for the job; a job whose owner is away or
-  far has stopped before then.
+- An owner who cannot be asked is a no for that moment, not a refusal: it is not remembered for the item and does not
+  count toward the three. The job ends with a sentence of its own (below).
 
 ## Consequences
 
@@ -66,14 +71,15 @@ answered on the server by `AskedPlaces`.
 - An anti-cheat, or a plugin that fells a whole tree for one break, may react to a break far from the owner
   (Hypothesis).
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
-- The constructors of the three events are marked internal by Paper and can change with a version. One unit holds
+- The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
 - Not covered: beds, doors, the game's spawn protection and the owner's game mode.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build
-  here." The items asked about after the third are not asked; they stay. The job ends where the third refused tree
-  ends it, after the tree in hand is finished: a planting is still asked, as it is only a refused block that stops
+  here." After the third no item is asked about; they stay. The job ends where the third refused tree ends it, before
+  another tree or plot is looked for and after the tree in hand is finished: a planting is still asked, as it is only a
+  refused block that stops
   asking for blocks. An owner who cannot be asked about an item is not a refusal and is not remembered as one: the job
   ends at the same place with "they may not pick up items here while you are away: what you may do here can only be
   asked while you are in this world".

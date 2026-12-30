@@ -8,7 +8,8 @@ import org.bukkit.block.Block;
  * Walking among trees, to the trunk or to a drop. A short oak's lowest leaves hang at head height. When
  * leaves the game grew stop it, it breaks the leaf in front of it, as a player does, and walks on. While its
  * hand is busy it stands and hits instead of walking. Once a block of the tree was refused it breaks no more leaves
- * there, so that one leaf is not asked for again and again.
+ * there, so that one leaf is not asked for again and again. A leaf that another plugin put back is left alone too
+ * ({@link TreeHands#leavesAlone}): it walks on against it, as with nothing to cut, until the walk's own time is up.
  */
 final class ThroughLeaves implements WalkToSpot.Stride {
     private static final double NO_PROGRESS = 0.01;
@@ -35,7 +36,7 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         boolean canWalkThere = worker.steering().closeIn(target, stopDistance);
         if (worker.steering().isWalking() && isStuck(worker) && !hands.refused()) {
             Block leaf = leafInTheWay(worker.body().getLocation(), target, worker.body().getWidth() / 2);
-            if (leaf != null) {
+            if (leaf != null && !hands.leavesAlone(leaf)) {
                 hands.start(worker, leaf, false);
             }
         }

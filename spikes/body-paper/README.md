@@ -478,22 +478,34 @@ before are not seen. The rules that need no server are unit tests, which ran (`R
 `PackStoreTest`, `TreeDropsTest`). Not
 covered by any of them: a chunk that is unloaded while other plugins are asked.
 
-Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds six checks
-(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), 761 in all (the fifth and sixth are below): the owner's pickup
-refused (the item lies there with the same count, asked once for each item, and the owner reads that they may not pick
-up N of the items), only the companion's body refused (a control, not a test of a new rule: the pickup goes on, and every question names
-the owner and none the companion), and a listener that removes the item, or changes its stack inside the question (a
-yes holds for the stack it was given for, so the changed stack is asked about again; nothing doubled or lost). The
-sixth kills the body inside the question and allows the pickup: the wheat is neither in the dead body's pack nor gone
-from the ground, counted over ground, pack and what the death dropped. The fifth is the
-third refused item: three ripe plots whose drops the owner may not take end the harvest with one line, "they may not
-pick up 3 of the items here: ...", and the third plot stands. Not covered by any check: a leaf under a high drop that a
-plugin takes and restores is asked once (the per-position limit of `TreeHands#canBreak`, a point of the review of part
-2): the scene needs a drop resting on a leaf and a plugin that restores it after the break, and could not be written
-without a server to try it on. Written and compiled, not yet run: Hypothesis, and so are their failures on the code before. The rule
-that asks once for each item entity, and does not remember an owner who could not be asked as a refusal, is a unit test
-(`AskedOnceTest`, in `core`); so are the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`)
-and the add to a stack with no room (`PackStoreTest`).
+Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds eleven checks
+(`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and one more of the blocks (`ProtectedBlockChecks`), 767
+in all. Written, not yet run: Hypothesis, and so are their failures on the code before.
+
+| Check | What it shows |
+|---|---|
+| `refused_pickup_leaves_the_item_and_asks_once_per_item` | The owner's pickup refused: the item lies there with the same count, each is asked about once, and the owner reads that they may not pick up N of the items |
+| `pickup_goes_on_where_a_plugin_refuses_only_the_companions_body` | A control, not a test of a new rule: the pickup goes on, and every question names the owner and none the companion |
+| `pickup_item_a_listener_removes_during_the_ask_is_not_doubled` | A listener removes the item inside the question and allows: it is nowhere |
+| `pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is` | A listener changes the stack inside the question and allows: the changed stack is asked about again, nothing doubled or lost |
+| `third_refused_item_ends_the_harvest_with_one_line` | Three ripe plots whose drops the owner may not take: one line, "they may not pick up 3 of the items here: ...", and the third plot stands |
+| `pickup_a_listener_kills_the_body_during_the_ask_loses_no_item` | The body killed inside the question, the pickup allowed: the wheat is neither in the dead body's pack nor gone from the ground. Judged as the death ends the job |
+| `pickup_item_a_listener_delays_during_the_ask_lies_there` | A listener allows and sets a pickup delay: the item lies there |
+| `pickup_item_a_listener_reserves_during_the_ask_lies_there` | A listener allows and reserves the item for somebody else: it lies there |
+| `pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there` | A listener allows and moves the item to where pickups are refused: no yes is kept, so it is asked about once more, and lies there |
+| `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
+| `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
+| `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way that a plugin puts back is cut once, and the walk ends when its own time is up |
+
+Paper marks the constructor `EntityPickupItemEvent(LivingEntity, Item, int)` internal, as those of the other events here
+(`@ApiStatus.Internal`, read with `javap` in the API 26.3.build.273-stable): it can change with a version.
+
+Not covered by any check: a leaf under a high drop that a plugin takes and restores is asked once (the per-position
+limit of `TreeHands#canBreak`, a point of the review of part 2): the scene needs a drop resting on a leaf and a plugin
+that restores it after the break, and could not be written without a server to try it on. The rule that only a refusal
+is remembered, not a yes and not an owner who could not be asked, is a unit test (`AskedOnceTest`, in `core`); so are
+the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`) and the add to a stack with no room
+(`PackStoreTest`).
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

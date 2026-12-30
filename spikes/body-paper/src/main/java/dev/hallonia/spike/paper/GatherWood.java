@@ -165,7 +165,10 @@ final class GatherWood implements Errand {
 
     @Override
     public boolean tick(Worker worker) {
-        pickup.tick(worker);
+        if (!pickup.tick(worker)) {
+            // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
+            return true;
+        }
         if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
         }
@@ -200,6 +203,10 @@ final class GatherWood implements Errand {
     }
 
     private boolean seek(Worker worker) {
+        // Asked as the last tree was left too, but an item refused since then, or before the first, counts as well.
+        if (hasStoppedForItsOwner(worker)) {
+            return false;
+        }
         tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
             return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
@@ -335,16 +342,24 @@ final class GatherWood implements Errand {
         if (tally().towardTheOrder() >= wanted) {
             return stop(worker, Stop.COUNT_REACHED, CUT_BUT_NOT_DROPPED);
         }
-        if (refusedWork.isOwnerAway()) {
-            return stop(worker, Stop.OWNER_AWAY);
-        }
-        if (refusedWork.isOwnerAwayForItems()) {
-            return stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
-        }
-        if (refusedWork.isTooMuch()) {
-            return stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        if (hasStoppedForItsOwner(worker)) {
+            return false;
         }
         go(Step.SEEK);
+        return true;
+    }
+
+    /** Stops the errand, and is true, if its owner cannot be asked or its last refusal has come. */
+    private boolean hasStoppedForItsOwner(Worker worker) {
+        if (refusedWork.isOwnerAway()) {
+            stop(worker, Stop.OWNER_AWAY);
+        } else if (refusedWork.isOwnerAwayForItems()) {
+            stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
+        } else if (refusedWork.isTooMuch()) {
+            stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
+        } else {
+            return false;
+        }
         return true;
     }
 
