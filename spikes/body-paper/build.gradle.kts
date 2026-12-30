@@ -21,7 +21,9 @@ plugins {
 }
 
 group = "dev.hallonia.spike"
-version = "0.0.1"
+// The one place the plugin's version is held: VERSION at the repository's root. plugin.yml gets it as ${pluginVersion},
+// and scripts/check_release_version.py refuses a release tag or a jar that does not match it.
+version = layout.projectDirectory.file("../../VERSION").asFile.readText().trim()
 
 java {
     toolchain {
@@ -124,7 +126,7 @@ val buildCommit: String by lazy {
 
 /** Fills in plugin.yml, which is written once: the build, and the class that jar's plugin starts with. */
 fun ProcessResources.fillInDescriptor(startClass: String) {
-    val values = mapOf("buildCommit" to buildCommit, "startClass" to startClass)
+    val values = mapOf("pluginVersion" to project.version.toString(), "buildCommit" to buildCommit, "startClass" to startClass)
     inputs.properties(values)
     filesMatching("plugin.yml") {
         expand(values)

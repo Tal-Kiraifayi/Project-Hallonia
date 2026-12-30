@@ -110,6 +110,16 @@ final class CompanionCommand implements TabExecutor {
                     + " You have it once, with your first companion.";
 
     /**
+     * What a player who is not an operator is told for kit in a normal start (owner, 2026-12-30, "Use it"): no kit comes in that start,
+     * so the demo's second sentence would be false there. The demo and the checks keep {@link #OPERATOR_ONLY_KIT}.
+     */
+    static final String OPERATOR_ONLY_KIT_NORMAL_START = "Only an operator can give %s a kit: it is a test command.";
+
+    static String operatorOnlyKit(StartMode mode, String companionName) {
+        return (mode == StartMode.NORMAL ? OPERATOR_ONLY_KIT_NORMAL_START : OPERATOR_ONLY_KIT).formatted(companionName);
+    }
+
+    /**
      * What an operator is told when the kit displaced something (Proposed): each item, with its amount and kind, and
      * where it is now.
      */
@@ -327,7 +337,7 @@ final class CompanionCommand implements TabExecutor {
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
-                // A test command like fresh and mob: a player has the kit once, with their first companion.
+                // A test command like fresh and mob: an operator may give the kit again; the bread only if the pack has none.
                 if (player.isOp()) {
                     if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
                         return Optional.empty();
@@ -361,7 +371,7 @@ final class CompanionCommand implements TabExecutor {
                         }
                     }
                 } else {
-                    player.sendMessage(Component.text(OPERATOR_ONLY_KIT.formatted(companion.name())));
+                    player.sendMessage(Component.text(operatorOnlyKit(mode, companion.name())));
                 }
             }
             case "pack" -> companion.showsItsPackTo(player);
