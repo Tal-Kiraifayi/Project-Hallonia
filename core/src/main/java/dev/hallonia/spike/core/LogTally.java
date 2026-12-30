@@ -10,8 +10,8 @@ package dev.hallonia.spike.core;
  * @param cut all the job cut
  * @param cutWithoutDrops those of them whose drops another plugin switched off
  * @param pickedUp the logs it picked up
- * @param seenLying the logs that lay at the trees as it left them and that it did not pick up later; asked only of a
- *     job that cut some without drops
+ * @param seenLying the logs that lay at the trees as it left them, at every tree of the job, and that it did not pick
+ *     up later
  */
 public record LogTally(int cut, int cutWithoutDrops, int pickedUp, int seenLying) {
     /** The logs of which nothing came, neither into the pack nor onto the ground. */

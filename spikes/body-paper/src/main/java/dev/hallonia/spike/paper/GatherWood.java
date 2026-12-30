@@ -351,9 +351,9 @@ final class GatherWood implements Errand {
         }
     }
 
-    /** Asked only where a log's drops were switched off: with them on, the counts tell what was left. */
+    /** At every tree it cut from: a later log's drops may be switched off, and the tally then needs all that lies. */
     private void noteLogsLeft(Worker worker) {
-        if (hands.cutWithoutDrops() > 0 && hands.cutFromTree() > 0) {
+        if (hands.cutFromTree() > 0) {
             drops.noteLogsLeft(worker, tree);
         }
     }
