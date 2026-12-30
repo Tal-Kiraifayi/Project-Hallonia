@@ -1187,8 +1187,9 @@ final class ProtectedBlockChecks {
      * is picked up, the check moves the body 4 blocks from the trunk and puts a leaf at head height between them, under
      * a spruce log so that it does not decay. The leaf holds the body 2.8 blocks from the trunk, since a walk to it
      * starts only beyond 2 (the stand distance and the slack of {@link FollowSteering#closeIn}): nearer than that it
-     * has arrived, and plants. Walking back, the body cuts the leaf, a plugin puts it back each time, and the walk is given
-     * up: with the tree felled that is no tree to work at, so nothing is planted and the sapling stays in the pack
+     * has arrived, and plants. Walking back, the body cuts the leaf, a plugin puts it back each time, and the walk is
+     * given up: with the tree felled that is no tree to work at, so nothing is planted and the sapling stays in the
+     * pack
      * ({@code GatherWood#approach}: it goes to work after a leaf only if a log is in reach). Written to fail on the
      * code that goes to work after the leaf whether or not a log is in reach: Hypothesis until run.
      */
