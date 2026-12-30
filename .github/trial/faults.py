@@ -23,126 +23,61 @@ PICKUP = "src/main/java/dev/hallonia/spike/paper/Pickup.java"
 ONCE = CORE + "AskedOnce.java"
 CROPS = "src/main/java/dev/hallonia/spike/paper/HarvestCrops.java"
 LEAVES = "src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java"
+FELLING = "src/main/java/dev/hallonia/spike/paper/Felling.java"
+NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 
-# Planted faults of Hallonia #511, part 3 (picking up items): the ones only a server run catches; those of part 2 ran in 146
-# and 147. A start holds two only where they touch different rules and neither can hide the other. 'run' is the Paper job
-# that makes the start.
+# Planted faults of the daily batch of 2026-12-30 (#515); those of #511 ran in 146 to 149. A start holds two only where
+# they touch different rules and neither can hide the other. 'run' is the Paper job that makes the start.
 STARTS = {
-    'p1+p13': {
+    's1+s4': {
         'run': 1,
         'edits': [
-            (PICKUP, "        Answer answer = worker.owner().protectedPlaces().mayTake(item);\n",
-             "        Answer answer = Answer.YES;\n"),
-            (LEAVES, "            if (leaf != null && !hands.leavesAlone(leaf)) {\n", "            if (leaf != null) {\n"),
+            (GATHER, "        boolean unknown = drops.asksNoMore() || drops.saplingLiesNear(worker, tree);\n",
+             "        boolean unknown = drops.asksNoMore();\n"),
+            (GATHER, "            // Before the line is written: the tree it was about to leave is told of as the others are.\n"
+             "            noteKeptChangingAtTheTree();\n", ""),
         ],
         'proofs': [
-            ('The owner is not asked before an item is taken', 'refused_pickup_leaves_the_item_and_asks_once_per_item',
+            ('No sapling fell is said beside a refused sapling', 'refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell',
              'FAIL', r''),
-            ('A leaf that was put back is cut again', 'leaf_in_the_way_put_back_after_the_cut_is_asked_for_once',
+            ('No sapling fell is said beside a reserved sapling', 'reserved_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell',
              'FAIL', r''),
+            ('A tree that kept changing is not told of when the third item ends the job',
+             'third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left', 'FAIL', r''),
         ],
     },
-    'p14+p15': {
-        'run': 4,
-        'edits': [
-            (GATHER, "(!stoodAtALeaf || reachesALog(worker))", "(stoodAtALeaf || !hands.isBusy())"),
-            (GATHER, "        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n",
-             "        if (tree == null && hasStoppedForItsOwner(worker)) {\n"),
-        ],
-        'proofs': [
-            ('A tree is cut after the last refusal', 'third_refused_item_on_the_way_to_a_tree_ends_the_gathering',
-             'FAIL', r''),
-            ('A leaf cut on the way counts as the arrival', 'leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on',
-             'FAIL', r''),
-        ],
-    },
-    'p9+p10': {
-        'run': 1,
-        'edits': [
-            (GATHER, "        if (hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n",
-             "        if (tree != null && hasNoTreeBegun() && hasStoppedForItsOwner(worker)) {\n"),
-            (PICKUP, " && lying.equals(item.getItemStack())\n                && isTakeableNow(worker, item);",
-             " && lying.equals(item.getItemStack());"),
-        ],
-        'proofs': [
-            ('A tree is looked for after the last refusal', 'three_refused_items_before_the_first_tree_end_the_gathering',
-             'FAIL', r''),
-            ('An item given a delay during the ask is taken', 'pickup_item_a_listener_delays_during_the_ask_lies_there',
-             'FAIL', r''),
-            ('An item reserved during the ask is taken', 'pickup_item_a_listener_reserves_during_the_ask_lies_there',
-             'FAIL', r''),
-        ],
-    },
-    'p2+p6': {
+    's2': {
         'run': 2,
         'edits': [
-            (ONCE, "        if (answer == Answer.NO) {\n", "        if (false) {\n"),
-            (PICKUP, "        return isAlive(worker.body())\n                && item.isValid()\n",
-             "        return item.isValid()\n"),
+            (FELLING, "        if (!needsSapling(worker, tree) || drops.asksNoMore()) {\n", "        if (!needsSapling(worker, tree)) {\n"),
         ],
         'proofs': [
-            ('A refusal is not remembered', 'refused_pickup_leaves_the_item_and_asks_once_per_item', 'FAIL', r''),
-            ('The body is not looked at again after the ask', 'pickup_a_listener_kills_the_body_during_the_ask_loses_no_item',
-             'FAIL', r''),
+            ('A sapling is looked for after the last refusal',
+             'after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to', 'FAIL', r''),
         ],
     },
-    'p3': {
+    's3': {
         'run': 3,
         'edits': [
-            (ASKED, "new EntityPickupItemEvent(owner, item, 0).callEvent()",
-             "new EntityPickupItemEvent(item.getWorld().getNearbyEntitiesByType(org.bukkit.entity.Mannequin.class,"
-             " item.getLocation(), 8).iterator().next(), item, 0).callEvent()"),
+            (NEARBY, "        return asksNoMore() ? List.of() : Pickup.walkableNear(worker, spot, radius, ignored());\n",
+             "        return Pickup.walkableNear(worker, spot, radius, ignored());\n"),
+            (NEARBY, "        return asksNoMore() ? List.of() : Pickup.lyingNear(worker, spot, radius, ignored());\n",
+             "        return Pickup.lyingNear(worker, spot, radius, ignored());\n"),
         ],
         'proofs': [
-            ('The pickup is asked in the body\'s name', 'pickup_goes_on_where_a_plugin_refuses_only_the_companions_body',
-             'FAIL', r''),
+            ('Items are walked to after the last refusal',
+             'after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to', 'FAIL', r''),
         ],
     },
-    'p11+p12': {
-        'run': 3,
-        'edits': [
-            (PICKUP, "                && isInReach(worker.body(), item)\n", ""),
-            (ONCE, "    private final Set<UUID> refused = new HashSet<>();\n",
-             "    private final Set<UUID> refused = new HashSet<>();\n"
-             "    private final Set<UUID> allowed = new HashSet<>();\n"),
-            (ONCE, "        Answer answer = question.get();\n",
-             "        if (allowed.contains(item)) {\n            return Answer.YES;\n        }\n"
-             "        Answer answer = question.get();\n"
-             "        if (answer == Answer.YES) {\n            allowed.add(item);\n        }\n"),
-        ],
-        'proofs': [
-            ('An item moved out of reach is taken', 'pickup_other_item_a_listener_moves_away_during_the_ask_lies_there',
-             'FAIL', r''),
-            ('A yes is remembered',
-             'pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there', 'FAIL', r''),
-        ],
-    },
-    'p4+p7': {
+    's5': {
         'run': 4,
         'edits': [
-            # Two edits for one fault: an item that is gone is neither valid nor alive.
-            (PICKUP, "                && item.isValid()\n", ""),
-            (PICKUP, "        return !item.isDead() && item.getOwner() == null", "        return item.getOwner() == null"),
-            (PICKUP, "        if (refusedWork.isTooMuch()) {\n            return Answer.NO_ANSWER;\n        }\n", ""),
+            (GATHER, "        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker)",
+             "        if (!tree.footStands() && !refusedWork.isTooMuch() && replant(worker)"),
         ],
         'proofs': [
-            ('An item that is gone after the ask is taken', 'pickup_item_a_listener_removes_during_the_ask_is_not_doubled',
-             'FAIL', r''),
-            ('Items are asked about after the third refusal', 'third_refused_item_ends_the_harvest_with_one_line',
-             'FAIL', r''),
-        ],
-    },
-    'p5+p8': {
-        'run': 5,
-        'edits': [
-            (PICKUP, "was.equals(item.getLocation()) && lying.equals(item.getItemStack())\n",
-             "was.equals(item.getLocation())\n"),
-            (CROPS, "        } else if (refusedWork.isTooMuch()) {\n", "        } else if (false) {\n"),
-        ],
-        'proofs': [
-            ('A stack changed during the ask is taken as it was',
-             'pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is', 'FAIL', r''),
-            ('Three refused items do not end the job', 'third_refused_item_ends_the_harvest_with_one_line', 'FAIL', r''),
+            ('A sapling in the pack is not planted after the last refusal',
+             'after_the_last_refusal_a_sapling_in_the_pack_is_still_planted', 'FAIL', r''),
         ],
     },
 }
