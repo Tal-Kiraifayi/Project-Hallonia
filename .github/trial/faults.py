@@ -18,6 +18,7 @@ BREAKER = "src/main/java/dev/hallonia/spike/paper/BlockBreaker.java"
 PLANTING = "src/main/java/dev/hallonia/spike/paper/Planting.java"
 ASKED = "src/main/java/dev/hallonia/spike/paper/AskedPlaces.java"
 TREE_HANDS = "src/main/java/dev/hallonia/spike/paper/TreeHands.java"
+GATHER = "src/main/java/dev/hallonia/spike/paper/GatherWood.java"
 CROPS = "src/main/java/dev/hallonia/spike/paper/HarvestCrops.java"
 
 # Planted faults of Hallonia #511, part 2: the ones only a server run catches. A start holds several faults only where they
@@ -97,7 +98,8 @@ STARTS = {
             ('The spot is not looked at again after the ask',
              'sapling_whose_soil_a_listener_takes_during_the_ask_is_not_planted', 'FAIL', r''),
             ('A pause inside the question to plant is not seen',
-             'gather_set_aside_by_a_listener_during_the_ask_plants_nothing_until_resumed', 'FAIL', r''),
+             'gather_set_aside_by_a_listener_during_the_ask_plants_nothing_until_resumed', 'ERROR',
+             r'"ended" is null'),  # without the look, the next line needs an errand that has ended
         ],
     },
     'f42+f23+f34': {
@@ -153,16 +155,20 @@ STARTS = {
         ],
     },
     # f46 (a stack larger than a stack is) and f48 (a log picked up later) fail a unit test each, so they need no start.
-    'f47+f49': {
+    'f47+f49+f50': {
         'run': 5,
         'edits': [
             (TREE_HANDS, "return broken.contains(block) || goneAgain.contains(block);", "return goneAgain.contains(block);"),
             (TREE_HANDS, "case GONE_AGAIN -> goneAgain.add(inHand);", "case GONE_AGAIN -> { }"),
+            (GATHER, "        if (hands.cutFromTree() > 0) {\n            drops.noteLogsLeft(worker, tree);",
+             "        if (hands.cutFromTree() > 0 && hands.cutWithoutDrops() > 0) {\n            drops.noteLogsLeft(worker, tree);"),
         ],
         'proofs': [
             ('A log put back is cut again', 'logs_put_back_at_each_ask_are_cut_once_each', 'FAIL', r''),
             ('A log that goes at each question is asked for without end',
              'logs_taken_and_put_back_at_each_ask_are_asked_for_twice_each', 'FAIL', r''),
+            ('Logs left before the first cut without drops are not noted',
+             'logs_left_lying_at_an_earlier_tree_are_not_told_as_dropped_nothing', 'FAIL', r''),
         ],
     },
 }
