@@ -1068,6 +1068,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
+        // Before the standstill, and before any fight: their owner's night can end during either.
+        parts.run(this::noteTheOwnersNight);
         if (standstill().isPresent()) {
             standStill(parts, body, steering);
             return;
@@ -1077,8 +1079,6 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> meal.interrupt(body));
         }
         endWorkInDoubt();
-        // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
-        parts.run(() -> sleep.ownerInBed(sleepsWithItsOwner()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
         Threat threat = parts.ask(() -> threatNow(body), Threat.NONE);
         Mob attacker = threat.attacker();
@@ -1101,7 +1101,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> ShieldArm.lower(body));
             restOrFollow(parts, body, steering);
         }
-        parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
+        // No body if another plugin's listener put the companion away inside one of the parts.
+        parts.run(() -> presence.body()
+                .ifPresent(now -> appearance.updatePose(now, attacker != null, steering.isWalking())));
     }
 
     /**
@@ -1138,7 +1140,18 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 ? new Threat(fight.nearestAttackerInReach(body), false) : Threat.NONE;
     }
 
-    /** It follows, and its owner is in bed: what its night goes by, and what is asked again before it lies down. */
+    /**
+     * What the sleep knows of the night lasts while the owner is in bed, whatever order the companion has: a bed that
+     * was refused stays refused through a hold (issue 511). An order to hold ends the trip to a bed only.
+     */
+    private void noteTheOwnersNight() {
+        sleep.ownerInBed(owner.isSleeping());
+        if (!stance.isFollowing()) {
+            sleep.stopTheTrip();
+        }
+    }
+
+    /** It follows, and its owner is in bed: what is asked again before it lies down, and in each move onto a bed. */
     private boolean sleepsWithItsOwner() {
         return stance.isFollowing() && owner.isSleeping();
     }

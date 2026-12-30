@@ -103,8 +103,8 @@ import org.bukkit.util.Vector;
  *     spike's README says.
  * @platform.neoforge night-guard: Not built.
  * @platform.paper bed-asked: ProtectedPlaces#mayUse on the bed's head block, so a PlayerInteractEvent in the owner's
- *     name (the note protected-places), and never a PlayerBedEnterEvent, which says that the owner goes to bed. Headless
- *     with a stand-in listener, written and compiled, not run: Hypothesis.
+ *     name (the note protected-places), and never a PlayerBedEnterEvent, which says that the owner goes to bed.
+ *     Headless with a stand-in listener, written and compiled, not run: Hypothesis.
  * @platform.neoforge bed-asked: The same question on the mod (its note protected-places), and never
  *     CanPlayerSleepEvent. Not looked up in full, not built.
  */
@@ -153,21 +153,21 @@ final class Sleep {
 
     /**
      * What came of lying down. Refused: nothing has changed. Displaced: a plugin left the body somewhere it was neither
-     * put nor stood.
+     * put nor stood. Called off: inside a move a plugin's listener ended the sleep, the body or the wish to sleep.
      */
     private enum LyingDown {
-        ASLEEP, REFUSED, DISPLACED
+        ASLEEP, REFUSED, DISPLACED, CALLED_OFF
     }
 
     /** The server's one set of marked beds, which gives a bed back also when this companion cannot. */
     private final BedMarks marks;
     /** What its owner may do, asked for at each question: a new login of the owner answers for itself. */
     private final Supplier<ProtectedPlaces> places;
-    /** Whether the sleep is still asked for: a listener inside the question may have changed that. */
+    /** Whether the sleep is still asked for: a listener inside the question or a move may have changed that. */
     private final BooleanSupplier isWanted;
     private final Consumer<String> say;
 
-    // What it knows of this night: forgotten when the owner gets up, and kept through a fight.
+    // What it knows of this night: forgotten when the owner gets up, and kept through a fight; see also stopTheTrip.
     /** The head block of the bed it set off for; null before it has, and once that bed failed it. */
     private Block bed;
     /** The beds that failed it. */
@@ -226,8 +226,9 @@ final class Sleep {
     }
 
     /**
-     * Told on each tick whether the owner is in bed and the companion follows. Once it is not, what it knew of the
-     * night is forgotten: the next one starts afresh. Not done by {@link #wake}, which a fight calls too.
+     * Told on each tick whether the owner is in bed, whatever the companion does. Once they are up, what it knew of the
+     * night is forgotten: the next one starts afresh. Not done by {@link #wake}, which a fight calls too, nor by an
+     * order to hold ({@link #stopTheTrip}).
      */
     void ownerInBed(boolean inBed) {
         if (!inBed) {
@@ -237,6 +238,17 @@ final class Sleep {
             closedPosts.clear();
             saidItStandsGuard = false;
         }
+    }
+
+    /**
+     * It is not to go to bed now, as it was told to hold, and the owner's night goes on: it is out for no bed any more,
+     * and once it follows again it begins a new round. The beds and posts that are closed for the night stay closed.
+     */
+    void stopTheTrip() {
+        bed = null;
+        beds.newRound();
+        roundOver = false;
+        saidItStandsGuard = false;
     }
 
     /**
@@ -378,7 +390,7 @@ final class Sleep {
             return true;
         }
         LyingDown lay = walk == Walk.ARRIVED ? lieDown(body, steering) : LyingDown.REFUSED;
-        if (lay == LyingDown.ASLEEP) {
+        if (lay == LyingDown.ASLEEP || lay == LyingDown.CALLED_OFF) {
             return true;
         }
         beds.closeForTheNight(cellOf(bed));
@@ -395,15 +407,15 @@ final class Sleep {
     /**
      * Asks whether its owner may use the bed it stands beside, right before it lies down: one question for each time it
      * gets to a bed, as a yes is not kept and a bed that is refused is not walked to again tonight. Other plugins'
-     * listeners run inside the question and may end this sleep, kill or move the body, or change the bed, so all of that
-     * is looked at again ({@link BedVerdict}). False if it does not lie down now; the bed is then left out already.
+     * listeners run inside the question and may end this sleep, kill or move the body, or change the bed, so all that
+     * is looked at again ({@link BedVerdict}). False if it does not lie down now. The bed is then left out already,
+     * unless the sleep was ended inside the question without a no: then nothing is done with the answer.
      */
     private boolean ownerMayUseTheBed(Mannequin body, FollowSteering steering) {
         Block asked = bed;
         Location stood = body.getLocation();
         Answer answer = askedOfTheOwner(asked);
-        boolean stillGoingThere = body.isValid() && !body.isDead() && doing == Doing.TO_BED && asked.equals(bed)
-                && isWanted.getAsBoolean();
+        boolean stillGoingThere = isStillGoingTo(asked, body);
         boolean asItWas = stillGoingThere && isAt(body, stood) && isBedAsChosen() && isClearOfMonsters(asked, stood);
         BedVerdict verdict = BedVerdict.after(answer, stillGoingThere, asItWas);
         if (verdict == BedVerdict.CLOSED_FOR_THE_NIGHT) {
@@ -416,6 +428,15 @@ final class Sleep {
             steering.stop();
         }
         return verdict == BedVerdict.LIE_DOWN;
+    }
+
+    /**
+     * Whether this is still the same going to bed after other plugins' listeners ran, inside the question or a move:
+     * they can pause, remove or kill the companion, or have it told to hold. If not, {@link #bed} may be null.
+     */
+    private boolean isStillGoingTo(Block head, Mannequin body) {
+        return body.isValid() && !body.isDead() && doing == Doing.TO_BED && head.equals(bed)
+                && isWanted.getAsBoolean();
     }
 
     private Answer askedOfTheOwner(Block head) {
@@ -495,25 +516,33 @@ final class Sleep {
      * gravity taken away and the sleep begun. Nothing has changed if the game or a plugin refused the move. A plugin
      * asked about the move may also take, turn or break the bed: then the body is put back where it stood. A plugin
      * that sends either move elsewhere, or refuses the one back, has displaced the body: it is left there, awake, with
-     * its gravity and no bed marked.
+     * its gravity and no bed marked. If a listener ended the sleep inside a move, nothing more is done: no bed is
+     * marked or closed, and the body stays where that move left it, as one that gets up does.
      */
     private LyingDown lieDown(Mannequin body, FollowSteering steering) {
         steering.stop();
         body.setVelocity(new Vector());
+        Block chosen = bed;
         Location stood = body.getLocation();
-        lyingAt = onBed(bed);
-        if (!steering.putAt(lyingAt)) {
+        Location onIt = onBed(chosen);
+        boolean moved = steering.putAt(onIt);
+        if (!isStillGoingTo(chosen, body)) {
+            return LyingDown.CALLED_OFF;
+        }
+        if (!moved) {
             return isAt(body, stood) ? LyingDown.REFUSED : LyingDown.DISPLACED;
         }
-        if (!isAt(body, lyingAt)) {
+        if (!isAt(body, onIt)) {
             return LyingDown.DISPLACED;
         }
         if (!isBedAsChosen()) {
-            if (!steering.putAt(stood) || !isAt(body, stood)) {
-                return LyingDown.DISPLACED;
+            boolean movedBack = steering.putAt(stood);
+            if (!isStillGoingTo(chosen, body)) {
+                return LyingDown.CALLED_OFF;
             }
-            return LyingDown.REFUSED;
+            return movedBack && isAt(body, stood) ? LyingDown.REFUSED : LyingDown.DISPLACED;
         }
+        lyingAt = onIt;
         marked = WorldBeds.markOf(bed);
         marks.take(marked);
         weightless = true;

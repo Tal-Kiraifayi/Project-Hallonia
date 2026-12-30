@@ -772,6 +772,7 @@ classDiagram
     class TreeHands
     class Sleep {
         +ownerInBed(boolean) void
+        +stopTheTrip() void
         +tick(Mannequin, FollowSteering, Block) void
         +wake(Mannequin) void
         +leave(Mannequin, FollowSteering, boolean) void

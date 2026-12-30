@@ -82,11 +82,17 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
   about once in a night. Reading (ours): "remembered for that night's round" is taken as until the owner gets up. If it
   were forgotten with the round of four beds, as a bed that is taken is, it would be walked to and asked about again at
   every look, each 10 seconds.
+- **The night is the owner's, not the companion's.** What is remembered of it goes when the owner is up, and is looked at
+  on every tick, also while the companion stands still. An order to hold ends the trip to a bed and nothing more: with
+  the owner still in bed, a refused bed stays refused when the companion follows again.
 - **A yes holds for that moment.** After a fight, or once moved out of the bed, the companion asks again.
 - **After the question all is looked at again:** the body valid, not dead and where it stood, the companion still
   following and its owner still in bed, the sleep not ended, the bed there, empty and facing the same way, no monster
   near. If not, it does not lie down. A bed that changed is left for the round, as one taken on the way. The rule is
   `BedVerdict`, in the core.
+- **The same is looked at after each move onto a bed or back,** as other plugins' listeners run inside a move too. If one
+  paused, removed or killed the companion or had it told to hold, no bed is marked or closed, and the body stays where
+  the move left it. This was missing before beds were asked about.
 - **An owner who cannot be asked** is a no for the round, and no refusal.
 - **Nothing new is told to the owner.** Going to bed and standing guard are lines of the server's log only.
 
@@ -115,7 +121,7 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
   a standstill, inside the question is seen on the next tick, by when the companion may lie in the bed.
 - A companion's home and its return after a death are not asked about: they lie in no bed and mark none. They do read
   the block of the owner's own respawn bed, to find the place beside it and to call it "your bed"; that is unchanged.
-- The fifteen checks of beds are written and compiled, not run: Hypothesis.
+- The twenty checks of beds are written, not run: Hypothesis.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build

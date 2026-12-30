@@ -515,8 +515,8 @@ is remembered, not a yes and not an owner who could not be asked, is a unit test
 the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`) and the add to a stack with no room
 (`PackStoreTest`).
 
-Issue 511, beds (a companion sleeps only in a bed its owner may use) adds fifteen checks (`BedAskChecks`, with the
-stand-in `JudgesOwnersBeds`), 789 in all; 785 are expected to pass, and the other four are the known gaps. Written and
+Issue 511, beds (a companion sleeps only in a bed its owner may use) adds twenty checks (`BedAskChecks`, with the
+stand-in `JudgesOwnersBeds`), 794 in all; 790 are expected to pass, and the other four are the known gaps. Written and
 compiled, not run: Hypothesis. The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`), which
 ran.
 
@@ -537,19 +537,30 @@ ran.
 | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | The player in another world: no event, on guard; back again, a later look asks and it lies in the bed |
 | `bed_of_an_owner_moved_away_during_the_ask_is_left_for_the_round` | The player moved to another world by a listener that allows: the same, with one question more |
 | `allowed_bed_is_asked_about_again_after_a_fight` | A yes is not kept: up as from a fight, the bed refused by then, it asks again and stands guard |
+| `refused_bed_stays_refused_through_a_hold_in_the_same_night` | Refused, then held for 5 ticks and following again with the owner in bed all the while, and the bed allowed from the hold on: 1 question, 0 marks, on guard again |
+| `refused_bed_is_asked_about_again_after_a_morning_spent_frozen` | Refused, then standing still while the owner gets up, is allowed the bed and lies down again: 2 questions, 1 mark, asleep in it |
+| `bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it` | The sleep ended inside the move, which is allowed: nothing throws, awake, the bed free, and not closed: sent there again it lies in it |
+| `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` | The same with the move cancelled |
+| `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | Told to hold inside the move: the demo companion holds, awake, and the bed is marked at the end of no tick |
 
-Planted faults for the first run, not run yet. The first five are in `Sleep.ownerMayUseTheBed`:
+Planted faults for the first run, not run yet. Numbers 3 and 7 are left out: `lieDown` reads the bed again after the
+move, so the bed left out of the look after the question is hidden; and with no question asked nearly every check here
+fails, which shows nothing.
 
-| File | Fault | Check that must fail |
-|---|---|---|
-| `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` |
-| `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` |
-| `Sleep` | `isBedAsChosen()` left out of `asItWas` | `bed_a_listener_turns_during_the_ask_is_not_slept_in` |
-| `Sleep` | `doing == Doing.TO_BED` left out | `bed_is_not_marked_for_a_companion_paused_during_the_ask` |
-| `Sleep` | `isWanted.getAsBoolean()` left out | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` |
-| `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` |
-| `Sleep` | `walkToBed` does not ask | `refused_bed_is_left_for_the_free_one` |
-| `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` |
+| No. | File | Fault | Check that must fail | Run |
+|---|---|---|---|---|
+| 1 | `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` | A |
+| 2 | `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` | A |
+| 4 | `Sleep` | `doing == Doing.TO_BED` left out of `isStillGoingTo` | `bed_is_not_marked_for_a_companion_paused_during_the_ask` | A |
+| 5 | `Sleep` | `isWanted.getAsBoolean()` left out of `isStillGoingTo` | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` | A |
+| 6 | `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | B |
+| 8 | `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` | B |
+| 9 | `DemoCompanion` | `noteTheOwnersNight` gives `sleepsWithItsOwner()` to `ownerInBed` | `refused_bed_stays_refused_through_a_hold_in_the_same_night` | B |
+| 10 | `Sleep` | the look right after the move onto the bed left out of `lieDown` | `bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it` | A |
+
+Faults that hide each other are not planted in one run. 1 hides 6: with 1 a NO is left for the round only, which is what
+6 changes. 1 makes the check named for 9 fail by itself, so 9 would not be shown. In the same way
+8 makes the check named for 10 fail, which counts two questions.
 
 Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
 and a real protection plugin.

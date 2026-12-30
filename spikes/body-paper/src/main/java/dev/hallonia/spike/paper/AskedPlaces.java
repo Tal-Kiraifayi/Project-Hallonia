@@ -28,11 +28,11 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>Using a block is asked as a player does it: no item in the hand, a right click on the top of the block, the main
  * hand; of a bed, its head block. Refused if any plugin sets {@code useInteractedBlock()} to DENY, which cancelling the
- * event does. The owner cannot be asked if they are offline or in another world than the block (Towny first looks at the world the player is
- * in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is raised. A listener may
- * move them away inside the question, and a later one then judges the wrong place: that answer is no too. A crafting
- * table is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could change a
- * claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
+ * event does. The owner cannot be asked if they are offline or in another world than the block (Towny first looks at
+ * the world the player is in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is
+ * raised. A listener may move them away inside the question, and a later one then judges the wrong place: that answer
+ * is no too. A crafting table is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could
+ * change a claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
  *
  * <p>Breaking and planting are asked with the events of a player's own breaking and placing, so what counts or pays for
  * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29). The game's own spawn protection

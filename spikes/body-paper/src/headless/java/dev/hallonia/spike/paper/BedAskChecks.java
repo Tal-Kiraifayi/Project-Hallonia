@@ -12,8 +12,10 @@ import static dev.hallonia.spike.paper.SleepScene.verdict;
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.NightBeds;
+import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -56,7 +58,9 @@ final class BedAskChecks {
                         "kills the companion's body", scene -> scene.body.setHealth(0.0)),
                 new SleepEndedDuringTheAsk("bed_is_not_marked_for_a_companion_paused_during_the_ask",
                         "pauses the companion, which gets it up", scene -> scene.sleep.wake(scene.body)),
-                new HeldDuringTheAsk(), new OwnerAway(false), new OwnerAway(true), new YesIsNotKept());
+                new HeldDuringTheAsk(), new OwnerAway(false), new OwnerAway(true), new YesIsNotKept(),
+                new HeldInTheNight(), new FrozenThroughTheMorning(), new WokenInsideTheMove(true),
+                new WokenInsideTheMove(false), new HeldInsideTheMove());
     }
 
     /** Both halves of a bed that {@link SleepScene#bed} made, gone without a drop. */
@@ -76,6 +80,7 @@ final class BedAskChecks {
         /** How often the body was put on a bed, whether or not it stayed there. */
         int movesOntoABed;
         boolean everAsleep;
+        private Consumer<EntityTeleportEvent> duringTheMove = event -> { };
 
         /** The owner's bed in the middle, and the companion 5 blocks off. */
         final void beginAsked(Arena arena) {
@@ -91,7 +96,15 @@ final class BedAskChecks {
             if (event.getEntity().equals(body) && event.getTo() != null
                     && event.getTo().getBlock().getBlockData() instanceof Bed) {
                 movesOntoABed++;
+                Consumer<EntityTeleportEvent> work = duringTheMove;
+                duringTheMove = same -> { };
+                work.accept(event);
             }
+        }
+
+        /** What another plugin's listener does inside the next move onto a bed, once. */
+        final void duringTheNextMove(Consumer<EntityTeleportEvent> listenersWork) {
+            duringTheMove = listenersWork;
         }
 
         /** Called every tick after the sleep's own. */
@@ -174,8 +187,10 @@ final class BedAskChecks {
         Block ownerBed;
         Block emptyBed;
         JudgesOwnersBeds plugin;
-        boolean everMarked;
+        /** How often the empty bed went from free to marked, seen after each tick of the companion. */
+        int timesMarked;
         boolean everAsleep;
+        private boolean wasMarked;
 
         @Override
         public void start(Arena arena) {
@@ -197,13 +212,21 @@ final class BedAskChecks {
             if (tick == OWNER_TO_BED_AT) {
                 owner.lieIn(ownerBed);
             }
-            everMarked |= isMarked(emptyBed);
+            boolean marked = isMarked(emptyBed);
+            timesMarked += marked && !wasMarked ? 1 : 0;
+            wasMarked = marked;
             everAsleep |= has(Pose.SLEEPING) || timesSaid("asleep in a bed") > 0;
             Outcome outcome = judge(tick);
             if (outcome != null) {
-                plugin.stop();
+                stopListening();
             }
             return outcome;
+        }
+
+        void stopListening() {
+            if (plugin != null) {
+                plugin.stop();
+            }
         }
 
         /** It never lay in the bed, which was asked about once, and its owner was told nothing of beds. */
@@ -211,9 +234,10 @@ final class BedAskChecks {
             boolean toldOfABed = owner.told().stream()
                     .anyMatch(line -> line.matches(".*\\bbeds?\\b.*") || line.contains("may not"));
             return verdict(asExpected && plugin.asked().equals(List.of(emptyBed)) && plugin.strays().isEmpty()
-                    && !everMarked && !everAsleep && !toldOfABed, Checks.fmt("%s; beds asked about: %s, 1 question"
-                    + " asked; wrong questions: %s; the bed was ever marked: %b; ever asleep: %b; owner told: %s; log:"
-                    + " %s", detail, plugin.asked(), plugin.strays(), everMarked, everAsleep, owner.told(), log()));
+                    && timesMarked == 0 && !everAsleep && !toldOfABed, Checks.fmt("%s; beds asked about: %s, 1 question"
+                    + " asked; wrong questions: %s; the bed was marked %d time(s), 0 asked; ever asleep: %b; owner"
+                    + " told: %s; log: %s", detail, plugin.asked(), plugin.strays(), timesMarked, everAsleep,
+                    owner.told(), log()));
         }
 
         @Override
@@ -223,15 +247,13 @@ final class BedAskChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            plugin.stop();
+            stopListening();
             return Outcome.fail("timed out; beds asked about: " + plugin.asked() + "; log: " + log());
         }
 
         @Override
         public void onThrow(Arena arena) {
-            if (plugin != null) {
-                plugin.stop();
-            }
+            stopListening();
         }
     }
 
@@ -265,7 +287,8 @@ final class BedAskChecks {
                 return null;
             }
             boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
-            return leftAlone(atAPost, Checks.fmt("on guard at tick %d, and %d ticks on at a post by its owner's bed: %b",
+            return leftAlone(atAPost, Checks.fmt("on guard at tick %d, and %d ticks on at a post by its owner's bed:"
+                    + " %b",
                     onGuardAt, TWO_LOOKS_AND_MORE, atAPost));
         }
     }
@@ -493,8 +516,8 @@ final class BedAskChecks {
 
         @Override
         public String claim() {
-            return "Where a listener moves the companion's body away inside the question and allows it, the companion is"
-                    + " where the listener put it at the end of that tick, awake, and the bed is not marked";
+            return "Where a listener moves the companion's body away inside the question and allows it, the companion"
+                    + " is where the listener put it at the end of that tick, awake, and the bed is not marked";
         }
 
         @Override
@@ -567,8 +590,8 @@ final class BedAskChecks {
 
         @Override
         public String claim() {
-            return "Where a listener has the demo companion told to hold inside the question and allows it, the companion"
-                    + " never lies down and holds, awake, and the bed is never marked";
+            return "Where a listener has the demo companion told to hold inside the question and allows it, the"
+                    + " companion never lies down and holds, awake, and the bed is never marked";
         }
 
         @Override
@@ -705,6 +728,218 @@ final class BedAskChecks {
                     && plugin.asked().equals(List.of(emptyBed, emptyBed)), Checks.fmt("it slept in the bed: %b, and was"
                     + " got up at tick %d; on guard at tick %d at a post, awake: %b; the bed is marked: %b", sleptInIt,
                     upAt, tick, atAPost, marked));
+        }
+    }
+
+    /** A hold is no morning: the owner lies in bed all the while, and the plugin would allow the bed by then. */
+    private static final class HeldInTheNight extends AskedCompanion {
+        private static final int HELD_FOR = 5;
+        private int heldAt = -1;
+
+        @Override
+        public String id() {
+            return "refused_bed_stays_refused_through_a_hold_in_the_same_night";
+        }
+
+        @Override
+        public String claim() {
+            return "The only empty bed refused, then the demo companion told to hold for 5 ticks and to follow again"
+                    + " with its owner in bed all the while, and the bed allowed from the hold on: for two looks for a"
+                    + " bed and more it asks no second time, never marks the bed, and stands guard again";
+        }
+
+        @Override
+        void script() {
+            plugin.refuses(head -> true);
+        }
+
+        @Override
+        Outcome judge(int tick) {
+            if (heldAt < 0) {
+                if (timesSaid(ON_GUARD) > 0) {
+                    heldAt = tick;
+                    plugin.refuses(head -> false);
+                    companion.order(Stance.Order.HOLD);
+                }
+                return null;
+            }
+            if (tick == heldAt + HELD_FOR) {
+                companion.order(Stance.Order.FOLLOW);
+            }
+            if (tick < heldAt + HELD_FOR + TWO_LOOKS_AND_MORE) {
+                return null;
+            }
+            boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
+            return leftAlone(atAPost && timesSaid(ON_GUARD) == 2, Checks.fmt("held at tick %d for %d ticks; went on"
+                    + " guard %d time(s), 2 asked, and %d ticks on at a post by its owner's bed: %b", heldAt, HELD_FOR,
+                    timesSaid(ON_GUARD), TWO_LOOKS_AND_MORE, atAPost));
+        }
+    }
+
+    /** The morning passes while the companion stands still, as it does when its pack cannot be saved. */
+    private static final class FrozenThroughTheMorning extends AskedCompanion {
+        private static final int STEP = 5;
+        private static final int ASLEEP_FOR = 20;
+        private int frozenAt = -1;
+        private boolean frozen;
+        private int askedBeforeTheThaw;
+        private int asleepAt = -1;
+
+        @Override
+        public String id() {
+            return "refused_bed_is_asked_about_again_after_a_morning_spent_frozen";
+        }
+
+        @Override
+        public String claim() {
+            return "The only empty bed refused, then the demo companion stands still while its owner gets up, is"
+                    + " allowed the bed and lies down again: once it moves again it asks one more time, marks the bed once and"
+                    + " lies in it";
+        }
+
+        @Override
+        void script() {
+            plugin.refuses(head -> true);
+            companion.pack().standsStillWhile(() -> frozen ? Optional.of(Standstill.packNotSaved()) : Optional.empty());
+        }
+
+        @Override
+        Outcome judge(int tick) {
+            if (frozenAt < 0) {
+                if (timesSaid(ON_GUARD) > 0) {
+                    frozenAt = tick;
+                    frozen = true;
+                }
+                return null;
+            }
+            if (tick == frozenAt + STEP) {
+                owner.moveTo(owner.location());
+                plugin.refuses(head -> false);
+            } else if (tick == frozenAt + 2 * STEP) {
+                owner.lieIn(ownerBed);
+            } else if (tick == frozenAt + 3 * STEP) {
+                askedBeforeTheThaw = plugin.asked().size();
+                frozen = false;
+            }
+            if (asleepAt < 0) {
+                asleepAt = has(Pose.SLEEPING) ? tick : -1;
+                return null;
+            }
+            if (tick < asleepAt + ASLEEP_FOR) {
+                return null;
+            }
+            boolean inIt = has(Pose.SLEEPING) && liesOnBed(body().getLocation(), emptyBed) && isAMarkedBed(emptyBed);
+            return verdict(inIt && timesMarked == 1 && askedBeforeTheThaw == 1 && plugin.strays().isEmpty()
+                    && plugin.asked().equals(List.of(emptyBed, emptyBed)), Checks.fmt("stood still from tick %d for %d"
+                    + " ticks, questions by then: %d, 1 asked; asleep at tick %d, and %d ticks on in the bed: %b; beds"
+                    + " asked about: %s, 2 questions asked; the bed was marked %d time(s), 1 asked; wrong questions:"
+                    + " %s; log: %s", frozenAt, 3 * STEP, askedBeforeTheThaw, asleepAt, ASLEEP_FOR, inIt, plugin.asked(),
+                    timesMarked, plugin.strays(), log()));
+        }
+    }
+
+    /** What putting the companion away does to its sleep, by a listener of the move, which is allowed or cancelled. */
+    private static final class WokenInsideTheMove extends OneBed {
+        private final boolean allowed;
+        private Location start;
+        private int movedAt = -1;
+        private boolean leftAlone;
+
+        WokenInsideTheMove(boolean allowed) {
+            this.allowed = allowed;
+        }
+
+        @Override
+        public String id() {
+            return allowed ? "bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it"
+                    : "bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a listener ends the companion's sleep inside the move onto the bed and "
+                    + (allowed ? "allows" : "cancels") + " the move, nothing throws, at the end of that tick it is"
+                    + " awake with its gravity and the bed is not marked; the bed is not closed either: sent there"
+                    + " again it asks a second time and lies in it";
+        }
+
+        @Override
+        void script(Arena arena) {
+            start = body.getLocation();
+            duringTheNextMove(event -> {
+                event.setCancelled(!allowed);
+                sleep.ownerInBed(false);
+                sleep.wake(body);
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (movedAt < 0) {
+                if (movesOntoABed > 0) {
+                    movedAt = tick;
+                    leftAlone = !sleep.isAsleep() && !isMarked(emptyBed) && body.hasGravity();
+                    steering.putAt(start);
+                }
+                return null;
+            }
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean inIt = liesIn(emptyBed);
+            return judged(leftAlone && inIt && movesOntoABed == 2
+                    && plugin.asked().equals(List.of(emptyBed, emptyBed)), Checks.fmt("the sleep ended inside the move"
+                    + " at tick %d, after which it was awake, with its gravity, and the bed free: %b; lay down at tick"
+                    + " %d in the bed, marked: %b", movedAt, leftAlone, tick, inIt));
+        }
+    }
+
+    /** The order is obeyed inside the move; the sleep itself hears of it on the next tick only. */
+    private static final class HeldInsideTheMove extends AskedCompanion implements Listener {
+        private static final int HOLDS_FOR = 40;
+        private boolean told;
+        private int heldAt = -1;
+
+        @Override
+        public String id() {
+            return "bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a listener has the demo companion told to hold inside the move onto the bed, the companion"
+                    + " holds, awake, and the bed is not marked at the end of any tick";
+        }
+
+        @Override
+        void script() {
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onTeleport(EntityTeleportEvent event) {
+            if (!told && event.getEntity().equals(body()) && event.getTo() != null
+                    && event.getTo().getBlock().getBlockData() instanceof Bed) {
+                told = true;
+                companion.order(Stance.Order.HOLD);
+            }
+        }
+
+        @Override
+        void stopListening() {
+            super.stopListening();
+            HandlerList.unregisterAll(this);
+        }
+
+        @Override
+        Outcome judge(int tick) {
+            if (heldAt < 0) {
+                heldAt = told ? tick : -1;
+                return null;
+            }
+            return tick < heldAt + HOLDS_FOR ? null
+                    : leftAlone(timesSaid(ON_GUARD) == 0, Checks.fmt("told to hold inside the move at tick %d; went on"
+                            + " guard %d time(s) in the %d ticks after", heldAt, timesSaid(ON_GUARD), HOLDS_FOR));
         }
     }
 }
