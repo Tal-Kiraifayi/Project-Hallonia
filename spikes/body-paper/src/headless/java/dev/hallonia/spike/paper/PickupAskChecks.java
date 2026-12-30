@@ -587,8 +587,8 @@ final class PickupAskChecks {
 
     /**
      * Three items refused at the first cut end the asking. The tree is felled whole all the same (the pack is not full
-     * here), but nothing is trimmed or waited for, and the item lying out of reach is not walked to; a sapling in the
-     * pack is still planted.
+     * here), but nothing is trimmed or waited for, and the body comes no nearer than 2 blocks to the item lying out of
+     * reach; a sapling in the pack is still planted.
      */
     private static final class NothingWaitedForAfterTheLastRefusal extends LaidItemsCheck {
         private static final int SHORT = 3;
@@ -616,9 +616,9 @@ final class PickupAskChecks {
             return "A 3-log oak, the third refused item coming at the first cut, and one more item lying out of reach"
                     + " that nobody asked about: the tree is felled whole, its 3 logs lie and are"
                     + " told as left lying, the body never comes within 2 blocks of the far item, "
-                    + (saplingInPack ? "the sapling in the pack is planted where the trunk stood, and no item is walked"
-                    + " to" : "no leaf is asked for, no wait for a sapling is said, no item is walked to, and the lying"
-                    + " sapling is not told as one that did not fall");
+                    + (saplingInPack ? "and the sapling in the pack is planted where the trunk stood"
+                    : "no leaf is asked for, no wait for a sapling is said, and the lying sapling is not told as one"
+                    + " that did not fall");
         }
 
         @Override

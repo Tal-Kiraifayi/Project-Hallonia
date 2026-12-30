@@ -87,7 +87,7 @@ final class SleepWalkChecks {
         }
     }
 
-    private static void turnRound(Block head) {
+    static void turnRound(Block head) {
         Bed data = (Bed) head.getBlockData();
         data.setFacing(data.getFacing().getOppositeFace());
         head.setBlockData(data, false);

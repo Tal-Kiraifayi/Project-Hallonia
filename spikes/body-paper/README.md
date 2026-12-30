@@ -515,6 +515,68 @@ is remembered, not a yes and not an owner who could not be asked, is a unit test
 the answers that need no server (`AskedPlacesTest`), the words (`RefusedWorkTest`) and the add to a stack with no room
 (`PackStoreTest`).
 
+Issue 511, beds (a companion sleeps only in a bed its owner may use) adds twenty-three checks (`BedAskChecks`, with
+the stand-in `JudgesOwnersBeds`), 797 in all. Tested in GitHub's server run 153 at af0e991b, 2026-12-30: 793 of 797 in
+five of five passes, the other four the known gaps
+(<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52825003158>). Run 151 at ad656a17 came before the last
+three below (<https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52815026154>).
+The rule of what follows an answer is a unit test (`BedVerdictTest`, in `core`).
+
+| Check | What it shows |
+|---|---|
+| `refused_only_bed_is_asked_about_once_a_night_and_left` | The only empty bed refused: the demo companion asks once, stands guard for two looks for a bed and more, the bed is never marked, and the owner is told nothing of it |
+| `refused_bed_is_asked_about_again_the_next_night` | Refused, then the owner gets up, the bed is allowed and the owner lies down again: it is asked about once more and slept in |
+| `refused_bed_is_left_for_the_free_one` | The nearest bed refused and the next allowed: one question for each, no guard, asleep in the second |
+| `allowed_bed_is_asked_about_once_from_beside_it_and_slept_in` | Allowed: one right click on the head block, from beside the bed and before it is marked, no event that says the owner goes to bed or gets a respawn point, and no question while it sleeps |
+| `bed_a_listener_breaks_during_the_ask_is_not_slept_in` | The bed gone after a yes: the body is not put there, and it stands guard |
+| `bed_a_listener_turns_during_the_ask_is_not_slept_in` | The bed turned round after a yes: the body is not put on it, and it stands guard |
+| `bed_a_player_takes_during_the_ask_is_left_to_them` | The bed taken after a yes: the body is not put on it, the bed stays marked, and it stands guard |
+| `bed_a_listener_moves_during_the_ask_is_asked_about_where_it_stands` | The bed moved to the other side of the owner's: a second question, for where it stands now, and asleep there |
+| `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` | The body moved away inside the question: it is where the listener put it, and the bed is not marked |
+| `bed_is_not_marked_for_a_body_killed_during_the_ask` | The body killed inside the question: not put on the bed, the bed not marked |
+| `bed_is_not_marked_for_a_companion_paused_during_the_ask` | The sleep ended inside the question, as a pause ends it: the same |
+| `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` | Told to hold inside the question: the demo companion never lies down, and holds |
+| `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | The player in another world: no event, on guard; back again, a later look asks and it lies in the bed |
+| `bed_of_an_owner_moved_away_during_the_ask_is_left_for_the_round` | The player moved to another world by a listener that allows: the same, with one question more |
+| `allowed_bed_is_asked_about_again_after_a_fight` | A yes is not kept: up as from a fight, the bed refused by then, it asks again and stands guard |
+| `refused_bed_stays_refused_through_a_hold_in_the_same_night` | Refused, then held for 5 ticks and following again with the owner in bed all the while, and the bed allowed from the hold on: 1 question, 0 marks, on guard again |
+| `refused_bed_is_asked_about_again_after_a_morning_spent_frozen` | Refused, then standing still while the owner gets up, is allowed the bed and lies down again: 2 questions, 1 mark, asleep in it |
+| `bed_is_left_alone_by_a_sleep_ended_inside_an_allowed_move_onto_it` | The sleep ended inside the move, which is allowed: nothing throws, awake, the bed free, and not closed: sent there again it lies in it |
+| `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` | The same with the move cancelled |
+| `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | Told to hold inside the move: the demo companion holds, awake, and the bed is marked at the end of no tick |
+| `respawn_point_a_plugin_sets_during_the_ask_stays` | A listener of the click sets the owner's respawn point inside the question: that is cancelled, and one set for another player is not |
+| `respawn_point_set_after_the_ask_is_not_touched` | The owner's respawn point set on a tick after the question is not cancelled |
+| `bed_is_not_marked_when_the_sleep_ends_inside_the_way_back` | The bed turned round inside the move onto it (allowed) and the sleep ended inside the move back to the floor: nothing throws, awake, gravity on, the bed not marked |
+
+Planted faults, all caught: 1 to 10 in run 151, 11 to 14 in run 153. Numbers 3 and 7 are left out: `lieDown` reads the bed again after the
+move, so the bed left out of the look after the question is hidden; and with no question asked nearly every check here
+fails, which shows nothing.
+
+| No. | File | Fault | Check that failed | Start |
+|---|---|---|---|---|
+| 1 | `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` | 1 |
+| 2 | `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` | 2 |
+| 4 | `Sleep` | `doing == Doing.TO_BED` left out of `isStillGoingTo` | `bed_is_not_marked_for_a_companion_paused_during_the_ask` | 3 |
+| 5 | `Sleep` | `isWanted.getAsBoolean()` left out of `isStillGoingTo` | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` | 4 |
+| 6 | `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` | 4 |
+| 8 | `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` | 2 |
+| 9 | `DemoCompanion` | `noteTheOwnersNight` gives `sleepsWithItsOwner()` to `ownerInBed` | `refused_bed_stays_refused_through_a_hold_in_the_same_night` | 3 |
+| 10 | `Sleep` | the look right after the move onto the bed left out of `lieDown` | `bed_is_left_alone_by_a_sleep_ended_inside_a_cancelled_move_onto_it` and `bed_is_not_marked_when_its_owner_says_hold_inside_the_move_onto_it` | 5 |
+| 11 | `RespawnPointKept` | the listener is not registered | `respawn_point_a_plugin_sets_during_the_ask_stays` | 1 |
+| 12 | `RespawnPointKept` | the owner's id is not compared | `respawn_point_a_plugin_sets_during_the_ask_stays` | 2 |
+| 13 | `Sleep` | the look right after the way back left out of `lieDown` | `bed_is_not_marked_when_the_sleep_ends_inside_the_way_back`, which threw | 3 |
+| 14 | `RespawnPointKept` | the listener is not taken off | `respawn_point_set_after_the_ask_is_not_touched` | 4 |
+
+Number 10 was first expected to fail the check of the allowed move. It passes there: with the sleep ended the bed no
+longer reads as chosen, so the look after the way back catches it.
+
+Faults that hide each other are not planted in one start. 1 hides 6: with 1 a NO is left for the round only,
+which is what 6 changes. 1 makes the check named for 9 fail by itself, so 9 would not be shown. In the same way
+8 makes the check of the allowed move fail, which counts two questions.
+
+Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
+and a real protection plugin.
+
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are
 expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of
@@ -2057,7 +2119,7 @@ Like the pose, nobody tells the companion to block or eat. The game side decides
 
 ### Sleep and return rules
 
-- **Sleep:** when its owner gets into a bed and it is following, it goes to the nearest empty bed within 8 blocks of that bed and lies in it. With no empty bed it lies on the floor beside its owner's bed, parallel to it, on whichever side has clear floor; with no clear side it lies where it stands. If it has not walked there in 2 seconds it is put there. It gets up when its owner does, or when a mob comes after either of them. On `hold` it stays at its post, awake. It does not count towards skipping the night: the game counts players only.
+- **Sleep:** when its owner gets into a bed and it is following, it walks to the nearest empty bed within 30 blocks of that bed and lies in it, if there is a safe way, no monster is near and its owner may use that bed (asked of the other plugins as it is about to lie down, [decision 14](../../docs/decisions/0014-other-plugins-are-asked-in-the-owners-name.md)). With no such bed it stands guard, awake, two blocks from its owner's bed, and looks again every 10 seconds. It gets up when its owner does, or when a mob comes after either of them. On `hold` it stays at its post, awake. It does not count towards skipping the night: the game counts players only.
 - **Return after death:** they come back at their owner's bed or respawn anchor, or the world's spawn if they have none, 5 seconds after dying, or later: not while a monster is within 10 blocks of that place, and not until there is ground there. Their owner being dead does not hold it back (the owner, 2026-12-07: "So why not resurrect the companions while I am dead? That is fine as long as I am still logged into the server"); until then it also waited for their owner to be alive. Their owner is told where when it dies, and, in chat, in the owner's words of 2026-12-07: when a hold begins, "Ranger cannot resurrect until monsters are gone" or, after the wait for ground, "Ranger cannot manifest here", once each; on its return, "Ranger is resurrected now at your bed." (or wherever they come back). `/companion come` while it is dead brings nothing and answers "Ranger is dead. Resurrection at your bed in 00:04", the time left rounded up to the second, or "Ranger is dead." with what holds it. [Death and return lines](#death-and-return-lines). Then it walks to them. The owner's rule, 2026-12-05, for play: it is put beside them "Only on /companion come".
 - **Joining:** they appear within 16 blocks of you (the Epic 0 design, decision 38: the owner, 2026-12-08, "within 1 chunk"). Where they stood when you left, or the nearest place near that where a body can stand, if both are within 16 blocks of where you join, in the same world, and you were away less than the setting `companion.kept-place-minutes` allows, 30 minutes by default; otherwise beside you, or the nearest place within 16 blocks of you where a body can stand. On the first join since the server started (nothing is kept across a restart), and after you left while they were dead, beside you. With no ground within 16 blocks they wait, and you are told once. They come as they went, with their pack, what they wear and hold, their health and their hunger; the starting kit comes once, with your first companion ("What a companion keeps" above). Their job and backlog are not kept (LIM-5).
 - **Where they are put:** whenever their body is put beside you (`/companion come`, `/companion fresh`, and joining when they do not appear where they stood), it goes on ground they can stand on, never in the air and never inside a block: the middle of the block in front of you if a body can stand there, otherwise the nearest standing place straight below that spot or below you. A standing place is what the way-finding stands a body on: a surface that holds its footprint, with room for it above and no lava, fire or other harm, or water to float in. Under water they are floated half a block up only where their body has that room too. With none under you (the void, or lava as the first thing below), they are not put anywhere, and you are told that they are waiting. Made fresh, they try again beside you every second, and you are told once; joining, they try beside you and then anywhere within 16 blocks of you, every second, and you are told once. Called with `come`, you are told each time you call, and that call is not tried again: a body they have stays where it is, and with no body (their chunk unloaded far off, or not yet put anywhere) their next body still goes where it was going, tried every second: where they stood when their chunk was unloaded, or where they were to appear on joining or come back after dying. [StandingPlace.java](../../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java) holds the rule.
@@ -2115,7 +2177,7 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [ShieldArm.java](src/main/java/dev/hallonia/spike/paper/ShieldArm.java) | Raises and lowers the off-hand shield through the item-use call |
 | [ShieldRule.java](src/main/java/dev/hallonia/spike/paper/ShieldRule.java) | Makes a raised shield stop hits on Paper (finding 7) |
 | [Meal.java](src/main/java/dev/hallonia/spike/paper/Meal.java) | Eats from the pack when hungry, sooner when hurt, and feeds the companion's hunger |
-| [Sleep.java](src/main/java/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
+| [Sleep.java](src/main/java/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed its owner may use, or stands guard by its owner's bed, while its owner sleeps |
 | [CubeMobTouch.java](src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
 | [DemoCompanion.java](src/main/java/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: its parts, its orders, and the order of priorities in one tick |
 | [BodyPresence.java](../../core/src/main/java/dev/hallonia/spike/core/BodyPresence.java), [MannequinBody.java](src/main/java/dev/hallonia/spike/paper/MannequinBody.java), [MannequinMaker.java](src/main/java/dev/hallonia/spike/paper/MannequinMaker.java) | The companion's one body: making it, losing it with its area, letting it go, taking it out; the one answer to their presence. The core's rule, over the body's ports; on Paper, one mannequin and the maker of each new one |
