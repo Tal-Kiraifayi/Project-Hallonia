@@ -176,6 +176,45 @@ class RemakeBackoffTest {
         assertTrue(backoff.mayTry());
     }
 
+    /** Refused on tick T with a wait of W: asked on T + 1 to T + W - 1 in vain, and tried on T + W (HAL-DEF-34). */
+    @Test
+    void aRefusedBodyWaitsFromTheFirstOnDoublingUpToTheLongest() {
+        RemakeBackoff backoff = new RemakeBackoff();
+        List<Integer> triedAfter = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            backoff.refused();
+            int ticks = 1;
+            while (!backoff.mayTry()) {
+                ticks++;
+            }
+            triedAfter.add(ticks);
+        }
+        assertEquals(List.of(20, 40, 80, 160, 320, 400, 400), triedAfter);
+    }
+
+    @Test
+    void aRunOfRefusalsEndsWithNothingToSayWhenABodyHasStayed100Ticks() {
+        RemakeBackoff backoff = new RemakeBackoff();
+        backoff.refused();
+        backoff.refused();
+        for (int stayed = 1; stayed <= 100; stayed++) {
+            assertTrue(backoff.inARun(), "before tick " + stayed);
+            assertFalse(backoff.stayedATick(), "nothing was logged as slowed, so nothing as back");
+        }
+        assertFalse(backoff.inARun());
+        assertEquals(0, backoff.waitTicks());
+    }
+
+    @Test
+    void aRefusalIsNoSuspectLoss() {
+        RemakeBackoff backoff = new RemakeBackoff();
+        backoff.refused();
+        for (int loss = 1; loss <= 16; loss++) {
+            assertFalse(backoff.suspectLoss(), "loss " + loss);
+        }
+        assertTrue(backoff.suspectLoss(), "the 17th loss is the one that slows, as with no refusal before it");
+    }
+
     @Test
     void tooFarAwayIsToldOnceInARunAndAlwaysOutsideOne() {
         RemakeBackoff backoff = new RemakeBackoff();

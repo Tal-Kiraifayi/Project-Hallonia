@@ -165,7 +165,8 @@ final class BodyEntryCheck implements Check {
         String threw = "no";
         boolean inTheLevel = false;
         try {
-            added = new MannequinMaker(level.getServer(), NAME, SKIN, held).make(standingAt(level, ENTRY_X, ENTRY_Z));
+            added = new MannequinMaker(level.getServer(), NAME, SKIN, held)
+                    .make(standingAt(level, ENTRY_X, ENTRY_Z)).orElseThrow();
             inTheLevel = level.getEntity(added.mannequin().getUUID()) == added.mannequin();
         } catch (RuntimeException refused) {
             threw = "yes, " + refused;
@@ -200,7 +201,8 @@ final class BodyEntryCheck implements Check {
     /** Record 2's body, made by the maker directly; nothing ticks a presence for it. */
     private Outcome makeTheBodyToSave(ServerLevel level, int tick) {
         try {
-            saved = new MannequinMaker(level.getServer(), NAME, SKIN, held).make(standingAt(level, SAVE_X, SAVE_Z));
+            saved = new MannequinMaker(level.getServer(), NAME, SKIN, held)
+                    .make(standingAt(level, SAVE_X, SAVE_Z)).orElseThrow();
         } catch (RuntimeException refused) {
             answers.cannotStage("the maker made no body for record 2: " + refused);
             return finish(level);

@@ -1030,9 +1030,9 @@ final class SessionChecks {
             if (tick == 1) {
                 session = sessionOn(name -> standing -> {
                     MannequinBody body = new MannequinMaker(arena.level.getServer(), name, Skins.DEFAULT_BUILT_IN, held)
-                            .make(standing);
+                            .make(standing).orElseThrow();
                     made.add(body);
-                    return new ThrowingBody(body);
+                    return Optional.of(new ThrowingBody(body));
                 }, new LevelGround(arena.level.getServer()), body -> {
                 });
                 session.joined(other, ownerAt(arena, 6, 0));

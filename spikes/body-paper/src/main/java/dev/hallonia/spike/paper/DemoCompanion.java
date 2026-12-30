@@ -594,6 +594,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         owner.tell(line);
     }
 
+    @Override
+    public String unlessRefused(String line) {
+        return presence.refusedLine().orElse(line);
+    }
+
     /** Runs the work, and gives the lines its owner was told meanwhile, in the order sent. */
     <T> RecordingOwner.Recorded<T> recordingWhatTheOwnerIsTold(Supplier<T> work) {
         return owner.recording(work);

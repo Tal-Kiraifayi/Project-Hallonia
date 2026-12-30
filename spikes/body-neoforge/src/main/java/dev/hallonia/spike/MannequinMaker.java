@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
+import java.util.Optional;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -43,9 +44,12 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * the game's own random one, never set. A place in a level that is not loaded is refused with an
      * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error. On every
      * way out that does not add the body, the level refusing it or the add throwing, its id is dropped again, so no id
-     * stays held for a body nothing can take out. Read, not tested: no check makes the level refuse a body the maker
-     * adds, and nothing headless makes the game's add throw.
+     * stays held for a body nothing can take out. A body the level refuses is the answer empty, not a throw. Nothing
+     * headless makes the game's add throw: Read, not tested.
      *
+     * @platform.neoforge body-refused: ServerLevel#addFreshEntity answers false when an EntityJoinLevelEvent listener
+     *     cancelled the event; the entity is then in no section and not set removed. Read (26.3 source, as for
+     *     body-entry); the check presence_waits_while_a_body_is_refused has not run yet.
      * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
      *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch
      *     only, Tested on 26.3), then ServerLevel#addFreshEntity. Tested headless (mannequin_made_where_and_as_asked).
@@ -57,7 +61,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      *     (mannequin_made_where_and_as_asked); what a client draws is a played case.
      */
     @Override
-    public MannequinBody make(Standing at) {
+    public Optional<MannequinBody> make(Standing at) {
         Position place = at.at();
         ServerLevel level = Levels.named(server, place.world()).orElseThrow(() ->
                 new IllegalArgumentException("No level named " + place.world() + " is loaded to make a body in"));
@@ -80,10 +84,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
                 held.drop(mannequin.getUUID());
             }
         }
-        if (!added) {
-            throw new IllegalStateException("The level refused the body made at " + place);
-        }
-        return new MannequinBody(mannequin, held);
+        return added ? Optional.of(new MannequinBody(mannequin, held)) : Optional.empty();
     }
 
     /**

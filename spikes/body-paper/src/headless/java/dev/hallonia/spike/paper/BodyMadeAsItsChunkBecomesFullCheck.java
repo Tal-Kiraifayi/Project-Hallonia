@@ -122,9 +122,9 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
         Appearance appearance = new Appearance(owner, sleep, () -> pack, line -> { });
         MannequinMaker maker = new MannequinMaker(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), NAME, appearance);
         presence = new BodyPresence<>(NAME, owner, new WorldGround(), standing -> {
-            MannequinBody body = maker.make(standing);
+            MannequinBody body = maker.make(standing).orElseThrow();
             made.add(body);
-            return body;
+            return Optional.of(body);
         }, said::add, new DoNothingChanges(), self -> new DoNothingDeathReturn());
         presence.arrive(arrival -> arrival.aimOnJoining(JoinRule.Aim.NO_KEPT_PLACE.tries(), Optional.empty()));
         first = presence.body().orElse(null);

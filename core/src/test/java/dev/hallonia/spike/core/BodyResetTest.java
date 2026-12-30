@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -45,7 +46,7 @@ class BodyResetTest {
         if (madeGone) {
             body.goneWithItsChunk();
         }
-        return body;
+        return Optional.of(body);
     };
     private final BodyPresence<FakeBody> presence = new BodyPresence<>(NAME, owner, ground, maker, log::add,
             new BodyPresence.BodyChanges<>() {

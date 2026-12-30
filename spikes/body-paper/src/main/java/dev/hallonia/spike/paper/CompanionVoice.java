@@ -11,4 +11,12 @@ interface CompanionVoice {
 
     /** A chat line for their owner. */
     void tellOwner(String line);
+
+    /**
+     * This line, which says why an order is not taken with no body there; or, while something on the server refuses the
+     * body, the line that says that instead.
+     */
+    default String unlessRefused(String line) {
+        return line;
+    }
 }

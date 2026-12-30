@@ -91,7 +91,7 @@ class CompanionSessionTest {
     private final Function<String, BodyMaker<FakeBody>> makerFor = name -> standing -> {
         FakeBody body = new FakeBody(name + " " + (made.size() + 1), standing, done);
         made.add(body);
-        return body;
+        return Optional.of(body);
     };
     private final CompanionSession<Owner, SessionCompanion<FakeBody>> session = sessionOn(
             new FakeGround().with(WORLD, blocks), makerFor);
@@ -164,6 +164,26 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of("Wren"), asked, "the names the body maker was asked for"),
                 () -> assertEquals(List.of("CORE|test|Wren|joining: no kept place", "CORE|test|Wren|body spawned",
                         "Wren is your companion."), lines));
+    }
+
+    /** HAL-DEF-34: a join whose body the world refuses is a join, not a trouble; the companion comes when it is let. */
+    @Test
+    void aJoinWhoseBodyIsRefusedKeepsTheCompanionAndTheBodyComesOnceItIsLet() {
+        List<Boolean> lets = new ArrayList<>(List.of(false));
+        CompanionSession<Owner, SessionCompanion<FakeBody>> refusing = sessionOn(new FakeGround().with(WORLD, blocks),
+                name -> standing -> lets.getFirst() ? makerFor.apply(name).make(standing) : Optional.empty());
+        UUID id = idOf("refused");
+        refusing.joined(id, ownerAt(0));
+        assertTrue(refusing.hasCompanion(id));
+        assertEquals(List.of(JOINING, LINE_PREFIX + NAME + "|" + RefusedBody.LOG_LINE, JoinLines.bodyRefused(NAME),
+                WELCOME), lines);
+        lets.set(0, true);
+        for (int tick = 1; tick <= RemakeBackoff.FIRST_WAIT_TICKS; tick++) {
+            assertEquals(0, made.size(), "bodies before tick " + tick);
+            refusing.tick();
+        }
+        assertEquals(1, made.size());
+        assertTrue(bodyOf(refusing, id).isPresent());
     }
 
     @Test
@@ -605,9 +625,9 @@ class CompanionSessionTest {
         CompanionSession<Owner, SessionCompanion<ThrowingBody>> throwingBodies = sessionOn(
                 new FakeGround().with(WORLD, blocks),
                 name -> standing -> {
-                    ThrowingBody body = new ThrowingBody(makerFor.apply(name).make(standing));
+                    ThrowingBody body = new ThrowingBody(makerFor.apply(name).make(standing).orElseThrow());
                     bodies.add(body);
-                    return body;
+                    return Optional.of(body);
                 });
         UUID thrower = idOf("thrower");
         UUID other = idOf("other");
@@ -1046,9 +1066,9 @@ class CompanionSessionTest {
 
     private CompanionSession<Owner, SessionCompanion<ToggledBody>> toggledSession(List<ToggledBody> bodies) {
         return sessionOn(new FakeGround().with(WORLD, blocks), name -> standing -> {
-            ToggledBody body = new ToggledBody(makerFor.apply(name).make(standing));
+            ToggledBody body = new ToggledBody(makerFor.apply(name).make(standing).orElseThrow());
             bodies.add(body);
-            return body;
+            return Optional.of(body);
         });
     }
 

@@ -105,7 +105,7 @@ final class MannequinChecks {
             MannequinMaker maker = new MannequinMaker(level.getServer(), NAME, SKIN, held);
             if (tick == 1) {
                 asked = arenaStanding(arena, 0);
-                body = maker.make(asked);
+                body = maker.make(asked).orElseThrow();
                 return null;
             }
             try {
@@ -276,7 +276,7 @@ final class MannequinChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             MannequinBody body = new MannequinMaker(arena.level.getServer(), NAME, SKIN, held)
-                    .make(arenaStanding(arena, 0));
+                    .make(arenaStanding(arena, 0)).orElseThrow();
             try {
                 return read(body);
             } finally {
@@ -357,7 +357,7 @@ final class MannequinChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             MannequinBody body = new MannequinMaker(arena.level.getServer(), NAME, SKIN, held)
-                    .make(arenaStanding(arena, 0));
+                    .make(arenaStanding(arena, 0)).orElseThrow();
             try {
                 return read(arena, body);
             } finally {
@@ -464,7 +464,7 @@ final class MannequinChecks {
                     int z = CHUNK_Z * 16 + 8;
                     double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
                     body = new MannequinMaker(level.getServer(), NAME, SKIN, held).make(new Standing(
-                            new Position(OVERWORLD, x + 0.5, y, z + 0.5), new Facing(0.0F, 0.0F)));
+                            new Position(OVERWORLD, x + 0.5, y, z + 0.5), new Facing(0.0F, 0.0F))).orElseThrow();
                     mark = tick;
                     phase = 1;
                 }

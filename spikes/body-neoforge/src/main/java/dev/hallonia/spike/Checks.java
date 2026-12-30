@@ -107,6 +107,8 @@ final class Checks {
         checks.add(new BodyResetCheck(held));
         // Last of all: it walks a mannequin in an arena of its own (#471).
         checks.add(new RoomOverAWallInTheRowBelowCheck());
+        // After even that one, in a far chunk of its own: a body another mod refuses (HAL-DEF-34).
+        checks.add(new PresenceWaitsWhileRefusedCheck(held));
         return List.copyOf(checks);
     }
 

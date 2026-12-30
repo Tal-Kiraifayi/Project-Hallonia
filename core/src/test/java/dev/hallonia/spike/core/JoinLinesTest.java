@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,12 @@ class JoinLinesTest {
     @Test
     void theTroubleLineReadsInFull() {
         assertEquals("Ranger has run into a problem and may not respond.", JoinLines.inTrouble("Ranger"));
+    }
+
+    /** Its wording is Proposed and written in {@link JoinLines} only, so just the name is held here. */
+    @Test
+    void theLineForARefusedBodyBeginsWithTheirName() {
+        assertTrue(JoinLines.bodyRefused("Wren").startsWith("Wren "));
     }
 
     /** The line for a companion given a new body where it stands. */

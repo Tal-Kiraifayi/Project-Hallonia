@@ -117,7 +117,8 @@ final class JoinChecks {
 
         @Override
         BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
-            return at -> new MannequinBody(usual.make(at).mannequin(), RealPlayerChecks.plugin().heldBodies()) {
+            return at -> Optional.of(new MannequinBody(usual.make(at).orElseThrow().mannequin(),
+                    RealPlayerChecks.plugin().heldBodies()) {
                 @Override
                 public void takeOutOfTheWorld() {
                     if (bodyStays) {
@@ -125,7 +126,7 @@ final class JoinChecks {
                     }
                     super.takeOutOfTheWorld();
                 }
-            };
+            });
         }
 
         @Override

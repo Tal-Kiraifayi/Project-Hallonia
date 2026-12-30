@@ -7,7 +7,10 @@ package dev.hallonia.spike.core;
  * section 2.
  */
 public enum Presence {
-    /** No body yet: there has been no ground beside their owner to put one on. The snapshot's {@code arriving}. */
+    /**
+     * No body yet: there has been no ground beside their owner to put one on, or the world has refused each one made
+     * ({@link BodyPresence#refusedLine}). The snapshot's {@code arriving}.
+     */
     NOT_ARRIVED,
     /** A live body in the world. The snapshot's {@code alive}. */
     HERE,

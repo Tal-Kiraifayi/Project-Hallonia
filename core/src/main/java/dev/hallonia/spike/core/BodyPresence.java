@@ -23,6 +23,11 @@ import java.util.function.Supplier;
  * the tick it is found. A body that stays 100 ticks, a real loss, a death or a new presence ends the run. The log says
  * once when a run is first slowed and once when a slowed run ends because a body stayed; neither is told in chat.
  *
+ * <p>A body the world refuses as it is made, as when another plugin cancels its spawn ({@link BodyMaker#make} answers
+ * empty), was never there: it is not logged as spawned or unloaded, and is no suspect loss. The log and the owner are
+ * told once ({@link RefusedBody}), and the next body waits by the same steps, from the first refusal on
+ * ({@link RemakeBackoff#refused}). Once a body has stayed, a later refusal is told again.
+ *
  * <p>Each new body is made by the adapter ({@link BodyMaker}). What a body's coming and going means for the rest of the
  * companion is passed in ({@link BodyChanges}), and so is what happens while they are dead ({@link DeathReturn}); this
  * class knows nothing else of them.
@@ -110,6 +115,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     private final KeptHealth keptHealth = new KeptHealth();
     /** The run of suspect losses, and how long the next body waits; in memory only, so a new presence has none. */
     private final RemakeBackoff remakes = new RemakeBackoff();
+    /** What is said while the world refuses its body. */
+    private final RefusedBody refusal;
+    /** While dead: whether the wait after a refused body holds the return's try on this tick. */
+    private boolean returnWaits;
     private B body;
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Standing stoodWhenUnloaded;
@@ -146,6 +155,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         this.ground = ground;
         this.maker = maker;
         this.changes = changes;
+        this.refusal = new RefusedBody(name, owner, say);
         this.arrival = new Arrival(name, owner, ground, say);
         this.deathReturn = deathReturn.apply(this);
     }
@@ -169,7 +179,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
     }
 
-    /** The first body, aimed where {@code firstPlace} says; none yet while there is no ground there to stand on. */
+    /**
+     * The first body, aimed where {@code firstPlace} says; none yet while there is no ground there to stand on, or
+     * while the world refuses it.
+     */
     public void arrive(Consumer<Arrival> firstPlace) {
         firstPlace.accept(arrival);
         spawnBody();
@@ -208,6 +221,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         return presence() == Presence.AWAY;
     }
 
+    /**
+     * What their owner is told while the world refusing the body is why there is none: the answer to a typed word then,
+     * in place of the line for a body away or not arrived. Empty when there is a body, or none for another reason.
+     */
+    public Optional<String> refusedLine() {
+        return refusal.line();
+    }
+
     /** The current body; empty before it has arrived. A new one replaces it each time it returns after dying. */
     public Optional<B> body() {
         return Optional.ofNullable(body);
@@ -216,15 +237,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * The body's part of one game tick: one gone with its chunk is noticed, and a live one still there counts toward
      * ending a run of suspect losses ({@link RemakeBackoff#stayedATick}); with no body a new one is tried, once any wait
-     * after a suspect loss is over ({@link #mayTryForABody}); then the time away is counted from what is true after
-     * that, so the tick a body is made counts as back ({@link #tellIfTooFarAway}); then waiting to return while dead.
+     * after a suspect loss or a refused body is over ({@link #mayTryForABody}); then the time away is counted from what
+     * is true after that, so the tick a body is made counts as back ({@link #tellIfTooFarAway}); then waiting to
+     * return while dead.
      * True if there is a live body for the rest of the tick; false with no body, or a dead one.
      */
     public boolean tick() {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
-        } else if (body != null && !body.isDead() && remakes.stayedATick()) {
-            say.accept(STAYS_AGAIN_LINE);
+        } else if (body != null && !body.isDead()) {
+            stayedATick();
         }
         // Only a body that was undressed before this tick is dressed again in it, as the death's return is: the tick
         // that makes the body has had its one try.
@@ -237,6 +259,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return false;
         }
         if (body.isDead()) {
+            returnWaits = !remakes.mayTry();
             deathReturn.tick();
             return false;
         }
@@ -244,6 +267,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             dressAgain();
         }
         return true;
+    }
+
+    /** A live body is still there: toward the end of a run, and with no run left a refusal may be told again. */
+    private void stayedATick() {
+        if (remakes.stayedATick()) {
+            say.accept(STAYS_AGAIN_LINE);
+        }
+        if (!remakes.inARun()) {
+            refusal.startOver();
+        }
     }
 
     /**
@@ -317,7 +350,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead by their body
      * ({@link #isDeadOrReturning}), so from the tick they are killed, before their first tick dead. A body is
      * made at once even while the next body waits after a run of suspect losses; that does not end the run, so if the
-     * platform still misreads, the next loss waits again (decision 10).
+     * platform still misreads, the next loss waits again (decision 10). A body the world refuses is no body: false,
+     * and their owner is told so each time they call.
      */
     public boolean comeToOwner(Predicate<Standing> moveBody) {
         if (body != null && wasUnloaded(body)) {
@@ -331,8 +365,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             return false;
         }
         if (body == null) {
-            makeBody(place.get());
-            return true;
+            boolean stands = makeBody(place.get());
+            if (!stands) {
+                refusal.refusedOnCome();
+            }
+            return stands;
         }
         return moveBody.test(place.get());
     }
@@ -394,6 +431,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         arrival.aimBesideOwner();
         timeAway.tick(false);
         remakes.startOver();
+        refusal.startOver();
         ticksToTryAgain = 0;
         makingsThatThrew.clear();
         stepsThatThrew.clear();
@@ -429,8 +467,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * companion is never brought back by this, only by their return. The rest of the companion is told first
      * ({@link BodyChanges#remaking}). Then the new body is made at that standing, not through {@link Arrival}, at the
      * old one's health and never more than its own greatest, and only then is the old one taken out, all in one tick:
-     * whatever throws before that takes the new one out again and leaves the companion the body they had. So
-     * does a new body the world did not take (on Paper another plugin may refuse its spawn, which throws nothing): then
+     * whatever throws before that takes the new one out again and leaves the companion the body they had. A
+     * body the world refuses ({@link BodyMaker#make}), or one that does not read as in it, leaves it too: then
      * the answer is false. It is no loss: {@link RemakeBackoff} is not touched, no time away is counted, and nothing
      * is said to the owner here. What
      * is on the body itself and is not its health, absorption, potion effects, fire and movement, is not kept: the next
@@ -449,7 +487,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         Standing place = old.standing();
         double health = old.health();
         changes.remaking(old);
-        B next = maker.make(place);
+        Optional<B> made = maker.make(place);
+        if (made.isEmpty()) {
+            return false;
+        }
+        B next = made.get();
         try {
             if (!next.isInTheWorld()) {
                 next.takeOutOfTheWorld();
@@ -473,13 +515,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * even with a new body ({@link BodyTrouble}). This presence has no body yet. True if it has one now, the old
      * presence none. False, and nothing done, in the cases {@link #remakeInPlace} answers false for, for the old
      * presence. In this order, as {@link #remakeInPlace}: the old side is told ({@link BodyChanges#remaking}); the new
-     * body is made at the old one's standing; it must be in the world, else it is taken out again and the answer is
-     * false; it is given the old one's health, never more than its own greatest; the old body is taken out of the
-     * world. A throw up to here takes the new body out again, leaves the old presence its body, and goes to the
-     * caller. After that nothing is undone: this presence holds the new body and the old one holds none, so that
-     * ending the old companion cannot take the new body out. Then {@code handOver} runs, then this side is told
-     * ({@link BodyChanges#bodyMade}), each on its own: a throw from either is logged and the other still runs. The new
-     * body is the companion's body all the same. What is on the body itself and is not its health is not kept.
+     * body is made at the old one's standing; the world must take it and it must be in the world, else it is out
+     * again and the answer is false; it is given the old one's health, never more than its own greatest; the old body
+     * is taken out of the world. A throw up to here takes the new body out again, leaves the old presence its body,
+     * and goes to the caller. After that nothing is undone: this presence holds the new body and the old one holds
+     * none, so that ending the old companion cannot take the new body out. Then {@code handOver} runs, then this side
+     * is told ({@link BodyChanges#bodyMade}), each on its own: a throw from either is logged and the other still
+     * runs. The new body is the companion's body all the same. What is on the body itself and is not its health is not
+     * kept.
      *
      * @param handOver what the caller hands over from the old companion to the new one once the new body stands
      */
@@ -499,7 +542,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         Standing place = oldBody.standing();
         double health = oldBody.health();
         old.changes.remaking(oldBody);
-        B next = maker.make(place);
+        Optional<B> made = maker.make(place);
+        if (made.isEmpty()) {
+            return false;
+        }
+        B next = made.get();
         try {
             if (!next.isInTheWorld()) {
                 next.takeOutOfTheWorld();
@@ -601,9 +648,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
-     * With no body: whether a new one is tried on this tick. Not while the next body waits after a suspect loss. Once
-     * it may, in a run of suspect losses, the ground is asked whether the chunk where the last body stood is still
-     * loaded: if not, the wait from here on is a real one, and the run ends with nothing said (decision 10: the core has
+     * With no body: whether a new one is tried on this tick. Not while the next body waits after a suspect loss or a
+     * refused body. Once it may, in a run of suspect losses, the ground is asked whether the chunk where the last body
+     * stood is still loaded: if not, the wait from here on is a real one, and the run ends with nothing said (decision 10: the core has
      * no chunk-load event and asks the ground at each try). Either way the arrival then tries as before.
      */
     private boolean mayTryForABody() {
@@ -624,16 +671,18 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * loaded again, or {@code /companion come}. It ends with the companion too, when its owner leaves, and nothing is
      * said then. In a run of suspect losses it is told at most once, also when each new body reads in the world for a
      * tick before it reads gone and so starts a new time away (decision 10, question 2, the owner, 2026-12-21: "2
-     * yes").
+     * yes"). While the world refuses its body it is not away for being far: nothing is counted, nothing told here.
      */
     private void tellIfTooFarAway() {
-        if (timeAway.tick(presence() == Presence.AWAY) && remakes.mayTellTooFarAway()) {
+        boolean away = presence() == Presence.AWAY && refusal.line().isEmpty();
+        if (timeAway.tick(away) && remakes.mayTellTooFarAway()) {
             owner.tell(DeathLines.tooFarAwayLine(name));
         }
     }
 
     /**
-     * A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on.
+     * A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on or
+     * the world refuses the body.
      */
     public boolean spawnBody() {
         return spawnAt(arrival.place());
@@ -648,23 +697,23 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * ({@link BodyChanges#mayDressAgain}). The companion's binding to it ({@link BodyChanges#bodyMade}) must not fail:
      * if it throws, the new body is taken out again, the companion keeps the dead body it had, and the throw goes on to
      * the caller, so the return is tried again. If that body does not go out either, it goes before another is made, so
-     * that there is never more than one (issue 432).
+     * that there is never more than one (issue 432). A body the world refuses is no return: false, and the tries after
+     * it wait by {@link RemakeBackoff#refused}'s steps, answered false with nothing asked meanwhile.
      */
     public boolean spawnBodyAsAsked() {
-        Optional<Standing> place = arrival.placeAsAsked();
-        if (place.isEmpty()) {
-            return false;
-        }
-        makeBody(place.get());
-        return true;
+        return !returnWaits && spawnAt(arrival.placeAsAsked());
     }
 
     private boolean spawnAt(Optional<Standing> place) {
         if (place.isEmpty()) {
+            refusal.isNoLongerWhy();
             return false;
         }
-        makeBody(place.get());
-        return true;
+        boolean stands = makeBody(place.get());
+        if (!stands) {
+            refusal.refused();
+        }
+        return stands;
     }
 
     /**
@@ -686,6 +735,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * companion's next {@link #DRESSING_TRIES} ticks, until it is done, but not in a meal ({@link
      * BodyChanges#mayDressAgain}).
      *
+     * <p>False, with nothing said, if the world refused the new body: none of the steps above is run, the health kept
+     * stays kept, a dead companion keeps its dead body, and the next try waits ({@link RemakeBackoff#refused}). The
+     * caller says so ({@link RefusedBody}).
+     *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the
      * tick the companion found it gone, never more than the new body's maximum, however it comes: its area loaded
      * again, or {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and
@@ -697,14 +750,19 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * carries over. What is on the body itself and is not its health, absorption and potion effects, is not kept: the
      * next body starts without them.
      */
-    private void makeBody(Standing place) {
+    private boolean makeBody(Standing place) {
         requireEarlierBodiesOut();
         takeOutTheLeftOver();
         if (body != null) {
             body.takeOutOfTheWorld();
         }
         double keptBefore = keptHealth.kept();
-        B made = maker.make(place);
+        Optional<B> taken = maker.make(place);
+        if (taken.isEmpty()) {
+            remakes.refused();
+            return false;
+        }
+        B made = taken.get();
         contained("the new body stands, but setting its health",
                 () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
         keptHealth.forget();
@@ -716,6 +774,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             throw unbound;
         }
         body = made;
+        refusal.isNoLongerWhy();
         stoodWhenUnloaded = null;
         ticksToTryAgain = 0;
         undressed = made;
@@ -730,6 +789,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             // A body that could not be dressed keeps what its steps threw, so that its retries do not log it again.
             stepsThatThrew.clear();
         }
+        return true;
     }
 
     /** The rest of the companion is told of the new body, which is then dressed. */
