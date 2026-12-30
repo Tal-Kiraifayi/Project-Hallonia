@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import java.util.function.BooleanSupplier;
 
@@ -9,9 +9,9 @@ import java.util.function.BooleanSupplier;
  * Another plugin's listener runs inside the question and may set the errand aside: that cancels the question, and its
  * answer, whatever it is, is not kept.
  */
-final class ArrivalAsk {
+public final class ArrivalAsk {
     /** What came of asking. */
-    enum Answer {
+    public enum Answer {
         YES,
         NO,
         /** The stay ended while the question was out: neither a yes nor a no, and the tick that asked is over. */
@@ -22,7 +22,7 @@ final class ArrivalAsk {
     private int stays;
 
     /** Asks only when no yes is held, and holds a yes only once it has been given and the stay has not ended. */
-    Answer allows(BooleanSupplier ask) {
+    public Answer allows(BooleanSupplier ask) {
         if (granted) {
             return Answer.YES;
         }
@@ -36,7 +36,7 @@ final class ArrivalAsk {
     }
 
     /** The stay is over (paused, set aside, walked away): the next arrival asks again, and a question out is cancelled. */
-    void forget() {
+    public void forget() {
         granted = false;
         stays++;
     }

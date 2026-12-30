@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.ArrivalAsk;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.Formula;

@@ -1,9 +1,9 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static dev.hallonia.spike.paper.ArrivalAsk.Answer.CANCELLED;
-import static dev.hallonia.spike.paper.ArrivalAsk.Answer.NO;
-import static dev.hallonia.spike.paper.ArrivalAsk.Answer.YES;
+import static dev.hallonia.spike.core.ArrivalAsk.Answer.CANCELLED;
+import static dev.hallonia.spike.core.ArrivalAsk.Answer.NO;
+import static dev.hallonia.spike.core.ArrivalAsk.Answer.YES;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.concurrent.atomic.AtomicInteger;

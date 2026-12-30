@@ -461,9 +461,11 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 recorded before that quotes the lines as they read then.
 
 Issue 511, steps 1 and 2 (a companion at a furnace does only what its owner may do), adds seven checks
-(`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 722 in all: written and compiled, not yet run, so
-the 4 known gaps are the only expected failures: Hypothesis. The part is also in the unit tests (`AskedPlacesTest`,
-`ArrivalAskTest`, `ProtectedPlacesTest`), which ran.
+(`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 722 in all; 718 passed in each of five full runs, and the
+other 4 are the known gaps (Tested: GitHub server run 52636327194 at 7f2f3ea4, 2026-12-29; seven planted faults were
+caught). With a real protection plugin and a client it is not tested: [manual
+test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
+`core`) and `ProtectedPlacesTest`.
 
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 16
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 738 in all, and change the expectations of
@@ -473,7 +475,7 @@ before. The rules that need no server are unit tests, which ran (`RefusedDeedsTe
 `AskedPlacesTest`, `ProtectedPlacesTest`, `StopReasonsTest`).
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
-(two checks of the normal start are added after that run, 715 in all: written and compiled, not yet run); 709 are
+(two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are
 expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of
 713 in five of five passes, only the 4 known gaps failed; NeoForge 82 of 84 in five of five, its 2 known gaps). Ten
 planted faults of the change were each caught in that run by the check named for it. It changes the expectations of
