@@ -480,7 +480,8 @@ covered by any of them: a chunk that is unloaded while other plugins are asked.
 
 Issue 511, step 4 (a companion takes an item from the ground only where its owner may) adds seventeen checks
 (`PickupAskChecks`, with the stand-in `JudgesOwnersPickups`), and two more of the blocks (`ProtectedBlockChecks`), 774
-in all. Hypothesis until a run in which all of them pass, and so are their failures on the code before.
+in all. Tested in GitHub's server run 150 at b6c9aca3, 2026-12-30: 770 of 774 in five of five passes, the other four the
+known gaps. 22 planted faults in runs 149 and 150 were each caught by the check named for it.
 
 | Check | What it shows |
 |---|---|
@@ -496,11 +497,11 @@ in all. Hypothesis until a run in which all of them pass, and so are their failu
 | `pickup_other_item_a_listener_moves_away_during_the_ask_lies_there` | Inside the question about one item a listener moves another out of reach: that one is not asked about and not taken |
 | `three_refused_items_before_the_first_tree_end_the_gathering` | Three refused items at its feet and a whole tree in range: the job ends, the tree stands, nothing was asked for its logs |
 | `third_refused_item_on_the_way_to_a_tree_ends_the_gathering` | Two refused items at its feet and a third on the way to a whole tree: the job ends before the first cut, the tree stands, nothing was asked for its logs |
-| `refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell` | A felled tree, no sapling in the pack, and a sapling lying at it that the owner may not pick up: the line says they could not replant, and not that no sapling fell; the pack holds none and the foot is bare. Hypothesis |
-| `reserved_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell` | The same where a listener reserves the sapling for somebody else inside the question, allowing it: it lies there, and the line does not say none fell. Hypothesis |
-| `after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to` | The third refused item at the first cut: the tree is felled whole (a full pack would end the job first), its logs are told as left lying, no leaf is asked for, no wait for a sapling is said, the body never comes within 2 blocks of the far item, and the 3 logs counted as left lying are the 3 that lie. Hypothesis |
-| `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. Hypothesis |
-| `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. Hypothesis |
+| `refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell` | A felled tree, no sapling in the pack, and a sapling lying at it that the owner may not pick up: the line says they could not replant, and not that no sapling fell; the pack holds none and the foot is bare. |
+| `reserved_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell` | The same where a listener reserves the sapling for somebody else inside the question, allowing it: it lies there, and the line does not say none fell. |
+| `after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to` | The third refused item at the first cut: the tree is felled whole (a full pack would end the job first), its logs are told as left lying, no leaf is asked for, no wait for a sapling is said, the body never comes within 2 blocks of the far item, and the 3 logs counted as left lying are the 3 that lie. |
+| `after_the_last_refusal_a_sapling_in_the_pack_is_still_planted` | The same, with a sapling in the pack: it is planted where the trunk stood. |
+| `third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left` | The foot log taken away at both its questions, then the third refused item: the owner is told once that the oak was left because another plugin changed it each time. |
 | `leaf_in_the_way_put_back_after_the_cut_is_asked_for_once` | A leaf in the way, the tree out of reach from there, that a plugin puts back is cut once, and the walk ends when its own time is up |
 | `leaf_in_the_way_far_from_the_tree_is_cut_and_the_walk_goes_on` | The same leaf, not put back: it is cut, the walk goes on, and the oak is felled whole (HAL-DEF-33) |
 
