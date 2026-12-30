@@ -102,15 +102,16 @@ of a player ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-
 
 | Asked in the owner's name | Not asked |
 |---|---|
-| Using a furnace, and its screen | Beds |
-| Breaking blocks and planting (trees, crops) | Opening doors |
-| Picking up items, on gather and harvest jobs | Spawn protection |
-| | Game mode: it is not copied from the owner |
+| Using a furnace, and its screen | Opening doors |
+| Breaking blocks and planting (trees, crops) | Spawn protection |
+| Picking up items, on gather and harvest jobs | Game mode: it is not copied from the owner |
+| Sleeping in a bed | |
 
-Three refusals in one gather job end the job, and the owner is told once.
+Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
+the owner gets up, and nothing is said of it.
 
 It was never run beside a real protection plugin. Only a stand-in plugin in the project's own checks answered. The
-manual cases for it, [17 of them](manualTest_protectedPlaces.md), have not been run. Treat protected land as not
+manual cases for it, [23 of them](manualTest_protectedPlaces.md), have not been run. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
 ## Good to know
@@ -149,15 +150,15 @@ At this commit:
   on 2026-12-30, by an AI agent on the owner's word. No person has played it. NS-06 (the full movement test for hunger) was
   inconclusive, NS-10 (an AI app) was not run, and the run used a new world, not a played one. The jar of that run
   was `main` at 949ebda8, version 0.0.1; the release's jar was not played.
-- Protected places: [0 of 17](manualTest_protectedPlaces.md).
+- Protected places: [0 of 23](manualTest_protectedPlaces.md).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).
 - Earlier builds, started as the project's demo and not as a normal start, were played in a client: the
   [body](manualTest_companionBody.md) plan has 33 cases passed of 138, [crafting](manualTest_companionCrafting.md) 23 of 50,
   [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 14.
 - The saving of packs was not seen by a person ([HAL-DEF-21](known-issues.md)).
-- What a machine has run: the project's headless checks on a test server, 770 of 774 passing in five of five runs, with
-  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 150). The same run started the server
+- What a machine has run: the project's headless checks on a test server, 793 of 797 passing in five of five runs, with
+  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 153). The same run started the server
   the way you do and found no difficulty changed, nobody made an operator and the AI port closed.
 
 ## Report a fault
