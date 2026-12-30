@@ -208,7 +208,8 @@ final class BedAskChecks {
 
         /** It never lay in the bed, which was asked about once, and its owner was told nothing of beds. */
         final Outcome leftAlone(boolean asExpected, String detail) {
-            boolean toldOfABed = owner.told().stream().anyMatch(line -> line.contains("bed") || line.contains("may not"));
+            boolean toldOfABed = owner.told().stream()
+                    .anyMatch(line -> line.matches(".*\\bbeds?\\b.*") || line.contains("may not"));
             return verdict(asExpected && plugin.asked().equals(List.of(emptyBed)) && plugin.strays().isEmpty()
                     && !everMarked && !everAsleep && !toldOfABed, Checks.fmt("%s; beds asked about: %s, 1 question"
                     + " asked; wrong questions: %s; the bed was ever marked: %b; ever asleep: %b; owner told: %s; log:"

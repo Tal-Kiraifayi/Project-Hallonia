@@ -1,8 +1,8 @@
 # 14. Other plugins are asked in the owner's name
 
 - **Status:** Proposed. It follows two answers of the owner, 2026-12-29: plugins are asked with the owner's rights;
-  after three refusals in one job the companion stops the job and says so. Beds are built on the owner's go-ahead of
-  2026-12-30, passed on by the PO; it is not quoted here.
+  after three refusals in one job the companion stops the job and says so. Beds are built on the owner's go-ahead as
+  the PO passed it on; it is not quoted here.
 - **Standard:** Bukkit's cancellable events, which protection plugins listen to; the public API only; fail-safe
   defaults (Saltzer and Schroeder); a marked event class (mcMMO's practice).
 - **Disposition:** Adopt the events, the default and the marking. Deviate from the public API for the constructors,
@@ -19,8 +19,8 @@ it by where the body stands (Fact, their code). They do judge the events of a pl
 
 ## Decision (Proposed)
 
-A companion uses, breaks and plants only what its owner may, and sleeps only in a bed its owner may use. One unit behind the `Owner` port asks: `ProtectedPlaces`,
-answered on the server by `AskedPlaces`.
+A companion uses, breaks and plants only what its owner may, and sleeps only in a bed its owner may use. One unit behind
+the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces`.
 
 | Question | Event, with the owner as its player | A no |
 |---|---|---|
@@ -71,15 +71,17 @@ answered on the server by `AskedPlaces`.
   the versions read): WorldGuard with its `interact` and `sleep` flags, for the foot of the bed too; GriefPrevention
   with its rule for switches, on by default; Towny with `deny_bed_use`, off by default.
 - **`PlayerBedEnterEvent` is never raised.** It says that the owner goes to bed: a plugin may count them as asleep or
-  act on their respawn point. Of the three, only WorldGuard listens to it, with the same rule as for the click. Nothing
-  we call sets a respawn point, puts the owner to sleep or counts toward skipping the night.
+  act on their respawn point. WorldGuard listens to it, with the same rule as for the click, so nothing is missed there;
+  in the player listeners read of the other two it is not heard (Fact). Nothing we call sets a respawn point, puts the
+  owner to sleep or counts toward skipping the night.
 - **Asked beside the bed, right before lying down.** That is one question each time the companion gets to a bed. Asked
   before the walk it would take two, as a yes is not kept and the place can be claimed on the way. A bed that is out of
   reach, taken, or near a monster is never asked about. The price is a walk to a bed that is then refused.
 - **A no is remembered until the owner gets up,** by the bed's place. The bed is left out as one with no way to it is:
   the next bed follows, four in a round, or the guard post, and the looks from the guard post pass it by. So it is asked
-  about once in a night. It would be asked about again at every look, each 10 seconds, if it were forgotten with the
-  round, as a bed that is taken is.
+  about once in a night. Reading (ours): "remembered for that night's round" is taken as until the owner gets up. If it
+  were forgotten with the round of four beds, as a bed that is taken is, it would be walked to and asked about again at
+  every look, each 10 seconds.
 - **A yes holds for that moment.** After a fight, or once moved out of the bed, the companion asks again.
 - **After the question all is looked at again:** the body valid, not dead and where it stood, the companion still
   following and its owner still in bed, the sleep not ended, the bed there, empty and facing the same way, no monster
@@ -102,14 +104,17 @@ answered on the server by `AskedPlaces`.
 - **A plugin that acts on a right click on a bed acts for the owner.** EssentialsX moves the clicker's respawn point to
   the clicked bed, if its `update-bed-at-daytime` is on (the default) and the player has `essentials.sethome.bed` (not
   given by default), at any time of day and unless an earlier listener has cancelled the click (Fact, its code at
-  9e34175d). The owner would then come back, after dying, at the bed their companion slept in. Not run: Hypothesis. See
+  9e34175d). The owner, and the companion with them, would then come back after dying at the bed the companion slept in.
+  Not run: Hypothesis. See
   LIM-27 in the [known issues](../known-issues.md).
 - A protection plugin that refuses a bed may tell the owner so, as they lie in their own bed: once for each refused bed
   and companion.
 - Limits for beds: a claim made while the companion sleeps does not wake it. A companion that gets a new body in the
   night knows nothing of the refusals before, and asks again. Two companions of one owner each ask. A listener that
-  allows a bed and changes it, or moves the companion, at every question is asked again at each look.
-- A companion's home and its return after a death do not use a bed's block, and are not asked about.
+  allows a bed and changes it, or moves the companion, at every question is asked again at each look. A job begun, or
+  a standstill, inside the question is seen on the next tick, by when the companion may lie in the bed.
+- A companion's home and its return after a death are not asked about: they lie in no bed and mark none. They do read
+  the block of the owner's own respawn bed, to find the place beside it and to call it "your bed"; that is unchanged.
 - The fifteen checks of beds are written and compiled, not run: Hypothesis.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has

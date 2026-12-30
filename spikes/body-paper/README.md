@@ -538,6 +538,19 @@ ran.
 | `bed_of_an_owner_moved_away_during_the_ask_is_left_for_the_round` | The player moved to another world by a listener that allows: the same, with one question more |
 | `allowed_bed_is_asked_about_again_after_a_fight` | A yes is not kept: up as from a fight, the bed refused by then, it asks again and stands guard |
 
+Planted faults for the first run, not run yet. The first five are in `Sleep.ownerMayUseTheBed`:
+
+| File | Fault | Check that must fail |
+|---|---|---|
+| `Sleep` | after a no, `beds.failed` in place of `closeForTheNight` | `refused_only_bed_is_asked_about_once_a_night_and_left` |
+| `Sleep` | `isAt(body, stood)` left out of `asItWas` | `body_a_listener_moves_during_the_ask_is_not_put_on_the_bed` |
+| `Sleep` | `isBedAsChosen()` left out of `asItWas` | `bed_a_listener_turns_during_the_ask_is_not_slept_in` |
+| `Sleep` | `doing == Doing.TO_BED` left out | `bed_is_not_marked_for_a_companion_paused_during_the_ask` |
+| `Sleep` | `isWanted.getAsBoolean()` left out | `bed_is_not_slept_in_when_its_owner_says_hold_during_the_ask` |
+| `Sleep` | `askedOfTheOwner` answers NO where it says NO_ANSWER | `bed_of_an_owner_who_cannot_be_asked_is_left_for_the_round` |
+| `Sleep` | `walkToBed` does not ask | `refused_bed_is_left_for_the_free_one` |
+| `Sleep` | a bed once allowed is not asked about again | `allowed_bed_is_asked_about_again_after_a_fight` |
+
 Not covered by any check: a monster that a listener puts beside the bed inside the question, a chunk unloaded inside it,
 and a real protection plugin.
 
