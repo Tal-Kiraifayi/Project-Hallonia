@@ -43,6 +43,7 @@ class StopReasonsTest {
             SmeltErrand.Ending.FURNACE_GONE, ReasonCode.OTHER,
             SmeltErrand.Ending.NO_WAY_TO_FURNACE, ReasonCode.OTHER,
             SmeltErrand.Ending.FURNACE_IN_USE, ReasonCode.OTHER,
+            SmeltErrand.Ending.PROTECTED_PLACE, ReasonCode.OTHER,
             SmeltErrand.Ending.NO_ROOM, ReasonCode.PACK_FULL,
             SmeltErrand.Ending.NO_FUEL, ReasonCode.OTHER);
 

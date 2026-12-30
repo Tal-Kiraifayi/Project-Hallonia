@@ -481,6 +481,11 @@ class WorkloadTest {
         public boolean isTargetOf(Mob mob) {
             return false;
         }
+
+        @Override
+        public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
+            return block -> true;
+        }
     }
 
     private static final class NotLogged implements TableAnswers {

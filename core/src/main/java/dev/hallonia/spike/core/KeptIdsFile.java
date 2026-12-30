@@ -18,11 +18,11 @@ import java.util.UUID;
  * editor on Windows adds one) are read as nothing more. Anything else that is not an id makes the whole record
  * unreadable, and the file is left as it is for a person to look at.
  *
- * <p>A write goes to a file beside it, named with {@code .next} added, is forced to the disk
+ * <p>A write goes to a new file of its own beside it, whose name ends in {@code .next}, is forced to the disk
  * ({@link FileChannel#force}), and then moved over the record in one step ({@link StandardCopyOption#ATOMIC_MOVE}).
  * A process killed in the middle leaves the old record or the new one, never half of one; a {@code .next} file it
- * leaves is never read, and the next write replaces it. After a power loss the last change can be lost, as with the
- * game's own operator file: the folder's entry for the move is not forced to the disk.
+ * leaves is never read and stays there until somebody removes it. After a power loss the last change can be lost, as
+ * with the game's own operator file: the folder's entry for the move is not forced to the disk.
  *
  * <p>One record serves one server over one data folder. Two servers or two demos sharing a folder are not supported:
  * each would take back the rights the other gave.

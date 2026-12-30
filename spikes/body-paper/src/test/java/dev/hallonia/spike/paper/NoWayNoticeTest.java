@@ -105,6 +105,11 @@ class NoWayNoticeTest {
         }
 
         @Override
+        public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
+            return block -> true;
+        }
+
+        @Override
         public void tell(String message) {
             told.add(message);
         }

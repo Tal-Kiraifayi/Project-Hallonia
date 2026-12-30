@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.owner.RespawnPoint;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -112,6 +113,12 @@ final class StandInOwner implements Owner {
     @Override
     public boolean hasId(UUID entityId) {
         return id.equals(entityId);
+    }
+
+    /** Yes: no protection plugin is asked of an owner that is no player. */
+    @Override
+    public ProtectedPlaces protectedPlaces() {
+        return block -> true;
     }
 
     /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */

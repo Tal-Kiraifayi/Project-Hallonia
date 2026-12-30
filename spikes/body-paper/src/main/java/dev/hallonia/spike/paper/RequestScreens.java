@@ -33,6 +33,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
@@ -374,15 +375,33 @@ final class RequestScreens implements Listener {
      * The furnace the companion is about to use: the one nearest to them. Nothing, if their body has gone with its area
      * since the order: there is no body to stand beside.
      */
-    private static void showFurnace(Player player, DemoCompanion companion) {
+    private void showFurnace(Player player, DemoCompanion companion) {
         // A companion replaced since the order has no body: the one in its place was not given this errand.
         Mannequin body = companion.body();
         if (companion.presence() == Presence.AWAY || body == null) {
             return;
         }
         Block nearest = Workplaces.nearest(body.getLocation(), Material.FURNACE);
-        if (nearest != null && nearest.getState(false) instanceof Furnace furnace) {
+        // Asked before it opens, in the owner's name; a refusal is silent here, as the smelt asks again on arrival and
+        // tells the owner once for the job.
+        if (nearest == null) {
+            return;
+        }
+        Inventory viewBefore = player.getOpenInventory().getTopInventory();
+        if (new PlayerOwner(player).protectedPlaces().mayUse(nearest) && stillAsOnAsking(player, nearest, viewBefore)
+                && nearest.getState(false) instanceof Furnace furnace) {
             player.openInventory(furnace.getInventory());
         }
+    }
+
+    /**
+     * Another plugin's listener ran inside the question: it may have taken the furnace or its chunk away, opened a chest
+     * for the player, or the player may have left and come back. Then nothing opens over what is there now.
+     */
+    private boolean stillAsOnAsking(Player player, Block furnace, Inventory viewBefore) {
+        Inventory view = player.getOpenInventory().getTopInventory();
+        return LoadedColumn.isLoaded(furnace) && furnace.getType() == Material.FURNACE
+                && companions.isThePresentLogin(player) && view.getType() == viewBefore.getType()
+                && view.getSize() == viewBefore.getSize();
     }
 }

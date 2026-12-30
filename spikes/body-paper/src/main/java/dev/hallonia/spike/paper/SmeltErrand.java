@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.ArrivalAsk;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.Formula;
@@ -10,6 +11,7 @@ import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +65,8 @@ final class SmeltErrand implements Errand {
         NO_WAY_TO_FURNACE,
         /** The furnace holds something else. */
         FURNACE_IN_USE,
+        /** The owner may not use the furnace here: a protection plugin refused it, or the owner cannot be asked. */
+        PROTECTED_PLACE,
         /** The pack has no room for what is done; the rest stays in the furnace. */
         NO_ROOM,
         /** Nothing is left to burn. */
@@ -83,6 +87,12 @@ final class SmeltErrand implements Errand {
     private Approach furnace;
     private boolean decided;
     private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
+    /**
+     * What this errand has put into the furnace, by item id, in the order it went in: all of it, not what is there now.
+     * Told if the owner refuses later, as the companion does not look into the furnace again after a refusal.
+     */
+    private final Map<String, Integer> putIn = new LinkedHashMap<>();
+    private final ArrivalAsk arrival = new ArrivalAsk();
     private boolean lookedInside;
     private int toLoad;
     private int smelted;
@@ -138,7 +148,10 @@ final class SmeltErrand implements Errand {
             announcement.checksPassed();
         }
         return switch (furnace.tick(worker)) {
-            case WALKING -> true;
+            case WALKING -> {
+                arrival.forget();
+                yield true;
+            }
             case THERE -> tend(worker);
             case GONE -> refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
             case NO_WAY -> refuse(worker, Ending.NO_WAY_TO_FURNACE, "they cannot get to the furnace");
@@ -148,6 +161,15 @@ final class SmeltErrand implements Errand {
     @Override
     public ErrandEnding ending() {
         return Objects.requireNonNull(ending, "asked how it ended before it ended");
+    }
+
+    /**
+     * Set aside, in a fight, a meal, bed, a follow or a stay-away: the owner's yes for this furnace ends, as a neighbour
+     * may claim it before the errand goes on (resume, or back from a pause). Its next arrival asks again.
+     */
+    @Override
+    public void pause(Worker worker) {
+        arrival.forget();
     }
 
     /**
@@ -179,6 +201,21 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        switch (arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
+            case NO -> {
+                return refuseProtectedPlace(worker);
+            }
+            case CANCELLED -> {
+                // A listener set the errand aside inside the question: this tick moves nothing, and the next asks again.
+                return true;
+            }
+            case YES -> {
+            }
+        }
+        // Another plugin's listener ran inside the question and may have taken the furnace away, or its chunk.
+        if (!LoadedColumn.isLoaded(furnace.block()) || furnace.block().getType() != Material.FURNACE) {
+            return refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
+        }
         // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
         // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
         Furnace state = (Furnace) furnace.block().getState(false);
@@ -262,6 +299,7 @@ final class SmeltErrand implements Errand {
             slots.setFuel(new ItemStack(fuel));
         }, asTheyAre(slots));
         fuelUsed.add(Items.id(fuel));
+        putIn.merge(Items.id(fuel), 1, Integer::sum);
         worker.say().accept("fuel: 1 " + Items.id(fuel));
         worker.body().swingMainHand();
         return true;
@@ -327,6 +365,7 @@ final class SmeltErrand implements Errand {
             return;
         }
         toLoad -= moved[0];
+        putIn.merge(Items.id(type), moved[0], Integer::sum);
         worker.say().accept("put " + moved[0] + " " + Items.id(type) + " in the furnace");
         worker.body().swingMainHand();
     }
@@ -392,6 +431,19 @@ final class SmeltErrand implements Errand {
             from = to;
         }
         return runs == 0 ? ItemLine.of("none of their own") : line;
+    }
+
+    /**
+     * The owner may not use this furnace, so the companion does not: nothing is looked at or moved. The owner is told
+     * once, in the sentence of {@link ProtectedPlaces#refusal}, not in the form of the other refusals. Always false.
+     */
+    private boolean refuseProtectedPlace(Worker worker) {
+        String reason = "the owner may not use the furnace here";
+        // The ending first: if telling the owner throws, the errand stays in hand and asks again, and is refused again.
+        ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
+        worker.say().accept("cannot smelt " + wanted + ": " + reason);
+        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the furnace", putIn));
+        return false;
     }
 
     /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
