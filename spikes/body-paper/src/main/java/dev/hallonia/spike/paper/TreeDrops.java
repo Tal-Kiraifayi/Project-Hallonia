@@ -83,7 +83,12 @@ final class TreeDrops {
     private int walksRound;
     private int dropTicks;
     private int waitedForDrops;
-    /** The logs that lay at the trees it left, by their item, so that one between two trees counts once. */
+    /**
+     * The logs that lay at the trees it left, by their item, so that one between two trees counts once. Known limit:
+     * two drops that lie close merge, and the game keeps one of the two entities and removes the other; the removed
+     * one's entry stays here, and a pickup of the merged stack clears the kept one's only, so the logs left can read
+     * too high (known issue HAL-DEF-32).
+     */
     private final Map<UUID, Integer> logsLeft = new HashMap<>();
 
     TreeDrops(TreeHands hands, ThroughLeaves walk) {
