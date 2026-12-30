@@ -158,8 +158,8 @@ At this commit:
   [body](manualTest_companionBody.md) plan has 33 cases passed of 138, [crafting](manualTest_companionCrafting.md) 23 of 50,
   [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 14.
 - The saving of packs was not seen by a person ([HAL-DEF-21](known-issues.md)).
-- What a machine has run: the project's headless checks on a test server, 793 of 797 passing in five of five runs, with
-  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 153). The same run started the server
+- What a machine has run: the project's headless checks on a test server, 794 of 798 passing in five of five runs, with
+  4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 155). The same run started the server
   the way you do and found no difficulty changed, nobody made an operator and the AI port closed.
 
 ## Report a fault
