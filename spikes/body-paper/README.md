@@ -98,7 +98,8 @@ an empty pack: no iron kit, no 8 bread, and no bread later (owner decision of 20
 the demo's side effects, and why, is the design's table. What a player sees is a [manual
 plan](../../docs/manualTest_normalStart.md).
 
-`./gradlew normalStartCheck` (Tested, GitHub run 153 at af0e991b, 2026-12-30, five times), on a check server, shows the first half:
+`./gradlew normalStartCheck` (Tested, GitHub run 153 at af0e991b, 2026-12-30, five times), on a check server, shows
+the first half:
 [normal_start_check.py](normal_start_check.py) starts it with the plugin off, then with no flag, and compares the
 difficulty and the operator list, and that with no `enabled` line no port answers and the log says the loop is off. It
 is not part of `headlessChecks`, whose totals stay as they are. It needs a server whose difficulty is not peaceful.
