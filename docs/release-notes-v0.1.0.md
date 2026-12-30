@@ -1,13 +1,12 @@
 # Hallonia v0.1.0, prerelease for Paper (draft)
 
-The version number is a proposal. This is a prerelease: make a backup of the world first. Paper 26.3 only, Java 25.
-Install and remove it with [the install page](install.md).
+This is a prerelease: make a backup of the world first. Paper 26.3 only, Java 25. How to install:
+[install page](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/install.md).
 
 ## What it is
 
-Each player who joins gets one companion. It follows, holds, fights, eats, sleeps, crafts, smelts, and gathers
-wood and crops. Players order it with `/companion`. An AI app on the same computer can order it too, once you
-switch the AI port on. Nothing else is switched on for you: the plugin sets no difficulty and makes nobody an operator.
+Each player who joins gets one companion. It follows, fights, eats, sleeps, crafts, smelts and gathers. Players order it with `/companion`. An AI app on the same computer can order it too, once you switch the AI
+port on. The plugin sets no difficulty and makes nobody an operator.
 
 ## Files
 
@@ -15,16 +14,17 @@ switch the AI port on. Nothing else is switched on for you: the plugin sets no d
 
 ## Not yet proven
 
-- No person has played the normal start: 0 of 12 manual cases run.
-- Protected land was never run beside a real protection plugin: 0 of 17 manual cases run. Beds, doors, spawn
-  protection and game mode are not asked ([HAL-DEF-32](known-issues.md)).
-- Hunger and eating: 0 of 42 manual cases run.
-- Saving a pack over a log-out and a stop was not seen by a person ([HAL-DEF-21](known-issues.md)).
-- The normal start's own start check has not been run.
-- Not tried: other Paper builds than 273, many players.
-- Missing: NeoForge, groups of companions, linking an AI app.
+- No person has played it. An AI agent played the normal start on 2026-12-30, on the owner's word: 10 of 12
+  [manual cases](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/manualTest_normalStart.md) passed, one was inconclusive, one not run. That was an earlier jar (0.0.1), in a new world.
+- Protected land never ran beside a real protection plugin. Beds, doors, spawn protection and game mode are not asked ([HAL-DEF-32](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/known-issues.md)).
+- Hunger over time, saving a pack over a log-out, and an attached AI app were not seen.
+- Not tried: other Paper builds than 273.
+
+## Not in this release
+
+NeoForge, groups of companions, and the link code: a player would run a command in the game, get a short code,
+and enter it in their AI app to tie it to their account. Today the AI app is set up by hand, on the server's own machine.
 
 ## Known limits
 
-See [known-issues.md](known-issues.md), for example LIM-5 (jobs are not kept over a log-out) and LIM-19 (a killed
-server can lose or double an item).
+See [known-issues.md](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/known-issues.md).

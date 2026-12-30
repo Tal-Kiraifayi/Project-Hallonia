@@ -16,8 +16,19 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 
 | Result | Cases |
 |---|---|
-| Not run | 12 |
+| Pass | 10 |
+| Inconclusive | 1 (NS-06) |
+| Not run | 1 (NS-10) |
 | **Total** | **12** |
+
+**Run 1, 2026-12-30.** Played by an AI agent on the owner's word; no person has played it. Build: `main` at 949ebda8,
+`hallonia.jar` with SHA-256 `f7e88da82c8bda12c7ac283bd51ad77b38ff396f68f111637cb451a66e82b076`, whose log line was
+`HALLONIA|build|0.0.1+949ebda`. Paper 26.3 build 273, an unmodded client, a direct connection on the same machine.
+What differs from the test rig above: a new natural survival world, not a copy of a played world, so nothing here
+says anything about putting the plugin into a world that has been played. The server's console did part of the work:
+it staged equipment, the time, the player's position, a bed spawn, mobs and damage. The player's resistance kept
+them from dying, and night vision was on for parts of the night. The player was an operator only in NS-09. The jar
+is not the one of the release: its version is 0.0.1, and the release's is a later one.
 
 ## Cases
 
@@ -28,38 +39,38 @@ monsters. The design is [normal-start.md](design/normal-start.md).
 - **Steps:** Start the server. Read its log.
 - **Expected:** `HALLONIA|normal start: ...`, then the ready line; `HALLONIA|demo|difficulty|<world>|NORMAL` for the
   played world. No warning about `server-ip`, and no line that says somebody was made an operator.
-- **Result:** Not run
+- **Result:** Pass. The log had the normal-start line, the ready line and the difficulty line of the world, `NORMAL`. No `server-ip` warning, no operator right given.
 
 ### NS-02 A join gives a companion and no rights
 
 - **Steps:** Join. Read the chat. Type `/time set day`, then `/gamemode creative`.
 - **Expected:** Ranger appears beside you with empty hands, no armour and an empty pack, and none comes later (no
   bread). The welcome is text 1 below. Both commands are refused by the game, as for any player.
-- **Result:** Not run
+- **Result:** Pass. Ranger appeared beside the player with empty hands, no armour and an empty pack, and none came later. Both commands were refused by the game.
 
 ### NS-03 The world stays as it was
 
 - **Steps:** Stay out through a night near Ranger, in survival.
 - **Expected:** Monsters come. The difficulty is still `normal` (the operator, or the console, types `/difficulty`).
-- **Result:** Not run
+- **Result:** Pass, with a limit. The difficulty stayed `normal` through a night, and monsters were there. Some were moved into view or summoned from the console, so this says nothing about how often they spawn.
 
 ### NS-04 A fight
 
 - **Steps:** In that night let a zombie and a skeleton come near.
 - **Expected:** They go for Ranger too. Ranger fights back with sword and shield.
-- **Result:** Not run
+- **Result:** Pass, with the weapons put in by the console, since Ranger starts with none. Ranger went to a zombie and a skeleton, swung the sword and raised the shield; both mobs had Ranger as their target. Nothing is claimed about how much the shield took.
 
 ### NS-05 A death
 
 - **Steps:** Let Ranger be killed. Wait at your bed.
 - **Expected:** You are told where and when they come back. They come back with their pack, and no second kit.
-- **Result:** Not run
+- **Result:** Pass. The death was made from the console, with a zombie as the source. Ranger was told to come back at the bed in 5 seconds; they returned there with their pack and no second kit.
 
 ### NS-06 Hunger runs down
 
 - **Steps:** Walk, sprint and fight with Ranger for 15 minutes. Type `/companion hunger` now and then.
 - **Expected:** Food goes down, Ranger eats from the pack, and heals when fed.
-- **Result:** Not run
+- **Result:** Inconclusive. Food went down, Ranger ate from the pack and healed, over about 16 minutes with fights and walks. The player did not sprint on their own for the 15 minutes: the keyboard did not give steady movement, and the player was moved from the console. Ranger also ate rotten flesh. Not claimed: that the plan was followed as written.
 
 ### NS-07 Test commands are refused
 
@@ -67,33 +78,33 @@ monsters. The design is [normal-start.md](design/normal-start.md).
   `mob zombie`.
 - **Expected:** Each is refused with one line (texts 2 and 3 below; the demo's own for the last three). Ranger, their
   pack, their hunger and the difficulty are as before.
-- **Result:** Not run
+- **Result:** Pass for the refusals: each of the seven gave one line and changed nothing. One line was wrong: for `kit` it said "Only an operator can give Ranger the kit again ... You have it once, with your first companion", though no kit had come. A new wording is proposed in its own commit.
 
 ### NS-08 Tab completion offers what you may use
 
 - **Steps:** Type `/companion ` and press Tab; then `/companion hunger ` and Tab.
 - **Expected:** No `kit`, `fresh`, `mob`, `swing` or `pose`; nothing after `hunger`.
-- **Result:** Not run
+- **Result:** Pass. Neither list offered a test word; nothing followed `hunger`.
 
 ### NS-09 An operator can
 
 - **Steps:** From the console `op <player>`. Type `/companion pose sneaking`, then `/companion hunger 10`. Then `deop
   <player>`.
 - **Expected:** Both work. After `deop` both are refused again.
-- **Result:** Not run
+- **Result:** Pass. As an operator, `pose sneaking` and `hunger 10` worked; after `deop` both were refused again.
 
 ### NS-10 The way in for the AI
 
 - **Steps:** Start Claude Code on the server's machine with the plugin of `ai/claude-code`, and give Ranger an order
   through it.
 - **Expected:** As in [the orders plan](manualTest_aiLoopOrders.md): Ranger does it.
-- **Result:** Not run
+- **Result:** Not run: no AI app was attached in this run.
 
 ### NS-11 The pack over a stop
 
 - **Steps:** Put a named item in Ranger's pack, stop the server while you are online, start it, join.
 - **Expected:** The item is there once. No kit. Nothing in the world was made peaceful by the start.
-- **Result:** Not run
+- **Result:** Pass. The item named in the pack was there once after the stop and start, no kit came, and the difficulty was as before.
 
 ### NS-12 The AI port is off until it is switched on
 
@@ -102,7 +113,7 @@ monsters. The design is [normal-start.md](design/normal-start.md).
   `  enabled: true` in `plugins/Hallonia/config.yml`, start again and list the ports again.
 - **Expected:** The first start logs text 7 and nothing listens on 25580; `ask` answers "No AI is attached to Ranger."
   at once. After the switch the log says `HALLONIA|ai-loop|listening|127.0.0.1:25580` and the port is listed.
-- **Result:** Not run
+- **Result:** Pass. With no `config.yml`, `ask` answered "No AI is attached to Ranger." at once and nothing listened on 25580. With `enabled: true` the log said `HALLONIA|ai-loop|listening|127.0.0.1:25580` and the port was listed; it was switched off again after.
 
 ## New texts (Proposed)
 

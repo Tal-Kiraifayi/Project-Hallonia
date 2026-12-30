@@ -63,17 +63,17 @@ operators. The console is told to join the server and run it as a player.
 | `/companion follow`, `hold` | Follow you, or stand still. Either sets aside the job in hand. |
 | `/companion come` | Brings the companion to you. |
 | `/companion backlog` | Lists the jobs set aside. |
-| `/companion resume` | Goes back to the oldest job set aside, if it is within 16 blocks of you. |
+| `/companion resume` | Goes back to the oldest job set aside that is within 16 blocks of you. If the one set aside is further off, it tells you where it is. |
 | `/companion drop` | Forgets the jobs set aside. |
 | `/companion skin <choice>` | `own` copies your skin. Built in: `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri`. Any other word is looked up as a player name. |
 | `/companion pack` | Opens its pack. Right-click the companion does the same. |
-| `/companion trade` | Opens the request screen: what it can make from its pack. Sneak and right-click does the same. |
+| `/companion trade` | Opens the request screen: what it can make from its pack. Sneak and right-click does the same. You must stand within reach of the companion; the screen closes if you walk away. |
 | `/companion craft <item> [count]` | Makes an item from its pack, by game id. Needs a crafting table within 8 blocks if the recipe asks for one. |
 | `/companion smelt <item> [count]` | Smelts at a furnace within 8 blocks. |
 | `/companion gather <wood\|crops> [count]` | Fells trees or harvests ripe crops within 16 blocks of you. A count from 1 to 256; 8 if you give none. |
 | `/companion hunger` | Reads its food, saturation and health. |
 | `/companion ask <words>` | Sends your words to the AI app. With no AI attached it says so and keeps nothing. |
-| Operators only: `swing`, `pose <pose>`, `hunger <0-20>`, `hunger give <food>`, `kit`, `fresh`, `mob <type>` | Test commands. `kit` gives the iron kit and 8 bread, `fresh` makes the companion as new, `mob` spawns a mob and sets a peaceful world to easy. |
+| Operators only: `swing`, `pose <pose>`, `hunger <0-20>`, `hunger give <food>`, `kit`, `fresh`, `mob <type>` | Test commands. `kit` puts on the iron kit and gives 8 bread, but no bread if the pack already holds some. `fresh` makes the companion as new, with full health and food; its pack and what it wears and holds stay, and no kit is given. `mob` spawns a mob and sets a peaceful world to easy. |
 
 ## The AI port
 
@@ -113,6 +113,20 @@ It was never run beside a real protection plugin. Only a stand-in plugin in the 
 manual cases for it, [17 of them](manualTest_protectedPlaces.md), have not been run. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
+## Good to know
+
+From a play of the normal start by an AI agent ([the run](manualTest_normalStart.md)).
+
+- **A new companion has nothing.** Open its pack (right-click it). The window has slots for armour, the main hand
+  and the off hand: put a sword and a shield there. Put food in the pack rows. Operators can give the iron kit once
+  with `kit`; a player who is no operator cannot.
+- **Jobs.** `gather` takes only a tree it can take whole, so it can bring more logs than you asked for. A tree of 7
+  or more logs is left standing, and the companion says so. `follow` sets a job aside and `resume` sends it back.
+- **A row on the request screen places the order at once.** There is no second click.
+- **Fuel.** At a furnace it may burn planks although coal is in the pack.
+- **Food.** It may eat rotten flesh. The item in the pack's bottom-right slot that looks like food is a gauge of its
+  food level, not food.
+
 ## Limits you may notice
 
 | What you may notice | Number |
@@ -131,7 +145,10 @@ All numbers are in [known-issues.md](known-issues.md).
 
 At this commit:
 
-- The normal start, which is what this jar does: [0 of 12 manual cases run](manualTest_normalStart.md).
+- The normal start, which is what this jar does: [10 of 12 manual cases passed in one run](manualTest_normalStart.md),
+  on 2026-12-30, by an AI agent on the owner's word. No person has played it. NS-06 (hunger over time) was
+  inconclusive, NS-10 (an AI app) was not run, and the run used a new world, not a played one. The jar of that run
+  was `main` at 949ebda8, version 0.0.1; the release's jar was not played.
 - Protected places: [0 of 17](manualTest_protectedPlaces.md).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).

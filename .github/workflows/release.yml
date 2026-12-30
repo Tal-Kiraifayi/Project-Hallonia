@@ -4,6 +4,9 @@
 # Only hallonia.jar (what a server owner installs) goes up, never hallonia-checks.jar.
 # The version is the tag: scripts/check_release_version.py refuses a tag that VERSION does not name.
 # The server checks do not run here (decision 3); the owner's release gate is theirs to hold before tagging.
+# The tag must still exist and name the tested commit, when the build starts and again right before publishing.
+# A retry (re-run the failed jobs) works: the two assets are replaced. If the draft holds any other asset, or is no
+# longer a draft, the job says so and stops; remove that asset by hand, or the release is published already.
 name: Release
 
 on:
@@ -47,12 +50,18 @@ jobs:
           git fetch --no-tags origin main:refs/remotes/origin/main
           git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
 
-      - name: The Checks workflow passed on the tagged commit
+      - name: The Checks workflow passed on the push to main of the tagged commit
         run: |
           set -euo pipefail
           passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow checks.yml --commit "$GITHUB_SHA" \
-            --status success --json databaseId --jq length)
+            --event push --branch main --status success --json databaseId --jq length)
           test "$passed" -ge 1
+
+      - name: The tag still exists and names the tested commit
+        run: |
+          set -euo pipefail
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA."; exit 1; }
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -66,7 +75,7 @@ jobs:
         run: ./gradlew check
 
       - name: The jar is the owner's, at this version and this commit
-        run: python3 scripts/check_release_version.py "$TAG" --jar spikes/body-paper/build/libs/hallonia.jar
+        run: python3 scripts/check_release_version.py "$TAG" --commit "$GITHUB_SHA" --jar spikes/body-paper/build/libs/hallonia.jar
 
       - name: Its SHA-256
         id: hash
@@ -107,24 +116,38 @@ jobs:
           echo "$BUILT_SHA256  dist/hallonia.jar" | sha256sum --check --strict
           test "$(ls dist | wc -l)" -eq 1
 
-      - name: A draft release for this tag exists, and nothing is on it yet
+      - name: The tag still exists and names the tested commit
+        run: |
+          set -euo pipefail
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA."; exit 1; }
+
+      # The draft is found by its tag once, and from here on by its id.
+      - name: One draft release for this tag, holding no asset but the two
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" -eq 0
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          test "$(echo "$ids" | wc -w)" -eq 1 || { echo "Expected one release for $TAG, found: ${ids:-none}. Make one draft for the tag."; exit 1; }
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ids" --jq '[.draft, .prerelease] | @tsv')
+          test "$state" = "$(printf 'true\tfalse')" || { echo "Release $ids is not a plain draft (draft, prerelease: $state). If it is published, there is nothing to do."; exit 1; }
+          others=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ids" --jq '[.assets[].name | select(. != "hallonia.jar" and . != "hallonia.jar.sha256")] | join(" ")')
+          test -z "$others" || { echo "The draft holds other assets ($others). Remove them from the draft, then re-run the failed jobs."; exit 1; }
+          echo "RELEASE_ID=$ids" >> "$GITHUB_ENV"
 
       - name: Attest the jar
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/hallonia.jar
 
-      - name: Upload, read back, compare, and publish as a prerelease
+      - name: Upload, read back, and compare
         run: |
           set -euo pipefail
           gh attestation verify dist/hallonia.jar --repo "$GITHUB_REPOSITORY"
           (cd dist && sha256sum hallonia.jar > hallonia.jar.sha256)
-          gh release upload "$TAG" dist/hallonia.jar dist/hallonia.jar.sha256
+          gh release upload "$TAG" dist/hallonia.jar dist/hallonia.jar.sha256 --clobber
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)" = "$TAG"
           back=$(mktemp -d)
           gh release download "$TAG" --pattern 'hallonia.jar' --pattern 'hallonia.jar.sha256' --dir "$back"
           test "$(ls "$back" | wc -l)" -eq 2
@@ -132,8 +155,17 @@ jobs:
           cmp dist/hallonia.jar.sha256 "$back/hallonia.jar.sha256"
           (cd "$back" && sha256sum --check --strict hallonia.jar.sha256)
           test "$(sha256sum "$back/hallonia.jar" | cut -d' ' -f1)" = "$BUILT_SHA256"
-          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" -eq 2
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.assets | length')" -eq 2
+
+      - name: Publish that draft, by its id, as a prerelease
+        run: |
+          set -euo pipefail
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA. Nothing was published."; exit 1; }
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '[.draft, .tag_name] | @tsv')
+          test "$state" = "$(printf 'true\t%s' "$TAG")"
           notes=$(mktemp)
-          gh release view "$TAG" --json body --jq .body > "$notes"
-          printf '\n## SHA-256\n\n```text\n%s\n```\n' "$(cat dist/hallonia.jar.sha256)" >> "$notes"
-          gh release edit "$TAG" --notes-file "$notes" --prerelease --draft=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .body > "$notes"
+          printf '\n## SHA-256\n\n```text\n%s  hallonia.jar\n```\n' "$BUILT_SHA256" >> "$notes"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F "body=@$notes" -F draft=false -F prerelease=true -f "tag_name=$TAG"

@@ -25,6 +25,10 @@ OWNERS = "dev.hallonia.spike.paper.CompanionPlugin"
 CHECKS = "dev.hallonia.spike.paper.SpikePlugin"
 
 
+COMMIT = "abcdef1" + "0" * 33
+OTHER_COMMIT = "1234567" + "0" * 33
+
+
 def descriptor(main=OWNERS, version="0.1.0+abcdef1"):
     return f"name: Hallonia\nversion: {version}\nmain: {main}\napi-version: '26.3'\n"
 
@@ -47,31 +51,36 @@ class TagTest(unittest.TestCase):
 
 class JarTest(unittest.TestCase):
     def test_the_owners_jar_with_its_version_and_commit_passes(self):
-        self.assertEqual([], check.jar_problems(descriptor(), "0.1.0"))
+        self.assertEqual([], check.jar_problems(descriptor(), "0.1.0", COMMIT))
 
     def test_the_checks_jar_is_refused(self):
-        self.assertEqual(1, len(check.jar_problems(descriptor(main=CHECKS), "0.1.0")))
+        self.assertEqual(1, len(check.jar_problems(descriptor(main=CHECKS), "0.1.0", COMMIT)))
 
     def test_a_dirty_build_is_refused(self):
-        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.1.0+abcdef1-dirty"), "0.1.0")))
+        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.1.0+abcdef1-dirty"), "0.1.0", COMMIT)))
+
+    def test_another_well_formed_commit_is_refused(self):
+        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.1.0+1234567"), "0.1.0", COMMIT)))
+        self.assertEqual([], check.jar_problems(descriptor(version="0.1.0+1234567"), "0.1.0", OTHER_COMMIT))
 
     def test_an_unknown_commit_is_refused(self):
-        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.1.0+unknown"), "0.1.0")))
+        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.1.0+unknown"), "0.1.0", COMMIT)))
 
     def test_another_version_is_refused(self):
-        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.0.1+abcdef1"), "0.1.0")))
+        self.assertEqual(1, len(check.jar_problems(descriptor(version="0.0.1+abcdef1"), "0.1.0", COMMIT)))
 
     def test_a_descriptor_with_no_main_and_no_version_gives_both_reasons(self):
-        self.assertEqual(2, len(check.jar_problems("name: Hallonia\n", "0.1.0")))
+        self.assertEqual(2, len(check.jar_problems("name: Hallonia\n", "0.1.0", COMMIT)))
 
 
 class CommandTest(unittest.TestCase):
-    def run_main(self, tag, version="0.1.0", text=None):
+    def run_main(self, tag, version="0.1.0", text=None, commit=COMMIT):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "VERSION").write_text(version + "\n", encoding="utf-8")
             argv = [tag]
             if text is not None:
+                argv += ["--commit", commit]
                 jar = root / "hallonia.jar"
                 with zipfile.ZipFile(jar, "w") as made:
                     made.writestr("plugin.yml", text)
@@ -92,6 +101,16 @@ class CommandTest(unittest.TestCase):
     def test_a_jar_of_the_checks_exits_1(self):
         self.assertEqual(1, self.run_main("v0.1.0", text=descriptor(main=CHECKS))[0])
 
+    def test_a_jar_of_another_commit_exits_1(self):
+        self.assertEqual(1, self.run_main("v0.1.0", text=descriptor(), commit=OTHER_COMMIT)[0])
+
+    def test_a_short_or_missing_commit_exits_1(self):
+        self.assertEqual(1, self.run_main("v0.1.0", text=descriptor(), commit="abcdef1")[0])
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()):
+            Path(folder, "VERSION").write_text("0.1.0\n", encoding="utf-8")
+            with mock.patch.object(check, "ROOT", Path(folder)):
+                self.assertEqual(1, check.main(["v0.1.0", "--jar", "x.jar"]))
+
     def test_a_bad_VERSION_exits_2(self):
         self.assertEqual(2, self.run_main("v0.1.0", version="0.1")[0])
 
@@ -101,7 +120,7 @@ class CommandTest(unittest.TestCase):
             (root / "VERSION").write_text("0.1.0\n", encoding="utf-8")
             (root / "hallonia.jar").write_text("plain text", encoding="utf-8")
             with mock.patch.object(check, "ROOT", root), contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(2, check.main(["v0.1.0", "--jar", str(root / "hallonia.jar")]))
+                self.assertEqual(2, check.main(["v0.1.0", "--commit", COMMIT, "--jar", str(root / "hallonia.jar")]))
 
 
 class RepositoryTest(unittest.TestCase):
@@ -140,6 +159,19 @@ class RepositoryTest(unittest.TestCase):
         for line in self.read(".github/workflows/release.yml").splitlines():
             if "uses:" in line:
                 self.assertRegex(line, r"@[0-9a-f]{40} # v", line)
+
+    def test_the_release_is_bound_to_the_tagged_commit_and_to_the_drafts_id(self):
+        workflow = self.read(".github/workflows/release.yml")
+        self.assertGreaterEqual(workflow.count("commits/tags/$TAG"), 3)
+        self.assertIn("RELEASE_ID", workflow)
+        self.assertIn("--method PATCH", workflow)
+        self.assertNotIn("gh release edit", workflow)
+        self.assertIn("--event push --branch main", workflow)
+        self.assertIn('--commit "$GITHUB_SHA"', workflow)
+
+    def test_the_notes_are_named_for_the_version(self):
+        version = self.read("VERSION").strip()
+        self.assertIn(f"v{version}", self.read(f"docs/release-notes-v{version}.md").splitlines()[0])
 
     def test_only_the_owners_jar_goes_up(self):
         workflow = self.read(".github/workflows/release.yml")
