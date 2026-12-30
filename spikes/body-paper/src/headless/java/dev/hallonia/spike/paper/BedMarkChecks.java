@@ -515,7 +515,7 @@ final class BedMarkChecks {
             emptyBed = bed(arena, 0, 1, 3, false);
             body = arena.mannequin(-2, 1);
             steering = new FollowSteering(body);
-            sleep = new Sleep(arena.beds, said::add);
+            sleep = SleepScene.whereEveryBedIsAllowed(arena.beds, said::add);
         }
 
         @Override

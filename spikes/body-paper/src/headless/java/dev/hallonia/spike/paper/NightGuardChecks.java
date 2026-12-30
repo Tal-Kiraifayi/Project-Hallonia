@@ -998,8 +998,8 @@ final class NightGuardChecks {
             second = arena.mannequin(-7, 0);
             firstSteering = new FollowSteering(first);
             secondSteering = new FollowSteering(second);
-            firstSleep = new Sleep(arena.beds, firstSaid::add);
-            secondSleep = new Sleep(arena.beds, secondSaid::add);
+            firstSleep = SleepScene.whereEveryBedIsAllowed(arena.beds, firstSaid::add);
+            secondSleep = SleepScene.whereEveryBedIsAllowed(arena.beds, secondSaid::add);
             playersBefore = first.getWorld().getPlayers().size();
         }
 

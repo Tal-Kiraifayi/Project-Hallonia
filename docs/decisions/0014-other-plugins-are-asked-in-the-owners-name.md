@@ -1,12 +1,13 @@
 # 14. Other plugins are asked in the owner's name
 
 - **Status:** Proposed. It follows two answers of the owner, 2026-12-29: plugins are asked with the owner's rights;
-  after three refusals in one job the companion stops the job and says so.
+  after three refusals in one job the companion stops the job and says so. Beds are built on the owner's go-ahead of
+  2026-12-30, passed on by the PO; it is not quoted here.
 - **Standard:** Bukkit's cancellable events, which protection plugins listen to; the public API only; fail-safe
   defaults (Saltzer and Schroeder); a marked event class (mcMMO's practice).
 - **Disposition:** Adopt the events, the default and the marking. Deviate from the public API for the constructors,
   and from the event the game raises for a change by something that is not a player (`EntityChangeBlockEvent`).
-- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 5.
+- **Issue:** [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511), the design's steps 1 to 5, and beds.
 
 Labels: **Fact** is read in code or documentation. **Tested** is seen in a run. **Hypothesis** is not.
 
@@ -18,12 +19,13 @@ it by where the body stands (Fact, their code). They do judge the events of a pl
 
 ## Decision (Proposed)
 
-A companion uses, breaks and plants only what its owner may. One unit behind the `Owner` port asks: `ProtectedPlaces`,
+A companion uses, breaks and plants only what its owner may, and sleeps only in a bed its owner may use. One unit behind the `Owner` port asks: `ProtectedPlaces`,
 answered on the server by `AskedPlaces`.
 
 | Question | Event, with the owner as its player | A no |
 |---|---|---|
 | May they use this furnace? | `PlayerInteractEvent`, a right click with nothing in the hand | the block's use denied |
+| May they use this bed? | the same right click, on the bed's head block | the block's use denied |
 | May they break this block? | `CompanionBreaksBlockEvent`, a class of ours under `BlockBreakEvent` | cancelled; drops switched off is a yes without drops |
 | May they plant here? | `BlockPlaceEvent`, with the plant standing there for the question | cancelled, or `canBuild()` false |
 | May they take this item off the ground? | `EntityPickupItemEvent`, the owner as its entity, never the companion | cancelled; the item stays where it lies |
@@ -63,6 +65,29 @@ answered on the server by `AskedPlaces`.
 - An owner who cannot be asked is a no for that moment, not a refusal: it is not remembered for the item and does not
   count toward the three. The job ends with a sentence of its own (below).
 
+### Beds
+
+- **The right click, and only that.** It is what protection plugins judge when a player uses a bed (Fact, their code at
+  the versions read): WorldGuard with its `interact` and `sleep` flags, for the foot of the bed too; GriefPrevention
+  with its rule for switches, on by default; Towny with `deny_bed_use`, off by default.
+- **`PlayerBedEnterEvent` is never raised.** It says that the owner goes to bed: a plugin may count them as asleep or
+  act on their respawn point. Of the three, only WorldGuard listens to it, with the same rule as for the click. Nothing
+  we call sets a respawn point, puts the owner to sleep or counts toward skipping the night.
+- **Asked beside the bed, right before lying down.** That is one question each time the companion gets to a bed. Asked
+  before the walk it would take two, as a yes is not kept and the place can be claimed on the way. A bed that is out of
+  reach, taken, or near a monster is never asked about. The price is a walk to a bed that is then refused.
+- **A no is remembered until the owner gets up,** by the bed's place. The bed is left out as one with no way to it is:
+  the next bed follows, four in a round, or the guard post, and the looks from the guard post pass it by. So it is asked
+  about once in a night. It would be asked about again at every look, each 10 seconds, if it were forgotten with the
+  round, as a bed that is taken is.
+- **A yes holds for that moment.** After a fight, or once moved out of the bed, the companion asks again.
+- **After the question all is looked at again:** the body valid, not dead and where it stood, the companion still
+  following and its owner still in bed, the sleep not ended, the bed there, empty and facing the same way, no monster
+  near. If not, it does not lie down. A bed that changed is left for the round, as one taken on the way. The rule is
+  `BedVerdict`, in the core.
+- **An owner who cannot be asked** is a no for the round, and no refusal.
+- **Nothing new is told to the owner.** Going to bed and standing guard are lines of the server's log only.
+
 ## Consequences
 
 - Job, skill and logging plugins take the companion's blocks for the owner's: they may pay, give experience or log the
@@ -73,7 +98,19 @@ answered on the server by `AskedPlaces`.
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
 - The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
-- Not covered: beds, doors, the game's spawn protection and the owner's game mode.
+- Not covered: doors, the game's spawn protection and the owner's game mode.
+- **A plugin that acts on a right click on a bed acts for the owner.** EssentialsX moves the clicker's respawn point to
+  the clicked bed, if its `update-bed-at-daytime` is on (the default) and the player has `essentials.sethome.bed` (not
+  given by default), at any time of day and unless an earlier listener has cancelled the click (Fact, its code at
+  9e34175d). The owner would then come back, after dying, at the bed their companion slept in. Not run: Hypothesis. See
+  LIM-27 in the [known issues](../known-issues.md).
+- A protection plugin that refuses a bed may tell the owner so, as they lie in their own bed: once for each refused bed
+  and companion.
+- Limits for beds: a claim made while the companion sleeps does not wake it. A companion that gets a new body in the
+  night knows nothing of the refusals before, and asks again. Two companions of one owner each ask. A listener that
+  allows a bed and changes it, or moves the companion, at every question is asked again at each look.
+- A companion's home and its return after a death do not use a bed's block, and are not asked about.
+- The fifteen checks of beds are written and compiled, not run: Hypothesis.
 - **Three refused items end the job,** as three refused trees or plots do (owner's button answer, 2026-12-30). An item
   is one refusal for each item entity; the deed is "pick up" "items" in the same count, so the owner reads "Ranger has
   stopped gathering wood: they may not pick up 3 of the items here: this place is protected, or you may not build

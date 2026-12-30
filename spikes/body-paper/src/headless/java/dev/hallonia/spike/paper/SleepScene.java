@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -51,6 +53,11 @@ final class SleepScene {
                 }
             }
         }
+    }
+
+    /** A sleep whose owner may use every bed, for a check that is about something else. */
+    static Sleep whereEveryBedIsAllowed(BedMarks beds, Consumer<String> say) {
+        return new Sleep(beds, () -> ScriptedPlaces.OPEN, () -> true, say);
     }
 
     static Check.Outcome verdict(boolean pass, String detail) {
@@ -114,7 +121,7 @@ final class SleepScene {
             ownerBed = owners;
             body = arena.mannequin(bodyDx, bodyDz);
             steering = new FollowSteering(body);
-            sleep = new Sleep(arena.beds, said::add);
+            sleep = whereEveryBedIsAllowed(arena.beds, said::add);
         }
 
         void tickSleep() {

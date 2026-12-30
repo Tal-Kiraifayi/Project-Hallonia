@@ -10,9 +10,9 @@ import java.util.Set;
  * guard. After {@link #LOOK_AGAIN_AFTER} ticks on guard a new round begins.
  *
  * <p>A bed that was taken, broken or had a monster near it, or on the way to which the companion got stuck, may be
- * tried again in the next round. One that a search found no way to, or that it was refused, stays closed for the night:
- * nothing says that has changed, and trying it again would send the companion to and fro between that bed and its post.
- * It does not count among the four of a later round, so beds with no way to them never keep it from one that is farther
+ * tried again in the next round. One that a search found no way to, or that it was refused, because the move onto it was
+ * or because its owner may not use it ({@link BedVerdict}), stays closed for the night: nothing says that has changed,
+ * and trying it again would send the companion to and fro between that bed and its post. It does not count among the four of a later round, so beds with no way to them never keep it from one that is farther
  * and good.
  *
  * <p>The numbers are ours, not the owner's. While it stands guard a companion makes one regular scan of the beds' range

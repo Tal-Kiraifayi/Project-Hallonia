@@ -212,7 +212,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
-        this.sleep = new Sleep(beds, this::say);
+        this.sleep = new Sleep(beds, this.owner::protectedPlaces, this::sleepsWithItsOwner, this::say);
         this.wayTurns = beds.wayTurns();
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
@@ -1078,7 +1078,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         endWorkInDoubt();
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
-        parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
+        parts.run(() -> sleep.ownerInBed(sleepsWithItsOwner()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
         Threat threat = parts.ask(() -> threatNow(body), Threat.NONE);
         Mob attacker = threat.attacker();
@@ -1136,6 +1136,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         return sleep.isOutForTheNight() && stance.ownerInTheWorld(body)
                 ? new Threat(fight.nearestAttackerInReach(body), false) : Threat.NONE;
+    }
+
+    /** It follows, and its owner is in bed: what its night goes by, and what is asked again before it lies down. */
+    private boolean sleepsWithItsOwner() {
+        return stance.isFollowing() && owner.isSleeping();
     }
 
     /**

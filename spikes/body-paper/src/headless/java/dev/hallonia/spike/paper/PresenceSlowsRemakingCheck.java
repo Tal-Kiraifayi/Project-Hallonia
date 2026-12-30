@@ -153,7 +153,7 @@ final class PresenceSlowsRemakingCheck implements Check {
         }
         heapAtStart = usedHeapMegabytes();
         owner = new StandInOwner(new Location(world, X + 0.5, world.getHighestBlockYAt(X, Z) + 1, Z + 0.5, 0.0F, 0.0F));
-        Sleep sleep = new Sleep(JavaPlugin.getPlugin(SpikePlugin.class).bedMarks(), line -> { });
+        Sleep sleep = SleepScene.whereEveryBedIsAllowed(JavaPlugin.getPlugin(SpikePlugin.class).bedMarks(), line -> { });
         CompanionPack pack = new CompanionPack(NAME);
         Appearance appearance = new Appearance(owner, sleep, () -> pack, line -> { });
         MannequinMaker maker = new MannequinMaker(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), NAME, appearance);

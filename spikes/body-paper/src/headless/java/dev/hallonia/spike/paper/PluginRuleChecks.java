@@ -124,7 +124,7 @@ final class PluginRuleChecks {
             }
             body = arena.mannequin(-5, 1);
             steering = new FollowSteering(body);
-            sleep = new Sleep(arena.beds, said::add);
+            sleep = SleepScene.whereEveryBedIsAllowed(arena.beds, said::add);
         }
 
         @Override

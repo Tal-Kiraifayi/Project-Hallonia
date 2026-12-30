@@ -129,6 +129,7 @@ final class Checks {
         checks.addAll(ProtectedFurnaceChecks.all());
         checks.addAll(ProtectedBlockChecks.all());
         checks.addAll(PickupAskChecks.all());
+        checks.addAll(BedAskChecks.all());
         return checks;
     }
 
