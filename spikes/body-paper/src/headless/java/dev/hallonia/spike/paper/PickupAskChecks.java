@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +23,7 @@ import org.bukkit.util.Vector;
  * each is about: Hypothesis until run.
  */
 final class PickupAskChecks {
+    private static final String PROTECTED = " here: this place is protected, or you may not build here.";
     /** Longer than any of these jobs lasts. */
     private static final int LONG_DELAY = 1000;
 
@@ -38,7 +40,10 @@ final class PickupAskChecks {
                         "reserves the wheat for somebody else", item -> item.setOwner(UUID.randomUUID())),
                 new ItemMovedToARefusedPlaceDuringTheAsk(), new ThreeRefusedItemsBeforeTheFirstTree(),
                 new ThirdRefusedItemOnTheWayToATree(),
-                new OtherItemMovedAwayDuringTheAsk());
+                new OtherItemMovedAwayDuringTheAsk(), new SaplingLyingIsNotNoSapling(false),
+                new SaplingLyingIsNotNoSapling(true),
+                new NothingWaitedForAfterTheLastRefusal(false), new NothingWaitedForAfterTheLastRefusal(true),
+                new ThirdRefusedItemTellsOfALogThatKeptChanging());
     }
 
     /** One ripe plant, an owner whose pickups a stand-in plugin judges. */
@@ -372,6 +377,17 @@ final class PickupAskChecks {
             laid.add(item);
         }
 
+        /** An item with no delay where the companion stands, as a listener might drop it there inside a question. */
+        final void layAtTheBody(Arena arena, Material kind) {
+            Item item = lay(arena, companion.body().getLocation(), new ItemStack(kind));
+            item.setPickupDelay(0);
+            laid.add(item);
+        }
+
+        final long askedAbout(Material kind) {
+            return pickups.asked().stream().filter(asked -> asked.kind() == kind).count();
+        }
+
         final List<Item> stillLying() {
             return laid.stream().filter(Item::isValid).toList();
         }
@@ -498,6 +514,216 @@ final class PickupAskChecks {
                     && lying.size() == 1 && !lying.getFirst().getUniqueId().equals(pickups.asked().getFirst().item());
             return judgedItems(onlyTheAskedOne && lying.getFirst().getLocation().distance(away) < AT_THE_PLACE,
                     flint + " flint and " + bricks + " bricks in the pack");
+        }
+    }
+
+    /**
+     * The sapling lies at the tree and the owner may not pick it up, or a listener reserves it inside the question:
+     * "no sapling fell" would be untrue.
+     */
+    private static final class SaplingLyingIsNotNoSapling extends LaidItemsCheck {
+        private static final int SHORT = 3;
+        private final boolean reserved;
+        private Block foot;
+        private boolean laidOnce;
+
+        SaplingLyingIsNotNoSapling(boolean reserved) {
+            this.reserved = reserved;
+        }
+
+        @Override
+        public String id() {
+            return reserved ? "reserved_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell"
+                    : "refused_sapling_lying_at_the_tree_is_not_told_as_no_sapling_fell";
+        }
+
+        @Override
+        public String claim() {
+            return "A 3-log oak felled with no sapling in the pack, and a sapling lying at the tree that "
+                    + (reserved ? "a listener reserves for somebody else inside the question, allowing the pickup"
+                    : "a plugin does not let the owner pick up")
+                    + ": it is asked about once and lies there, the pack holds no sapling, the foot is bare, and the"
+                    + " owner reads \"They could not replant the oak at X Y Z.\" and not that no sapling fell";
+        }
+
+        @Override
+        int wanted() {
+            return SHORT;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, SHORT);
+            startJudged(arena);
+            pickups = new JudgesOwnersPickups(player.id());
+            if (reserved) {
+                pickups.duringTheFirstQuestionAbout(Material.OAK_SAPLING, item -> item.setOwner(UUID.randomUUID()));
+            } else {
+                pickups.refusesOwner(item -> item.getItemStack().getType() == Material.OAK_SAPLING);
+            }
+            pickups.listen();
+            give(Material.IRON_AXE, 1);
+            plugin.breaks(block -> {
+                if (!Tree.isGrownLeaf(block) && !laidOnce) {
+                    laidOnce = true;
+                    layAtTheBody(arena, Material.OAK_SAPLING);
+                }
+                return Tree.isGrownLeaf(block) ? Verdict.CANCEL : Verdict.ALLOW;
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String told = lastTold();
+            return judgedItems(logsStanding(foot, SHORT) == 0 && inPack(Material.OAK_LOG) == SHORT
+                    && owner.told().size() == 1 && askedAbout(Material.OAK_SAPLING) == 1 && stillLying().size() == 1
+                    && inPack(Material.OAK_SAPLING) == 0 && foot.getType().isAir()
+                    && lyingInArena(arena, Material.OAK_SAPLING) == 1 && !told.contains("no sapling fell")
+                    && told.endsWith(" They could not replant the oak at " + place(foot) + "."
+                            + (reserved ? "" : " They may not pick up 1 of the items" + PROTECTED)),
+                    logsStanding(foot, SHORT) + " of 3 logs standing; owner told: " + owner.told());
+        }
+    }
+
+    /**
+     * Three items refused at the first cut end the asking. The tree is felled whole all the same (the pack is not full
+     * here), but nothing is trimmed or waited for, and the item lying out of reach is not walked to; a sapling in the
+     * pack is still planted.
+     */
+    private static final class NothingWaitedForAfterTheLastRefusal extends LaidItemsCheck {
+        private static final int SHORT = 3;
+        private static final double FAR_DX = TREE_DX + 3.0;
+        /** A walk to the far item would end within the pickup's reach, about 1.4; standing at the tree it is 4 away. */
+        private static final double WALK_WOULD_COME_WITHIN = 2.0;
+        private final boolean saplingInPack;
+        private Block foot;
+        private Item far;
+        private double nearest = Double.MAX_VALUE;
+        private boolean laidOnce;
+
+        NothingWaitedForAfterTheLastRefusal(boolean saplingInPack) {
+            this.saplingInPack = saplingInPack;
+        }
+
+        @Override
+        public String id() {
+            return saplingInPack ? "after_the_last_refusal_a_sapling_in_the_pack_is_still_planted"
+                    : "after_the_last_refusal_no_leaf_is_trimmed_no_sapling_waited_for_no_item_walked_to";
+        }
+
+        @Override
+        public String claim() {
+            return "A 3-log oak, the third refused item coming at the first cut, and one more item lying out of reach"
+                    + " that nobody asked about: the tree is felled whole, its 3 logs lie and are"
+                    + " told as left lying, the body never comes within 2 blocks of the far item, "
+                    + (saplingInPack ? "the sapling in the pack is planted where the trunk stood, and no item is walked"
+                    + " to" : "no leaf is asked for, no wait for a sapling is said, no item is walked to, and the lying"
+                    + " sapling is not told as one that did not fall");
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, SHORT);
+            startJudged(arena);
+            pickups = new JudgesOwnersPickups(player.id()).refusesOwner(item -> true).listen();
+            give(Material.IRON_AXE, 1);
+            if (saplingInPack) {
+                give(Material.OAK_SAPLING, 1);
+            }
+            layAt(arena, FAR_DX, saplingInPack ? Material.CLAY_BALL : Material.OAK_SAPLING);
+            far = laid.getLast();
+            plugin.breaks(block -> {
+                if (!laidOnce) {
+                    laidOnce = true;
+                    layAtTheBody(arena, Material.FLINT);
+                    layAtTheBody(arena, Material.BRICK);
+                    layAtTheBody(arena, Material.FEATHER);
+                }
+                return Verdict.ALLOW;
+            });
+        }
+
+        /** The body's nearest approach to the far item, over every tick of the job. */
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            Location body = body().getLocation();
+            Location item = far.getLocation();
+            nearest = Math.min(nearest, Math.hypot(body.getX() - item.getX(), body.getZ() - item.getZ()));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String replant = saplingInPack ? "" : " They could not replant the oak at " + place(foot) + ".";
+            boolean planted = foot.getType() == Material.OAK_SAPLING;
+            return judgedItems(logsStanding(foot, SHORT) == 0 && plugin.breaksAsked().size() == SHORT
+                    && pickups.asked().size() == 3 && timesSaid("waiting up to") == 0
+                    && !log().contains("it could not get to") && planted == saplingInPack
+                    && nearest > WALK_WOULD_COME_WITHIN && lyingInArena(arena, Material.OAK_LOG) == SHORT
+                    && inPack(Material.OAK_SAPLING) == 0
+                    && toldOnly("Ranger has stopped gathering wood: they may not pick up 3 of the items" + PROTECTED
+                            + " They picked up 0 logs. They cut 3 more that they had to leave lying." + replant),
+                    logsStanding(foot, SHORT) + " of 3 logs standing, " + plugin.breaksAsked().size()
+                            + " blocks asked of the owner, planted: " + planted + ", nearest to the far item "
+                            + Checks.fmt("%.1f", nearest) + "; " + lyingInArena(arena, Material.OAK_LOG)
+                            + " logs lying; owner told: " + owner.told());
+        }
+    }
+
+    /**
+     * The foot log is taken away at each of its two questions and put back, and the third refused item comes before
+     * the tree is left: the owner is told why the oak was left, once.
+     */
+    private static final class ThirdRefusedItemTellsOfALogThatKeptChanging extends LaidItemsCheck {
+        private Block foot;
+        private Block askedBefore;
+        private int footAsks;
+        private boolean laidOnce;
+
+        @Override
+        public String id() {
+            return "third_refused_item_after_a_log_that_kept_changing_still_tells_why_the_oak_was_left";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak whose foot log a listener takes away at both its questions and puts back, and three"
+                    + " items that appear at the next question and that the owner may not pick up: the job ends at the"
+                    + " third, and the owner reads, once, that the oak was left standing because another plugin"
+                    + " changed it each time they were about to break it, after the line of three refused items";
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startJudged(arena);
+            pickups = new JudgesOwnersPickups(player.id()).refusesOwner(item -> true).listen();
+            give(Material.IRON_AXE, 1);
+            plugin.breaks(block -> {
+                if (askedBefore != null) {
+                    askedBefore.setType(Material.OAK_LOG, false);
+                }
+                askedBefore = block;
+                block.setType(Material.AIR, false);
+                footAsks += block.equals(foot) ? 1 : 0;
+                if (footAsks == 2 && !block.equals(foot) && !laidOnce) {
+                    laidOnce = true;
+                    layAtTheBody(arena, Material.FLINT);
+                    layAtTheBody(arena, Material.BRICK);
+                    layAtTheBody(arena, Material.FEATHER);
+                }
+                return Verdict.ALLOW;
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judgedItems(logsStanding(foot, LOGS) == LOGS - 1 && plugin.breaksAsked().size() == 4
+                    && pickups.asked().size() == 3
+                    && toldOnly("Ranger has stopped gathering wood: they may not pick up 3 of the items" + PROTECTED
+                            + " They picked up 0 logs. They left the oak at " + place(foot) + " standing: another"
+                            + " plugin changed it each time they were about to break it."),
+                    logsStanding(foot, LOGS) + " of 4 logs standing, " + plugin.breaksAsked().size()
+                            + " blocks asked of the owner; owner told: " + owner.told());
         }
     }
 }

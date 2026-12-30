@@ -7,7 +7,10 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Story S0.2.4 of the Epic 0 design, "The AI goes away", as the owner and an AI app would meet it: criterion 2, both
@@ -45,10 +48,27 @@ final class AiGoneChecks {
      * the check fails, as a server this slow has not shown that no line comes.
      */
     private static final long QUIET_LIMIT_SECONDS = 60;
+    /** The due tick as the server noted it ({@code NOT_YET} until it has), and the task that notes it. */
+    record DueTickNote(AtomicInteger tick, BukkitTask task) {
+    }
+
+    /** The due tick before the server has ticked past the due moment. */
+    private static final int NOT_YET = -1;
     /** How often a check looks whether the owner has heard a line. */
     private static final long POLL_MILLIS = 100;
 
+    /** How late a line may be by the clock, in nanoseconds. */
+    private static final long LATE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(LINE_LATE_LIMIT_SECONDS);
+
     private AiGoneChecks() {
+    }
+
+    /**
+     * Whether a line came too late: late by the clock (more than {@link #LINE_LATE_LIMIT_SECONDS} seconds past the due
+     * moment) and more than {@link #QUIET_TICKS} server ticks past the due tick. Either alone is a slow machine.
+     */
+    static boolean isTooLate(long nanosPastDue, long ticksPastDue) {
+        return nanosPastDue > LATE_LIMIT_NANOS && ticksPastDue > QUIET_TICKS;
     }
 
     static List<Check> all() {
@@ -123,26 +143,71 @@ final class AiGoneChecks {
          * {@code dueSeconds} from {@code since} (a {@link System#nanoTime} reading). It may be
          * {@link #LINE_LATE_LIMIT_SECONDS} late by the clock, or {@link #QUIET_TICKS} of the server's own ticks where
          * those last longer: on a busy machine 5 seconds may hold no run of the question that tells it. Judged by the
-         * moment the line came, not by when it was seen here; the check fails if it came later or not at all. Returns
-         * the seconds from {@code since} to that moment, or to the end of the wait if none came (not a measurement).
+         * moment the line came, not by when it was seen here, and from the first server tick at or past the due
+         * moment, noted by a task on the main thread ({@link #isTooLate}); the check fails if it came later or not at
+         * all. Returns the seconds from {@code since} to that moment, or to the end of the wait if none came (not a
+         * measurement).
          */
         double firstLineDueIn(long dueSeconds, int heard, long since) throws Exception {
             long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
-            long lateByTheClock = due + TimeUnit.SECONDS.toNanos(LINE_LATE_LIMIT_SECONDS);
-            waitForALine(heard, () -> System.nanoTime() < due);
-            int dueTick = onMain(Bukkit::getCurrentTick);
-            waitForALine(heard, () -> System.nanoTime() < lateByTheClock
-                    || onMain(Bukkit::getCurrentTick) - dueTick <= QUIET_TICKS);
-            if (heardCount(owner) == heard) {
+            return firstLineDueIn(dueSeconds, heard, since, noteDueTickFrom(due));
+        }
+
+        /** The same, with the due tick noted by a task armed earlier: right before what makes the line due is sent. */
+        double firstLineDueIn(long dueSeconds, int heard, long since, DueTickNote note) throws Exception {
+            long due = since + TimeUnit.SECONDS.toNanos(dueSeconds);
+            AtomicInteger dueTick = note.tick();
+            BukkitTask noting = note.task();
+            StandInPlayer.Arrival line;
+            try {
+                waitForALine(heard, () -> System.nanoTime() < due);
+                waitForALine(heard, () -> mayStillCome(due, dueTick));
+                line = heardCount(owner) == heard ? null : onMain(() -> owner.arrivalOf(heard));
+            } finally {
+                noting.cancel();
+            }
+            if (line == null) {
                 expect(false, "no line within " + LINE_LATE_LIMIT_SECONDS + " seconds and " + QUIET_TICKS
                         + " ticks of when it was due");
                 return secondsBetween(since, System.nanoTime());
             }
-            StandInPlayer.Arrival line = onMain(() -> owner.arrivalOf(heard));
-            expect(line.nanos() <= lateByTheClock || line.tick() - dueTick <= QUIET_TICKS, "the line came "
-                    + secondsBetween(due, line.nanos()) + " seconds and " + (line.tick() - dueTick)
-                    + " ticks after it was due");
+            long ticksPastDue = ticksPastDue(dueTick, line.tick());
+            expect(!isTooLate(line.nanos() - due, ticksPastDue), "the line came " + secondsBetween(due, line.nanos())
+                    + " seconds and " + ticksPastDue + " ticks after it was due");
             return secondsBetween(since, line.nanos());
+        }
+
+        /**
+         * The due tick is the server's, noted on its main thread by a task armed before the wait: the polling thread
+         * here may see it a tick or more late. Arm it before the command that makes the line due is sent.
+         */
+        DueTickNote noteDueTickFrom(long due) throws Exception {
+            AtomicInteger dueTick = new AtomicInteger(NOT_YET);
+            BukkitTask noting = onMain(() -> Bukkit.getScheduler().runTaskTimer(
+                    JavaPlugin.getPlugin(SpikePlugin.class), () -> noteDueTick(dueTick, due), 1L, 1L));
+            return new DueTickNote(dueTick, noting);
+        }
+
+        /** On the main thread, every tick: the first tick at or past the due moment is kept. */
+        private static void noteDueTick(AtomicInteger dueTick, long due) {
+            if (dueTick.get() == NOT_YET && System.nanoTime() >= due) {
+                dueTick.set(Bukkit.getCurrentTick());
+            }
+        }
+
+        /** The server's ticks are read only once the clock says the line is late; until then it may still come. */
+        private boolean mayStillCome(long due, AtomicInteger dueTick) throws Exception {
+            long nanosPastDue = System.nanoTime() - due;
+            if (nanosPastDue <= LATE_LIMIT_NANOS) {
+                return true;
+            }
+            int now = onMain(Bukkit::getCurrentTick);
+            return !isTooLate(nanosPastDue, ticksPastDue(dueTick, now));
+        }
+
+        /** Ticks from the due tick to {@code tick}; none while the server has not ticked past the due moment yet. */
+        private static long ticksPastDue(AtomicInteger dueTick, int tick) {
+            return dueTick.get() == NOT_YET ? 0 : tick - dueTick.get();
         }
 
         private void waitForALine(int heard, Callable<Boolean> mayStillCome) throws Exception {
@@ -270,10 +335,16 @@ final class AiGoneChecks {
             expectEqual(1, queued(), "requests queued before stop");
             heard = heardCount(owner);
             long stopSent = System.nanoTime();
-            expectEqual(stopped, call("stop", Map.of()), "stop attached");
-            expect(!attached(), "still attached after stop");
-            expectEqual(0, queued(), "events queued after stop");
-            firstLineDueIn(0, heard, stopSent);
+            // Armed right before the send, so that the due tick is the send's and not the reply's.
+            DueTickNote note = noteDueTickFrom(stopSent);
+            try {
+                expectEqual(stopped, call("stop", Map.of()), "stop attached");
+                expect(!attached(), "still attached after stop");
+                expectEqual(0, queued(), "events queued after stop");
+                firstLineDueIn(0, heard, stopSent, note);
+            } finally {
+                note.task().cancel();
+            }
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after stop");

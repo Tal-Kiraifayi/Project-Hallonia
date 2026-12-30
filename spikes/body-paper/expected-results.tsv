@@ -7,7 +7,7 @@
 # The total counts two rows the server's checks do not write: demo_start_takes_rights_back_before_its_settings_are_read
 # and demo_start_takes_back_rights_left_from_a_stop. demo_start_check.py writes them, after the checks' server has ended.
 # It counts four more that stop_kill_check.py writes after those: a stop, two kills, and the option on another world.
-total	769
+total	774
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code

@@ -85,7 +85,8 @@ final class Felling {
         }
         // Replanting needs no room, so with a sapling in hand the tree is done and it replants first; a log lying
         // that it cannot carry decides only how the errand ends after that (GatherWood#finishTree).
-        if (!needsSapling(worker, tree)) {
+        // After the job's last refusal no sapling is trimmed for or waited for; one in the pack is still planted.
+        if (!needsSapling(worker, tree) || drops.asksNoMore()) {
             return Next.TREE_DONE;
         }
         if (!Pickup.hasRoomFor(worker.pack(), tree.sapling(), 1)) {

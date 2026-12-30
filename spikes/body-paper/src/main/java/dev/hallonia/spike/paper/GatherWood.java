@@ -106,7 +106,7 @@ final class GatherWood implements Errand {
     private final Pickup pickup = new Pickup(this::pickedUp, asked, refusedWork, pauses);
     private final TreeHands hands = new TreeHands(this::madeHeadway, this::treeRefused);
     private final ThroughLeaves leaves = new ThroughLeaves(hands);
-    private final TreeDrops drops = new TreeDrops(hands, leaves, asked);
+    private final TreeDrops drops = new TreeDrops(hands, leaves, asked, pickup::asksNoMore);
     private final Felling felling = new Felling(hands, drops);
     private final Set<Block> skippedFeet = new HashSet<>();
     /** The trees of which the owner has been told that they kept changing, by foot. */
@@ -153,7 +153,7 @@ final class GatherWood implements Errand {
         return gathered() + " of " + Plural.of(wanted, "log");
     }
 
-    /** A tree it has cut a log of and not yet finished: felled whole and replanted. */
+    /** A tree it has cut a log of and not yet finished: felled whole and replanted, unless its pack is full first. */
     @Override
     public Optional<PartDone> partDone() {
         if (tree == null || hands.cutFromTree() == 0) {
@@ -339,9 +339,7 @@ final class GatherWood implements Errand {
         noteLogsLeft(worker);
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
-            if (hands.cutFromTree() == 0 && hands.leavesAlone(tree.foot())) {
-                noteKeptChanging();
-            }
+            noteKeptChangingAtTheTree();
         }
         logsLeftStanding += standing;
         tree = null;
@@ -370,11 +368,20 @@ final class GatherWood implements Errand {
         } else if (refusedWork.isOwnerAwayForItems()) {
             stop(worker, Stop.OWNER_AWAY, RefusedWork.ITEMS_AWAY);
         } else if (refusedWork.isTooMuch()) {
+            // Before the line is written: the tree it was about to leave is told of as the others are.
+            noteKeptChangingAtTheTree();
             stop(worker, Stop.PROTECTED_PLACE, refusedWork.tooMany());
         } else {
             return false;
         }
         return true;
+    }
+
+    /** A tree whose foot log went at both questions with nothing cut: told once, whether it is left or the job ends. */
+    private void noteKeptChangingAtTheTree() {
+        if (tree != null && tree.footStands() && hands.cutFromTree() == 0 && hands.leavesAlone(tree.foot())) {
+            noteKeptChanging();
+        }
     }
 
     /** Once for each tree refused. A block that cannot be broken at all is no refusal of the owner's. */
@@ -422,13 +429,23 @@ final class GatherWood implements Errand {
             case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
         if (planted == Planting.Result.NOTHING_TO_PLANT) {
-            notesForOwner.add("They could not replant the " + tree.describeForOwner() + ": no sapling fell.");
+            notesForOwner.add(couldNotReplant(worker));
         } else if (planted == Planting.Result.PROTECTED) {
             refusedWork.refused(PLANT_SAPLING);
         } else if (planted == Planting.Result.OWNER_AWAY) {
             refusedWork.ownerIsAway();
         }
         return planted;
+    }
+
+    /**
+     * "No sapling fell" only when that is known: no sapling of the tree lies near it, whoever may take it, and the
+     * companion looked, which after the last refusal it did not.
+     */
+    private String couldNotReplant(Worker worker) {
+        String sentence = "They could not replant the " + tree.describeForOwner();
+        boolean unknown = drops.asksNoMore() || drops.saplingLiesNear(worker, tree);
+        return unknown ? sentence + "." : sentence + ": no sapling fell.";
     }
 
     private boolean stop(Worker worker, Stop why) {

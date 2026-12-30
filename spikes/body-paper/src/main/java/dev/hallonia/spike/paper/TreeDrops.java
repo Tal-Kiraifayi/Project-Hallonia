@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -97,9 +98,30 @@ final class TreeDrops {
 
     /** {@code asked} is the job's memory of what its owner may take: a drop it refused is not walked to. */
     TreeDrops(TreeHands hands, ThroughLeaves walk, AskedOnce asked) {
+        this(hands, walk, asked, () -> false);
+    }
+
+    /** {@code asksNoMore}: after the job's last refusal no drop is one to walk to, or to wait for ({@link Pickup}). */
+    TreeDrops(TreeHands hands, ThroughLeaves walk, AskedOnce asked, BooleanSupplier asksNoMore) {
         this.hands = hands;
         this.walk = walk;
-        this.drops = new NearbyDrops(COLLECT_RADIUS, asked);
+        this.drops = new NearbyDrops(COLLECT_RADIUS, asked, asksNoMore);
+    }
+
+    /** True once no item is asked about any more: none lies there to walk to, and no sapling is worth waiting for. */
+    boolean asksNoMore() {
+        return drops.asksNoMore();
+    }
+
+    /**
+     * True if any item of the tree's sapling is near the tree, from below its foot up to the height the falling drops
+     * are looked at, whoever may take it: one refused, given up on, reserved, thrown or still falling included.
+     */
+    boolean saplingLiesNear(Worker worker, Tree tree) {
+        double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
+        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(),
+                FALL_HEIGHT, item -> !item.isDead() && item.getItemStack().getType() == tree.sapling()
+                        && item.getLocation().getY() >= floor).isEmpty();
     }
 
     /**
@@ -379,6 +401,9 @@ final class TreeDrops {
 
     /** The leaf under the nearest drop that rests on a leaf it can break from here, at any height. Null if none. */
     private Block perchInReach(Worker worker, Tree tree) {
+        if (drops.asksNoMore()) {
+            return null;
+        }
         Location here = worker.body().getLocation();
         return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
                         item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item)
@@ -391,6 +416,9 @@ final class TreeDrops {
 
     /** What dropped near the trunk, that it has not given up on, and that is still on its way down. */
     private Collection<Item> falling(Worker worker, Tree tree) {
+        if (drops.asksNoMore()) {
+            return List.of();
+        }
         double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
         return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
                 item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item) && !item.isOnGround()

@@ -97,7 +97,7 @@ final class HarvestCrops implements Errand {
     private final Map<Block, String> goneAgain = new LinkedHashMap<>();
     /** Sentences for the owner's last line, about plants it had to leave. */
     private final List<String> notesForOwner = new ArrayList<>();
-    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS, asked);
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS, asked, pickup::asksNoMore);
     private Step step = Step.SEEK;
     private int stepTicks;
     private Block plot;
