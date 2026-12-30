@@ -1222,8 +1222,11 @@ final class ProtectedBlockChecks {
             return 900;
         }
 
+        /** The leaf drops nothing: a sapling from it would be picked up and spoil the count in the pack. */
         @Override
         void script() {
+            plugin.breaks(block -> block.getType() == Material.OAK_LEAVES ? JudgesOwnersBlocks.Verdict.NO_DROPS
+                    : JudgesOwnersBlocks.Verdict.ALLOW);
         }
 
         @Override
@@ -1262,7 +1265,8 @@ final class ProtectedBlockChecks {
         Outcome judge(Arena arena) {
             boolean walkEnded = brokeAt >= 0 && gaveUpAt - brokeAt >= Approach.MOST_WALKING_TICKS;
             return judged(leaf != null && plugin.breaksAsked().size() == LOGS + 1
-                    && plugin.breaksAsked().getLast().equals(leaf) && timesSaid("broke oak_leaves") == 1
+                    && plugin.breaksAsked().getLast().equals(leaf) && plugin.placesAsked().isEmpty()
+                    && timesSaid("broke oak_leaves") == 1
                     && putBack == 1 && leaf.getType() == Material.OAK_LEAVES && walkEnded
                     && timesSaid("cannot get to the ") == 1 && logsStanding(foot, LOGS) == 0
                     && foot.getType() == Material.AIR && inPack(Material.OAK_SAPLING) == 1
