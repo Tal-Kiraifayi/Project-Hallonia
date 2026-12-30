@@ -3,12 +3,15 @@
 What a person checks of a companion at places that another plugin protects. The design's rule: a companion does only
 what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511)).
 
-- **Covers:** furnaces, the furnace screen, breaking and planting (trees and crops), and picking up what drops.
+- **Covers:** furnaces, the furnace screen, breaking and planting (trees and crops), picking up what drops,
+  and beds.
 - **Test rig:** `hallonia.jar` and one real protection plugin in `plugins`, a copy of a played world, an unmodded client
   of the same Minecraft version. A furnace in a claim of another player, where you may not build or use anything, and
   one in the open. For PP-06 on: oaks of 4 logs and plots of ripe wheat, as many as the case says, in such a claim and
   in the open, with no other tree or ripe crop within 16 blocks of you. Ranger has an axe, 8 oak saplings and 8 wheat
   seeds. The companion is called "Ranger", the player "Ada". Note the protection plugin and its version.
+  For PP-18 on: your own bed in the open or where you may build, no monster within 30 blocks, night, and no bed within
+  30 blocks of yours but those the case names. Ranger follows you. Towny refuses beds only with `deny_bed_use` on.
 - **Does not cover:** what the [headless checks](../spikes/body-paper/README.md#results) prove with a stand-in plugin.
 - **Naming:** `docs/manualTest_<testname>.md`; this one is `protectedPlaces`.
 
@@ -16,8 +19,8 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 | Result | Cases |
 |---|---|
-| Not run | 17 |
-| **Total** | **17** |
+| Not run | 23 |
+| **Total** | **23** |
 
 ## Cases
 
@@ -152,4 +155,45 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 - **Steps:** With the same plugin installed, one oak in the open. Order the same.
 - **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin.
+- **Result:** Not run
+
+### PP-18 The only free bed is not yours
+
+- **Steps:** One free bed in the claim, 5 to 10 blocks from yours. Sleep in yours, and stay in bed for a minute (a second
+  player who is up keeps the night from passing).
+- **Expected:** Ranger walks to the bed once, does not lie in it, comes back and stands guard two blocks from your bed.
+  They do not go to that bed again while you lie there. No line of ours comes in the chat; the protection plugin's own
+  message may come once.
+- **Result:** Not run
+
+### PP-19 One bed not yours, one free
+
+- **Steps:** A free bed in the claim and one in the open, the one in the claim nearer to Ranger. Sleep in yours.
+- **Expected:** Ranger goes to the bed in the claim, does not lie in it, goes on to the one in the open and lies in it.
+- **Result:** Not run
+
+### PP-20 A free bed in the open
+
+- **Steps:** With the same plugin installed, one free bed in the open. Sleep in yours.
+- **Expected:** Ranger lies in it, as without the plugin.
+- **Result:** Not run
+
+### PP-21 Allowed on the next night
+
+- **Steps:** After PP-18 let the other player give you the right to use the bed. Get up and sleep again.
+- **Expected:** Ranger lies in that bed, with no start of the server between.
+- **Result:** Not run
+
+### PP-22 Your respawn point stays yours
+
+- **Steps:** As PP-20. Get up in the morning, set no other bed, and use `/kill` on yourself in a copy of the world.
+- **Expected:** You come back at your own bed, not at Ranger's.
+- **Result:** Not run
+
+### PP-23 The same with EssentialsX
+
+- **Steps:** With EssentialsX, its `update-bed-at-daytime` on, and `essentials.sethome.bed` given to you, do PP-22. Skip
+  it if you do not use EssentialsX.
+- **Expected:** You come back at your own bed, not at Ranger's. At Ranger's bed is a fault (LIM-27 was mended in
+  pull request 516).
 - **Result:** Not run

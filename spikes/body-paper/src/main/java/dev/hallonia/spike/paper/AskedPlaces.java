@@ -10,6 +10,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -23,16 +24,16 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * The server's answer to what a player may do: the other plugins are asked in the player's name, with the event they
- * hear when that player acts. GriefPrevention and Towny listen for a player's click and ignore a mob's change of a block,
- * and WorldGuard judges a mob by where it stands, so only the owner's name asks them what the owner may do.
+ * hear when that player acts. GriefPrevention and Towny listen for a player's click and ignore a mob's change of a
+ * block, and WorldGuard judges a mob by where it stands, so only the owner's name asks them what the owner may do.
  *
  * <p>Using a block is asked as a player does it: no item in the hand, a right click on the top of the block, the main
- * hand. Refused if any plugin sets {@code useInteractedBlock()} to DENY, which cancelling the event does. The owner
- * cannot be asked if they are offline or in another world than the block (Towny first looks at the world the player is
- * in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is raised. A listener may
- * move them away inside the question, and a later one then judges the wrong place: that answer is no too. A crafting
- * table is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in hand could change a
- * claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
+ * hand; of a bed, its head block. Refused if any plugin sets {@code useInteractedBlock()} to DENY, which cancelling the
+ * event does. The owner cannot be asked if they are offline or in another world than the block (Towny first looks at
+ * the world the player is in, so an ask from elsewhere could skip its rules): then the answer is no, and no event is
+ * raised. A listener may move them away inside the question, and a later one then judges the wrong place: that answer
+ * is no too. A crafting table is never asked (design of 2026-12-29, section 4): a click on it with a golden shovel in
+ * hand could change a claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
  *
  * <p>Breaking and planting are asked with the events of a player's own breaking and placing, so what counts or pays for
  * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29). The game's own spawn protection
@@ -45,6 +46,12 @@ import org.bukkit.inventory.ItemStack;
  *     protection plugin: Hypothesis. Headless with a stand-in listener that cancels the owner's click.
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
  *     game's event bus and read back through isCanceled. Not built.
+ * @platform.paper respawn-point-kept: on a bed the click is raised inside {@link RespawnPointKept}, which cancels the
+ *     owner's PlayerSetSpawnEvent (Paper API, priority HIGHEST) while the question is open; EssentialsX sets a respawn
+ *     point on that click. A cancel makes ServerPlayer#setRespawnPosition return before it changes anything (read in
+ *     Paper 26.3). Not run beside EssentialsX: Hypothesis.
+ * @platform.neoforge respawn-point-kept: the game's own player set-spawn event, cancelled while the click on a bed is
+ *     posted. Not looked up, not built.
  * @platform.paper owner-takes-item: EntityPickupItemEvent(owner, the item, 0 remaining) raised with callEvent, the
  *     owner as the entity and never the companion; a cancel is a no. The item is not touched by asking. The constructor
  *     EntityPickupItemEvent(LivingEntity, Item, int) is marked internal by Paper too (@ApiStatus.Internal, read with
@@ -166,7 +173,11 @@ record AskedPlaces(Player owner) implements ProtectedPlaces {
     private boolean noPluginObjectsToAClickOn(Block block) {
         PlayerInteractEvent click = new PlayerInteractEvent(owner, Action.RIGHT_CLICK_BLOCK, null, block, BlockFace.UP,
                 EquipmentSlot.HAND);
-        click.callEvent();
+        if (block.getBlockData() instanceof Bed) {
+            RespawnPointKept.during(owner.getUniqueId(), click::callEvent);
+        } else {
+            click.callEvent();
+        }
         return click.useInteractedBlock() != Event.Result.DENY;
     }
 }
