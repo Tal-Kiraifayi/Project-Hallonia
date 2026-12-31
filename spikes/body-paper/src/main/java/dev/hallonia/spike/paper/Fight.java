@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Objects;

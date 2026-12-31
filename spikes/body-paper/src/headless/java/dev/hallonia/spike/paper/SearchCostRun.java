@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Destination;
 import dev.hallonia.spike.core.Route;
 import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.core.WayFinder;
+import dev.hallonia.spike.paper.world.BlockTerrain;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

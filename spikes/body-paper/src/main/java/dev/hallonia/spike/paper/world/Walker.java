@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.GaitPhysics;
@@ -26,9 +26,9 @@ import org.bukkit.util.Vector;
  * @platform.paper walk: The API can read the movement input but not set it, so the body is walked by adding
  *     to its velocity each tick, using the game's own acceleration rule. Tested: same distances as NeoForge.
  */
-final class Walker {
+public final class Walker {
     /** The movement speed of a walking player. */
-    static final float WALK_SPEED = 0.1F;
+    public static final float WALK_SPEED = 0.1F;
     /** The movement speed of a sprinting player. */
     static final float SPRINT_SPEED = 0.13F;
 
@@ -39,7 +39,7 @@ final class Walker {
     private final WaterCarry waterCarry = new WaterCarry();
 
     /** One walker belongs to one body: it remembers the speed it set at the last walk. */
-    Walker(Mannequin mannequin) {
+    public Walker(Mannequin mannequin) {
         this.mannequin = mannequin;
     }
 
@@ -49,7 +49,7 @@ final class Walker {
     }
 
     /** One tick of walking straight ahead in the direction of {@code yaw} (Minecraft degrees: 0 is +Z, -90 is +X). */
-    void step(float yaw, Gait gait) {
+    public void step(float yaw, Gait gait) {
         mannequin.setBodyYaw(yaw);
         boolean inWater = mannequin.isInWater();
         double push = acceleration(gait) * INPUT_DAMPING;

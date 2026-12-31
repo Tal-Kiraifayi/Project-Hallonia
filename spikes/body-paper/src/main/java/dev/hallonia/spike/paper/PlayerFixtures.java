@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.world.LoadedColumn;
+import dev.hallonia.spike.paper.world.Tree;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

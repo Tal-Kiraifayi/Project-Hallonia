@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.paper.body.Companions;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.world.WorldGround;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

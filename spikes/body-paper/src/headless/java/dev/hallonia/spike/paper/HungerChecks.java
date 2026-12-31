@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.Meal;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.List;

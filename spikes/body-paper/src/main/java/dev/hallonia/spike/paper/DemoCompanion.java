@@ -45,6 +45,8 @@ import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.GiveToOwner;
 import dev.hallonia.spike.paper.pack.Meal;
 import dev.hallonia.spike.paper.pack.PackHandOver;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import dev.hallonia.spike.paper.world.WorldGround;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.Duration;
 import java.time.InstantSource;

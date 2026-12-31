@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import dev.hallonia.spike.paper.world.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

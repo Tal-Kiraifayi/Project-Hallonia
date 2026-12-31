@@ -25,6 +25,7 @@ import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
+import dev.hallonia.spike.paper.world.Workplaces;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;

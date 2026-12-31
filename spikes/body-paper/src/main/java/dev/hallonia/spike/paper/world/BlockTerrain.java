@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StandingPlace;
@@ -97,7 +97,7 @@ import org.bukkit.util.BoundingBox;
  *     water under its surface. Tested headless (way_terrain_floats_at_a_water_surface,
  *     demo_come_into_deep_water_floats_half_a_block_up, demo_come_not_under_a_flooded_roof).
  */
-final class BlockTerrain implements Terrain {
+public final class BlockTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
     private static final Set<Material> HARMFUL = Set.of(
             Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.MAGMA_BLOCK, Material.CAMPFIRE,
@@ -134,7 +134,7 @@ final class BlockTerrain implements Terrain {
 
     private final World world;
 
-    BlockTerrain(World world) {
+    public BlockTerrain(World world) {
         this.world = world;
     }
 

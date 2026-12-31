@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -11,9 +11,9 @@ import org.bukkit.block.Block;
  * @platform.paper workplace-search: World.getBlockAt and Block.getType over a small box. Tested.
  * @platform.neoforge workplace-search: BlockPos.betweenClosed and level.getBlockState over the same box. Not built.
  */
-final class Workplaces {
+public final class Workplaces {
     /** How far a companion looks for a table or furnace. The same reach as its search for a bed. */
-    static final int SEARCH_RADIUS = 8;
+    public static final int SEARCH_RADIUS = 8;
     private static final int SEARCH_HEIGHT = 2;
 
     private Workplaces() {
@@ -23,7 +23,7 @@ final class Workplaces {
      * The nearest block of this type within reach of a place, or null if there is none. A block whose column is not
      * loaded is none, and is not read ({@link LoadedColumn}).
      */
-    static Block nearest(Location from, Material type) {
+    public static Block nearest(Location from, Material type) {
         Block centre = from.getBlock();
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
@@ -42,7 +42,7 @@ final class Workplaces {
         return nearest;
     }
 
-    static Location middleOf(Block block) {
+    public static Location middleOf(Block block) {
         return block.getLocation().add(0.5, 0.0, 0.5);
     }
 }

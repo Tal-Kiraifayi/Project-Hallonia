@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.WalkAllowance;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import dev.hallonia.spike.paper.world.LoadedColumn;
+import dev.hallonia.spike.paper.world.Workplaces;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;

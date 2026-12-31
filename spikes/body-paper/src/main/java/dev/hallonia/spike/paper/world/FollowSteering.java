@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.HorizontalDistance;
@@ -46,8 +46,8 @@ import org.bukkit.entity.Mannequin;
  *     speed. The game stops a player sprinting at a food level of 6 in the client, so for a companion the
  *     steering asks its hunger. Tested on Paper.
  */
-final class FollowSteering {
-    static final double STOP_DISTANCE = 3.0;
+public final class FollowSteering {
+    public static final double STOP_DISTANCE = 3.0;
     private static final double RESUME_DISTANCE = 4.0;
     private static final double CLOSE_IN_SLACK = 0.5;
     private static final double SPRINT_DISTANCE = 8.0;
@@ -93,7 +93,7 @@ final class FollowSteering {
     private final OnePushPerAge pushes = new OnePushPerAge();
     private final Walker walker;
 
-    FollowSteering(Mannequin mannequin) {
+    public FollowSteering(Mannequin mannequin) {
         this(mannequin, () -> true);
     }
 
@@ -103,7 +103,7 @@ final class FollowSteering {
     }
 
     /** As above; {@code turns} are the server's, shared by every companion's search for a way. */
-    FollowSteering(Mannequin mannequin, BooleanSupplier maySprint, WayTurns turns) {
+    public FollowSteering(Mannequin mannequin, BooleanSupplier maySprint, WayTurns turns) {
         this.mannequin = mannequin;
         this.walker = new Walker(mannequin);
         this.maySprint = maySprint;
@@ -117,7 +117,7 @@ final class FollowSteering {
      * should not be teleporting to me"). A leader in another world, or further than the server keeps it moving
      * ({@link #keepUpReach}), it cannot get nearer: it stands, and {@link #isLeftBehind} says so.
      */
-    void tick(Location leader) {
+    public void tick(Location leader) {
         afterItsLeader = true;
         wayRound.noteWhereItStands();
         Optional<String> outOfReach = whyOutOfReach(leader);
@@ -129,7 +129,7 @@ final class FollowSteering {
     }
 
     /** Why it cannot get nearer a leader in another world, or further than {@link #keepUpReach}; empty while it can. */
-    Optional<String> whyOutOfReach(Location leader) {
+    public Optional<String> whyOutOfReach(Location leader) {
         Location here = mannequin.getLocation();
         if (leader.getWorld() != here.getWorld()) {
             return Optional.of("its owner is in another world");
@@ -174,7 +174,7 @@ final class FollowSteering {
      * round it had while following is from where it was before this walk, so it is forgotten: following again, it
      * looks afresh from where it is.
      */
-    boolean closeIn(Location target, double stopDistance) {
+    public boolean closeIn(Location target, double stopDistance) {
         afterItsLeader = false;
         wayRound.forget();
         return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
@@ -187,8 +187,9 @@ final class FollowSteering {
      * only as following looks again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight
      * ({@link #closeIn} says why); two callers go round: fetching a drop whose straight way is closed by something
      * solid ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue
-     * HAL-DEF-10), and the walk to the cell beside a bed or on the floor by the owner's bed ({@link Sleep}). With no
-     * way it stands, as following does; the caller decides when it gives up: the drop's own time, or the sleep's
+     * HAL-DEF-10), and the walk to the cell beside a bed or on the floor by the owner's bed
+     * ({@link dev.hallonia.spike.paper.Sleep}). With no way it stands, as following does; the caller decides when it
+     * gives up: the drop's own time, or the sleep's
      * closing of the place.
      *
      * @platform.paper walk-round-to-a-spot: The way is Hallonia's own search over the blocks, as for following
@@ -197,7 +198,7 @@ final class FollowSteering {
      * @platform.neoforge walk-round-to-a-spot: Neither gathering nor sleep is built on NeoForge, so nothing calls a
      *     walk round to a spot there. Not built.
      */
-    boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
+    public boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
         return walkRoundTo(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE);
     }
 
@@ -206,14 +207,14 @@ final class FollowSteering {
      * given by the caller: the walk to a bed up to 30 blocks from the owner's may start further than 24 from it. What
      * bounds the walk then is the way-finding's own budget ({@code WayFinder.MOST_EXPANDED}).
      */
-    boolean walkRoundTo(Location spot, double stopDistance, double startDistance, double reach) {
+    public boolean walkRoundTo(Location spot, double stopDistance, double startDistance, double reach) {
         afterItsLeader = false;
         wayRound.noteWhereItStands();
         return steer(spot, stopDistance, startDistance, reach, wayRound::stride);
     }
 
     /** Any way round it has is from an earlier walk: the next {@link #walkRoundTo} looks afresh from where it is. */
-    void forgetTheWayRound() {
+    public void forgetTheWayRound() {
         wayRound.forget();
     }
 
@@ -263,62 +264,62 @@ final class FollowSteering {
         pushes.record(mannequin.getTicksLived());
     }
 
-    boolean isWalking() {
+    public boolean isWalking() {
         return walking;
     }
 
     /** True if its last walk was after its leader, not to a target of its own: work, a fight, a bed. */
-    boolean isAfterItsLeader() {
+    public boolean isAfterItsLeader() {
         return afterItsLeader;
     }
 
     /** True while it is being walked at a sprinting player's speed. */
-    boolean isSprinting() {
+    public boolean isSprinting() {
         return sprinting;
     }
 
     /** True while it is asking the body to jump because something is in its way (not to float in water). */
-    boolean isJumpingObstacle() {
+    public boolean isJumpingObstacle() {
         return jumpingObstacle;
     }
 
     /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
-    boolean hasNoWay() {
+    public boolean hasNoWay() {
         return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
     }
 
     /** True while it stands because there is no way as far as a search looks, not because it was stuck. */
-    boolean hasNoWayAtAll() {
+    public boolean hasNoWayAtAll() {
         return walking && wayRound.hasNoWayAtAll();
     }
 
     /** True while it cannot get nearer its leader: out of every reach, or no way nearer one beyond its search. */
-    boolean isLeftBehind() {
+    public boolean isLeftBehind() {
         return walking && wayRound.mode() == WayRound.Mode.BEHIND;
     }
 
     /** True while it walks a way round, not straight at its leader. */
-    boolean isGoingRound() {
+    public boolean isGoingRound() {
         return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
     }
 
     /** True while its middle is where it cannot stand and it walks back to where it can, before it searches. */
-    boolean isWalkingBack() {
+    public boolean isWalkingBack() {
         return walking && wayRound.mode() == WayRound.Mode.BACK;
     }
 
     /** True while it wanted a search and it was not its turn: it does what it does between two searches. */
-    boolean isWaitingForATurn() {
+    public boolean isWaitingForATurn() {
         return walking && wayRound.isWaitingForATurn();
     }
 
     /** How many way-finding searches it has made since its body appeared, for the checks. */
-    int searches() {
+    public int searches() {
         return wayRound.searches();
     }
 
     /** Why it has no way, or is left behind: what its last search came to, or where its leader is. */
-    String reason() {
+    public String reason() {
         return wayRound.reason();
     }
 
@@ -334,7 +335,7 @@ final class FollowSteering {
      * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true), which answers a
      *     boolean too (the 26.3 game jar); whether it refuses a dead entity is not read. Not built.
      */
-    boolean putAt(Location place) {
+    public boolean putAt(Location place) {
         if (!mannequin.teleport(place)) {
             return false;
         }
@@ -343,7 +344,7 @@ final class FollowSteering {
     }
 
     /** Stands still; friction does the braking. Any way round it had is forgotten. */
-    void stop() {
+    public void stop() {
         walking = false;
         wayRound.forget();
         standStill();
@@ -357,7 +358,7 @@ final class FollowSteering {
         jumpingObstacle = false;
     }
 
-    static float yawTowards(Location from, Location to) {
+    public static float yawTowards(Location from, Location to) {
         return (float) Math.toDegrees(Math.atan2(-(to.getX() - from.getX()), to.getZ() - from.getZ()));
     }
 
@@ -367,7 +368,7 @@ final class FollowSteering {
     }
 
     /** Straight across, height not asked: the core's one measure, which the work area and the join rule use too. */
-    static double horizontalDistance(Location a, Location b) {
+    public static double horizontalDistance(Location a, Location b) {
         return HorizontalDistance.between(a.getX(), a.getZ(), b.getX(), b.getZ());
     }
 }

@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import org.bukkit.block.Block;
 
@@ -19,12 +19,12 @@ import org.bukkit.block.Block;
  *     column before the same reads, true only once the full chunk is there (a chunk the server thread's own task is
  *     making full counts as there, on Paper too; FullChunks), as World#isChunkLoaded. Not built.
  */
-final class LoadedColumn {
+public final class LoadedColumn {
     private LoadedColumn() {
     }
 
     /** True if this block's chunk is loaded, so that reading the block loads nothing. */
-    static boolean isLoaded(Block block) {
+    public static boolean isLoaded(Block block) {
         return block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4);
     }
 }

@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Reach;
 import java.util.ArrayDeque;
@@ -60,7 +60,7 @@ import org.bukkit.block.data.type.Leaves;
  *     Paper too; FullChunks), as World#isChunkLoaded, and for the same columns round a tree's logs before it is taken.
  *     Not built.
  */
-record Tree(Block foot, Material trunk, List<Block> logs) {
+public record Tree(Block foot, Material trunk, List<Block> logs) {
     /** Each trunk the companion knows, and the sapling that grows that tree again. */
     private static final Map<Material, Material> SAPLING_BY_TRUNK = Map.of(
             Material.OAK_LOG, Material.OAK_SAPLING,
@@ -87,9 +87,9 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      */
     private static final int SEEN_WHOLE_SIDEWAYS = 1 + CROWN_NEAR;
     /** The companion stops this close, sideways, to the middle of the foot to work at a tree. */
-    static final double STAND_DISTANCE = 1.5;
+    public static final double STAND_DISTANCE = 1.5;
 
-    static boolean isTrunk(Material material) {
+    public static boolean isTrunk(Material material) {
         return SAPLING_BY_TRUNK.containsKey(material);
     }
 
@@ -97,12 +97,12 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * The tree whose foot is nearest to {@code from}, among those with their foot within {@code range} blocks
      * of {@code centre} and not in {@code skip}. Null if there is none.
      */
-    static Tree nearest(Location from, Location centre, double range, Set<Block> skip) {
+    public static Tree nearest(Location from, Location centre, double range, Set<Block> skip) {
         return nearest(from, centre, range, skip, tree -> true);
     }
 
     /** The same, among the trees that are also {@code wanted}. */
-    static Tree nearest(Location from, Location centre, double range, Set<Block> skip, Predicate<Tree> wanted) {
+    public static Tree nearest(Location from, Location centre, double range, Set<Block> skip, Predicate<Tree> wanted) {
         List<Block> feet = feetAround(centre.getBlock(), range);
         feet.removeAll(skip);
         feet.sort(Comparator.comparingDouble(foot -> middle(foot).distanceSquared(from)));
@@ -115,21 +115,21 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return null;
     }
 
-    Material sapling() {
+    public Material sapling() {
         return SAPLING_BY_TRUNK.get(trunk);
     }
 
     /** Where to walk to: the middle of the foot block, at ground level. */
-    Location standPoint() {
+    public Location standPoint() {
         return foot.getLocation().add(0.5, 0.0, 0.5);
     }
 
-    boolean footStands() {
+    public boolean footStands() {
         return typeOf(foot) == trunk;
     }
 
     /** How many of its logs are still there. */
-    int logsStanding() {
+    public int logsStanding() {
         return (int) logs.stream().filter(log -> typeOf(log) == trunk).count();
     }
 
@@ -139,7 +139,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * rule the cutting uses, made safe for any of those spots, so it may count a log short but never one over.
      * Not counted in: ground around the trunk that is higher or lower than the foot.
      */
-    int logsInReachFromGround(double eyeHeight) {
+    public int logsInReachFromGround(double eyeHeight) {
         Location stand = standPoint();
         return (int) logs.stream()
                 .filter(log -> Reach.coversFromAnywhereWithin(STAND_DISTANCE, stand.getX(), foot.getY() + eyeHeight,
@@ -153,7 +153,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * too, and the tallest of them is the height. A log wall built against the foot is not joined to the tree
      * (see the class comment), so it does not count. Branches and the crown do not count.
      */
-    int trunkHeight() {
+    public int trunkHeight() {
         int tallest = columnHeight(foot);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -191,7 +191,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * The lowest log still standing that these eyes can reach, the nearest of them first. Null if none but {@code
      * left}.
      */
-    Block lowestLogInReach(Location eye, Predicate<Block> left) {
+    public Block lowestLogInReach(Location eye, Predicate<Block> left) {
         return logs.stream()
                 .filter(log -> typeOf(log) == trunk && inReach(eye, log) && !left.test(log))
                 .min(Comparator.<Block>comparingInt(Block::getY)
@@ -200,7 +200,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     }
 
     /** The nearest grown leaf block of this tree's crown that these eyes can reach. Null if none but {@code left}. */
-    Block leafInReach(Location eye, Predicate<Block> left) {
+    public Block leafInReach(Location eye, Predicate<Block> left) {
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         for (int dx = -CROWN_SIDEWAYS; dx <= CROWN_SIDEWAYS; dx++) {
@@ -220,17 +220,17 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     }
 
     /** For the log, for example "oak tree at 104 101 8". */
-    String describe() {
+    public String describe() {
         return kind() + " tree at " + place();
     }
 
     /** For the owner, for example "oak at 104 101 8". */
-    String describeForOwner() {
+    public String describeForOwner() {
         return kindForOwner() + " at " + place();
     }
 
     /** What the owner calls a tree of this kind: "oak", "dark oak", and "jungle tree", since "a jungle" is not one. */
-    String kindForOwner() {
+    public String kindForOwner() {
         String kind = kind();
         return kind.equals("jungle") ? "jungle tree" : kind;
     }
@@ -365,7 +365,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * True for a leaf block the game grew; a leaf block a player placed is marked persistent. A block whose column is not
      * loaded is no leaf, and is not read ({@link LoadedColumn}).
      */
-    static boolean isGrownLeaf(Block block) {
+    public static boolean isGrownLeaf(Block block) {
         return LoadedColumn.isLoaded(block) && block.getBlockData() instanceof Leaves leaves && !leaves.isPersistent();
     }
 

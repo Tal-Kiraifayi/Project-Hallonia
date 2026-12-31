@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.KeptTrees;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.paper.world.Tree;
 
 /**
  * Whether the companion starts on a tree, decided before it walks there, in this order. It leaves standing a
