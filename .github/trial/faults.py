@@ -108,10 +108,22 @@ NORMAL_START_FAULTS = {
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
 
+def where(root, name):
+    """The file's place now: as named, or in the package below that folder where the sorting (#129) moved it."""
+    if (root / name).is_file():
+        return name
+    folder, file = name.rsplit("/", 1)
+    moved = [p.relative_to(root / folder).as_posix() for p in (root / folder).rglob(file)]
+    if len(moved) != 1:
+        raise SystemExit(f"{name}: not there, and found {len(moved)} times below its folder")
+    return f"{folder}/{moved[0]}"
+
+
 def edited(root, edits):
     """The files as the edits leave them; an edit whose old text is not there exactly once stops everything."""
     new = {}
-    for name, old, text in edits:
+    for named, old, text in edits:
+        name = where(root, named)
         before = new.get(name) or (root / name).read_text(encoding="utf-8")
         if before.count(old) != 1:
             raise SystemExit(f"{name}: found {before.count(old)} times: {old[:70]!r}")
