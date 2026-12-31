@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.player;
 
 import com.destroystokyo.paper.event.player.PlayerSetSpawnEvent;
 import java.util.UUID;

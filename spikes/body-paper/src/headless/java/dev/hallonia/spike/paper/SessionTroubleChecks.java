@@ -10,6 +10,7 @@ import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.PassingOwner;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.PackHandOver;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;

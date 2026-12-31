@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.errand.SmeltErrand;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.world.LoadedColumn;
 import dev.hallonia.spike.paper.world.Workplaces;
