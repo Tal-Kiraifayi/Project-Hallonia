@@ -13,9 +13,9 @@
 ## 2. Today
 
 - Before issue 417 (superseded by the ruling above, see section 9 of the player heuristics): with its owner asleep in a bed, a companion that follows, within 16 blocks and with nothing to fight, picks a place to lie once: the nearest empty bed no more than 8 blocks along either axis and 2 up or down from the owner's, else the floor beside the owner's bed, else where it stands (`Sleep.chooseSpot`, `Sleep.onFloorBeside`).
-- It walks straight at that place, with no way round, and lies down within 1.2 blocks of it **or after 40 ticks, wherever it is** (`Sleep.java:67`). `lieDown` then puts the body there. That is the put from a distance.
-- The bed is marked occupied when it is chosen, before the walk (`Sleep.java:117`), and unmarked by `wake`, whoever is in it by then.
-- `lieDown` does not look at whether the body was moved: `putAt` answers false when the game or a plugin refuses, and the body is then "asleep", weightless, where it stood (`Sleep.java:91-98`). A bed that is broken under it is never noticed, either.
+- It walks straight at that place, with no way round, and lies down within 1.2 blocks of it **or after 40 ticks, wherever it is** (`Sleep.tick`, as read at `a463a084`). `lieDown` then puts the body there. That is the put from a distance.
+- The bed is marked occupied when it is chosen, before the walk (`Sleep.chooseSpot`, as read at `a463a084`), and unmarked by `wake`, whoever is in it by then.
+- `lieDown` does not look at whether the body was moved: `putAt` answers false when the game or a plugin refuses, and the body is then "asleep", weightless, where it stood (`Sleep.lieDown`, as read at `a463a084`). A bed that is broken under it is never noticed, either.
 - A meal in hand is not ended when it goes to bed: the sleep branch returns before `meal.tick`, and of what can come up in a tick only a fight calls `meal.interrupt` (`DemoCompanion.restOrFollow`).
 
 ## 3. What the game does
@@ -73,7 +73,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | Each tick, before it looks for something to fight | `ownerInBed(the owner sleeps)`, also while it stands still; and `stopTheTrip()` while it does not follow | On false the first clears the memory of places with no way and of refused beds, also in the middle of a fight; the second keeps both |
 | A fight begins | `wake(body)`, as today | Gets up. A walk that was going on closes no place |
 | The body goes: death, a new body, removal, and its area unloaded | `ownerInBed(false)` first, so that a `wake` that throws does not keep the memory; then `wake(body)`. The `wake` is there today for the first three, and is new in `leavingWithItsArea` | Clears the memory and gets up. While there is no body no tick would clear it, and the next night would begin with last night's closed places |
-| The sleep is not asked for on this tick (`DemoCompanion.java:569`) | `leave(body, steering)`, new | Gets up as `wake` does. A walk that was going on ends with `forgetTheWayRound()`. It closes no place (until issue 417 a walk past the leash closed the place it went to). That a throw as the tick reads where the owner is stays inside its protected part is checked by reading only: no check makes it throw there |
+| The sleep is not asked for on this tick (`DemoCompanion.restOrFollow`) | `leave(body, steering)`, new | Gets up as `wake` does. A walk that was going on ends with `forgetTheWayRound()`. It closes no place (until issue 417 a walk past the leash closed the place it went to). That a throw as the tick reads where the owner is stays inside its protected part is checked by reading only: no check makes it throw there |
 
 - **The area unloaded, before issue 44:** `leavingWithItsArea` does not call `wake`. The bed stays marked as taken until there is a new body and the owner is up (or a fight, or the leash, wakes it). A new body that comes while the owner still sleeps counts as asleep where it stands. Read in the code, not tested. Now `wake` ends the sleep there, and D8 has given the bed back already.
 

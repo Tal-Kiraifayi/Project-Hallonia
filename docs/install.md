@@ -102,10 +102,12 @@ of a player ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-
 
 | Asked in the owner's name | Not asked |
 |---|---|
-| Using a furnace, and its screen | Opening doors |
+| Using a furnace, and its screen | Doors: a companion opens none |
 | Breaking blocks and planting (trees, crops) | Spawn protection |
 | Picking up items, on gather and harvest jobs | Game mode: it is not copied from the owner |
 | Sleeping in a bed | |
+
+A closed door is a wall to a companion: with only a closed door between you it says it cannot find a way, and no plugin is asked about a door.
 
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.

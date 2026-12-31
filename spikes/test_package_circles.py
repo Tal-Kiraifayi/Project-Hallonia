@@ -153,7 +153,8 @@ class CircleTest(TreeTest):
 
     def test_missing_folder_or_no_java_file_exits_2(self):
         self.assertEqual(2, self.run_guard().returncode)
-        missing = subprocess.run([sys.executable, str(SCRIPT), str(self.folder / 'nope')], capture_output=True, text=True)
+        missing = subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.folder / 'nope')], capture_output=True, text=True)
         self.assertEqual(2, missing.returncode)
 
 
