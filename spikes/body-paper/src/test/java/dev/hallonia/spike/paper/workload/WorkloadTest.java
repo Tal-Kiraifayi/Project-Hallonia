@@ -487,7 +487,7 @@ class WorkloadTest {
 
         @Override
         public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-            return ScriptedPlaces.OPEN;
+            return dev.hallonia.spike.paper.ScriptedPlaces.OPEN;
         }
     }
 
