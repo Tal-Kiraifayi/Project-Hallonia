@@ -26,7 +26,7 @@ Chunk look-ups and a shape's own reads are left out. That time follows reads is 
 
 ## 2. Who searches, and how often
 
-All go through `WayRound.search` (Verified):
+All go through `WayRound.searchFrom` (Verified):
 
 - **Following,** one a tick: the straight step is closed, or no headway; on a route, the owner moved over 2 blocks; with
   no way, after 40 ticks, doubling to 400.
@@ -63,7 +63,7 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 - **Keys:** the cell; for an edge also the signed direction and the exact feet height. Both ends are not taken as the
   same: the port doesn't promise it.
 - **Condition,** written at `WayFinder.find`: terrain, destination and left-out steps don't change during one `find`.
-  Both callers (`WayRound.java:369`, `CoreRoute.java:19`) keep it today; another `Terrain`, or a mod's block, could
+  Both callers (`WayRound.searchFrom`, `CoreRoute.find`) keep it today; another `Terrain`, or a mod's block, could
   break it.
 - `find` gets a sibling without memory, for tests and measurement only.
 - **Expected (Hypothesis):** 64% fewer reads. If time follows, 17 to 28 ms become 6.1 to 10.2 ms. The memory's 32
@@ -107,12 +107,12 @@ A failed bed is noted at once, and the next step chooses. A failed post is close
 today; only its walk waits. The rule moves to a small core class. No queue.
 
 - **Enough for one companion:** at most 2,000 cells in each `Sleep.tick` that ends normally.
-- **Known limit, not cured here:** a throw after a failed search (`Sleep.java:402-406`) leaves sleep for that tick
-  (`DemoCompanion.java:828-846`), and following may search again (850-871).
+- **Known limit, not cured here:** a throw after a failed search (`Sleep.walk`) leaves sleep for that tick
+  (`DemoCompanion.restOrFollow`), and following may search again (also in `restOrFollow`).
 - **A player notices,** for example, 5 ticks more in the night's six. No bound: a wait for the scan or a walk adds.
 - **The leash:** when the fourth bed fails outside it, normal work or following resumes on the next tick, before a post
-  is tried (`DemoCompanion.java:833-871`). If fewer beds have failed and none is left, the empty scan ends the round and
-  the first post is walked to outside the leash in that tick (`Sleep.java:198-199`, `315-317`): so before, not mended
+  is tried (`DemoCompanion.restOrFollow`). If fewer beds have failed and none is left, the empty scan ends the round and
+  the first post is walked to outside the leash in that tick (`Sleep.isOutForTheNight`, `Sleep.chooseBed`): so before, not mended
   here, an issue of its own.
 
 **Tests,** each with its fault:

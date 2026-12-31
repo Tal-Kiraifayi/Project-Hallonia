@@ -49,10 +49,10 @@ public interface Errand {
     }
 
     /**
-     * Asks the errand to tell the owner its taken-on line once its own first checks have passed (ingredients, table or furnace
-     * found), not before and not if it is refused at the start. By default an errand says nothing; a craft and a smelt
-     * say it ({@code dev.hallonia.spike.paper.errand.TakenOnAnnouncement}). The gather errands' line is said by
-     * {@link dev.hallonia.spike.paper.CompanionOrders}.
+     * Asks the errand to tell the owner its taken-on line once its own first checks have passed (ingredients, table or
+     * furnace found), not before and not if it is refused at the start. By default an errand says nothing; a craft and
+     * a smelt say it ({@code dev.hallonia.spike.paper.errand.TakenOnAnnouncement}). The gather errands' line is said
+     * by {@link dev.hallonia.spike.paper.CompanionOrders}.
      */
     default void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
     }
