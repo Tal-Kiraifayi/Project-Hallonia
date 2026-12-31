@@ -12,6 +12,8 @@ import java.util.Set;
 final class FakeDoors implements Doors {
     final Map<Place, String> data = new HashMap<>();
     final Set<Place> forbidden = new HashSet<>();
+    /** The body's owner can't be asked now, about any door. */
+    boolean notNow;
     final Map<Place, Space> space = new HashMap<>();
     final List<Position> players = new ArrayList<>();
     final List<Place> openTries = new ArrayList<>();
@@ -35,17 +37,25 @@ final class FakeDoors implements Doors {
     }
 
     @Override
-    public Optional<String> open(Place place, Cell cameFrom) {
+    public Optional<Place> doorAt(String world, Cell cell) {
+        return Optional.of(new Place(world, cell)).filter(data::containsKey);
+    }
+
+    @Override
+    public Opening open(Place place, Cell cameFrom) {
         openTries.add(place);
         lastCameFrom = cameFrom;
+        if (notNow) {
+            return Opening.NOT_NOW;
+        }
         if (forbidden.contains(place)) {
-            return Optional.empty();
+            return Opening.FORBIDDEN;
         }
         data.put(place, "open");
         if (unloadsAfterOpening) {
             data.remove(place);
         }
-        return Optional.of("open");
+        return Opening.opened("open");
     }
 
     @Override

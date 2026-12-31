@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The ground of a place where no body stands yet: the worlds by name, and their chunks. Loading a chunk is an act of its
@@ -9,6 +10,17 @@ import java.util.Optional;
 public interface Ground {
     /** The terrain of the world with this name; empty if that world is not loaded. */
     Optional<Terrain> terrainOf(String world);
+
+    /**
+     * The terrain of that world as if every closed door and gate a hand may open stood open, for a search by a body
+     * that opens them on its way ({@link DoorsOnTheWay}); those in {@code asTheyStand} are read as they stand. A step
+     * across a corner is no step where one that is shut stands in either of its cells or at either corner. No block is
+     * changed. Asked only for a body that opens doors, so by default, on a side where none does, it is the world as it
+     * stands.
+     */
+    default Optional<Terrain> terrainAsIfOpened(String world, Set<Doors.Place> asTheyStand) {
+        return terrainOf(world);
+    }
 
     /** True if the chunk at this position is loaded; false in a world that is not loaded. Loads nothing. */
     boolean isChunkLoadedAt(Position at);

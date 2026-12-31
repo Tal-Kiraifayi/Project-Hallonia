@@ -214,14 +214,14 @@ public final class OpenedDoors {
     }
 
     /** Within one tick: in the same cell or the next, no more than one block up or down. Else it was put there. */
-    private static boolean isOneMove(Position last, Position now) {
+    static boolean isOneMove(Position last, Position now) {
         Cell from = last.cell();
         Cell to = now.cell();
         return last.world().equals(now.world()) && Math.abs(from.y() - to.y()) <= 1
                 && Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z()) <= 1;
     }
 
-    private static boolean isSameColumn(Cell one, Cell other) {
+    static boolean isSameColumn(Cell one, Cell other) {
         return one.x() == other.x() && one.z() == other.z();
     }
 

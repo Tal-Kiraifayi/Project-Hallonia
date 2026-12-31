@@ -1,6 +1,8 @@
 package dev.hallonia.spike.core;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What a search came to. A route found lists the cells to walk, in order, after the start; it is empty when the
@@ -9,8 +11,9 @@ import java.util.List;
  * carries no cells at all: a search that ran out never hands over the part it had, as if it were a way.
  *
  * @param expanded how many cells the search looked beyond, for the log and the checks
+ * @param lookedAt those cells, for one that found no way: where it could get to; else empty
  */
-public record Route(Outcome outcome, List<Cell> steps, int expanded) {
+public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> lookedAt) {
     public enum Outcome {
         /** A way to the destination. */
         FOUND,
@@ -32,6 +35,10 @@ public record Route(Outcome outcome, List<Cell> steps, int expanded) {
         }
     }
 
+    public Route(Outcome outcome, List<Cell> steps, int expanded) {
+        this(outcome, steps, expanded, Set.of());
+    }
+
     static Route found(List<Cell> steps, int expanded) {
         return new Route(Outcome.FOUND, steps, expanded);
     }
@@ -40,8 +47,8 @@ public record Route(Outcome outcome, List<Cell> steps, int expanded) {
         return new Route(Outcome.TOWARDS, steps, expanded);
     }
 
-    static Route none(Outcome outcome, int expanded) {
-        return new Route(outcome, List.of(), expanded);
+    static Route none(Outcome outcome, Set<Cell> lookedAt) {
+        return new Route(outcome, List.of(), lookedAt.size(), Collections.unmodifiableSet(lookedAt));
     }
 
     /** True only for a way to the destination itself; a route towards it is not one. */
