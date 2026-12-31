@@ -182,6 +182,29 @@ class BodyPresenceRefusedTest {
         assertEquals(List.of(OWNERS_LINE), owner.told());
     }
 
+    /** Each body's stay counts by itself: two of 60 ticks are not one that stayed 100. */
+    @Test
+    void twoShortStaysDoNotMakeTheNextRefusalNews() {
+        BodyPresence<FakeBody> presence = arrivedRefused();
+        worldRefuses = false;
+        runTo(presence, 80);
+        made.getFirst().goneWithItsChunk();
+        while (made.size() < 2 && tick < 1000) {
+            runTo(presence, tick + 1);
+        }
+        assertEquals(2, made.size(), "the scene: a second body");
+        runTo(presence, tick + 60);
+        askedOn.clear();
+        worldRefuses = true;
+        made.getLast().goneWithItsChunk();
+        while (askedOn.isEmpty() && tick < 2000) {
+            runTo(presence, tick + 1);
+        }
+        assertEquals(1, askedOn.size(), "the scene: one refused try");
+        assertEquals(1, logged(RefusedBody.LOG_LINE));
+        assertEquals(List.of(OWNERS_LINE), owner.told());
+    }
+
     /** A real unload ends the run of waits, but the body that comes after it has not stayed yet. */
     @Test
     void aRealUnloadDoesNotMakeTheNextRefusalNews() {

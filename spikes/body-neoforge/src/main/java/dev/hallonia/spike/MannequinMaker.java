@@ -50,7 +50,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * @platform.neoforge body-refused: ServerLevel#addFreshEntity answers false when an EntityJoinLevelEvent listener
      *     cancelled the event; the entity is then in no section and not set removed. A body that entered and was
      *     killed in the same call is a dead body here, not a refused one as on Paper. Read (26.3 source, as for
-     *     body-entry); the check presence_waits_while_a_body_is_refused has not run yet.
+     *     body-entry), and Tested by the check presence_waits_while_a_body_is_refused.
      * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
      *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch
      *     only, Tested on 26.3), then ServerLevel#addFreshEntity. Tested headless (mannequin_made_where_and_as_asked).

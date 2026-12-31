@@ -48,14 +48,14 @@ final class CompanionBody {
 
     /**
      * Whether the world refused the body {@link #spawn} has just given: a refused add discards the new body, and a
-     * fresh one has health, so a dead one is called refused. Not told apart: a body that did enter and was killed
-     * before the spawn returned, as by another plugin's listener. It is dead too, so it is called refused, and
-     * {@link #spawn} has taken it out. A body killed later is not asked about here: it is a death. Ask in the tick it
-     * was made only.
+     * fresh one has health, so a dead one is called refused. A body killed later is not asked about here: it is a
+     * death. Ask in the tick it was made only.
      *
      * @platform.paper body-refused: World#spawn gives the entity back also when a CreatureSpawnEvent listener cancelled
      *     its spawn; it is discarded then, so Entity#isDead is true. Read in the play test's log of 2026-12-30, where a
-     *     plugin cancelled every spawn; the check presence_waits_while_a_body_is_refused has not run yet.
+     *     plugin cancelled every spawn, and Tested by the check presence_waits_while_a_body_is_refused. Not told apart:
+     *     a body that did enter and was killed before the spawn returned, as by another plugin's listener. It is dead
+     *     too, so it is called refused, and spawn has taken it out; on NeoForge that one is a death.
      */
     static boolean wasRefused(Mannequin justMade) {
         return justMade.isDead();
