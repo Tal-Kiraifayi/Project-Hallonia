@@ -136,4 +136,35 @@ class KeptIdsFileTest {
         Files.createDirectory(file);
         assertThrows(IOException.class, () -> new KeptIdsFile(file).read());
     }
+
+    private Path staged(String name, boolean old) throws IOException {
+        Path leftover = folder.resolve(name);
+        Files.writeString(leftover, "half", StandardCharsets.UTF_8);
+        if (old) {
+            Files.setLastModifiedTime(leftover, java.nio.file.attribute.FileTime.from(
+                    java.time.Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
+        }
+        return leftover;
+    }
+
+    @Test
+    void anOldLeftoverOfTheRecordsOwnNamingGoesAtTheNextWrite() throws IOException {
+        Path leftover = staged("record.txt.123456789.next", true);
+        new KeptIdsFile(folder.resolve("record.txt")).write(Set.of(A));
+        assertEquals(false, Files.exists(leftover));
+        assertEquals(Set.of(A), new KeptIdsFile(folder.resolve("record.txt")).read());
+    }
+
+    @Test
+    void aYoungLeftoverAnotherNameAndAFolderAreLeftAlone() throws IOException {
+        Path young = staged("record.txt.123456789.next", false);
+        Path other = staged("other.txt.123456789.next", true);
+        Path alike = staged("record.txt.abc.next", true);
+        Path folderNamedLikeIt = Files.createDirectory(folder.resolve("record.txt.5.next"));
+        Files.setLastModifiedTime(folderNamedLikeIt, java.nio.file.attribute.FileTime.from(
+                java.time.Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
+        new KeptIdsFile(folder.resolve("record.txt")).write(Set.of(A));
+        assertEquals(List.of(true, true, true, true), List.of(Files.exists(young), Files.exists(other),
+                Files.exists(alike), Files.isDirectory(folderNamedLikeIt)));
+    }
 }
