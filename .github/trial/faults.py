@@ -119,6 +119,11 @@ def where(root, name):
     return f"{folder}/{moved[0]}"
 
 
+def untouched(root, edits):
+    """The files the edits will change, as they are now, to put them back afterwards."""
+    return {name: (root / name).read_bytes() for name in {where(root, named) for named, _, _ in edits}}
+
+
 def edited(root, edits):
     """The files as the edits leave them; an edit whose old text is not there exactly once stops everything."""
     new = {}
@@ -146,7 +151,7 @@ def rows(tsv):
 def one_start(root, out, name, start, counted, say):
     """One start with its faults, and what it showed. False if no other start may follow."""
     say(f"## Start {name}")
-    originals = {file: (root / file).read_bytes() for file, _, _ in start["edits"]}
+    originals = untouched(root, start["edits"])
     results = root / "server/spike-results.tsv"
     log = root / "build/headless-server.log"
     for old in (results, log):
@@ -199,7 +204,7 @@ def normal_start_red(root, out, fault):
     """Whether the check of the normal start fails on a plugin with this fault, by the line meant for it alone."""
     out.mkdir(parents=True, exist_ok=True)
     edits = fault["edits"]
-    originals = {file: (root / file).read_bytes() for file, _, _ in edits}
+    originals = untouched(root, edits)
     told = out / "gradle.txt"
     status = None
     try:
