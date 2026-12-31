@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import dev.hallonia.spike.paper.work.ErrandEnding;
@@ -11,25 +11,26 @@ import java.util.function.Consumer;
  * in its log and in a sentence to its owner, each followed by what it got done. What the owner was told is also handed
  * back as the errand's ending, the reason and the tally as they were said ({@link ErrandEnding}).
  */
-final class GatherStop {
+public final class GatherStop {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
-    record Reason(String forLog, String forOwner) {
+    public record Reason(String forLog, String forOwner) {
         /** The same reason, with one more sentence for the owner after it. */
-        Reason and(String sentence) {
+        public Reason and(String sentence) {
             return new Reason(forLog, forOwner + ". " + sentence);
         }
     }
 
     /** The same for every gathering errand: it does not work further from its owner than the leash. */
-    static final Reason OWNER_FAR = new Reason("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
+    public static final Reason OWNER_FAR =
+            new Reason("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
 
     /** The log word of the wood errand: its stop line starts "gather stopped". */
-    static final String GATHER_WORD = "gather";
+    public static final String GATHER_WORD = "gather";
     /** The log word of the crops errand: its stop line starts "harvest stopped". */
-    static final String HARVEST_WORD = "harvest";
+    public static final String HARVEST_WORD = "harvest";
 
     /** The start of every stop line in the log, before its colon, for example "gather stopped". The checks match by it. */
-    static String stoppedPrefix(String logWord) {
+    public static String stoppedPrefix(String logWord) {
         return logWord + " stopped";
     }
 
@@ -37,7 +38,7 @@ final class GatherStop {
     private final String errandWords;
 
     /** For example "gather" for the log line and "gathering wood" for the owner's. */
-    GatherStop(String logWord, String errandWords) {
+    public GatherStop(String logWord, String errandWords) {
         this.logWord = logWord;
         this.errandWords = errandWords;
     }
@@ -47,7 +48,7 @@ final class GatherStop {
      * gathering wood: their pack is full. They picked up 1 log." Returns the errand's ending: the code, and the
      * reason and tally the owner was just told.
      */
-    ErrandEnding report(Worker worker, Consumer<Worker> putAway, ReasonCode code, Reason why, String tallyForLog,
+    public ErrandEnding report(Worker worker, Consumer<Worker> putAway, ReasonCode code, Reason why, String tallyForLog,
                         String tallyForOwner) {
         putAway.accept(worker);
         worker.steering().stop();
@@ -62,7 +63,7 @@ final class GatherStop {
     }
 
     /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */
-    String ownerLine(String name, Reason why, String tallyForOwner) {
+    public String ownerLine(String name, Reason why, String tallyForOwner) {
         return name + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
     }
 

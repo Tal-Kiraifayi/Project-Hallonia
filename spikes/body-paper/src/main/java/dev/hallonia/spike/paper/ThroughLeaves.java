@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.errand.WalkToSpot;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Tree;

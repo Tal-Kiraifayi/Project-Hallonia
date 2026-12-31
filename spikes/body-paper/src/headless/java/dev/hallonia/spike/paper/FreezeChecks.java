@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
+import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.work.Worker;
 import java.io.FilterInputStream;

@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.companion.Stance;
+import dev.hallonia.spike.paper.errand.GatherStop;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;
@@ -971,7 +972,10 @@ final class TriageChecks {
             return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD);
         }
 
-        /** The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up ({@link Pickup}). */
+        /**
+         * The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up
+         * ({@link dev.hallonia.spike.paper.errand.Pickup}).
+         */
         @Override
         String stopLog() {
             return "gather stopped: owner too far; 0 logs gathered, 1 left lying";

@@ -43,8 +43,8 @@ public final class Toolbelt {
     /**
      * The fastest tool of the right kind in the pack for this block, or null if a bare hand has to do.
      * What is returned is the stack in the pack itself, so wear on it is wear on the pack's tool. The block is the one in
-     * {@link dev.hallonia.spike.paper.BlockBreaker}'s hand, handed by a search that takes only a block whose column is
-     * loaded.
+     * {@link dev.hallonia.spike.paper.errand.BlockBreaker}'s hand, handed by a search that takes only a block whose
+     * column is loaded.
      */
     public static ItemStack bestFor(CompanionPack pack, Block block) {
         Tag<Material> rightKind = toolKindFor(block.getType());

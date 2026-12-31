@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.BreakTime;
 import dev.hallonia.spike.core.HungerExertion;
@@ -45,8 +45,8 @@ import org.bukkit.inventory.ItemStack;
  * @platform.neoforge break-cracks: level.destroyBlockProgress(body id, pos, stage), which the game sends to
  *     everyone near. Not built.
  */
-final class BlockBreaker {
-    enum Result {
+public final class BlockBreaker {
+    public enum Result {
         /** The block is taking damage. */
         WORKING,
         /** The hand is resting after the last block. */
@@ -92,7 +92,7 @@ final class BlockBreaker {
     private int shownStage = NO_CRACKS;
 
     /** True while a block is being broken or the hand is resting; false when it is free to start another. */
-    boolean isBusy() {
+    public boolean isBusy() {
         return block != null || rest > 0;
     }
 
@@ -101,7 +101,7 @@ final class BlockBreaker {
      * takes only a block whose column is loaded ({@link LoadedColumn}): a log or a leaf of a {@link Tree}, a plot from
      * {@link Crops}, a leaf in the way or under a drop ({@link Tree#isGrownLeaf}).
      */
-    Result start(Worker worker, Block target) {
+    public Result start(Worker worker, Block target) {
         block = target;
         kind = target.getType();
         damage = 0.0F;
@@ -118,7 +118,7 @@ final class BlockBreaker {
      * One tick of hitting or of resting. Call only while {@link #isBusy}. A block whose column is no longer loaded is gone,
      * as a block someone broke is, and is not read ({@link LoadedColumn}).
      */
-    Result tick(Worker worker) {
+    public Result tick(Worker worker) {
         if (rest > 0) {
             rest--;
             return Result.RESTING;
@@ -145,7 +145,7 @@ final class BlockBreaker {
     }
 
     /** Drops the block it was on, as a player who looks away loses their progress, and puts the tool away. */
-    void pause(Worker worker) {
+    public void pause(Worker worker) {
         pauses.note();
         if (block != null) {
             letGo(worker);
@@ -196,7 +196,7 @@ final class BlockBreaker {
     /**
      * The second time ends it: no block is asked for a third time. Only one that stands there changed keeps changing.
      */
-    static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
+    public static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
         if (!notTheFirstTime) {
             return Result.GONE;
         }

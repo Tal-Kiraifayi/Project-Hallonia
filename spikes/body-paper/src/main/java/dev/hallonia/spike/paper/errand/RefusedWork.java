@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.RefusedDeeds;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
@@ -10,14 +10,14 @@ import java.util.Optional;
  * once per job, in the line that says it has stopped. A refusal on the way is not told by itself, so three refused
  * trees are one line and not three.
  */
-final class RefusedWork {
+public final class RefusedWork {
     /** The stop's reason for the log once the refusals are too many. */
-    static final String TOO_MANY_FOR_LOG = "refused " + RefusedDeeds.LIMIT + " times";
+    public static final String TOO_MANY_FOR_LOG = "refused " + RefusedDeeds.LIMIT + " times";
 
     /** An item on the ground the owner may not take: one refusal for each item entity, as a tree is one for a tree. */
-    static final Deed PICK_UP = new Deed("pick up", "items");
+    public static final Deed PICK_UP = new Deed("pick up", "items");
     /** Why the job stops when the owner could not be asked about an item (the owner's wording of 2026-12-30). */
-    static final GatherStop.Reason ITEMS_AWAY = new GatherStop.Reason("owner cannot be asked",
+    public static final GatherStop.Reason ITEMS_AWAY = new GatherStop.Reason("owner cannot be asked",
             ProtectedPlaces.mayNotWhileAway("they", "pick up items"));
 
     private final RefusedDeeds refused = new RefusedDeeds();
@@ -27,7 +27,7 @@ final class RefusedWork {
     private boolean ownerAwayForItems;
 
     /** Another plugin does not let the owner do this here. Items after the limit are not counted. */
-    void refused(Deed deed) {
+    public void refused(Deed deed) {
         if (PICK_UP.equals(deed)) {
             if (!refused.limitReached()) {
                 refused.refused(deed);
@@ -39,40 +39,40 @@ final class RefusedWork {
     }
 
     /** The owner could not be asked about an item. */
-    void ownerIsAwayForItems() {
+    public void ownerIsAwayForItems() {
         ownerAwayForItems = true;
     }
 
-    boolean isOwnerAwayForItems() {
+    public boolean isOwnerAwayForItems() {
         return ownerAwayForItems;
     }
 
     /** True once trees, plots and plantings alone are refused too often: nothing more is asked of the blocks. */
-    boolean blocksAreTooMuch() {
+    public boolean blocksAreTooMuch() {
         return blocks.limitReached();
     }
 
     /** The owner could not be asked. */
-    void ownerIsAway() {
+    public void ownerIsAway() {
         ownerAway = true;
     }
 
     /** The job was set aside: whether its owner can be asked is looked at afresh. What was refused stays counted. */
-    void pause() {
+    public void pause() {
         ownerAway = false;
         ownerAwayForItems = false;
     }
 
-    boolean isOwnerAway() {
+    public boolean isOwnerAway() {
         return ownerAway;
     }
 
-    boolean isTooMuch() {
+    public boolean isTooMuch() {
         return refused.limitReached();
     }
 
     /** Why the job stops at the last refusal: "they may not cut 3 of the trees here: this place is protected, ...". */
-    GatherStop.Reason tooMany() {
+    public GatherStop.Reason tooMany() {
         return new GatherStop.Reason(TOO_MANY_FOR_LOG, mayNot("they").orElse(ProtectedPlaces.WHY_REFUSED));
     }
 
@@ -80,7 +80,7 @@ final class RefusedWork {
      * For a job that ends for another reason: "They may not cut 1 of the trees here: ...". Empty if nothing was
      * refused.
      */
-    Optional<String> note() {
+    public Optional<String> note() {
         return mayNot("They").map(sentence -> sentence + ".");
     }
 
@@ -88,7 +88,7 @@ final class RefusedWork {
      * For something left alone because another plugin allows its breaking and changes it, time and again: "They left
      * the oak at 1 2 3 standing: ...".
      */
-    static String keptChanging(String thing) {
+    public static String keptChanging(String thing) {
         return "They left " + thing + " standing: another plugin changed it each time they were about to break it.";
     }
 

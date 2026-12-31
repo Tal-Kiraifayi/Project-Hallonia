@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.errand.Approach;
 import java.util.List;
 import org.bukkit.Chunk;
 import org.bukkit.Location;

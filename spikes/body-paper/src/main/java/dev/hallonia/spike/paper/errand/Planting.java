@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Pauses;
@@ -35,8 +35,8 @@ import org.bukkit.inventory.ItemStack;
  * @platform.neoforge crop-plant: BlockState.canSurvive(level, pos) and level.setBlockAndUpdate with the
  *     crop's default state, as the game's HarvestFarmland does. Not built.
  */
-final class Planting {
-    enum Result {
+public final class Planting {
+    public enum Result {
         /** The pack has nothing to plant it from. */
         NOTHING_TO_PLANT,
         /** The spot is taken, or the game says it cannot grow there. */
@@ -64,7 +64,7 @@ final class Planting {
      * the other plugins are asked about, as the owner, and what is planted, and no other is taken in its place. As
      * their listeners may change the spot, it is looked at again after a yes. {@code pauses} are the job's.
      */
-    static Result plant(Worker worker, Block spot, Material from, BlockData young, Pauses pauses) {
+    public static Result plant(Worker worker, Block spot, Material from, BlockData young, Pauses pauses) {
         Inventory pack = worker.pack().getInventory();
         int slot = pack.first(from);
         if (slot < 0) {
