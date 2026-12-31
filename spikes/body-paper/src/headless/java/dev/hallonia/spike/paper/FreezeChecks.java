@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.RecordKeeper;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
 import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import dev.hallonia.spike.paper.work.Worker;
 import java.io.FilterInputStream;
 import java.io.IOException;

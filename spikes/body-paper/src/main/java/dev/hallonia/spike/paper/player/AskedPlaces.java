@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.player;
 
 import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
@@ -72,7 +72,7 @@ import org.bukkit.inventory.ItemStack;
  * @platform.neoforge owner-plants-block: BlockEvent.EntityPlaceEvent with the owner's ServerPlayer as its entity and a
  *     snapshot of the spot. Not looked up in full, not built.
  */
-record AskedPlaces(Player owner) implements ProtectedPlaces {
+public record AskedPlaces(Player owner) implements ProtectedPlaces {
     @Override
     public boolean mayUse(Block block) {
         return whileHere(block, false,

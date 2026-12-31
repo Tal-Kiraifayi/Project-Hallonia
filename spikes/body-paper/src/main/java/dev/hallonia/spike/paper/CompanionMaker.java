@@ -10,6 +10,7 @@ import dev.hallonia.spike.paper.body.MannequinBody;
 import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.PackHandOver;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;

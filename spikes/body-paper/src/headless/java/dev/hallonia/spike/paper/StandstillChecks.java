@@ -16,6 +16,7 @@ import dev.hallonia.spike.paper.errand.SmeltErrand;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.GiveToOwner;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Worker;

@@ -30,6 +30,7 @@ import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
 import java.nio.file.Path;
 import java.time.InstantSource;
