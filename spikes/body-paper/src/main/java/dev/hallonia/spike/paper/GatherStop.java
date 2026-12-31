@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
+import dev.hallonia.spike.paper.work.ErrandEnding;
+import dev.hallonia.spike.paper.work.WorkArea;
+import dev.hallonia.spike.paper.work.Worker;
 import java.util.function.Consumer;
 
 /**

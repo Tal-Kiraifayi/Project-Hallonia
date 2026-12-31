@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.ComesIntoPack;
 import dev.hallonia.spike.core.SlotExchange;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.work.Toolbelt;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import java.util.Collections;
 import java.util.HashSet;

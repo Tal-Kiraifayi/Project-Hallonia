@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.WalkAllowance;
+import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.LoadedColumn;
 import dev.hallonia.spike.paper.world.Workplaces;

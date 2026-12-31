@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.world.LoadedColumn;
 import dev.hallonia.spike.paper.world.Workplaces;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;

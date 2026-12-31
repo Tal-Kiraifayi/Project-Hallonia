@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
+import dev.hallonia.spike.paper.work.ErrandEnding;
 import org.junit.jupiter.api.Test;
 
 /**

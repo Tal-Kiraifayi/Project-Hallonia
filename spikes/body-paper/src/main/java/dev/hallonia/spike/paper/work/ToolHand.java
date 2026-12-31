@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.work;
 
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
@@ -11,11 +11,11 @@ import org.bukkit.inventory.ItemStack;
  * put food in that hand, the hand is the meal's, and dressing the body now would take the food away
  * mid-bite.
  */
-final class ToolHand {
+public final class ToolHand {
     private ItemStack shown;
 
     /** Shows this tool in the main hand, or an empty hand for null. Does nothing if the hand shows it already. */
-    void hold(Worker worker, ItemStack tool) {
+    public void hold(Worker worker, ItemStack tool) {
         ItemStack wanted = tool == null ? ItemStack.empty() : tool.clone();
         EntityEquipment equipment = worker.body().getEquipment();
         if (!same(equipment.getItemInMainHand(), wanted)) {
@@ -25,7 +25,7 @@ final class ToolHand {
     }
 
     /** Puts back in the hands what the pack says they hold. Safe to call on several ticks in a row. */
-    void putAway(Worker worker) {
+    public void putAway(Worker worker) {
         if (shown != null && same(worker.body().getEquipment().getItemInMainHand(), shown)) {
             worker.pack().dress(worker.body());
         }

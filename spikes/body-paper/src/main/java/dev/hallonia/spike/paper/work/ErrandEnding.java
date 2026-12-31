@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.work;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import java.util.Objects;
@@ -10,10 +10,10 @@ import java.util.Objects;
  * {@code reason} is why it stopped and its {@code tally} what it got done; a crafting or smelting refusal has its reason
  * and an empty tally, a success an empty reason and what it did as its tally (the Epic 0 design, S0.2.3).
  *
- * @param code from the one table of stop reasons, {@link StopReasons}
+ * @param code from the one table of stop reasons, {@link dev.hallonia.spike.paper.StopReasons}
  */
-record ErrandEnding(ReasonCode code, String reason, String tally) {
-    ErrandEnding {
+public record ErrandEnding(ReasonCode code, String reason, String tally) {
+    public ErrandEnding {
         Objects.requireNonNull(code, "code");
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(tally, "tally");

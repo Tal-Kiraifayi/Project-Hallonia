@@ -17,6 +17,8 @@ import dev.hallonia.spike.paper.pack.GiveToOwner;
 import dev.hallonia.spike.paper.pack.Meal;
 import dev.hallonia.spike.paper.pack.PackHandOver;
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Toolbelt;
+import dev.hallonia.spike.paper.work.Worker;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;

@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import org.bukkit.Location;
 

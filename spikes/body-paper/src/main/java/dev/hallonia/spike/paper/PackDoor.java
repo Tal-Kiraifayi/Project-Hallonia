@@ -5,6 +5,7 @@ import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Toolbelt;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
