@@ -77,8 +77,8 @@ public final class KeptIdsFile implements KeptIds {
     }
 
     /**
-     * Best effort, and silent: this class has no log, and a leftover that stays is harmless (it is never read). One that
-     * cannot be removed does not stop the others.
+     * Best effort, and silent: this class has no log, and a leftover that stays is harmless (it is never read). One
+     * that cannot be removed does not stop the others.
      */
     private void removeLeftovers() {
         Pattern own = Pattern.compile(Pattern.quote(file.getFileName() + ".") + "\\d+\\.next");

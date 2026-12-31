@@ -141,7 +141,8 @@ class KeptIdsFileTest {
     }
 
     private static void makeOld(Path path) throws IOException {
-        Files.setLastModifiedTime(path, FileTime.from(Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
+        Instant old = Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60);
+        Files.setLastModifiedTime(path, FileTime.from(old));
     }
 
     private Path staged(String name, boolean old) throws IOException {
