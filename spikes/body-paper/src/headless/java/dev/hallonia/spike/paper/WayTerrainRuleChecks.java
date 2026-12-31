@@ -1,11 +1,15 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
+import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.paper.world.BlockTerrain;
+import dev.hallonia.spike.paper.world.WorldGround;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -40,6 +44,112 @@ final class WayTerrainRuleChecks {
                 new ClosedDoorBesideTheWay());
     }
 
+    /** After every other, so that no arena moves. */
+    static List<Check> last() {
+        return List.of(new OpenedWoodenDoorIsAWay());
+    }
+
+    /**
+     * The terrain as if opened, which a companion's search reads ({@code docs/doors-and-gates-design.md}, D1): six shut
+     * doors and gates in a row along x, 4 blocks apart and free on every side, all passed along x, hinges on the left,
+     * so that an open leaf lies on the cell's north edge ({@link ClosedDoorIsAWall}). The oak door is asked about once
+     * more as one that was refused.
+     */
+    private static final class OpenedWoodenDoorIsAWay extends TerrainAnswers {
+        private static final int OAK_DX = -10;
+        private static final int GATE_DX = 2;
+        private static final List<Material> DOORS = List.of(Material.OAK_DOOR, Material.BAMBOO_DOOR,
+                Material.CRIMSON_DOOR);
+        private static final List<Material> METAL_DOORS = List.of(Material.COPPER_DOOR, Material.IRON_DOOR);
+        private final List<Block> placed = new ArrayList<>();
+        private List<String> asPlaced;
+
+        @Override
+        public String id() {
+            return "way_terrain_opened_wooden_door_is_a_way";
+        }
+
+        @Override
+        public String claim() {
+            return "Read as if opened, shut oak, bamboo and crimson doors and a fence gate are stood in and passed"
+                    + " straight on, not across a corner and not through the open leaf; one that was refused, a copper"
+                    + " door and an iron door are not passed; and no block is changed by asking";
+        }
+
+        @Override
+        void build() {
+            int dx = OAK_DX;
+            for (Material kind : DOORS) {
+                door(kind, dx);
+                dx += 4;
+            }
+            Gate gate = (Gate) Material.OAK_FENCE_GATE.createBlockData();
+            gate.setFacing(BlockFace.EAST);
+            placed.add(arena.blockWithoutUpdates(GATE_DX, 1, 0, gate));
+            for (Material kind : METAL_DOORS) {
+                dx += 4;
+                door(kind, dx);
+            }
+            placed.forEach(block -> expectOpen(block, false, block.getType().name()));
+            asPlaced = placedNow();
+        }
+
+        private void door(Material kind, int dx) {
+            for (Bisected.Half half : Bisected.Half.values()) {
+                Door door = (Door) kind.createBlockData();
+                door.setFacing(BlockFace.EAST);
+                door.setHinge(Door.Hinge.LEFT);
+                door.setHalf(half);
+                Block block = arena.blockWithoutUpdates(dx, half == Bisected.Half.BOTTOM ? 1 : 2, 0, door);
+                expectBlock(block, kind, kind.name());
+                placed.add(block);
+            }
+        }
+
+        private List<String> placedNow() {
+            return placed.stream().map(block -> block.getBlockData().getAsString()).toList();
+        }
+
+        @Override
+        Terrain terrainToAsk() {
+            return asIfOpenedButFor(Set.of());
+        }
+
+        private Terrain asIfOpenedButFor(Set<Doors.Place> refused) {
+            return new WorldGround().terrainAsIfOpened(arena.world.getName(), refused).orElseThrow();
+        }
+
+        @Override
+        void ask() {
+            double feet = Arena.FLOOR_Y + 1.0;
+            int dx = OAK_DX;
+            for (Material kind : DOORS) {
+                isPassedStraightOn(kind.name(), dx, feet);
+                across(kind.name() + ", across the edge where its open leaf lies", dx, -1, 0, 1, feet, false);
+                dx += 4;
+            }
+            isPassedStraightOn("the gate", GATE_DX, feet);
+            for (Material kind : METAL_DOORS) {
+                dx += 4;
+                standsNot(kind.name() + ", in it", dx, 1, 0);
+                across(kind.name() + ", into it", dx - 1, 0, 1, 0, feet, false);
+            }
+            terrain = asIfOpenedButFor(Set.of(new Doors.Place(arena.world.getName(), new Cell(x(OAK_DX), y(1), z(0)))));
+            across("the oak door once refused, into it", OAK_DX - 1, 0, 1, 0, feet, false);
+            across("the bamboo door then, into it", OAK_DX + 3, 0, 1, 0, feet, true);
+            record("no block is changed by asking", placedNow().equals(asPlaced));
+        }
+
+        private void isPassedStraightOn(String what, int dx, double feet) {
+            stands(what + ", in it", dx, 1, 0, feet);
+            across(what + ", into it from the west", dx - 1, 0, 1, 0, feet, true);
+            across(what + ", out of it to the east", dx, 0, 1, 0, feet, true);
+            across(what + ", into it across a corner", dx - 1, 1, 1, -1, feet, false);
+            across(what + ", out of it across a corner", dx, 0, 1, 1, feet, false);
+            across(what + ", past it across a corner", dx - 1, 0, 1, 1, feet, false);
+        }
+    }
+
     /**
      * One rule's answers: the scene made at the start, every answer asked on the second tick, and each written with
      * whether it is the one expected. Heights are given as dy, from the bottom of the arena's floor block: a body on
@@ -51,13 +161,18 @@ final class WayTerrainRuleChecks {
         private final List<String> notes = new ArrayList<>();
         private boolean asExpected = true;
         Arena arena;
-        BlockTerrain terrain;
+        Terrain terrain;
 
         /** Makes the scene, by command. */
         abstract void build();
 
         /** Asks the port every question of the rule, with the answer expected written beside each. */
         abstract void ask();
+
+        /** The world as it stands, unless a check asks the other one. */
+        Terrain terrainToAsk() {
+            return new BlockTerrain(arena.world);
+        }
 
         @Override
         public int timeoutTicks() {
@@ -78,7 +193,7 @@ final class WayTerrainRuleChecks {
             if (!notStaged.isEmpty()) {
                 return Outcome.fail("cannot stage: " + String.join("; ", notStaged));
             }
-            terrain = new BlockTerrain(arena.world);
+            terrain = terrainToAsk();
             ask();
             String detail = String.join("; ", answers)
                     + (notes.isEmpty() ? "" : "; noted, not judged: " + String.join("; ", notes))
