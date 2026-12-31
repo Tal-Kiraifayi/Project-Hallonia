@@ -6,8 +6,8 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.LinkOption;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
@@ -31,8 +31,7 @@ import java.util.stream.Stream;
  * has its own name). Before a write, a leftover of that exact naming ({@code <record>.<digits>.next}) that is a plain
  * file and has not been changed for {@link #LEFTOVER_AFTER} is removed; any other name, a folder, a link and a younger
  * file (a write of this process or of a server still running) are left alone. After a power loss the last change can
- * be lost, as
- * with the game's own operator file: the folder's entry for the move is not forced to the disk.
+ * be lost, as with the game's own operator file: the folder's entry for the move is not forced to the disk.
  *
  * <p>One record serves one server over one data folder. Two servers or two demos sharing a folder are not supported:
  * each would take back the rights the other gave.
@@ -77,17 +76,27 @@ public final class KeptIdsFile implements KeptIds {
         }
     }
 
-    /** Best effort: a leftover that cannot be listed or removed is not a reason to refuse the write. */
+    /**
+     * Best effort, and silent: this class has no log, and a leftover that stays is harmless (it is never read). One that
+     * cannot be removed does not stop the others.
+     */
     private void removeLeftovers() {
         Pattern own = Pattern.compile(Pattern.quote(file.getFileName() + ".") + "\\d+\\.next");
         Instant old = Instant.now().minus(LEFTOVER_AFTER);
         try (Stream<Path> inFolder = Files.list(file.toAbsolutePath().getParent())) {
-            for (Path candidate : (Iterable<Path>) inFolder::iterator) {
-                if (own.matcher(candidate.getFileName().toString()).matches() && isOldPlainFile(candidate, old)) {
-                    Files.deleteIfExists(candidate);
-                }
+            inFolder.filter(candidate -> own.matcher(candidate.getFileName().toString()).matches())
+                    .forEach(candidate -> removeIfOldPlainFile(candidate, old));
+        } catch (IOException | RuntimeException notListed) {
+            // Left for the next write.
+        }
+    }
+
+    private static void removeIfOldPlainFile(Path candidate, Instant old) {
+        try {
+            if (isOldPlainFile(candidate, old)) {
+                Files.deleteIfExists(candidate);
             }
-        } catch (IOException | RuntimeException notCleaned) {
+        } catch (IOException | RuntimeException stays) {
             // Left for the next write.
         }
     }

@@ -7,9 +7,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -137,34 +140,90 @@ class KeptIdsFileTest {
         assertThrows(IOException.class, () -> new KeptIdsFile(file).read());
     }
 
+    private static void makeOld(Path path) throws IOException {
+        Files.setLastModifiedTime(path, FileTime.from(Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
+    }
+
     private Path staged(String name, boolean old) throws IOException {
         Path leftover = folder.resolve(name);
         Files.writeString(leftover, "half", StandardCharsets.UTF_8);
         if (old) {
-            Files.setLastModifiedTime(leftover, java.nio.file.attribute.FileTime.from(
-                    java.time.Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
+            makeOld(leftover);
         }
         return leftover;
+    }
+
+    private void writeRecord() throws IOException {
+        new KeptIdsFile(folder.resolve("record.txt")).write(Set.of(A));
     }
 
     @Test
     void anOldLeftoverOfTheRecordsOwnNamingGoesAtTheNextWrite() throws IOException {
         Path leftover = staged("record.txt.123456789.next", true);
-        new KeptIdsFile(folder.resolve("record.txt")).write(Set.of(A));
+        writeRecord();
         assertEquals(false, Files.exists(leftover));
+    }
+
+    @Test
+    void theRecordIsWrittenWhenAnOldLeftoverWentFirst() throws IOException {
+        staged("record.txt.123456789.next", true);
+        writeRecord();
         assertEquals(Set.of(A), new KeptIdsFile(folder.resolve("record.txt")).read());
     }
 
     @Test
-    void aYoungLeftoverAnotherNameAndAFolderAreLeftAlone() throws IOException {
+    void aYoungLeftoverStays() throws IOException {
         Path young = staged("record.txt.123456789.next", false);
+        writeRecord();
+        assertEquals(true, Files.exists(young));
+    }
+
+    @Test
+    void aFileOfAnotherRecordsNamingStays() throws IOException {
         Path other = staged("other.txt.123456789.next", true);
+        writeRecord();
+        assertEquals(true, Files.exists(other));
+    }
+
+    @Test
+    void aNameWithNoNumberStays() throws IOException {
         Path alike = staged("record.txt.abc.next", true);
-        Path folderNamedLikeIt = Files.createDirectory(folder.resolve("record.txt.5.next"));
-        Files.setLastModifiedTime(folderNamedLikeIt, java.nio.file.attribute.FileTime.from(
-                java.time.Instant.now().minus(KeptIdsFile.LEFTOVER_AFTER).minusSeconds(60)));
-        new KeptIdsFile(folder.resolve("record.txt")).write(Set.of(A));
-        assertEquals(List.of(true, true, true, true), List.of(Files.exists(young), Files.exists(other),
-                Files.exists(alike), Files.isDirectory(folderNamedLikeIt)));
+        writeRecord();
+        assertEquals(true, Files.exists(alike));
+    }
+
+    @Test
+    void aNameWithSomethingBeforeItStays() throws IOException {
+        Path before = staged("xrecord.txt.1.next", true);
+        writeRecord();
+        assertEquals(true, Files.exists(before));
+    }
+
+    @Test
+    void aNameWithSomethingAfterItStays() throws IOException {
+        Path after = staged("record.txt.1.next.bak", true);
+        writeRecord();
+        assertEquals(true, Files.exists(after));
+    }
+
+    @Test
+    void aFolderOfTheNamingStays() throws IOException {
+        Path inFolder = Files.createDirectory(folder.resolve("record.txt.5.next"));
+        makeOld(inFolder);
+        writeRecord();
+        assertEquals(true, Files.isDirectory(inFolder));
+    }
+
+    @Test
+    void aLinkOfTheNamingStaysAndSoDoesWhatItPointsAt() throws IOException {
+        Path target = staged("target.txt", true);
+        Path link = folder.resolve("record.txt.7.next");
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (IOException | UnsupportedOperationException noRights) {
+            Assumptions.assumeTrue(false, "no file links on this machine");
+        }
+        writeRecord();
+        assertEquals(List.of(true, true), List.of(Files.isSymbolicLink(link), Files.exists(target)));
     }
 }
