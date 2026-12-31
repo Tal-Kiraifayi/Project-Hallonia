@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.CompanionEvents.Event;
@@ -47,9 +47,10 @@ import java.util.function.Supplier;
  *   <li>Rows 6 and 13 are acted on from the table's answer, and so is row 14 for every event except an order: whatever
  *       the table answers for an ended errand that is not rows 4 to 5a, for time passed, and for the owner far that is
  *       not rows 2 to 3a, is handed as it is to the one route that says who is asked ({@link Escalate},
- *       {@link LoopCompanions#escalated}); nothing is decided here for them. Row 6 does not set the working off of the
- *       backlog going: nothing waits. An order the tables cannot weigh is escalated by its entry point as the fallback
- *       ({@link CompanionOrders}, {@link DemoCompanion#start}), because the triage table's answer is not an events-table
+ *       {@link dev.hallonia.spike.paper.LoopCompanions#escalated}); nothing is decided here for them. Row 6 does not
+ *       set the working off of the backlog going: nothing waits. An order the tables cannot weigh is escalated by
+ *       its entry point as the fallback ({@link dev.hallonia.spike.paper.CompanionOrders},
+ *       {@link dev.hallonia.spike.paper.DemoCompanion#start}), because the triage table's answer is not an events-table
  *       decision: {@code triage} folds every answer it cannot carry out into one, and the entry point hands on row
  *       14.</li>
  * </ul>
@@ -71,11 +72,12 @@ import java.util.function.Supplier;
  *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
  * the table does not know, is answered as not weighed, never guessed at. Whoever gave the order escalates it: the owner
- * who typed it hears that it cannot be weighed, and the AI's order is refused ({@link CompanionOrders}).
+ * who typed it hears that it cannot be weighed, and the AI's order is refused
+ * ({@link dev.hallonia.spike.paper.CompanionOrders}).
  *
  * <p>Known limits: Paper only, as the rest of the demo companion. Nothing here survives a restart.
  */
-final class Workload implements WorkView {
+public final class Workload implements WorkView {
     private final CurrentErrand current;
     private final Backlog<WaitingJob> backlog = new Backlog<>();
     /** What the owner is told, with the name of the companion whose work it is, which every line carries. */
@@ -99,8 +101,8 @@ final class Workload implements WorkView {
      * {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check.
      * {@code currentWorker}: what the companion's current body works with, which changes only when a new body is made.
      */
-    Workload(TriageLines lines, Owner owner, Consumer<String> say, Escalate escalate, TableAnswers answers,
-             CompanionEvents.Table table, Supplier<Worker> currentWorker) {
+    public Workload(TriageLines lines, Owner owner, Consumer<String> say, Escalate escalate, TableAnswers answers,
+                    CompanionEvents.Table table, Supplier<Worker> currentWorker) {
         this.lines = lines;
         this.owner = owner;
         this.say = say;
@@ -138,10 +140,11 @@ final class Workload implements WorkView {
      * full, ends early. With a crop harvested and its seed not yet planted it is kept instead, the owner is told so,
      * and it is obeyed when that step is over. {@code standing} is what makes the companion follow or hold, run when
      * the order is obeyed. Empty if the triage table did not weigh it, the owner told nothing here: whoever gave the
-     * order says who is told what ({@link CompanionOrders}); otherwise the outcome, with what it did to the work in
-     * hand, the job first, then the errand that waited for it (loop contract, section 3).
+     * order says who is told what ({@link dev.hallonia.spike.paper.CompanionOrders});
+     * otherwise the outcome, with what it did to the work in hand, the job first, then the errand that waited
+     * for it (loop contract, section 3).
      */
-    Optional<WorkOutcome> obey(String orderWord, Runnable standing) {
+    public Optional<WorkOutcome> obey(String orderWord, Runnable standing) {
         Worker worker = currentWorker.get();
         Decision decision = triage(orderWord);
         switch (decision) {
@@ -177,7 +180,7 @@ final class Workload implements WorkView {
      * going to bed, the plot then left as it is; a meal does not end the wait. One that throws does not stop those
      * after it, so nothing is left to overtake an order given later; the first throw is thrown again at the end.
      */
-    void carryOutWhatWaits() {
+    public void carryOutWhatWaits() {
         TickParts steps = new TickParts();
         while (!afterThePlot.isEmpty()) {
             steps.run(afterThePlot.remove());
@@ -221,7 +224,7 @@ final class Workload implements WorkView {
      * is weighed again in its turn, against what is in hand then. Empty if the triage table did not weigh it, the owner
      * told nothing here: whoever gave the order says who is told what.
      */
-    Optional<WorkOutcome> schedule(Errand errand) {
+    public Optional<WorkOutcome> schedule(Errand errand) {
         Decision decision = triage(errand.orderWord());
         if (!takesOn(decision)) {
             return Optional.empty();
@@ -250,7 +253,8 @@ final class Workload implements WorkView {
     }
 
     /**
-     * Asked by the request screen before it moves anything for an errand ({@link DemoCompanion#roomForAnErrand}).
+     * Asked by the request screen before it moves anything for an errand
+     * ({@link dev.hallonia.spike.paper.DemoCompanion#roomForAnErrand}).
      * With room, true. With none, the order is weighed as {@link #schedule} weighs it, once, and if the table takes
      * it on, it is refused as {@link #takeOn} refuses it: the owner told once. If the table does not weigh it, true:
      * {@link #schedule} then answers as it always did. The exception: while an order waits for the seed of the plot in
@@ -258,7 +262,7 @@ final class Workload implements WorkView {
      * hand, so there may be room by then. A hand-over is put off then (false, the owner told that the plot is being
      * finished and to ask again); an errand that needs none of the owner's items goes on to {@link #schedule}.
      */
-    boolean roomBeforeMovingFor(String orderWord) {
+    public boolean roomBeforeMovingFor(String orderWord) {
         if (hasRoomForANewErrand()) {
             return true;
         }
@@ -298,7 +302,7 @@ final class Workload implements WorkView {
     }
 
     /** One tick of work on the errand in hand. Call only with one in hand. */
-    void work() {
+    public void work() {
         Worker worker = currentWorker.get();
         if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
             return;
@@ -355,14 +359,14 @@ final class Workload implements WorkView {
      * With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. This
      * carries out E-06 rows 5 and 5a over the ticks after an errand ended, as the owner comes near each waiting job.
      */
-    void idle() {
+    public void idle() {
         Worker worker = currentWorker.get();
         if (workingOffBacklog) {
             takeUpWaiting(worker, false);
         }
     }
 
-    void pause() {
+    public void pause() {
         current.pause(currentWorker.get());
     }
 
@@ -371,7 +375,7 @@ final class Workload implements WorkView {
      * named beside the one taken up is one {@code told_out_of_range}; with none taken up, those lines are the outcome's own.
      * Behind a follow or hold that waits for a seed it waits its turn.
      */
-    WorkOutcome resume() {
+    public WorkOutcome resume() {
         return waitsForSeed()
                 ? waitBehind(this::backToWaitingJobs, "go back to their waiting jobs")
                 : backToWaitingJobs();
@@ -437,7 +441,7 @@ final class Workload implements WorkView {
      * follow or hold that waited for a seed included. What waits is forgotten first: an errand that throws as it is put
      * down must not carry an order, or a job, over a death or a putting away. What was thrown goes on to the caller.
      */
-    void forgetAll() {
+    public void forgetAll() {
         next = null;
         afterThePlot.clear();
         workingOffBacklog = false;

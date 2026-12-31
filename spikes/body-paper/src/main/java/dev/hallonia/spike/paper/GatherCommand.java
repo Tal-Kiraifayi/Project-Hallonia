@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.workload.Workload;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

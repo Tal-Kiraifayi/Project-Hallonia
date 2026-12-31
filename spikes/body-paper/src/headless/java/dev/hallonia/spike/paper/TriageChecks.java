@@ -2,10 +2,13 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
+import dev.hallonia.spike.paper.workload.WaitingJob;
+import dev.hallonia.spike.paper.workload.WorkOutcome;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.Arrays;

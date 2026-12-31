@@ -20,6 +20,7 @@ import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.settings.LoopSettingsFile;

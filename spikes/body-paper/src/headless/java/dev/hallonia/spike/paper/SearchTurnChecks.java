@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.WayTurns;
+import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.HashMap;

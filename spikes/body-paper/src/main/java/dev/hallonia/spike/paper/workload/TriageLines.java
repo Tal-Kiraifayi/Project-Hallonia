@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.Compass;
@@ -17,13 +17,13 @@ import org.bukkit.Location;
  * sentence each, saying what happened, what is left undone and what it needs (heuristic X2). Made once with the
  * companion's name, which each line carries.
  */
-final class TriageLines {
+public final class TriageLines {
     private static final String RESUME_OR_DROP = "/companion resume sends them back, /companion drop forgets it.";
 
     /** The name of the companion the lines are about. */
     private final String name;
 
-    TriageLines(String name) {
+    public TriageLines(String name) {
         this.name = name;
     }
 

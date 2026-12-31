@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.companion;
 
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.world.FollowSteering;
@@ -13,7 +13,7 @@ import org.bukkit.Location;
  * all, its owner being out of every reach or beyond its search with no way nearer. The log gets where it stands
  * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
  */
-final class NoWayNotice {
+public final class NoWayNotice {
     /** Both are filled with where it waits, as whole-block coordinates. */
     private static final String NO_WAY = " cannot find a way to you. They wait at %d %d %d.";
     private static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
@@ -25,7 +25,7 @@ final class NoWayNotice {
     private boolean toldNoWay;
     private boolean toldBehind;
 
-    NoWayNotice(String name, Owner owner, Consumer<String> say) {
+    public NoWayNotice(String name, Owner owner, Consumer<String> say) {
         this.name = name;
         this.owner = owner;
         this.say = say;
@@ -63,7 +63,7 @@ final class NoWayNotice {
      * It cannot keep up, standing at this place, for this reason: said once, as above. Its body unloaded with its
      * chunk while it followed an owner out of its reach says it here, since no tick of its steering may come to say it.
      */
-    void leftBehind(Location bodyAt, String why) {
+    public void leftBehind(Location bodyAt, String why) {
         if (!toldBehind) {
             toldBehind = true;
             log("cannot keep up", bodyAt, why);

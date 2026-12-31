@@ -15,6 +15,7 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import java.util.Collections;

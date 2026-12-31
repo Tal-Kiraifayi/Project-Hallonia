@@ -10,8 +10,8 @@ import org.bukkit.Location;
  * Work a companion does on its own while nothing more urgent is going on: gathering, crafting, a task.
  * A companion has at most one errand in hand. A fight, a meal, or its owner going to bed comes first: the
  * errand is paused and picked up again afterwards. A new order is weighed against it
- * ({@link dev.hallonia.spike.paper.Workload}): the errand may be set aside on the backlog, as it is, and taken up
- * again later, carrying on from where it was.
+ * ({@link dev.hallonia.spike.paper.workload.Workload}): the errand may be set aside on the backlog, as it is, and
+ * taken up again later, carrying on from where it was.
  * The companion's death ends it.
  *
  * <p>An errand that is never in the middle of a piece of work it must finish (crafting, smelting) keeps the

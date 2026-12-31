@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopLines;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.PersonText;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.settings.LoopSettingsFile;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;

@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.core.loop.QueueChange;
 import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Worker;

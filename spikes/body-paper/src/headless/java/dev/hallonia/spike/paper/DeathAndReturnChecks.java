@@ -5,6 +5,7 @@ import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.core.TimeAway;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;

@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.paper.companion.HungerUpkeep;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.pack.CompanionPack;

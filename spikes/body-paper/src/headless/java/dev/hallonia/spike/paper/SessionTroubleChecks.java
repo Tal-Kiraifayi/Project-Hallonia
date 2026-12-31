@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.PassingOwner;
 import dev.hallonia.spike.paper.owner.SeatedOwner;

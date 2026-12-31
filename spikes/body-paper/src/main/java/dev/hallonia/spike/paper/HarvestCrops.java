@@ -11,6 +11,7 @@ import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
+import dev.hallonia.spike.paper.workload.Workload;
 import dev.hallonia.spike.paper.world.Crops;
 import java.util.ArrayList;
 import java.util.HashSet;
