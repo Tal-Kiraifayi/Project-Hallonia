@@ -110,7 +110,7 @@ Each pull request changes no behaviour, but for the exception in D7. Each is sho
 
 Both need a run of the server checks, so neither can be finished while the computer that runs them is in use.
 
-The [door design](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/373) puts its rule beside `WayRound` and waits for pull request 2.
+The [door design](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/373) puts its rule beside `WayRound` and waited for pull request 2; it is built on Paper since (issue 45).
 
 ## 5. What was weighed
 

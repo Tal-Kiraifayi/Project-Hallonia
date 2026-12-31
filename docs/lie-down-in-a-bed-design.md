@@ -53,7 +53,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 - A walk that is left unfinished ends with `forgetTheWayRound()` too, as the fetching of drops does (`TreeDrops.pause`), so that following does not take over the way to the bed.
 - Superseded 2026-12-26 (issue 417): it lies down in a bed only; with no post to get to either it stands guard where it is, awake, in water too. That last resort can still be in an exit, or beside the owner's bed where the owner gets up. Before: place 3 is today's answer to a bed in a nook, and moves the body nowhere. In the air it waits to land. In water, shallow or deep, it stays awake (`steering.stop()` on each tick keeps it afloat), where today it lies down in the water. A body that hangs in a cobweb or on a ladder, off the ground, stays awake too.
 - Superseded 2026-12-26 (issue 417): the post is read on every tick; built over, another is chosen. Before: **the floor is read on every tick too.** If one of its two blocks is no longer clear floor, it chooses again: the other side if that is clear, else place 3.
-- Not chosen: stay up when there is no way. An empty bed in the next room, behind a shut door, is common, and it would then stand all night beside a free floor.
+- Not chosen: stay up when there is no way. An empty bed in the next room, behind a shut door, is common (written before a companion opened doors, issue #45), and it would then stand all night beside a free floor.
 - **One side of a bed is tried.** With no way to the nearest side that bed is given up, though another side might have been reached. (Until the owner's answer of 2026-12-26 only one bed was tried.) The cells round a bed nearly always lie in one room, and the floor answers the rest. Not chosen: a search for every side of every bed.
 
 **D5. The bed is read on every tick, and marked only as the companion lies down in it.**
@@ -111,7 +111,7 @@ Two ways were compared:
 
 **Unchanged:** when it goes to bed and when it gets up, the fight before the sleep, the pose, how far it looks for a bed, and the night: a companion is not counted for skipping it.
 
-**A limit of this design:** with only one player on the server the night can pass about 5 seconds after they lie down, so a companion from far off may arrive too late to lie down. It holds nobody up (heuristic D2). When doors are built (issue #45), a bed behind a shut door may become a bed with a way to it; nothing here changes for that. The way to one bed may lead over another, as it may today.
+**A limit of this design:** with only one player on the server the night can pass about 5 seconds after they lie down, so a companion from far off may arrive too late to lie down. It holds nobody up (heuristic D2). Since issue #45 a bed behind a shut wooden door or fence gate that the owner may open is a bed with a way to it (Hypothesis until its server run); nothing else here changes for that. The way to one bed may lead over another, as it may today.
 
 **Standards:** the way-finding and the walk are used as they are (Adopt). Where to lie down from is a rule of the game, for which there is no outside standard; the game's own range is made stricter to fit the ruling (Adapt).
 

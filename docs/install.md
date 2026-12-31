@@ -113,15 +113,24 @@ The game's own limits for you hold for your companion too, by your game mode at 
 | You are in adventure mode | Uses blocks. Breaks only what the item in your main hand may break, and plants only a seed that may be placed on that ground |
 | You are a spectator | Uses, breaks, plants and picks up nothing |
 
-A companion opens no doors and no fence gates: a closed one is a wall to it, so no plugin is asked. If there is no
-other way to you while it follows, it says that it cannot find a way.
+On its way to you your companion opens wooden doors and fence gates, and closes them behind it; also one that you went
+through and left open. It asks for you first, as if you had clicked the door. Iron doors, copper doors and trapdoors
+stay shut.
+
+| When | What your companion does at a closed door |
+|---|---|
+| You may not open it | Leaves it shut, looks for another way and, with none, tells you once: "Ranger may not open a door on the way to you: this place is protected, or you may not build here. They wait at 10 64 20." It asks about that door again after five minutes, or at once after `/companion come` |
+| You hold a golden shovel, a stick or a sign, in either hand | Waits there and says nothing, as a click with one of these can claim land or place the sign. It goes on as soon as you put it away |
+| You are offline or in another world | Leaves it shut |
+
+The doors have not been tried on a running server yet.
 
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.
 
 It ran beside one real protection plugin (GriefPrevention) in one play by an AI agent, which passed 12 of the first
 23 [manual cases](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try; the beds and four others
-were not run, nor were the three cases added since for the game's own limits. Treat protected land as not
+were not run, nor were the seven cases added since for the game's own limits and for doors. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
 ## Good to know
