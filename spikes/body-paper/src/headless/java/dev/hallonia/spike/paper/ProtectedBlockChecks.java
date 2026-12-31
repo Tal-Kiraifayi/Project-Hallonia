@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.Worker;

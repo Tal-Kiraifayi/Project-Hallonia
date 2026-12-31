@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.companion.HungerUpkeep;
 import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;

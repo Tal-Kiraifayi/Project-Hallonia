@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.core.PartTrouble;
 import dev.hallonia.spike.core.Triage;

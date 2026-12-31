@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -8,10 +8,11 @@ import java.util.function.Consumer;
 /**
  * Carries out who is asked about what the companion events table escalated (spike E-06, section 5, rows 6, 13 and 14).
  * Who is asked is the core's to say ({@link Escalation#whoIsAsked}), from the table's answer and whether an AI drives the
- * companion; this only carries the answer out. Both sides of {@link LoopCompanions} route through here, the loop's and
- * the one with no loop. Nothing here asks where the companion is.
+ * companion; this only carries the answer out. Both sides of
+ * {@link dev.hallonia.spike.paper.LoopCompanions} route through here, the loop's and the one with no loop. Nothing here
+ * asks where the companion is.
  */
-final class EscalationRoute {
+public final class EscalationRoute {
     private EscalationRoute() {
     }
 
@@ -23,13 +24,13 @@ final class EscalationRoute {
      * @param toTheOwner asks the owner in chat: through the loop where there is one, which writes the decision log's
      *     line for it (S0.2.5, criterion 9), and then {@link #askOwner}
      */
-    static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised,
-                      boolean driven, Consumer<Asked.TheAi> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
+    public static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised,
+                             boolean driven, Consumer<Asked.TheAi> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
         carryOut(Escalation.whoIsAsked(decision, raised, driven), toTheAi, toTheOwner);
     }
 
     /** As {@link #carryOut(Asked, Consumer, Consumer)}, the owner asked here directly. */
-    static void carryOut(CompanionVoice companion, Asked asked, Consumer<Asked.TheAi> toTheAi) {
+    public static void carryOut(CompanionVoice companion, Asked asked, Consumer<Asked.TheAi> toTheAi) {
         carryOut(asked, toTheAi, theOwner -> askOwner(companion, theOwner));
     }
 
@@ -52,7 +53,7 @@ final class EscalationRoute {
      * companion's name and the order word. The route above, and the loop for a {@code no_row_matches} that found no AI
      * after all (loop contract, N7 and section 6), both come here.
      */
-    static void askOwner(CompanionVoice companion, Asked.TheOwner asked) {
+    public static void askOwner(CompanionVoice companion, Asked.TheOwner asked) {
         companion.tellOwner(new TriageLines(companion.name()).cannotWeigh(asked.orderWord()));
     }
 }

@@ -33,7 +33,7 @@ Each event was placed with this rule, applied in order, first match wins:
 - **No match:** `ASK_OWNER`: "do nothing, and tell the owner it does not know how to weigh that order". That is functional escalation.
 - **Tests:** unit-tested in `core`, so CI runs them ([decision 3](decisions/0003-server-checks-stay-out-of-ci.md)).
 
-Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape. (As found on 2026-12-06. Since 2026-12-07 the first is rows 2, 3 and 3a of the table in section 5; the second is still code.)
+Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape. (As found on 2026-12-06. Since 2026-12-07 the first is rows 2, 3 and 3a of the table in section 5; the second is still code.)
 
 **Consequence:** the spike does not need a new mechanism. It extends the same pattern from one event (a new order) to the others. **Adopt** DMN decision tables with hit policy First, as Triage already does.
 

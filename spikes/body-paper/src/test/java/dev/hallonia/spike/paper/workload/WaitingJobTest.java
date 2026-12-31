@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -148,7 +148,7 @@ class WaitingJobTest {
 
         @Override
         public dev.hallonia.spike.paper.owner.ProtectedPlaces protectedPlaces() {
-            return ScriptedPlaces.OPEN;
+            return dev.hallonia.spike.paper.ScriptedPlaces.OPEN;
         }
 
         @Override

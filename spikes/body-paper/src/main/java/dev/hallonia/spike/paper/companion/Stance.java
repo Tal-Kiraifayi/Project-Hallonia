@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.companion;
 
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.work.WorkArea;
@@ -12,12 +12,12 @@ import org.bukkit.entity.Mannequin;
  * their post, being put beside their owner, and the leash a fight keeps to. It keeps no body: each call is given the
  * body and its steering.
  */
-final class Stance {
-    enum Order {
+public final class Stance {
+    public enum Order {
         FOLLOW, HOLD;
 
         /** The word the owner gives it by, which the triage table knows it by. */
-        String word() {
+        public String word() {
             return name().toLowerCase(Locale.ROOT);
         }
     }
@@ -25,20 +25,20 @@ final class Stance {
     private final Owner owner;
     private Order order = Order.FOLLOW;
 
-    Stance(Owner owner) {
+    public Stance(Owner owner) {
         this.owner = owner;
     }
 
-    Order order() {
+    public Order order() {
         return order;
     }
 
-    boolean isFollowing() {
+    public boolean isFollowing() {
         return order == Order.FOLLOW;
     }
 
     /** The order from now on, once the work in hand has been weighed against it and it was obeyed. */
-    void obeyed(Order newOrder) {
+    public void obeyed(Order newOrder) {
         order = newOrder;
     }
 
@@ -47,7 +47,7 @@ final class Stance {
      * found no way or cannot keep up. It is never put beside its owner while it follows (owner, 2026-12-05, on
      * following: "Ranger should not be teleporting to me").
      */
-    void followOrHold(Mannequin body, FollowSteering steering, NoWayNotice noWay) {
+    public void followOrHold(Mannequin body, FollowSteering steering, NoWayNotice noWay) {
         if (order == Order.HOLD) {
             steering.stop();
         } else {
@@ -59,12 +59,12 @@ final class Stance {
     /**
      * Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved.
      */
-    boolean moveTo(Location place, FollowSteering steering) {
+    public boolean moveTo(Location place, FollowSteering steering) {
         return place != null && steering.putAt(place);
     }
 
     /** A fight never pulls the companion further from its owner than this; past it, following wins. */
-    boolean ownerWithinLeash(Mannequin body) {
+    public boolean ownerWithinLeash(Mannequin body) {
         Location at = owner.location();
         return at.getWorld() == body.getWorld()
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
@@ -75,7 +75,7 @@ final class Stance {
      * to it, and the way-finding's own budget bounds the walk (owner, 2026-12-26, a free bed within 30 blocks of
      * theirs).
      */
-    boolean ownerInTheWorld(Mannequin body) {
+    public boolean ownerInTheWorld(Mannequin body) {
         return owner.location().getWorld() == body.getWorld();
     }
 }

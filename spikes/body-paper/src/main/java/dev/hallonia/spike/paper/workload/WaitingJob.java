@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.work.Errand;
@@ -11,7 +11,7 @@ import org.bukkit.Location;
  * or else where the companion stood when it set the errand aside. It is taken up again only when that place
  * is within the companion's search range of its owner, so that it is never sent back to work far from them.
  */
-final class WaitingJob {
+public final class WaitingJob {
     private final Errand errand;
     private final Location setAsideAt;
     private boolean ownerToldWhereItWaits;
@@ -21,11 +21,11 @@ final class WaitingJob {
         this.setAsideAt = setAsideAt.clone();
     }
 
-    Errand errand() {
+    public Errand errand() {
         return errand;
     }
 
-    Location place() {
+    public Location place() {
         return errand.partDone().map(Errand.PartDone::place).orElse(setAsideAt).clone();
     }
 

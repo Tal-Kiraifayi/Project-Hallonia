@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;

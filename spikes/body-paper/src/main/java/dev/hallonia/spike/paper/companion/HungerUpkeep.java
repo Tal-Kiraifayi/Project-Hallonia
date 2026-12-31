@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.companion;
 
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerDifficulty;
@@ -48,7 +48,7 @@ import org.bukkit.potion.PotionEffectType;
  * @platform.neoforge hunger-world-rules: level.getDifficulty() and getGameRules().get(GameRules.NATURAL_HEALTH_REGENERATION).
  *     Not built.
  */
-final class HungerUpkeep {
+public final class HungerUpkeep {
     /** jumpFromGround gives a body 0.42 upwards, which reads as 0.33 one tick later; a step up a slab gives none. */
     private static final double JUMP_LIFT = 0.2;
 
@@ -63,7 +63,7 @@ final class HungerUpkeep {
     private int lastFoodLevel;
     private Hunger.State lastState = Hunger.State.STEADY;
 
-    HungerUpkeep(String name, Hunger hunger, Consumer<String> say, Consumer<String> tellOwner) {
+    public HungerUpkeep(String name, Hunger hunger, Consumer<String> say, Consumer<String> tellOwner) {
         this.name = name;
         this.hunger = hunger;
         this.say = say;
@@ -72,7 +72,7 @@ final class HungerUpkeep {
     }
 
     /** Call when the companion has a new body, or its body was put somewhere without walking there. */
-    void forgetMovement() {
+    public void forgetMovement() {
         lastPosition = null;
     }
 
@@ -80,13 +80,13 @@ final class HungerUpkeep {
      * Call when the hunger was set by another's ({@link Hunger#takeOver}): what it last read is what it reads now, and
      * its state is the other's, so that the first tick reports no change that never happened, nor tells the owner so.
      */
-    void adopted(HungerUpkeep old) {
+    public void adopted(HungerUpkeep old) {
         lastFoodLevel = hunger.foodLevel();
         lastState = old.lastState;
     }
 
     /** Call when the hunger was set from the stored record: the first tick reports no change that never happened. */
-    void restored() {
+    public void restored() {
         lastFoodLevel = hunger.foodLevel();
     }
 
@@ -100,7 +100,7 @@ final class HungerUpkeep {
     }
 
     /** Call once a tick, before the steering decides this tick's movement. */
-    void tick(Mannequin body, FollowSteering steering) {
+    public void tick(Mannequin body, FollowSteering steering) {
         chargeMovement(body, steering);
         chargeHungerEffect(body);
         boolean naturalRegeneration = naturalRegeneration(body.getWorld());
@@ -111,13 +111,13 @@ final class HungerUpkeep {
     }
 
     /** Which branch the game's food tick is on for this body now: fast healing, healing, steady or starving. */
-    static Hunger.State stateOf(Hunger hunger, Mannequin body) {
+    public static Hunger.State stateOf(Hunger hunger, Mannequin body) {
         double maxHealth = body.getAttribute(Attribute.MAX_HEALTH).getValue();
         return hunger.state(naturalRegeneration(body.getWorld()), body.getHealth() < maxHealth);
     }
 
     /** What the hunger and the body's health read now, for a person. */
-    static String describe(Hunger hunger, Mannequin body) {
+    public static String describe(Hunger hunger, Mannequin body) {
         World world = body.getWorld();
         double maxHealth = body.getAttribute(Attribute.MAX_HEALTH).getValue();
         Hunger.State state = hunger.state(naturalRegeneration(world), body.getHealth() < maxHealth);

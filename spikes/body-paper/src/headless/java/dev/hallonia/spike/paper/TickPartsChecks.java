@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackHandOver;
 import dev.hallonia.spike.paper.work.Errand;

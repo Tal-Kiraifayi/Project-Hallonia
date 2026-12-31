@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.companion;
 
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -12,17 +12,17 @@ import java.util.function.Consumer;
  * takes the place of another, one made fresh, one as its record has it) never goes through here. The operator's own
  * {@code /companion kit} is not here either: it stays, as a command.
  */
-enum StartingItems {
+public enum StartingItems {
     /** The iron kit and 8 bread: the demo's and the checks' companions, which the checks and the test servers rely on. */
     KIT_AND_BREAD {
         @Override
-        void give(CompanionPack pack, Owner owner, Consumer<String> say) {
+        public void give(CompanionPack pack, Owner owner, Consumer<String> say) {
             pack.giveIronKit(owner, say);
             pack.giveRations();
         }
 
         @Override
-        Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say) {
+        public Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say) {
             CompanionPack staged = new CompanionPack(name);
             give(staged, owner, say);
             return Optional.of(staged);
@@ -35,23 +35,23 @@ enum StartingItems {
      */
     NOTHING {
         @Override
-        void give(CompanionPack pack, Owner owner, Consumer<String> say) {
+        public void give(CompanionPack pack, Owner owner, Consumer<String> say) {
         }
 
         @Override
-        Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say) {
+        public Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say) {
             return Optional.of(new CompanionPack(name));
         }
     };
 
     /** The one place a mode says what its new companions start with. */
-    static StartingItems of(StartMode mode) {
+    public static StartingItems of(StartMode mode) {
         return mode == StartMode.NORMAL ? NOTHING : KIT_AND_BREAD;
     }
 
     /** Puts a new companion's starting items into its own, new pack. */
-    abstract void give(CompanionPack pack, Owner owner, Consumer<String> say);
+    public abstract void give(CompanionPack pack, Owner owner, Consumer<String> say);
 
     /** The pack a companion that starts anew, with no record, gets in place of the one it has. */
-    abstract Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say);
+    public abstract Optional<CompanionPack> replacementPack(String name, Owner owner, Consumer<String> say);
 }

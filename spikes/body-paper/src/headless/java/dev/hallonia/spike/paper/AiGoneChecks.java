@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.paper.companion.Stance;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
