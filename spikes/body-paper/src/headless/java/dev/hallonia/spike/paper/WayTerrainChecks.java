@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Steps;
+import dev.hallonia.spike.paper.world.BlockTerrain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Reach;
+import dev.hallonia.spike.paper.world.Tree;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;

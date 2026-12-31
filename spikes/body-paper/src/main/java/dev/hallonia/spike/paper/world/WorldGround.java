@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Ground;
@@ -24,7 +24,7 @@ import org.bukkit.World;
  *     a world that is not loaded. Asked while a body gone with its chunk waits where it stood. Tested headless
  *     (demo_unloaded_body_comes_back_where_it_stood).
  */
-final class WorldGround implements Ground {
+public final class WorldGround implements Ground {
     @Override
     public Optional<Terrain> terrainOf(String world) {
         return Optional.ofNullable(Bukkit.getWorld(world)).map(BlockTerrain::new);

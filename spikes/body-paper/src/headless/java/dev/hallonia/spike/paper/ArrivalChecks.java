@@ -7,6 +7,8 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.paper.owner.Locations;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import dev.hallonia.spike.paper.world.WorldGround;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;

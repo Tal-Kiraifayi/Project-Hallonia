@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.server.ServerTickStartEvent;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;

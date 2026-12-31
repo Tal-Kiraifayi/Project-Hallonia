@@ -17,6 +17,8 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import dev.hallonia.spike.paper.world.BlockTerrain;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Gait;
+import dev.hallonia.spike.paper.world.Walker;
 import java.util.List;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;

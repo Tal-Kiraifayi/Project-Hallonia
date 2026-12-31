@@ -7,6 +7,7 @@ import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

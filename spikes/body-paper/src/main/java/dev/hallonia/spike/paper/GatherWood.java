@@ -9,6 +9,8 @@ import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import dev.hallonia.spike.paper.world.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.world;
 
 import java.util.Comparator;
 import java.util.Set;
@@ -18,7 +18,7 @@ import org.bukkit.block.data.Ageable;
  * @platform.neoforge crop-search: CropBlock.isMaxAge(state), and the seed from the block's own item with
  *     ItemTags.VILLAGER_PLANTABLE_SEEDS, as the game's HarvestFarmland does. Not built.
  */
-final class Crops {
+public final class Crops {
     private static final int SEARCH_UP_AND_DOWN = 4;
 
     private Crops() {
@@ -28,7 +28,7 @@ final class Crops {
      * The ripe crop nearest to {@code from}, among those within {@code range} blocks of {@code centre} and
      * not in {@code skip}. Null if there is none.
      */
-    static Block nearestRipe(Location from, Location centre, double range, Set<Block> skip) {
+    public static Block nearestRipe(Location from, Location centre, double range, Set<Block> skip) {
         Block middle = centre.getBlock();
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
@@ -52,7 +52,7 @@ final class Crops {
      * True for a ripe crop a villager would harvest. A block whose column is not loaded is not ripe, and nothing in it is
      * read ({@link LoadedColumn}): asked of every block the search covers, and of the chosen plot each harvest tick.
      */
-    static boolean isRipe(Block block) {
+    public static boolean isRipe(Block block) {
         return LoadedColumn.isLoaded(block)
                 && Tag.CROPS.isTagged(block.getType())
                 && block.getRelative(0, -1, 0).getType() == Material.FARMLAND
@@ -62,7 +62,7 @@ final class Crops {
     }
 
     /** The item that plants this crop: wheat seeds for wheat, a carrot for carrots. */
-    static Material seedFor(Material crop) {
+    public static Material seedFor(Material crop) {
         return crop.createBlockData().getPlacementMaterial();
     }
 }

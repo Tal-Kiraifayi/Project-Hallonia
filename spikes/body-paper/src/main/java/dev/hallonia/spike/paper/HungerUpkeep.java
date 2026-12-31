@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerDifficulty;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.Difficulty;

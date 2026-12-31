@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.Location;

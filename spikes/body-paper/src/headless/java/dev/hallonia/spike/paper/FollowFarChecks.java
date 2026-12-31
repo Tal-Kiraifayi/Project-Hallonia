@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.TimeAway;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;

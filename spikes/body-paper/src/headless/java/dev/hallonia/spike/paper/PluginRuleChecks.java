@@ -5,6 +5,7 @@ import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.Meal;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Material;

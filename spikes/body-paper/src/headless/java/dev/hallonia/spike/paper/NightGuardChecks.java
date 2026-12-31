@@ -19,6 +19,8 @@ import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import dev.hallonia.spike.paper.world.BlockTerrain;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

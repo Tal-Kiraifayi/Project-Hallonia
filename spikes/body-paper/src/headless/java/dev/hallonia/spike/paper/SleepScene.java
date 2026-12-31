@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

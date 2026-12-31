@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
+import dev.hallonia.spike.paper.world.BlockTerrain;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
