@@ -28,15 +28,15 @@ run, of 12.** No person has played it.
 **Run 2.** Played by an AI agent on the owner's word; no person has played it. Build: `main` at 930f2a5c, version
 0.1.0, `hallonia.jar` with SHA-256 `365f7165b3da7b8e7b70a56a9805f1a99b1368de7015216e37af777f22e5a763`. Paper 26.3
 build 273, an unmodded client, a direct connection on the same machine, and Hallonia alone, with no demo flag and no
-config on the first start. The world was a copy of a world that was played in earlier test sessions. What the
-console staged: the player came in in creative mode (the cause was not looked into) and was set to survival; the
-sword, shield, bed and spawn, the mobs moved near and the damage of NS-04 and NS-05; the oak, axe and sapling of NS-10,
-where the player was also moved eight blocks out and back by console, since the tool cannot walk; and the player's
-operator right in NS-09 only. In NS-10 the AI was Claude Code 2.1.358 with the plugin of `ai/claude-code`, as the orchestrator's record has it. NS-06 stays open
-because the tool cannot hold a key, so the player could not sprint for 15 minutes; the headless checks
-`hunger_arithmetic`, `hunger_walk_is_free`, `hunger_sprint_drain`, `hunger_no_sprint_when_low`,
-`hunger_strike_cost`, `hunger_eats_bread` and `hunger_heals_when_fed` cover the rules of hunger. Whether this jar is the one of the release is not stated: the release
-is still a draft.
+config on the first start. The world was a copy of a world that was played in earlier test sessions. What the console
+staged: the player came in in creative mode (the cause was not looked into) and was set to survival; the sword,
+shield, bed and spawn, the mobs moved near and the damage of NS-04 and NS-05; the oak, axe and sapling of NS-10, where
+the player was also moved eight blocks out and back by console, since the tool cannot walk; and the player's operator
+right in NS-09 only. In NS-10 the AI was Claude Code 2.1.358 with the plugin of `ai/claude-code`, as the
+orchestrator's record has it. NS-06 stays open because the tool cannot hold a key, so the player could not sprint for
+15 minutes; the headless checks `hunger_arithmetic`, `hunger_walk_is_free`, `hunger_sprint_drain`,
+`hunger_no_sprint_when_low`, `hunger_strike_cost`, `hunger_eats_bread` and `hunger_heals_when_fed` cover the rules of
+hunger. Whether this jar is the one of the release is not stated: the release is still a draft.
 
 **Run 1, 2026-12-30, history.** Played by an AI agent on the owner's word, in a new natural survival world and not a
 copy of a played world, with `main` at 949ebda8, version 0.0.1 and Paper 26.3 build 273. It does not count for the
