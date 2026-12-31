@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.world.CompanionDoors;
 import dev.hallonia.spike.paper.world.FollowSteering;
@@ -45,7 +46,13 @@ final class DoorChecks {
     static List<Check> all() {
         return List.of(new OpensADoor(), new LeavesACancelledDoorShut(), new OpensAGate(), new LeavesMetalDoorsShut(),
                 new WaitsWhileAToolIsHeld(), new DoorThePluginOpensItself(), new OwnerAway(), new AsksAgainAfterCome(),
-                new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(), new DoesNotCloseOnABody());
+                new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(), new DoesNotCloseOnABody(),
+                new ClosedWhenTheBodyGoes());
+    }
+
+    /** Ticks from the last that the door was wanted: the core's ten, and a few for the server to move a body. */
+    private static boolean isTheCoresWait(int ticks) {
+        return ticks >= OpenedDoors.UNWANTED_TICKS && ticks <= OpenedDoors.UNWANTED_TICKS + 4;
     }
 
     /** The wall with its door, the companion given their part in the doors, and what the door did, tick by tick. */
@@ -73,7 +80,7 @@ final class DoorChecks {
         }
 
         /** Null while it goes on. */
-        abstract Outcome judge(Arena arena, int tick);
+        abstract Check.Outcome judge(Arena arena, int tick);
 
         @Override
         public int timeoutTicks() {
@@ -131,7 +138,7 @@ final class DoorChecks {
         }
 
         @Override
-        final Outcome observe(Arena arena, int tick, List<String> fresh) {
+        final Check.Outcome observe(Arena arena, int tick, List<String> fresh) {
             moveOwner(arena, tick);
             doors.tick(Map.of(owner.id(), Locations.position(owner.location())),
                     companion.onTheirWay(owner.id()).stream().toList());
@@ -139,7 +146,7 @@ final class DoorChecks {
             if (arrivedAt < 0 && tick > OWNER_MOVES_AT && distanceToOwner() <= FollowSteering.STOP_DISTANCE) {
                 arrivedAt = tick;
             }
-            Outcome outcome = judge(arena, tick);
+            Check.Outcome outcome = judge(arena, tick);
             if (outcome != null) {
                 ending.end();
             }
@@ -194,7 +201,7 @@ final class DoorChecks {
             return openings == 1 && closings == 1 && ticksWithHalvesApart == 0 && owner.told().isEmpty();
         }
 
-        final Outcome judged(boolean asExpected, String detail) {
+        final Check.Outcome judged(boolean asExpected, String detail) {
             return verdict(asExpected && plugin.strays().isEmpty(), Checks.fmt("%s; %s", detail, seen()));
         }
 
@@ -208,10 +215,10 @@ final class DoorChecks {
         }
 
         @Override
-        public final Outcome onTimeout(Arena arena) {
+        public final Check.Outcome onTimeout(Arena arena) {
             String detail = "timed out; " + seen();
             ending.end();
-            return Outcome.fail(detail);
+            return Check.Outcome.fail(detail);
         }
 
         @Override
@@ -235,7 +242,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(wentThroughOnceAndQuietly() && plugin.allowed() == 1 && plugin.refusals() == 0, "through");
         }
@@ -255,9 +262,9 @@ final class DoorChecks {
         @Override
         public String claim() {
             return "Where a plugin refuses its owner's right click on the only door, the demo companion asks once in"
-                    + " 300 ticks and stands before it; the door never moves, and its owner reads one line: \"Ranger may"
-                    + " not open a door on the way to you: this place is protected, or you may not build here. They"
-                    + " wait at\" and where it stands";
+                    + " 300 ticks and stands before it; the door never moves, and its owner reads one line: \"Ranger"
+                    + " may not open a door on the way to you: this place is protected, or you may not build here."
+                    + " They wait at\" and where it stands";
         }
 
         @Override
@@ -271,7 +278,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (toldAt < 0) {
                 if (!owner.told().isEmpty()) {
                     toldAt = tick;
@@ -327,7 +334,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             openedAwayFromTheBody |= door.getBlockData() instanceof Gate gate && gate.isOpen()
                     && gate.getFacing() == BlockFace.EAST;
             return !isThroughAndTheDoorStaysShut(tick) ? null
@@ -360,7 +367,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             ironMoved |= isOpen(iron);
             toldAt = toldAt < 0 && !owner.told().isEmpty() ? tick : toldAt;
             if (toldAt < 0 || tick < toldAt + WATCH_FOR) {
@@ -387,8 +394,8 @@ final class DoorChecks {
         @Override
         public String claim() {
             return "While its owner holds a golden shovel, and then a sign in the off hand, the demo companion stands"
-                    + " at the shut door, asks nothing and says nothing; once both are put away it asks once, goes through"
-                    + " and shuts the door";
+                    + " at the shut door, asks nothing and says nothing; once both are put away it asks once, goes"
+                    + " through and shuts the door";
         }
 
         @Override
@@ -397,7 +404,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (putAwayAt < 0) {
                 askedOrMoved |= asked() > 0 || openings > 0;
                 waitAndChangeHands(tick);
@@ -450,7 +457,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(wentThroughOnceAndQuietly() && plugin.refusals() == 1, "through");
         }
@@ -491,7 +498,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (backAt < 0) {
                 askedOrMoved |= asked() > 0 || openings > 0;
                 boolean waits = companion.steering().isWaitingAtADoor();
@@ -532,7 +539,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (calledAt < 0) {
                 if (!owner.told().isEmpty()) {
                     calledAt = tick;
@@ -572,7 +579,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             otherMoved |= isOpen(other);
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(wentThroughOnceAndQuietly() && plugin.allowed() == 1 && !otherMoved,
@@ -611,7 +618,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (openings == 0) {
                 arrivedAt = -1; // Beside their owner on the way to the door.
             }
@@ -622,8 +629,6 @@ final class DoorChecks {
 
     /** What the core's rule rests on is asked of the server here: which bodies reach into a shut door's space. */
     private static final class DoesNotCloseOnABody extends DoorCheck {
-        /** The core's ten ticks, and a few for the server to take the animal out. */
-        private static final int SHUTS_WITHIN = 14;
         private Pig animal;
         private int animalFrom = -1;
         private int animalGoneAt = -1;
@@ -641,7 +646,7 @@ final class DoorChecks {
         }
 
         @Override
-        Outcome judge(Arena arena, int tick) {
+        Check.Outcome judge(Arena arena, int tick) {
             if (animalFrom < 0) {
                 if (openings == 1 && bodyDx(arena) > 1.0) {
                     animalFrom = tick;
@@ -662,8 +667,50 @@ final class DoorChecks {
                 return null;
             }
             int after = shutAt - animalGoneAt;
-            return judged(wentThroughOnceAndQuietly() && after >= 10 && after <= SHUTS_WITHIN, Checks.fmt("the animal"
-                    + " stood there from tick %d to %d; shut %d ticks later", animalFrom, animalGoneAt, after));
+            return judged(wentThroughOnceAndQuietly() && isTheCoresWait(after), Checks.fmt("the animal stood there from"
+                    + " tick %d to %d; shut %d ticks later", animalFrom, animalGoneAt, after));
+        }
+    }
+
+    /** No order and no body holds a door: brought away from it, and with the plugin's stop. */
+    private static final class ClosedWhenTheBodyGoes extends DoorCheck {
+        private int broughtAt = -1;
+        private int shutAt = -1;
+
+        @Override
+        public String id() {
+            return "door_closed_when_the_body_goes";
+        }
+
+        @Override
+        public String claim() {
+            return "Brought to its owner as it has just opened the door, the demo companion leaves no open door behind:"
+                    + " it is shut within 14 ticks, not before the tenth. Opened again on the way back, it is shut at"
+                    + " once when the plugin's doors are stopped";
+        }
+
+        @Override
+        Check.Outcome judge(Arena arena, int tick) {
+            if (broughtAt < 0) {
+                if (openings == 1 && companion.comeToOwner()) {
+                    broughtAt = tick;
+                }
+                return null;
+            }
+            if (shutAt < 0) {
+                if (closings == 1) {
+                    shutAt = tick;
+                    ownerAt(arena.at(OWNER_START_DX, 0, Arena.FACING_PLUS_X));
+                }
+                return null;
+            }
+            if (openings < 2) {
+                return null;
+            }
+            super.doors.stop();
+            return judged(isTheCoresWait(shutAt - broughtAt) && !isOpen(door) && !isOpen(door.getRelative(0, 1, 0))
+                    && owner.told().isEmpty(), Checks.fmt("brought at tick %d, shut %d ticks later; opened again at"
+                    + " tick %d, open after the stop: %b", broughtAt, shutAt - broughtAt, tick, isOpen(door)));
         }
     }
 }
