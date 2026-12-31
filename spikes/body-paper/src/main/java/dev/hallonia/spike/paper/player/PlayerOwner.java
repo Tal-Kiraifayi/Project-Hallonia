@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.player;
 
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
@@ -23,7 +23,7 @@ import org.bukkit.inventory.ItemStack;
  *     getTarget compared with the player. Following and the death message seen in a client; sleeping and
  *     sneaking untested with a real player.
  */
-record PlayerOwner(Player player) implements Owner {
+public record PlayerOwner(Player player) implements Owner {
     /** The slots of a player's inventory that {@code addItem} fills, the hotbar first: no armour and no off hand. */
     private static final int STORAGE_SLOTS = 36;
 

@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.player;
 
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;

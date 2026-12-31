@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.paper.player.PlayerOwner;
 import org.bukkit.inventory.ItemStack;
 
 /**

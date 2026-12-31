@@ -91,7 +91,7 @@ as an embedded jar, and the mod's `build` fails without it. The Paper jar holds 
 | Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
 | core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` and, since the third, `paper.owner` and, since the fourth, `paper.home` and, since the fifth, `paper.body` and, since the sixth, `paper.pack` and, since the seventh, `paper.world` and, since the eighth, `paper.work` and, since the ninth, `paper.fight` and, since the tenth, `paper.workload` and `paper.companion` and, since the eleventh, `paper.errand` | 140 files counted with `ls` on 2026-12-30: 42 in the flat package, 3 in `paper.transport`, 2 in `paper.settings`, 4 in `paper.items`, 9 in `paper.owner`, 7 in `paper.home`, 11 in `paper.body`, 6 in `paper.pack`, 8 in `paper.world`, 7 in `paper.work`, 4 in `paper.fight`, 10 in `paper.workload`, 5 in `paper.companion`, 22 in `paper.errand` (the figure of 2026-12-29, 111 in the flat package, did not count the classes added since) |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` and, since the third, `paper.owner` and, since the fourth, `paper.home` and, since the fifth, `paper.body` and, since the sixth, `paper.pack` and, since the seventh, `paper.world` and, since the eighth, `paper.work` and, since the ninth, `paper.fight` and, since the tenth, `paper.workload` and `paper.companion` and, since the eleventh, `paper.errand` and, since the thirteenth, `paper.player` | 140 files counted with `ls` on 2026-12-31: 38 in the flat package, 3 in `paper.transport`, 2 in `paper.settings`, 4 in `paper.items`, 9 in `paper.owner`, 7 in `paper.home`, 11 in `paper.body`, 6 in `paper.pack`, 8 in `paper.world`, 7 in `paper.work`, 4 in `paper.fight`, 10 in `paper.workload`, 5 in `paper.companion`, 22 in `paper.errand`, 4 in `paper.player` (the figure of 2026-12-29, 111 in the flat package, did not count the classes added since) |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 129 files counted with `ls` on 2026-12-30 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
@@ -137,8 +137,10 @@ health, follow or hold, the notice of no way, what a new one starts with), and `
 `TreeDrops`, `Felling` and `PlayerFixtures`, in `paper.errand` (what an errand does on the ground and at the bench:
 walking up to a block or a spot, breaking, picking up, planting, felling, harvesting, crafting, smelting, the recipe
 book, what was refused and how it stops; `WalkToSpot`, `RefusedWork`, `NearbyDrops`, `TreeHands`, `ThroughLeaves`,
-`TreeChoice`, `StopReasons` and `TakenOnAnnouncement` stay package-private, as only `paper.errand` uses them), are
-public too (the first twelve steps of splitting the flat package, known issue M15).
+`TreeChoice`, `StopReasons` and `TakenOnAnnouncement` stay package-private, as only `paper.errand` uses them), and
+`PlayerOwner` and `AskedPlaces`, in `paper.player` (a real player as the owner, and the questions asked of the other
+plugins in the owner's name; `CompanionBreaksBlockEvent` was public before, `RespawnPointKept` stays package-private, as
+only `AskedPlaces` uses it), are public too (the first thirteen steps of splitting the flat package, known issue M15).
 
 ### 2.1 Companion body, owner and roster
 
@@ -602,7 +604,7 @@ Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java),
 [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/CompanionBody.java),
 [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Companions.java),
 [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/Owner.java),
-[PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java),
+[PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/player/PlayerOwner.java),
 [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java),
 [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Skins.java),
 [TickGuard](../core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
@@ -2083,8 +2085,8 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/Items.java) | paper | item and material ids, bundles and empty stacks (`CompanionPack.stockOf` makes the `Stock` of a slot array) |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
-| [AskedPlaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/AskedPlaces.java) | paper | asks the other plugins, in the owner's name, whether a block may be used, broken or planted |
-| [RespawnPointKept](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPointKept.java) | paper | keeps the owner's respawn point while a click on a bed is asked about, by cancelling `PlayerSetSpawnEvent` |
+| [AskedPlaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/player/AskedPlaces.java) | paper | asks the other plugins, in the owner's name, whether a block may be used, broken or planted |
+| [RespawnPointKept](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/player/RespawnPointKept.java) | paper | keeps the owner's respawn point while a click on a bed is asked about, by cancelling `PlayerSetSpawnEvent` |
 | [RefusedWork](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/errand/RefusedWork.java) | paper | what a gathering job was refused, and when that ends it |
 | [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/ItemWords.java) | paper | an item name and a count read from a command |
 
