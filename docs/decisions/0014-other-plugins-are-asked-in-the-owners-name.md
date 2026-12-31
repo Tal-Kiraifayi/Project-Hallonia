@@ -121,7 +121,8 @@ of any protected place. `GameLimits` reads the server; the rules are `SpawnProte
 - **The furnace screen** opens after the question only if the owner still has the same inventory open, compared itself
   and not by its kind and size. Not covered: a screen that another plugin opens before the question is asked.
 - Not asked: the world border, outside which the game refuses a player too.
-- Hypothesis until the server run of the checks (`SpawnProtectionChecks` and six more).
+- Tested (GitHub server run 165 at 5235cda0, 2026-12-31): `SpawnProtectionChecks` and six more checks passed in
+  five of five passes, and each fails on a planted fault. Nobody has played it.
 
 ## Consequences
 
