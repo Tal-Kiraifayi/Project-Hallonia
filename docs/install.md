@@ -123,7 +123,8 @@ Iron doors, copper doors and trapdoors stay shut.
 | You hold a golden shovel or a sign, in either hand | Waits there and says nothing, as a click with one of these can claim land or place the sign. It goes on as soon as you put it away |
 | You are offline, in another world or a spectator | Leaves it shut, and waits |
 
-The doors have not been tried on a running server yet.
+Not in 0.1.0: there a closed door or fence gate is a wall to a companion. The doors have not been tried on a running
+server yet.
 
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.
@@ -168,8 +169,8 @@ At this commit:
 - The normal start, which is what this jar does: [11 of 12](manualTest_normalStart.md) in a copy of a played world,
   which is what the plan asks for; NS-06 (the full movement test for hunger) was inconclusive. No person has played
   it. An AI agent went through the cases on 2026-12-30, on the owner's word, with `main` at 930f2a5c, version 0.1.0;
-  NS-10 was played with Claude Code and the plugin of `ai/claude-code`. Whether that jar is the release's is not
-  stated while the release is a draft. An earlier run in a new world does not count.
+  NS-10 was played with Claude Code and the plugin of `ai/claude-code`. The release's jar is a later one:
+  the spawn's protection and the owner's game mode came after that play. An earlier run in a new world does not count.
 - Protected places: [12 of 23](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try, with GriefPrevention
   16.18.8, played by an AI agent on 2026-12-30: one inconclusive, 10 not run (PP-04, 05, 14, 16 and the six bed cases).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
