@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
@@ -16,17 +16,17 @@ import org.bukkit.entity.Mannequin;
  * ({@link BodyState}) and its pose ({@link BodyPose}). Not final only so that a check can stage a body that does not go
  * out of the world.
  */
-class MannequinBody implements BodyLife, BodyState, BodyPose {
+public class MannequinBody implements BodyLife, BodyState, BodyPose {
     private final Mannequin mannequin;
     /** The plugin's one set of held body ids, which this body's id leaves when it is taken out. */
     private final HeldBodies held;
 
-    MannequinBody(Mannequin mannequin, HeldBodies held) {
+    public MannequinBody(Mannequin mannequin, HeldBodies held) {
         this.mannequin = mannequin;
         this.held = held;
     }
 
-    Mannequin mannequin() {
+    public Mannequin mannequin() {
         return mannequin;
     }
 

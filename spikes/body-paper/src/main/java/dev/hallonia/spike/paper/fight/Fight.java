@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.fight;
 
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerExertion;
@@ -26,7 +26,7 @@ import org.bukkit.entity.Tameable;
  * strike has cooled down, and keeping its shield up in between. Whether it fights at all this tick is the
  * companion's call. It outlives each body, so the strike cooldown carries over a return from death.
  */
-final class Fight {
+public final class Fight {
     private static final double STRIKE_REACH = 3.0;
     private static final double NOTICE_RANGE = 10.0;
     private static final double MELEE_DISTANCE = 1.5;
@@ -38,24 +38,24 @@ final class Fight {
     private Mob opponent;
     private int strikeCooldown;
 
-    Fight(Owner owner, Hunger hunger, Consumer<String> say) {
+    public Fight(Owner owner, Hunger hunger, Consumer<String> say) {
         this.owner = owner;
         this.hunger = hunger;
         this.say = say;
     }
 
     /** Call once each tick the body is alive, before anything else in the fight. */
-    void coolDown() {
+    public void coolDown() {
         strikeCooldown = Math.max(0, strikeCooldown - 1);
     }
 
     /** The mob it is fighting now, or null. The loop's snapshot reads it. */
-    Mob opponent() {
+    public Mob opponent() {
         return opponent;
     }
 
     /** A new body has no opponent yet. */
-    void forgetOpponent() {
+    public void forgetOpponent() {
         opponent = null;
     }
 
@@ -70,7 +70,7 @@ final class Fight {
      *     of copper by its type's name, and AbstractVillager. Tested with proxies; the server checks have not run.
      * @platform.neoforge defend-pets: TamableAnimal#isTame and getOwnerUUID, and Mob#getTarget. Not built.
      */
-    Mob nearestAttacker(Mannequin body) {
+    public Mob nearestAttacker(Mannequin body) {
         return nearestAttacker(body, mob -> true);
     }
 
@@ -78,7 +78,7 @@ final class Fight {
      * As {@link #nearestAttacker}, among those already within strike reach: for a body out past its owner's leash on
      * the walk to bed, which defends itself and goes no further after anything.
      */
-    Mob nearestAttackerInReach(Mannequin body) {
+    public Mob nearestAttackerInReach(Mannequin body) {
         return nearestAttacker(body, mob -> body.getBoundingBox().expand(STRIKE_REACH).overlaps(mob.getBoundingBox()));
     }
 
@@ -116,7 +116,7 @@ final class Fight {
     }
 
     /** Logs a change of opponent, including to none. */
-    void noteOpponent(Mob attacker, Mannequin body) {
+    public void noteOpponent(Mob attacker, Mannequin body) {
         if (Objects.equals(attacker, opponent)) {
             return;
         }
@@ -130,7 +130,7 @@ final class Fight {
      * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach. Its shield
      * is up the whole time except for the swing itself, as a player has to lower theirs to attack.
      */
-    void engage(Mannequin body, FollowSteering steering, Mob attacker, boolean mayCloseIn) {
+    public void engage(Mannequin body, FollowSteering steering, Mob attacker, boolean mayCloseIn) {
         boolean inReach = body.getBoundingBox().expand(STRIKE_REACH).overlaps(attacker.getBoundingBox());
         if (!inReach && mayCloseIn) {
             ShieldArm.raise(body);

@@ -188,8 +188,8 @@ public final class FollowSteering {
      * ({@link #closeIn} says why); two callers go round: fetching a drop whose straight way is closed by something
      * solid ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue
      * HAL-DEF-10), and the walk to the cell beside a bed or on the floor by the owner's bed
-     * ({@link dev.hallonia.spike.paper.Sleep}). With no way it stands, as following does; the caller decides when it
-     * gives up: the drop's own time, or the sleep's
+     * ({@link dev.hallonia.spike.paper.home.Sleep}). With no way it stands, as following does; the caller decides when
+     * it gives up: the drop's own time, or the sleep's
      * closing of the place.
      *
      * @platform.paper walk-round-to-a-spot: The way is Hallonia's own search over the blocks, as for following

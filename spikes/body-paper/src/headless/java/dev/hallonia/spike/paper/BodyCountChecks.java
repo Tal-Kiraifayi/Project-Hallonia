@@ -5,6 +5,7 @@ import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Skins;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.nio.file.Path;

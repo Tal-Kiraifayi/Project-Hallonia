@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.fight;
 
 import org.bukkit.entity.AbstractCubeMob;
 import org.bukkit.entity.Entity;
@@ -17,7 +17,7 @@ import org.bukkit.entity.Mannequin;
  * @platform.neoforge slime-touch: Call the cube's own doHurtTarget, or hurt the body with the cube's
  *     mob-attack damage source. Untested.
  */
-final class CubeMobTouch {
+public final class CubeMobTouch {
     private static final double SEARCH = 3.0;
     private static final double TOUCH_MARGIN = 0.1;
 
@@ -25,7 +25,7 @@ final class CubeMobTouch {
     }
 
     /** Call every tick for a living companion body. */
-    static void tick(Mannequin body) {
+    public static void tick(Mannequin body) {
         for (Entity near : body.getNearbyEntities(SEARCH, SEARCH, SEARCH)) {
             if (near instanceof AbstractCubeMob cube && dealsDamage(cube) && touches(cube, body) && cube.hasLineOfSight(body)) {
                 cube.attack(body);

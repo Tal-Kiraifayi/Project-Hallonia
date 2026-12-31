@@ -15,6 +15,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.body.MannequinBody;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.CompanionPack;
@@ -348,7 +349,7 @@ final class PutAwayChecks {
                     private int asked;
 
                     @Override
-                    Mannequin mannequin() {
+                    public Mannequin mannequin() {
                         if (throwsWhenAsked) {
                             throwsWhenAsked = false;
                             throw new IllegalStateException(id());

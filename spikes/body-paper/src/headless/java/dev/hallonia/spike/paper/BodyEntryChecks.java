@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.paper.body.BodyEntry;
 import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.body.Companions;
+import dev.hallonia.spike.paper.body.MannequinBody;
+import dev.hallonia.spike.paper.body.Skins;
 import java.util.List;
 import java.util.Locale;
 import org.bukkit.Bukkit;

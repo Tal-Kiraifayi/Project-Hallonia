@@ -10,6 +10,8 @@ import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.body.Appearance;
+import dev.hallonia.spike.paper.body.Skins;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;

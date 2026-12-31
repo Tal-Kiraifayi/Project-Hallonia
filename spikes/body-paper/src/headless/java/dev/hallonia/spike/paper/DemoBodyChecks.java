@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Skins;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.List;

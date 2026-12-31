@@ -6,6 +6,7 @@ import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.home.WorldBeds;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
