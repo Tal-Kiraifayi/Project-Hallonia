@@ -50,6 +50,14 @@ public interface ProtectedPlaces {
     boolean mayUse(Block block);
 
     /**
+     * Whether a yes to {@link #mayUse} still holds as far as the game itself goes, for whoever keeps one over a stay: a
+     * yes ends when the owner becomes a spectator. No plugin is asked. True while the owner cannot be asked.
+     */
+    default boolean mayGoOnUsing(Block block) {
+        return true;
+    }
+
+    /**
      * Whether the owner may break this block, and whether it then drops anything. The block is not broken by asking.
      */
     BreakAnswer mayBreak(Block block);

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
@@ -39,8 +40,10 @@ final class ProtectedFurnaceChecks {
 
     static List<Check> all() {
         return List.of(new RefusedFurnaceIsLeftAlone(), new RefusedFurnaceOpensNoScreen(),
-                new FurnaceTakenAwayDuringTheAsk(), new ChestOpenedDuringTheAsk(), new PauseDuringTheAsk(),
-                new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside());
+                new FurnaceTakenAwayDuringTheAsk(), new ChestOpenedDuringTheAsk(false),
+                new ChestOpenedDuringTheAsk(true), new PauseDuringTheAsk(),
+                new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside(),
+                new AdventurerUsesAndSpectatorDoesNot());
     }
 
     /** A scene with a furnace in reach, logs in the pack, and a plugin that refuses what the owner clicks on. */
@@ -320,6 +323,75 @@ final class ProtectedFurnaceChecks {
         }
     }
 
+    /** The owner's answer of 2026-12-31: the limits of the owner's game mode, by the mode they are in at the moment. */
+    private static final class AdventurerUsesAndSpectatorDoesNot extends RefusedScene {
+        private String packBefore;
+        private int inputBefore;
+        private boolean looksOn;
+
+        @Override
+        void stageTheFurnace() {
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, LOGS);
+        }
+
+        @Override
+        public String id() {
+            return "furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt for an owner in adventure mode, which the plugin allows: the companion loads and lights the"
+                    + " furnace. The owner becomes a spectator while it burns: the smelt ends, nothing more goes from"
+                    + " or into the pack, the plugin is not asked again, and the owner is told once, with what was put"
+                    + " in";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                heard = heard();
+                plugin.allow();
+                player.plays(GameMode.ADVENTURE);
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (!looksOn) {
+                becomeASpectatorOnceItBurns();
+                return null;
+            }
+            if (companion.workload().hasErrand()) {
+                return null;
+            }
+            expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expectEqual(0, plugin.refusals(), "times the plugin refused");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
+            expectEqual(packBefore, CraftChecks.carried(companion), "what the pack carries");
+            expectEqual(inputBefore, input(), "logs in the furnace");
+            List<String> told = heardSince(heard);
+            String sentence = refusalWithWhatWasPutIn();
+            expectEqual(1L, told.stream().filter(sentence::equals).count(), "times the owner was told \"" + sentence
+                    + "\" in " + told);
+            return finish();
+        }
+
+        private void becomeASpectatorOnceItBurns() {
+            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+                return;
+            }
+            packBefore = CraftChecks.carried(companion);
+            inputBefore = input();
+            player.plays(GameMode.SPECTATOR);
+            looksOn = true;
+        }
+
+        private int input() {
+            ItemStack smelting = slots().getSmelting();
+            return Items.isNothing(smelting) ? 0 : smelting.getAmount();
+        }
+    }
+
     private static final class FurnaceTakenAwayDuringTheAsk extends RefusedScene {
         private final List<String> logged = new ArrayList<>();
 
@@ -382,17 +454,26 @@ final class ProtectedFurnaceChecks {
     }
 
     private static final class ChestOpenedDuringTheAsk extends RefusedScene {
-        private int closed;
+        private static final int OTHER_SIZE = 27;
+        /** Whether the listener's screen has the kind and size of what the owner had open before the question. */
+        private final boolean looksTheSame;
+        private org.bukkit.inventory.Inventory chest;
+
+        ChestOpenedDuringTheAsk(boolean looksTheSame) {
+            this.looksTheSame = looksTheSame;
+        }
 
         @Override
         public String id() {
-            return "furnace_screen_is_not_opened_over_a_chest_a_listener_opened_during_the_ask";
+            return looksTheSame ? "furnace_screen_is_not_opened_over_a_look_alike_of_the_screen_before"
+                    : "furnace_screen_is_not_opened_over_a_chest_a_listener_opened_during_the_ask";
         }
 
         @Override
         public String claim() {
             return "A smelt picked on the request screen, allowed, whose listener opens a chest for the owner inside the"
-                    + " question about the screen: the chest stays, and no furnace screen opens over it";
+                    + " question about the screen" + (looksTheSame ? ", of the same kind and size as what was open"
+                    + " before the question" : "") + ": the chest stays, and no furnace screen opens over it";
         }
 
         @Override
@@ -402,9 +483,13 @@ final class ProtectedFurnaceChecks {
                 type("trade");
                 int line = firstSmelt();
                 expect(line >= 0, "cannot stage: no smelt from the pack alone is on the screen");
-                closed = player.screensClosed();
-                org.bukkit.inventory.Inventory chest = org.bukkit.Bukkit.createInventory(null, 27);
-                plugin.duringTheNextAsk(() -> player.showsInstead(chest));
+                plugin.duringTheNextAsk(() -> {
+                    org.bukkit.inventory.Inventory before = top();
+                    chest = org.bukkit.Bukkit.createInventory(null, looksTheSame ? before.getSize() : OTHER_SIZE);
+                    expectEqual(looksTheSame, chest.getType() == before.getType()
+                            && chest.getSize() == before.getSize(), "cannot stage: the chest looks like what was open");
+                    player.showsInstead(chest);
+                });
                 demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(player), Math.max(line, 0)));
                 expect(companion.workload().hasErrand(), "cannot stage: the smelt was not taken on");
                 return null;
@@ -415,8 +500,12 @@ final class ProtectedFurnaceChecks {
             expect(plugin.allowed() >= 1, "cannot stage: the plugin was never asked");
             expect(player.opened().stream().noneMatch(inventory -> inventory.getType() == InventoryType.FURNACE),
                     "a furnace screen was opened over the chest");
-            expectEqual(27, player.asPlayer().getOpenInventory().getTopInventory().getSize(), "the owner's view");
+            expect(chest != null && top() == chest, "the owner's view is not the listener's chest");
             return finish();
+        }
+
+        private org.bukkit.inventory.Inventory top() {
+            return player.asPlayer().getOpenInventory().getTopInventory();
         }
 
         private int firstSmelt() {

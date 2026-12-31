@@ -32,6 +32,9 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 
 - **No answer is a no.** An owner who is offline or in another world cannot be asked. They read a sentence of its own.
   That is looked at again after the question: a listener may have moved them, and a later one judged the wrong place.
+- **What the game itself refuses the owner is a no before any question.** The game refuses a player round the world's
+  spawn, and by their game mode, before it raises an event, so no plugin hears of it and none is asked here either. See
+  [The game's own limits](#the-games-own-limits).
 - **After the question everything is looked at again.** Other plugins' listeners run inside it: if the job was paused,
   or the block changed, the answer is not used. A no is heard first, whatever became of the block. A block that a
   listener allows and changes twice is left, and the owner reads why.
@@ -96,6 +99,31 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - **An owner who cannot be asked** is a no for the round, and no refusal.
 - **Nothing new is told to the owner.** Going to bed and standing guard are lines of the server's log only.
 
+### The game's own limits
+
+The owner's yes, 2026-12-31, to "companions follow the same limits as players near spawn and in adventure mode, and a
+chest screen that only looks like a real chest (from another plugin) isn't treated as one". The refusal is the sentence
+of any protected place. `GameLimits` reads the server; the rules are `SpawnProtection` and `BuildMode`, in the core.
+
+| Limit | The game's rule (Fact, its code, 26.3) | What the companion does |
+|---|---|---|
+| Spawn protection | `DedicatedServer#isUnderSpawnProtection`: the respawn world, an operator on the list, the player none, and the greater of the two distances from the spawn at most the radius, whatever the height | uses, breaks and plants nothing there |
+| Adventure mode | breaking by the `can_break` of the item in the main hand, placing by the `can_place_on` of the item placed, for the block it is set on; using as ever | the same, with the owner's main hand for breaking and the seed itself for planting |
+| Spectator | nothing is used, moved, broken, placed or picked up | nothing of these |
+
+- **With public API.** The game takes the middle of the world border for the spawn while the spawn lies outside it, and
+  so do we. The API shows only the blocks of a `can_break` or `can_place_on`: a rule that has a condition besides, on a
+  block's state or data, is taken as a no.
+- **A crafting table** is asked about for these limits alone: no plugin is asked about one, as before. An owner who
+  cannot be asked, offline or in another world, stops no crafting, as before.
+- **At the moment of the act.** A yes to a furnace is kept while the companion stays; it ends when the owner becomes a
+  spectator.
+- **The furnace screen** opens after the question only if the owner still has the same inventory open, compared itself
+  and not by its kind and size. Not covered: a screen that another plugin opens before the question is asked.
+- Not asked: the world border, outside which the game refuses a player too.
+- Tested (GitHub server run 165 at 5235cda0, 2026-12-31): `SpawnProtectionChecks` and six more checks passed in
+  five of five passes, and each fails on a planted fault. Nobody has played it.
+
 ## Consequences
 
 - Job, skill and logging plugins take the companion's blocks for the owner's: they may pay, give experience or log the
@@ -106,7 +134,7 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
 - The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
-- Not covered: doors, the game's spawn protection and the owner's game mode.
+- Not covered: doors. A companion opens none, so there is nothing to ask.
 - **A plugin that acts on a right click on a bed acts for the owner. Hallonia cancels the owner's synchronous Paper
   spawn change during the bed question.** EssentialsX
   moves the clicker's respawn point to the clicked bed, if its `update-bed-at-daytime` is on (the default) and the

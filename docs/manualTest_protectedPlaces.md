@@ -4,7 +4,7 @@ What a person checks of a companion at places that another plugin protects. The 
 what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/511)).
 
 - **Covers:** furnaces, the furnace screen, breaking and planting (trees and crops), picking up what drops,
-  and beds.
+  beds, and the game's own limits: the spawn's protection and the owner's game mode.
 - **Test rig:** `hallonia.jar` and one real protection plugin in `plugins`, a copy of a played world, an unmodded client
   of the same Minecraft version. A furnace in a claim of another player, where you may not build or use anything, and
   one in the open. For PP-06 on: oaks of 4 logs and plots of ripe wheat, as many as the case says, in such a claim and
@@ -17,16 +17,17 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 ## Where it stands
 
-**Round 3, 2026-12-30: 12 of 23 cases passed (PP-09 on its second try), 1 is inconclusive and 10 were not run.** No
-person has played this plan. Round 3 was played in the rig described below, which differs from the plan's rig.
+**Round 3, 2026-12-30: 12 of 23 cases passed (PP-09 on its second try), 1 is inconclusive and 10 were not run.** PP-24
+to PP-26 were added on 2026-12-31 and have not been run. No person has played this plan. Round 3 was played in the rig
+described below, which differs from the plan's rig.
 
 | Result | Cases |
 |---|---|
 | Pass | 11 |
 | Pass on the retry, after a failed first try | 1 (PP-09) |
 | Inconclusive | 1 (PP-13) |
-| Not run | 10 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-23) |
-| **Total** | **23** |
+| Not run | 13 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-26) |
+| **Total** | **26** |
 
 **Round 3.** Played by an AI agent at the screen on the owner's word; no person has played it. Build: `main` at
 949ebda8. Paper 26.3 build 273, GriefPrevention 16.18.8 (the one protection plugin), an unmodded 26.3 client on the same
@@ -54,7 +55,7 @@ What differs from the test rig above:
   creative rules cancelled the body's spawn event and the companion was treated as one whose area had unloaded;
   HAL-DEF-34). No case of it counts.
 
-The "Result" line of each case below is what round 3 showed.
+The "Result" line of PP-01 to PP-23 below is what round 3 showed.
 
 ## Cases
 
@@ -252,3 +253,31 @@ The "Result" line of each case below is what round 3 showed.
 - **Expected:** You come back at your own bed, not at Ranger's. At Ranger's bed is a fault (LIM-27 was mended in
   pull request 516).
 - **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
+
+### PP-24 Round the world's spawn
+
+- **Steps:** No claim is needed. On a server whose spawn protection is on (the game's default is 16 blocks), with
+  another player as operator and you as none, in the world where new players appear: one oak, a furnace and a crafting
+  table within that distance of the spawn. Give Ranger 8 oak logs, 3 planks and 2 sticks. Type
+  `/companion gather wood 4`, then `/companion craft wooden_pickaxe`, then `/companion smelt charcoal` (last, as it
+  burns planks first). Then become an operator and do the same in the same order.
+- **Expected:** At first all 4 logs stand, nothing is made and the furnace stays as it was. Each job tells you once that
+  "this place is protected, or you may not build here", with "may not cut 1 of the trees", "may not use the crafting
+  table" and "may not use the furnace". As an operator all three are done.
+- **Result:** Not run.
+
+### PP-25 In adventure mode, and as a spectator
+
+- **Steps:** In the open, away from the spawn: one oak and a furnace. Have your game mode set to adventure, nothing in
+  your hand. Type `/companion gather wood 4`, then `/companion smelt charcoal` with 8 oak logs in the pack. Once the
+  furnace burns, have your game mode set to spectator.
+- **Expected:** The oak stands, and the refusal is told once. The furnace is loaded and lit, as in survival. As soon as
+  you are a spectator the smelt ends: "may not use the furnace here", with what was put in before.
+- **Result:** Not run.
+
+### PP-26 Another plugin's window stays
+
+- **Steps:** With a plugin that opens a window of its own on a right click on a furnace, or a small test plugin that
+  does. Order a smelt on the request screen, beside that furnace.
+- **Expected:** The plugin's window stays open. No furnace screen takes its place.
+- **Result:** Not run.

@@ -10,7 +10,9 @@ import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.PlantAnswer;
 import java.lang.reflect.Proxy;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -24,6 +26,15 @@ import org.junit.jupiter.api.Test;
  * got as far as the event would throw: a yes or a no below is therefore one given before it.
  */
 class AskedPlacesTest {
+    /** A server whose spawn, and so its protection, is in none of the worlds here ({@code GameLimitsTest} has one). */
+    private static final Server SPAWN_IS_IN_ANOTHER_WORLD = (Server) Proxy.newProxyInstance(
+            Server.class.getClassLoader(), new Class<?>[] {Server.class}, (proxy, method, args) -> {
+                if (method.getName().equals("getRespawnWorld")) {
+                    return world();
+                }
+                throw new UnsupportedOperationException(method.getName());
+            });
+
     private final World here = world();
     private final World elsewhere = world();
 
@@ -169,6 +180,39 @@ class AskedPlacesTest {
         }), "gone inside the question: no answer, not a refusal");
     }
 
+    /**
+     * The owner's answer of 2026-12-31, "the same limits as players": a spectator may do nothing, and as the game asks
+     * no plugin then, no event is raised, which here would throw for want of a server. A real no, not a "cannot be
+     * asked".
+     */
+    @Test
+    void anOwnerWhoOnlyLooksOnMayDoNothingAndNoEventIsRaised() {
+        AskedPlaces places = new AskedPlaces(player(true, here, GameMode.SPECTATOR));
+        Block table = block(here, Material.CRAFTING_TABLE);
+        assertTrue(places.canBeAskedAbout(table));
+        assertFalse(places.mayUse(table));
+        assertFalse(places.mayGoOnUsing(table), "a yes from before ends");
+        assertEquals(BreakAnswer.NO, places.mayBreak(block(here, Material.OAK_LOG)));
+        assertEquals(PlantAnswer.NO, places.mayPlant(block(here, Material.AIR), data(Material.OAK_SAPLING), null));
+        assertEquals(Answer.NO, places.mayTake(item(here)));
+    }
+
+    /** In adventure mode a player uses blocks as ever, so a table's yes needs no event and a yes held goes on. */
+    @Test
+    void anOwnerInAdventureModeMayUse() {
+        AskedPlaces places = new AskedPlaces(player(true, here, GameMode.ADVENTURE));
+        Block table = block(here, Material.CRAFTING_TABLE);
+        assertTrue(places.mayUse(table));
+        assertTrue(places.mayGoOnUsing(table));
+    }
+
+    /** A yes held over a stay is not taken back by the owner going away: that rule is as it was. */
+    @Test
+    void aHeldYesIsNotEndedByAnOwnerWhoCannotBeAsked() {
+        assertTrue(new AskedPlaces(player(true, elsewhere, GameMode.SPECTATOR))
+                .mayGoOnUsing(block(here, Material.FURNACE)));
+    }
+
     /** A block whose data can be set, as far as a planting asks. */
     private static final class Spot {
         private final World in;
@@ -219,10 +263,16 @@ class AskedPlacesTest {
     }
 
     private static Player player(boolean online, World in) {
+        return player(online, in, GameMode.SURVIVAL);
+    }
+
+    private static Player player(boolean online, World in, GameMode mode) {
         return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isOnline" -> online;
                     case "getWorld" -> in;
+                    case "getGameMode" -> mode;
+                    case "getServer" -> SPAWN_IS_IN_ANOTHER_WORLD;
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
                     default -> throw new UnsupportedOperationException(method.getName());

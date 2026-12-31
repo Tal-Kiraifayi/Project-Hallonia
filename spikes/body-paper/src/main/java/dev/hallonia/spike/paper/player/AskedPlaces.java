@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper.player;
 
 import dev.hallonia.spike.core.AskedOnce.Answer;
+import dev.hallonia.spike.paper.owner.GameLimits;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -36,8 +37,10 @@ import org.bukkit.inventory.ItemStack;
  * hand could change a claim in GriefPrevention, and using it harms nobody; the answer is yes and no event is raised.
  *
  * <p>Breaking and planting are asked with the events of a player's own breaking and placing, so what counts or pays for
- * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29). The game's own spawn protection
- * and the owner's game mode are not asked yet: they are rules of the game beside the event (design, step 6).
+ * those, or logs them, takes them for the owner's (the owner's ruling of 2026-12-29).
+ *
+ * <p>What the game itself refuses the owner, by the spawn's protection or their game mode, is a no before any event is
+ * raised, as it is for the owner ({@link GameLimits}); a crafting table is no exception there.
  *
  * @platform.paper protected-places: PlayerInteractEvent(owner, RIGHT_CLICK_BLOCK, no item, block, UP, HAND) raised with
  *     callEvent and read back through useInteractedBlock. Its constructor is marked internal by Paper (read in the API
@@ -75,13 +78,19 @@ import org.bukkit.inventory.ItemStack;
 public record AskedPlaces(Player owner) implements ProtectedPlaces {
     @Override
     public boolean mayUse(Block block) {
-        return whileHere(block, false,
-                () -> block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block));
+        return whileHere(block, false, () -> game().allowsUse(block)
+                && (block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block)));
+    }
+
+    @Override
+    public boolean mayGoOnUsing(Block block) {
+        return !canBeAskedAbout(block) || !game().looksOn();
     }
 
     @Override
     public BreakAnswer mayBreak(Block block) {
-        return whileHere(block, BreakAnswer.NO, () -> breakAnswer(block));
+        return whileHere(block, BreakAnswer.NO,
+                () -> game().allowsBreak(block) ? breakAnswer(block) : BreakAnswer.NO);
     }
 
     private BreakAnswer breakAnswer(Block block) {
@@ -94,7 +103,7 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
 
     @Override
     public PlantAnswer mayPlant(Block spot, BlockData plant, ItemStack seed) {
-        if (!canBeAskedAbout(spot)) {
+        if (!canBeAskedAbout(spot) || !game().allowsPlanting(spot, seed)) {
             return PlantAnswer.NO;
         }
         BlockState before = spot.getState();
@@ -137,7 +146,8 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
 
     @Override
     public Answer mayTake(Item item) {
-        return taken(item.getWorld(), () -> new EntityPickupItemEvent(owner, item, 0).callEvent());
+        return taken(item.getWorld(),
+                () -> !game().looksOn() && new EntityPickupItemEvent(owner, item, 0).callEvent());
     }
 
     /**
@@ -158,6 +168,10 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     @Override
     public boolean canBeAskedAbout(Block block) {
         return canBeAskedIn(block.getWorld());
+    }
+
+    private GameLimits game() {
+        return new GameLimits(owner);
     }
 
     private boolean canBeAskedIn(World where) {

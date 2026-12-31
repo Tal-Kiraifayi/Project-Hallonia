@@ -403,12 +403,16 @@ final class RequestScreens implements Listener {
 
     /**
      * Another plugin's listener ran inside the question: it may have taken the furnace or its chunk away, opened a chest
-     * for the player, or the player may have left and come back. Then nothing opens over what is there now.
+     * for the player, or the player may have left and come back. Then nothing opens over what is there now. The view is
+     * the same only if it shows the same inventory: a plugin's own screen can have the kind and size of the one before.
+     *
+     * @platform.paper same-screen: Inventory#equals, which for the server's own class compares the container behind it
+     *     (CraftInventory, read in 26.3 build 273); the wrapper around it may be a new one each time.
+     * @platform.neoforge same-screen: ServerPlayer.containerMenu is one object while a screen is open. Not built.
      */
     private boolean stillAsOnAsking(Player player, Block furnace, Inventory viewBefore) {
-        Inventory view = player.getOpenInventory().getTopInventory();
         return LoadedColumn.isLoaded(furnace) && furnace.getType() == Material.FURNACE
-                && companions.isThePresentLogin(player) && view.getType() == viewBefore.getType()
-                && view.getSize() == viewBefore.getSize();
+                && companions.isThePresentLogin(player)
+                && player.getOpenInventory().getTopInventory().equals(viewBefore);
     }
 }

@@ -22,6 +22,7 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Axis;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -84,7 +85,9 @@ final class ProtectedBlockChecks {
                 new OwnerAwayFromATree(false), new OwnerAwayFromATree(true),
                 new OwnerAwayFromAFurnace(false), new OwnerAwayFromAFurnace(true),
                 new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafFarFromTheTree(true),
-                new LeafFarFromTheTree(false), new LeafOnTheWayBackAfterTheLastLog());
+                new LeafFarFromTheTree(false), new LeafOnTheWayBackAfterTheLastLog(),
+                new TreeTheGameRefusesItsOwner(false), new TreeTheGameRefusesItsOwner(true),
+                new TreeAnAdventurersAxeMayCut(), new TreeAnAdventurersSaplingMayReplace());
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -233,6 +236,121 @@ final class ProtectedBlockChecks {
                     && lastTold().startsWith(NO_TREE)
                     && lastTold().endsWith(" They picked up 0 logs. They may not cut 1 of the trees" + PROTECTED),
                     treeNow(arena));
+        }
+    }
+
+    /**
+     * The game itself refuses the owner, before any event, so the plugin, which would allow it, is not asked (the
+     * owner's answer of 2026-12-31: the same limits as players near the spawn and in adventure mode).
+     */
+    private static final class TreeTheGameRefusesItsOwner extends JudgedTree {
+        private static final int RADIUS = 5;
+        /** Says yes to oak logs that lie along x; those of a standing trunk do not. */
+        private static final String AXE_FOR_LYING_LOGS =
+                "minecraft:iron_axe[minecraft:can_break={blocks:\"minecraft:oak_log\",state:{axis:\"x\"}}]";
+        private final boolean inAdventureMode;
+
+        TreeTheGameRefusesItsOwner(boolean inAdventureMode) {
+            this.inAdventureMode = inAdventureMode;
+        }
+
+        @Override
+        public String id() {
+            return inAdventureMode ? "tree_of_an_owner_in_adventure_mode_stands_and_the_owner_is_told_once"
+                    : "tree_in_spawn_protection_stands_and_the_owner_is_told_once";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak " + (inAdventureMode ? "whose owner is in adventure mode, in the hand an axe that may"
+                    + " break only oak logs lying along x" : "on the last protected column round the spawn, its owner"
+                    + " no operator") + ": no plugin is asked, all 4 logs stand, nothing lies or is in the pack, the"
+                    + " companion's axe is not worn, and the owner reads the one line of a refused tree";
+        }
+
+        @Override
+        void script() {
+            if (inAdventureMode) {
+                player.plays(GameMode.ADVENTURE);
+                player.holds(Bukkit.getItemFactory().createItemStack(AXE_FOR_LYING_LOGS));
+            } else {
+                player.isOn(ServerWithItsSpawnAt.protecting(foot.getRelative(RADIUS, 0, 0), RADIUS));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean leftAlone = logsStanding(foot, LOGS) == LOGS && inPack(Material.OAK_LOG) == 0
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && axeWear() == 0;
+            return judged(leftAlone && plugin.breaksAsked().isEmpty() && owner.told().size() == 1
+                    && lastTold().startsWith(NO_TREE)
+                    && lastTold().endsWith(" They picked up 0 logs. They may not cut 1 of the trees" + PROTECTED),
+                    treeNow(arena));
+        }
+    }
+
+    private static final class TreeAnAdventurersAxeMayCut extends JudgedTree {
+        @Override
+        public String id() {
+            return "tree_an_adventure_owners_axe_may_break_is_cut_and_not_replanted";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak whose owner is in adventure mode, in the hand an axe that may break oak logs: the"
+                    + " companion cuts and picks up the 4 logs; its sapling, which may be set on nothing in that mode,"
+                    + " stays in the pack, no plugin is asked about it, and the owner is told once";
+        }
+
+        @Override
+        void script() {
+            player.plays(GameMode.ADVENTURE);
+            player.holds(Bukkit.getItemFactory().createItemStack(
+                    "minecraft:iron_axe[minecraft:can_break={blocks:\"minecraft:oak_log\"}]"));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == LOGS
+                    && foot.getType() == Material.AIR && inPack(Material.OAK_SAPLING) == 1
+                    && lyingInArena(arena, Material.OAK_SAPLING) == 0 && plugin.placesAsked().isEmpty()
+                    && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4"
+                            + " logs. They may not plant 1 of the saplings" + PROTECTED), treeNow(arena));
+        }
+    }
+
+    /** What an item may be set on is the block below, which a player clicks: the dirt, not the air above it. */
+    private static final class TreeAnAdventurersSaplingMayReplace extends JudgedTree {
+        @Override
+        public String id() {
+            return "tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak on dirt whose owner is in adventure mode, in the hand an axe that may break oak logs,"
+                    + " and in the companion's pack one sapling that may be set on dirt: the 4 logs are cut and picked"
+                    + " up, the plugin is asked once about the sapling, it stands at the tree's foot, and no refusal is"
+                    + " told";
+        }
+
+        @Override
+        void script() {
+            player.plays(GameMode.ADVENTURE);
+            player.holds(Bukkit.getItemFactory().createItemStack(
+                    "minecraft:iron_axe[minecraft:can_break={blocks:\"minecraft:oak_log\"}]"));
+            pack().remove(Material.OAK_SAPLING);
+            pack().addItem(Bukkit.getItemFactory().createItemStack(
+                    "minecraft:oak_sapling[minecraft:can_place_on={blocks:\"minecraft:dirt\"}]"));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == LOGS
+                    && foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 0
+                    && lyingInArena(arena, Material.OAK_SAPLING) == 0 && plugin.placesAsked().size() == 1
+                    && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4"
+                            + " logs."), treeNow(arena));
         }
     }
 

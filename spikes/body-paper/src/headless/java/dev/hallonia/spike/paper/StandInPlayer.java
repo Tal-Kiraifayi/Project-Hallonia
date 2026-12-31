@@ -10,8 +10,10 @@ import java.util.UUID;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
@@ -68,6 +70,9 @@ final class StandInPlayer implements InvocationHandler {
     /** What the game says the player has open: a plain inventory while nothing is. */
     private InventoryView view = viewOf(Bukkit.createInventory(null, PLAIN_SLOTS));
     private boolean operator;
+    private GameMode mode = GameMode.SURVIVAL;
+    private ItemStack inMainHand = ItemStack.empty();
+    private Server server = Bukkit.getServer();
     private int tradeScreensOpened;
     private int screensClosed;
     private Location respawnAt;
@@ -92,6 +97,7 @@ final class StandInPlayer implements InvocationHandler {
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStorageContents", "getContents" -> carried.clone();
                     case "addItem" -> taken((ItemStack[]) args[0]);
+                    case "getItemInMainHand" -> inMainHand;
                     case "getItem" -> args[0] instanceof Integer slot ? carried[slot]
                             : emptyAnswer(proxy, method, args);
                     case "setItem" -> {
@@ -103,6 +109,21 @@ final class StandInPlayer implements InvocationHandler {
                     }
                     default -> emptyAnswer(proxy, method, args);
                 });
+    }
+
+    /** From now on it plays in this game mode; in survival until then. */
+    void plays(GameMode now) {
+        mode = now;
+    }
+
+    /** What its main hand holds, which is none of what it carries: nothing unless a check says so. */
+    void holds(ItemStack item) {
+        inMainHand = item;
+    }
+
+    /** From now on it sees this server as its own ({@link ServerWithItsSpawnAt}); the real one until then. */
+    void isOn(Server seen) {
+        server = seen;
     }
 
     /** Puts these in the stand-in's inventory directly, from its first slot: what the owner carries. */
@@ -280,6 +301,10 @@ final class StandInPlayer implements InvocationHandler {
                 return respawnAt == null ? null : respawnAt.clone();
             case "getPotentialRespawnLocation":
                 return respawnBlock == null ? null : respawnBlock.clone();
+            case "getServer":
+                return server;
+            case "getGameMode":
+                return mode;
             case "isSneaking":
                 return sneaking;
             case "isOp", "hasPermission":

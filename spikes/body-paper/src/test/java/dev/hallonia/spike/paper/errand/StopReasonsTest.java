@@ -38,7 +38,8 @@ class StopReasonsTest {
             CraftErrand.Ending.NO_ROOM, ReasonCode.PACK_FULL,
             CraftErrand.Ending.NO_TABLE_IN_REACH, ReasonCode.NOTHING_IN_REACH,
             CraftErrand.Ending.TABLE_GONE, ReasonCode.OTHER,
-            CraftErrand.Ending.NO_WAY_TO_TABLE, ReasonCode.OTHER);
+            CraftErrand.Ending.NO_WAY_TO_TABLE, ReasonCode.OTHER,
+            CraftErrand.Ending.PROTECTED_PLACE, ReasonCode.OTHER);
     private static final Map<SmeltErrand.Ending, ReasonCode> SMELT = Map.of(
             SmeltErrand.Ending.SMELTED, ReasonCode.COUNT_REACHED,
             SmeltErrand.Ending.NOTHING_SMELTS_INTO_IT, ReasonCode.OTHER,

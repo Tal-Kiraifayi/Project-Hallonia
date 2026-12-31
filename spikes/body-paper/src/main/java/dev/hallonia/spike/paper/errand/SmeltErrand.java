@@ -211,6 +211,9 @@ public final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        if (!worker.owner().protectedPlaces().mayGoOnUsing(furnace.block())) {
+            arrival.forget();
+        }
         switch (arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
             case NO -> {
                 return refuseProtectedPlace(worker);
