@@ -504,8 +504,8 @@ public final class Sleep {
         if (arrived) {
             return Walk.ARRIVED;
         }
-        if (!BedSide.hasNoWay(answered, steering.hasNoWay(), steering.isLeftBehind(), steering.isWalking(),
-                body.isOnGround(), arrived)) {
+        if (!BedSide.hasNoWay(answered, steering.hasNoWay(), steering.isLeftBehind(),
+                steering.isWaitingAtADoor(), steering.isWalking(), body.isOnGround(), arrived)) {
             return Walk.ON_ITS_WAY;
         }
         return steering.hasNoWayAtAll()

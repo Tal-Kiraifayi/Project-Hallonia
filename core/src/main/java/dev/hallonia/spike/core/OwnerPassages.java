@@ -10,18 +10,20 @@ import java.util.UUID;
 /**
  * Sees each owner go through a door or gate and leave it open, and tells {@link OpenedDoors} so (design of the doors,
  * D9): one report for each leaf they went through, into the doorway on one side and out of it on another. Only a door
- * that it saw shut since the owner came near: one that stood open before is nobody's to close. Seen from where the
- * owner is on each tick, as nothing tells who opened a door; so a door that another player opened for them counts too.
- *
- * <p>Hallonia's own: near is {@link #REACH} blocks across, a little more than a player's arm (4.5), and a block up or
- * down. It looks only as the owner comes into another cell, since walking near a door is what makes it seen shut.
+ * that they opened themselves: one that stood open before, or that somebody else opened, is not a companion's to close.
+ * They opened it if they clicked it while it was shut ({@link #clicked}) and it is open at the next look; that is kept
+ * until it is shut or they are more than {@link #REACH} blocks away from it. Where they go is seen from where they are
+ * on each tick.
  */
 public final class OwnerPassages {
-    static final int REACH = 5;
+    /** Hallonia's own: a little more than a player's arm, also in creative mode (5 blocks), along each axis. */
+    static final int REACH = 6;
 
     private static final class Watched {
         private Position last;
-        private final Set<Doors.Place> seenShut = new HashSet<>();
+        /** Shut as they clicked them, since the last look. */
+        private final Set<Doors.Place> clicked = new HashSet<>();
+        private final Set<Doors.Place> openedByThem = new HashSet<>();
         private Passage under;
     }
 
@@ -38,6 +40,17 @@ public final class OwnerPassages {
         this.opened = opened;
     }
 
+    /**
+     * This player clicked this door while it was shut. Whether that opens it is seen at the next look: another plugin
+     * may refuse the click, or the item in their hand use it. Who is no owner is passed over.
+     */
+    public void clicked(UUID player, Doors.Place shutDoor) {
+        Watched watched = owners.get(player);
+        if (watched != null) {
+            watched.clicked.add(shutDoor);
+        }
+    }
+
     /** Where these owners are, once a tick, before {@link OpenedDoors#tick}. Who is not named is forgotten. */
     public void tick(Map<UUID, Position> ownersNow) {
         owners.keySet().retainAll(ownersNow.keySet());
@@ -45,6 +58,7 @@ public final class OwnerPassages {
     }
 
     private void look(UUID owner, Watched watched, Position now) {
+        noteWhatTheyOpened(watched, now);
         Position last = watched.last;
         watched.last = now;
         if (last != null && last.world().equals(now.world()) && last.cell().equals(now.cell())) {
@@ -55,7 +69,13 @@ public final class OwnerPassages {
         } else if (!OpenedDoors.isSameColumn(last.cell(), now.cell())) {
             step(owner, watched, last.cell(), now);
         }
-        noteWhatIsShutNear(watched.seenShut, now);
+    }
+
+    private void noteWhatTheyOpened(Watched watched, Position now) {
+        watched.openedByThem.addAll(watched.clicked);
+        watched.clicked.clear();
+        watched.openedByThem.removeIf(door -> !door.world().equals(now.world()) || !isNear(door.cell(), now.cell())
+                || doors.isClosedAndOpenable(door) || doors.doorAt(door.world(), door.cell()).isEmpty());
     }
 
     /** From one cell to the next: out of a doorway, and maybe into one. */
@@ -69,34 +89,22 @@ public final class OwnerPassages {
 
     private void leftBehind(UUID owner, Watched watched, Passage through) {
         Doors.Place door = through.door();
-        if (watched.seenShut.contains(door) && !doors.isClosedAndOpenable(door)
-                && doors.doorAt(door.world(), door.cell()).isPresent()) {
+        if (watched.openedByThem.contains(door)) {
             doors.dataAt(door).ifPresent(data -> opened.leftOpenByTheOwner(door, owner, through.cameFrom(), data));
         }
     }
 
-    /** The door in the cell of the owner's feet, or in the one below it, as one jumping through a gate is over it. */
+    /**
+     * The door in the cell of the owner's feet; or in the one below it, as one jumping through a gate is over it; or in
+     * the one above it, as for a gate on a dirt path ({@link OpenedDoors#isMetIn}).
+     */
     private Optional<Doors.Place> doorwayAt(Position now) {
-        return doors.doorAt(now.world(), now.cell()).or(() -> doors.doorAt(now.world(), now.cell().below()));
-    }
-
-    private void noteWhatIsShutNear(Set<Doors.Place> seenShut, Position now) {
-        Cell middle = now.cell();
-        seenShut.removeIf(door -> !door.world().equals(now.world()) || !isNear(door.cell(), middle));
-        for (int dx = -REACH; dx <= REACH; dx++) {
-            for (int dz = -REACH; dz <= REACH; dz++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    Doors.Place place = new Doors.Place(now.world(), middle.offset(dx, dy, dz));
-                    if (doors.isClosedAndOpenable(place)) {
-                        seenShut.add(place);
-                    }
-                }
-            }
-        }
+        return doors.doorAt(now.world(), now.cell()).or(() -> doors.doorAt(now.world(), now.cell().below()))
+                .or(() -> doors.doorAt(now.world(), now.cell().above()));
     }
 
     private static boolean isNear(Cell door, Cell owner) {
         return Math.abs(door.x() - owner.x()) <= REACH && Math.abs(door.z() - owner.z()) <= REACH
-                && Math.abs(door.y() - owner.y()) <= 1;
+                && Math.abs(door.y() - owner.y()) <= REACH;
     }
 }

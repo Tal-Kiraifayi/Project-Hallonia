@@ -58,14 +58,25 @@ public final class DoorsOnTheWay {
         Cell from = step.from();
         Cell to = step.to();
         Cell beforeFrom = new Cell(2 * from.x() - to.x(), from.y(), 2 * from.z() - to.z());
-        Passage inFrom = meet(new Doors.Place(world, from), beforeFrom, step, now);
-        return inFrom == Passage.CLEAR ? meet(new Doors.Place(world, to), from, step, now) : inFrom;
+        Passage inFrom = meet(shutIn(world, from), beforeFrom, step, now);
+        return inFrom == Passage.CLEAR ? meet(shutIn(world, to), from, step, now) : inFrom;
     }
 
     /** True if a door that a hand may open is shut in the step's From or To cell. Asks nobody and moves nothing. */
     public boolean isShutOn(String world, Step step) {
-        return doors.isClosedAndOpenable(new Doors.Place(world, step.from()))
-                || doors.isClosedAndOpenable(new Doors.Place(world, step.to()));
+        return doors.isClosedAndOpenable(shutIn(world, step.from()))
+                || doors.isClosedAndOpenable(shutIn(world, step.to()));
+    }
+
+    /**
+     * The shut door a body meets with its feet in this cell: in the cell, or in the one above it where the floor is
+     * less than a block high, as for a gate on a dirt path ({@link OpenedDoors#isMetIn}). The cell's own place if none
+     * is.
+     */
+    private Doors.Place shutIn(String world, Cell feet) {
+        Doors.Place above = new Doors.Place(world, feet.above());
+        Doors.Place here = new Doors.Place(world, feet);
+        return !doors.isClosedAndOpenable(here) && doors.isClosedAndOpenable(above) ? above : here;
     }
 
     /** The body walks straight or stands still: nothing is opened, and no step is remembered. */

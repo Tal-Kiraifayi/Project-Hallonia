@@ -11,7 +11,7 @@ import java.util.Set;
  * carries no cells at all: a search that ran out never hands over the part it had, as if it were a way.
  *
  * @param expanded how many cells the search looked beyond, for the log and the checks
- * @param lookedAt those cells, for one that found no way: where it could get to; else empty
+ * @param lookedAt those cells, for one with no steps to walk: where it could get to; else empty
  */
 public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> lookedAt) {
     public enum Outcome {
@@ -43,8 +43,9 @@ public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> l
         return new Route(Outcome.FOUND, steps, expanded);
     }
 
-    static Route towards(List<Cell> steps, int expanded) {
-        return new Route(Outcome.TOWARDS, steps, expanded);
+    static Route towards(List<Cell> steps, Set<Cell> lookedAt) {
+        return new Route(Outcome.TOWARDS, steps, lookedAt.size(),
+                steps.isEmpty() ? Collections.unmodifiableSet(lookedAt) : Set.of());
     }
 
     static Route none(Outcome outcome, Set<Cell> lookedAt) {

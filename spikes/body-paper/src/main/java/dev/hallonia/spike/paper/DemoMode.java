@@ -635,6 +635,7 @@ final class DemoMode implements Listener, CompanionRoster {
         }
         Bukkit.getPluginManager().registerEvents(requests, plugin);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getPluginManager().registerEvents(doors, plugin);
         windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         if (SavingSetting.isDisabledNow()) {
             plugin.getLogger().warning("HALLONIA|record|saving is disabled (players.disable-saving): what a"

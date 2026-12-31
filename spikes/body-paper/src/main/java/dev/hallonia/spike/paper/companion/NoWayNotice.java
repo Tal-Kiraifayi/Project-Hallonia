@@ -10,9 +10,10 @@ import org.bukkit.Location;
 /**
  * Saying, once, that a following companion cannot get to its owner (player heuristics M4 and X2: being stuck is
  * said aloud and early, in one plain sentence; M8: when it cannot keep up, it stays and says where it is). Two
- * cases, each said once: it has found no way to an owner within its search's reach, which has words of its own when
- * a door that its owner may not open is in the way; or it cannot get nearer at all, its owner being out of every
- * reach or beyond its search with no way nearer. The log gets where it stands and why; the owner gets the sentence.
+ * cases, each said once: it has found no way to an owner within its search's reach; or it cannot get nearer at all, its
+ * owner being out of every reach or beyond its search with no way nearer. Where a door that its owner may not open is
+ * why, in either case, that is what is said, in the first case's turn. The log gets where it stands and why; the owner
+ * gets the sentence.
  * Each is said again only after it has reached its owner since.
  */
 public final class NoWayNotice {
@@ -57,11 +58,12 @@ public final class NoWayNotice {
 
     /** Call each tick it follows, after the steering has had its tick. */
     void update(FollowSteering steering, Location bodyAt) {
-        if (steering.hasNoWay() && !toldNoWay) {
+        boolean atADoor = steering.isKeptOutByADoor();
+        if ((steering.hasNoWay() || atADoor) && !toldNoWay) {
             toldNoWay = true;
             log("no way to its owner", steering, bodyAt);
-            owner.tell(steering.isKeptOutByADoor() ? mayNotOpenADoor(name, bodyAt) : cannotFindAWay(name, bodyAt));
-        } else if (steering.isLeftBehind()) {
+            owner.tell(atADoor ? mayNotOpenADoor(name, bodyAt) : cannotFindAWay(name, bodyAt));
+        } else if (steering.isLeftBehind() && !atADoor) {
             leftBehind(bodyAt, steering.reason());
         } else if (!steering.isWalking()) {
             toldNoWay = false;

@@ -186,9 +186,12 @@ public final class WayRound {
         return waitingAtADoor;
     }
 
-    /** True while it has no way, and the search that found none came as far as a door its owner may not open. */
+    /**
+     * True while it has no way, or none nearer a leader beyond its search, and that search came as far as a door its
+     * owner may not open.
+     */
     public boolean isKeptOutByADoor() {
-        return mode == Mode.NO_WAY && keptOutByADoor;
+        return (mode == Mode.NO_WAY || mode == Mode.BEHIND) && keptOutByADoor;
     }
 
     /** Its owner's word: every door may be asked about again, and if one was refused it looks for a way at once. */
@@ -198,9 +201,12 @@ public final class WayRound {
         }
     }
 
-    /** On a route the step it is on; walking straight its own cell and the next; else only its own. */
+    /**
+     * On a route the step it is on; walking straight its own cell and the next; else only its own. So too while it
+     * waits at a shut door, which may last: it holds no other door open meanwhile.
+     */
     public Heading heading() {
-        if (mode != Mode.ON_ROUTE || nextLeg >= legs.size()) {
+        if (waitingAtADoor || mode != Mode.ON_ROUTE || nextLeg >= legs.size()) {
             return new Heading(middleCell(), enteringNext, List.of());
         }
         Step step = legs.get(nextLeg).step();
@@ -529,17 +535,17 @@ public final class WayRound {
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
             backoff.foundNothing();
             foundNoneAtAll = leftOut.isEmpty() && refusedDoors().isEmpty();
-            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells; %s",
-                    route.expanded(), describeStart(start, true)));
+            keptOutByADoor = cameToAForbiddenDoor(route);
+            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells%s; %s",
+                    route.expanded(), atTheDoor(), describeStart(start, true)));
         }
         if (!route.isFound() && !route.getsNearer()) {
             backoff.foundNothing();
             foundNoneAtAll = leftOut.isEmpty() && refusedDoors().isEmpty();
-            keptOutByADoor = doors.filter(way -> way.isForbiddenBeside(route.lookedAt(), at().world(),
-                    serverTick.getAsLong())).isPresent();
+            keptOutByADoor = cameToAForbiddenDoor(route);
             return noWay(String.format(Locale.ROOT, "%s after looking at %d cells%s",
                     route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded(),
-                    keptOutByADoor ? ", as far as a door its owner may not open" : ""), start, true);
+                    atTheDoor()), start, true);
         }
         backoff.startOver();
         towards = !route.isFound();
@@ -556,6 +562,15 @@ public final class WayRound {
         // A shut door is met on the next tick; until then it does not press against it.
         return doors.filter(way -> way.isShutOn(at().world(), first)).isPresent() ? Stride.stand()
                 : strideOnto(legs.get(0), at(), false);
+    }
+
+    private boolean cameToAForbiddenDoor(Route route) {
+        return doors.filter(way -> way.isForbiddenBeside(route.lookedAt(), at().world(), serverTick.getAsLong()))
+                .isPresent();
+    }
+
+    private String atTheDoor() {
+        return keptOutByADoor ? ", as far as a door its owner may not open" : "";
     }
 
     /**

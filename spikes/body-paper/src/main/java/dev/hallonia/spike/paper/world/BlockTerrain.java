@@ -134,6 +134,11 @@ public final class BlockTerrain implements Terrain {
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
+    /**
+     * How high the block under a gate holds a body, at the least, for the gate to be read as opened: a slab. A body on
+     * a slab, on farmland or on a dirt path has its feet in that block, and the gate in the cell above them.
+     */
+    private static final double FLOOR_UNDER_A_GATE = 0.5;
 
     private final World world;
     /** The doors to read as they stand, all others being read as opened; empty if every one is read as it stands. */
@@ -150,7 +155,9 @@ public final class BlockTerrain implements Terrain {
 
     /**
      * The world as if every shut wooden door and fence gate ({@link HandDoor}) stood open, but for these. An open leaf
-     * is in the way at the side of its cell, as it is in the world.
+     * is in the way at the side of its cell, as it is in the world. One with no floor under it is read as it stands,
+     * since a body does not walk through it at its feet, where {@link dev.hallonia.spike.core.DoorsOnTheWay} opens: a
+     * gate at the height of a head, or the upper one of two.
      *
      * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
      *     block's place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a
@@ -241,8 +248,10 @@ public final class BlockTerrain implements Terrain {
                 || isADoorShutAt(x, y, z + dz);
     }
 
+    /** At the feet, or in the cell above them, as over a dirt path. */
     private boolean isADoorShutAt(int x, int y, int z) {
-        return isLoaded(x, z) && HandDoor.in(world.getBlockAt(x, y, z)).filter(HandDoor::isShut).isPresent();
+        return isLoaded(x, z) && (HandDoor.in(world.getBlockAt(x, y, z)).filter(HandDoor::isShut).isPresent()
+                || HandDoor.in(world.getBlockAt(x, y + 1, z)).filter(HandDoor::isShut).isPresent());
     }
 
     /**
@@ -425,7 +434,8 @@ public final class BlockTerrain implements Terrain {
     /** The shut door or gate this block is a half of, if this terrain reads it as if it stood open. */
     private Optional<HandDoor> readAsOpened(Block block) {
         return asTheyStand.flatMap(butFor -> HandDoor.in(block).filter(HandDoor::isShut)
-                .filter(door -> !butFor.contains(WorldDoors.placeOf(door.lower()))));
+                .filter(door -> !butFor.contains(WorldDoors.placeOf(door.lower())))
+                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >= FLOOR_UNDER_A_GATE));
     }
 
     /**
