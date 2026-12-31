@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.HeldBodies;
 import java.util.Locale;
@@ -32,11 +32,11 @@ import org.bukkit.event.world.EntitiesLoadEvent;
  * @platform.neoforge body-entry-saved: Nothing is removed, as none gets in: the mod's entry rule refuses a tagged entity
  *     as it is read from a save (BodyEntry), and says nothing.
  */
-final class SavedBodies implements Listener {
+public final class SavedBodies implements Listener {
     private final HeldBodies held;
     private final Consumer<String> log;
 
-    SavedBodies(HeldBodies held, Consumer<String> log) {
+    public SavedBodies(HeldBodies held, Consumer<String> log) {
         this.held = held;
         this.log = log;
     }
@@ -47,7 +47,7 @@ final class SavedBodies implements Listener {
     }
 
     /** The chunks that were full before the plugin started: their entities, once. */
-    void atStart(Iterable<World> worlds) {
+    public void atStart(Iterable<World> worlds) {
         worlds.forEach(world -> world.getEntitiesByClass(Mannequin.class).forEach(this::judge));
     }
 

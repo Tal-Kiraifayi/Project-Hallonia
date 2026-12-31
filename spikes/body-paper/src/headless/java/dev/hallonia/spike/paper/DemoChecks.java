@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;

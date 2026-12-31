@@ -16,6 +16,7 @@ import static dev.hallonia.spike.paper.SleepScene.wallRound;
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import java.util.Collections;
 import java.util.List;
 import org.bukkit.Location;

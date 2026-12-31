@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Companions;
 import java.util.List;
 import java.util.Locale;
 import org.bukkit.Bukkit;

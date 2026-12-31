@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Companions;
+import dev.hallonia.spike.paper.body.SavedBodies;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

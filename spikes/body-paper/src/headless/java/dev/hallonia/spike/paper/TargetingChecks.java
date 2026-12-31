@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import java.util.List;
 import java.util.Set;
 import org.bukkit.Material;

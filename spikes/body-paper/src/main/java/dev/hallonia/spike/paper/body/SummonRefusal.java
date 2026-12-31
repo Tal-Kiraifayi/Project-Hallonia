@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.SummonLines;
 import dev.hallonia.spike.core.SummonText;
@@ -30,7 +30,7 @@ import org.bukkit.event.server.ServerCommandEvent;
  *     summon_is_refused_at_each_command_event); the reader is unit tested. A typed console line, rcon, a sign and a
  *     real player: Read (26.3).
  */
-final class SummonRefusal implements Listener {
+public final class SummonRefusal implements Listener {
     /** The game's own right to use the command, as Paper names it. */
     private static final String MAY_SUMMON = "minecraft.command.summon";
 
