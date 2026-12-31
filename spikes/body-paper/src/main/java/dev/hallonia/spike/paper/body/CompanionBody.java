@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.HeldBodies;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -11,7 +11,7 @@ import org.bukkit.entity.Mannequin;
  * Makes a companion's body: where it appears and what it is made of. Dressing it from the pack and wiring
  * it to the companion's other parts is the companion's job, since that changes with the companion.
  */
-final class CompanionBody {
+public final class CompanionBody {
     private CompanionBody() {
     }
 
@@ -28,7 +28,7 @@ final class CompanionBody {
      *     description line empty, and getDescription() reads null. Tested headless (demo_join_commands_quit); seen in a
      *     client (manual case APP-03).
      */
-    static Mannequin spawn(HeldBodies held, String name, Location at, ResolvableProfile skin) {
+    public static Mannequin spawn(HeldBodies held, String name, Location at, ResolvableProfile skin) {
         Mannequin made = at.getWorld().spawn(at, Mannequin.class, false, fresh -> {
             held.add(fresh.getUniqueId());
             Companions.mark(fresh);
@@ -57,7 +57,7 @@ final class CompanionBody {
      *     a body that did enter and was killed before the spawn returned, as by another plugin's listener. It is dead
      *     too, so it is called refused, and spawn has taken it out; on NeoForge that one is a death.
      */
-    static boolean wasRefused(Mannequin justMade) {
+    public static boolean wasRefused(Mannequin justMade) {
         return justMade.isDead();
     }
 }

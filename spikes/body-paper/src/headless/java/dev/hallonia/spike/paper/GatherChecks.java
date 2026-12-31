@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;

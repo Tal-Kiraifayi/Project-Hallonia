@@ -29,7 +29,7 @@ Where the verdicts come from:
 
 ### The phantom
 
-**The scene.** `phantom_hunt_goal` is one of the hunt checks: the phantom gets the hunt goal the demo gives it ([HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java)), and the check passes on the first blow that lands on the body, within 600 ticks, a limit of its own.
+**The scene.** `phantom_hunt_goal` is one of the hunt checks: the phantom gets the hunt goal the demo gives it ([HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/HuntCompanionGoal.java)), and the check passes on the first blow that lands on the body, within 600 ticks, a limit of its own.
 - Open sky: the arena has no roof, and the air above its floor is cleared 48 blocks up. A phantom with a target circles round a point 20 to 39 blocks above it (the game's `Phantom.PhantomAttackStrategyGoal` and `PhantomCircleAroundAnchorGoal`), so a roof would stand in its way.
 - It starts 13 blocks up and 5 across from the body: above the height a roof would have, so the scene stands only under open sky, and inside the reach of the hunt goal, which is the phantom's follow range of 16 blocks.
 - Nothing world-wide is changed for it: the world's time of day is left alone. By day a phantom burns, and being hurt ends its swoop. The game's own rule is that anything worn in the head slot shields a mob that burns in daylight (`Mob#burnUndead`, head slot), so the phantom wears a carved pumpkin, and the scene is the same by day and by night.

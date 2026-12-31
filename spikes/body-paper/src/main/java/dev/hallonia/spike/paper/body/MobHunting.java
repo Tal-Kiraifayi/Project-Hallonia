@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import org.bukkit.entity.Breeze;
@@ -13,7 +13,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
 /** Gives hostile mobs the goal that makes them hunt the companion. */
-final class MobHunting implements Listener {
+public final class MobHunting implements Listener {
     /**
      * Goals are not saved with a mob, so every hostile mob gets the hunting goal each time it enters the world.
      *

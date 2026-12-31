@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Steps;
+import dev.hallonia.spike.paper.body.CompanionBody;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;

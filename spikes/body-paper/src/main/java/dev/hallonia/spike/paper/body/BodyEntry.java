@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.HeldBodies;
 import org.bukkit.entity.Entity;
@@ -33,10 +33,10 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
  * @platform.neoforge body-entry: The mod refuses at EntityJoinLevelEvent, which a body moved to another dimension also
  *     passes: it re-enters and is admitted by its held id. Read, not run. The mod's own note is on its BodyEntry.
  */
-final class BodyEntry implements Listener {
+public final class BodyEntry implements Listener {
     private final HeldBodies held;
 
-    BodyEntry(HeldBodies held) {
+    public BodyEntry(HeldBodies held) {
         this.held = held;
     }
 

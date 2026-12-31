@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.owner.Locations;
 import java.util.Optional;
 import org.bukkit.entity.Mannequin;

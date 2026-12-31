@@ -25,6 +25,7 @@ import dev.hallonia.spike.core.LinkSafeKeptIds;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.OwnerLine;
+import dev.hallonia.spike.paper.body.MobHunting;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;

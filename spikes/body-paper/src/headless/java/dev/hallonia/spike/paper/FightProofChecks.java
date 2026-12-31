@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.MobHunting;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Bukkit;

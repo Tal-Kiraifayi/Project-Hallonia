@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.paper.body.Companions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
