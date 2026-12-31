@@ -107,8 +107,8 @@ Each case below shows its run 2 result first, then run 1.
 - **Result, run 2:** Inconclusive, as in run 1. The desktop-control tool sends a key press and its release together;
   it cannot hold a key. With Sprint on Toggle and Auto-Jump on, six key combinations gave no sustained movement, so
   the 15 minutes of sprinting, walking and fighting could not be played. Healing was seen in the fights of NS-04 and
-  NS-05 and food fell to 19; Ranger ate only after NS-09 set food to 10. That is not the plan's test. This is a limit
-  of the test input, not evidence of a hunger defect. The headless check `hunger_arithmetic`, `hunger_walk_is_free`,
+  NS-05 and food fell to 19; in this case itself no eating was seen. That is not the plan's test. This is a limit of
+  the test input, not evidence of a hunger defect. The headless checks `hunger_arithmetic`, `hunger_walk_is_free`,
   `hunger_sprint_drain`, `hunger_no_sprint_when_low`, `hunger_strike_cost`, `hunger_eats_bread` and
   `hunger_heals_when_fed` cover the rules of hunger (see the [results](../spikes/body-paper/README.md#results)).
 - **Result, run 1:** Inconclusive. Food went down, Ranger ate from the pack and healed, over about 16 minutes with fights and walks. The player did not sprint on their own for the 15 minutes: the keyboard did not give steady movement, and the player was moved from the console. Ranger also ate rotten flesh. Not claimed: that the plan was followed as written.

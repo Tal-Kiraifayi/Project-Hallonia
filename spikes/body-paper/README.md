@@ -465,10 +465,10 @@ recorded before that quotes the lines as they read then.
 Issue 511, steps 1 and 2 (a companion at a furnace does only what its owner may do), adds seven checks
 (`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 722 in all; 718 passed in each of five full runs, and the
 other 4 are the known gaps (Tested: GitHub server run 52636327194 at 7f2f3ea4, 2026-12-29; seven planted faults were
-caught). With a real protection plugin (GriefPrevention 16.18.8) and a client, an AI agent played 12 of the 23 cases of the
-[manual test plan](../../docs/manualTest_protectedPlaces.md) on 2026-12-30: 11 passed, one (PP-09) only on its
-second try, one was inconclusive, and the beds and four others were not run. The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
-`core`) and `ProtectedPlacesTest`.
+caught). With a real protection plugin (GriefPrevention 16.18.8) and a client, an AI agent played 13 of the 23 cases
+of the [manual test plan](../../docs/manualTest_protectedPlaces.md) on 2026-12-30: 12 passed, one of them (PP-09) only
+on its second try, and one was inconclusive. The beds and four others were not run. The unit tests are
+`AskedPlacesTest`, `ArrivalAskTest` (in `core`) and `ProtectedPlacesTest`.
 
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 33
 checks (`ProtectedBlockChecks`, with the stand-in `JudgesOwnersBlocks`), 755 in all, and change the expectations of
