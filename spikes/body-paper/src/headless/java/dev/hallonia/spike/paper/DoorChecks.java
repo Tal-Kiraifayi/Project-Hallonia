@@ -553,6 +553,7 @@ final class DoorChecks {
     private static final class AsksAgainAfterCome extends DoorCheck {
         /** More than the search's 32 blocks from the wall, and well within the 128 that a companion is kept moving. */
         private static final int FAR_DX = 45;
+        private int toldAt = -1;
         private int calledAt = -1;
         private boolean came;
 
@@ -584,7 +585,8 @@ final class DoorChecks {
         @Override
         Check.Outcome judge(Arena arena, int tick) {
             if (calledAt < 0) {
-                if (!owner.told().isEmpty()) {
+                toldAt = toldAt < 0 && !owner.told().isEmpty() ? tick : toldAt;
+                if (toldAt >= 0 && tick >= toldAt + WATCH_FOR) { // A second line would have come by now.
                     calledAt = tick;
                     plugin.allow();
                     ownerAt(arena.at(OWNER_GOES_TO_DX, 0, 90.0F));
@@ -598,8 +600,7 @@ final class DoorChecks {
                     : judged(came && plugin.refusals() == 1 && plugin.allowed() == 1 && openings == 1 && closings == 1
                     && bodyDx(arena) < 0 && owner.told().size() == 1
                     && owner.told().getFirst().startsWith("Ranger may not open a door on the way to you: "),
-                    Checks.fmt("called at tick %d, came: %b",
-                    calledAt, came));
+                    Checks.fmt("called at tick %d, came: %b", calledAt, came));
         }
     }
 
