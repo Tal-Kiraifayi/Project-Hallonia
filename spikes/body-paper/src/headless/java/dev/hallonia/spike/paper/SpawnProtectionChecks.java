@@ -88,8 +88,11 @@ final class SpawnProtectionChecks {
                 player.asPlayer().setOp(true);
                 compare("an operator", here, game, ours, wrong);
             } finally {
-                someoneElse.setOp(false);
-                self.setOp(false);
+                try {
+                    someoneElse.setOp(false);
+                } finally {
+                    self.setOp(false);
+                }
             }
             boolean putBack = operators().equals(before);
             long inside = here.stream().filter(block -> Math.abs(block.getX() - spawn.getBlockX()) <= radius
