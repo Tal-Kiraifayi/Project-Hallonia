@@ -12,10 +12,9 @@ Two files to download: `hallonia.jar` and `hallonia.jar.sha256`. GitHub also hol
 
 ## Not yet proven
 
-- No person has played it. None of the 12 [manual cases](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/manualTest_normalStart.md) has run in a copy of a played world, as the plan asks.
-- An AI agent went through them once in a new world on 2026-12-30, on the owner's word, with an earlier jar (0.0.1): 10 went as expected, one was inconclusive, one was not run.
-- Protected land never ran beside a real protection plugin. Doors, spawn protection and game mode are not asked ([HAL-DEF-32](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/known-issues.md)).
-- Not seen in that play: a pack kept over a plain log-out (a server stop did keep it), and an attached AI app. The full movement test for hunger was inconclusive.
+- No person has played it. An AI agent went through the 12 [manual cases](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/manualTest_normalStart.md) in a copy of a played world on 2026-12-30, on the owner's word, with a 0.1.0 jar: 11 went as expected and one was inconclusive (the full movement test for hunger). An earlier run in a new world, with a 0.0.1 jar, does not count.
+- Protected land ran beside one real protection plugin, GriefPrevention, in one play by an AI agent: 12 of 23 cases passed, one was inconclusive, 10 were not run (the beds among them). Doors, spawn protection and game mode are not asked ([HAL-DEF-32](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/known-issues.md)).
+- Not seen in that play: a pack kept over a plain log-out (a server stop did keep it). The full movement test for hunger was inconclusive.
 - Not tried: other Paper builds than 273.
 
 ## Not in this release

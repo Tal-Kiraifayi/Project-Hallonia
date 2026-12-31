@@ -111,8 +111,8 @@ The "Result" line of each case below is what round 3 showed.
 - **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin. No refusal is told.
 - **Result:** Pass on a grown oak. Four trunk blocks were checked on an oak grown with bone meal: 4 logs picked up,
   the pack 8 to 12, one sapling used and the replant confirmed by a block check. A second oak in the open gave 12 to
-  16 and a sapling at its foot. No refusal. Oaks built with console commands were missed several times first (HAL-
-  CHK-30).
+  16 and a sapling at its foot. No refusal. Oaks built with console commands were missed several times first
+  (HAL-CHK-30).
 
 ### PP-08 Some trees yours, some not
 

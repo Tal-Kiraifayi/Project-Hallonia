@@ -110,8 +110,8 @@ of a player ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.
 
-It was never run beside a real protection plugin. Only a stand-in plugin in the project's own checks answered. The
-manual cases for it, [23 of them](manualTest_protectedPlaces.md), have not been run. Treat protected land as not
+It ran beside one real protection plugin (GriefPrevention) in one play by an AI agent, which passed 12 of the
+[23 manual cases](manualTest_protectedPlaces.md); the beds and four others were not run. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
 ## Good to know
@@ -146,12 +146,13 @@ All numbers are in [known-issues.md](known-issues.md).
 
 At this commit:
 
-- The normal start, which is what this jar does: [0 of 12](manualTest_normalStart.md) in a copy of a played world, which
-  is what the plan asks for. No person has played it. An AI agent went through the cases once in a new world, on
-  2026-12-30, on the owner's word: 10 went as expected, NS-06 (the full movement test for hunger) was inconclusive and
-  NS-10 (an AI app) was not run. The jar of that run was `main` at 949ebda8, version 0.0.1; the release's jar was not
-  played.
-- Protected places: [0 of 23](manualTest_protectedPlaces.md).
+- The normal start, which is what this jar does: [11 of 12](manualTest_normalStart.md) in a copy of a played world,
+  which is what the plan asks for; NS-06 (the full movement test for hunger) was inconclusive. No person has played
+  it. An AI agent went through the cases on 2026-12-30, on the owner's word, with `main` at 930f2a5c, version 0.1.0;
+  NS-10 was played with Claude Code and the plugin of `ai/claude-code`. Whether that jar is the release's is not
+  stated while the release is a draft. An earlier run in a new world does not count.
+- Protected places: [12 of 23](manualTest_protectedPlaces.md), with GriefPrevention 16.18.8, played by an AI agent on
+  2026-12-30: one inconclusive, 10 not run (PP-04, 05, 14, 16 and the six bed cases).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).
 - Earlier builds, started as the project's demo and not as a normal start, were played in a client: the
