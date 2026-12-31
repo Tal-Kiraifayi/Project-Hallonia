@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.WalkAllowance;
 import dev.hallonia.spike.paper.work.Worker;
@@ -13,8 +13,8 @@ import org.bukkit.block.Block;
  * Walking up to a block a companion works at, and staying in reach of it. Asked every tick, so a companion
  * that a fight has pulled away walks back before it carries on.
  */
-final class Approach {
-    enum State {
+public final class Approach {
+    public enum State {
         /** On its way. */
         WALKING,
         /** In reach, standing still and facing the block. */
@@ -26,26 +26,26 @@ final class Approach {
     }
 
     /** How near the middle of the block it stands to work: well inside a player's reach of 4.5 blocks. */
-    static final double WORK_DISTANCE = 2.0;
+    public static final double WORK_DISTANCE = 2.0;
     private static final double STOP_DISTANCE = 1.5;
     private static final double WORK_HEIGHT = 2.5;
     /**
      * Eight blocks take about 40 ticks at a walk, so this is a generous allowance for a detour or a jump.
      * {@link WalkToSpot} allows the same. Counted by {@link WalkAllowance}.
      */
-    static final int MOST_WALKING_TICKS = 200;
+    public static final int MOST_WALKING_TICKS = 200;
 
     private final Block block;
     private final Material type;
     private final WalkAllowance allowance = new WalkAllowance(MOST_WALKING_TICKS);
 
     /** The block is handed by {@link Workplaces#nearest}, which takes only a block whose column is loaded. */
-    Approach(Block block) {
+    public Approach(Block block) {
         this.block = block;
         this.type = block.getType();
     }
 
-    Block block() {
+    public Block block() {
         return block;
     }
 
@@ -53,7 +53,7 @@ final class Approach {
      * A block whose column is no longer loaded is gone, as a block someone broke is, and is not read
      * ({@link LoadedColumn}).
      */
-    State tick(Worker worker) {
+    public State tick(Worker worker) {
         if (!LoadedColumn.isLoaded(block) || block.getType() != type) {
             worker.steering().stop();
             return State.GONE;

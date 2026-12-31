@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.WalkAllowance;
 import dev.hallonia.spike.paper.work.Worker;
@@ -18,28 +18,29 @@ import org.bukkit.Location;
  * @platform.neoforge walk-allowance: The mod's companion has no errands, so nothing walks to a spot there. The body's
  *     age would be Entity.tickCount. Not built.
  */
-final class WalkToSpot {
+public final class WalkToSpot {
     /** One tick of walking towards a spot. Returns false if the spot is too far to walk to. */
-    interface Stride {
+    public interface Stride {
         boolean towards(Worker worker, Location spot, double standDistance);
     }
 
     /** The plain stride: the steering closes in on the spot. */
-    static final Stride STEERING = (worker, spot, standDistance) -> worker.steering().closeIn(spot, standDistance);
+    public static final Stride STEERING =
+            (worker, spot, standDistance) -> worker.steering().closeIn(spot, standDistance);
 
     private final Location spot;
     private final double standDistance;
     private final Stride stride;
     private final WalkAllowance allowance = new WalkAllowance(Approach.MOST_WALKING_TICKS);
 
-    WalkToSpot(Location spot, double standDistance, Stride stride) {
+    public WalkToSpot(Location spot, double standDistance, Stride stride) {
         this.spot = spot;
         this.standDistance = standDistance;
         this.stride = stride;
     }
 
     /** Called every tick of the walk. The allowance is counted after the stride, so headway on it counts. */
-    Approach.State tick(Worker worker) {
+    public Approach.State tick(Worker worker) {
         allowance.count(worker.body().getTicksLived());
         boolean canWalkThere = stride.towards(worker, spot, standDistance);
         if (!canWalkThere || allowance.isSpent()) {
@@ -49,7 +50,7 @@ final class WalkToSpot {
     }
 
     /** A fresh allowance: for a new start of the walk, or after headway such as a leaf broken out of the way. */
-    void restartClock() {
+    public void restartClock() {
         allowance.restart();
     }
 }

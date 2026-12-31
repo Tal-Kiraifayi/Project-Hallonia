@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.ShadowRecordChecks.Interferer;
+import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.GiveToOwner;

@@ -10,6 +10,8 @@ import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.paper.companion.Stance;
+import dev.hallonia.spike.paper.errand.Pickup;
+import dev.hallonia.spike.paper.errand.Planting;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.Owner;

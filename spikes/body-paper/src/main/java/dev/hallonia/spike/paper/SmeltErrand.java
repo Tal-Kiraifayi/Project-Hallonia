@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.errand.Approach;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;

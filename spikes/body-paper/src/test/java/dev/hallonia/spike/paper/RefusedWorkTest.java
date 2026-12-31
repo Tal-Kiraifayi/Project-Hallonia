@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
+import dev.hallonia.spike.paper.errand.GatherStop;
+import dev.hallonia.spike.paper.errand.RefusedWork;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 

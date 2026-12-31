@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
 import dev.hallonia.spike.core.Terrain;
+import dev.hallonia.spike.paper.errand.NearbyDrops;
+import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.BlockTerrain;

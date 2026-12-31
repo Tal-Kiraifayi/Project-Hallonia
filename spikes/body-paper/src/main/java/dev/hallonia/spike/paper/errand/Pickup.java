@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.AskedOnce.Answer;
@@ -67,11 +67,11 @@ import org.bukkit.util.BoundingBox;
  * @platform.neoforge item-pickup: Add to the pack's container, then the game's LivingEntity.take(item, count),
  *     which sends the same animation. Not built.
  */
-final class Pickup {
+public final class Pickup {
     private static final double REACH_SIDEWAYS = 1.0;
     private static final double REACH_UP_AND_DOWN = 0.5;
     /** How far below and above the spot an item may lie for the companion to walk to it. */
-    static final double LYING_BELOW = 1.0;
+    public static final double LYING_BELOW = 1.0;
     private static final double LYING_ABOVE = 2.0;
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
@@ -80,7 +80,7 @@ final class Pickup {
     private final RefusedWork refusedWork;
     private final Pauses pauses;
 
-    Pickup() {
+    public Pickup() {
         this((item, amount) -> { });
     }
 
@@ -95,7 +95,7 @@ final class Pickup {
      * asked. {@code pauses} is the job's: a listener that sets the job aside inside a question makes the
      * answer worth nothing.
      */
-    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
+    public Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
         this.onTaken = onTaken;
         this.asked = asked;
         this.refusedWork = refusedWork;
@@ -106,7 +106,7 @@ final class Pickup {
      * Call every tick the companion is free to pick things up. False if the job may do nothing more this tick: a
      * listener set it aside inside a question, or the body is dead.
      */
-    boolean tick(Worker worker) {
+    public boolean tick(Worker worker) {
         Mannequin body = worker.body();
         BooleanSupplier paused = pauses.sinceNow();
         for (Entity near : body.getWorld().getNearbyEntities(reachOf(body), Item.class::isInstance)) {
@@ -119,7 +119,7 @@ final class Pickup {
     }
 
     /** True once the job's last refusal has come: no item is asked about any more, so none is taken or walked to. */
-    boolean asksNoMore() {
+    public boolean asksNoMore() {
         return refusedWork.isTooMuch();
     }
 
@@ -128,7 +128,7 @@ final class Pickup {
     }
 
     /** How many items of these kinds have been picked up so far. */
-    int taken(Predicate<Material> kinds) {
+    public int taken(Predicate<Material> kinds) {
         return taken.entrySet().stream()
                 .filter(entry -> kinds.test(entry.getKey()))
                 .mapToInt(Map.Entry::getValue)
@@ -164,13 +164,13 @@ final class Pickup {
      * True if this owner's companion may pick the item up now or once its delay has run out: it is not
      * reserved for someone, and nobody but the owner threw it.
      */
-    static boolean isFree(Item item, Owner owner) {
+    public static boolean isFree(Item item, Owner owner) {
         UUID thrower = item.getThrower();
         return !item.isDead() && item.getOwner() == null && (thrower == null || owner.hasId(thrower));
     }
 
     /** True if the pack's storage rows can take this many more of a plain item of this kind. */
-    static boolean hasRoomFor(CompanionPack pack, Material kind, int amount) {
+    public static boolean hasRoomFor(CompanionPack pack, Material kind, int amount) {
         Inventory inventory = pack.getInventory();
         ItemStack plain = new ItemStack(kind);
         int room = 0;

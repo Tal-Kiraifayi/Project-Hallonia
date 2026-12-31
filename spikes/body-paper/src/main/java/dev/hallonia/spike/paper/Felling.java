@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.Tree;

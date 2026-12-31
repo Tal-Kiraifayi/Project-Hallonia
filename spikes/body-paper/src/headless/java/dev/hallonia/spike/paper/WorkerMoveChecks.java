@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
+import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
