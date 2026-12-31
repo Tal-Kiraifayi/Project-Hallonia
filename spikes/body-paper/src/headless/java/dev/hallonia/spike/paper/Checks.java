@@ -130,6 +130,7 @@ final class Checks {
         checks.addAll(ProtectedBlockChecks.all());
         checks.addAll(PickupAskChecks.all());
         checks.addAll(BedAskChecks.all());
+        checks.addAll(SpawnProtectionChecks.all());
         // In a far chunk of its own, with no arena: a body another plugin refuses (HAL-DEF-34).
         checks.addAll(PresenceWaitsWhileRefusedCheck.all());
         return checks;

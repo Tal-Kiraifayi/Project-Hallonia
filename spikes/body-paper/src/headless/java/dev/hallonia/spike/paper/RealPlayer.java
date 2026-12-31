@@ -20,10 +20,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 
@@ -100,6 +102,21 @@ final class RealPlayer {
             load(second, file);
             return bukkit(second);
         });
+    }
+
+    /**
+     * The game's own answer, for a player of this login, to whether the spawn's protection keeps a block from them. The
+     * player is made and does not join: the rule reads of them only who they are.
+     *
+     * @platform.paper spawn-protection-oracle: DedicatedServer#isUnderSpawnProtection(ServerLevel, BlockPos, Player),
+     *     called through the server's own classes. Read in the jar of 26.3 build 273; not run.
+     * @platform.neoforge spawn-protection-oracle: MinecraftServer#isUnderSpawnProtection. Not built.
+     */
+    static Predicate<Block> spawnProtectionFor(Login login, World world) {
+        Object player = newPlayer(cookieOf(login), world);
+        return block -> (boolean) Inside.call(server(), "isUnderSpawnProtection",
+                Inside.call(block.getWorld(), "getHandle"),
+                Inside.make("net.minecraft.core.BlockPos", block.getX(), block.getY(), block.getZ()), player);
     }
 
     /**

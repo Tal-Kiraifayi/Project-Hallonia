@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
@@ -41,7 +42,8 @@ final class ProtectedFurnaceChecks {
         return List.of(new RefusedFurnaceIsLeftAlone(), new RefusedFurnaceOpensNoScreen(),
                 new FurnaceTakenAwayDuringTheAsk(), new ChestOpenedDuringTheAsk(false),
                 new ChestOpenedDuringTheAsk(true), new PauseDuringTheAsk(),
-                new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside());
+                new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside(),
+                new AdventurerUsesAndSpectatorDoesNot());
     }
 
     /** A scene with a furnace in reach, logs in the pack, and a plugin that refuses what the owner clicks on. */
@@ -318,6 +320,75 @@ final class ProtectedFurnaceChecks {
 
         private static ItemStack copy(ItemStack item) {
             return item == null ? null : item.clone();
+        }
+    }
+
+    /** The owner's answer of 2026-12-31: the limits of the owner's game mode, by the mode they are in at the moment. */
+    private static final class AdventurerUsesAndSpectatorDoesNot extends RefusedScene {
+        private String packBefore;
+        private int inputBefore;
+        private boolean looksOn;
+
+        @Override
+        void stageTheFurnace() {
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, LOGS);
+        }
+
+        @Override
+        public String id() {
+            return "furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt for an owner in adventure mode, which the plugin allows: the companion loads and lights the"
+                    + " furnace. The owner becomes a spectator while it burns: the smelt ends, nothing more goes from"
+                    + " or into the pack, the plugin is not asked again, and the owner is told once, with what was put"
+                    + " in";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick == START_AT) {
+                heard = heard();
+                plugin.allow();
+                player.plays(GameMode.ADVENTURE);
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (!looksOn) {
+                becomeASpectatorOnceItBurns();
+                return null;
+            }
+            if (companion.workload().hasErrand()) {
+                return null;
+            }
+            expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expectEqual(0, plugin.refusals(), "times the plugin refused");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
+            expectEqual(packBefore, CraftChecks.carried(companion), "what the pack carries");
+            expectEqual(inputBefore, input(), "logs in the furnace");
+            List<String> told = heardSince(heard);
+            String sentence = refusalWithWhatWasPutIn();
+            expectEqual(1L, told.stream().filter(sentence::equals).count(), "times the owner was told \"" + sentence
+                    + "\" in " + told);
+            return finish();
+        }
+
+        private void becomeASpectatorOnceItBurns() {
+            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+                return;
+            }
+            packBefore = CraftChecks.carried(companion);
+            inputBefore = input();
+            player.plays(GameMode.SPECTATOR);
+            looksOn = true;
+        }
+
+        private int input() {
+            ItemStack smelting = slots().getSmelting();
+            return Items.isNothing(smelting) ? 0 : smelting.getAmount();
         }
     }
 
