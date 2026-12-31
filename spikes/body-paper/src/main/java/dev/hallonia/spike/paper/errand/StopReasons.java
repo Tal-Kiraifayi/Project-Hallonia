@@ -42,7 +42,8 @@ final class StopReasons {
             case CRAFTED -> ReasonCode.COUNT_REACHED;
             case NO_ROOM -> ReasonCode.PACK_FULL;
             case NO_TABLE_IN_REACH -> ReasonCode.NOTHING_IN_REACH;
-            case CANNOT_PLAN, GAME_MAKES_NOTHING, INGREDIENT_GONE, TABLE_GONE, NO_WAY_TO_TABLE -> ReasonCode.OTHER;
+            case CANNOT_PLAN, GAME_MAKES_NOTHING, INGREDIENT_GONE, TABLE_GONE, NO_WAY_TO_TABLE,
+                    PROTECTED_PLACE -> ReasonCode.OTHER;
         };
     }
 

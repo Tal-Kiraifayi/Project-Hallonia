@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper.errand;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.WorkLines;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
@@ -43,7 +44,9 @@ public final class CraftErrand implements Errand {
         /** The crafting table they walked to is gone. */
         TABLE_GONE,
         /** They cannot get to the crafting table. */
-        NO_WAY_TO_TABLE
+        NO_WAY_TO_TABLE,
+        /** The owner may not use the crafting table. */
+        PROTECTED_PLACE
     }
 
     private final String wanted;
@@ -105,7 +108,7 @@ public final class CraftErrand implements Errand {
         }
         return switch (table.tick(worker)) {
             case WALKING -> true;
-            case THERE -> craft(worker);
+            case THERE -> ownerIsRefusedTheTable(worker) ? refuseProtectedPlace(worker) : craft(worker);
             case GONE -> refuse(worker, Ending.TABLE_GONE, "the crafting table is gone");
             case NO_WAY -> refuse(worker, Ending.NO_WAY_TO_TABLE, "they cannot get to the crafting table");
         };
@@ -162,6 +165,24 @@ public final class CraftErrand implements Errand {
     private static String made(CraftPlan.Step step) {
         String where = step.formula().needsTable() ? " at the crafting table" : "";
         return step.made() + " " + step.formula().makes() + " from " + step.uses() + where;
+    }
+
+    /**
+     * Asked on arrival, right before the crafting. An owner who cannot be asked, offline or in another world, is no
+     * reason to refuse: no plugin is ever asked about a crafting table, so nothing is skipped by going on.
+     */
+    private boolean ownerIsRefusedTheTable(Worker worker) {
+        ProtectedPlaces owners = worker.owner().protectedPlaces();
+        return owners.canBeAskedAbout(table.block()) && !owners.mayUse(table.block());
+    }
+
+    /** The owner may not use this crafting table, so nothing is made; told as a refused furnace is. Always false. */
+    private boolean refuseProtectedPlace(Worker worker) {
+        String reason = "the owner may not use the crafting table here";
+        ending = new ErrandEnding(StopReasons.of(Ending.PROTECTED_PLACE), reason, "");
+        worker.say().accept("cannot craft " + wanted + ": " + reason);
+        worker.owner().tell(ProtectedPlaces.refusal(worker.name(), "the crafting table"));
+        return false;
     }
 
     private boolean refuse(Worker worker, PackCrafter.Refusal refusal) {
