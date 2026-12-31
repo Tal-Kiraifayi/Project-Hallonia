@@ -2,7 +2,8 @@
 
 - **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion`, `BedMarkUpkeep`, `WorldBeds` and the core's `BedSide` and `BedMarks`, with all 18 checks of the design written (the row for water as two checks, so 19 in all), and thirteen more of what may change, throw or go away on the way. On 2026-12-26, on `b0a4165`, 22 of the 24 written then passed in five full runs of five. `sleep_gives_the_bed_back_when_its_area_unloads` failed in all five; D8 is the mend. `sleep_not_in_deep_water` failed in all five; its mend is in the check. With both, on `73aae51b` (includes `0faacaaa`), all 29 written by then passed (Tested on 2026-12-26, run 51996715669, five passes). What came after that run (whose bed it is, a record from elsewhere, and a companion moved while asleep, with their three checks) passed in five of five Paper passes of GitHub run 52035258958 on 3509c2e6 (Tested). The manual cases and the mod are not done.
 - **Answers:** issue [#44](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/44). Not issue #47 (a low ceiling over the bed), which needs its own failing check first.
-- **Read at:** `a463a084`. Facts about our code are Verified by reading; nothing was run. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`.
+- **A design of its time:** section 2 describes the code before issue 417, as read at `a463a084`, and no longer how a companion behaves. What holds today is in [player heuristics](player-heuristics.md), section 9 (House rules, row Night).
+- **Read at:** `a463a084`. Facts about our code are Verified by reading; nothing was run. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`; some have since moved into packages below that folder, such as `home` and `world`.
 
 ## 1. The rulings
 
@@ -10,7 +11,7 @@
 - Owner, 2026-12-05, asked which arrivals may still place a companion beside them: "Only on /companion come" (the same list, "Teleporting").
 - **Superseded (owner, 2026-12-26):** the floor beside the owner's bed as the fall-back, which was Proposed and never ruled. The owner ruled on a card: "If there is a bed that is empty and untaken within 30 blocks, they can go seek out that bed if they don't come to harm and there's no monsters nearby. Otherwise, if there's no bed, they can stand guard by the player's bed until dawn." So a free bed within 30 blocks of the owner's bed if the way is safe, otherwise standing guard by the owner's bed until dawn. See [player heuristics](player-heuristics.md), section 9 (Night), and issue 417. Places 1 and 2 below and D4 are read with that change; the floor (place 2) is gone.
 
-## 2. Today
+## 2. Before issue 417
 
 - Before issue 417 (superseded by the ruling above, see section 9 of the player heuristics): with its owner asleep in a bed, a companion that follows, within 16 blocks and with nothing to fight, picks a place to lie once: the nearest empty bed no more than 8 blocks along either axis and 2 up or down from the owner's, else the floor beside the owner's bed, else where it stands (`Sleep.chooseSpot`, `Sleep.onFloorBeside`).
 - It walks straight at that place, with no way round, and lies down within 1.2 blocks of it **or after 40 ticks, wherever it is** (`Sleep.tick`, as read at `a463a084`). `lieDown` then puts the body there. That is the put from a distance.
