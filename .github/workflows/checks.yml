@@ -59,6 +59,7 @@ jobs:
           python3 ai/evaluation/test_run_set.py
           python3 ai/test_loop_tools.py
           python3 spikes/test_transport_imports.py
+          python3 spikes/test_package_circles.py
           python3 spikes/test_companion_name_reads.py
           python3 spikes/test_verified_versions.py
           python3 spikes/test_build_versions.py
@@ -80,6 +81,9 @@ jobs:
 
       - name: Paper internals used, by the loop contract's definition (section 10); fails above 0
         run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
+
+      - name: Packages, no circle between the flat package and the sorted ones, or among the sorted ones
+        run: python3 spikes/package_circles.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
 
       - name: Companion's name, read only from the companion; defined once, in the demo that makes companions
         run: python3 spikes/companion_name_reads.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
