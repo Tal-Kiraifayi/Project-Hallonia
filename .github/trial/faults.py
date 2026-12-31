@@ -1,4 +1,5 @@
-# Not counted: planted faults of the asked furnace (#511, part 1), and the red proofs of the normal start (#510).
+# Not counted: planted faults of the game's own limits for the owner, which are spawn protection, game mode and a
+# look-alike screen (#511, branch feat/spawn-and-mode), and the red proofs of the normal start (#510).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
 # fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
 #        python3 faults.py <spikes/body-paper> <output folder> --normal-start peaceful|operator|ai-port   (its red proofs)
@@ -29,36 +30,83 @@ NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
 SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
 COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
 
-MAKER = "src/main/java/dev/hallonia/spike/paper/MannequinMaker.java"
-BACKOFF = CORE + "RemakeBackoff.java"
-REFUSED = CORE + "RefusedBody.java"
-REFUSED_CHECK = "presence_waits_while_a_body_is_refused"
+PROTECTION = CORE + "SpawnProtection.java"
+BUILD_MODE = CORE + "BuildMode.java"
+LIMITS = "src/main/java/dev/hallonia/spike/paper/GameLimits.java"
+CRAFT = "src/main/java/dev/hallonia/spike/paper/CraftErrand.java"
 
-# Planted faults of the refused body (HAL-DEF-34), numbered as in the spike's README. All three are caught by one check,
-# so each has a start of its own. 'run' is the Paper job that makes the start.
+# What the results say of a scene whose limit is not kept: the table is used, or the whole tree is cut.
+TABLE_USED = r'in the pack 1 pickaxes, 0 planks, 0 sticks'
+TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
+
+# Planted faults of the game's own limits (#511), numbered on from those in the spike's README. Faults share a start
+# only where no check meets two of them; d23 is alone, as it would hide the first fault of d21 and the first of d22.
+# 'run' is the Paper job that makes the start.
 STARTS = {
-    'd18': {
+    'd21': {
         'run': 1,
-        'edits': [(MAKER, "return CompanionBody.wasRefused(made) ? Optional.empty() : Optional.of(new MannequinBody(made, held));",
-                   "return Optional.of(new MannequinBody(made, held));")],
+        'edits': [
+            (PROTECTION, "Math.abs(z - spawnZ)) <= radius;", "Math.abs(z - spawnZ)) < radius;"),
+            (LIMITS, "if (rule == null || !rule.equals(ItemAdventurePredicate.itemAdventurePredicate(rule.predicates()))) {",
+             "if (rule == null) {"),
+            (SMELT, "if (!worker.owner().protectedPlaces().mayGoOnUsing(furnace.block())) {", "if (false) {"),
+            (LIMITS, "covers(seed, DataComponentTypes.CAN_PLACE_ON, spot.getRelative(BlockFace.DOWN))",
+             "covers(seed, DataComponentTypes.CAN_PLACE_ON, spot)"),
+        ],
         'proofs': [
-            ('A refused body is given back as one that stands', REFUSED_CHECK, 'FAIL',
-             r'lines said: [^;]*unloaded with its chunk[^;]*\(not as expected\)'),
+            ("The edge of the spawn's square is left out: the game's own rule", 'spawn_protection_answers_as_the_games_own_rule',
+             'FAIL', r"9 of 49 columns protected, 25 expected; answers that differ from the game's: \[no operator at"
+             r" [^\]]*the game says true.*as before: true"),
+            ("The edge of the spawn's square is left out: a crafting table", 'crafting_table_in_spawn_protection_is_not_used',
+             'FAIL', TABLE_USED),
+            ("The edge of the spawn's square is left out: a tree", 'tree_in_spawn_protection_stands_and_the_owner_is_told_once',
+             'FAIL', TREE_CUT),
+            ("A condition of the axe's rule that the API does not show is passed over",
+             'tree_of_an_owner_in_adventure_mode_stands_and_the_owner_is_told_once', 'FAIL', TREE_CUT),
+            ("A sapling's rule is asked about the spot, not about the block below it",
+             'tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt', 'FAIL',
+             r'0 of 4 logs standing, the foot AIR; .*; 1 saplings in the pack.*asked of the owner: 4 breaks, 0 placings'),
+            # Loaded and lit, so the owner is a spectator by then; the smelt goes on until the check's time is up.
+            ("A furnace's yes outlives the change to spectator",
+             'furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator', 'FAIL',
+             r'^timed out; (?!.*may not use the furnace)(?=.*put \d+ oak_log in the furnace)(?=.*fuel: )'),
         ],
     },
-    'd19': {
+    'd22': {
         'run': 2,
-        'edits': [(BACKOFF, "        ticksToWait = waitTicks - 1;\n", "        ticksToWait = 0;\n")],
+        'edits': [
+            (CRAFT, "return owners.canBeAskedAbout(table.block()) && !owners.mayUse(table.block());", "return false;"),
+            (BUILD_MODE, "case ONLY_WITH_ITS_ITEM -> itemAllowsIt.getAsBoolean();", "case ONLY_WITH_ITS_ITEM -> false;"),
+            (SCREENS, "&& player.getOpenInventory().getTopInventory().equals(viewBefore);",
+             "&& player.getOpenInventory().getTopInventory().getType() == viewBefore.getType()\n"
+             "                && player.getOpenInventory().getTopInventory().getSize() == viewBefore.getSize();"),
+        ],
         'proofs': [
-            ('The next body does not wait after a refusal', REFUSED_CHECK, 'FAIL',
-             r'a body asked for on ticks [^;]*\(not as expected\)'),
+            ('The crafting table is not asked about', 'crafting_table_in_spawn_protection_is_not_used', 'FAIL', TABLE_USED),
+            ('In adventure mode the item is not asked: always no',
+             'tree_an_adventure_owners_axe_may_break_is_cut_and_not_replanted', 'FAIL',
+             r'4 of 4 logs standing.*asked of the owner: 0 breaks'),
+            ('In adventure mode the item is not asked: always no, with a sapling that may be planted',
+             'tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt', 'FAIL',
+             r'4 of 4 logs standing.*asked of the owner: 0 breaks'),
+            ('The screens are compared by kind and size',
+             'furnace_screen_is_not_opened_over_a_look_alike_of_the_screen_before', 'FAIL',
+             r'^wrong: a furnace screen was opened over the chest'),
         ],
     },
-    'd20': {
+    'd23': {
         'run': 3,
-        'edits': [(REFUSED, "        if (!told) {\n", "        if (true) {\n")],
+        'edits': [
+            (LIMITS, "return protection.refuses(block.getX(), block.getZ(), !server.getOperators().isEmpty(), player.isOp());",
+             "return false;"),
+        ],
         'proofs': [
-            ('Each refusal is logged and told', REFUSED_CHECK, 'FAIL', r'told: [^;]*\(not as expected\)'),
+            ("The spawn's protection is never asked: the game's own rule", 'spawn_protection_answers_as_the_games_own_rule',
+             'FAIL', r"0 of 49 columns protected, 25 expected; answers that differ from the game's: \[no operator at"),
+            ("The spawn's protection is never asked: a crafting table", 'crafting_table_in_spawn_protection_is_not_used',
+             'FAIL', TABLE_USED),
+            ("The spawn's protection is never asked: a tree", 'tree_in_spawn_protection_stands_and_the_owner_is_told_once',
+             'FAIL', TREE_CUT),
         ],
     },
 }
