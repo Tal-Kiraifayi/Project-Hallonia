@@ -102,6 +102,48 @@ class CircleTest(TreeTest):
         self.java('a', 'A', 'import org.bukkit.Location;\nimport java.util.List;\nclass A {}')
         self.assertEqual(0, self.run_guard().returncode)
 
+    def test_escaped_quotes_in_a_text_block_do_not_end_it_early(self):
+        self.java('a', 'A', f'import {ROOT}.b.B;\nclass A {{}}')
+        self.java('b', 'B', 'class B { String t = """\n \\""" and \\\\ \n"""; }\n'
+                            f'class C {{ {ROOT}.a.A a; }}')
+        self.assertEqual(1, self.run_guard().returncode)
+
+    def test_wildcard_import_of_the_flat_package_counts(self):
+        self.java('', 'Flat', f'import {ROOT}.a.A;\nclass Flat {{}}')
+        self.java('a', 'A', f'import {ROOT}.*;\nclass A {{}}')
+        self.assertEqual(1, self.run_guard().returncode)
+
+    def test_static_wildcard_import_of_a_flat_class_counts(self):
+        self.java('', 'Flat', f'import {ROOT}.a.A;\nclass Flat {{}}')
+        self.java('a', 'A', f'import static {ROOT}.Flat.*;\nclass A {{}}')
+        self.assertEqual(1, self.run_guard().returncode)
+
+    def test_wildcard_import_of_a_sorted_package_counts(self):
+        self.java('a', 'A', f'import {ROOT}.b.*;\nclass A {{}}')
+        self.java('b', 'B', f'import {ROOT}.a.*;\nclass B {{}}')
+        self.assertEqual(1, self.run_guard().returncode)
+
+    def test_the_package_line_is_no_use(self):
+        self.java('', 'Flat', f'import {ROOT}.a.A;\nclass Flat {{}}')
+        self.java('a', 'A', 'class A {}')
+        result = self.run_guard()
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn('2 package(s)', result.stdout)
+
+    def test_windows_line_ends_keep_the_line_numbers(self):
+        self.java('a', 'A', f'import {ROOT}.b.B;\nclass A {{}}')
+        (self.folder / 'b').mkdir()
+        (self.folder / 'b' / 'B.java').write_bytes(
+            f'package {ROOT}.b;\r\n\r\nimport {ROOT}.a.A;\r\nclass B {{}}\r\n'.encode())
+        result = self.run_guard()
+        self.assertEqual(1, result.returncode)
+        self.assertIn('b uses a: b/B.java:3', result.stdout)
+
+    def test_a_double_quote_char_literal_does_not_open_a_string(self):
+        self.java('a', 'A', f'import {ROOT}.b.B;\nclass A {{}}')
+        self.java('b', 'B', f"class B {{ char q = '\"'; {ROOT}.a.A a; }}")
+        self.assertEqual(1, self.run_guard().returncode)
+
     def test_missing_folder_or_no_java_file_exits_2(self):
         self.assertEqual(2, self.run_guard().returncode)
         missing = subprocess.run([sys.executable, str(SCRIPT), str(self.folder / 'nope')], capture_output=True, text=True)

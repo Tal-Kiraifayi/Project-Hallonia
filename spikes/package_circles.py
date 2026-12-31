@@ -9,7 +9,7 @@ needs no name). The flat package is a package like the others: a sorted package 
 circle with it, as the flat package imports the sorted one. That is Acyclic Dependencies Principle (A3).
 
 Exit status: 0 no circle (one summary line); 1 at least one circle, each named package by package with a file and line
-for each link; 2 the folder is missing or holds no .java file, so nothing was checked.
+for each link; 2 the folder is missing, it holds no .java file, or the number of arguments is wrong, so nothing was checked.
 """
 import collections
 import pathlib
@@ -20,6 +20,7 @@ CIRCLE = 1
 NOTHING_TO_CHECK = 2
 FLAT = '(flat)'
 _PACKAGE = re.compile(r'^\s*package\s+([\w.]+)\s*;', re.MULTILINE)
+_WILDCARD = re.compile(r'\s*\.\s*\*')
 _NAME = re.compile(r'\b[a-z]\w*(?:\s*\.\s*[a-z]\w*)*(?:\s*\.\s*[A-Z]\w*)?')
 
 
@@ -29,8 +30,10 @@ def blank_comments_and_strings(text):
     while i < n:
         two = text[i:i + 2]
         if text.startswith('"""', i):
-            end = text.find('"""', i + 3)
-            end = n if end < 0 else end + 3
+            end = i + 3
+            while end < n and not text.startswith('"""', end):
+                end += 2 if text[end] == '\\' else 1
+            end = min(end + 3, n)
         elif two == '//':
             end = text.find('\n', i)
             end = n if end < 0 else end
@@ -75,17 +78,18 @@ def uses(root):
     found = {}
     for path in files:
         mine = _package_of(path, root)
-        text = blank_comments_and_strings(path.read_text(encoding='utf-8'))
+        text = _PACKAGE.sub(lambda m: ' ' * len(m.group(0)), blank_comments_and_strings(
+            path.read_text(encoding='utf-8')))
         for match in _NAME.finditer(text):
             parts = re.split(r'\s*\.\s*', match.group(0))
-            target = _target(parts, base, known)
+            target = _target(parts, base, known, _WILDCARD.match(text, match.end()) is not None)
             if target and target != mine:
                 line = text.count('\n', 0, match.start()) + 1
                 found.setdefault((mine, target), f'{path.relative_to(root).as_posix()}:{line}')
     return found
 
 
-def _target(parts, base, known):
+def _target(parts, base, known, wildcard):
     own = base.split('.') if base else []
     if parts[:len(own)] != own:
         return None
@@ -94,13 +98,14 @@ def _target(parts, base, known):
     if len(folders) < len(rest) - 1:
         return None
     if not folders:
-        return FLAT if rest else None
+        return FLAT if rest or wildcard else None
     name = '.'.join(folders)
     return name if name in known else None
 
 
 def circles(found):
-    """Returns one shortest cycle (a list of packages, first = last) for each group of packages that use each other."""
+    """Returns the shortest cycle (packages, first = last) found from each package not yet in a reported cycle. Several
+    circles can be reported; a group of packages tied together by more than one circle may be reported by one only."""
     graph = collections.defaultdict(set)
     for source, target in found:
         graph[source].add(target)
@@ -132,8 +137,7 @@ def _shortest_cycle(graph, start):
 
 
 def describe(cycle, found):
-    names = [FLAT if p == FLAT else p for p in cycle]
-    lines = ['Circle between packages: ' + ' -> '.join(names)]
+    lines = ['Circle between packages: ' + ' -> '.join(cycle)]
     for source, target in zip(cycle, cycle[1:]):
         lines.append(f'  {source} uses {target}: {found[(source, target)]}')
     return '\n'.join(lines)
