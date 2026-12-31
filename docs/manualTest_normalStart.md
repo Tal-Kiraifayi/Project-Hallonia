@@ -28,13 +28,14 @@ run, of 12.** No person has played it.
 **Run 2.** Played by an AI agent on the owner's word; no person has played it. Build: `main` at 930f2a5c, version
 0.1.0, `hallonia.jar` with SHA-256 `365f7165b3da7b8e7b70a56a9805f1a99b1368de7015216e37af777f22e5a763`. Paper 26.3
 build 273, an unmodded client, a direct connection on the same machine, and Hallonia alone, with no demo flag and no
-config on the first start. The world was a copy of a world that a person played with an earlier test build. What the
-console staged: the player came in in creative mode, from the test server's own setting, and was set to survival; the
+config on the first start. The world was a copy of a world that was played in earlier test sessions. What the
+console staged: the player came in in creative mode (the cause was not looked into) and was set to survival; the
 sword, shield, bed and spawn, the mobs moved near and the damage of NS-04 and NS-05; the oak, axe and sapling of NS-10,
 where the player was also moved eight blocks out and back by console, since the tool cannot walk; and the player's
-operator right in NS-09 only. In NS-10 the AI was Claude Code with the plugin of `ai/claude-code`. NS-06 stays open
-because the tool cannot hold a key, so the player could not sprint for 15 minutes; the headless check
-`hunger_arithmetic` covers the rules of hunger. Whether this jar is the one of the release is not stated: the release
+operator right in NS-09 only. In NS-10 the AI was Claude Code 2.1.358 with the plugin of `ai/claude-code`, as the orchestrator's record has it. NS-06 stays open
+because the tool cannot hold a key, so the player could not sprint for 15 minutes; the headless checks
+`hunger_arithmetic`, `hunger_walk_is_free`, `hunger_sprint_drain`, `hunger_no_sprint_when_low`,
+`hunger_strike_cost`, `hunger_eats_bread` and `hunger_heals_when_fed` cover the rules of hunger. Whether this jar is the one of the release is not stated: the release
 is still a draft.
 
 **Run 1, 2026-12-30, history.** Played by an AI agent on the owner's word, in a new natural survival world and not a
@@ -62,9 +63,9 @@ Each case below shows its run 2 result first, then run 1.
 - **Steps:** Join. Read the chat. Type `/time set day`, then `/gamemode creative`.
 - **Expected:** Ranger appears beside you with empty hands, no armour and an empty pack, and none comes later (no
   bread). The welcome is text 1 below. Both commands are refused by the game, as for any player.
-- **Result, run 2:** Pass. The player came in in creative mode, from the test server's own setting, and was set to
-  survival from the console afterwards. One Ranger with empty hands, no armour and an empty pack; the welcome listed
-  the ordinary orders; no kit or bread came later. Both commands were refused. Not compared: the whole world and the
+- **Result, run 2:** Pass. The player came in in creative mode (the cause was not looked into) and was set to survival
+  from the console afterwards. One Ranger with empty hands, no armour and an empty pack; the welcome listed the
+  ordinary orders; no kit or bread came later. Both commands were refused. Not compared: the whole world and the
   player's earlier state.
 - **Result, run 1:** Pass. Ranger appeared beside the player with empty hands, no armour and an empty pack, and none came later. Both commands were refused by the game.
 
@@ -73,9 +74,9 @@ Each case below shows its run 2 result first, then run 1.
 - **Steps:** Stay out through a night near Ranger, in survival.
 - **Expected:** Monsters come. The difficulty is still `normal` (the operator, or the console, types `/difficulty`).
 - **Result, run 2:** Pass. Outside from daylight to dawn; 18 zombies, 10 skeletons and 11 creepers were in the world
-  before any fight was staged, the nearest of each sampled about 80 blocks away. The difficulty stayed `normal`. The
-  player's resistance and night vision were on during the night. Nothing here says how often monsters spawn near the
-  player.
+  before any fight was staged, the nearest zombie and skeleton sampled were about 80 blocks away. The difficulty
+  stayed `normal`. The player's resistance and night vision were on during the night. Nothing here says how often
+  monsters spawn near the player.
 - **Result, run 1:** Pass, with a limit. The difficulty stayed `normal` through a night, and monsters were there. Some were moved into view or summoned from the console, so this says nothing about how often they spawn.
 
 ### NS-04 A fight
@@ -105,10 +106,11 @@ Each case below shows its run 2 result first, then run 1.
 - **Expected:** Food goes down, Ranger eats from the pack, and heals when fed.
 - **Result, run 2:** Inconclusive, as in run 1. The desktop-control tool sends a key press and its release together;
   it cannot hold a key. With Sprint on Toggle and Auto-Jump on, six key combinations gave no sustained movement, so
-  the 15 minutes of sprinting, walking and fighting could not be played. Food went 20 then 19 and Ranger healed and
-  ate in the fights of NS-04 and NS-05, but that is not the plan's test. This is a limit of the test input, not
-  evidence of a hunger defect. The headless check `hunger_arithmetic` covers the rules of hunger (see the
-  [results](../spikes/body-paper/README.md#results)).
+  the 15 minutes of sprinting, walking and fighting could not be played. Healing was seen in the fights of NS-04 and
+  NS-05 and food fell to 19; Ranger ate only after NS-09 set food to 10. That is not the plan's test. This is a limit
+  of the test input, not evidence of a hunger defect. The headless check `hunger_arithmetic`, `hunger_walk_is_free`,
+  `hunger_sprint_drain`, `hunger_no_sprint_when_low`, `hunger_strike_cost`, `hunger_eats_bread` and
+  `hunger_heals_when_fed` cover the rules of hunger (see the [results](../spikes/body-paper/README.md#results)).
 - **Result, run 1:** Inconclusive. Food went down, Ranger ate from the pack and healed, over about 16 minutes with fights and walks. The player did not sprint on their own for the 15 minutes: the keyboard did not give steady movement, and the player was moved from the console. Ranger also ate rotten flesh. Not claimed: that the plan was followed as written.
 
 ### NS-07 Test commands are refused
@@ -144,12 +146,14 @@ Each case below shows its run 2 result first, then run 1.
 - **Steps:** Start Claude Code on the server's machine with the plugin of `ai/claude-code`, and give Ranger an order
   through it.
 - **Expected:** As in [the orders plan](manualTest_aiLoopOrders.md): Ranger does it.
-- **Result, run 2:** Pass, with staging. The AI was Claude Code with the plugin of `ai/claude-code`, switched on by
-  the two-line opt-in in the plugin's config while the server was stopped. Three orders were given through `ask`: stay
-  here (held), come with me (followed), fetch four logs (four logs in the pack and a sapling back at the foot). The
-  first two gave no chat line; the third gave the start and the end lines. The console staged an oak of four logs on
-  grass, an iron axe and one sapling, and moved the player eight blocks out and back for each distance probe, since
-  the tool cannot walk.
+- **Result, run 2:** Pass, with staging. The AI was Claude Code with the plugin of `ai/claude-code`. The
+  orchestrator's record: it ran Claude Code 2.1.358 with that plugin, and its record shows three requests received and
+  the orders hold, follow and gather (wood, 4), each answered by the game. The AI port was switched on by the two-line
+  opt-in in the plugin's config while the server was stopped. Three orders were given through `ask`: stay here (held),
+  come with me (followed), fetch four logs (four logs in the pack and a sapling back at the foot). The first two gave
+  no chat line; the third gave the start and the end lines. The console staged an oak of four logs on grass, an iron
+  axe and one sapling, and moved the player eight blocks out and back for each distance probe, since the tool cannot
+  walk.
 - **Result, run 1:** Not run: no AI app was attached in this run.
 
 ### NS-11 The pack over a stop

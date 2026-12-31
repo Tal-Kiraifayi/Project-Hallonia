@@ -50,8 +50,9 @@ What differs from the test rig above:
 - The plugin spoke to the player during the companion's work. It did not give a line for every allowed action, and no
   record of whose action it counted was found, so whether it counts the companion's actions as the player's is not
   verified.
-- Earlier the same day, a first attempt in the same rig was stopped before any case: the body would not stay (the
-  plugin cancelled its spawn; HAL-DEF-34). No case of it counts.
+- Earlier the same day, a first attempt in the same rig was stopped before any case: the body would not stay (the plugin's
+  creative rules cancelled the body's spawn event and the companion was treated as one whose area had unloaded;
+  HAL-DEF-34). No case of it counts.
 
 The "Result" line of each case below is what round 3 showed.
 
@@ -131,7 +132,7 @@ The "Result" line of each case below is what round 3 showed.
   wood: they may not cut 3 of the trees here: this place is protected, or you may not build here. They picked up 0
   logs."
 - **Result:** Failed on the first try, passed on the retry. Four oaks built by hand in the claim, all 16 logs stood
-  throughout. The first order visited two oaks and stopped with "no tree in range", with 0 logs and no refusal line.
+  throughout. The first order visited two oaks and stopped with "no tree in range", with 0 logs.
   After a move to a second spot with the same trees, the retry had three refusals from the plugin, one line for 3
   refused trees and 0 logs, and no visit to a fourth. All four were within 16 blocks of both spots. No cause is
   claimed.
@@ -218,31 +219,31 @@ The "Result" line of each case below is what round 3 showed.
 - **Expected:** Ranger walks to the bed once, does not lie in it, comes back and stands guard two blocks from your bed.
   They do not go to that bed again while you lie there. No line of ours comes in the chat; the protection plugin's own
   message may come once.
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-19 One bed not yours, one free
 
 - **Steps:** A free bed in the claim and one in the open, the one in the claim nearer to Ranger. Sleep in yours.
 - **Expected:** Ranger goes to the bed in the claim, does not lie in it, goes on to the one in the open and lies in it.
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-20 A free bed in the open
 
 - **Steps:** With the same plugin installed, one free bed in the open. Sleep in yours.
 - **Expected:** Ranger lies in it, as without the plugin.
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-21 Allowed on the next night
 
 - **Steps:** After PP-18 let the other player give you the right to use the bed. Get up and sleep again.
 - **Expected:** Ranger lies in that bed, with no start of the server between.
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-22 Your respawn point stays yours
 
 - **Steps:** As PP-20. Get up in the morning, set no other bed, and use `/kill` on yourself in a copy of the world.
 - **Expected:** You come back at your own bed, not at Ranger's.
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-23 The same with EssentialsX
 
@@ -250,4 +251,4 @@ The "Result" line of each case below is what round 3 showed.
   it if you do not use EssentialsX.
 - **Expected:** You come back at your own bed, not at Ranger's. At Ranger's bed is a fault (LIM-27 was mended in
   pull request 516).
-- **Result:** Not run: this round played PP-01 to PP-17 only, and no bed was set up.
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.

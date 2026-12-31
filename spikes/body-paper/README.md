@@ -465,8 +465,9 @@ recorded before that quotes the lines as they read then.
 Issue 511, steps 1 and 2 (a companion at a furnace does only what its owner may do), adds seven checks
 (`ProtectedFurnaceChecks`, with the stand-in `RefusesOwner`), 722 in all; 718 passed in each of five full runs, and the
 other 4 are the known gaps (Tested: GitHub server run 52636327194 at 7f2f3ea4, 2026-12-29; seven planted faults were
-caught). With a real protection plugin and a client it is not tested: [manual
-test plan](../../docs/manualTest_protectedPlaces.md). The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
+caught). With a real protection plugin (GriefPrevention 16.18.8) and a client, an AI agent played 12 of the 23 cases of the
+[manual test plan](../../docs/manualTest_protectedPlaces.md) on 2026-12-30: 11 passed, one (PP-09) only on its
+second try, one was inconclusive, and the beds and four others were not run. The unit tests are `AskedPlacesTest`, `ArrivalAskTest` (in
 `core`) and `ProtectedPlacesTest`.
 
 Its steps 3 and 5 (a companion breaks and plants only what its owner may, and stops a job at the third refusal) add 33
@@ -2298,6 +2299,6 @@ With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With
 | Going round on the walks to work, to a fight and to bed | Way-finding for `closeIn` changed what `gather_logs_before_other_drops` found (an oak sapling left lying). The cause was not looked into: where the sapling lay was not logged. Since, with the straight walk: that check failed one full run in ten on 2026-12-07, on code from before the fix for felling on with a full pack, its detail not kept; fifty full runs on `main` after that fix passed. The cause of the one failure is not known. |
 | Going round, seen in a client | Cases MOV-07, MOV-11 to MOV-13, MOV-15, MOV-18 and CMB-09 in the [body test plan](../../docs/manualTest_companionBody.md), which are Partial, Fixed and needing a retest, or not run; MOV-14, MOV-16, MOV-17, SES-01 and SES-07 pass. Opening doors and gates, keeping off fields, riding and swimming a long way are product decisions not yet made. |
 | A leash for crafting and smelting | It stays at the furnace if its owner walks off. Ending a smelt early leaves the items in the furnace. |
-| Blocks asked in the owner's name, beside a real protection plugin | Built (issue 511, finding 15); only a stand-in listener has been written. A hand-run with WorldGuard and GriefPrevention, a stranger's tree and field, is still to come |
+| Blocks asked in the owner's name, beside a real protection plugin | Built (issue 511, finding 15); only a stand-in listener has been written. A hand-run with GriefPrevention played a stranger's tree and field (12 of 23 cases, PP-09 on its second try; [manual test plan](../../docs/manualTest_protectedPlaces.md)); WorldGuard, beds and a player have not |
 | The V2 behaviours on NeoForge | Nothing built. The rule classes with no Bukkit imports move as they are; every difference is tagged. Not free there: the select-trade packet raises no event, and a furnace's burn time is private. |
 | Drawing a bow | Not checked |

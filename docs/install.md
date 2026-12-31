@@ -111,7 +111,8 @@ Three refusals in one gather job end the job, and the owner is told once. A bed 
 the owner gets up, and nothing is said of it.
 
 It ran beside one real protection plugin (GriefPrevention) in one play by an AI agent, which passed 12 of the
-[23 manual cases](manualTest_protectedPlaces.md); the beds and four others were not run. Treat protected land as not
+[23 manual cases](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try; the beds and four others
+were not run. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
 ## Good to know
@@ -151,8 +152,8 @@ At this commit:
   it. An AI agent went through the cases on 2026-12-30, on the owner's word, with `main` at 930f2a5c, version 0.1.0;
   NS-10 was played with Claude Code and the plugin of `ai/claude-code`. Whether that jar is the release's is not
   stated while the release is a draft. An earlier run in a new world does not count.
-- Protected places: [12 of 23](manualTest_protectedPlaces.md), with GriefPrevention 16.18.8, played by an AI agent on
-  2026-12-30: one inconclusive, 10 not run (PP-04, 05, 14, 16 and the six bed cases).
+- Protected places: [12 of 23](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try, with GriefPrevention
+  16.18.8, played by an AI agent on 2026-12-30: one inconclusive, 10 not run (PP-04, 05, 14, 16 and the six bed cases).
 - Hunger and eating: [0 of 42](manualTest_companionHunger.md).
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).
 - Earlier builds, started as the project's demo and not as a normal start, were played in a client: the
