@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.LiveRecordOption;
 import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.paper.fight.ShieldRule;
 import org.bukkit.Bukkit;
 
 /**

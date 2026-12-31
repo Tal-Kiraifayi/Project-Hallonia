@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
+import dev.hallonia.spike.paper.body.MannequinBody;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.io.IOException;
@@ -288,7 +289,7 @@ final class SecondLoginChecks {
             return at -> Optional.of(new MannequinBody(thrower.make(at).orElseThrow().mannequin(),
                     RealPlayerChecks.plugin().heldBodies()) {
                 @Override
-                Mannequin mannequin() {
+                public Mannequin mannequin() {
                     Throwing step = atTheNextAskOfTheBody;
                     atTheNextAskOfTheBody = null;
                     if (step != null) {

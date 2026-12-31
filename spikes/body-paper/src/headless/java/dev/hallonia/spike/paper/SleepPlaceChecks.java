@@ -17,6 +17,7 @@ import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.paper.SleepScene.Scene;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
+import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import dev.hallonia.spike.paper.world.FollowSteering;

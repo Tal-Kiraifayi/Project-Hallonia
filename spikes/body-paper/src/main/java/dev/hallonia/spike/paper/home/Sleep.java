@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.home;
 
 import dev.hallonia.spike.core.AskedOnce.Answer;
 import dev.hallonia.spike.core.BedMark;
@@ -12,7 +12,6 @@ import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.core.NightSteps;
 import dev.hallonia.spike.core.TickParts;
-import dev.hallonia.spike.paper.home.WorldBeds;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import dev.hallonia.spike.paper.world.FollowSteering;
@@ -111,7 +110,7 @@ import org.bukkit.util.Vector;
  * @platform.neoforge bed-asked: The same question on the mod (its note protected-places), and never
  *     CanPlayerSleepEvent. Not looked up in full, not built.
  */
-final class Sleep {
+public final class Sleep {
     /**
      * The straight-line reach of the walk to a bed: none. The 30 blocks are where a bed is looked for, not the length
      * of the way; what bounds the walk is the way-finding's own budget ({@code WayFinder.MOST_EXPANDED} cells a search)
@@ -208,14 +207,14 @@ final class Sleep {
      * @param places what its owner may do, as the other plugins answer it
      * @param isWanted true while the companion follows and its owner is in bed
      */
-    Sleep(BedMarks marks, Supplier<ProtectedPlaces> places, BooleanSupplier isWanted, Consumer<String> say) {
+    public Sleep(BedMarks marks, Supplier<ProtectedPlaces> places, BooleanSupplier isWanted, Consumer<String> say) {
         this.marks = marks;
         this.places = places;
         this.isWanted = isWanted;
         this.say = say;
     }
 
-    boolean isAsleep() {
+    public boolean isAsleep() {
         return doing == Doing.ASLEEP;
     }
 
@@ -224,7 +223,7 @@ final class Sleep {
      * its way to a bed, or in one, or fought on the way, or choosing the next after one that failed. The leash yields
      * to the walk to bed, and only to that.
      */
-    boolean isOutForTheNight() {
+    public boolean isOutForTheNight() {
         return !roundOver && (bed != null || beds.hasFailedOne());
     }
 
@@ -233,7 +232,7 @@ final class Sleep {
      * night is forgotten: the next one starts afresh. Not done by {@link #wake}, which a fight calls too, nor by an
      * order to hold ({@link #stopTheTrip}).
      */
-    void ownerInBed(boolean inBed) {
+    public void ownerInBed(boolean inBed) {
         if (!inBed) {
             bed = null;
             beds.forget();
@@ -247,7 +246,7 @@ final class Sleep {
      * It is not to go to bed now, as it was told to hold, and the owner's night goes on: it is out for no bed any more,
      * and once it follows again it begins a new round. The beds and posts that are closed for the night stay closed.
      */
-    void stopTheTrip() {
+    public void stopTheTrip() {
         bed = null;
         beds.newRound();
         roundOver = false;
@@ -260,7 +259,7 @@ final class Sleep {
      * takes the steps of the night until one is enough for this tick, or one has made a search for a way
      * ({@link NightSteps}).
      */
-    void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
+    public void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
         ticksAsleep++;
         if (isAsleep() && (!marks.stands(marked) || !isWithin(body, lyingAt, LIES_WITHIN))) {
             wake(body);
@@ -299,7 +298,7 @@ final class Sleep {
      * Gets up and gives back the bed it marked, if it is still that bed. Safe to call when not asleep. A step that
      * throws does not stop the others; what it did not put back is tried again on the next call.
      */
-    void wake(Mannequin body) {
+    public void wake(Mannequin body) {
         TickParts steps = new TickParts();
         steps.run(() -> undoLyingDown(body));
         if (isAsleep()) {
@@ -313,7 +312,7 @@ final class Sleep {
      * The sleep is not asked for on this tick. Gets up as {@link #wake} does. A walk that was going on ends with the
      * way round forgotten, so that following does not take over the way to the bed. It closes no place.
      */
-    void leave(Mannequin body, FollowSteering steering) {
+    public void leave(Mannequin body, FollowSteering steering) {
         if (doing != Doing.NOTHING && !isAsleep()) {
             steering.forgetTheWayRound();
         }
@@ -488,7 +487,7 @@ final class Sleep {
     }
 
     /** How many looks for a bed it has made on guard, for the checks. */
-    int looks() {
+    public int looks() {
         return looks;
     }
 
@@ -717,17 +716,17 @@ final class Sleep {
     }
 
     /** The posts it found no way to, in no order. For the checks. */
-    Set<Cell> closedPosts() {
+    public Set<Cell> closedPosts() {
         return Set.copyOf(closedPosts);
     }
 
     /** True once this bed has failed it, this round or for the night. For the checks. */
-    boolean hasFailed(Block head) {
+    public boolean hasFailed(Block head) {
         return !beds.isOpen(cellOf(head));
     }
 
     /** The guard's post as the book of posts holds it, for the checks; null if it has none. */
-    Cell guardPost() {
+    public Cell guardPost() {
         return marks.posts().postOf(this);
     }
 
@@ -740,8 +739,8 @@ final class Sleep {
         steering.forgetTheWayRound();
     }
 
-    /** The head of the empty bed nearest {@code from}, within reach of the owner's bed; null if none. Package-private for its check. */
-    static Block nearestEmptyBed(Location from, Block ownerBed) {
+    /** The head of the empty bed nearest {@code from}, within reach of the owner's bed; null if none. Public for its check. */
+    public static Block nearestEmptyBed(Location from, Block ownerBed) {
         return nearestEmptyBed(from, ownerBed, block -> true);
     }
 

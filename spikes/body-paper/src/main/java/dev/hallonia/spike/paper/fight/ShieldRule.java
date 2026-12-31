@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.fight;
 
 import dev.hallonia.spike.paper.body.Companions;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -36,11 +36,11 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * @platform.neoforge shield-block: Not needed. The game's own blocking runs for any living entity.
  *     Read from code, untested.
  */
-final class ShieldRule implements Listener {
+public final class ShieldRule implements Listener {
     private final BiConsumer<Mannequin, Double> onBlocked;
 
     /** {@code onBlocked} is told which body blocked and how much damage it stopped. */
-    ShieldRule(BiConsumer<Mannequin, Double> onBlocked) {
+    public ShieldRule(BiConsumer<Mannequin, Double> onBlocked) {
         this.onBlocked = onBlocked;
     }
 

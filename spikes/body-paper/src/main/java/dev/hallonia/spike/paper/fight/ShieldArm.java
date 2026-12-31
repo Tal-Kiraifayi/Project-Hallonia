@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.fight;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import org.bukkit.entity.Mannequin;
@@ -14,7 +14,7 @@ import org.bukkit.inventory.EquipmentSlot;
  * @platform.both shield-wear: The game wears a shield down, and lets an axe knock it aside, for players only.
  *     A companion's shield does neither unless Hallonia adds it. Read from code.
  */
-final class ShieldArm {
+public final class ShieldArm {
     private ShieldArm() {
     }
 
@@ -24,13 +24,13 @@ final class ShieldArm {
         }
     }
 
-    static void lower(Mannequin body) {
+    public static void lower(Mannequin body) {
         if (isRaised(body)) {
             body.clearActiveItem();
         }
     }
 
-    static boolean isRaised(Mannequin body) {
+    public static boolean isRaised(Mannequin body) {
         return body.hasActiveItem() && body.getActiveItemHand() == EquipmentSlot.OFF_HAND;
     }
 }

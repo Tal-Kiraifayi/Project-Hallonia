@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Skins;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Walker;
 import java.util.ArrayList;

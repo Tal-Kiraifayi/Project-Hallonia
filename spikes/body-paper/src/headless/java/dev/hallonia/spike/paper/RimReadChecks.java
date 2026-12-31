@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.Crops;

@@ -19,6 +19,7 @@ import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.NightBeds;
 import dev.hallonia.spike.paper.SleepScene.Scene;
+import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import dev.hallonia.spike.paper.world.FollowSteering;

@@ -1,9 +1,8 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.body;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Standing;
-import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.owner.Locations;
 import java.util.Optional;
 import org.bukkit.entity.Mannequin;
@@ -16,7 +15,7 @@ import org.bukkit.entity.Mannequin;
  * @param name the companion's name, on its name plate
  * @param appearance how the companion looks, whose skin each new body wears
  */
-record MannequinMaker(HeldBodies held, String name, Appearance appearance) implements BodyMaker<MannequinBody> {
+public record MannequinMaker(HeldBodies held, String name, Appearance appearance) implements BodyMaker<MannequinBody> {
     /**
      * A new mannequin at the standing place, facing as it says; empty if the world refused it, as when another plugin
      * cancels its spawn ({@link CompanionBody#wasRefused}).
