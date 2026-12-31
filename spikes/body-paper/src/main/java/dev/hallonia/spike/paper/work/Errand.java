@@ -26,7 +26,7 @@ public interface Errand {
         }
 
         /** For example "the oak at 104 101 8, which is part cut". */
-        String described() {
+        public String described() {
             return what + ", which " + state;
         }
     }
