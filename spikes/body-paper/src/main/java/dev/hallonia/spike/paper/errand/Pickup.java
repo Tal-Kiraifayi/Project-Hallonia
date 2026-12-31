@@ -71,7 +71,7 @@ public final class Pickup {
     private static final double REACH_SIDEWAYS = 1.0;
     private static final double REACH_UP_AND_DOWN = 0.5;
     /** How far below and above the spot an item may lie for the companion to walk to it. */
-    public static final double LYING_BELOW = 1.0;
+    static final double LYING_BELOW = 1.0;
     private static final double LYING_ABOVE = 2.0;
 
     private final Map<Material, Integer> taken = new EnumMap<>(Material.class);
@@ -95,7 +95,7 @@ public final class Pickup {
      * asked. {@code pauses} is the job's: a listener that sets the job aside inside a question makes the
      * answer worth nothing.
      */
-    public Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
+    Pickup(ObjIntConsumer<UUID> onTaken, AskedOnce asked, RefusedWork refusedWork, Pauses pauses) {
         this.onTaken = onTaken;
         this.asked = asked;
         this.refusedWork = refusedWork;
@@ -119,7 +119,7 @@ public final class Pickup {
     }
 
     /** True once the job's last refusal has come: no item is asked about any more, so none is taken or walked to. */
-    public boolean asksNoMore() {
+    boolean asksNoMore() {
         return refusedWork.isTooMuch();
     }
 
@@ -164,13 +164,13 @@ public final class Pickup {
      * True if this owner's companion may pick the item up now or once its delay has run out: it is not
      * reserved for someone, and nobody but the owner threw it.
      */
-    public static boolean isFree(Item item, Owner owner) {
+    static boolean isFree(Item item, Owner owner) {
         UUID thrower = item.getThrower();
         return !item.isDead() && item.getOwner() == null && (thrower == null || owner.hasId(thrower));
     }
 
     /** True if the pack's storage rows can take this many more of a plain item of this kind. */
-    public static boolean hasRoomFor(CompanionPack pack, Material kind, int amount) {
+    static boolean hasRoomFor(CompanionPack pack, Material kind, int amount) {
         Inventory inventory = pack.getInventory();
         ItemStack plain = new ItemStack(kind);
         int room = 0;

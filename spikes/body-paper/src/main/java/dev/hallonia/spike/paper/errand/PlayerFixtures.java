@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.paper.world.LoadedColumn;
 import dev.hallonia.spike.paper.world.Tree;
@@ -31,7 +31,7 @@ import org.bukkit.util.BoundingBox;
  * @platform.neoforge tree-fixtures: BlockState.hasProperty(HorizontalDirectionalBlock.FACING), BlockTags.LANTERNS
  *     and BlockTags.ALL_SIGNS, and ItemFrame.getDirection for the log it hangs on. Not built.
  */
-final class PlayerFixtures {
+public final class PlayerFixtures {
     /** One kind of thing a player puts on a tree, with the word the owner is told. */
     private record Fixture(String word, Predicate<Material> isOne) {
     }
@@ -59,7 +59,7 @@ final class PlayerFixtures {
     }
 
     /** The word for the first thing a player put on one of the tree's logs, or null if there is none. */
-    static String firstOn(Tree tree) {
+    public static String firstOn(Tree tree) {
         for (Block log : tree.logs()) {
             for (BlockFace face : AROUND) {
                 String word = fixtureOn(log, face);

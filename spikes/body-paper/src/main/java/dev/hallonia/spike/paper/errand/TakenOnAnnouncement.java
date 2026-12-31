@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 /**
  * The one line an errand says when the owner's order for it has passed the errand's own first checks (its ingredients,

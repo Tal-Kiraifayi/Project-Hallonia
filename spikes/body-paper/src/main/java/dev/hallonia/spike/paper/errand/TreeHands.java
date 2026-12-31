@@ -1,7 +1,6 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.Reach;
-import dev.hallonia.spike.paper.errand.BlockBreaker;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.Tree;
 import java.util.HashSet;

@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Formula;
@@ -29,11 +29,11 @@ import org.bukkit.inventory.ItemStack;
  * @platform.neoforge craft-assemble: RecipeManager.getRecipeFor(RecipeType.CRAFTING, CraftingInput, level),
  *     then the recipe's assemble and getRemainingItems. Not built.
  */
-final class PackCrafter {
+public final class PackCrafter {
     private static final int GRID_WIDTH = 3;
 
     /** Why nothing was crafted: the crafting errand's ending, and the reason in the words the owner is told. */
-    record Refusal(CraftErrand.Ending ending, String reason, ItemLine reasonForPlayer) {
+    public record Refusal(CraftErrand.Ending ending, String reason, ItemLine reasonForPlayer) {
     }
 
     private PackCrafter() {
@@ -43,7 +43,7 @@ final class PackCrafter {
      * Tries the plan on a copy of the pack and, if everything fits, carries it out on the pack itself.
      * Returns empty when it is done, or why nothing was changed. If it throws, the pack is as it was.
      */
-    static Optional<Refusal> craft(CraftPlan plan, PackStore store, World world) {
+    public static Optional<Refusal> craft(CraftPlan plan, PackStore store, World world) {
         if (plan.isRefused()) {
             return Optional.of(planRefused(plan));
         }

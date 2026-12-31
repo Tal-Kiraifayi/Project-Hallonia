@@ -13,15 +13,15 @@ import java.util.function.Consumer;
  */
 public final class GatherStop {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
-    public record Reason(String forLog, String forOwner) {
+    record Reason(String forLog, String forOwner) {
         /** The same reason, with one more sentence for the owner after it. */
-        public Reason and(String sentence) {
+        Reason and(String sentence) {
             return new Reason(forLog, forOwner + ". " + sentence);
         }
     }
 
     /** The same for every gathering errand: it does not work further from its owner than the leash. */
-    public static final Reason OWNER_FAR =
+    static final Reason OWNER_FAR =
             new Reason("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
 
     /** The log word of the wood errand: its stop line starts "gather stopped". */
@@ -38,7 +38,7 @@ public final class GatherStop {
     private final String errandWords;
 
     /** For example "gather" for the log line and "gathering wood" for the owner's. */
-    public GatherStop(String logWord, String errandWords) {
+    GatherStop(String logWord, String errandWords) {
         this.logWord = logWord;
         this.errandWords = errandWords;
     }
@@ -48,7 +48,7 @@ public final class GatherStop {
      * gathering wood: their pack is full. They picked up 1 log." Returns the errand's ending: the code, and the
      * reason and tally the owner was just told.
      */
-    public ErrandEnding report(Worker worker, Consumer<Worker> putAway, ReasonCode code, Reason why, String tallyForLog,
+    ErrandEnding report(Worker worker, Consumer<Worker> putAway, ReasonCode code, Reason why, String tallyForLog,
                         String tallyForOwner) {
         putAway.accept(worker);
         worker.steering().stop();
@@ -63,7 +63,7 @@ public final class GatherStop {
     }
 
     /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */
-    public String ownerLine(String name, Reason why, String tallyForOwner) {
+    String ownerLine(String name, Reason why, String tallyForOwner) {
         return name + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
     }
 

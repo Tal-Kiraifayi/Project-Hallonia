@@ -1,9 +1,8 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.WorkLines;
-import dev.hallonia.spike.paper.errand.Approach;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
@@ -26,7 +25,7 @@ import org.bukkit.block.Block;
  * <p>It refuses, in its log and to its owner, when an ingredient is missing, when the pack has no room for
  * what would be made, or when a table is needed and none is near. A refusal changes nothing in the pack.
  */
-final class CraftErrand implements Errand {
+public final class CraftErrand implements Errand {
     /** How a crafting errand ends: once, by name, each with its code in {@link StopReasons}. */
     enum Ending {
         /** What was asked for is made. */
@@ -57,7 +56,7 @@ final class CraftErrand implements Errand {
     private ErrandEnding ending;
 
     /** {@code count} is how many are wanted; a recipe that makes several at once may make more. */
-    CraftErrand(String wanted, int count, RecipeBook book) {
+    public CraftErrand(String wanted, int count, RecipeBook book) {
         this.wanted = wanted;
         this.count = count;
         this.book = book;

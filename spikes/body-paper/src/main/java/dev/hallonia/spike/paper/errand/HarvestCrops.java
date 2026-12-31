@@ -1,17 +1,10 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
 import dev.hallonia.spike.core.loop.Order;
-import dev.hallonia.spike.paper.errand.BlockBreaker;
-import dev.hallonia.spike.paper.errand.GatherStop;
-import dev.hallonia.spike.paper.errand.NearbyDrops;
-import dev.hallonia.spike.paper.errand.Pickup;
-import dev.hallonia.spike.paper.errand.Planting;
-import dev.hallonia.spike.paper.errand.RefusedWork;
-import dev.hallonia.spike.paper.errand.WalkToSpot;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
@@ -53,9 +46,9 @@ import org.bukkit.inventory.ItemStack;
  * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
  * The planting itself, and its platform notes, are in {@link Planting}.
  */
-final class HarvestCrops implements Errand {
+public final class HarvestCrops implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
-    enum Stop {
+    public enum Stop {
         COUNT_REACHED("count reached", "they have harvested the plants you asked for"),
         PACK_FULL("pack full", "their pack has no empty slot left"),
         NO_CROP("no ripe crop in range", "there is no ripe crop within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
@@ -79,7 +72,7 @@ final class HarvestCrops implements Errand {
             return reason;
         }
 
-        String forLog() {
+        public String forLog() {
             return reason.forLog();
         }
     }
@@ -121,7 +114,7 @@ final class HarvestCrops implements Errand {
     /** Set when it stops; null until then. */
     private ErrandEnding ending;
 
-    HarvestCrops(int wanted) {
+    public HarvestCrops(int wanted) {
         this.wanted = wanted;
     }
 

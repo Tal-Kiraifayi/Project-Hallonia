@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.items.ItemWords;
 import java.util.List;
 import java.util.Optional;

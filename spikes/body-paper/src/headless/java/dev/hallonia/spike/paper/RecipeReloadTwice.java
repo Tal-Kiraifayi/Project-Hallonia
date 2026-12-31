@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;

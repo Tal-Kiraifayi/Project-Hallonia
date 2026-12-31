@@ -2,6 +2,10 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.GatherWood;
+import dev.hallonia.spike.paper.errand.PlayerFixtures;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.WorkArea;
@@ -515,7 +519,7 @@ final class RimReadChecks {
      * <p>The errand is given once the server ticks the body, seen by its age going up, and not before tick 5. Its chunk
      * lies beyond the arena's nine, so the wait before the check says nothing of it ({@link Arena#isTicking}), and a
      * body not ticked does not move while the walk's allowance runs out
-     * ({@link dev.hallonia.spike.paper.errand.WalkToSpot}; known issue HAL-CHK-25). A
+     * ({@code dev.hallonia.spike.paper.errand.WalkToSpot}; known issue HAL-CHK-25). A
      * body whose age is not seen to go up on ticks 5 to 600, a cap and not a wait, fails the check as "cannot stage".
      * Every detail says how long the order waited, the body's age and its chunk's load level then, and the ticks from
      * the order to the trunk. So an order given to a body that is not ticked, which can time out in play too, is not

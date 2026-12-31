@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.ArrivalAsk;
 import dev.hallonia.spike.core.CraftPlan;
@@ -9,7 +9,6 @@ import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
-import dev.hallonia.spike.paper.errand.Approach;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
@@ -59,7 +58,7 @@ import org.bukkit.inventory.ItemStack;
  * @platform.both furnace-experience: Taking the result out through the block's inventory gives no
  *     experience; the game hands that out when a player takes from the result slot. Read from code.
  */
-final class SmeltErrand implements Errand {
+public final class SmeltErrand implements Errand {
     /** How a smelting errand ends: once, by name, each with its code in {@link StopReasons}. */
     enum Ending {
         /** Nothing is left to cook: what they could smelt is in their pack. */
@@ -85,7 +84,7 @@ final class SmeltErrand implements Errand {
     }
 
     /** As many as the pack has the makings of. */
-    static final int ALL = Integer.MAX_VALUE;
+    public static final int ALL = Integer.MAX_VALUE;
     /** The furnace lights the next piece in the same tick the last one burns out, so one tick ahead is in time. */
     private static final int FEED_WHEN_TICKS_LEFT = 1;
 
@@ -110,7 +109,7 @@ final class SmeltErrand implements Errand {
     /** Set when it ends; null until then. */
     private ErrandEnding ending;
 
-    SmeltErrand(String wanted, int count, RecipeBook book, FuelRule rule) {
+    public SmeltErrand(String wanted, int count, RecipeBook book, FuelRule rule) {
         this.wanted = wanted;
         this.count = count;
         this.book = book;
@@ -188,7 +187,7 @@ final class SmeltErrand implements Errand {
      * {@link #collect}, {@link #feed}, {@link #load} and {@link #runOutOfFuel} are not, for the headless checks of the
      * slot moves (#269, #450).
      */
-    boolean decide(Worker worker) {
+    public boolean decide(Worker worker) {
         Optional<Smelting> known = book.smeltingInto(wanted);
         if (known.isEmpty()) {
             return refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace");
@@ -269,7 +268,7 @@ final class SmeltErrand implements Errand {
     }
 
     /** Moves what is done into the pack. Returns false if the pack could not take it all. */
-    boolean collect(Worker worker, FurnaceInventory slots, PackStore store) {
+    public boolean collect(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack done = slots.getResult();
         if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
             return true;
@@ -293,7 +292,7 @@ final class SmeltErrand implements Errand {
      * Puts in the one piece of fuel the rule picks. If the pack holds no fuel but what is cooking would
      * burn, one piece of that comes back out to be the fuel. Returns false if there is nothing to burn.
      */
-    boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
+    public boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
         Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
         if (pick.isEmpty() && takeBackOneToBurn(worker.pack(), slots, store)) {
             pick = rule.next(PackFuel.kindsIn(store.stock()));
@@ -358,7 +357,7 @@ final class SmeltErrand implements Errand {
     }
 
     /** Tops up the slot for what is to be cooked, with one kind of item at a time as the slot demands. */
-    void load(Worker worker, FurnaceInventory slots, PackStore store) {
+    public void load(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack cooking = slots.getSmelting();
         Material type = Items.isNothing(cooking) ? firstInputIn(store.stock()) : cooking.getType();
         if (toLoad == 0 || type == null || !smelting.accepts().contains(Items.id(type))) {
@@ -389,7 +388,7 @@ final class SmeltErrand implements Errand {
     }
 
     /** With nothing left to burn, what has not been cooked comes back to the pack. */
-    boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
+    public boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack uncooked = slots.getSmelting();
         if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {
             store.move(uncooked + " back out of the furnace", () -> {

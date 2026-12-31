@@ -1,11 +1,9 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
 import dev.hallonia.spike.core.Terrain;
-import dev.hallonia.spike.paper.errand.NearbyDrops;
-import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.BlockTerrain;
@@ -39,7 +37,7 @@ import org.bukkit.util.BoundingBox;
  * it has not got after 4 seconds on it is left, that one drop only. It waits for what is still falling, up to 2
  * seconds at a time; a drop still in the air above walking height after that is left as one it could not get to.
  */
-final class TreeDrops {
+public final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
     /**
      * How far across the pickup certainly reaches. It takes an item whose box meets the body's box widened by 1.0 each
@@ -47,7 +45,7 @@ final class TreeDrops {
      * side while its middle is less than 0.3 (half the body's width of 0.6, {@code Avatar}) + 1.0 (the reach) + 0.125
      * (half the item's width of 0.25, {@code EntityType.ITEM}) = 1.425 from the body's middle.
      */
-    static final double PICKUP_CERTAIN_REACH = 0.3 + 1.0 + 0.125;
+    public static final double PICKUP_CERTAIN_REACH = 0.3 + 1.0 + 0.125;
     /**
      * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
      * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
@@ -332,14 +330,14 @@ final class TreeDrops {
     /**
      * The game side's answer to {@link StraightWay}: true if something the body collides with is in this cell or the one
      * above it, a grown leaf aside. A grown leaf counts as open, as it is broken on the straight way ({@link ThroughLeaves}).
-     * A column whose chunk is not loaded is closed, and nothing in it is read. Package-private for its check,
+     * A column whose chunk is not loaded is closed, and nothing in it is read. Public for its check,
      * gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
      *
      * @platform.paper way-terrain-chunk: the world's own loaded test (World#isChunkLoaded, which loads nothing) once
      *     for the column, before either height's block is read, so the straight way loads no chunk. Tested headless
      *     (gather_straight_way_reads_no_unloaded_chunk_and_loads_none).
      */
-    static boolean isSolidButForLeaves(Terrain terrain, World world, Cell cell) {
+    public static boolean isSolidButForLeaves(Terrain terrain, World world, Cell cell) {
         if (!world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4)) {
             return true;
         }

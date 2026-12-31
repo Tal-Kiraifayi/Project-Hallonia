@@ -9,7 +9,11 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.errand.BlockBreaker;
+import dev.hallonia.spike.paper.errand.Felling;
 import dev.hallonia.spike.paper.errand.GatherStop;
+import dev.hallonia.spike.paper.errand.GatherWood;
+import dev.hallonia.spike.paper.errand.HarvestCrops;
+import dev.hallonia.spike.paper.errand.TreeDrops;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;
@@ -1393,7 +1397,7 @@ final class GatherChecks {
         private static final double NEAR_THE_TRUNK = 2.5;
         private static final String GAVE_UP = "left 1 oak_log it could not get to";
         /**
-         * The wait for a falling drop: 40 ticks, 2 seconds ({@link TreeDrops#FALL_BUDGET}, Hallonia's own number). Written
+         * The wait for a falling drop: 40 ticks, 2 seconds ({@code TreeDrops.FALL_BUDGET}, Hallonia's own number). Written
          * out here and not read from the code, so that a shorter wait fails this check.
          */
         private static final int ALLOWANCE = 40;
@@ -1454,7 +1458,7 @@ final class GatherChecks {
         /**
          * The wait begins on the first tick the hand is free after the log breaks. The check holds the drop on the tick
          * the log breaks; the hand then rests {@link BreakTime#REST_AFTER_BLOCK} ticks, and on the tick after those the
-         * choice finds the held drop falling and the room short, and starts to wait. {@link TreeDrops#waitForFalling}
+         * choice finds the held drop falling and the room short, and starts to wait. {@code TreeDrops.waitForFalling}
          * waits on {@link #ALLOWANCE} ticks in a row from then and gives the drop up on the tick after them. So the
          * give-up comes no earlier than this many ticks after the drop was held.
          */
