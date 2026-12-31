@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The companion's pack in a package of its own, at b29a8c4b76458de97ae2660e4dcac7881a90e1cb. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: b29a8c4b76458de97ae2660e4dcac7881a90e1cb
+  # The ground, the ways and the work places in a package of their own, at 4b40d62b776924639cbf9db04c3e9dabdd59158b. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 4b40d62b776924639cbf9db04c3e9dabdd59158b
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: b29a8c4b76458de97ae2660e4dcac7881a90e1cb
+  RELOAD_COMMIT: 4b40d62b776924639cbf9db04c3e9dabdd59158b
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
