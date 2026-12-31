@@ -113,15 +113,15 @@ The game's own limits for you hold for your companion too, by your game mode at 
 | You are in adventure mode | Uses blocks. Breaks only what the item in your main hand may break, and plants only a seed that may be placed on that ground |
 | You are a spectator | Uses, breaks, plants and picks up nothing |
 
-On its way to you your companion opens wooden doors and fence gates, and closes them behind it; also one that you went
-through and left open. It asks for you first, as if you had clicked the door. Iron doors, copper doors and trapdoors
-stay shut.
+On its way to you, to a bed or to drops on the ground your companion opens wooden doors and fence gates, and closes them
+behind it; also one that you opened, went through and left open. It asks for you first, as if you had clicked the door.
+Iron doors, copper doors and trapdoors stay shut.
 
 | When | What your companion does at a closed door |
 |---|---|
 | You may not open it | Leaves it shut, looks for another way and, with none, tells you once: "Ranger may not open a door on the way to you: this place is protected, or you may not build here. They wait at 10 64 20." It asks about that door again after five minutes, or at once after `/companion come` |
-| You hold a golden shovel, a stick or a sign, in either hand | Waits there and says nothing, as a click with one of these can claim land or place the sign. It goes on as soon as you put it away |
-| You are offline or in another world | Leaves it shut |
+| You hold a golden shovel, a stick, a wooden axe or a sign, in either hand | Waits there and says nothing, as a click with one of these can claim land, select a point for WorldEdit or place the sign. It goes on as soon as you put it away |
+| You are offline, in another world or a spectator | Leaves it shut, and waits |
 
 The doors have not been tried on a running server yet.
 

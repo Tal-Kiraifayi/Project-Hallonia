@@ -306,7 +306,7 @@ The "Result" line of PP-01 to PP-23 below is what round 3 showed.
 
 - **Steps:** In the open, with GriefPrevention, a room with one shut wooden door. Leave Ranger outside, following you,
   and hold a golden shovel as you get into the room and shut the door. Wait 20 seconds. Put the shovel away. Do the
-  same with a stick, and with a sign in the off hand.
+  same with a stick, with a wooden axe, and with a sign in the off hand.
 - **Expected:** While you hold it Ranger stands at the door, no line comes from Ranger or the plugin, no claim is begun
   or changed, and the sign is not placed. As soon as it is put away Ranger opens the door, comes in and shuts it.
 - **Result:** Not run.

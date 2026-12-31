@@ -643,15 +643,15 @@ listeners and doors are taken away however it ends. The unit tests are `DoorsOnT
 | `follow_leaves_a_cancelled_door_shut` | Its refused twin: one question though three searches and more follow in 300 ticks, the door never moves, and the approved sentence is told once with the place where the companion stands |
 | `follow_opens_and_closes_a_fence_gate` | A gate that faces the companion opens away from it and is shut behind it; the game hears one opening and one closing |
 | `follow_leaves_copper_and_iron_doors_shut` | Neither moves, nothing is asked, and "cannot find a way" is told once |
-| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | A golden shovel, then a sign in the off hand: it stands at the door, asks nothing and says nothing; once both are put away it asks once and goes through |
+| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | A golden shovel, then a wooden axe, then a sign in the off hand: it stands at the door, asks nothing and says nothing; once all are put away it asks once and goes through |
 | `follow_goes_through_a_door_a_plugin_opened_itself` | The plugin cancels the click and opens the door: gone through, and shut behind |
-| `follow_leaves_a_door_shut_while_its_owner_is_away` | The player asked for is in another world: no question, the door shut, nothing told; back again, it asks once and goes through |
-| `follow_asks_again_at_a_refused_door_after_come` | Refused, then allowed and brought by "come": the second question comes long before the five minutes are over |
+| `follow_leaves_a_door_shut_while_its_owner_is_away` | The player asked for is in another world, then back as a spectator: no question, the door shut, nothing told; in survival again, it asks once and goes through |
+| `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the door's line and not "cannot keep up"; then allowed and brought by "come": the second question comes long before the five minutes are over |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moves |
-| `door_its_owner_left_open_is_shut_behind_the_companion` | The owner opens it, goes through and leaves it: no question, and shut once the companion is through |
+| `door_its_owner_left_open_is_shut_behind_the_companion` | The owner opens it with a click, goes through and leaves it: no question from the companion, and shut once the companion is through |
 | `door_does_not_close_on_a_body` | An animal in the doorway holds the door open; it is shut 10 to 14 ticks after the animal has gone |
 | `door_closed_when_the_body_goes` | Brought away from a door it has just opened: shut 10 to 14 ticks later. Opened again, it is shut at once when the plugin's doors are stopped |
-| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf; a refused one, a copper door and an iron door are not passed; no block is changed by asking |
+| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf, and a gate over a slab is stood in; a refused one, a copper door, an iron door, two gates one on the other and a gate at the height of the head are not passed; no block is changed by asking |
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

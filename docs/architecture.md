@@ -841,10 +841,11 @@ not changed ([search-cost-design.md](search-cost-design.md), section 6).
 wooden door and fence gate stood open, but for those refused (`Ground.terrainAsIfOpened`). On a route, `DoorsOnTheWay`
 (one for each companion) opens a closed one on the present step through the port `Doors`, which `WorldDoors` is on
 Paper: it asks `ProtectedPlaces.mayUse` in the owner's name and looks again after the question. Its answer is go on,
-wait here (the owner is away or holds a claim tool or a sign), or refused: then the route is given up and searched again
-with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10 ticks after nobody
-wants it; `OwnerPassages` tells it of a door the owner went through and left open. `CompanionDoors` holds both for the
-server, and `DemoMode` ticks it after all companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
+wait here (the owner is away, a spectator, or holds a claim or edit tool or a sign), or refused: then the route is given
+up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10
+ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
+`CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all
+companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
 Hypothesis until its server run.
 
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
@@ -853,7 +854,7 @@ every step is also swept across the edge it crosses, and a drop is judged from f
 reach, the search never hands over a part of a route as if it were the way. A leader beyond the search's reach is gone
 towards leg by leg: the search answers with a route towards them (`Route.Outcome.TOWARDS`), and it searches again at the
 end of each leg. A leg that gets no nearer is "no way nearer", and the body stands (`WayRound.Mode.BEHIND`) and says it
-cannot keep up.
+cannot keep up, or, if a door its owner may not open is why, that.
 
 What `WayRound` keeps between ticks:
 
@@ -868,11 +869,11 @@ What `WayRound` keeps between ticks:
 | `NearbyCells` | How far from a spot a place it looks for may be | `ACROSS`, 3; `UP_OR_DOWN`, 2 |
 
 The three notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has
-reached its owner since: "Ranger cannot find a way to you. They wait at x y z.", in its place where the search came as
-far as a door the owner may not open "Ranger may not open a door on the way to you: this place is protected, or you may
-not build here. They wait at x y z.", and "Ranger cannot keep up with you. They wait at x y z." If the body is unloaded
-with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind` to say it,
-since no tick of the steering may come to.
+reached its owner since: "Ranger cannot find a way to you. They wait at x y z."; "Ranger cannot keep up with you. They
+wait at x y z."; and in place of either, where the search came as far as a door the owner may not open, "Ranger may not
+open a door on the way to you: this place is protected, or you may not build here. They wait at x y z." If the body is
+unloaded with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind`
+to say it, since no tick of the steering may come to.
 
 What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond
 `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot) and
@@ -2267,7 +2268,7 @@ topics seen in those files):
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
-| `HandDoor`, `WorldDoors` | 2, 2 | `hand-doors`, `doors` (NeoForge: Not built) |
+| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: Not built) |
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: Not built) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
