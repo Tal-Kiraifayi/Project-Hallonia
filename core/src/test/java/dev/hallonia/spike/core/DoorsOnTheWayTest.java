@@ -55,6 +55,32 @@ class DoorsOnTheWayTest {
         assertEquals(WEST, doors.lastCameFrom);
     }
 
+    // Rule: a gate on a floor less than a block high, a dirt path, is in the cell above the feet: it is opened, in
+    // From and in To, and it is the gate that is remembered.
+    // Catches: a copy that looks in the cell of the feet alone, and presses against the gate.
+    @Test
+    void aGateAboveTheFeetIsOpened() {
+        Step intoTheGate = new Step(WEST, DOOR_CELL.below());
+        assertTrue(way.isShutOn(WORLD, intoTheGate));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, intoTheGate, 0));
+        assertEquals(List.of(DOOR), doors.openTries);
+        assertEquals(WEST, doors.lastCameFrom);
+
+        doors.closedDoor(DOOR);
+        doors.forbidden.add(DOOR);
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, new Step(DOOR_CELL.below(), EAST), 1));
+        assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 1));
+    }
+
+    // Rule: a door two cells above the feet is not in the way.
+    // Catches: a copy that opens whatever hangs over the way.
+    @Test
+    void aGateHighOverTheWayIsNotOpened() {
+        Cell under = DOOR_CELL.below().below();
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, new Step(WEST.below().below(), under), 0));
+        assertEquals(List.of(), doors.openTries);
+    }
+
     // Rule: a door that is already open is not opened.
     // Catches: a copy that opens whatever stands in From or To.
     @Test

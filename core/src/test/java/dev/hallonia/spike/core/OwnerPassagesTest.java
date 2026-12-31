@@ -38,6 +38,12 @@ class OwnerPassagesTest {
         }
     }
 
+    /** The owner clicks the shut door, and it opens. */
+    private void theOwnerOpensIt() {
+        passages.clicked(OWNER, DOOR);
+        doors.openDoor(DOOR);
+    }
+
     /** A companion of theirs follows them through from the west; then ten ticks and more with nobody near. */
     private void aCompanionFollowsThrough() {
         for (double x : new double[] {9.5, 10.5, 11.5}) {
@@ -55,7 +61,7 @@ class OwnerPassagesTest {
     @Test
     void aDoorTheOwnerWentThroughAndLeftOpenIsClosedBehindTheCompanion() {
         ownerAt(8.5, 9.5);
-        doors.openDoor(DOOR);
+        theOwnerOpensIt();
         ownerAt(10.5, 11.5);
         aCompanionFollowsThrough();
         assertEquals(List.of(DOOR), doors.closes);
@@ -66,7 +72,7 @@ class OwnerPassagesTest {
     @Test
     void aDoorOpenedFromWithinItsCellCounts() {
         ownerAt(9.5, 10.4);
-        doors.openDoor(DOOR);
+        theOwnerOpensIt();
         ownerAt(11.2);
         aCompanionFollowsThrough();
         assertEquals(List.of(DOOR), doors.closes);
@@ -82,13 +88,40 @@ class OwnerPassagesTest {
         assertEquals(List.of(), doors.closes);
     }
 
-    // Rule: seen shut on an earlier visit does not count: the owner has been away from it since.
-    // Catches: a copy that never forgets a door it saw shut.
+    // Rule: a door that another player opens as the owner comes by is that player's (the owner's answer of 2026-12-26
+    // is of a door that they leave open themselves).
+    // Catches: a copy that takes any door it saw shut and then open for the owner's.
     @Test
-    void aDoorSeenShutBeforeTheOwnerWentAwayDoesNotCount() {
-        ownerAt(9.5, 8.5, 7.5, 6.5, 5.5, 4.5);
+    void aDoorThatAnotherPlayerOpenedIsLeftAlone() {
+        ownerAt(8.5, 9.5);
+        passages.clicked(new UUID(1, 2), DOOR);
         doors.openDoor(DOOR);
-        ownerAt(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5);
+        ownerAt(10.5, 11.5);
+        aCompanionFollowsThrough();
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: a click that did not open it, as one that a plugin refused, makes the door nobody's: opened later by
+    // somebody else it is theirs.
+    // Catches: a copy that goes by the click alone.
+    @Test
+    void aClickThatDidNotOpenItDoesNotCount() {
+        ownerAt(8.5, 9.5);
+        passages.clicked(OWNER, DOOR);
+        ownerAt(9.5);
+        doors.openDoor(DOOR);
+        ownerAt(10.5, 11.5);
+        aCompanionFollowsThrough();
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: opened on an earlier visit does not count: the owner has been away from it since.
+    // Catches: a copy that never forgets a door they opened.
+    @Test
+    void aDoorOpenedBeforeTheOwnerWentAwayDoesNotCount() {
+        ownerAt(9.5);
+        theOwnerOpensIt();
+        ownerAt(8.5, 7.5, 6.5, 5.5, 4.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5);
         aCompanionFollowsThrough();
         assertEquals(List.of(), doors.closes);
     }
@@ -98,7 +131,7 @@ class OwnerPassagesTest {
     @Test
     void turningBackOrBeingPutElsewhereIsNoPassage() {
         ownerAt(9.5);
-        doors.openDoor(DOOR);
+        theOwnerOpensIt();
         ownerAt(10.5, 9.5, 10.5, 14.5);
         aCompanionFollowsThrough();
         assertEquals(List.of(), doors.closes);
@@ -109,7 +142,7 @@ class OwnerPassagesTest {
     @Test
     void aDoorShutAgainAsTheyLeaveItIsNotReported() {
         ownerAt(9.5);
-        doors.openDoor(DOOR);
+        theOwnerOpensIt();
         ownerAt(10.5);
         doors.closedDoor(DOOR);
         ownerAt(11.5);

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.GameEvent;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -22,7 +23,10 @@ import org.bukkit.entity.Pig;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.world.GenericGameEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -101,6 +105,8 @@ final class DoorChecks {
             owner.asksAs(player.asPlayer());
             plugin = RefusesOwner.guarding(door, player.id(), ending);
             plugin.allow();
+            Checks.listen(doors);
+            ending.onEnd(() -> HandlerList.unregisterAll(doors));
             script(arena);
         }
 
@@ -140,8 +146,8 @@ final class DoorChecks {
         @Override
         final Check.Outcome observe(Arena arena, int tick, List<String> fresh) {
             moveOwner(arena, tick);
-            doors.tick(Map.of(owner.id(), Locations.position(owner.location())),
-                    companion.onTheirWay(owner.id()).stream().toList());
+            doors.tick(Map.of(player.id(), Locations.position(owner.location())),
+                    companion.onTheirWay(player.id()).stream().toList());
             lookAtTheDoor(tick);
             if (arrivedAt < 0 && tick > OWNER_MOVES_AT && distanceToOwner() <= FollowSteering.STOP_DISTANCE) {
                 arrivedAt = tick;
@@ -379,11 +385,12 @@ final class DoorChecks {
         }
     }
 
-    /** A golden shovel, then a sign in the other hand: a click would start a claim, or put the sign up. */
+    /** A click with one of these would start a claim, select a point for an edit, or put the sign up. */
     private static final class WaitsWhileAToolIsHeld extends DoorCheck {
+        private static final List<Material> IN_THE_MAIN_HAND = List.of(Material.GOLDEN_SHOVEL, Material.WOODEN_AXE);
         private int waitingSince = -1;
         private int putAwayAt = -1;
-        private boolean signNow;
+        private int inTurn;
         private boolean askedOrMoved;
 
         @Override
@@ -393,14 +400,19 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "While its owner holds a golden shovel, and then a sign in the off hand, the demo companion stands"
-                    + " at the shut door, asks nothing and says nothing; once both are put away it asks once, goes"
-                    + " through and shuts the door";
+            return "While its owner holds a golden shovel, then a wooden axe, and then a sign in the off hand, the demo"
+                    + " companion stands at the shut door, asks nothing and says nothing; once all are put away it asks"
+                    + " once, goes through and shuts the door";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
         }
 
         @Override
         void script(Arena arena) {
-            player.holds(new ItemStack(Material.GOLDEN_SHOVEL));
+            player.holds(new ItemStack(IN_THE_MAIN_HAND.getFirst()));
         }
 
         @Override
@@ -425,14 +437,16 @@ final class DoorChecks {
             if (tick < waitingSince + 2 * WATCH_FOR) {
                 return;
             }
-            player.holds(ItemStack.empty());
-            if (signNow) {
+            inTurn++;
+            waitingSince = tick;
+            if (inTurn < IN_THE_MAIN_HAND.size()) {
+                player.holds(new ItemStack(IN_THE_MAIN_HAND.get(inTurn)));
+            } else if (inTurn == IN_THE_MAIN_HAND.size()) {
+                player.holds(ItemStack.empty());
+                player.holdsInOffHand(new ItemStack(Material.OAK_SIGN));
+            } else {
                 player.holdsInOffHand(ItemStack.empty());
                 putAwayAt = tick;
-            } else {
-                player.holdsInOffHand(new ItemStack(Material.OAK_SIGN));
-                signNow = true;
-                waitingSince = tick;
             }
         }
     }
@@ -463,11 +477,15 @@ final class DoorChecks {
         }
     }
 
-    /** The player asked for is in another world, as an owner is who left while the companion was on their way. */
+    /**
+     * The player asked for is in another world, as an owner is who left while the companion was on their way; and then
+     * back as a spectator, who may open no door for now.
+     */
     private static final class OwnerAway extends DoorCheck {
         private World elsewhere;
         private Location here;
         private int waitingSince = -1;
+        private int lookingOnFrom = -1;
         private int backAt = -1;
         private boolean askedOrMoved;
 
@@ -478,8 +496,9 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "While the player whose rights are asked is in another world, the demo companion stands at the shut"
-                    + " door and no question is raised; with the player back it asks once, goes through and shuts it";
+            return "While the player whose rights are asked is in another world, and then back as a spectator, the demo"
+                    + " companion stands at the shut door, no question is raised and nothing is said; with the player"
+                    + " back in survival it asks once, goes through and shuts it";
         }
 
         @Override
@@ -504,20 +523,36 @@ final class DoorChecks {
                 boolean waits = companion.steering().isWaitingAtADoor();
                 waitingSince = !waits ? -1 : waitingSince < 0 ? tick : waitingSince;
                 if (waits && tick >= waitingSince + 2 * WATCH_FOR) {
-                    backAt = tick;
-                    player.moveTo(here);
+                    comeBack(tick);
                 }
                 return null;
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(!askedOrMoved && wentThroughOnceAndQuietly() && plugin.allowed() == 1, Checks.fmt("waited"
-                    + " from tick %d, the player back at tick %d; asked or moved before that: %b", waitingSince,
-                    backAt, askedOrMoved));
+                    + " from tick %d, the player a spectator here from tick %d, in survival from tick %d; asked or"
+                    + " moved before that: %b", waitingSince, lookingOnFrom, backAt, askedOrMoved));
+        }
+
+        private void comeBack(int tick) {
+            if (lookingOnFrom < 0) {
+                lookingOnFrom = tick;
+                player.plays(GameMode.SPECTATOR);
+                player.moveTo(here);
+                waitingSince = tick;
+            } else {
+                backAt = tick;
+                player.plays(GameMode.SURVIVAL);
+            }
         }
     }
 
-    /** Well within the five minutes: the owner calls the companion, and goes back the way the door bars. */
+    /**
+     * The owner is beyond what one search reaches when the door is refused. Well within the five minutes they come
+     * near, call the companion, and go back the way the door bars.
+     */
     private static final class AsksAgainAfterCome extends DoorCheck {
+        /** More than the search's 32 blocks from the wall, and well within the 128 that a companion is kept moving. */
+        private static final int FAR_DX = 45;
         private int calledAt = -1;
         private boolean came;
 
@@ -528,9 +563,17 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "A door refused and then allowed, and the companion brought by its owner's \"come\": as the owner"
-                    + " goes back through the wall it asks about the door again, long before the five minutes are over,"
+            return "A door refused with its owner 45 blocks off: they read the door's line, not that it cannot keep up."
+                    + " The door then allowed, and the companion brought by its owner's \"come\": as the owner goes"
+                    + " back through the wall it asks about the door again, long before the five minutes are over,"
                     + " and follows them through";
+        }
+
+        @Override
+        void moveOwner(Arena arena, int tick) {
+            if (tick == OWNER_MOVES_AT) {
+                ownerAt(arena.at(FAR_DX, 0, 90.0F));
+            }
         }
 
         @Override
@@ -544,6 +587,7 @@ final class DoorChecks {
                 if (!owner.told().isEmpty()) {
                     calledAt = tick;
                     plugin.allow();
+                    ownerAt(arena.at(OWNER_GOES_TO_DX, 0, 90.0F));
                     came = companion.comeToOwner();
                     ownerAt(arena.at(OWNER_START_DX, 0, Arena.FACING_PLUS_X));
                     arrivedAt = -1;
@@ -552,7 +596,9 @@ final class DoorChecks {
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(came && plugin.refusals() == 1 && plugin.allowed() == 1 && openings == 1 && closings == 1
-                    && bodyDx(arena) < 0 && owner.told().size() == 1, Checks.fmt("called at tick %d, came: %b",
+                    && bodyDx(arena) < 0 && owner.told().size() == 1
+                    && owner.told().getFirst().startsWith("Ranger may not open a door on the way to you: "),
+                    Checks.fmt("called at tick %d, came: %b",
                     calledAt, came));
         }
     }
@@ -601,8 +647,8 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "Its owner opens the door, goes through and leaves it open: the demo companion follows through it,"
-                    + " asks nothing, and the door is shut behind it";
+            return "Its owner opens the door with a click, goes through and leaves it open: the demo companion follows"
+                    + " through it, asks nothing, and the door is shut behind it";
         }
 
         @Override
@@ -613,6 +659,9 @@ final class DoorChecks {
             }
             ownerAt(arena.at(dx, 0, Arena.FACING_PLUS_X));
             if (dx == OPENS_FROM_DX) {
+                // As the server does it: the plugins hear the click while the door is shut, and then it opens.
+                new PlayerInteractEvent(player.asPlayer(), Action.RIGHT_CLICK_BLOCK, null, door, BlockFace.WEST,
+                        EquipmentSlot.HAND).callEvent();
                 move(door, true);
             }
         }
@@ -623,7 +672,8 @@ final class DoorChecks {
                 arrivedAt = -1; // Beside their owner on the way to the door.
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
-                    : judged(wentThroughOnceAndQuietly() && asked() == 0 && bodyDx(arena) > 0, "through");
+                    : judged(wentThroughOnceAndQuietly() && asked() == 1 && bodyDx(arena) > 0,
+                    "through; one of the questions is the owner's own click");
         }
     }
 

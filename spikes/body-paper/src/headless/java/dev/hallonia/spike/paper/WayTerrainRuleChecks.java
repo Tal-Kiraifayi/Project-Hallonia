@@ -58,6 +58,11 @@ final class WayTerrainRuleChecks {
     private static final class OpenedWoodenDoorIsAWay extends TerrainAnswers {
         private static final int OAK_DX = -10;
         private static final int GATE_DX = 2;
+        /** Another row, for gates that are not at the height of the floor. */
+        private static final int GATES_DZ = 5;
+        private static final int STACKED_DX = -10;
+        private static final int AT_THE_HEAD_DX = -6;
+        private static final int OVER_A_SLAB_DX = -2;
         private static final List<Material> DOORS = List.of(Material.OAK_DOOR, Material.BAMBOO_DOOR,
                 Material.CRIMSON_DOOR);
         private static final List<Material> METAL_DOORS = List.of(Material.COPPER_DOOR, Material.IRON_DOOR);
@@ -72,8 +77,9 @@ final class WayTerrainRuleChecks {
         @Override
         public String claim() {
             return "Read as if opened, shut oak, bamboo and crimson doors and a fence gate are stood in and passed"
-                    + " straight on, not across a corner and not through the open leaf; one that was refused, a copper"
-                    + " door and an iron door are not passed; and no block is changed by asking";
+                    + " straight on, not across a corner and not through the open leaf; so is a gate over a slab; one"
+                    + " that was refused, a copper door, an iron door, two gates one on the other and a gate at the"
+                    + " height of the head are not passed; and no block is changed by asking";
         }
 
         @Override
@@ -83,15 +89,24 @@ final class WayTerrainRuleChecks {
                 door(kind, dx);
                 dx += 4;
             }
-            Gate gate = (Gate) Material.OAK_FENCE_GATE.createBlockData();
-            gate.setFacing(BlockFace.EAST);
-            placed.add(arena.blockWithoutUpdates(GATE_DX, 1, 0, gate));
+            gate(GATE_DX, 1, 0);
+            gate(STACKED_DX, 1, GATES_DZ);
+            gate(STACKED_DX, 2, GATES_DZ);
+            gate(AT_THE_HEAD_DX, 2, GATES_DZ);
+            arena.blockWithoutUpdates(OVER_A_SLAB_DX, 1, GATES_DZ, Material.STONE_SLAB.createBlockData());
+            gate(OVER_A_SLAB_DX, 2, GATES_DZ);
             for (Material kind : METAL_DOORS) {
                 dx += 4;
                 door(kind, dx);
             }
             placed.forEach(block -> expectOpen(block, false, block.getType().name()));
             asPlaced = placedNow();
+        }
+
+        private void gate(int dx, int dy, int dz) {
+            Gate gate = (Gate) Material.OAK_FENCE_GATE.createBlockData();
+            gate.setFacing(BlockFace.EAST);
+            placed.add(arena.blockWithoutUpdates(dx, dy, dz, gate));
         }
 
         private void door(Material kind, int dx) {
@@ -129,6 +144,9 @@ final class WayTerrainRuleChecks {
                 dx += 4;
             }
             isPassedStraightOn("the gate", GATE_DX, feet);
+            isNotPassed("two gates one on the other", STACKED_DX, feet);
+            isNotPassed("a gate at the height of the head", AT_THE_HEAD_DX, feet);
+            stands("a gate over a slab, in it", OVER_A_SLAB_DX, 1, GATES_DZ, feet + 0.5);
             for (Material kind : METAL_DOORS) {
                 dx += 4;
                 standsNot(kind.name() + ", in it", dx, 1, 0);
@@ -138,6 +156,11 @@ final class WayTerrainRuleChecks {
             across("the oak door once refused, into it", OAK_DX - 1, 0, 1, 0, feet, false);
             across("the bamboo door then, into it", OAK_DX + 3, 0, 1, 0, feet, true);
             record("no block is changed by asking", placedNow().equals(asPlaced));
+        }
+
+        private void isNotPassed(String what, int dx, double feet) {
+            standsNot(what + ", in it", dx, 1, GATES_DZ);
+            across(what + ", into it", dx - 1, GATES_DZ, 1, 0, feet, false);
         }
 
         private void isPassedStraightOn(String what, int dx, double feet) {

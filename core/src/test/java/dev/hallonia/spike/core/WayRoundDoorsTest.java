@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.WayRound.Stride;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class WayRoundDoorsTest {
     private final AtomicInteger serverTick = new AtomicInteger();
     private final WayTurns turns = new WayTurns(serverTick::get);
     private Position place = at(1.5);
+    private Position leader = LEADER;
     private final WalkingBody body = new WalkingBody() {
         @Override
         public Standing standing() {
@@ -96,7 +98,15 @@ class WayRoundDoorsTest {
     private Stride tick() {
         serverTick.incrementAndGet();
         round.noteWhereItStands();
-        return round.stride(LEADER, STOP, false);
+        return round.stride(leader, STOP, false);
+    }
+
+    /** As the plugin does on every tick: it walks, and then the opened doors are looked at. */
+    private void tickWithTheDoors() {
+        tick();
+        WayRound.Heading heading = round.heading();
+        opened.tick(List.of(new OpenedDoors.Companion(new UUID(0, 1), place, heading.from(), heading.to(),
+                heading.ahead())));
     }
 
     private void ticks(int times) {
@@ -156,6 +166,54 @@ class WayRoundDoorsTest {
         assertTrue(round.isKeptOutByADoor());
         assertFalse(round.hasNoWayAtAll());
         assertTrue(round.reason().contains("a door its owner may not open"), round.reason());
+    }
+
+    // Rule: the same with a leader beyond what one search reaches (33 blocks and more): it is behind, and it was the
+    // door that kept it out.
+    // Catches: a copy that says it cannot keep up with an owner behind a forbidden door.
+    @Test
+    void behindAForbiddenDoorWithItsLeaderFarOffItIsKeptOut() {
+        doors.forbidden.add(DOOR);
+        leader = at(46.5);
+        ticks(2);
+        assertEquals(1, doors.openTries.size());
+        assertEquals(Mode.BEHIND, round.mode());
+        assertTrue(round.isKeptOutByADoor());
+        assertTrue(round.reason().contains("a door its owner may not open"), round.reason());
+
+        round.leftBehind("in another world");
+        assertFalse(round.isKeptOutByADoor());
+    }
+
+    // Rule: a door it opened on a way that it then gives up is closed, though it still stands beside it.
+    // Catches: a copy that goes on naming the last step once it has no way, which holds the door open without end.
+    @Test
+    void aDoorOpenedOnAWayGivenUpIsClosed() {
+        for (int i = 0; i < 100 && round.mode() != Mode.NO_WAY; i++) {
+            tickWithTheDoors(); // The body is never moved, as if something else held it.
+        }
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertEquals(List.of(DOOR), doors.openTries);
+        for (int i = 0; i < OpenedDoors.UNWANTED_TICKS; i++) {
+            tickWithTheDoors();
+        }
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: while it waits at a shut door, which may last, it holds no other door open that is further on.
+    // Catches: a copy that names its whole route while it waits.
+    @Test
+    void waitingAtADoorItHoldsNoOtherDoorOpen() {
+        doors.notNow = true;
+        Doors.Place next = new Doors.Place(WORLD, new Cell(3, 1, 0));
+        doors.openDoor(next);
+        opened.opened(next, new Cell(4, 1, 0), "open");
+        tick();
+        for (int i = 0; i < OpenedDoors.UNWANTED_TICKS + 1; i++) {
+            tickWithTheDoors();
+        }
+        assertTrue(round.isWaitingAtADoor());
+        assertEquals(List.of(next), doors.closes);
     }
 
     // Rule: it asks again after five minutes, not before.
