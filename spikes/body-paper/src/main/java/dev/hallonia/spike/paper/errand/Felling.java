@@ -1,7 +1,6 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.GameTime;
-import dev.hallonia.spike.paper.errand.Pickup;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.Tree;
@@ -28,7 +27,7 @@ import org.bukkit.inventory.ItemStack;
  * <p>The minute is counted only while it waits at the stump: not while it fetches a drop, and not while a
  * fight or a meal has paused the errand.
  */
-final class Felling {
+public final class Felling {
     /** What the errand does after this tick. */
     enum Next {
         /** Still at the trunk: hitting, waiting for drops, or just started on a block. */
@@ -42,7 +41,7 @@ final class Felling {
     }
 
     /** How long it waits at the stump for a sapling to fall: a minute. */
-    static final int SAPLING_WAIT_TICKS = 1200;
+    public static final int SAPLING_WAIT_TICKS = 1200;
 
     private final TreeHands hands;
     private final TreeDrops drops;

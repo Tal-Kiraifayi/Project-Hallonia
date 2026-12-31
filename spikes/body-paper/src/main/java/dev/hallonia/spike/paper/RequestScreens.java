@@ -5,6 +5,8 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.errand.SmeltErrand;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.world.LoadedColumn;

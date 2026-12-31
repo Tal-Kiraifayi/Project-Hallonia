@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.errand.SmeltErrand;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;

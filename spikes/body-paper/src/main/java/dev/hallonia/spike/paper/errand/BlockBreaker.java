@@ -145,7 +145,7 @@ public final class BlockBreaker {
     }
 
     /** Drops the block it was on, as a player who looks away loses their progress, and puts the tool away. */
-    public void pause(Worker worker) {
+    void pause(Worker worker) {
         pauses.note();
         if (block != null) {
             letGo(worker);
@@ -196,7 +196,7 @@ public final class BlockBreaker {
     /**
      * The second time ends it: no block is asked for a third time. Only one that stands there changed keeps changing.
      */
-    public static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
+    static Result changedDuringTheAsk(boolean stands, boolean notTheFirstTime) {
         if (!notTheFirstTime) {
             return Result.GONE;
         }

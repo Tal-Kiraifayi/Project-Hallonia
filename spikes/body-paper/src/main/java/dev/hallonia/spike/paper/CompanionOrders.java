@@ -10,6 +10,8 @@ import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.companion.Stance;
+import dev.hallonia.spike.paper.errand.GatherWood;
+import dev.hallonia.spike.paper.errand.HarvestCrops;
 import dev.hallonia.spike.paper.owner.RecordingOwner;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.WorkArea;

@@ -8,6 +8,8 @@ import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.body.Skins;
 import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.errand.Approach;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.errand.SmeltErrand;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.nio.file.Path;

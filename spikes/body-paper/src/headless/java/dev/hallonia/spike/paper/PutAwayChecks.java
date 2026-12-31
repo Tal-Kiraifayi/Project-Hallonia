@@ -18,6 +18,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.body.MannequinBody;
 import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.companion.StartingItems;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.CompanionPack;

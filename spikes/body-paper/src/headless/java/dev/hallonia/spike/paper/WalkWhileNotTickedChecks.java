@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.errand.Approach;
+import dev.hallonia.spike.paper.errand.GatherWood;
 import java.util.List;
 import org.bukkit.Chunk;
 import org.bukkit.Location;

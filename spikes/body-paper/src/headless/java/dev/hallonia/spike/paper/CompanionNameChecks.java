@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.Report;
 import java.util.ArrayList;

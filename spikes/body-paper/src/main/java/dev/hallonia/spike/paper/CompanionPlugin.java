@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.paper.body.BodyEntry;
 import dev.hallonia.spike.paper.body.SavedBodies;
 import dev.hallonia.spike.paper.body.SummonRefusal;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.fight.ShieldRule;
 import dev.hallonia.spike.paper.home.BedMarkUpkeep;
 import dev.hallonia.spike.paper.home.WorldBeds;

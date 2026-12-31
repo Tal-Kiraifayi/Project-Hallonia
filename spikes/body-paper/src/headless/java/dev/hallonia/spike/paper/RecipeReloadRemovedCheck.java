@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

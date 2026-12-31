@@ -1,10 +1,9 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.hallonia.spike.paper.errand.BlockBreaker;
 import org.junit.jupiter.api.Test;
 
 /** Issue 511: "a refused leaf after a felled tree is not a refused tree". */

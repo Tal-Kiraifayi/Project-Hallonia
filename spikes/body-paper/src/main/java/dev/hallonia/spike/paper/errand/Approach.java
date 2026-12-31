@@ -14,7 +14,7 @@ import org.bukkit.block.Block;
  * that a fight has pulled away walks back before it carries on.
  */
 public final class Approach {
-    public enum State {
+    enum State {
         /** On its way. */
         WALKING,
         /** In reach, standing still and facing the block. */
@@ -40,12 +40,12 @@ public final class Approach {
     private final WalkAllowance allowance = new WalkAllowance(MOST_WALKING_TICKS);
 
     /** The block is handed by {@link Workplaces#nearest}, which takes only a block whose column is loaded. */
-    public Approach(Block block) {
+    Approach(Block block) {
         this.block = block;
         this.type = block.getType();
     }
 
-    public Block block() {
+    Block block() {
         return block;
     }
 
@@ -53,7 +53,7 @@ public final class Approach {
      * A block whose column is no longer loaded is gone, as a block someone broke is, and is not read
      * ({@link LoadedColumn}).
      */
-    public State tick(Worker worker) {
+    State tick(Worker worker) {
         if (!LoadedColumn.isLoaded(block) || block.getType() != type) {
             worker.steering().stop();
             return State.GONE;

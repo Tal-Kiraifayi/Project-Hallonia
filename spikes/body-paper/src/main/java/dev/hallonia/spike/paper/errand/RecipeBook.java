@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.CraftPlanner;
 import dev.hallonia.spike.core.Formula;
@@ -42,7 +42,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  *     /minecraft:reload and Bukkit#reloadData. Tested with Bukkit#reloadData.
  * @platform.neoforge recipe-reload: No recipe book is built yet, so nothing can go stale. Not built.
  */
-final class RecipeBook {
+public final class RecipeBook {
     /** One for the whole server: whoever holds it has the new recipes after a reload. Main thread only. */
     private static RecipeBook ofServer;
 
@@ -76,7 +76,7 @@ final class RecipeBook {
     }
 
     /** The recipes of the running server. They are read on first use, and again when its data is reloaded. */
-    static RecipeBook ofServer() {
+    public static RecipeBook ofServer() {
         if (ofServer == null) {
             ofServer = new RecipeBook(Bukkit.recipeIterator());
         }
@@ -88,7 +88,7 @@ final class RecipeBook {
      * waiting holds the same book: a craft plans with it as it is made, so it follows; a smelt that has begun keeps the
      * inputs it looked up. Registered in every mode.
      */
-    static final class Reloads implements Listener {
+    public static final class Reloads implements Listener {
         @EventHandler
         public void onReloaded(ServerResourcesReloadedEvent event) {
             if (ofServer != null) {
@@ -97,15 +97,15 @@ final class RecipeBook {
         }
     }
 
-    CraftPlanner planner() {
+    public CraftPlanner planner() {
         return new CraftPlanner(this::formulasFor);
     }
 
-    List<Formula> formulasFor(String id) {
+    public List<Formula> formulasFor(String id) {
         return crafts.getOrDefault(id, List.of());
     }
 
-    Collection<Formula> allFormulas() {
+    public Collection<Formula> allFormulas() {
         return crafts.values().stream().flatMap(List::stream).toList();
     }
 
@@ -113,7 +113,7 @@ final class RecipeBook {
         return Optional.ofNullable(smelts.get(id)).map(accepts -> new Smelting(id, accepts));
     }
 
-    Collection<Smelting> allSmeltings() {
+    public Collection<Smelting> allSmeltings() {
         return smelts.entrySet().stream().map(entry -> new Smelting(entry.getKey(), entry.getValue())).toList();
     }
 

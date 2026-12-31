@@ -18,14 +18,14 @@ import org.bukkit.Location;
  * @platform.neoforge walk-allowance: The mod's companion has no errands, so nothing walks to a spot there. The body's
  *     age would be Entity.tickCount. Not built.
  */
-public final class WalkToSpot {
+final class WalkToSpot {
     /** One tick of walking towards a spot. Returns false if the spot is too far to walk to. */
-    public interface Stride {
+    interface Stride {
         boolean towards(Worker worker, Location spot, double standDistance);
     }
 
     /** The plain stride: the steering closes in on the spot. */
-    public static final Stride STEERING =
+    static final Stride STEERING =
             (worker, spot, standDistance) -> worker.steering().closeIn(spot, standDistance);
 
     private final Location spot;
@@ -33,14 +33,14 @@ public final class WalkToSpot {
     private final Stride stride;
     private final WalkAllowance allowance = new WalkAllowance(Approach.MOST_WALKING_TICKS);
 
-    public WalkToSpot(Location spot, double standDistance, Stride stride) {
+    WalkToSpot(Location spot, double standDistance, Stride stride) {
         this.spot = spot;
         this.standDistance = standDistance;
         this.stride = stride;
     }
 
     /** Called every tick of the walk. The allowance is counted after the stride, so headway on it counts. */
-    public Approach.State tick(Worker worker) {
+    Approach.State tick(Worker worker) {
         allowance.count(worker.body().getTicksLived());
         boolean canWalkThere = stride.towards(worker, spot, standDistance);
         if (!canWalkThere || allowance.isSpent()) {
@@ -50,7 +50,7 @@ public final class WalkToSpot {
     }
 
     /** A fresh allowance: for a new start of the walk, or after headway such as a leaf broken out of the way. */
-    public void restartClock() {
+    void restartClock() {
         allowance.restart();
     }
 }

@@ -15,7 +15,7 @@ import org.bukkit.entity.Item;
  * given up on in this errand and those its owner may not take ({@link AskedOnce}). Each errand says how far from its
  * spot it looks. Once the job asks about no more items ({@link Pickup#asksNoMore}) none is one to walk to.
  */
-public final class NearbyDrops {
+final class NearbyDrops {
     private final double radius;
     private final Set<UUID> givenUp = new HashSet<>();
     private final AskedOnce asked;
@@ -30,36 +30,36 @@ public final class NearbyDrops {
     }
 
     /** {@code asksNoMore} says that no item is asked about any more, so that none lying there is walked to. */
-    public NearbyDrops(double radius, AskedOnce asked, BooleanSupplier asksNoMore) {
+    NearbyDrops(double radius, AskedOnce asked, BooleanSupplier asksNoMore) {
         this.radius = radius;
         this.asked = asked;
         this.asksNoMore = asksNoMore;
     }
 
-    public boolean asksNoMore() {
+    boolean asksNoMore() {
         return asksNoMore.getAsBoolean();
     }
 
-    public double radius() {
+    double radius() {
         return radius;
     }
 
     /** As {@link Pickup#lyingNear}: nearest to the companion first. */
-    public List<Item> lyingNear(Worker worker, Location spot) {
+    List<Item> lyingNear(Worker worker, Location spot) {
         return asksNoMore() ? List.of() : Pickup.lyingNear(worker, spot, radius, ignored());
     }
 
     /** As {@link Pickup#walkableNear}: the same, whether or not the pack has room for them. */
-    public List<Item> walkableNear(Worker worker, Location spot) {
+    List<Item> walkableNear(Worker worker, Location spot) {
         return asksNoMore() ? List.of() : Pickup.walkableNear(worker, spot, radius, ignored());
     }
 
     /** A drop given up on is not looked at again in this errand. */
-    public void giveUp(Item drop) {
+    void giveUp(Item drop) {
         givenUp.add(drop.getUniqueId());
     }
 
-    public boolean isGivenUp(Item drop) {
+    boolean isGivenUp(Item drop) {
         return givenUp.contains(drop.getUniqueId()) || asked.isRefused(drop.getUniqueId());
     }
 

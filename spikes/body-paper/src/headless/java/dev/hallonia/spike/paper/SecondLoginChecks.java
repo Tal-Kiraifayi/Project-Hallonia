@@ -8,6 +8,8 @@ import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
 import dev.hallonia.spike.paper.body.MannequinBody;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.RecipeBook;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.io.IOException;

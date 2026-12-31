@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.AskedOnce;
@@ -8,13 +8,6 @@ import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
 import dev.hallonia.spike.core.loop.Order;
-import dev.hallonia.spike.paper.errand.Approach;
-import dev.hallonia.spike.paper.errand.BlockBreaker;
-import dev.hallonia.spike.paper.errand.GatherStop;
-import dev.hallonia.spike.paper.errand.Pickup;
-import dev.hallonia.spike.paper.errand.Planting;
-import dev.hallonia.spike.paper.errand.RefusedWork;
-import dev.hallonia.spike.paper.errand.WalkToSpot;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
@@ -73,9 +66,9 @@ import org.bukkit.inventory.ItemStack;
  * <p>Known limits: it walks to a trunk in a straight line and gives up on a tree it cannot walk to that way (a walk to
  * a drop can go round, {@link TreeDrops}); it does not check that it can see a block before breaking it.
  */
-final class GatherWood implements Errand {
+public final class GatherWood implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
-    enum Stop {
+    public enum Stop {
         COUNT_REACHED("count reached", "they have the logs you asked for"),
         PACK_FULL("pack full", "their pack is full"),
         NO_TREE("no tree in range", "there is no tree they can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
@@ -99,7 +92,7 @@ final class GatherWood implements Errand {
             return reason;
         }
 
-        String forLog() {
+        public String forLog() {
             return reason.forLog();
         }
     }
@@ -135,7 +128,7 @@ final class GatherWood implements Errand {
     /** Set when it stops; null until then. */
     private ErrandEnding ending;
 
-    GatherWood(int wanted) {
+    public GatherWood(int wanted) {
         this.wanted = wanted;
     }
 
@@ -507,15 +500,15 @@ final class GatherWood implements Errand {
     }
 
     /** How many drops it has walked round to in this errand ({@link TreeDrops}), for the checks. */
-    int walksRound() {
+    public int walksRound() {
         return drops.walksRound();
     }
 
     /**
      * True while its hand holds a block it is breaking, or rests after breaking one ({@link BlockBreaker#isBusy}).
-     * Package-private for its check; no behaviour.
+     * Public for its check, which stands in another package; no behaviour.
      */
-    boolean isHandBusy() {
+    public boolean isHandBusy() {
         return hands.isBusy();
     }
 
