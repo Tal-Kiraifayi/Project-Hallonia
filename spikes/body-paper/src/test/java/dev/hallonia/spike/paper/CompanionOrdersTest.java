@@ -73,6 +73,31 @@ class CompanionOrdersTest {
                 routed.toTheAi);
     }
 
+    /** HAL-DEF-34: with the body refused by the server, the typed word is answered with that, no wrong reason. */
+    @Test
+    void typedWhileTheServerRefusesTheBodyTheOwnerHearsThatAndNotTooFarAwayOrNoGround() {
+        List<String> told = new ArrayList<>();
+        CompanionVoice refused = new CompanionVoice() {
+            @Override
+            public String name() {
+                return "Ranger";
+            }
+
+            @Override
+            public void tellOwner(String line) {
+                told.add(line);
+            }
+
+            @Override
+            public String unlessRefused(String line) {
+                return "refused";
+            }
+        };
+        CompanionOrders.WhenRefused.TYPED.unloaded(refused);
+        CompanionOrders.WhenRefused.TYPED.notArrived(refused);
+        assertEquals(List.of("refused", "refused"), told);
+    }
+
     /** Contract N8: a refusal of the AI's order tells the owner nothing; the AI reads it in the answer, and nothing is raised. */
     @Test
     void fromTheAiTheOwnerIsToldNothingNothingIsRaisedAndTheWordIsRefused() {

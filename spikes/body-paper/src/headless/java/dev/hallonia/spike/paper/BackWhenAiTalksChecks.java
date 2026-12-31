@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -240,7 +241,8 @@ final class BackWhenAiTalksChecks {
         }
 
         private BodyMaker<MannequinBody> watched(BodyMaker<MannequinBody> usual) {
-            return at -> new MannequinBody(arena.track(usual.make(at).mannequin()), arena.held) {
+            return at -> Optional.of(new MannequinBody(
+                    arena.track(usual.make(at).orElseThrow().mannequin()), arena.held) {
                 @Override
                 public void takeOutOfTheWorld() {
                     if (bodiesStay) {
@@ -248,7 +250,7 @@ final class BackWhenAiTalksChecks {
                     }
                     super.takeOutOfTheWorld();
                 }
-            };
+            });
         }
 
         @Override

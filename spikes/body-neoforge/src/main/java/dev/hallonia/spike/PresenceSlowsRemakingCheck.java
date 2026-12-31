@@ -159,10 +159,10 @@ final class PresenceSlowsRemakingCheck implements Check {
         StandInOwner owner = new StandInOwner(new Position(OVERWORLD, X + 0.5, feet, Z + 0.5), told);
         MannequinMaker maker = new MannequinMaker(level.getServer(), NAME, "sunny", held);
         presence = new BodyPresence<>(NAME, owner, new LevelGround(level.getServer()), standing -> {
-            MannequinBody body = maker.make(standing);
+            MannequinBody body = maker.make(standing).orElseThrow();
             made.add(body);
             madeOn.add(sceneTick);
-            return new ReadAsGone(body);
+            return Optional.of(new ReadAsGone(body));
         }, said::add, new DoNothingChanges(), self -> new DoNothingDeathReturn());
         presence.arrive(arrival -> arrival.aimOnJoining(JoinRule.Aim.NO_KEPT_PLACE.tries(), Optional.empty()));
         if (presence.body().isEmpty()) {

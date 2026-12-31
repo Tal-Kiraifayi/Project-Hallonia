@@ -331,9 +331,9 @@ final class PutAwayChecks {
         /** The usual maker, each body noted, and taken out as the check says. */
         private BodyMaker<MannequinBody> watched(BodyMaker<MannequinBody> usual) {
             return at -> {
-                Mannequin mannequin = arena.track(usual.make(at).mannequin());
+                Mannequin mannequin = arena.track(usual.make(at).orElseThrow().mannequin());
                 bodies.add(mannequin);
-                return new MannequinBody(mannequin, arena.held) {
+                return Optional.of(new MannequinBody(mannequin, arena.held) {
                     private boolean throwsWhenAsked = bodiesThatThrowAsTheyAreMade.contains(bodies.size());
                     private boolean refusesHealth = bodies.size() == bodyThatRefusesItsHealth;
                     private final boolean staysWhenTakenOut = bodies.size() == bodyThatStays;
@@ -379,7 +379,7 @@ final class PutAwayChecks {
                             throw new IllegalStateException(id());
                         }
                     }
-                };
+                });
             };
         }
 

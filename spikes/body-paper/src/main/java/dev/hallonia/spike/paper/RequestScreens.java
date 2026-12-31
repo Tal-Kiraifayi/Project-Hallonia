@@ -98,7 +98,7 @@ final class RequestScreens implements Listener {
             return;
         }
         if (!ScreenReaches.covers(player, companion)) {
-            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
+            player.sendMessage(Component.text(companion.unlessRefused(DeathLines.tooFarAwayLine(companion.name()))));
             return;
         }
         Stock ownerHolds = CompanionPack.stockOf(player.getInventory().getStorageContents());
@@ -339,7 +339,7 @@ final class RequestScreens implements Listener {
     private void ask(Player player, Screen screen, Supplier<Optional<Errand>> order) {
         DemoCompanion companion = screen.companion();
         if (!ScreenReaches.covers(player, companion)) {
-            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
+            player.sendMessage(Component.text(companion.unlessRefused(DeathLines.tooFarAwayLine(companion.name()))));
             return;
         }
         try {

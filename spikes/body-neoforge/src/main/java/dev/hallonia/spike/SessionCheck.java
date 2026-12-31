@@ -71,9 +71,10 @@ abstract class SessionCheck implements Check {
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
     CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
         return sessionOn(name -> standing -> {
-            MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
+            MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing)
+                    .orElseThrow();
             made.add(body);
-            return body;
+            return Optional.of(body);
         }, ground, IronKit::putOn);
     }
 

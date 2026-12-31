@@ -284,7 +284,8 @@ final class SecondLoginChecks {
         @Override
         BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
             BodyMaker<MannequinBody> thrower = super.bodies(usual);
-            return at -> new MannequinBody(thrower.make(at).mannequin(), RealPlayerChecks.plugin().heldBodies()) {
+            return at -> Optional.of(new MannequinBody(thrower.make(at).orElseThrow().mannequin(),
+                    RealPlayerChecks.plugin().heldBodies()) {
                 @Override
                 Mannequin mannequin() {
                     Throwing step = atTheNextAskOfTheBody;
@@ -306,7 +307,7 @@ final class SecondLoginChecks {
                     }
                     super.takeOutOfTheWorld();
                 }
-            };
+            });
         }
     }
 

@@ -42,7 +42,7 @@ class BodyPresenceTakeOverTest {
         made.add(body);
         events.add("made " + body);
         staging.accept(body);
-        return body;
+        return Optional.of(body);
     };
     private final BodyPresence<FakeBody> oldSide = presenceOf("old");
     private final BodyPresence<FakeBody> newSide = presenceOf("new");

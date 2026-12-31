@@ -78,7 +78,7 @@ class BodyPresenceTest {
         if (madeGone) {
             body.goneWithItsChunk();
         }
-        return body;
+        return Optional.of(body);
     };
 
     private final BodyPresence.BodyChanges<FakeBody> changes = new BodyPresence.BodyChanges<>() {

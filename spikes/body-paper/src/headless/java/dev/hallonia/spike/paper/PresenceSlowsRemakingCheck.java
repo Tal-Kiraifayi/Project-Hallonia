@@ -158,10 +158,10 @@ final class PresenceSlowsRemakingCheck implements Check {
         Appearance appearance = new Appearance(owner, sleep, () -> pack, line -> { });
         MannequinMaker maker = new MannequinMaker(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), NAME, appearance);
         presence = new BodyPresence<>(NAME, owner, new WorldGround(), standing -> {
-            MannequinBody body = maker.make(standing);
+            MannequinBody body = maker.make(standing).orElseThrow();
             made.add(body);
             madeOn.add(sceneTick);
-            return new ReadAsGone(body);
+            return Optional.of(new ReadAsGone(body));
         }, said::add, new DoNothingChanges(), self -> new DoNothingDeathReturn());
         presence.arrive(arrival -> arrival.aimOnJoining(JoinRule.Aim.NO_KEPT_PLACE.tries(), Optional.empty()));
         if (presence.body().isEmpty()) {

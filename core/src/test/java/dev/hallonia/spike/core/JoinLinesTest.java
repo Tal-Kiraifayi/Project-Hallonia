@@ -31,6 +31,13 @@ class JoinLinesTest {
         assertEquals("Ranger has run into a problem and may not respond.", JoinLines.inTrouble("Ranger"));
     }
 
+    /** The owner's words of 2026-12-30, word for word. */
+    @Test
+    void theLineForARefusedBodyIsTheOwnersWords() {
+        assertEquals("Wren can't appear here: something on this server, probably a plugin or a mod, doesn't allow it."
+                + " They'll keep trying.", JoinLines.bodyRefused("Wren"));
+    }
+
     /** The line for a companion given a new body where it stands. */
     @Test
     void theReplacementLineReadsInFull() {

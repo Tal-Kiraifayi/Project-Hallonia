@@ -70,6 +70,10 @@ Class names are the names in the code. The top-level types in the flat paper pac
 
 `DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. A body found gone with its chunk while the ground still reads that chunk loaded is a suspect loss: up to 16 in a row are remade at once, and from the 17th the next body waits, 1 second doubling to 20, until a body stays 5 seconds, with one line in the log when the remaking slows and one when it is at once again; the count and the wait are the core's `RemakeBackoff` ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`, a `WorkView` that reads it and tells it `resume`, `drop` and `timePassed`; an order or an errand goes through `DemoCompanion.order` or `schedule`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask, both through the core's `CompanionSession`, which `DemoMode` gives its companions' maker, its words, the join rule, its log and the AI loop as listener. The session keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to the companion's `arrive`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
 
+A body the world refuses, as when another plugin cancels its spawn, is an answer of its own from `BodyMaker` (empty),
+never a loss: [RefusedBody](../core/src/main/java/dev/hallonia/spike/core/RefusedBody.java) tells the log and the owner
+once, and the next body waits by the same steps of `RemakeBackoff`, from the first refusal on (HAL-DEF-34).
+
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`, after the new body stands and before it is dressed: the pack slot by slot (`PackHandOver`, over the core's `SlotHandOver`, which has no game types and drops what the new pack will not take beside the owner), the hunger (`Hunger.takeOver`), follow or hold, and the skin. `DemoMode` closes every open screen of the old pack and the owner's request screen for it before anything moves, and the old pack is marked handed over so that no screen or tidying writes to it again.
 
 How a demo uses the owners' stored records is a release toggle, `RecordUse`, asked in one place, `DemoMode.wayOf`, which answers with an `OwnerRecords` and the companions' maker that goes with it. `SHADOW`, asked for by name in the checks alone until it is taken out (#478), by the shadow's own and by two of `OldFileChecks`, which play a server from before the switch: `ShadowRecords`, written in the background and never read. `LIVE`, the plugin's own demo in every world, and the checks' demos (Tested in a local full run at ff9f3a9c on 2026-12-27: the join, second-login, freeze and left-out checks): `LiveRecords`, which holds one `LiveRecord` for each login by the owner's id, and with it that login's one core `RecordKeeper`; its maker reads the record before a companion is made, by the core's `RecordAtJoin`. A record that cannot be read keeps nobody away: the companion comes with an empty pack and no kit, the keeper's `openOverWhatCannotBeRead` sets the first record over it and puts the old bytes under a key of their own, and `RecordAtJoin` has the owner's line and the log's line for the cause (`JoinLines`; Tested in one local full run at a064e740). `StaysAway` stays for a maker that stays away on purpose. A quit leaves `LiveRecords` a copy of what its container holds, and a second login that finds the companion in memory compares its own container with it (`RecordAtJoin.goesOn`): the same, and the companion goes on as it is; else it has what the record says, in the same body and with its jobs. At the last write of a login, a quit's or the stop's, the core's `LeftOutAtTheQuit` says which pieces no record holds, after a good write by the keeper's own count and after one that threw by the container read back, and those go to the owner, once (with items in doubt none does, and the log says what is lost: LIM-20); while the login is on the owner is told of each once (`OmissionNotice`). A write that throws freezes the record: nothing goes into the pack, and once a tick, from `DemoMode`'s own task and not the companion's tick, the core's `FreezeTries` is asked to go on: it writes the pack with a mark, saves the player, and has the core's `MarkLook` look for the mark in the player's file (`SavedPlayer`) on the one pool of `LiveRecords`, `LookThreads` ([decision 12](decisions/0012-the-games-player-file-is-read-for-a-mark.md)). Only that mark opens it again. `OwnerRecords.isOpen` answers for everybody whether a record is open. Both ways share `PackDraft`, the pack as a record while a click is under way, and `PackDoor`, which refuses what would take the record over its bound.
@@ -146,13 +150,22 @@ classDiagram
         +spawnBody() boolean
         +remakeInPlace() boolean
         +takeThePlaceOf(BodyPresence, Runnable) boolean
+        +refusedLine() Optional~String~
     }
     class RemakeBackoff {
         +suspectLoss() boolean
+        +refused() void
         +mayTry() boolean
         +stayedATick() boolean
         +mayTellTooFarAway() boolean
         +startOver() void
+    }
+    class RefusedBody {
+        +refused() void
+        +refusedOnCome() void
+        +isNoLongerWhy() void
+        +startOver() void
+        +line() Optional~String~
     }
     class BodyLife {
         <<interface>>
@@ -169,7 +182,7 @@ classDiagram
     }
     class BodyMaker~B~ {
         <<interface>>
-        +make(Standing) B
+        +make(Standing) Optional~B~
     }
     class DeathReturn {
         <<interface>>
@@ -198,6 +211,7 @@ classDiagram
         <<interface>>
         +name() String
         +tellOwner(String) void
+        +unlessRefused(String) String
     }
     class BodyChanges {
         <<interface>>
@@ -347,6 +361,7 @@ classDiagram
     BodyPresence ..> Presence
     BodyPresence *-- Arrival
     BodyPresence *-- RemakeBackoff
+    BodyPresence *-- RefusedBody
     BodyLife <|.. MannequinBody
     BodyState <|.. MannequinBody
     BodyMaker <|.. MannequinMaker
@@ -1704,13 +1719,13 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 
 | File | Tagged lines | Example topics |
 |---|---|---|
-| `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
+| `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 4, 1, 2, 2, 1 | `attack-attribute`, `body-refused` (NeoForge: in `MannequinMaker`), `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach`, `put-body` and `sprint-like-a-player` Not built) |
 | `WayRound` (in core), `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
-| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (NeoForge) | 1, 2, 1, 6, 4, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 6, 5, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`; built, and tested headless but for `owner` against a real player and `body-refused` (not run yet) |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
@@ -1721,7 +1736,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `CompanionPlugin` | 7 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: all but `per-tick` Not built) |
-| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: Not built), `chunk-unload-by-scene`, `chunk-full-by-scene` |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: Not built), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
 | `DemoEvents`, `RunningServer` (NeoForge) | 9, 1 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |

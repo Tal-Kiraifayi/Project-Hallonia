@@ -124,9 +124,9 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
         StandInOwner owner = new StandInOwner(new Position(OVERWORLD, X + 0.5, feet, Z + 0.5), told);
         MannequinMaker maker = new MannequinMaker(level.getServer(), NAME, "sunny", held);
         presence = new BodyPresence<>(NAME, owner, new LevelGround(level.getServer()), standing -> {
-            MannequinBody body = maker.make(standing);
+            MannequinBody body = maker.make(standing).orElseThrow();
             made.add(body);
-            return body;
+            return Optional.of(body);
         }, said::add, new DoNothingChanges(), self -> new DoNothingDeathReturn());
         presence.arrive(arrival -> arrival.aimOnJoining(JoinRule.Aim.NO_KEPT_PLACE.tries(), Optional.empty()));
         first = presence.body().orElse(null);

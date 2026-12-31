@@ -53,12 +53,12 @@ final class CompanionOrders {
 
             @Override
             void unloaded(CompanionVoice voice) {
-                voice.tellOwner(DeathLines.tooFarAwayLine(voice.name()));
+                voice.tellOwner(voice.unlessRefused(DeathLines.tooFarAwayLine(voice.name())));
             }
 
             @Override
             void notArrived(CompanionVoice voice) {
-                voice.tellOwner(Arrival.waitingLine(voice.name()));
+                voice.tellOwner(voice.unlessRefused(Arrival.waitingLine(voice.name())));
             }
 
             @Override

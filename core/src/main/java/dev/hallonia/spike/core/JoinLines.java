@@ -73,6 +73,15 @@ public final class JoinLines {
     }
 
     /**
+     * What an owner is told while something on the server refuses their companion's body: that they can't appear, the
+     * likely cause, and that it is tried again. The owner's words (2026-12-30), written here only.
+     */
+    public static String bodyRefused(String name) {
+        return name + " can't appear here: something on this server, probably a plugin or a mod, doesn't allow it."
+                + " They'll keep trying.";
+    }
+
+    /**
      * What an owner whose join threw is told: "Ranger could not join you because of a problem on the server. Leave and
      * join again to try once more."
      */

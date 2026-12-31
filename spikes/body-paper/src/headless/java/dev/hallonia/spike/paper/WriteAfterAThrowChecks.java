@@ -7,6 +7,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -179,7 +180,8 @@ final class WriteAfterAThrowChecks {
 
         @Override
         BodyMaker<MannequinBody> bodies(BodyMaker<MannequinBody> usual) {
-            return at -> new MannequinBody(usual.make(at).mannequin(), RealPlayerChecks.plugin().heldBodies()) {
+            return at -> Optional.of(new MannequinBody(usual.make(at).orElseThrow().mannequin(),
+                    RealPlayerChecks.plugin().heldBodies()) {
                 @Override
                 public void takeOutOfTheWorld() {
                     if (bodyStays) {
@@ -187,7 +189,7 @@ final class WriteAfterAThrowChecks {
                     }
                     super.takeOutOfTheWorld();
                 }
-            };
+            });
         }
 
         @Override

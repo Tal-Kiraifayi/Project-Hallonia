@@ -39,7 +39,10 @@ public final class Resurrection {
     public enum Hold {
         /** A monster within the clearance of the place it comes back. */
         MONSTERS(DeathLines.monsterNearby),
-        /** No ground at that place to put its body on. */
+        /**
+         * No ground at that place to put its body on, or the world refuses the body there; why it refuses is told apart
+         * from this ({@link JoinLines#bodyRefused}).
+         */
         NO_GROUND(DeathLines.noValidLocation);
 
         private final DeathLines part;
@@ -98,8 +101,8 @@ public final class Resurrection {
      * second. A later one with a cause new in that death is logged, once for each cause, {@link #MOST_CAUSES} at most.
      *
      * @param monsterNear asked only in a try, once the countdown has ended
-     * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there,
-     *     to be tried again in the next try
+     * @param comeBack puts the body back, asked only in a try with no monster near; false if there was no ground there
+     *     or the world refused the body, to be tried again in the next try
      */
     public Optional<DeathLines> tick(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
         if (countdown > 1) {
