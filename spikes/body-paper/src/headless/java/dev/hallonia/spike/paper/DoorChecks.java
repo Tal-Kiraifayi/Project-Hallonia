@@ -385,12 +385,14 @@ final class DoorChecks {
         }
     }
 
-    /** A click with one of these would start a claim, select a point for an edit, or put the sign up. */
+    /**
+     * A golden shovel, then a sign in the other hand: a click would start a claim, or put the sign up. A stick and a
+     * wooden axe are tools of plugins too, but everyday items, and their click changes no block.
+     */
     private static final class WaitsWhileAToolIsHeld extends DoorCheck {
-        private static final List<Material> IN_THE_MAIN_HAND = List.of(Material.GOLDEN_SHOVEL, Material.WOODEN_AXE);
         private int waitingSince = -1;
         private int putAwayAt = -1;
-        private int inTurn;
+        private boolean signNow;
         private boolean askedOrMoved;
 
         @Override
@@ -400,9 +402,9 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "While its owner holds a golden shovel, then a wooden axe, and then a sign in the off hand, the demo"
-                    + " companion stands at the shut door, asks nothing and says nothing; once all are put away it asks"
-                    + " once, goes through and shuts the door";
+            return "While its owner holds a golden shovel, and then a sign in the off hand, the demo companion stands"
+                    + " at the shut door, asks nothing and says nothing; with a stick and a wooden axe in their hands"
+                    + " instead it asks once, goes through and shuts the door";
         }
 
         @Override
@@ -412,7 +414,7 @@ final class DoorChecks {
 
         @Override
         void script(Arena arena) {
-            player.holds(new ItemStack(IN_THE_MAIN_HAND.getFirst()));
+            player.holds(new ItemStack(Material.GOLDEN_SHOVEL));
         }
 
         @Override
@@ -424,7 +426,7 @@ final class DoorChecks {
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(!askedOrMoved && wentThroughOnceAndQuietly() && plugin.allowed() == 1, Checks.fmt("waited"
-                    + " at the door from tick %d, all put away at tick %d; asked or moved before that: %b",
+                    + " at the door from tick %d, a stick and an axe instead at tick %d; asked or moved before that: %b",
                     waitingSince, putAwayAt, askedOrMoved));
         }
 
@@ -437,16 +439,15 @@ final class DoorChecks {
             if (tick < waitingSince + 2 * WATCH_FOR) {
                 return;
             }
-            inTurn++;
-            waitingSince = tick;
-            if (inTurn < IN_THE_MAIN_HAND.size()) {
-                player.holds(new ItemStack(IN_THE_MAIN_HAND.get(inTurn)));
-            } else if (inTurn == IN_THE_MAIN_HAND.size()) {
+            if (signNow) {
+                player.holds(new ItemStack(Material.STICK));
+                player.holdsInOffHand(new ItemStack(Material.WOODEN_AXE));
+                putAwayAt = tick;
+            } else {
                 player.holds(ItemStack.empty());
                 player.holdsInOffHand(new ItemStack(Material.OAK_SIGN));
-            } else {
-                player.holdsInOffHand(ItemStack.empty());
-                putAwayAt = tick;
+                signNow = true;
+                waitingSince = tick;
             }
         }
     }

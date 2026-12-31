@@ -134,12 +134,12 @@ doors and trapdoors stay shut." Design: [doors and gates](../doors-and-gates-des
   code). So the door is looked at again after the question: one that stands open is gone through, and closed behind.
 - **A no is remembered for five minutes,** by the companion and the door's place, as a plugin may write to the owner at
   each question. "/companion come makes it ask at once." (the owner, 2026-12-31)
-- **Nothing is asked while the owner holds a golden shovel, a stick, a wooden axe or a sign,** in either hand:
-  GriefPrevention takes a click with the shovel for a claim and with the stick for a question about one, WorldEdit takes
-  one with the wooden axe for the second point of a selection, and BlockLocker puts the sign up (Fact, their code). The
-  companion waits at the door until it is put away, also for an owner who carries the axe to chop. Not covered: another
-  item set as one of these tools, and WorldEdit's compass, whose right click may carry a player who has that right
-  through a wall.
+- **Nothing is asked while the owner holds a golden shovel or a sign,** in either hand: GriefPrevention takes a click
+  with the shovel for a claim, and BlockLocker puts the sign up (Fact, their code). The companion waits at the door
+  until it is put away. Everyday items do not make it wait. Limits: GriefPrevention takes a click with a stick for a question
+  about a claim; for an owner with the right to use WorldEdit, that plugin sets a selection point with a wooden axe or
+  may carry them through a wall with a compass, and cancels the click, which reads as a no (Fact, its code). Not known:
+  another item set as the claim tool.
 - **An owner who cannot be asked,** offline, in another world or a spectator, is no refusal: the door stays shut and the
   companion waits.
 - Hypothesis until the server run of the checks (`DoorChecks`).

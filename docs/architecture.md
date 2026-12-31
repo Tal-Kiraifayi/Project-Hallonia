@@ -841,7 +841,7 @@ not changed ([search-cost-design.md](search-cost-design.md), section 6).
 wooden door and fence gate stood open, but for those refused (`Ground.terrainAsIfOpened`). On a route, `DoorsOnTheWay`
 (one for each companion) opens a closed one on the present step through the port `Doors`, which `WorldDoors` is on
 Paper: it asks `ProtectedPlaces.mayUse` in the owner's name and looks again after the question. Its answer is go on,
-wait here (the owner is away, a spectator, or holds a claim or edit tool or a sign), or refused: then the route is given
+wait here (the owner is away, a spectator, or holds a claim tool or a sign), or refused: then the route is given
 up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10
 ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
 `CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all

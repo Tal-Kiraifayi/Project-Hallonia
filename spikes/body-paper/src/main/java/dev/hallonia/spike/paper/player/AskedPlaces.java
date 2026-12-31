@@ -85,9 +85,9 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     /**
-     * In either hand, as a sign goes up from both: GriefPrevention's own tools, a golden shovel and a stick, as it
-     * comes; WorldEdit's wand, a wooden axe, as it comes, whose right click selects a point; and any sign, which
-     * BlockLocker puts on a door. Tools renamed in a plugin's settings are not known here, nor is WorldEdit's compass.
+     * In either hand, as a sign goes up from both: GriefPrevention's claim tool, a golden shovel, as it comes, and any
+     * sign, which BlockLocker puts on a door. Not GriefPrevention's stick nor WorldEdit's wooden axe and compass:
+     * everyday items, whose click changes no block. Tools renamed in a plugin's settings are not known here.
      *
      * @platform.paper held-tools: PlayerInventory#getItemInMainHand and #getItemInOffHand, and the item tags
      *     Tag.ITEMS_SIGNS and Tag.ITEMS_HANGING_SIGNS. Not run yet: Hypothesis.
@@ -101,8 +101,8 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     private static boolean isUsedByAClick(Material item) {
-        return item == Material.GOLDEN_SHOVEL || item == Material.STICK || item == Material.WOODEN_AXE
-                || Tag.ITEMS_SIGNS.isTagged(item) || Tag.ITEMS_HANGING_SIGNS.isTagged(item);
+        return item == Material.GOLDEN_SHOVEL || Tag.ITEMS_SIGNS.isTagged(item)
+                || Tag.ITEMS_HANGING_SIGNS.isTagged(item);
     }
 
     @Override

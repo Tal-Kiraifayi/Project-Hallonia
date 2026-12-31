@@ -194,10 +194,11 @@ The spawn's protection and the owner's game mode come with the question ([decisi
 
 - **It looks again after the question.** A door that stands open then is gone through and closed behind, also after a
   no: BlockLocker cancels the click and opens the door itself.
-- **Nothing is asked while the owner holds a golden shovel, a stick, a wooden axe or a sign,** in either hand: a click
-  with one could claim land, show claims, select a point for WorldEdit or place the sign. The companion waits at the
-  door. Not covered: a tool that a server has set to another item, and WorldEdit's compass, whose right click may carry
-  a player who has that right through a wall.
+- **Nothing is asked while the owner holds a golden shovel or a sign,** in either hand: a click with one could claim
+  land or place the sign. The companion waits at the door. Everyday items do not make it wait. Limits: with a stick in the
+  main hand GriefPrevention may show the owner a claim; for an owner with the right to use WorldEdit the click may set a
+  selection point with a wooden axe, or carry them through a wall with a compass, and WorldEdit cancels it, which reads
+  as a no. A claim tool that a server has set to another item is not known.
 - **Nothing is asked for an owner who is offline, in another world or a spectator.** The door stays shut and the
   companion waits.
 
@@ -254,7 +255,7 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_leaves_a_cancelled_door_shut` | A listener cancels: the door never opens, one question in 300 ticks and three searches or more, and the owner's sentence once (Paper) |
 | `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the sentence of a protected door; then allowed, and brought by "come": it asks again at once and goes through (Paper) |
 | `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after (Paper) |
-| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel, a wooden axe or a sign is held; goes on once it is put away (Paper) |
+| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead (Paper) |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator; goes on once they are back in survival (Paper) |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
 | `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner, and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
