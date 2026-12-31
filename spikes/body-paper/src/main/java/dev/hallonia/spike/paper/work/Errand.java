@@ -51,7 +51,7 @@ public interface Errand {
     /**
      * Asks the errand to tell the owner its taken-on line once its own first checks have passed (ingredients, table or furnace
      * found), not before and not if it is refused at the start. By default an errand says nothing; a craft and a smelt
-     * say it ({@link dev.hallonia.spike.paper.errand.TakenOnAnnouncement}). The gather errands' line is said by
+     * say it ({@code dev.hallonia.spike.paper.errand.TakenOnAnnouncement}). The gather errands' line is said by
      * {@link dev.hallonia.spike.paper.CompanionOrders}.
      */
     default void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
@@ -80,7 +80,7 @@ public interface Errand {
 
     /**
      * How it ended, asked once {@link #tick} has returned false: its code from the one table of stop reasons
-     * ({@link dev.hallonia.spike.paper.errand.StopReasons}) and the words the owner was told for that ending.
+     * ({@code dev.hallonia.spike.paper.errand.StopReasons}) and the words the owner was told for that ending.
      * The workload reads it there, the one stop path every errand shares: a full pack's ending is followed by the
      * owner's full-pack line, and the ending is what an attached AI is told when nothing waits (the loop
      * contract, section 2, {@code goal_finished}, and W4).

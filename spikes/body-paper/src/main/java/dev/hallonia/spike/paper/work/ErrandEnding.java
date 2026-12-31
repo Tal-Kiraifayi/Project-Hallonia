@@ -10,7 +10,7 @@ import java.util.Objects;
  * {@code reason} is why it stopped and its {@code tally} what it got done; a crafting or smelting refusal has its reason
  * and an empty tally, a success an empty reason and what it did as its tally (the Epic 0 design, S0.2.3).
  *
- * @param code from the one table of stop reasons, {@link dev.hallonia.spike.paper.errand.StopReasons}
+ * @param code from the one table of stop reasons, {@code dev.hallonia.spike.paper.errand.StopReasons}
  */
 public record ErrandEnding(ReasonCode code, String reason, String tally) {
     public ErrandEnding {
