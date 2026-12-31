@@ -1,4 +1,4 @@
-# Hallonia v0.1.0, prerelease for Paper (draft)
+# Hallonia v0.1.0, prerelease for Paper
 
 This is a prerelease: make a backup of the world first. Paper 26.3 only, Java 25. How to install:
 [install page](https://github.com/Tal-Kiraifayi/Project-Hallonia/blob/main/docs/install.md).

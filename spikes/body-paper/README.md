@@ -609,7 +609,7 @@ Planted faults for it, one to a start, each caught by that check in the same run
 | 20 | `RefusedBody` | each refusal is logged and told |
 
 The game's own limits for the owner, and a look-alike of the screen before (issue 511), add eight checks, so the list is
-807 in all, 803 expected to pass and the same 4 known gaps. Hypothesis: not run yet. The unit tests are
+807 in all, 803 expected to pass and the same 4 known gaps. Tested: GitHub server run 165 at 5235cda0,P26-12-31, five of five passes as expected; 13 proofs with planted faults, each check among them. The unit tests are
 `SpawnProtectionTest` and `BuildModeTest` (in `core`), `GameLimitsTest` and `AskedPlacesTest`.
 
 | Check | What it shows |
