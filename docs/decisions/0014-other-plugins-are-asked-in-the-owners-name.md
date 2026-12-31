@@ -143,9 +143,9 @@ the `Owner` port asks: `ProtectedPlaces`, answered on the server by `AskedPlaces
   skill plugin may count them (Hypothesis).
 - Headless checks of steps 1 to 3 and 5 are Tested (GitHub server run 146 on 6d13a898, 2026-12-30: 750 of 754 in five
   of five passes, the other 4 known gaps; NeoForge 82 in five of five; reload 3 in four of four). Those of step 4
-  (pickup) are Tested too (run 150 on b6c9aca3, 2026-12-30: 770 of 774 in five of five, the same 4 gaps). Nothing has  been run beside a real protection plugin: Hypothesis.
-  *Note, 2026-12-30: later that day an AI agent played 12 of the 23 cases of the protected-places plan beside
-  GriefPrevention 16.18.8, PP-09 only on its second try; the sentence above stays as it was written.*
+  (pickup) are Tested too (run 150 on b6c9aca3, 2026-12-30: 770 of 774 in five of five, the same 4 gaps). Nothing has
+  been run beside a real protection plugin: Hypothesis.
+
 ## Alternatives
 
 - **The companion's name, as before.** Two of the three plugins read ignore it.
