@@ -195,8 +195,8 @@ The spawn's protection and the owner's game mode come with the question ([decisi
 - **It looks again after the question.** A door that stands open then is gone through and closed behind, also after a
   no: BlockLocker cancels the click and opens the door itself.
 - **Nothing is asked while the owner holds a golden shovel or a sign,** in either hand: a click with one could claim
-  land or place the sign. The companion waits at the door. Everyday items do not make it wait. Limits: with a stick in the
-  main hand GriefPrevention may show the owner a claim; for an owner with the right to use WorldEdit the click may set a
+  land or place the sign. The companion waits at the door. Everyday items do not make it wait. Limits: with a stick in
+  the main hand GriefPrevention may show the owner a claim; for an owner with the right to use WorldEdit the click may set a
   selection point with a wooden axe, or carry them through a wall with a compass, and WorldEdit cancels it, which reads
   as a no. A claim tool that a server has set to another item is not known.
 - **Nothing is asked for an owner who is offline, in another world or a spectator.** The door stays shut and the

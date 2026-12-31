@@ -426,7 +426,7 @@ final class DoorChecks {
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(!askedOrMoved && wentThroughOnceAndQuietly() && plugin.allowed() == 1, Checks.fmt("waited"
-                    + " at the door from tick %d, a stick and an axe instead at tick %d; asked or moved before that: %b",
+                    + " at the door from tick %d, a stick and an axe instead at tick %d; asked or moved before: %b",
                     waitingSince, putAwayAt, askedOrMoved));
         }
 
