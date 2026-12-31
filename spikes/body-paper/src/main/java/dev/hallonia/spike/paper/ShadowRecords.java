@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordShadow;
 import dev.hallonia.spike.core.loop.Standstill;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

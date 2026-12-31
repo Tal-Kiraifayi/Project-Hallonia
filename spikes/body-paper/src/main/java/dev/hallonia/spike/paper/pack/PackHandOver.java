@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.PackStage;
 import dev.hallonia.spike.core.SlotHandOver;
@@ -19,24 +19,24 @@ import org.bukkit.inventory.ItemStack;
  * is not handed over a second time. A piece its owner had just put in the wrong worn slot goes over as it lies, and is
  * put right the next time the new pack is used ({@link CompanionPack#tidy}).
  */
-final class PackHandOver {
+public final class PackHandOver {
     /** How the new pack's slot is written: the checks give one that refuses a slot. */
     @FunctionalInterface
-    interface PackWrite {
+    public interface PackWrite {
         void put(CompanionPack pack, int slot, ItemStack item);
     }
 
     /** How the new pack's slot is looked at after it was written: the checks give one that throws. */
     @FunctionalInterface
-    interface PackLook {
+    public interface PackLook {
         ItemStack at(CompanionPack pack, int slot);
     }
 
     /** The plain look: what the slot holds. */
-    static final PackLook PLAIN_LOOK = (pack, slot) -> pack.getInventory().getItem(slot);
+    public static final PackLook PLAIN_LOOK = (pack, slot) -> pack.getInventory().getItem(slot);
 
     /** The plain write: the item goes in the slot as it is, a worn slot too, so that nothing is turned away. */
-    static final PackWrite PLAIN = (pack, slot, item) -> pack.getInventory().setItem(slot, item);
+    public static final PackWrite PLAIN = (pack, slot, item) -> pack.getInventory().setItem(slot, item);
 
     private PackHandOver() {
     }
@@ -45,7 +45,7 @@ final class PackHandOver {
      * @param besideOwner where an item goes that the new pack did not take; asked only then
      * @param whereItStands the place of the new body, for an item that could not be dropped beside the owner
      */
-    static SlotHandOver.Result carry(CompanionPack from, CompanionPack to, Supplier<Location> besideOwner,
+    public static SlotHandOver.Result carry(CompanionPack from, CompanionPack to, Supplier<Location> besideOwner,
                                      Supplier<Location> whereItStands, Consumer<String> log, PackWrite write) {
         from.handedOver();
         return SlotHandOver.carry(CompanionPack.CARRIED_SLOTS, new SlotHandOver.Ports<>(
@@ -68,7 +68,8 @@ final class PackHandOver {
      * says yes the OLD pack has the word on every item and the copies are copies; nothing is dropped. False if any
      * slot is not surely in the new pack.
      */
-    static boolean stage(CompanionPack from, CompanionPack to, Consumer<String> log, PackWrite write, PackLook look) {
+    public static boolean stage(CompanionPack from, CompanionPack to, Consumer<String> log, PackWrite write,
+            PackLook look) {
         return PackStage.fill(CompanionPack.CARRIED_SLOTS, new PackStage.Ports<>(
                 slot -> from.getInventory().getItem(slot),
                 ItemStack::isEmpty,
@@ -86,7 +87,7 @@ final class PackHandOver {
      *
      * @throws IllegalStateException if any slot is not surely in the pack
      */
-    static void restore(Map<Integer, ItemStack> items, CompanionPack to, PackWrite write, PackLook look) {
+    public static void restore(Map<Integer, ItemStack> items, CompanionPack to, PackWrite write, PackLook look) {
         List<String> why = new ArrayList<>();
         boolean whole = PackStage.fill(List.copyOf(items.keySet()), new PackStage.Ports<>(
                 items::get,
@@ -109,7 +110,7 @@ final class PackHandOver {
      *
      * @throws IllegalStateException if a slot is not surely so; the pack may then be half filled, and is of no use
      */
-    static void replace(CompanionPack staged, CompanionPack to, PackWrite write, PackLook look) {
+    public static void replace(CompanionPack staged, CompanionPack to, PackWrite write, PackLook look) {
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             ItemStack item = staged.getInventory().getItem(slot);
             if (item == null) {
@@ -131,7 +132,7 @@ final class PackHandOver {
      *
      * @param write how a slot is cleared, by putting nothing in it; the checks give one that throws
      */
-    static void retire(CompanionPack from, Consumer<String> log, PackWrite write) {
+    public static void retire(CompanionPack from, Consumer<String> log, PackWrite write) {
         from.handedOver();
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             try {
@@ -154,7 +155,7 @@ final class PackHandOver {
      * It is taken out first, so that the next place it is dropped at cannot double it. A drop that threw and is in the
      * world all the same is dropped.
      */
-    static void drop(Location at, ItemStack item) {
+    public static void drop(Location at, ItemStack item) {
         Item[] made = {null};
         RuntimeException threw = null;
         try {

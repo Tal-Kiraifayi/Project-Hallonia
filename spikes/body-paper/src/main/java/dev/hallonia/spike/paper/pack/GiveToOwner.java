@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
@@ -17,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
  * answer and not by a throw, so nothing stands between the giving and the caller's note of it. The one throw is
  * {@link GiveBack.UndoFailed}: then the item is in doubt ({@link ItemMoves}), and is nobody's to give on or to keep.
  */
-final class GiveToOwner {
+public final class GiveToOwner {
     private GiveToOwner() {
     }
 
@@ -29,7 +29,7 @@ final class GiveToOwner {
      * @param inInventory how many of the item went into the owner's inventory; the rest that was not refused is on
      *     the ground
      */
-    record Given(Place place, List<ItemStack> refused, int inInventory) {
+    public record Given(Place place, List<ItemStack> refused, int inInventory) {
         /** Nothing of it was given: the caller keeps it whole. */
         static Given nothingOf(ItemStack piece) {
             return new Given(Place.KEPT, List.of(piece), 0);
@@ -44,7 +44,7 @@ final class GiveToOwner {
      *
      * @param moves the companion's own, whose item this is; with items in doubt nothing is tried, and it is given back
      */
-    static Given give(Owner owner, ItemStack item, ItemMoves moves, Consumer<String> say) {
+    public static Given give(Owner owner, ItemStack item, ItemMoves moves, Consumer<String> say) {
         if (moves.inDoubt()) {
             return new Given(Place.KEPT, List.of(item), 0);
         }

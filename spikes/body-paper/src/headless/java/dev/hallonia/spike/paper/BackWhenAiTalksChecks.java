@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackHandOver;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;

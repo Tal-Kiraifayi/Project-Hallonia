@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackStore;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

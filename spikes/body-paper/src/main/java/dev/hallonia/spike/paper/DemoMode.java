@@ -28,6 +28,7 @@ import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.paper.body.MobHunting;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.SeatedOwner;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
 import java.nio.file.Path;
 import java.time.InstantSource;

@@ -9,6 +9,8 @@ import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackStore;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;

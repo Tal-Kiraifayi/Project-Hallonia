@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.paper.body.BodyEntry;
 import dev.hallonia.spike.paper.body.Companions;
 import java.util.ArrayList;
 import java.util.List;

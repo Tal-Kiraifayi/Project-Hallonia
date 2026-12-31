@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.BodyEntry;
 import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.body.Companions;
 import java.util.List;

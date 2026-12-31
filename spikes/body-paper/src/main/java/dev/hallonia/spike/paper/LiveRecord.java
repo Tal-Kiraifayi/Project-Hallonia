@@ -19,6 +19,7 @@ import dev.hallonia.spike.core.SavedMark;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.core.loop.StandstillNotice;
 import dev.hallonia.spike.paper.items.ItemBytes;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Optional;

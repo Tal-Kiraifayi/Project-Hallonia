@@ -13,6 +13,8 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.Locations;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;

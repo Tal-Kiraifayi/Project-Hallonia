@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Hunger;
@@ -52,7 +52,7 @@ import org.bukkit.potion.PotionEffectType;
  * @platform.paper food-remainder: item.getData(DataComponentTypes.USE_REMAINDER).transformInto(). Tested.
  * @platform.neoforge food-remainder: stack.get(DataComponents.USE_REMAINDER).convertInto(). Not built.
  */
-final class Meal {
+public final class Meal {
     private final CompanionPack pack;
     private final Hunger hunger;
     private final Consumer<String> say;
@@ -64,7 +64,7 @@ final class Meal {
     /** What was left of a meal and nobody took as its companion left by itself; see {@link #keepUntilThereIsRoom}. */
     private final List<ItemStack> keptForThePack = new ArrayList<>();
 
-    Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
+    public Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
         this.hunger = hunger;
         this.say = say;
@@ -73,7 +73,7 @@ final class Meal {
     }
 
     /** Call every tick the companion is free to eat. Not tried while the meal rests, or with items in doubt. */
-    void tick(Mannequin body) {
+    public void tick(Mannequin body) {
         if (pack.moves().inDoubt()) {
             return;
         }
@@ -104,7 +104,7 @@ final class Meal {
         }
     }
 
-    boolean isEating() {
+    public boolean isEating() {
         return food != null;
     }
 
@@ -113,7 +113,7 @@ final class Meal {
      * as it stood still: it is kept here, and goes into the pack on the first tick the companion may eat and the pack
      * has room.
      */
-    void keepUntilThereIsRoom(ItemStack left) {
+    public void keepUntilThereIsRoom(ItemStack left) {
         keptForThePack.add(left);
     }
 
@@ -121,28 +121,28 @@ final class Meal {
      * What it has beside the pack from now on. What it had is dropped, a piece in its hand too, and given to nobody:
      * the stored record has the word, and holds them as they were (a second login, the record's page, section 10.2).
      */
-    void hasOnly(List<ItemStack> beside) {
+    public void hasOnly(List<ItemStack> beside) {
         food = null;
         keptForThePack.clear();
         keptForThePack.addAll(beside);
     }
 
     /** Takes this very piece out of what is kept beside the pack; false if it is not there. */
-    boolean letsGoOf(ItemStack piece) {
+    public boolean letsGoOf(ItemStack piece) {
         return keptForThePack.remove(piece);
     }
 
-    List<ItemStack> keptForThePack() {
+    public List<ItemStack> keptForThePack() {
         return List.copyOf(keptForThePack);
     }
 
     /** The piece in the hand while a meal is under way, taken out of the pack as it began; null: none. */
-    ItemStack inHand() {
+    public ItemStack inHand() {
         return food == null ? null : food.clone();
     }
 
     /** What the companion whose place this one's takes still kept. */
-    void takeOver(Meal old) {
+    public void takeOver(Meal old) {
         keptForThePack.addAll(old.keptForThePack);
         old.keptForThePack.clear();
     }
@@ -167,7 +167,7 @@ final class Meal {
      * eaten: its effects are on the body by then, so the piece is used up and the food is added. The meal is over after
      * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
-    void interrupt(Mannequin body) {
+    public void interrupt(Mannequin body) {
         interrupt(body, left -> dropOrKeep(left, body));
     }
 
@@ -176,7 +176,7 @@ final class Meal {
      * write: what finds no room in the pack, or the whole of it if the pack throws, is given to {@code noRoom} and not
      * dropped at the companion's feet.
      */
-    void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
+    public void interrupt(Mannequin body, Consumer<ItemStack> noRoom) {
         if (food == null) {
             return;
         }

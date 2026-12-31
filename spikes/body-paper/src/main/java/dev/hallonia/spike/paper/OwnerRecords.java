@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.loop.Standstill;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

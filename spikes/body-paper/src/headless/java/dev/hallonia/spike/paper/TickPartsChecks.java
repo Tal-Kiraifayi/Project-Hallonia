@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackHandOver;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;

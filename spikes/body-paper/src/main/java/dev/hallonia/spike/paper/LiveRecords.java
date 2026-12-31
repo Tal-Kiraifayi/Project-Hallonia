@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.LookThreads;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.loop.Standstill;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

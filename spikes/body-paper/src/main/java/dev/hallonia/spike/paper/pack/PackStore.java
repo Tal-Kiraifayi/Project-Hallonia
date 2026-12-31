@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.ItemMoves;
@@ -23,7 +23,7 @@ import org.bukkit.inventory.ItemStack;
  * A move into or out of it goes through {@link #move}, which puts exactly these slots back if a later write throws:
  * undoing by kind would take or put back the wrong stack when a named item and a plain one share a material.
  */
-final class PackStore {
+public final class PackStore {
     private final Inventory inventory;
     private final int slots;
     private final ItemMoves moves;
@@ -34,12 +34,12 @@ final class PackStore {
         this.moves = moves;
     }
 
-    static PackStore of(CompanionPack pack) {
+    public static PackStore of(CompanionPack pack) {
         return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS, pack.moves());
     }
 
     /** A copy to try something on first, so that a craft that turns out not to fit changes nothing. */
-    PackStore copy() {
+    public PackStore copy() {
         Inventory scratch = Bukkit.createInventory(null, slots);
         for (int slot = 0; slot < slots; slot++) {
             ItemStack item = inventory.getItem(slot);
@@ -49,12 +49,12 @@ final class PackStore {
     }
 
     /** What puts exactly these slots back as they are now, names and all, each slot on its own. */
-    PutBack snapshot() {
+    public PutBack snapshot() {
         return ItemPlaces.slots("the pack", inventory, slots);
     }
 
     /** One move between these slots and {@code others}, all of it or nothing ({@link ItemMoves}). */
-    void move(String what, Runnable move, PutBack others) {
+    public void move(String what, Runnable move, PutBack others) {
         moves.run(what, move, snapshot().and(others));
     }
 
@@ -65,14 +65,14 @@ final class PackStore {
      *
      * @param slots how many slots, from the first, the inventory may add to
      */
-    static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
+    public static Collection<ItemStack> addWhole(Inventory inventory, int slots, ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
         GiveBack.run(() -> noRoom.addAll(inventory.addItem(item.clone()).values()),
                 ItemPlaces.slots("the inventory", inventory, slots));
         return noRoom;
     }
 
-    Stock stock() {
+    public Stock stock() {
         ItemStack[] carried = new ItemStack[slots];
         for (int slot = 0; slot < slots; slot++) {
             carried[slot] = inventory.getItem(slot);
@@ -81,7 +81,7 @@ final class PackStore {
     }
 
     /** Takes up to {@code wanted} of one kind of item and returns how many it took. */
-    int take(Material type, int wanted) {
+    public int take(Material type, int wanted) {
         int taken = 0;
         for (int slot = 0; slot < slots && taken < wanted; slot++) {
             ItemStack item = inventory.getItem(slot);
@@ -96,7 +96,7 @@ final class PackStore {
     }
 
     /** How many more a stack takes: none if another plugin made it larger than a stack is. */
-    static int roomOn(int held, int most) {
+    public static int roomOn(int held, int most) {
         return Math.max(0, most - held);
     }
 
@@ -106,7 +106,7 @@ final class PackStore {
     }
 
     /** Adds to stacks of the same item first, then to empty slots. Returns how many did not fit. */
-    int add(ItemStack item) {
+    public int add(ItemStack item) {
         int left = item.getAmount();
         for (int slot = 0; slot < slots && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
@@ -129,7 +129,7 @@ final class PackStore {
     }
 
     /** Adds plain items of one kind, a full stack at a time. Returns how many did not fit. */
-    int add(Material type, int amount) {
+    public int add(Material type, int amount) {
         int left = amount;
         while (left > 0) {
             int stack = Math.min(left, type.getMaxStackSize());
@@ -143,7 +143,7 @@ final class PackStore {
     }
 
     /** True if every one of these would fit as a plain item, with nothing taken out first. */
-    boolean hasRoomFor(Stock items) {
+    public boolean hasRoomFor(Stock items) {
         PackStore scratch = copy();
         return items.ids().stream().allMatch(id -> scratch.add(Items.material(id), items.count(id)) == 0);
     }
@@ -152,7 +152,7 @@ final class PackStore {
      * True if every one of these items would fit as it is, with nothing taken out first. A named or worn
      * item does not stack with a plain one of its kind, so it can need a slot that a plain one would not.
      */
-    boolean hasRoomForItems(List<ItemStack> items) {
+    public boolean hasRoomForItems(List<ItemStack> items) {
         PackStore scratch = copy();
         return items.stream().allMatch(item -> scratch.add(item) == 0);
     }

@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.paper.JudgesOwnersBlocks.Verdict;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

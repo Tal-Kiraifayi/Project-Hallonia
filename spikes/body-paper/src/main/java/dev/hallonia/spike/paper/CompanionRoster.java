@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DragImage;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.Collection;
 import java.util.UUID;
 import org.bukkit.entity.Player;

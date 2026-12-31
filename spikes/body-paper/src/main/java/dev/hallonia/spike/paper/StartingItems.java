@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.Optional;
 import java.util.function.Consumer;
 

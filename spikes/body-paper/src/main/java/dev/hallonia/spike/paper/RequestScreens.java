@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.Collections;
 import java.util.HashMap;

@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
