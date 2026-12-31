@@ -87,7 +87,7 @@ final class ProtectedBlockChecks {
                 new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafFarFromTheTree(true),
                 new LeafFarFromTheTree(false), new LeafOnTheWayBackAfterTheLastLog(),
                 new TreeTheGameRefusesItsOwner(false), new TreeTheGameRefusesItsOwner(true),
-                new TreeAnAdventurersAxeMayCut());
+                new TreeAnAdventurersAxeMayCut(), new TreeAnAdventurersSaplingMayReplace());
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -316,6 +316,41 @@ final class ProtectedBlockChecks {
                     && lyingInArena(arena, Material.OAK_SAPLING) == 0 && plugin.placesAsked().isEmpty()
                     && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4"
                             + " logs. They may not plant 1 of the saplings" + PROTECTED), treeNow(arena));
+        }
+    }
+
+    /** What an item may be set on is the block below, which a player clicks: the dirt, not the air above it. */
+    private static final class TreeAnAdventurersSaplingMayReplace extends JudgedTree {
+        @Override
+        public String id() {
+            return "tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak on dirt whose owner is in adventure mode, in the hand an axe that may break oak logs,"
+                    + " and in the companion's pack one sapling that may be set on dirt: the 4 logs are cut and picked"
+                    + " up, the plugin is asked once about the sapling, it stands at the tree's foot, and no refusal is"
+                    + " told";
+        }
+
+        @Override
+        void script() {
+            player.plays(GameMode.ADVENTURE);
+            player.holds(Bukkit.getItemFactory().createItemStack(
+                    "minecraft:iron_axe[minecraft:can_break={blocks:\"minecraft:oak_log\"}]"));
+            pack().remove(Material.OAK_SAPLING);
+            pack().addItem(Bukkit.getItemFactory().createItemStack(
+                    "minecraft:oak_sapling[minecraft:can_place_on={blocks:\"minecraft:dirt\"}]"));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == LOGS
+                    && foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 0
+                    && lyingInArena(arena, Material.OAK_SAPLING) == 0 && plugin.placesAsked().size() == 1
+                    && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4"
+                            + " logs."), treeNow(arena));
         }
     }
 

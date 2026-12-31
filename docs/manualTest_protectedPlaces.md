@@ -259,11 +259,11 @@ The "Result" line of PP-01 to PP-23 below is what round 3 showed.
 - **Steps:** No claim is needed. On a server whose spawn protection is on (the game's default is 16 blocks), with
   another player as operator and you as none, in the world where new players appear: one oak, a furnace and a crafting
   table within that distance of the spawn. Give Ranger 8 oak logs, 3 planks and 2 sticks. Type
-  `/companion gather wood 4`, then `/companion smelt charcoal`, then `/companion craft wooden_pickaxe`. Then become an
-  operator and do the same.
-- **Expected:** At first all 4 logs stand, the furnace stays as it was and nothing is made. Each job tells you once that
-  "this place is protected, or you may not build here", with "may not cut 1 of the trees", "may not use the furnace"
-  and "may not use the crafting table". As an operator all three are done.
+  `/companion gather wood 4`, then `/companion craft wooden_pickaxe`, then `/companion smelt charcoal` (last, as it
+  burns planks first). Then become an operator and do the same in the same order.
+- **Expected:** At first all 4 logs stand, nothing is made and the furnace stays as it was. Each job tells you once that
+  "this place is protected, or you may not build here", with "may not cut 1 of the trees", "may not use the crafting
+  table" and "may not use the furnace". As an operator all three are done.
 - **Result:** Not run.
 
 ### PP-25 In adventure mode, and as a spectator

@@ -608,8 +608,8 @@ Planted faults for it, one to a start, each caught by that check in the same run
 | 19 | `RemakeBackoff` | the next body does not wait after a refusal |
 | 20 | `RefusedBody` | each refusal is logged and told |
 
-The game's own limits for the owner, and a look-alike of the screen before (issue 511), add seven checks, so the list is
-806 in all, 802 expected to pass and the same 4 known gaps. Hypothesis: not run yet. The unit tests are
+The game's own limits for the owner, and a look-alike of the screen before (issue 511), add eight checks, so the list is
+807 in all, 803 expected to pass and the same 4 known gaps. Hypothesis: not run yet. The unit tests are
 `SpawnProtectionTest` and `BuildModeTest` (in `core`), `GameLimitsTest` and `AskedPlacesTest`.
 
 | Check | What it shows |
@@ -619,14 +619,18 @@ The game's own limits for the owner, and a look-alike of the screen before (issu
 | `tree_in_spawn_protection_stands_and_the_owner_is_told_once` | A tree on the last protected column stands, and no plugin is asked |
 | `tree_of_an_owner_in_adventure_mode_stands_and_the_owner_is_told_once` | The same in adventure mode, with an axe in the owner's hand whose rule has a condition the trunk does not meet |
 | `tree_an_adventure_owners_axe_may_break_is_cut_and_not_replanted` | With an axe that may break oak logs the 4 logs are cut; the sapling may be set on nothing and stays in the pack |
+| `tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt` | The same with a sapling that may be set on dirt, the block below the tree's foot: it is planted, and no refusal is told |
 | `furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator` | Loaded and lit in adventure mode; at the change to spectator the smelt ends, and the owner is told what was put in |
 | `furnace_screen_is_not_opened_over_a_look_alike_of_the_screen_before` | A listener opens a chest of the same kind and size as what was open: it stays, and no furnace screen opens |
 
 The two scenes at a place in spawn protection show their one player a server of their own (`ServerWithItsSpawnAt`), so
 the real server's spawn, radius and operators are not changed.
 
+Not covered by any check: a spawn outside the world's border, where the game takes the border's middle for it. Only
+`GameLimitsTest` has that case, and its expected value is our own reading of the game's code, not the game's answer.
+
 Doors and fence gates on the way to the owner (issue 45) add 13 checks, twelve in `DoorChecks` and one in
-`WayTerrainRuleChecks`, so the list is 819 in all, 815 expected to pass and the same 4 known gaps. Hypothesis: not run
+`WayTerrainRuleChecks`, so the list is 820 in all, 816 expected to pass and the same 4 known gaps. Hypothesis: not run
 yet. In each scene of `DoorChecks` a stone wall across the arena, with the shut door in it, stands between the companion
 and its owner; a stand-in for a protection plugin hears each question and notes any that is not the owner's right click
 with an empty hand on the door's lower half. Every check ends by what it sees of the door, not at a set tick, and

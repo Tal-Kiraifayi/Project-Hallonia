@@ -109,7 +109,7 @@ The game's own limits for you hold for your companion too, by your game mode at 
 
 | Where or when | What your companion does |
 |---|---|
-| Inside the spawn protection of the server, and you are no operator | Uses, breaks and plants nothing, crafting tables among it |
+| Inside the spawn protection of the server, if the server has an operator and you are none | Uses, breaks and plants nothing, crafting tables among it |
 | You are in adventure mode | Uses blocks. Breaks only what the item in your main hand may break, and plants only a seed that may be placed on that ground |
 | You are a spectator | Uses, breaks, plants and picks up nothing |
 
