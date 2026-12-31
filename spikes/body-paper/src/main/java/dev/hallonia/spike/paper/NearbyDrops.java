@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.AskedOnce;
+import dev.hallonia.spike.paper.work.Worker;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

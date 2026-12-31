@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.Crops;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Tree;

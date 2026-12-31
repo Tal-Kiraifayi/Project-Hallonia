@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Worker;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;

@@ -9,6 +9,8 @@ import dev.hallonia.spike.paper.owner.OwnerLines;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackFuel;
 import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;

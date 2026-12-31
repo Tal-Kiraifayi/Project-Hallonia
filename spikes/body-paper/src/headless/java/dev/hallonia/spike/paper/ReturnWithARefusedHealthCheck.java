@@ -1,6 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.work.ErrandEnding;
+import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.List;
 import org.bukkit.Location;

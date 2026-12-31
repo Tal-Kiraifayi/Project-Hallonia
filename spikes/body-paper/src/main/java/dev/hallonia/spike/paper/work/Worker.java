@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.work;
 
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.paper.owner.FullPackNotice;
@@ -14,6 +14,6 @@ import org.bukkit.entity.Mannequin;
  * full pack ends the errand. A companion that returns after dying has a new body, and so a new worker; the full-pack
  * notice is the companion's own, and stays.
  */
-record Worker(String name, Mannequin body, FollowSteering steering, CompanionPack pack, Hunger hunger, Owner owner, Consumer<String> say,
-        FullPackNotice fullPack) {
+public record Worker(String name, Mannequin body, FollowSteering steering, CompanionPack pack, Hunger hunger,
+        Owner owner, Consumer<String> say, FullPackNotice fullPack) {
 }

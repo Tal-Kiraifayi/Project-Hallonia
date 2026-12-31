@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.work;
 
 import dev.hallonia.spike.core.ItemLine;
 import java.util.Map;
@@ -9,18 +9,19 @@ import org.bukkit.Location;
 /**
  * Work a companion does on its own while nothing more urgent is going on: gathering, crafting, a task.
  * A companion has at most one errand in hand. A fight, a meal, or its owner going to bed comes first: the
- * errand is paused and picked up again afterwards. A new order is weighed against it ({@link Workload}): the
- * errand may be set aside on the backlog, as it is, and taken up again later, carrying on from where it was.
+ * errand is paused and picked up again afterwards. A new order is weighed against it
+ * ({@link dev.hallonia.spike.paper.Workload}): the errand may be set aside on the backlog, as it is, and taken up
+ * again later, carrying on from where it was.
  * The companion's death ends it.
  *
  * <p>An errand that is never in the middle of a piece of work it must finish (crafting, smelting) keeps the
  * default answers for {@link #progress()} and {@link #partDone()}.
  */
-interface Errand {
+public interface Errand {
     /** A piece of work begun and not yet finished, which the house rules say must be finished. */
     record PartDone(String what, String state, Location place, boolean seedToPlant) {
         /** A piece of work whose seed is not in question, such as a tree. */
-        PartDone(String what, String state, Location place) {
+        public PartDone(String what, String state, Location place) {
             this(what, state, place, false);
         }
 
@@ -50,7 +51,8 @@ interface Errand {
     /**
      * Asks the errand to tell the owner its taken-on line once its own first checks have passed (ingredients, table or furnace
      * found), not before and not if it is refused at the start. By default an errand says nothing; a craft and a smelt
-     * say it ({@link TakenOnAnnouncement}). The gather errands' line is said by {@link CompanionOrders}.
+     * say it ({@link dev.hallonia.spike.paper.TakenOnAnnouncement}). The gather errands' line is said by
+     * {@link dev.hallonia.spike.paper.CompanionOrders}.
      */
     default void tellWhenChecksPass(String companionName, Consumer<ItemLine> tell) {
     }
@@ -78,9 +80,10 @@ interface Errand {
 
     /**
      * How it ended, asked once {@link #tick} has returned false: its code from the one table of stop reasons
-     * ({@link StopReasons}) and the words the owner was told for that ending. The workload reads it there, the one stop
-     * path every errand shares: a full pack's ending is followed by the owner's full-pack line, and the ending is what an
-     * attached AI is told when nothing waits (the loop contract, section 2, {@code goal_finished}, and W4).
+     * ({@link dev.hallonia.spike.paper.StopReasons}) and the words the owner was told for that ending. The workload
+     * reads it there, the one stop path every errand shares: a full pack's ending is followed by the owner's full-pack
+     * line, and the ending is what an attached AI is told when nothing waits (the loop contract, section 2,
+     * {@code goal_finished}, and W4).
      */
     ErrandEnding ending();
 

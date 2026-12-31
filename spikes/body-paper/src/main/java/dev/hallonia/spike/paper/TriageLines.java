@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;

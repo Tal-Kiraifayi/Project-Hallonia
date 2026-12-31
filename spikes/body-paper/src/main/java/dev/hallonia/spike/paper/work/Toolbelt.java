@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.work;
 
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -29,7 +29,7 @@ import org.bukkit.inventory.ItemStack;
  *     axe lost 1 durability per log.
  * @platform.neoforge tool-wear: ItemStack.hurtAndBreak(amount, entity, EquipmentSlot.MAINHAND). Not built.
  */
-final class Toolbelt {
+public final class Toolbelt {
     /** What the game says each kind of tool mines, and the items that are that kind of tool. */
     private static final Map<Tag<Material>, Tag<Material>> TOOLS_BY_WHAT_THEY_MINE = Map.of(
             Tag.MINEABLE_AXE, Tag.ITEMS_AXES,
@@ -43,9 +43,10 @@ final class Toolbelt {
     /**
      * The fastest tool of the right kind in the pack for this block, or null if a bare hand has to do.
      * What is returned is the stack in the pack itself, so wear on it is wear on the pack's tool. The block is the one in
-     * {@link BlockBreaker}'s hand, handed by a search that takes only a block whose column is loaded.
+     * {@link dev.hallonia.spike.paper.BlockBreaker}'s hand, handed by a search that takes only a block whose column is
+     * loaded.
      */
-    static ItemStack bestFor(CompanionPack pack, Block block) {
+    public static ItemStack bestFor(CompanionPack pack, Block block) {
         Tag<Material> rightKind = toolKindFor(block.getType());
         if (rightKind == null) {
             return null;
@@ -66,7 +67,7 @@ final class Toolbelt {
     }
 
     /** Wears the tool as the game wears a player's: by the amount its tool data names, and not for a block with no hardness. */
-    static void wear(Worker worker, ItemStack tool, float hardness) {
+    public static void wear(Worker worker, ItemStack tool, float hardness) {
         Tool rule = tool.getData(DataComponentTypes.TOOL);
         if (rule == null || hardness == 0.0F || rule.damagePerBlock() <= 0) {
             return;
@@ -80,7 +81,7 @@ final class Toolbelt {
         }
     }
 
-    static String name(ItemStack item) {
+    public static String name(ItemStack item) {
         return item.getType().name().toLowerCase(Locale.ROOT);
     }
 
