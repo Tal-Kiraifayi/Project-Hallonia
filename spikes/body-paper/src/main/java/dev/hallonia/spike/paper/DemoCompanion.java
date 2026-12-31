@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.DoorsOnTheWay;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
@@ -16,6 +17,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.PutAwayLines;
@@ -25,6 +27,7 @@ import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.WayRound;
 import dev.hallonia.spike.core.WayTurns;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -66,6 +69,7 @@ import dev.hallonia.spike.paper.workload.TriageLines;
 import dev.hallonia.spike.paper.workload.WorkOutcome;
 import dev.hallonia.spike.paper.workload.WorkView;
 import dev.hallonia.spike.paper.workload.Workload;
+import dev.hallonia.spike.paper.world.CompanionDoors;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.WorldGround;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -75,6 +79,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -166,6 +171,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
     private RequestScreens requestScreens;
     private Duration secondLoginWait = CompanionSettings.DEFAULTS.secondLoginWait();
+    /** How they open the doors on their way, for as long as they are there; null if they open none. */
+    private DoorsOnTheWay doors;
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
     private boolean owesTheBackLine;
     /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
@@ -335,6 +342,29 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     void askedThrough(RequestScreens requests, Duration wait) {
         requestScreens = requests;
         secondLoginWait = wait;
+    }
+
+    /** From now on they open the wooden doors and fence gates on their way, as their owner may; until then none. */
+    void opensDoorsOf(CompanionDoors serverDoors) {
+        doors = serverDoors.forOneOf(owner::protectedPlaces);
+        if (steering != null) {
+            steering.opensDoors(doors);
+        }
+    }
+
+    /**
+     * Where they are on their way, for the doors that are closed behind them; empty with no body in the world. They
+     * count as following only while they walk after their owner, not on an errand of theirs.
+     */
+    Optional<OpenedDoors.Companion> onTheirWay(UUID ownerId) {
+        Mannequin body = body();
+        if (body == null || !body.isValid() || steering == null) {
+            return Optional.empty();
+        }
+        WayRound.Heading heading = steering.heading();
+        return Optional.of(new OpenedDoors.Companion(body.getUniqueId(), Locations.position(body.getLocation()),
+                heading.from(), heading.to(), heading.ahead(),
+                stance.isFollowing() && !work.hasErrand() ? Optional.of(ownerId) : Optional.empty()));
     }
 
     /**
@@ -667,9 +697,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * At their owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
      * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
-     * brought counts as taken on (loop contract, section 6).
+     * brought counts as taken on (loop contract, section 6). A door that was refused on their way may be asked about
+     * again at once, brought or not (the owner, 2026-12-31).
      */
     boolean comeToOwner() {
+        if (steering != null) {
+            steering.askDoorsAgain();
+        }
         return presence.comeToOwner(this::moveTo);
     }
 
@@ -1296,6 +1330,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
             FollowSteering newSteering = new FollowSteering(body, hunger::canSprint, wayTurns);
+            if (doors != null) {
+                newSteering.opensDoors(doors);
+            }
             Worker newWorker = new Worker(name, body, newSteering, pack, hunger, owner, DemoCompanion.this::say,
                     fullPack);
             hungerUpkeep.forgetMovement();

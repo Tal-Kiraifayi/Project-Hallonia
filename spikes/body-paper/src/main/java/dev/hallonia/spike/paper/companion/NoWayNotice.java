@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper.companion;
 
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -9,13 +10,17 @@ import org.bukkit.Location;
 /**
  * Saying, once, that a following companion cannot get to its owner (player heuristics M4 and X2: being stuck is
  * said aloud and early, in one plain sentence; M8: when it cannot keep up, it stays and says where it is). Two
- * cases, each said once: it has found no way to an owner within its search's reach; or it cannot get nearer at
- * all, its owner being out of every reach or beyond its search with no way nearer. The log gets where it stands
- * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
+ * cases, each said once: it has found no way to an owner within its search's reach, which has words of its own when
+ * a door that its owner may not open is in the way; or it cannot get nearer at all, its owner being out of every
+ * reach or beyond its search with no way nearer. The log gets where it stands and why; the owner gets the sentence.
+ * Each is said again only after it has reached its owner since.
  */
 public final class NoWayNotice {
-    /** Both are filled with where it waits, as whole-block coordinates. */
+    /** Each is filled with where it waits, as whole-block coordinates. */
     private static final String NO_WAY = " cannot find a way to you. They wait at %d %d %d.";
+    /** The owner's words of 2026-12-31. */
+    private static final String MAY_NOT_OPEN = " may not open a door on the way to you: "
+            + ProtectedPlaces.WHY_REFUSED + ". They wait at %d %d %d.";
     private static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
 
     /** The name of the companion it speaks for. */
@@ -36,6 +41,11 @@ public final class NoWayNotice {
         return sentence(name, NO_WAY, at);
     }
 
+    /** The sentence its owner gets when a door on its way is one they may not open, standing at this place. */
+    static String mayNotOpenADoor(String name, Location at) {
+        return sentence(name, MAY_NOT_OPEN, at);
+    }
+
     /** The sentence its owner gets when it cannot keep up, standing at this place. */
     static String cannotKeepUp(String name, Location at) {
         return sentence(name, CANNOT_KEEP_UP, at);
@@ -50,7 +60,7 @@ public final class NoWayNotice {
         if (steering.hasNoWay() && !toldNoWay) {
             toldNoWay = true;
             log("no way to its owner", steering, bodyAt);
-            owner.tell(cannotFindAWay(name, bodyAt));
+            owner.tell(steering.isKeptOutByADoor() ? mayNotOpenADoor(name, bodyAt) : cannotFindAWay(name, bodyAt));
         } else if (steering.isLeftBehind()) {
             leftBehind(bodyAt, steering.reason());
         } else if (!steering.isWalking()) {

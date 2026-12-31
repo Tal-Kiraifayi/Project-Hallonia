@@ -50,6 +50,15 @@ public interface ProtectedPlaces {
     boolean mayUse(Block block);
 
     /**
+     * True while the owner holds something that a click on a block would use, in place of using the block: the tools of
+     * a protection plugin, or a sign. Another plugin reads their hand inside {@link #mayUse} and would start a claim or
+     * put the sign up, so a companion at a door waits until it is put away (the owner, 2026-12-31).
+     */
+    default boolean holdsWhatAClickUses() {
+        return false;
+    }
+
+    /**
      * Whether a yes to {@link #mayUse} still holds as far as the game itself goes, for whoever keeps one over a stay: a
      * yes ends when the owner becomes a spectator. No plugin is asked. True while the owner cannot be asked.
      */

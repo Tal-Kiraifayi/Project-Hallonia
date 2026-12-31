@@ -1,10 +1,12 @@
 package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
 import java.util.Optional;
+import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 
@@ -28,6 +30,11 @@ public final class WorldGround implements Ground {
     @Override
     public Optional<Terrain> terrainOf(String world) {
         return Optional.ofNullable(Bukkit.getWorld(world)).map(BlockTerrain::new);
+    }
+
+    @Override
+    public Optional<Terrain> terrainAsIfOpened(String world, Set<Doors.Place> asTheyStand) {
+        return Optional.ofNullable(Bukkit.getWorld(world)).map(loaded -> BlockTerrain.asIfOpened(loaded, asTheyStand));
     }
 
     @Override

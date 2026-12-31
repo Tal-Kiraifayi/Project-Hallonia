@@ -11,8 +11,10 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIds;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.MemberMaker;
+import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.RecordShadow;
 import dev.hallonia.spike.core.SecondLoginNotes;
@@ -32,6 +34,7 @@ import dev.hallonia.spike.paper.owner.SeatedOwner;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.player.PlayerOwner;
 import dev.hallonia.spike.paper.settings.CompanionSettingsFile;
+import dev.hallonia.spike.paper.world.CompanionDoors;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -138,6 +141,8 @@ final class DemoMode implements Listener, CompanionRoster {
     private Runnable beforeWelcome = () -> { };
     /** The seat each companion sits in: the login in it is the player a record is written to, never one kept before. */
     private final Map<UUID, OwnerSeat<PlayerOwner>> seats = new HashMap<>();
+    /** The doors and gates its companions open on their way, and close again. */
+    private final CompanionDoors doors = new CompanionDoors();
 
     /**
      * A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. Which way
@@ -243,15 +248,13 @@ final class DemoMode implements Listener, CompanionRoster {
      * The maker, but a companion is replaced only after its screens are closed: every open screen of its pack and the
      * owner's request screen for it. That is before anything moves and before its body goes, so that a click on a
      * screen cannot put the owner's items in a pack nobody has. Each companion made is told of the request screens, to
-     * close them itself as it leaves by itself ({@link DemoCompanion#startsToLeave}).
+     * close them itself as it leaves by itself ({@link DemoCompanion#startsToLeave}), and given its part in the doors.
      */
     private MemberMaker<PlayerOwner, DemoCompanion> closingScreensFirst(MemberMaker<PlayerOwner, DemoCompanion> maker) {
         return new MemberMaker<>() {
             @Override
             public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
-                DemoCompanion made = maker.make(seat);
-                made.askedThrough(requests, settings.secondLoginWait());
-                return made;
+                return toldOfTheServer(maker.make(seat));
             }
 
             @Override
@@ -264,16 +267,14 @@ final class DemoMode implements Listener, CompanionRoster {
                                                                       DemoCompanion old) {
                 old.closeScreens(requests);
                 Optional<Replacement<DemoCompanion>> next = maker.makeInPlaceOf(seat, old);
-                next.ifPresent(made -> made.member().askedThrough(requests, settings.secondLoginWait()));
+                next.ifPresent(made -> toldOfTheServer(made.member()));
                 return next;
             }
 
             @Override
             public DemoCompanion makeFresh(OwnerSeat<PlayerOwner> seat, DemoCompanion old) {
                 old.closeScreens(requests);
-                DemoCompanion next = maker.makeFresh(seat, old);
-                next.askedThrough(requests, settings.secondLoginWait());
-                return next;
+                return toldOfTheServer(maker.makeFresh(seat, old));
             }
 
             @Override
@@ -281,6 +282,12 @@ final class DemoMode implements Listener, CompanionRoster {
                 return maker.stage(next, old);
             }
         };
+    }
+
+    private DemoCompanion toldOfTheServer(DemoCompanion made) {
+        made.askedThrough(requests, settings.secondLoginWait());
+        made.opensDoorsOf(doors);
+        return made;
     }
 
     /** The AI loop, told of each companion made, ended, waiting, put away and back. */
@@ -697,6 +704,7 @@ final class DemoMode implements Listener, CompanionRoster {
     void tick() {
         EachTried steps = new EachTried();
         steps.run(session::tick);
+        steps.run(this::tickDoors);
         steps.run(requests::closeScreensOutOfReach);
         steps.run(this::closeRecordsOfLoginsThatBroughtNobody);
         // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
@@ -707,6 +715,18 @@ final class DemoMode implements Listener, CompanionRoster {
             steps.run(() -> written(ownerId, OwnerRecord::writeSettled));
         }
         steps.passOn();
+    }
+
+    /** After the companions have walked, and also with none: a door closes behind one that is gone. */
+    private void tickDoors() {
+        Map<UUID, Position> owners = new HashMap<>();
+        List<OpenedDoors.Companion> companions = new ArrayList<>();
+        seats.keySet().forEach(ownerId -> {
+            presentLogin(ownerId).ifPresent(login -> owners.put(ownerId, Locations.position(login.getLocation())));
+            session.companionOf(ownerId).flatMap(companion -> companion.onTheirWay(ownerId))
+                    .ifPresent(companions::add);
+        });
+        doors.tick(owners, companions);
     }
 
     /** The login that waited for a body to be out is now joined or gone: the record is closed if nobody came. */
@@ -765,6 +785,7 @@ final class DemoMode implements Listener, CompanionRoster {
             steps.run(() -> settleAndRecord(ownerId, true));
         }
         steps.run(session::stopping);
+        steps.run(doors::stop); // After the bodies are gone, which would keep a door open.
         steps.run(loginsWaiting::clear);
         steps.run(operators::stopping);
         steps.run(playersPresent::clear);

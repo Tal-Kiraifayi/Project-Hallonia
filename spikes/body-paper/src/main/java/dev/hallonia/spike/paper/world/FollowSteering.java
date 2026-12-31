@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper.world;
 
+import dev.hallonia.spike.core.DoorsOnTheWay;
 import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.OnePushPerAge;
@@ -12,6 +13,7 @@ import dev.hallonia.spike.paper.owner.Locations;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 
@@ -23,7 +25,8 @@ import org.bukkit.entity.Mannequin;
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, and gives up beyond 24 blocks. Two walks to a spot go round
+ * jumps whenever it is blocked, and gives up beyond 24 blocks. A shut door is a wall to it, but on a way round, where a
+ * companion opens wooden doors and fence gates as its owner may ({@link #opensDoors}). Two walks to a spot go round
  * ({@link #walkRoundTo}): to a drop whose straight way is closed by something solid, and to the cell beside a bed or
  * on the floor by the owner's bed, from which it lies down.
  *
@@ -110,6 +113,27 @@ public final class FollowSteering {
         this.wayRound = new WayRound(new OnFoot(mannequin), new WorldGround(),
                 () -> mannequin.getWorld().getGameTime(), turns);
         this.lastPosition = mannequin.getLocation();
+    }
+
+    /**
+     * From now on it opens the wooden doors and fence gates on its way round; walking straight it opens none.
+     *
+     * @platform.paper refusal-clock: Bukkit#getCurrentTick, one count for all worlds, for how long a door that its
+     *     owner may not open is left alone.
+     * @platform.neoforge refusal-clock: MinecraftServer#getTickCount. Not built.
+     */
+    public void opensDoors(DoorsOnTheWay onItsWay) {
+        wayRound.opensDoors(onItsWay, Bukkit::getCurrentTick);
+    }
+
+    /** At its owner's word: every door on its way may be asked about again, at once. */
+    public void askDoorsAgain() {
+        wayRound.askDoorsAgain();
+    }
+
+    /** Where its body is on its way, for the doors that are to be closed behind it ({@link CompanionDoors#tick}). */
+    public WayRound.Heading heading() {
+        return wayRound.heading();
     }
 
     /**
@@ -286,6 +310,16 @@ public final class FollowSteering {
     /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
     public boolean hasNoWay() {
         return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
+    }
+
+    /** True while it has no way because of a door on it that its owner may not open. */
+    public boolean isKeptOutByADoor() {
+        return walking && wayRound.isKeptOutByADoor();
+    }
+
+    /** True while it stands at a shut door that can't be asked about now, and goes on once it can. */
+    public boolean isWaitingAtADoor() {
+        return walking && wayRound.isWaitingAtADoor();
     }
 
     /** True while it stands because there is no way as far as a search looks, not because it was stuck. */
