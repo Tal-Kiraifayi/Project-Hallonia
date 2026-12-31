@@ -1619,6 +1619,7 @@ classDiagram
     class ProtectedPlaces {
         <<interface>>
         +canBeAskedAbout(Block) boolean
+        +mayGoOnUsing(Block) boolean
         +mayBreak(Block) BreakAnswer
         +mayPlant(Block, BlockData, ItemStack) PlantAnswer
     }
@@ -2067,6 +2068,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [FoodWords](../core/src/main/java/dev/hallonia/spike/core/FoodWords.java) | core | a food's id in words after a count: "golden apple", "golden apples" (used by `HungerCommand`, for its give line) |
 | [Article](../core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
 | [BedSide](../core/src/main/java/dev/hallonia/spike/core/BedSide.java) | core | which cells are beside a bed and nearest a body, whether a body has arrived in one, and when there is no way to it (used by `Sleep`; unit tests in `BedSideTest`) |
+| [SpawnProtection](../core/src/main/java/dev/hallonia/spike/core/SpawnProtection.java), [BuildMode](../core/src/main/java/dev/hallonia/spike/core/BuildMode.java) | core | the square round the world's spawn that is kept from players who are no operators, and what a game mode lets a player use, break and place (`SpawnProtectionTest`, `BuildModeTest`) |
 | [BedReach](../core/src/main/java/dev/hallonia/spike/core/BedReach.java), [NightBeds](../core/src/main/java/dev/hallonia/spike/core/NightBeds.java), [BedVerdict](../core/src/main/java/dev/hallonia/spike/core/BedVerdict.java), [MonsterClearance](../core/src/main/java/dev/hallonia/spike/core/MonsterClearance.java), [GuardPosts](../core/src/main/java/dev/hallonia/spike/core/GuardPosts.java), [SearchTurns](../core/src/main/java/dev/hallonia/spike/core/SearchTurns.java), [WayTurns](../core/src/main/java/dev/hallonia/spike/core/WayTurns.java) | core | the 30 blocks a free bed is looked for within, which beds are still tried on a night and when it looks again (`NightBedsTest`), what follows once its owner was asked about a bed (`BedVerdictTest`), how near a monster is near: within 10 blocks each way of where a companion comes back, and within 10 sideways and 5 up or down of a bed or of the companion that goes to it, the posts where companions stand guard, one for each, and one scan of the beds' range on a tick of the server, for all worlds (used by `Sleep`, `Respawn`; unit tests in `NightRulesTest`), and the turns at the search for a way: five start on a tick, in the order they asked (`WayRound`; unit tests in `WayTurnsTest`) |
 | [Compass](../core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
 | [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
@@ -2084,6 +2086,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
 | [AskedPlaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/AskedPlaces.java) | paper | asks the other plugins, in the owner's name, whether a block may be used, broken or planted |
+| [GameLimits](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/GameLimits.java) | paper | what the game itself refuses the owner before any event: the spawn's protection and their game mode (`GameLimitsTest`) |
 | [RespawnPointKept](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPointKept.java) | paper | keeps the owner's respawn point while a click on a bed is asked about, by cancelling `PlayerSetSpawnEvent` |
 | [RefusedWork](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/errand/RefusedWork.java) | paper | what a gathering job was refused, and when that ends it |
 | [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/ItemWords.java) | paper | an item name and a count read from a command |
@@ -2216,9 +2219,10 @@ topics seen in those files):
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 8, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: Not built) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
-| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
+| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 8, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `CompanionPlugin` | 7 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: all but `per-tick` Not built) |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: Not built), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |

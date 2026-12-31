@@ -608,6 +608,23 @@ Planted faults for it, one to a start, each caught by that check in the same run
 | 19 | `RemakeBackoff` | the next body does not wait after a refusal |
 | 20 | `RefusedBody` | each refusal is logged and told |
 
+The game's own limits for the owner, and a look-alike of the screen before (issue 511), add seven checks, so the list is
+806 in all, 802 expected to pass and the same 4 known gaps. Hypothesis: not run yet. The unit tests are
+`SpawnProtectionTest` and `BuildModeTest` (in `core`), `GameLimitsTest` and `AskedPlacesTest`.
+
+| Check | What it shows |
+|---|---|
+| `spawn_protection_answers_as_the_games_own_rule` | Round the server's own spawn, with its own radius, our answer is the game's own for each column at and beside the edge, for an operator and for one who is none. The operators it needs are on the list within one tick only, and are taken off in a `finally`; the list is compared with the one before. The radius is read, never set |
+| `crafting_table_in_spawn_protection_is_not_used` | Nothing is made, the pack is as it was, and the approved sentence is told once |
+| `tree_in_spawn_protection_stands_and_the_owner_is_told_once` | A tree on the last protected column stands, and no plugin is asked |
+| `tree_of_an_owner_in_adventure_mode_stands_and_the_owner_is_told_once` | The same in adventure mode, with an axe in the owner's hand whose rule has a condition the trunk does not meet |
+| `tree_an_adventure_owners_axe_may_break_is_cut_and_not_replanted` | With an axe that may break oak logs the 4 logs are cut; the sapling may be set on nothing and stays in the pack |
+| `furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator` | Loaded and lit in adventure mode; at the change to spectator the smelt ends, and the owner is told what was put in |
+| `furnace_screen_is_not_opened_over_a_look_alike_of_the_screen_before` | A listener opens a chest of the same kind and size as what was open: it stays, and no furnace screen opens |
+
+The two scenes at a place in spawn protection show their one player a server of their own (`ServerWithItsSpawnAt`), so
+the real server's spawn, radius and operators are not changed.
+
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are
 expected to pass, and the other 4 are known gaps (Tested: GitHub server run 52563747588 at b21ebe30, 2026-12-29: 709 of
@@ -2244,6 +2261,7 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [BreakTime.java](../../core/src/main/java/dev/hallonia/spike/core/BreakTime.java), [Reach.java](../../core/src/main/java/dev/hallonia/spike/core/Reach.java) | A player's block-breaking time and reach, as plain arithmetic. No Bukkit imports. |
 | [BlockBreaker.java](src/main/java/dev/hallonia/spike/paper/errand/BlockBreaker.java), [Toolbelt.java](src/main/java/dev/hallonia/spike/paper/work/Toolbelt.java), [ToolHand.java](src/main/java/dev/hallonia/spike/paper/work/ToolHand.java) | Breaks a block as a player's hand does, with the right tool from the pack, and puts the tool away again |
 | [ProtectedPlaces.java](src/main/java/dev/hallonia/spike/paper/owner/ProtectedPlaces.java), [AskedPlaces.java](src/main/java/dev/hallonia/spike/paper/AskedPlaces.java), [CompanionBreaksBlockEvent.java](src/main/java/dev/hallonia/spike/paper/CompanionBreaksBlockEvent.java) | Asks other plugins, in the owner's name, before a companion uses a furnace or breaks or plants a block |
+| [GameLimits.java](src/main/java/dev/hallonia/spike/paper/owner/GameLimits.java) | What the game itself refuses the owner before any event: the spawn's protection and their game mode |
 | [RefusedWork.java](src/main/java/dev/hallonia/spike/paper/errand/RefusedWork.java) | What a gathering job was refused, when that ends it, and the words its owner reads of it |
 | [Pickup.java](src/main/java/dev/hallonia/spike/paper/errand/Pickup.java) | Picks up what lies within a player's pickup range |
 | [Tree.java](src/main/java/dev/hallonia/spike/paper/world/Tree.java), [GatherWood.java](src/main/java/dev/hallonia/spike/paper/errand/GatherWood.java), [Crops.java](src/main/java/dev/hallonia/spike/paper/world/Crops.java), [HarvestCrops.java](src/main/java/dev/hallonia/spike/paper/errand/HarvestCrops.java), [WorkArea.java](src/main/java/dev/hallonia/spike/paper/work/WorkArea.java) | What a tree and a ripe crop are, the two gathering errands, and how far from its owner a companion works |

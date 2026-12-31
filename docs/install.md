@@ -100,22 +100,28 @@ in the repository's folder `ai/claude-code`, not in the jar.
 A companion is meant to do only what its owner may do. Other plugins are asked in the owner's name, with the events
 of a player ([decision 14](decisions/0014-other-plugins-are-asked-in-the-owners-name.md), Proposed).
 
-| Asked in the owner's name | Not asked |
-|---|---|
-| Using a furnace, and its screen | Doors: a companion opens none |
-| Breaking blocks and planting (trees, crops) | Spawn protection |
-| Picking up items, on gather and harvest jobs | Game mode: it is not copied from the owner |
-| Sleeping in a bed | |
+- Using a furnace, and its screen
+- Breaking blocks and planting (trees, crops)
+- Picking up items, on gather and harvest jobs
+- Sleeping in a bed
 
-A closed door is a wall to a companion, and so is a closed fence gate. If there is no other way to you while it
-follows, it says that it cannot find a way. No plugin is asked about doors or gates.
+The game's own limits for you hold for your companion too, by your game mode at that moment:
+
+| Where or when | What your companion does |
+|---|---|
+| Inside the spawn protection of the server, and you are no operator | Uses, breaks and plants nothing, crafting tables among it |
+| You are in adventure mode | Uses blocks. Breaks only what the item in your main hand may break, and plants only a seed that may be placed on that ground |
+| You are a spectator | Uses, breaks, plants and picks up nothing |
+
+A companion opens no doors and no fence gates: a closed one is a wall to it, so no plugin is asked. If there is no
+other way to you while it follows, it says that it cannot find a way.
 
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.
 
-It ran beside one real protection plugin (GriefPrevention) in one play by an AI agent, which passed 12 of the
-[23 manual cases](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try; the beds and four others
-were not run. Treat protected land as not
+It ran beside one real protection plugin (GriefPrevention) in one play by an AI agent, which passed 12 of the first
+23 [manual cases](manualTest_protectedPlaces.md), one of them (PP-09) only on its second try; the beds and four others
+were not run, nor were the three cases added since for the game's own limits. Treat protected land as not
 proven ([HAL-DEF-32](known-issues.md), open, High).
 
 ## Good to know
