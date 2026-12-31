@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The errands and what they stand on in a package of their own, at 262ce0a9b48bfd9071769a3ae9e578e304b8b18d. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 262ce0a9b48bfd9071769a3ae9e578e304b8b18d
+  # Sorting step 13, the player package, at 4e068b85ab6215f4938896f2e1a668a3d9b07ae7. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 4e068b85ab6215f4938896f2e1a668a3d9b07ae7
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 262ce0a9b48bfd9071769a3ae9e578e304b8b18d
+  RELOAD_COMMIT: 4e068b85ab6215f4938896f2e1a668a3d9b07ae7
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
