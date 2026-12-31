@@ -9,7 +9,7 @@ needs no name). The flat package is a package like the others: a sorted package 
 circle with it, as the flat package imports the sorted one. That is Acyclic Dependencies Principle (A3).
 
 Exit status: 0 no circle (one summary line); 1 at least one circle, each named package by package with a file and line
-for each link; 2 the folder is missing, it holds no .java file, or the number of arguments is wrong, so nothing was checked.
+for each link; 2 nothing was checked: the folder is missing or holds no .java file, or the number of arguments is wrong.
 """
 import collections
 import pathlib
@@ -22,6 +22,11 @@ FLAT = '(flat)'
 _PACKAGE = re.compile(r'^\s*package\s+([\w.]+)\s*;', re.MULTILINE)
 _WILDCARD = re.compile(r'\s*\.\s*\*')
 _NAME = re.compile(r'\b[a-z]\w*(?:\s*\.\s*[a-z]\w*)*(?:\s*\.\s*[A-Z]\w*)?')
+
+
+def _blank(text):
+    """Returns spaces in place of text; newlines stay, so line numbers match."""
+    return re.sub(r'[^\n]', ' ', text)
 
 
 def blank_comments_and_strings(text):
@@ -49,7 +54,7 @@ def blank_comments_and_strings(text):
             out.append(text[i])
             i += 1
             continue
-        out.append(re.sub(r'[^\n]', ' ', text[i:end]))
+        out.append(_blank(text[i:end]))
         i = end
     return ''.join(out)
 
@@ -78,8 +83,8 @@ def uses(root):
     found = {}
     for path in files:
         mine = _package_of(path, root)
-        text = _PACKAGE.sub(lambda m: ' ' * len(m.group(0)), blank_comments_and_strings(
-            path.read_text(encoding='utf-8')))
+        code = blank_comments_and_strings(path.read_text(encoding='utf-8'))
+        text = _PACKAGE.sub(lambda line: _blank(line.group(0)), code)
         for match in _NAME.finditer(text):
             parts = re.split(r'\s*\.\s*', match.group(0))
             target = _target(parts, base, known, _WILDCARD.match(text, match.end()) is not None)
