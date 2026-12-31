@@ -139,6 +139,13 @@ class CircleTest(TreeTest):
         self.assertEqual(1, result.returncode)
         self.assertIn('b uses a: b/B.java:3', result.stdout)
 
+    def test_lines_above_the_package_line_keep_the_line_numbers(self):
+        self.java('a', 'A', f'import {ROOT}.b.B;\nclass A {{}}')
+        self.java('b', 'B', f'import {ROOT}.a.A;\nclass B {{}}')
+        file = self.folder / 'a' / 'A.java'
+        file.write_text('/* a licence */\n\n\n' + file.read_text(encoding='utf-8'), encoding='utf-8')
+        self.assertIn('a uses b: a/A.java:6', self.run_guard().stdout)
+
     def test_a_double_quote_char_literal_does_not_open_a_string(self):
         self.java('a', 'A', f'import {ROOT}.b.B;\nclass A {{}}')
         self.java('b', 'B', f"class B {{ char q = '\"'; {ROOT}.a.A a; }}")
