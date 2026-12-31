@@ -5,6 +5,8 @@ import dev.hallonia.spike.core.HungerAppetite;
 import dev.hallonia.spike.core.HungerDifficulty;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.Meal;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.List;

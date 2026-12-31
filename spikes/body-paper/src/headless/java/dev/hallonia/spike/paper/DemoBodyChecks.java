@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;

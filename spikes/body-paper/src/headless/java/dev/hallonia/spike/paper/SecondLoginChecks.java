@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.paper.JoinChecks.Throwing;
 import dev.hallonia.spike.paper.items.ItemBytes;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;

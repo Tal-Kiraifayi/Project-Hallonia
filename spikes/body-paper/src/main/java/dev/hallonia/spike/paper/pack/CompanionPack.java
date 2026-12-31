@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerRules;
@@ -58,7 +58,7 @@ import org.bukkit.persistence.PersistentDataType;
  *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new. Only a new companion gets
  *     them, with its rations: one that takes the place of another has only what the other had.
  */
-final class CompanionPack implements InventoryHolder {
+public final class CompanionPack implements InventoryHolder {
     /** The worn and held slots, in the order they sit in the bottom row. */
     private enum Worn {
         HELMET(36, EquipmentSlot.HEAD, "Helmet"),
@@ -98,7 +98,7 @@ final class CompanionPack implements InventoryHolder {
      * for #434, section 5 of its page). A door that is not attached takes everything, as before.
      */
     @FunctionalInterface
-    interface Door {
+    public interface Door {
         /** Where an item comes in: into a named slot by a click, by a job's own add, or by a hand-over's. */
         enum Move { CLICK, JOB, HAND_OVER, SHIFT_CLICK }
 
@@ -113,10 +113,10 @@ final class CompanionPack implements InventoryHolder {
 
     private static final int SIZE = 45;
     /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
-    static final int STORAGE_SLOTS = 36;
+    public static final int STORAGE_SLOTS = 36;
     private static final int RATION_PIECES = 8;
     private static final List<Integer> FILLER_SLOTS = List.of(42, 43);
-    static final int HUNGER_GAUGE_SLOT = 44;
+    public static final int HUNGER_GAUGE_SLOT = 44;
     private static final NamespacedKey MARKER = new NamespacedKey("hallonia", "marker");
     /** The key of the earlier test builds: a filler item saved under it is still a filler item. */
     private static final NamespacedKey EARLIER_MARKER = new NamespacedKey("hallonia_spike", "marker");
@@ -126,7 +126,7 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** The slots that hold what the companion has: the carried rows and the worn row, not the fillers or the gauge. */
-    static final List<Integer> CARRIED_SLOTS = IntStream.range(0, Worn.OFF_HAND.index + 1).boxed().toList();
+    public static final List<Integer> CARRIED_SLOTS = IntStream.range(0, Worn.OFF_HAND.index + 1).boxed().toList();
 
     private final Inventory inventory;
     private final ItemMoves moves = new ItemMoves();
@@ -140,12 +140,12 @@ final class CompanionPack implements InventoryHolder {
     /** Counts up as its companion leaves and as it comes back; see {@link #number}. */
     private int number;
 
-    CompanionPack(String companionName) {
+    public CompanionPack(String companionName) {
         this(companionName, made -> made);
     }
 
     /** For the checks only: its inventory is what {@code standIn} makes of the real one, so that one can throw. */
-    CompanionPack(String companionName, UnaryOperator<Inventory> standIn) {
+    public CompanionPack(String companionName, UnaryOperator<Inventory> standIn) {
         inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack")));
         ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
         FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
@@ -159,17 +159,17 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** What every move into, out of or within this pack goes through; it says whether items are in doubt. */
-    ItemMoves moves() {
+    public ItemMoves moves() {
         return moves;
     }
 
     /** The door of the owner's record; the demo attaches it to each companion made. */
-    void attach(Door door) {
+    public void attach(Door door) {
         this.door = door;
     }
 
     /** What says why its companion stands still now, if it does; the demo attaches it with the door. */
-    void standsStillWhile(Supplier<Optional<Standstill>> why) {
+    public void standsStillWhile(Supplier<Optional<Standstill>> why) {
         standstill = why;
     }
 
@@ -177,7 +177,7 @@ final class CompanionPack implements InventoryHolder {
      * Why its companion stands still now; empty if it doesn't. The one question for all that then keeps still: the
      * tick, the clicks, the tidying, what goes to the owner, and every order.
      */
-    Optional<Standstill> standstill() {
+    public Optional<Standstill> standstill() {
         return standstill.get();
     }
 
@@ -190,29 +190,29 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** Why this item may not come into the pack from outside (a click, a hand-over); null if it may. */
-    String refusalFor(ItemStack incoming, ItemStack displaced) {
+    public String refusalFor(ItemStack incoming, ItemStack displaced) {
         return refusalForAll(java.util.Collections.singletonList(incoming),
                 java.util.Collections.singletonList(displaced));
     }
 
     /** As {@link #refusalFor}, for a move of several parts: the sum of all of them is judged, not each alone. */
-    String refusalForAll(List<ItemStack> incoming, List<ItemStack> displaced) {
+    public String refusalForAll(List<ItemStack> incoming, List<ItemStack> displaced) {
         return askTheDoor(incoming, displaced, Door.Move.CLICK);
     }
 
     /** As {@link #refusalFor}, for a shift-click into the pack: added as the pack's own add does, tried on a copy. */
-    String refusalForShiftIn(ItemStack incoming) {
+    public String refusalForShiftIn(ItemStack incoming) {
         return askTheDoor(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
                 Door.Move.SHIFT_CLICK);
     }
 
     /** As {@link #refusalFor}, for the parts of a hand-over, put in by the pack's own add, all of them together. */
-    String refusalForHandOver(List<ItemStack> incoming) {
+    public String refusalForHandOver(List<ItemStack> incoming) {
         return askTheDoor(incoming, java.util.Collections.nCopies(incoming.size(), null), Door.Move.HAND_OVER);
     }
 
     /** As {@link #refusalFor}, for a companion's own work: a pick-up or a furnace. The owner is told once. */
-    String refusalForAJob(ItemStack incoming) {
+    public String refusalForAJob(ItemStack incoming) {
         return askTheDoor(java.util.Collections.singletonList(incoming), java.util.Collections.singletonList(null),
                 Door.Move.JOB);
     }
@@ -222,25 +222,25 @@ final class CompanionPack implements InventoryHolder {
      * that is asked. Its own free worn slot takes it as one more row, with nothing displaced; with none it goes to
      * the storage, as the pack's own add does it. Null if it may.
      */
-    String refusalForShiftClick(ItemStack incoming) {
+    public String refusalForShiftClick(ItemStack incoming) {
         return freeArmourSlotFor(incoming) == null ? refusalForShiftIn(incoming) : refusalFor(incoming, null);
     }
 
     /** Why this item may not be put on the worn slot at this index by a click on its marker; null if it may. */
-    String refusalForWearing(int index, ItemStack incoming) {
+    public String refusalForWearing(int index, ItemStack incoming) {
         ItemStack there = inventory.getItem(index);
         return refusalFor(incoming, isMarker(there) ? null : there);
     }
 
     /** Puts an item in; what found no room. If it throws, nothing went in ({@link PackStore#addWhole}). */
-    Collection<ItemStack> takeIn(ItemStack item) {
+    public Collection<ItemStack> takeIn(ItemStack item) {
         List<ItemStack> noRoom = new ArrayList<>();
         moves.run(item + " into the pack", () -> noRoom.addAll(PackStore.addWhole(inventory, SIZE, item)));
         return noRoom;
     }
 
     /** Takes out one stack that is this very piece, data and amount too, whichever slot it is in; false if none is. */
-    boolean takeOut(ItemStack piece) {
+    public boolean takeOut(ItemStack piece) {
         for (int slot : CARRIED_SLOTS) {
             if (piece.equals(inventory.getItem(slot))) {
                 inventory.setItem(slot, null);
@@ -252,12 +252,12 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** The carried slots only, every row above the worn one. */
-    ItemStack[] storage() {
+    public ItemStack[] storage() {
         return Arrays.copyOf(inventory.getContents(), STORAGE_SLOTS);
     }
 
     /** Counts a row of slots by item id, skipping empty slots and the pack's slot markers. */
-    static Stock stockOf(ItemStack[] slots) {
+    public static Stock stockOf(ItemStack[] slots) {
         Stock stock = new Stock();
         for (ItemStack item : slots) {
             if (!Items.isNothing(item) && !isMarker(item)) {
@@ -267,48 +267,48 @@ final class CompanionPack implements InventoryHolder {
         return stock;
     }
 
-    static boolean isMarker(ItemStack item) {
+    public static boolean isMarker(ItemStack item) {
         return item != null && item.hasItemMeta()
                 && (item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE)
                 || item.getItemMeta().getPersistentDataContainer().has(EARLIER_MARKER, PersistentDataType.BYTE));
     }
 
     /** Its companion is replaced and what it holds goes to the new one's: no screen or tidying writes to it again. */
-    void handedOver() {
+    public void handedOver() {
         handedOver = true;
         // What a screen put off to a later tick noted is over: it must not close or show anything of the next stay.
         number++;
     }
 
     /** What is put off to a later tick for this pack's screens is over, as the owner's quit tidies it at once. */
-    void supersedeQueued() {
+    public void supersedeQueued() {
         number++;
     }
 
     /** Its companion begins to leave by itself: from now on no click is taken, whether or not its screens close. */
-    void startsToLeave() {
+    public void startsToLeave() {
         shut = true;
         number++;
     }
 
     /** Its companion comes back: clicks are taken again. */
-    void comesBack() {
+    public void comesBack() {
         shut = false;
         number++;
     }
 
     /** True if no click may move anything in it: its companion was replaced, is leaving by itself or is put away. */
-    boolean takesNothing() {
+    public boolean takesNothing() {
         return handedOver || shut;
     }
 
     /** True if nothing goes into it or out of it now: {@link #takesNothing}, or its companion stands still. */
-    boolean movesNothing() {
+    public boolean movesNothing() {
         return takesNothing() || standstill().isPresent();
     }
 
     /** {@link GiveToOwner#give}; but while its companion stands still nothing is given, and all of it comes back. */
-    GiveToOwner.Given giveToOwner(Owner owner, ItemStack piece, Consumer<String> say) {
+    public GiveToOwner.Given giveToOwner(Owner owner, ItemStack piece, Consumer<String> say) {
         return standstill().isPresent() ? GiveToOwner.Given.nothingOf(piece) : GiveToOwner.give(owner, piece, moves, say);
     }
 
@@ -316,12 +316,12 @@ final class CompanionPack implements InventoryHolder {
      * What is put off to a later tick for this pack's screens notes this number and does nothing under another: it
      * belongs to a stay that has ended, and must not touch a screen or an item of the next.
      */
-    int number() {
+    public int number() {
         return number;
     }
 
     /** Puts an item into the worn slot at this index if it belongs there. Returns false if it does not. */
-    boolean wear(int index, ItemStack item) {
+    public boolean wear(int index, ItemStack item) {
         Worn worn = Worn.at(index);
         if (worn == null || !worn.accepts(item)) {
             return false;
@@ -331,12 +331,12 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** True if {@link #wearIfFree} would take it: asked before the move, as the answer decides who makes it. */
-    boolean hasFreeSlotFor(ItemStack item) {
+    public boolean hasFreeSlotFor(ItemStack item) {
         return !Items.isNothing(item) && freeArmourSlotFor(item) != null;
     }
 
     /** Puts a wearable item straight into its own slot, as a shift-click does for a player. */
-    boolean wearIfFree(ItemStack item) {
+    public boolean wearIfFree(ItemStack item) {
         Worn home = freeArmourSlotFor(item);
         if (home == null) {
             return false;
@@ -354,7 +354,7 @@ final class CompanionPack implements InventoryHolder {
      *
      * @return the worn slots that still hold a piece which does not belong there, for {@link #handOut}
      */
-    List<Integer> tidy() {
+    public List<Integer> tidy() {
         List<Integer> stayed = new ArrayList<>();
         if (handedOver || moves.inDoubt() || standstill().isPresent()) {
             return stayed;
@@ -393,7 +393,7 @@ final class CompanionPack implements InventoryHolder {
      * Takes what lies in this worn slot out of the pack and hands it to {@code to}, whose it is from then on, to give on
      * or to keep ({@link GiveToOwner}). If the slot throws as it is emptied, {@code to} is not asked.
      */
-    void handOut(int wornSlot, Consumer<ItemStack> to) {
+    public void handOut(int wornSlot, Consumer<ItemStack> to) {
         ItemStack piece = inventory.getItem(wornSlot).clone();
         moves.run(piece + " out of its slot, to be handed out",
                 () -> inventory.setItem(wornSlot, emptyMarker(Worn.at(wornSlot))), asItIs());
@@ -401,12 +401,12 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** What puts every carried and worn slot back as it is now: the undo of a move into, out of or within this pack. */
-    PutBack asItIs() {
+    public PutBack asItIs() {
         return ItemPlaces.slots("the pack", inventory, CARRIED_SLOTS.size());
     }
 
     /** Where what a companion wore or held went when the kit came: the worst place, if it went to several. */
-    enum Where {
+    public enum Where {
         PACK("in their pack"),
         INVENTORY("in your inventory"),
         GROUND("on the ground beside you"),
@@ -419,13 +419,13 @@ final class CompanionPack implements InventoryHolder {
             this.words = words;
         }
 
-        String words() {
+        public String words() {
             return words;
         }
     }
 
     /** What was in a worn or held slot before the kit, and where it is now. */
-    record Moved(ItemStack item, Where where, String slot) {
+    public record Moved(ItemStack item, Where where, String slot) {
     }
 
     /**
@@ -447,7 +447,7 @@ final class CompanionPack implements InventoryHolder {
      *
      * @return what was moved, for the caller to tell the owner; empty if the slots held nothing
      */
-    List<Moved> giveIronKit(Owner owner, Consumer<String> say) {
+    public List<Moved> giveIronKit(Owner owner, Consumer<String> say) {
         List<Moved> moved = new ArrayList<>();
         try {
             for (Worn worn : Worn.values()) {
@@ -541,7 +541,7 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** Bread to eat when hurt, unless the pack already has some. */
-    void giveRations() {
+    public void giveRations() {
         if (!inventory.contains(Material.BREAD)) {
             takeIn(new ItemStack(Material.BREAD, RATION_PIECES));
         }
@@ -566,7 +566,7 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** Shows the food level as the count of the gauge item, which turns to rotten flesh under the Hunger effect. */
-    void showHunger(int foodLevel, float saturation, boolean hungerEffect) {
+    public void showHunger(int foodLevel, float saturation, boolean hungerEffect) {
         GaugeReading reading = new GaugeReading(foodLevel, Math.round(saturation * 10.0F), hungerEffect);
         if (reading.equals(gaugeShown)) {
             return;
@@ -582,7 +582,7 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** Puts the worn and held items on the body. */
-    void dress(Mannequin body) {
+    public void dress(Mannequin body) {
         EntityEquipment equipment = body.getEquipment();
         for (Worn worn : Worn.values()) {
             ItemStack item = inventory.getItem(worn.index);
@@ -606,7 +606,7 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /** Gives every empty worn slot its marker, as when the tool in the hand broke. Moves nothing. */
-    void markEmptySlots() {
+    public void markEmptySlots() {
         for (Worn worn : Worn.values()) {
             if (inventory.getItem(worn.index) == null) {
                 inventory.setItem(worn.index, emptyMarker(worn));

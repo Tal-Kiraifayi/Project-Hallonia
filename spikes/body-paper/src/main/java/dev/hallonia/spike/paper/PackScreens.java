@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

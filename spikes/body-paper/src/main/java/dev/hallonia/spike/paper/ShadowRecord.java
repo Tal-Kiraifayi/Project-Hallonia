@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.core.RecordShadow;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;

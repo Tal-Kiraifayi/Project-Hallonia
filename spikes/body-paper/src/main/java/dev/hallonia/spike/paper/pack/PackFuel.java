@@ -1,4 +1,4 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Stock;
@@ -19,11 +19,11 @@ import org.bukkit.Tag;
  * @platform.neoforge fuel-kinds: ItemTags.SAPLINGS, PLANKS and LOGS_THAT_BURN, and level.fuelValues().isFuel.
  *     Not built.
  */
-final class PackFuel {
+public final class PackFuel {
     private PackFuel() {
     }
 
-    static Optional<FuelRule.Fuel> kindOf(Material material) {
+    public static Optional<FuelRule.Fuel> kindOf(Material material) {
         if (material == null || !material.isFuel()) {
             return Optional.empty();
         }
@@ -39,19 +39,19 @@ final class PackFuel {
         return Tag.LOGS_THAT_BURN.isTagged(material) ? Optional.of(FuelRule.Fuel.LOGS) : Optional.empty();
     }
 
-    static Set<FuelRule.Fuel> kindsIn(Stock stock) {
+    public static Set<FuelRule.Fuel> kindsIn(Stock stock) {
         Set<FuelRule.Fuel> kinds = EnumSet.noneOf(FuelRule.Fuel.class);
         stock.ids().forEach(id -> kindOf(Items.material(id)).ifPresent(kinds::add));
         return kinds;
     }
 
     /** The id of every kind of planks that burns, in alphabetical order. */
-    static List<String> kindsOfPlanks() {
+    public static List<String> kindsOfPlanks() {
         return Tag.PLANKS.getValues().stream().filter(Material::isFuel).map(Items::id).sorted().toList();
     }
 
     /** The first item of this kind in the stock, in alphabetical order, or null. */
-    static Material firstOf(Stock stock, FuelRule.Fuel kind) {
+    public static Material firstOf(Stock stock, FuelRule.Fuel kind) {
         return stock.ids().stream()
                 .map(Items::material)
                 .filter(material -> kindOf(material).filter(kind::equals).isPresent())

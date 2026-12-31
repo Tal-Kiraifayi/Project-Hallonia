@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
 import dev.hallonia.spike.core.WorkLines;
+import dev.hallonia.spike.paper.pack.PackStore;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;

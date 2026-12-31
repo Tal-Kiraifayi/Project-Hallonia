@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.RecordShadow;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;

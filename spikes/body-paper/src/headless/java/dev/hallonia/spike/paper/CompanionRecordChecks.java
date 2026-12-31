@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.ChangedSlots;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.Reading;
 import dev.hallonia.spike.paper.items.ItemBytes;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

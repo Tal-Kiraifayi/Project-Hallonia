@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
