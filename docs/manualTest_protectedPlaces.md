@@ -17,10 +17,44 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 
 ## Where it stands
 
+**Round 3, 2026-12-30: 12 of 23 cases passed (PP-09 on its second try), 1 is inconclusive and 10 were not run.** No
+person has played this plan. Round 3 was played in the rig described below, which differs from the plan's rig.
+
 | Result | Cases |
 |---|---|
-| Not run | 23 |
+| Pass | 11 |
+| Pass on the retry, after a failed first try | 1 (PP-09) |
+| Inconclusive | 1 (PP-13) |
+| Not run | 10 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-23) |
 | **Total** | **23** |
+
+**Round 3.** Played by an AI agent at the screen on the owner's word; no person has played it. Build: `main` at
+949ebda8. Paper 26.3 build 273, GriefPrevention 16.18.8 (the one protection plugin), an unmodded 26.3 client on the same
+machine, a direct connection, and a player who was no operator in the cases. What the console staged: GriefPrevention's
+three world modes set to Survival; the player's game mode set to survival; an administrative claim from one corner to
+the other (made with a golden shovel while the player was an operator for that step only, then taken away); the
+furnaces, trees, wheat plots and portal; and Ranger's items (an iron axe, saplings and seeds, whose numbers varied from
+job to job and were not exactly 8). In PP-15 the console moved the player through a Nether portal and back.
+
+What differs from the test rig above:
+
+- The claim is an administrator's claim, not that of another player; the plugin's refusals read "You don't have an
+  administrator's permission to ...". One account played, so PP-04 and PP-05 could not be run.
+- The world was an isolated test world with the fixtures made in it, and the report does not say that it was a copy of
+  a played world.
+- Most oaks were built by hand with console commands; some of those were missed (PP-07, PP-09;
+  [known issues](known-issues.md), HAL-CHK-30). PP-07 passed on an oak grown with bone meal.
+- No region was set up that lets you break and not place (PP-13), break logs and not leaves (PP-14), or break and not
+  pick up (PP-16).
+- The beds, PP-18 to PP-23, were not part of this round.
+- The plugin spoke to the player during the companion's work. It did not give a line for every allowed action, and no
+  record of whose action it counted was found, so whether it counts the companion's actions as the player's is not
+  verified.
+- Earlier the same day, a first attempt in the same rig was stopped before any case: the body would not stay (the plugin's
+  creative rules cancelled the body's spawn event and the companion was treated as one whose area had unloaded;
+  HAL-DEF-34). No case of it counts.
+
+The "Result" line of each case below is what round 3 showed.
 
 ## Cases
 
@@ -31,20 +65,23 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** Once in the chat: "Ada may not use the furnace here: this place is protected, or you may not build
   here." Nothing is in the furnace that was not there before, and all 8 logs are in the pack. The protection plugin's
   own message may come beside it.
-- **Result:** Not run
+- **Result:** Pass. The furnace was empty before and after, and the 8 logs stayed in the pack. One refusal from the
+  protection plugin and one of ours.
 
 ### PP-02 No screen opens
 
 - **Steps:** As PP-01, but order it on the request screen: sneak and right-click Ranger, and choose the charcoal offer.
   Watch your screen until the job has ended.
 - **Expected:** The request screen closes, and no furnace screen opens at any time. The refusal of PP-01 is told once.
-- **Result:** Not run
+- **Result:** Pass. Done with a real sneak and right-click on Ranger and the 8-log offer. The request screen closed
+  and no furnace screen opened. Two refusals from the protection plugin, one of ours; the furnace stayed empty.
 
 ### PP-03 A furnace in the open
 
 - **Steps:** With the same plugin installed, order the same at the furnace in the open.
 - **Expected:** Ranger smelts as without the plugin, and no refusal is told.
-- **Result:** Not run
+- **Result:** Pass. The furnace in the open burned and made 8 charcoal; 2 saplings and 1 charcoal were used as fuel
+  and 7 charcoal were kept. No refusal.
 
 ### PP-04 The place is claimed while the job waits
 
@@ -52,13 +89,13 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   Let another player claim the place. Type `/companion resume`.
 - **Expected:** Ranger takes nothing out and puts nothing in. The refusal is told once, and says what was put in
   before: "Put in before: 8 oak_log" and the fuel.
-- **Result:** Not run
+- **Result:** Not run: one account, and no second player to claim the place.
 
 ### PP-05 Allowed again
 
 - **Steps:** After PP-04 let the other player give you the right to use the place. Order the smelt again.
 - **Expected:** Ranger works at the furnace again, with no start of the server between.
-- **Result:** Not run
+- **Result:** Not run: one account, and no second player to give the right.
 
 ### PP-06 A tree that is not yours
 
@@ -66,13 +103,17 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** All 4 logs stand and Ranger's axe is not worn. Once in the chat, in the line that Ranger has stopped:
   "there is no tree they can cut within 16 blocks of you" and "They may not cut 1 of the trees here: this place is
   protected, or you may not build here."
-- **Result:** Not run
+- **Result:** Pass. All 4 logs stood. One refusal from the plugin and one summary naming 1 refused tree and 0 logs.
+  The axe's wear read 207 of 250 before and after.
 
 ### PP-07 A tree in the open
 
 - **Steps:** With the same plugin installed, one oak in the open. Order the same.
 - **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin. No refusal is told.
-- **Result:** Not run
+- **Result:** Pass on a grown oak. Four trunk blocks were checked on an oak grown with bone meal: 4 logs picked up,
+  the pack 8 to 12, one sapling used and the replant confirmed by a block check. A second oak in the open gave 12 to
+  16 and a sapling at its foot. No refusal. Oaks built with console commands were missed several times first
+  (HAL-CHK-30).
 
 ### PP-08 Some trees yours, some not
 
@@ -81,7 +122,8 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** The oak in the claim stands. The one in the open is felled and replanted. Told once, at the end: "they
   have the logs you asked for", and "They may not cut 1 of the trees here: this place is protected, or you may not
   build here."
-- **Result:** Not run
+- **Result:** Pass. The nearer oak in the claim stood; the one in the open was cut and replanted. One refusal from the
+  plugin and one closing line, with 4 logs collected and 1 tree refused.
 
 ### PP-09 Three trees refused
 
@@ -89,7 +131,11 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** Ranger goes to three of them and not to the fourth. All stand. One line: "Ranger has stopped gathering
   wood: they may not cut 3 of the trees here: this place is protected, or you may not build here. They picked up 0
   logs."
-- **Result:** Not run
+- **Result:** Failed on the first try, passed on the retry. Four oaks built by hand in the claim, all 16 logs stood
+  throughout. The first order visited two oaks and stopped with "no tree in range", with 0 logs.
+  After a move to a second spot with the same trees, the retry had three refusals from the plugin, one line for 3
+  refused trees and 0 logs, and no visit to a fourth. All four were within 16 blocks of both spots. No cause is
+  claimed.
 
 ### PP-10 A crop that is not yours
 
@@ -97,14 +143,15 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** The wheat stands ripe. One line: "Ranger has stopped gathering crops: there is no ripe crop they can
   harvest within 16 blocks of you. They harvested 0 plants. They may not harvest 1 of the crops here: this place is
   protected, or you may not build here."
-- **Result:** Not run
+- **Result:** Pass. The wheat stood ripe. One refusal from the plugin and one summary: 0 harvested, 1 refused.
 
 ### PP-11 Some crops yours, some not
 
 - **Steps:** One plot in the claim and two in the open. Type `/companion gather crops 3`.
 - **Expected:** The two in the open are harvested and planted again. The one in the claim stands ripe. One line at the
   end, with "They harvested 2 plants." and that they may not harvest 1 of the crops.
-- **Result:** Not run
+- **Result:** Pass. The two plots in the open were harvested and planted again; the one in the claim stood ripe. One
+  summary with 2 harvested and 1 refused. The plugin added a line of advice with a help link.
 
 ### PP-12 Three crops refused
 
@@ -112,7 +159,8 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** Ranger goes to three of them and no further. All stand ripe. One line: "Ranger has stopped gathering
   crops: they may not harvest 3 of the crops here: this place is protected, or you may not build here. They harvested
   0 plants."
-- **Result:** Not run
+- **Result:** Pass. Five ripe plots checked before and after: all stood. Three refusals from the plugin, one summary
+  with 0 harvested, and the server's log shows the stop at three.
 
 ### PP-13 Breaking allowed, planting not
 
@@ -121,14 +169,17 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** The oak is felled and nothing is planted. The saplings in the pack are as many as before, and those
   picked up under the tree. Told once: "They may not plant 1 of the saplings here: this place is protected, or you may
   not build here."
-- **Result:** Not run
+- **Result:** Inconclusive. No region that lets you break and not place was set up, and no stock was matched before
+  and after. A planting was refused once at an oak in the open, which was not expected; planting by hand at that spot
+  worked, and an oak grown there was replanted. This shows nothing about a plugin that allows breaking and refuses
+  planting.
 
 ### PP-14 Leaves refused after the tree
 
 - **Steps:** Where the plugin lets you break logs and not leaves, one oak, and no sapling in the pack. Type
   `/companion gather wood 4`. Skip it if the plugin cannot tell them apart.
 - **Expected:** The oak is felled. No line says that a tree may not be cut.
-- **Result:** Not run
+- **Result:** Not run: no separate permission for logs and leaves was set up with this plugin.
 
 ### PP-15 You are away
 
@@ -136,7 +187,10 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   another world before Ranger is at the oak. Come back, and do the same with `/companion gather crops 1`.
 - **Expected:** Nothing is broken or planted once you have left. If a line comes, it says that you are away or too
   far, and nothing of a protected place.
-- **Result:** Not run
+- **Result:** Pass. A wall slowed the approach. After each order the player was moved into a Nether portal from the
+  console and brought back the same way. Both jobs stopped with "owner too far", 0 gathered, and no word of a
+  protected place. Block checks showed the 4 logs and the ripe wheat unchanged. Earlier wood orders with an oak
+  farther away ended before the transit and do not count.
 
 ### PP-16 Items that are not yours to take
 
@@ -149,13 +203,14 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   build here." With one oak it ends for another reason, and its line adds "They may not pick up N of the items here:
   this place is protected, or you may not build here." It says that they picked up 0 logs and cut 4 more that they had
   to leave lying. No line says that a tree may not be cut.
-- **Result:** Not run
+- **Result:** Not run: no separate permission for breaking and picking up was set up with this plugin.
 
 ### PP-17 Items in the open
 
 - **Steps:** With the same plugin installed, one oak in the open. Order the same.
 - **Expected:** Ranger fells the oak, picks up 4 logs and plants a sapling, as without the plugin.
-- **Result:** Not run
+- **Result:** Pass. The oak in the open was felled, 4 logs were picked up, a sapling stood at its foot, and no refusal
+  was told.
 
 ### PP-18 The only free bed is not yours
 
@@ -164,31 +219,31 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 - **Expected:** Ranger walks to the bed once, does not lie in it, comes back and stands guard two blocks from your bed.
   They do not go to that bed again while you lie there. No line of ours comes in the chat; the protection plugin's own
   message may come once.
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-19 One bed not yours, one free
 
 - **Steps:** A free bed in the claim and one in the open, the one in the claim nearer to Ranger. Sleep in yours.
 - **Expected:** Ranger goes to the bed in the claim, does not lie in it, goes on to the one in the open and lies in it.
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-20 A free bed in the open
 
 - **Steps:** With the same plugin installed, one free bed in the open. Sleep in yours.
 - **Expected:** Ranger lies in it, as without the plugin.
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-21 Allowed on the next night
 
 - **Steps:** After PP-18 let the other player give you the right to use the bed. Get up and sleep again.
 - **Expected:** Ranger lies in that bed, with no start of the server between.
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-22 Your respawn point stays yours
 
 - **Steps:** As PP-20. Get up in the morning, set no other bed, and use `/kill` on yourself in a copy of the world.
 - **Expected:** You come back at your own bed, not at Ranger's.
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
 
 ### PP-23 The same with EssentialsX
 
@@ -196,4 +251,4 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
   it if you do not use EssentialsX.
 - **Expected:** You come back at your own bed, not at Ranger's. At Ranger's bed is a fault (LIM-27 was mended in
   pull request 516).
-- **Result:** Not run
+- **Result:** Not run: this round played PP-01 to PP-17 only, and the report says nothing of beds.
