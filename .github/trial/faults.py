@@ -35,6 +35,14 @@ BUILD_MODE = CORE + "BuildMode.java"
 LIMITS = "src/main/java/dev/hallonia/spike/paper/GameLimits.java"
 CRAFT = "src/main/java/dev/hallonia/spike/paper/CraftErrand.java"
 
+ON_THE_WAY = CORE + "DoorsOnTheWay.java"
+WAY_ROUND = CORE + "WayRound.java"
+HAND_DOOR = "src/main/java/dev/hallonia/spike/paper/HandDoor.java"
+WORLD_DOORS = "src/main/java/dev/hallonia/spike/paper/WorldDoors.java"
+SERVER_DOORS = "src/main/java/dev/hallonia/spike/paper/CompanionDoors.java"
+BLOCK_TERRAIN = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
+STEERING = "src/main/java/dev/hallonia/spike/paper/FollowSteering.java"
+
 # What the results say of a scene whose limit is not kept: the table is used, or the whole tree is cut.
 TABLE_USED = r'in the pack 1 pickaxes, 0 planks, 0 sticks'
 TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
@@ -107,6 +115,90 @@ STARTS = {
              'FAIL', TABLE_USED),
             ("The spawn's protection is never asked: a tree", 'tree_in_spawn_protection_stands_and_the_owner_is_told_once',
              'FAIL', TREE_CUT),
+        ],
+    },
+    # Doors and fence gates (#45, branch feat/45-doors-step3): d24 to d26. In d24 nothing is ever closed again, so every
+    # check that waits for a door to shut fails with it; only those named for it are proofs.
+    'd24': {
+        'run': 1,
+        'edits': [
+            (SERVER_DOORS, "        opened.tick(companions);\n", ""),
+            (ON_THE_WAY, "FORBIDDEN_FOR_TICKS = 6_000;", "FORBIDDEN_FOR_TICKS = 60;"),
+        ],
+        'proofs': [
+            ("No door is closed behind anybody", 'follow_opens_a_door_its_owner_may_use', 'FAIL',
+             r'^timed out; .*the door opened 1 and shut 0 times.*questions: 1 allowed, 0 refused'),
+            ("No door is closed behind anybody: the body was brought away", 'door_closed_when_the_body_goes', 'FAIL',
+             r'^timed out; .*the door opened 1 and shut 0 times'),
+            ("A refused door is asked about again after three seconds", 'follow_leaves_a_cancelled_door_shut', 'FAIL',
+             r'questions: 0 allowed, ([2-9]|\d\d+) refused'),
+        ],
+    },
+    'd25': {
+        'run': 2,
+        'edits': [
+            (ASKED, "item == Material.GOLDEN_SHOVEL ||", "item == Material.GOLDEN_SHOVEL || item == Material.STICK ||"),
+            (WORLD_DOORS, "places.canBeAskedAbout(door) && places.mayGoOnUsing(door)", "places.canBeAskedAbout(door)"),
+            (STEERING, "        wayRound.askDoorsAgain();\n", ""),
+            (WORLD_DOORS, "gate.setFacing(walking);", "gate.setFacing(gate.getFacing());"),
+            (SERVER_DOORS, "if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {",
+             "if (event.getAction() == Action.LEFT_CLICK_BLOCK) {"),
+            (WORLD_DOORS, "? Space.TAKEN : Space.FREE;", "? Space.FREE : Space.FREE;"),
+            (BLOCK_TERRAIN, "\n                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >="
+             " FLOOR_UNDER_A_GATE));", ");"),
+            (WORLD_DOORS, "        block.setBlockData(moved, true);\n",
+             "        block.setBlockData(moved, true);\n"
+             "        for (BlockFace side : open ? List.of(BlockFace.NORTH, BlockFace.SOUTH) : List.<BlockFace>of()) {\n"
+             "            HandDoor.in(block.getRelative(side)).filter(HandDoor::isShut)\n"
+             "                    .ifPresent(other -> other.lower().setBlockData(other.asIf(true), true));\n"
+             "        }\n"),
+        ],
+        'proofs': [
+            ("A stick in the owner's hand is a tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
+             r'^timed out; .*the door opened 0 and.*questions: 0 allowed, 0 refused'),
+            ("A spectator's click is a refusal", 'follow_leaves_a_door_shut_while_its_owner_is_away', 'FAIL',
+             r'^timed out; .*the door opened 0 and.*owner told: \[Ranger may not open a door on the way to you: '),
+            ("\"come\" forgets no refusal", 'follow_asks_again_at_a_refused_door_after_come', 'FAIL',
+             r'^timed out; .*the door opened 0 and.*questions: 0 allowed, 1 refused'),
+            ("A gate opens towards the body", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
+             r'^opened away from the body: false; .*the door opened 1 and shut 1 times'),
+            ("The owner's own click is not heard", 'door_its_owner_left_open_is_shut_behind_the_companion', 'FAIL',
+             r'^timed out; .*the door opened 1 and shut 0 times'),
+            ("The space a door fills is always free", 'door_does_not_close_on_a_body', 'FAIL',
+             r'^the animal stood there from tick \d+ to \d+; shut 1 ticks later'),
+            ("A gate with no floor under it is read as opened", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
+             r'two gates one on the other, into it: room across yes \(no expected\) \(not as expected\)'
+             r'.*a gate at the height of the head, into it: room across yes \(no expected\) \(not as expected\)'),
+            ("The leaf beside the door is opened too", 'follow_opens_one_leaf_of_a_double_door', 'FAIL',
+             r'^the other leaf moved: true'),
+        ],
+    },
+    'd26': {
+        'run': 3,
+        'edits': [
+            (WORLD_DOORS, "        boolean allowed = places.mayUse(door);\n",
+             "        boolean allowed = places.mayUse(door);\n        if (!allowed) {\n"
+             "            return Opening.FORBIDDEN;\n        }\n"),
+            (WAY_ROUND, "(mode == Mode.NO_WAY || mode == Mode.BEHIND) && keptOutByADoor",
+             "mode == Mode.NO_WAY && keptOutByADoor"),
+            (HAND_DOOR, "Tag.WOODEN_DOORS.isTagged(kind) ||", "Tag.DOORS.isTagged(kind) ||"),
+            (WORLD_DOORS, "open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE", "GameEvent.BLOCK_OPEN"),
+            (ASKED, " || Tag.ITEMS_SIGNS.isTagged(item)", ""),
+        ],
+        'proofs': [
+            ("The door is not looked at again after a no", 'follow_goes_through_a_door_a_plugin_opened_itself', 'FAIL',
+             r'^timed out; .*the door opened 1 and shut 0 times.*questions: 0 allowed, 1 refused'),
+            ("Behind a refused door with the owner far off, only \"cannot keep up\" is said",
+             'follow_asks_again_at_a_refused_door_after_come', 'FAIL',
+             r'^called at tick \d+, came: true; .*owner told: \[Ranger cannot keep up with you'),
+            ("Copper and iron doors are opened too", 'follow_leaves_copper_and_iron_doors_shut', 'FAIL',
+             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
+            ("Copper and iron doors are read as opened too", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
+             r'COPPER_DOOR, into it: room across yes \(no expected\) \(not as expected\)'),
+            ("The game hears of an opening as the gate shuts", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
+             r'^opened away from the body: true; the game heard '),
+            ("A sign in the owner's off hand is no tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
+             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
         ],
     },
 }
