@@ -35,9 +35,9 @@ import java.util.function.Supplier;
  * @param <B> the adapter's handle to one body
  */
 public final class BodyPresence<B extends BodyLife & BodyState> {
-    /** Logged once, on the suspect loss that first slows a run of them (decision 10). */
     /** The log line for an unloaded body starts with this; the headless checks match by it. */
     public static final String UNLOADED_PREFIX = "unloaded with its chunk";
+    /** Logged once, on the suspect loss that first slows a run of them (decision 10). */
     public static final String SLOWED_LINE =
             "its body keeps reading as gone where it stands: the next body waits, longer each time, until one stays";
     /** Logged once, when a slowed run ends because a body stayed 100 ticks (decision 10). */

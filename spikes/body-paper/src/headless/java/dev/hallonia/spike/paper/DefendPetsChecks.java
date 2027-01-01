@@ -1,7 +1,7 @@
 package dev.hallonia.spike.paper;
 
-import java.util.ArrayList;
 import dev.hallonia.spike.core.Fight;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
