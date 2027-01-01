@@ -1,9 +1,11 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.SessionCompanion;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,9 +14,12 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * The play start's four handlers, each passing one game event to the session and doing nothing else.
+ * The play start's four handlers, each passing one game event to the session, and the tick and the stop to the doors
+ * after it, whatever the session threw; they do nothing else.
  *
  * @param session the play start's one session
+ * @param doors the doors its companions open; ticked after them, and stopped once their bodies are gone, which would
+ *     keep a door open
  * @platform.neoforge session-events: On NeoForge.EVENT_BUS: PlayerEvent.PlayerLoggedInEvent builds a PlayerOwner and
  *     calls joined (posted last in PlayerList#placeNewPlayer, after the player is added to its level);
  *     PlayerLoggedOutEvent calls left (posted first in PlayerList#remove, while the player is still in its level);
@@ -63,7 +68,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
  *     staged on the mod.
  */
-record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session, SessionLog log) {
+record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session, CompanionDoors doors,
+        SessionLog log) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));
@@ -89,10 +95,10 @@ record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> sessi
     }
 
     void onServerTick(ServerTickEvent.Post event) {
-        session.tick();
+        EachTried.all(List.of(session::tick, doors::tick));
     }
 
     void onServerStopping(ServerStoppingEvent event) {
-        session.stopping();
+        EachTried.all(List.of(session::stopping, doors::stop));
     }
 }

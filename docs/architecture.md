@@ -848,9 +848,10 @@ Paper: it asks `ProtectedPlaces.mayUse` in the owner's name and looks again afte
 wait here (the owner is away, a spectator, or holds a claim tool or a sign), or refused: then the route is given
 up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10
 ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
-`CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all
-companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
-Tested, GitHub server run 166 at c7d18158, 2026-12-31.
+`ServerDoors` holds both for the server, and the steps of one opening are `AskedDoor`'s. On Paper `CompanionDoors`
+hears which doors the owners click, and `DemoMode` ticks it after all companions; on the mod a class of the same name
+does both over `LevelDoors`, ticked by `DemoEvents` ([doors-and-gates-design.md](doors-and-gates-design.md)). On Paper
+Tested, GitHub server run 166 at c7d18158, 2026-12-31; on the mod Tested, GitHub run 53077029701.
 
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
 game's rules for a walking mob (jump height 1.125, a drop of at most 3, no cutting corners) and adds Hallonia's own:
@@ -965,6 +966,16 @@ classDiagram
         +open(Place, Cell) Opening
         +close(Place) void
     }
+    class AskedDoor {
+        <<interface>>
+        +openAsItsOwner() Opening
+    }
+    class ServerDoors {
+        +forOneOf(Doors) DoorsOnTheWay
+        +clicked(UUID, Place) void
+        +tick(Map, List~Companion~) void
+        +stop() void
+    }
     class WorldDoors
     class CompanionDoors
     class ReachablePlace {
@@ -1077,8 +1088,10 @@ classDiagram
     OpenedDoors ..> Doors
     OwnerPassages ..> OpenedDoors
     Doors <|.. WorldDoors
-    CompanionDoors *-- OpenedDoors
-    CompanionDoors *-- OwnerPassages
+    WorldDoors ..> AskedDoor
+    ServerDoors *-- OpenedDoors
+    ServerDoors *-- OwnerPassages
+    CompanionDoors *-- ServerDoors
     ReachablePlace ..> StandingPlace
     ReachablePlace ..> Terrain
     ReachablePlace ..> NearbyCells
@@ -1244,6 +1257,8 @@ Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
 [DoorsOnTheWay](../core/src/main/java/dev/hallonia/spike/core/DoorsOnTheWay.java),
 [OpenedDoors](../core/src/main/java/dev/hallonia/spike/core/OpenedDoors.java),
 [OwnerPassages](../core/src/main/java/dev/hallonia/spike/core/OwnerPassages.java),
+[AskedDoor](../core/src/main/java/dev/hallonia/spike/core/AskedDoor.java),
+[ServerDoors](../core/src/main/java/dev/hallonia/spike/core/ServerDoors.java),
 [HandDoor](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/HandDoor.java),
 [WorldDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/WorldDoors.java),
 [CompanionDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/CompanionDoors.java),
@@ -2287,23 +2302,24 @@ topics seen in those files):
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 4, 1, 2, 2, 1 | `attack-attribute`, `body-refused` (NeoForge: in `MannequinMaker`), `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
-| `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge, in the mod's `MannequinBody` and `InputWalker`: `way-round`, `jump-when-blocked`, `walk`, `sprint-like-a-player` and `keep-up-reach` tested headless (GitHub run 53073703827, 5 of 5; swimming up, ice and the pace in water and air included); `turn` built, not tested headless; `put-body` and `refusal-clock` Not built) |
-| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 10, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place`, `standing-within-a-chunk` and `way-terrain-opened` Not built) |
-| `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
-| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `InputWalker`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 11, 2, 5, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`, and for the walking `way-round`, `push-once-per-age`, `keep-up-reach`, `turn`, `jump-when-blocked`, `walk`, `sprint-like-a-player`; built, and tested headless but for `owner` against a real player, `push-once-per-age` and `turn`; `walk`, `jump-when-blocked`, `sprint-like-a-player` and `keep-up-reach` Tested in GitHub run 53073703827 |
+| `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge, in the mod's `MannequinBody` and `InputWalker`: `way-round`, `jump-when-blocked`, `walk`, `sprint-like-a-player` and `keep-up-reach` tested headless (GitHub run 53073703827, and 53077029701 with shut doors read as opened, 5 of 5 each; swimming up, ice and the pace in water and air included); `turn` built, not tested headless; `refusal-clock` built in its `CompanionDoors` and tested headless, GitHub run 53077029701; `put-body` Not built) |
+| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 10, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell` and `way-terrain-opened` built, in `LevelTerrain`, the last tested headless, GitHub run 53077029701; `standing-place` and `standing-within-a-chunk` Not built) |
+| `LevelTerrain` (NeoForge) | 5 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, `way-terrain-opened`, all built, the last tested headless, GitHub run 53077029701 |
+| `HandDoor`, `LevelDoors`, `CompanionDoors`, `DoorChecks` (NeoForge) | 1, 7, 2, 1 | `hand-doors`, `doors`, `listener-throws`, `owner-opens-a-door`, `refusal-clock`, and, for a door only, `protected-places`, `spawn-protection`, `game-mode-limits`, `held-tools`; `stand-in-player`; built, and tested headless in GitHub run 53077029701 but for `spawn-protection` and a real protection mod |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `InputWalker`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 11, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`, and for the walking `way-round`, `push-once-per-age`, `keep-up-reach`, `turn`, `jump-when-blocked`, `walk`, `sprint-like-a-player`; built, and tested headless but for `owner` against a real player, `push-once-per-age` and `turn`; `walk`, `jump-when-blocked`, `sprint-like-a-player` and `keep-up-reach` Tested in GitHub run 53073703827, the maker's `listener-throws` in 53077029701 |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
-| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: Not built) |
+| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: built in the mod's `HandDoor`, `LevelDoors` and `CompanionDoors`, Tested headless, GitHub run 53077029701) |
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
-| `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: Not built) |
+| `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: built for doors only, in `LevelDoors`) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 8, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `CompanionPlugin` | 6 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: `per-tick` built, `way-turn` built in `RunningServer`, not tested headless; the others Not built) |
-| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: Not built), `chunk-unload-by-scene`, `chunk-full-by-scene` |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: only `stand-in-player`, in `DoorChecks`), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
 | `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |

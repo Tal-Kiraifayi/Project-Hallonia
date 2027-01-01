@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper.world;
 
+import dev.hallonia.spike.core.AskedDoor;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Position;
@@ -25,9 +26,8 @@ import org.bukkit.util.Vector;
 /**
  * The core's {@link Doors} over the server's worlds. Before one is opened the companion's owner is asked for
  * ({@link ProtectedPlaces#mayUse}, on its lower half), as for every block a companion uses; closing asks nobody, as the
- * server asks nobody when a villager closes one. Then it looks again, since other plugins ran inside the question: a
- * door that stands open now is open, also if the answer was no, as BlockLocker refuses the click and opens the door
- * itself. A door in a chunk that is not loaded is none, and nothing is loaded to ask.
+ * server asks nobody when a villager closes one. Then it looks again ({@link AskedDoor}): BlockLocker refuses the
+ * click and opens the door itself. A door in a chunk that is not loaded is none, and nothing is loaded to ask.
  *
  * <p>Nobody is asked, and the door stays shut, while the owner is offline or in another world, is a spectator,
  * is dead ({@link ProtectedPlaces#ignoresClicks}) or holds something that a click would use
@@ -39,8 +39,8 @@ import org.bukkit.util.Vector;
  *     1, pitch 0.9 to 1, and World#sendGameEvent with BLOCK_OPEN or BLOCK_CLOSE, with no entity as its source. The
  *     space of a closed door is World#getNearbyEntities in the boxes of BlockData#getCollisionShape. Not run yet:
  *     Hypothesis.
- * @platform.neoforge doors: DoorBlock#setOpen and a gate's own state, with the owner's ServerPlayer asked first. Not
- *     built.
+ * @platform.neoforge doors: DoorBlock#setOpen and a gate's own state, with the owner's ServerPlayer asked first, in
+ *     the mod's LevelDoors. Tested headless on the mod (GitHub run 53077029701).
  */
 final class WorldDoors implements Doors {
     private final Supplier<Optional<ProtectedPlaces>> owner;
@@ -77,28 +77,37 @@ final class WorldDoors implements Doors {
     public Opening open(Place place, Cell cameFrom) {
         Block door = blockAt(place).orElse(null);
         ProtectedPlaces places = owner.get().orElse(null);
-        if (door == null || places == null || !canAnswerNow(places, door)) {
-            return Opening.NOT_NOW;
-        }
-        boolean allowed = places.mayUse(door);
-        Optional<HandDoor> after = at(place);
-        if (after.isEmpty()) {
-            return Opening.NOT_NOW; // A listener took it away: what stands there now is looked at on the next tick.
-        }
-        if (after.get().isShut()) {
-            if (!allowed) {
-                // An owner who went while they were asked has refused nothing.
-                return canAnswerNow(places, door) ? Opening.FORBIDDEN : Opening.NOT_NOW;
-            }
-            swing(after.get(), true, walkingFrom(cameFrom, place.cell()));
-        }
-        return Opening.opened(door.getBlockData().getAsString());
+        return door == null || places == null ? Opening.NOT_NOW
+                : new Asked(place, door, places, cameFrom).openAsItsOwner();
     }
 
-    /** A spectator may open nothing for now, which says nothing of this door. */
-    private static boolean canAnswerNow(ProtectedPlaces places, Block door) {
-        return places.canBeAskedAbout(door) && places.mayGoOnUsing(door) && !places.ignoresClicks()
-                && !places.holdsWhatAClickUses();
+    private record Asked(Place place, Block door, ProtectedPlaces places, Cell cameFrom) implements AskedDoor {
+        /** A spectator and a dead owner may open nothing for now, which says nothing of this door. */
+        @Override
+        public boolean canBeAskedNow() {
+            return places.canBeAskedAbout(door) && places.mayGoOnUsing(door)
+                    && !places.ignoresClicks() && !places.holdsWhatAClickUses();
+        }
+
+        @Override
+        public boolean mayUse() {
+            return places.mayUse(door);
+        }
+
+        @Override
+        public Now look() {
+            return at(place).map(now -> now.isShut() ? Now.SHUT : Now.OPEN).orElse(Now.GONE);
+        }
+
+        @Override
+        public void swingOpen() {
+            at(place).ifPresent(shut -> swing(shut, true, walkingFrom(cameFrom, place.cell())));
+        }
+
+        @Override
+        public String data() {
+            return door.getBlockData().getAsString();
+        }
     }
 
     @Override

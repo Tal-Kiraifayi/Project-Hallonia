@@ -2,17 +2,19 @@ package dev.hallonia.spike.core;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
- * its owner's sneaking. It does not open doors, fight, carry a pack or eat, so it may always sprint; it answers no
- * command, and it does not come back after a death: a dead companion stays gone until their owner leaves and joins
- * again, the dead body referenced and its id held until the owner leaves, a throw takes the companion out, or the
- * server stops. A companion whose tick keeps throwing is given a new body where it stands, and if that does not help, a
- * new companion takes its place ({@link BodyReset}).
+ * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}). It does not fight,
+ * carry a pack or eat, so it may always sprint; it answers no command, and it does not come back after a death: a dead
+ * companion stays gone until their owner leaves and joins again, the dead body referenced and its id held until the
+ * owner leaves, a throw takes the companion out, or the server stops. A companion whose tick keeps throwing is given a
+ * new body where it stands, and if that does not help, a new companion takes its place ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
@@ -29,6 +31,9 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     private boolean asksToBeReplaced;
     /** Made with each body ({@link BodyChangesHere#bodyMade}): null until the first. */
     private Steering steering;
+    /** What gives each body's steering this companion's part in the doors; nothing until it has one. */
+    private Consumer<Steering> doorsFor = made -> {
+    };
 
     private SessionCompanion(String name, Owner owner, Ground ground, WayTurns turns, BodyMaker<B> maker,
             Consumer<B> onBodyMade, Consumer<String> say, BodyTrouble trouble) {
@@ -200,6 +205,29 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         return Optional.ofNullable(steering);
     }
 
+    /**
+     * From now on it opens the wooden doors and fence gates on its way, as its owner may; until then none. What it was
+     * refused is this companion's, and a new body goes on with it.
+     *
+     * @param serverTickNow one count of ticks for all worlds ({@link Steering#opensDoors})
+     */
+    public void opensDoors(DoorsOnTheWay itsDoors, LongSupplier serverTickNow) {
+        doorsFor = made -> made.opensDoors(itsDoors, serverTickNow);
+        steering().ifPresent(doorsFor);
+    }
+
+    /**
+     * Where it is on its way, for the doors that are closed behind it; empty with no living body in the world. An owner
+     * has one companion, so it is known there by its owner's id. It names them as followed only while it follows them.
+     */
+    public Optional<OpenedDoors.Companion> onTheirWay(UUID ownerId) {
+        return presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).map(body -> {
+            WayRound.Heading heading = steering.heading();
+            return new OpenedDoors.Companion(ownerId, body.standing().at(), heading.from(), heading.to(),
+                    heading.ahead(), stance.isFollowing() ? Optional.of(ownerId) : Optional.empty());
+        });
+    }
+
     /** What a body's coming and going means for the rest of the companion: its steering, and the platform's part. */
     private final class BodyChangesHere implements BodyPresence.BodyChanges<B> {
         private final Ground ground;
@@ -219,6 +247,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         @Override
         public void bodyMade(B body) {
             steering = new Steering(body, ground, () -> true, turns);
+            doorsFor.accept(steering);
             onBodyMade.accept(body);
         }
 

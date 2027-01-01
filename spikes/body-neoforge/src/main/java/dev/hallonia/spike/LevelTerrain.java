@@ -1,8 +1,10 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.Terrain;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle of a
@@ -28,7 +31,8 @@ import net.minecraft.world.phys.AABB;
  *     headless (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
  *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
  *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route). The same sweep from where a body
- *     stands (hasRoomFrom): not run yet.
+ *     stands (hasRoomFrom): Tested headless by way_terrain_closed_door_beside_the_way
+ *     (GitHub run 53077029701).
  * @platform.neoforge way-terrain-chunk: FullChunks.isFull for the column's chunk before a block is read (isLoaded):
  *     ServerChunkCache#getChunkNow, true only once the full chunk is there, as Paper's World#isChunkLoaded; it never
  *     loads and never waits, and a chunk ticketed for full load and still loading is refused (26.3 source). A chunk the
@@ -44,9 +48,11 @@ import net.minecraft.world.phys.AABB;
  *     a chunk ticketed for full load and not yet full, and none waits for it). The skip of an unloaded column of the
  *     hull that lies 0.002 or more clear of the sweep, so that a footprint entering it by a hair is refused:
  *     terrain_room_beside_an_unloaded_chunk, its first two queries Tested here in GitHub run 52097595314 (5 of 5), its
- *     third query (a footprint entering the column by a hair) not run on the mod yet (Hypothesis; Tested on Paper in one
- *     local run). Known limit: where the body's outer 0.001 reaches beyond the hull, this method does not look at that
- *     extra column, as before; the body's edge can reach up to 0.001 into a column not loaded, and no block is read there.
+ *     third query (a footprint entering the column by a hair) Tested here in GitHub run 53077029701 (5 of 5: refused,
+ *     the chunk still not loaded; Tested on Paper in one local run). Known limit: where the body's outer 0.001 reaches
+ *     beyond the hull, this method does not look at that
+ *     extra column, as before; the body's edge can reach up to 0.001 into a column not loaded, and no block is read
+ *     there.
  */
 final class LevelTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
@@ -78,15 +84,42 @@ final class LevelTerrain implements Terrain {
     private static final double HOLDING = HALF_WIDTH;
     /**
      * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
-     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes,
+     * 26.1.2
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
+    /**
+     * How high the block under a gate holds a body, at the least, for the gate to be read as opened: a slab. A body on
+     * a slab, on farmland or on a dirt path has its feet in that block, and the gate in the cell above them.
+     */
+    private static final double FLOOR_UNDER_A_GATE = 0.5;
 
     private final ServerLevel level;
+    /** The doors to read as they stand, all others being read as opened; empty if every one is read as it stands. */
+    private final Optional<Set<Doors.Place>> asTheyStand;
 
     LevelTerrain(ServerLevel level) {
+        this(level, Optional.empty());
+    }
+
+    private LevelTerrain(ServerLevel level, Optional<Set<Doors.Place>> asTheyStand) {
         this.level = level;
+        this.asTheyStand = asTheyStand;
+    }
+
+    /**
+     * The level as if every shut wooden door and fence gate ({@link HandDoor}) stood open, but for these. An open leaf
+     * is in the way at the side of its cell, as it is in the level. One with no floor under it is read as it stands,
+     * since a body does not walk through it at its feet, where {@link dev.hallonia.spike.core.DoorsOnTheWay} opens: a
+     * gate at the height of a head, or the upper one of two.
+     *
+     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set, at the block's
+     *     place; no block is changed. Tested headless by way_terrain_opened_wooden_door_is_a_way (GitHub run
+     *     53077029701).
+     */
+    static LevelTerrain asIfOpened(ServerLevel level, Set<Doors.Place> butFor) {
+        return new LevelTerrain(level, Optional.of(butFor));
     }
 
     @Override
@@ -134,7 +167,8 @@ final class LevelTerrain implements Terrain {
     /**
      * True if this block is the water block itself, not a block holding water.
      *
-     * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after the loaded test;
+     * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after the loaded
+     * test;
      *     the twin of Paper's Material.WATER. Tested headless (way_terrain_floats_at_a_water_surface).
      */
     @Override
@@ -174,7 +208,23 @@ final class LevelTerrain implements Terrain {
      */
     @Override
     public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        if (asTheyStand.isPresent() && dx != 0 && dz != 0 && isADoorShutRoundTheCorner(x, z, dx, dz, feet)) {
+            return false;
+        }
         return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
+    }
+
+    /** A body goes straight through a doorway: a shut one in either cell of the step, or at either corner, bars it. */
+    private boolean isADoorShutRoundTheCorner(int x, int z, int dx, int dz, double feet) {
+        int y = (int) Math.floor(feet + TOUCHING);
+        return isADoorShutAt(x, y, z) || isADoorShutAt(x + dx, y, z + dz) || isADoorShutAt(x + dx, y, z)
+                || isADoorShutAt(x, y, z + dz);
+    }
+
+    /** At the feet, or in the cell above them, as over a dirt path. */
+    private boolean isADoorShutAt(int x, int y, int z) {
+        return isLoaded(x, z) && (HandDoor.in(level, new BlockPos(x, y, z)).filter(HandDoor::isShut).isPresent()
+                || HandDoor.in(level, new BlockPos(x, y + 1, z)).filter(HandDoor::isShut).isPresent());
     }
 
     /**
@@ -188,15 +238,18 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to
+     * another.
      * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
-     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it: the start's and the end's
+     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it:
+     * the start's and the end's
      * columns, and across a one-cell corner the two beside them too, which can lie in a chunk that is neither the
      * start's nor the end's where four chunks meet. Among the columns of that hull (the footprint's, {@code halfWidth}
      * each side), one that is not loaded is passed over, nothing in it read (issue #237), only if it lies clear of the
      * sweep by {@link #UNLOADED_MARGIN} across the line of the move; one that is loaded is read as any other. Where the
      * outer {@link #TOUCHING} of the body reaches beyond the hull, this method does not look at that extra column, as
-     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door refuses
+     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door
+     * refuses
      * room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
      * one that a piston is moving reaches into the next.
      */
@@ -217,11 +270,10 @@ final class LevelTerrain implements Terrain {
                 boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, TOUCHING);
                 for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
                     BlockPos pos = new BlockPos(bx, by, bz);
-                    BlockState block = level.getBlockState(pos);
-                    if (isEntered && isClosedDoor(block)) {
+                    if (isEntered && isClosedDoor(pos)) {
                         return false;
                     }
-                    for (AABB local : block.getCollisionShape(level, pos).toAabbs()) {
+                    for (AABB local : shapeOf(pos).toAabbs()) {
                         if (isInSweep(local.move(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ, TOUCHING)) {
                             return false;
                         }
@@ -273,7 +325,7 @@ final class LevelTerrain implements Terrain {
      * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
      */
     private OptionalDouble floorFor(BlockPos here) {
-        if (isHarmful(here) || isClosedDoor(level.getBlockState(here))) {
+        if (isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
         double inHere = holdingTop(here);
@@ -294,7 +346,7 @@ final class LevelTerrain implements Terrain {
     /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
     private double holdingTop(BlockPos pos) {
         double top = 0.0;
-        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+        for (AABB box : shapeOf(pos).toAabbs()) {
             if (holds(box)) {
                 top = Math.max(top, box.maxY);
             }
@@ -314,7 +366,8 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two
+     * heights.
      * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
      * a wall under a carpet.
      */
@@ -325,7 +378,7 @@ final class LevelTerrain implements Terrain {
         }
         for (int y = lowest; y < top; y++) {
             BlockPos pos = new BlockPos(x, y, z);
-            if (isHarmful(pos) || isClosedDoor(level.getBlockState(pos)) || collides(pos, bottom, top)) {
+            if (isHarmful(pos) || isClosedDoor(pos) || collides(pos, bottom, top)) {
                 return false;
             }
         }
@@ -336,7 +389,7 @@ final class LevelTerrain implements Terrain {
     private boolean collides(BlockPos pos, double bottom, double top) {
         AABB body = new AABB(0.5 - HALF_WIDTH, bottom - pos.getY(), 0.5 - HALF_WIDTH,
                 0.5 + HALF_WIDTH, top - pos.getY(), 0.5 + HALF_WIDTH);
-        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+        for (AABB box : shapeOf(pos).toAabbs()) {
             if (box.intersects(body)) {
                 return true;
             }
@@ -344,9 +397,31 @@ final class LevelTerrain implements Terrain {
         return false;
     }
 
-    private static boolean isClosedDoor(BlockState block) {
+    private boolean isClosedDoor(BlockPos pos) {
+        BlockState block = level.getBlockState(pos);
         return block.is(BlockTags.DOORS) && block.hasProperty(BlockStateProperties.OPEN)
-                && !block.getValue(BlockStateProperties.OPEN);
+                && !block.getValue(BlockStateProperties.OPEN) && readAsOpened(pos).isEmpty();
+    }
+
+    /** What a body collides with in this block; of a door read as opened, its open shape. */
+    private VoxelShape shapeOf(BlockPos pos) {
+        return readAsOpened(pos).map(door -> door.asIf(true)).orElseGet(() -> level.getBlockState(pos))
+                .getCollisionShape(level, pos);
+    }
+
+    /** The shut door or gate this block is a half of, if this terrain reads it as if it stood open. */
+    private Optional<HandDoor> readAsOpened(BlockPos pos) {
+        return asTheyStand.flatMap(butFor -> HandDoor.in(level, pos).filter(HandDoor::isShut)
+                .filter(door -> !butFor.contains(LevelDoors.placeOf(level, door.lower())))
+                .filter(door -> isFloorUnderAGate(door.lower().below())));
+    }
+
+    /**
+     * True if what is under a gate holds a body as high as a slab, or is water, where a body floats with its feet half
+     * a block up, as {@link #standingHeight} reads the same cell with no gate over it (an irrigated farm's gate).
+     */
+    private boolean isFloorUnderAGate(BlockPos under) {
+        return isWater(under) || holdingTop(under) >= FLOOR_UNDER_A_GATE;
     }
 
     /**

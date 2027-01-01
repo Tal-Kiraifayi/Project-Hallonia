@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -27,7 +28,8 @@ import net.minecraft.world.level.storage.TagValueInput;
  * @platform.neoforge not-saved: No per-entity "not saved" member in 26.3: Entity#shouldBeSaved turns only on the
  *     removal reason, a passenger and a single-player vehicle, and EntityType#canSerialize is per type (26.3 source); a
  *     body is saved with its chunk like any mannequin (Tested on 26.3). The mod keeps the ids it holds instead (the
- *     core's HeldBodies, which this maker fills), and refuses at entry a tagged mannequin that comes from a save or whose id it does not hold (body-entry),
+ *     core's HeldBodies, which this maker fills), and refuses at entry a tagged mannequin that comes from a save or
+ *     whose id it does not hold (body-entry),
  *     so the saved copy does not come back. The maker drops a body's id on every way out that does not add the body
  *     (Read). At an ordinary stop the session takes every body out before the chunks are saved; a crash posts no
  *     stopping event, so the bodies are then saved with their chunks and refused at the next start (Read, 26.3 and
@@ -44,8 +46,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * the game's own random one, never set. A place in a level that is not loaded is refused with an
      * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error. On every
      * way out that does not add the body, the level refusing it or the add throwing, its id is dropped again, so no id
-     * stays held for a body nothing can take out. A body the level refuses is the answer empty, not a throw. Nothing
-     * headless makes the game's add throw: Read, not tested.
+     * stays held for a body nothing can take out. A body the level refuses is the answer empty, not a throw.
      *
      * @platform.neoforge body-refused: ServerLevel#addFreshEntity answers false when an EntityJoinLevelEvent listener
      *     cancelled the event; the entity is then in no section and not set removed. A body that entered and was
@@ -76,16 +77,40 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         Companions.mark(mannequin);
         mannequin.setCustomName(Component.literal(name));
         mannequin.setCustomNameVisible(true);
+        return isAdded(mannequin, () -> level.addFreshEntity(mannequin))
+                ? Optional.of(new MannequinBody(mannequin, held)) : Optional.empty();
+    }
+
+    /**
+     * Whether its level took the body, which is held from before it is added. If adding it throws, it is taken out
+     * again and the throw goes on: the next try would otherwise stand a second body beside it. Apart so that a check
+     * can throw once the body is in its level (mannequin_out_again_when_adding_it_throws).
+     *
+     * @platform.neoforge listener-throws: EntityJoinLevelEvent is posted before the level takes the body, but
+     *     PlayerEvent.StartTracking after, for each player near it (ChunkMap#addEntity, ServerEntity#addPairing; 26.3
+     *     and NeoForge source), and the bus passes a listener's throw on (LevelDoors). Tested headless with a throw
+     *     that the check
+     *     stages after the level has the body (mannequin_out_again_when_adding_it_throws, GitHub run 53077029701): the
+     *     body is removed, not found by its level and not held. A real StartTracking listener: not run, Hypothesis.
+     */
+    boolean isAdded(Mannequin mannequin, BooleanSupplier adding) {
         held.add(mannequin.getUUID());
         boolean added = false;
         try {
-            added = level.addFreshEntity(mannequin);
+            added = adding.getAsBoolean();
+            return added;
+        } catch (RuntimeException | Error threw) {
+            try {
+                mannequin.discard();
+            } catch (RuntimeException whileTakingOut) {
+                threw.addSuppressed(whileTakingOut);
+            }
+            throw threw;
         } finally {
             if (!added) {
                 held.drop(mannequin.getUUID());
             }
         }
-        return added ? Optional.of(new MannequinBody(mannequin, held)) : Optional.empty();
     }
 
     /**

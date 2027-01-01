@@ -19,7 +19,8 @@ import org.bukkit.block.data.type.Door;
  * @param data what stands in {@code half}
  * @platform.paper hand-doors: Tag.WOODEN_DOORS and Tag.FENCE_GATES with Openable; Door#getHalf for its lower half. Read
  *     in the API of 26.3 build 273; not run yet: Hypothesis.
- * @platform.neoforge hand-doors: BlockTags.WOODEN_DOORS and BlockTags.FENCE_GATES. Not built.
+ * @platform.neoforge hand-doors: BlockTags.WOODEN_DOORS and BlockTags.FENCE_GATES, in the mod's class of
+ *     this name. Tested headless on the mod (GitHub run 53077029701).
  */
 record HandDoor(Block half, Block lower, Openable data) {
     /** The door this block is a half of; empty if it is none. The block's chunk is loaded: the caller asked. */

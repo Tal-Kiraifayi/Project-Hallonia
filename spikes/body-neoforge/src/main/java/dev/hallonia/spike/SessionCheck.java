@@ -71,12 +71,18 @@ abstract class SessionCheck implements Check {
 
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
     CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
+        return session(server, ground, SessionListener.none());
+    }
+
+    /** As {@link #session(MinecraftServer, Ground)}, with one who is told of its companions. */
+    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground,
+            SessionListener<Owner, SessionCompanion<MannequinBody>> listener) {
         return sessionOn(name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing)
                     .orElseThrow();
             made.add(body);
             return Optional.of(body);
-        }, ground, IronKit::putOn);
+        }, ground, IronKit::putOn, listener);
     }
 
     /**
@@ -85,10 +91,16 @@ abstract class SessionCheck implements Check {
      */
     <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade) {
+        return sessionOn(bodies, ground, onBodyMade, SessionListener.none());
+    }
+
+    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+            Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
+            SessionListener<Owner, SessionCompanion<B>> listener) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
         return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground,
                 WayTurns.unlimited(), onBodyMade, lines::add),
-                new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
+                new JoinRule(CompanionSettings.DEFAULTS, () -> now), listener, lines::add,
                 CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }
 

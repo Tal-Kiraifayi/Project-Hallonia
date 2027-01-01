@@ -48,7 +48,7 @@ final class MannequinChecks {
 
     static List<Check> all(HeldBodies held) {
         return List.of(new MadeWhereAndAsAsked(held), new HealthAndPoses(held), new TakenOut(held),
-                new BelowFull(held));
+                new OutAgainWhenAddingThrows(held), new BelowFull(held));
     }
 
     private static Standing arenaStanding(Arena arena, double dx) {
@@ -320,6 +320,72 @@ final class MannequinChecks {
             Pose read = body.pose();
             answers.record(fmt("%s set: the game's %s, read back %s (%s, %s)", pose.word(), set, read.word(), game,
                     pose.word()), set == game && read.equals(pose));
+        }
+    }
+
+    /**
+     * The add throws once the level has the body, as it does when a listener of PlayerEvent.StartTracking throws for a
+     * player near it: staged by adding it and throwing, as no player is on the server here.
+     */
+    private static final class OutAgainWhenAddingThrows implements Check {
+        private final HeldBodies held;
+        private boolean wasInItsLevel;
+
+        OutAgainWhenAddingThrows(HeldBodies held) {
+            this.held = held;
+        }
+
+        @Override
+        public String id() {
+            return "mannequin_out_again_when_adding_it_throws";
+        }
+
+        @Override
+        public String claim() {
+            return "Where adding a body throws once its level has it, the throw goes on, and the body is out of its"
+                    + " level again and no longer held, so the next try stands no second one beside it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            Mannequin mannequin = EntityTypes.MANNEQUIN.create(arena.level, EntitySpawnReason.COMMAND);
+            mannequin.snapTo(arena.x(0), FEET, arena.z(0), YAW, PITCH);
+            Companions.mark(mannequin);
+            try {
+                return read(arena, mannequin);
+            } finally {
+                held.drop(mannequin.getUUID());
+                mannequin.discard();
+            }
+        }
+
+        private Outcome read(Arena arena, Mannequin mannequin) {
+            MannequinMaker maker = new MannequinMaker(arena.level.getServer(), NAME, SKIN, held);
+            String threw = SessionCheck.thrown(() -> maker.isAdded(mannequin, () -> {
+                wasInItsLevel = arena.level.addFreshEntity(mannequin)
+                        && arena.level.getEntity(mannequin.getUUID()) == mannequin;
+                throw new IllegalStateException("staged: the add");
+            }));
+            CheckAnswers answers = new CheckAnswers();
+            if (!wasInItsLevel) {
+                answers.cannotStage("the body was not in its level as the add threw");
+            }
+            answers.record(fmt("the maker threw: %s (yes, java.lang.IllegalStateException: staged: the add)", threw),
+                    threw.equals("yes, java.lang.IllegalStateException: staged: the add"));
+            boolean found = arena.level.getEntity(mannequin.getUUID()) != null;
+            answers.record(fmt("after it: removed %s, found by its level %s, held %s (yes, no, no)",
+                    yesNo(mannequin.isRemoved()), yesNo(found), yesNo(held.holds(mannequin.getUUID()))),
+                    mannequin.isRemoved() && !found && !held.holds(mannequin.getUUID()));
+            return answers.outcome();
         }
     }
 

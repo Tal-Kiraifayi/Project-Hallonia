@@ -130,7 +130,8 @@ public final class BlockTerrain implements Terrain {
     private static final double HOLDING = HALF_WIDTH;
     /**
      * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
-     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes,
+     * 26.1.2
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
@@ -162,7 +163,8 @@ public final class BlockTerrain implements Terrain {
      * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
      *     block's place; no block is changed. Tested headless by way_terrain_opened_wooden_door_is_a_way (GitHub run
      *     53070047511).
-     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set. Not built.
+     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set, in the mod's
+     *     LevelTerrain. Tested headless by way_terrain_opened_wooden_door_is_a_way (GitHub run 53077029701).
      */
     static BlockTerrain asIfOpened(World world, Set<Doors.Place> butFor) {
         return new BlockTerrain(world, Optional.of(butFor));
@@ -267,15 +269,18 @@ public final class BlockTerrain implements Terrain {
     }
 
     /**
-     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to
+     * another.
      * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
-     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it: the start's and the end's
+     * column is read, and one that is not means no room where the sweep enters it or passes within the margin of it:
+     * the start's and the end's
      * columns, and across a one-cell corner the two beside them too, which can lie in a chunk that is neither the
      * start's nor the end's where four chunks meet. Among the columns of that hull (the footprint's, {@code halfWidth}
      * each side), one that is not loaded is passed over, nothing in it read (issue #237), only if it lies clear of the
      * sweep by {@link #UNLOADED_MARGIN} across the line of the move; one that is loaded is read as any other. Where the
      * outer {@link #TOUCHING} of the body reaches beyond the hull, this method does not look at that extra column, as
-     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door refuses
+     * before: the body's edge can reach up to 0.001 into a column not loaded, and no block is read there. A closed door
+     * refuses
      * room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
      * one that a piston is moving reaches into the next.
      */
@@ -394,7 +399,8 @@ public final class BlockTerrain implements Terrain {
     }
 
     /**
-     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two
+     * heights.
      * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
      * a wall under a carpet.
      */

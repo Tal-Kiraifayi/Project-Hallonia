@@ -1,10 +1,13 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
+import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -64,13 +67,18 @@ final class WayTerrainRuleChecks {
         private final List<String> notes = new ArrayList<>();
         private boolean asExpected = true;
         Arena arena;
-        LevelTerrain terrain;
+        Terrain terrain;
 
         /** Makes the scene, by command. */
         abstract void build();
 
         /** Asks the port every question of the rule, with the answer expected written beside each. */
         abstract void ask();
+
+        /** The level as it stands, unless a check asks the other one. */
+        Terrain terrainToAsk() {
+            return new LevelTerrain(arena.level);
+        }
 
         @Override
         public int timeoutTicks() {
@@ -91,7 +99,7 @@ final class WayTerrainRuleChecks {
             if (!notStaged.isEmpty()) {
                 return Outcome.fail("cannot stage: " + String.join("; ", notStaged));
             }
-            terrain = new LevelTerrain(arena.level);
+            terrain = terrainToAsk();
             ask();
             String detail = String.join("; ", answers)
                     + (notes.isEmpty() ? "" : "; noted, not judged: " + String.join("; ", notes))
@@ -639,6 +647,136 @@ final class WayTerrainRuleChecks {
                     cannotStage(what + " is the other half");
                 }
             }
+        }
+    }
+
+    /**
+     * The terrain as if opened, which a companion's search reads (docs/doors-and-gates-design.md, D1): shut doors and
+     * gates in a row along x, 4 blocks apart and free on every side, all passed along x, hinges on the left, so that an
+     * open leaf lies on the cell's north edge ({@link ClosedDoorIsAWall}). The oak door is asked about once more as one
+     * that was refused. Listed on its own in {@link Checks}, so that no arena before it moves.
+     */
+    static final class OpenedWoodenDoorIsAWay extends TerrainAnswers {
+        private static final int OAK_DX = -10;
+        private static final int GATE_DX = 2;
+        /** Another row, for gates that are not at the height of the floor. */
+        private static final int GATES_DZ = 5;
+        private static final int STACKED_DX = -10;
+        private static final int AT_THE_HEAD_DX = -6;
+        private static final int OVER_A_SLAB_DX = -2;
+        private static final int OVER_WATER_DX = 2;
+        private static final List<Block> DOORS = List.of(Blocks.OAK_DOOR, Blocks.BAMBOO_DOOR, Blocks.CRIMSON_DOOR);
+        private static final List<Block> METAL_DOORS = List.of(Blocks.COPPER_DOOR.weathering().unaffected(),
+                Blocks.IRON_DOOR);
+        private final List<BlockPos> placed = new ArrayList<>();
+        private List<BlockState> asPlaced;
+
+        @Override
+        public String id() {
+            return "way_terrain_opened_wooden_door_is_a_way";
+        }
+
+        @Override
+        public String claim() {
+            return "Read as if opened, shut oak, bamboo and crimson doors and a fence gate are stood in and passed"
+                    + " straight on, not across a corner and not through the open leaf; so is a gate over a slab, and"
+                    + " one over water, where a body floats; one"
+                    + " that was refused, a copper door, an iron door, two gates one on the other and a gate at the"
+                    + " height of the head are not passed; and no block is changed by asking";
+        }
+
+        @Override
+        void build() {
+            int dx = OAK_DX;
+            for (Block kind : DOORS) {
+                door(kind, dx);
+                dx += 4;
+            }
+            gate(GATE_DX, 1, 0);
+            gate(STACKED_DX, 1, GATES_DZ);
+            gate(STACKED_DX, 2, GATES_DZ);
+            gate(AT_THE_HEAD_DX, 2, GATES_DZ);
+            arena.blockWithoutUpdates(OVER_A_SLAB_DX, 1, GATES_DZ, Blocks.STONE_SLAB.defaultBlockState());
+            gate(OVER_A_SLAB_DX, 2, GATES_DZ);
+            arena.blockWithoutUpdates(OVER_WATER_DX, 1, GATES_DZ, Blocks.WATER.defaultBlockState());
+            gate(OVER_WATER_DX, 2, GATES_DZ);
+            for (Block kind : METAL_DOORS) {
+                dx += 4;
+                door(kind, dx);
+            }
+            placed.forEach(pos -> expectOpen(pos, false, name(stateAt(pos).getBlock())));
+            asPlaced = placedNow();
+        }
+
+        private void gate(int dx, int dy, int dz) {
+            placed.add(arena.blockWithoutUpdates(dx, dy, dz, Blocks.OAK_FENCE_GATE.defaultBlockState()
+                    .setValue(FenceGateBlock.FACING, Direction.EAST)));
+        }
+
+        private void door(Block kind, int dx) {
+            for (DoubleBlockHalf half : DoubleBlockHalf.values()) {
+                BlockPos pos = arena.blockWithoutUpdates(dx, half == DoubleBlockHalf.LOWER ? 1 : 2, 0,
+                        kind.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST)
+                                .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT).setValue(DoorBlock.HALF, half));
+                expectBlock(pos, kind, name(kind));
+                placed.add(pos);
+            }
+        }
+
+        private List<BlockState> placedNow() {
+            return placed.stream().map(this::stateAt).toList();
+        }
+
+        @Override
+        Terrain terrainToAsk() {
+            return asIfOpenedButFor(Set.of());
+        }
+
+        private Terrain asIfOpenedButFor(Set<Doors.Place> refused) {
+            return new LevelGround(arena.level.getServer())
+                    .terrainAsIfOpened(Levels.nameOf(arena.level), refused).orElseThrow();
+        }
+
+        @Override
+        void ask() {
+            double feet = Arena.FLOOR_Y + 1.0;
+            int dx = OAK_DX;
+            for (Block kind : DOORS) {
+                isPassedStraightOn(name(kind), dx, feet);
+                across(name(kind) + ", across the edge where its open leaf lies", dx, -1, 0, 1, feet, false);
+                dx += 4;
+            }
+            isPassedStraightOn("the gate", GATE_DX, feet);
+            isNotPassed("two gates one on the other", STACKED_DX, feet);
+            isNotPassed("a gate at the height of the head", AT_THE_HEAD_DX, feet);
+            stands("a gate over a slab, in it", OVER_A_SLAB_DX, 1, GATES_DZ, feet + 0.5);
+            stands("a gate over water, floating in the water", OVER_WATER_DX, 1, GATES_DZ, feet + 0.5);
+            across("a gate over water, into it from the land", OVER_WATER_DX - 1, GATES_DZ, 1, 0, feet, true);
+            across("a gate over water, out of it to the land", OVER_WATER_DX, GATES_DZ, 1, 0, feet, true);
+            for (Block kind : METAL_DOORS) {
+                dx += 4;
+                standsNot(name(kind) + ", in it", dx, 1, 0);
+                across(name(kind) + ", into it", dx - 1, 0, 1, 0, feet, false);
+            }
+            terrain = asIfOpenedButFor(Set.of(new Doors.Place(Levels.nameOf(arena.level),
+                    new Cell(x(OAK_DX), y(1), z(0)))));
+            across("the oak door once refused, into it", OAK_DX - 1, 0, 1, 0, feet, false);
+            across("the bamboo door then, into it", OAK_DX + 3, 0, 1, 0, feet, true);
+            record("no block is changed by asking", placedNow().equals(asPlaced));
+        }
+
+        private void isNotPassed(String what, int dx, double feet) {
+            standsNot(what + ", in it", dx, 1, GATES_DZ);
+            across(what + ", into it", dx - 1, GATES_DZ, 1, 0, feet, false);
+        }
+
+        private void isPassedStraightOn(String what, int dx, double feet) {
+            stands(what + ", in it", dx, 1, 0, feet);
+            across(what + ", into it from the west", dx - 1, 0, 1, 0, feet, true);
+            across(what + ", out of it to the east", dx, 0, 1, 0, feet, true);
+            across(what + ", into it across a corner", dx - 1, 1, 1, -1, feet, false);
+            across(what + ", out of it across a corner", dx, 0, 1, 1, feet, false);
+            across(what + ", past it across a corner", dx - 1, 0, 1, 1, feet, false);
         }
     }
 }

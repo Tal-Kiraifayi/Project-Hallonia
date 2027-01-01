@@ -65,7 +65,7 @@ final class FollowChecks {
         static final int OWNER_MOVES_AT = 20;
         /** Jumps are counted from here: the body is put on the floor on its first tick and has settled by then. */
         private static final int WATCH_FROM = 10;
-        private final UUID id = idOf(id());
+        final UUID id = idOf(id());
         CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         CheckOwner owner;
         /** Where the check put the owner: read here and not asked of the owner, who may be made to throw. */
@@ -74,6 +74,8 @@ final class FollowChecks {
         boolean wentRound;
         int noWayTicks;
         int arrivedAt = -1;
+        /** How many bodies the check has staged: one, unless its owner leaves and joins again. */
+        int bodies = 1;
         private boolean wasOnGround = true;
 
         Following(HeldBodies held) {
@@ -111,7 +113,7 @@ final class FollowChecks {
             }
             script(arena, tick);
             session.tick();
-            if (made.size() != 1) {
+            if (made.size() != bodies) {
                 answers.cannotStage(fmt("%d bodies made by tick %d, lines %s", made.size(), tick, lines));
                 return finish(arena.level);
             }
@@ -120,7 +122,7 @@ final class FollowChecks {
         }
 
         private void watch(int tick) {
-            if (tick < WATCH_FROM) {
+            if (tick < WATCH_FROM || !session.hasCompanion(id)) {
                 return;
             }
             boolean onGround = body().onGround();
@@ -138,7 +140,7 @@ final class FollowChecks {
         }
 
         Mannequin body() {
-            return made.getFirst().mannequin();
+            return made.getLast().mannequin();
         }
 
         SessionCompanion<MannequinBody> companion() {

@@ -19,7 +19,9 @@ import net.minecraft.world.entity.decoration.Mannequin;
  *
  * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not apply as
  *     it is; the way is the core's own search over the blocks (LevelTerrain), walked through this class. Tested
- *     headless by follow_round_fenced_yard (GitHub run 53068089224).
+ *     headless by follow_round_fenced_yard (GitHub run 53068089224), when the search took a shut door for a wall; that
+ *     it reads one as opened (way-terrain-opened) is Tested headless by way_terrain_opened_wooden_door_is_a_way
+ *     (GitHub run 53077029701).
  * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
  *     the body, so that does not pile up. What InputWalker adds to a sprint's velocity would, but the steering asks
  *     for one stride per Entity.tickCount. Walked headless by the follow_ checks before that was added; that nothing

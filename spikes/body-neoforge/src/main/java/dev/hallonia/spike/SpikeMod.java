@@ -7,7 +7,6 @@ import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.SessionCompanion;
-import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionWords;
 import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
@@ -20,6 +19,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
@@ -102,27 +102,31 @@ public final class SpikeMod {
     }
 
     /**
-     * The entry rule, the summon's refusal and the session's four handlers, and nothing else: the mannequin attributes
-     * that only the checks register are read by nothing on the session's way yet (the README says which). The strike
-     * (slice 4 of docs/neoforge-body-design.md) will read attack damage, so it has to be registered here with it.
+     * The entry rule, the summon's refusal, the session's four handlers and the owners' clicks on doors, and nothing
+     * else: the mannequin attributes that only the checks register are read by nothing on the session's way yet (the
+     * README says which). The strike (slice 4 of docs/neoforge-body-design.md) will read attack damage, so it has to
+     * be registered here with it.
      */
     private static void startDemo() {
         registerBodyEntry();
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
+        CompanionDoors doors = RunningServer.doors(LOGGER::info);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
                         RunningServer.turns(), IronKit::putOn, LOGGER::info),
-                new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
-                LOGGER::info,
-                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), LOGGER::info);
+                new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), doors, LOGGER::info,
+                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, LOGGER::info);
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
         NeoForge.EVENT_BUS.addListener(events::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
+                doors::onClick);
         LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a"
                 + " summon with the companion's tag refused before it runs), player logged in, player logged out,"
-                + " server tick post and server stopping; a player who joins gets one companion, Ranger");
+                + " server tick post, server stopping and right click block (which doors an owner opens); a player who"
+                + " joins gets one companion, Ranger");
     }
 
     private static void startChecks(IEventBus modBus) {

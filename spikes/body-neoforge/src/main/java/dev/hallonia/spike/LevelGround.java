@@ -1,10 +1,12 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
@@ -23,6 +25,11 @@ record LevelGround(MinecraftServer server) implements Ground {
     @Override
     public Optional<Terrain> terrainOf(String world) {
         return Levels.named(server, world).map(LevelTerrain::new);
+    }
+
+    @Override
+    public Optional<Terrain> terrainAsIfOpened(String world, Set<Doors.Place> asTheyStand) {
+        return Levels.named(server, world).map(level -> LevelTerrain.asIfOpened(level, asTheyStand));
     }
 
     @Override
