@@ -65,6 +65,7 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [Refined requirements](docs/hallonia-refined-requirements.md)
 - [V1 companion proposal](docs/v1-companion-proposal.md)
 - [The body on NeoForge: design (Proposed)](docs/neoforge-body-design.md)
+- [The AI loop on NeoForge: design (Proposed)](docs/neoforge-ai-loop-design.md)
 - [Standards alignment](docs/standards-alignment.md)
 - [Epic 0 gate: the reviews on record](docs/epic-0-gate-reviews.md)
 - [Epic 0: gate results](docs/epic-0-gate-results.md): every criterion of the gate, its state and its proof
