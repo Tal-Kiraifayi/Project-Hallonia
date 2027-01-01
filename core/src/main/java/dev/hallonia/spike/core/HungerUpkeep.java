@@ -84,8 +84,8 @@ public final class HungerUpkeep {
     public static String describe(Hunger hunger, HungryBody body) {
         double maxHealth = body.greatestHealth();
         Hunger.State state = hunger.state(body.healsNaturally(), body.health() < maxHealth);
-        return String.format(Locale.ROOT, "food %d of %d, saturation %.1f, exhaustion %.2f of %.0f; health %.1f of %.1f,"
-                        + " %s%s%s",
+        return String.format(Locale.ROOT, "food %d of %d, saturation %.1f, exhaustion %.2f of %.0f; health %.1f of"
+                        + " %.1f, %s%s%s",
                 hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(), hunger.exhaustion(),
                 HungerRules.EXHAUSTION_DROP, body.health(), maxHealth, wording(state),
                 hunger.canSprint() ? "" : "; too hungry to sprint", body.difficulty() == HungerDifficulty.PEACEFUL

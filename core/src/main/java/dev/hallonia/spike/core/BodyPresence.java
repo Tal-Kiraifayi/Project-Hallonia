@@ -397,6 +397,20 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * Its health for the stored record: the body's while it lives, what is kept for its next body while it has none
+     * (read without using it up); empty: full, as for a body to come after its death (the record's page, section 2).
+     */
+    public java.util.OptionalDouble healthToStore() {
+        if (presence() == Presence.DEAD) {
+            return java.util.OptionalDouble.empty();
+        }
+        if (body != null && body.isInTheWorld() && !body.isDead()) {
+            return java.util.OptionalDouble.of(body.health());
+        }
+        return keptHealth();
+    }
+
+    /**
      * One try at taking the companion's body out of the world for a companion that is put away
      * ({@link CompanionSession#putAway}), who comes back beside their owner at the health they went with. True once no
      * living body of theirs is in the world; false, or a throw, and nothing forgotten: try again, with the health read
