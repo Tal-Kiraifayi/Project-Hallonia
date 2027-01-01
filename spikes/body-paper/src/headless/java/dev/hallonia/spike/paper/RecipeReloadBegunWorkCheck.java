@@ -26,15 +26,16 @@ import org.bukkit.inventory.Recipe;
 /**
  * Issue #333, the part left: work that has begun when a data pack takes its recipe away. The pack first has a furnace
  * recipe, dirt to chain command block (cooking time 6000 ticks, so no piece is done before the reload), and a shapeless
- * recipe, dirt to barrier. A companion with 3 dirt and 2 oak planks is given the smelt; when its furnace holds dirt
+ * recipe, dirt to jigsaw, and a third that stays, dirt to structure block (so that a clean server is not taken for a
+ * finished reload). A companion with 3 dirt and 2 oak planks is given the smelt; when its furnace holds dirt
  * and fuel the smelt has begun, the pack is changed (both files deleted) and the data reloaded. Expected, from the
  * rules in {@code SmeltErrand}'s class text (what the errand puts in the furnace and does not get done comes back, as
  * at the end of the fuel) and the existing reason for a smelt no recipe makes:
  * <ul>
  * <li>within {@value #END_WITHIN} ticks of the reload showing, the smelt ends, with the code {@code other} and the
  *     reason "nothing smelts into it in a furnace", and all 3 dirt are in the pack again, none in the furnace;</li>
- * <li>a craft of 1 barrier asked after that ends within {@value #END_WITHIN} ticks with the code {@code other},
- *     takes none of the 3 dirt and makes no barrier. (A craft that has begun holds nothing: it takes and gives in
+ * <li>a craft of 1 jigsaw asked after that ends within {@value #END_WITHIN} ticks with the code {@code other},
+ *     takes none of the 3 dirt and makes no jigsaw. (A craft that has begun holds nothing: it takes and gives in
  *     one tick, {@code PackCrafter.craft}, so "begun" is its first tick; this is the case left.)</li>
  * </ul>
  * Without the mend the smelt never ends: the furnace cooks no more, the fuel stays in its slot, and each tick of the
@@ -48,9 +49,11 @@ import org.bukkit.inventory.Recipe;
 final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     private static final String NAMESPACE = "hallonia_reload_begun";
     private static final String SMELT = "smelt_chain_command_block";
-    private static final String CRAFT = "craft_barrier";
+    private static final String CRAFT = "craft_jigsaw";
     private static final String SMELTS_INTO = "chain_command_block";
-    private static final String CRAFTS = "barrier";
+    private static final String CRAFTS = "jigsaw";
+    /** A recipe that stays live through both reloads, as in the removed-recipe check; no other check makes it. */
+    private static final String STAYS = "structure_block";
     private static final int DIRT = 3;
     private static final int PLANKS = 2;
     /** Ten seconds after the reload shows: a smelt ends at its next tick, so this is the generous side of "at once". */
@@ -91,7 +94,8 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     Map<String, String> before() {
         return Map.of(SMELT + ".json", "{\"type\": \"minecraft:smelting\", \"category\": \"misc\", \"ingredient\":"
                 + " \"minecraft:dirt\", \"result\": {\"id\": \"minecraft:" + SMELTS_INTO + "\"}, \"experience\": 0.0,"
-                + " \"cookingtime\": 6000}", CRAFT + ".json", shapeless(CRAFTS, 1, "dirt"));
+                + " \"cookingtime\": 6000}", CRAFT + ".json", shapeless(CRAFTS, 1, "dirt"),
+                STAYS + ".json", shapeless(STAYS, 1, "dirt"));
     }
 
     @Override
@@ -104,12 +108,15 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
 
     @Override
     boolean beforeIsLive() {
-        return liveSmelting(NAMESPACE + ":" + SMELT) && live(NAMESPACE + ":" + CRAFT) != null;
+        return liveSmelting(NAMESPACE + ":" + SMELT) && live(NAMESPACE + ":" + CRAFT) != null
+                && live(NAMESPACE + ":" + STAYS) != null;
     }
 
     @Override
     boolean afterIsLive() {
-        return !liveSmelting(NAMESPACE + ":" + SMELT) && live(NAMESPACE + ":" + CRAFT) == null;
+        // The recipe that stays is live: a clean server has none of the three, and a reload half way shows neither.
+        return !liveSmelting(NAMESPACE + ":" + SMELT) && live(NAMESPACE + ":" + CRAFT) == null
+                && live(NAMESPACE + ":" + STAYS) != null;
     }
 
     private static boolean liveSmelting(String key) {
@@ -134,7 +141,8 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
         long smelts = book.allSmeltings().stream().filter(smelting -> smelting.makes().equals(SMELTS_INTO)).count();
         int crafts = book.formulasFor(CRAFTS).size();
         String detail = seen(book);
-        return smelts == 1 && crafts == 1 ? Check.Outcome.pass(detail) : Check.Outcome.fail(detail);
+        int stays = book.formulasFor(STAYS).size();
+        return smelts == 1 && crafts == 1 && stays == 1 ? Check.Outcome.pass(detail) : Check.Outcome.fail(detail);
     }
 
     /** Stages the smelt once the first state is in the book, and says true when its furnace holds dirt and fuel. */
@@ -152,13 +160,15 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
             return false;
         }
         if (smelt == null && companion.body() != null) {
-            smelt = new SmeltErrand(SMELTS_INTO, SmeltErrand.ALL, RecipeBook.ofServer(),
+            SmeltErrand asked = new SmeltErrand(SMELTS_INTO, SmeltErrand.ALL, RecipeBook.ofServer(),
                     FuelRule.withPlanksBeforeLogs());
-            companion.start(smelt);
+            smelt = companion.start(asked) ? asked : null;
         }
         if (smelt != null && !begun) {
             FurnaceInventory slots = slotsOfTheFurnace();
-            begun = !Items.isNothing(slots.getSmelting()) && !Items.isNothing(slots.getFuel());
+            // A lit furnace has used its one plank: the fuel slot is empty while the fire burns.
+            boolean fire = !Items.isNothing(slots.getFuel()) || ((Furnace) furnace.getState(false)).getBurnTime() > 0;
+            begun = !Items.isNothing(slots.getSmelting()) && fire;
         }
         return begun;
     }
@@ -175,8 +185,8 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
             tracked = true;
         }
         if (begun && craft == null && finishedLines() == 1) {
-            craft = new CraftErrand(CRAFTS, 1, RecipeBook.ofServer());
-            companion.start(craft);
+            CraftErrand asked = new CraftErrand(CRAFTS, 1, RecipeBook.ofServer());
+            craft = companion.start(asked) ? asked : null;
         }
     }
 
@@ -200,8 +210,8 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
         String smeltEnd = finished < 1 ? "not ended" : smelt.ending().toString();
         String craftEnd = craft == null ? "not asked" : finished < 2 ? "not ended" : craft.ending().toString();
         String detail = Checks.fmt("reload done; smelt: %s; dirt in the pack %d, in the furnace %d (of %d);"
-                + " craft of 1 %s: %s; barrier in the pack %d; log: %s", smeltEnd, inPack("dirt"), inFurnace, DIRT, CRAFTS, craftEnd,
-                inPack(CRAFTS), String.join(" / ", said));
+                + " craft of 1 %s: %s; jigsaw in the pack %d; log: %s", smeltEnd, inPack("dirt"), inFurnace,
+                DIRT, CRAFTS, craftEnd, inPack(CRAFTS), String.join(" / ", said));
         boolean smeltRight = finished >= 1 && isOther(smelt.ending())
                 && smelt.ending().reason().equals("nothing smelts into it in a furnace") && inFurnace == 0;
         boolean craftRight = craft != null && finished >= 2 && isOther(craft.ending()) && inPack(CRAFTS) == 0;
@@ -217,7 +227,8 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     public Check.Outcome onTimeout(Arena arena) {
         if (!begun) {
             deleteWhatItMade();
-            return Check.Outcome.fail("the scene did not happen: the smelt never began, nothing was removed or reloaded;"
+            return Check.Outcome.fail("the scene did not happen: the smelt never began, nothing was removed or"
+                    + " reloaded;"
                     + " companion " + (companion == null ? "not made" : "made") + ", smelt "
                     + (smelt == null ? "not started" : "started") + "; log: " + String.join(" / ", said));
         }
