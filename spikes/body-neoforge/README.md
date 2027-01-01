@@ -164,7 +164,7 @@ A check has the same id in both spikes where it proves the same claim by the sam
 
 | This spike | Paper spike | Same claim? |
 |---|---|---|
-| `baseline_zombie_ignores`, the 15 `*_hunt_goal` checks (the phantom's among them, written and not yet run), `zombie_set_target_only`, `enderman_set_target_only`, `piglin_angry_at_memory`, `piglin_brute_angry_at_memory`, `step_up_slab`, `jump_full_block`, `damage_and_retaliation`, `attack_damage_attribute`, `armour_reduces_damage` | The same ids | Yes: 25 ids |
+| `baseline_zombie_ignores`, the 15 `*_hunt_goal` checks (the phantom's among them), `zombie_set_target_only`, `enderman_set_target_only`, `piglin_angry_at_memory`, `piglin_brute_angry_at_memory`, `step_up_slab`, `jump_full_block`, `damage_and_retaliation`, `attack_damage_attribute`, `armour_reduces_damage` | The same ids | Yes: 25 ids |
 | `walk_by_velocity` | `walk_stone` | The same route (velocity), the same 16.64 blocks. The names differ because this spike compares two routes and Paper walks three surfaces. |
 | `walk_by_input` | none | The input route is not in Paper's public API |
 | `walk_parity_ice`, `walk_parity_water` | `walk_ice`, `walk_water` | Here: the two routes cover the same distance. There: the distance by velocity (the same 14.68 and 7.35). |
@@ -739,7 +739,7 @@ the rules are the core's, with unit tests, and the body's part in them has only 
 
 1. **The mannequin body works for movement.** The game's own physics move it at player speed, and the Paper-style velocity route matches the NeoForge input route to two decimal places on stone, ice and in water, including knockback. The velocity route has to copy vanilla's acceleration rule: 0.02 in water or in the air, otherwise speed times 0.216 divided by the cube of the block's friction.
 2. **Mobs can be made to hunt it.** One extra vanilla target goal was enough for 12 goal-based mob types. Setting a target once also works, which is the route Paper's public API offers.
-3. **Two mob types cannot be made to attack it without changing game classes.** The breeze only accepts a player or an iron golem (`Breeze.canAttack`). The creaking only accepts a player (`CreakingAi.isAttackTargetStillReachable`). Not tested here: slime and magma cube, ghast, ender dragon. The phantom has a check (`phantom_hunt_goal`, under open sky, as on the [Paper spike](../body-paper/README.md#mob-targeting)), written and not yet run.
+3. **Two mob types cannot be made to attack it without changing game classes.** The breeze only accepts a player or an iron golem (`Breeze.canAttack`). The creaking only accepts a player (`CreakingAi.isAttackTargetStillReachable`). Not tested here: slime and magma cube, ghast, ender dragon. The phantom has a check (`phantom_hunt_goal`, under open sky, as on the [Paper spike](../body-paper/README.md#mob-targeting)); it passes (Tested, GitHub run 53109939145).
 4. **Mobs keep their own rules.** A drowned only attacks a target on land at night; in daylight the target must be in water. That is the same rule a player gets.
 5. **A warden needs anger as well as a target.** `increaseAngerAt` then `setAttackTarget`, both public.
 6. **The vanilla attack call is useless on a mannequin; a damage source works.** Weapon damage needs the attack-damage attribute added. Neither that attribute nor follow range is marked syncable, so neither is sent to clients.
