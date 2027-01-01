@@ -22,8 +22,8 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper used-totem: EntityResurrectEvent, not cancelled, at EventPriority.MONITOR: one of what the body holds
  *     in the hand that was used goes from the pack, and the owner's record is written in the same call (a kill right
- *     after finds it written). The order is read from Paper 26.3's bytecode, not seen on a server: Hypothesis until
- *     a server ran the checks.
+ *     after finds it written). The order is read from Paper 26.3's bytecode; its checks passed in GitHub run
+ *     53111885139 (5 of 5 Paper starts). A whole stop and start between the rescue and the write: Hypothesis.
  * @platform.neoforge used-totem: Not needed. The body holds the pack's own stacks, so what the game uses up is gone
  *     from the pack in the same moment. Tested on the mod by pack_totem_is_used_up (GitHub run 53094152712).
  */

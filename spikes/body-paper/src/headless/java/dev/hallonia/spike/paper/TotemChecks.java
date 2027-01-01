@@ -20,7 +20,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * holds copies of the pack's items, so what the game uses up on the body's copy is the pack's own to lose. The same
  * claim as the mod's {@code pack_totem_is_used_up}. Each check is a demo of its own with a stand-in owner, hit for
  * real, and reads the pack and the owner's record in the same tick as the hit. No check stops at a fixed tick: a step
- * waits for what it needs to see. Hypothesis until a server ran them.
+ * waits for what it needs to see. Tested in GitHub run 53111885139: 5 of 5 Paper starts, and the planted faults
+ * turned them red.
  */
 final class TotemChecks {
     private static final int DEADLY = 1000;
