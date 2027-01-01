@@ -103,9 +103,9 @@ public final class SpikeMod {
     }
 
     /**
-     * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and the
-     * mannequin's attack damage, which a companion's strike reads, and nothing else. It says that it has started once
-     * the server has, as only then the attack damage can be read back.
+     * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors, the
+     * monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and nothing else. It
+     * says that it has started once the server has, as only then the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
         registerBodyEntry();
@@ -125,15 +125,17 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(events::onServerStopping);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
                 doors::onClick);
+        NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onDemoServerStarted);
     }
 
     private static void onDemoServerStarted(ServerStartedEvent event) {
-        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a"
-                + " summon with the companion's tag refused before it runs), player logged in, player logged out,"
-                + " server tick post, server stopping and right click block (which doors an owner opens); a player who"
-                + " joins gets one companion, Ranger; {}", attackDamageReadBack());
+        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule, and the goal"
+                + " that has monsters hunt a companion), command (a summon with the companion's tag refused before it"
+                + " runs), player logged in, player logged out, server tick post, server stopping and right click block"
+                + " (which doors an owner opens); a player who joins gets one companion, Ranger; {}",
+                attackDamageReadBack());
     }
 
     /** What the game has for every mannequin, read from its type and not from what was registered here. */

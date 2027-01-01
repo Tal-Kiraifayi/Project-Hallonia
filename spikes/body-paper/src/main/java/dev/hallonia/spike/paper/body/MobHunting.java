@@ -18,7 +18,7 @@ public final class MobHunting implements Listener {
      * Goals are not saved with a mob, so every hostile mob gets the hunting goal each time it enters the world.
      *
      * @platform.paper mob-enters-world: EntityAddToWorldEvent. Seen working in the demo.
-     * @platform.neoforge mob-enters-world: EntityJoinLevelEvent. Untested: the spike adds the goal to mobs it spawns itself.
+     * @platform.neoforge mob-enters-world: EntityJoinLevelEvent, in the mod's MobHunting. Not run yet: Hypothesis.
      */
     @EventHandler
     public void onMobEntersWorld(EntityAddToWorldEvent event) {
