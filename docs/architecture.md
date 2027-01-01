@@ -130,7 +130,7 @@ and `PackFuel`, in `paper.pack` (the companion's pack: what it holds, hands over
 `WorldGround`, `LoadedColumn`, `Walker`, `FollowSteering`, `Tree`, `Crops`, `Workplaces`, `HandDoor`, `WorldDoors` and
 `CompanionDoors`, in `paper.world` (what a body reads of the world around it, how it walks in it; doors), and `Worker`, `Errand`, `ErrandEnding`, `WorkArea`,
 `Toolbelt`, `ToolHand` and `Report`, in `paper.work` (what an errand works with, at and how it ends), and `Fight`,
-`ShieldArm`, `ShieldRule` and `CubeMobTouch`, in `paper.fight` (how a companion fights and keeps its shield up), and
+`FightingMannequin`, `MobFoe`, `ShieldArm`, `ShieldRule` and `CubeMobTouch`, in `paper.fight` (how a companion fights and keeps its shield up), and
 `Workload`, `WorkView`, `WaitingJob`, `WorkOutcome`, `TriageLines`, `Escalate`, `TableAnswers`, `EscalationRoute` and
 `CompanionVoice`, in `paper.workload` (the companion's work: the job in hand, the backlog, the tables' answers and who
 is told; `CurrentErrand` stays package-private, as only `Workload` uses it), and `HungerUpkeep`, `HealthWatch`,
@@ -275,7 +275,7 @@ where it stood. Not seen in a client: a join with no bed. Seen in a client on a 
 
 `tick()` runs in this order, highest priority first: placing a body if it has none, waiting to return while dead, damage
 taken and hunger, then a fight if something is after it or its owner and the owner is within the leash
-(`WorkArea.LEASH`; beyond it `attacker` is null and the companion does not fight, except on the walk to a bed at night,
+(the core's `Stance.LEASH`; beyond it `attacker` is null and the companion does not fight, except on the walk to a bed at night,
 or in one, where it defends itself, its owner and the owner's pets against a mob already within strike reach and goes
 after nothing; on guard past the leash, with no bed, it does not fight: `DemoCompanion.threatNow`), otherwise sleep
 (going to bed, or standing guard by the owner's bed when there is none: `Sleep`, owner 2026-12-26, issue 417), the
@@ -1296,10 +1296,12 @@ Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
 
 ### 2.4 Combat and safety
 
-`Fight` picks the nearest attacker, closes in and strikes. It raises and lowers the shield through `ShieldArm`.
+The core's `Fight` picks the nearest attacker, closes in, strikes and says when the shield is up. It sees the game
+through two ports: `FightingBody` (the companion's body) and `Foe` (one mob near it). On Paper, `paper.fight.Fight` holds
+it for the companion, and `FightingMannequin` and `MobFoe` answer the ports; the shield goes through `ShieldArm`.
 `ShieldRule` is a Paper listener that applies a raised shield's block, because Paper's damage event keeps a shield block
 only for players. `MobHunting` gives hostile mobs `HuntCompanionGoal`, which makes them pick the companion as a target.
-`CubeMobTouch` gives slimes and magma cubes their touch damage against the body. `HealthWatch` notices lost health.
+`CubeMobTouch` gives slimes and magma cubes their touch damage against the body, by the core's `CubeTouch`. `HealthWatch` notices lost health.
 The core's `Respawn` holds the countdown while the body is dead and brings it back at home (`Home`: the owner's respawn
 point, else the world's spawn), or beside an owner away from home, once it is safe: no monster is near that place, and
 there is ground there to put it on. Its new body is made by a `BooleanSupplier` that says false when there is
@@ -1314,6 +1316,9 @@ classDiagram
         +nearestAttacker(Mannequin) Mob
         +engage(Mannequin, FollowSteering, Mob, boolean) void
     }
+    note for Fight "paper.fight.Fight, over the core's Fight"
+    class FightingMannequin
+    class MobFoe
     class ShieldArm {
         +raise(Mannequin) void
         +lower(Mannequin) void
@@ -1368,7 +1373,9 @@ classDiagram
     DemoCompanion --> Owner
     Fight --> Owner
     Fight --> Hunger
-    Fight ..> ShieldArm
+    Fight ..> FightingMannequin
+    Fight ..> MobFoe
+    FightingMannequin ..> ShieldArm
     HealthWatch --> HungerUpkeep
     Respawn --> Owner
     WorldReturn ..> Hunger
@@ -1384,7 +1391,13 @@ Notice that `ShieldRule` and `MobHunting` are event listeners, not parts of `Dem
 registers `ShieldRule` in every mode and `DemoMode` registers `MobHunting`: they find companion bodies through the
 `Companions` tag.
 
-Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/Fight.java),
+Code: the core's [Fight](../core/src/main/java/dev/hallonia/spike/core/Fight.java),
+[FightingBody](../core/src/main/java/dev/hallonia/spike/core/FightingBody.java),
+[Foe](../core/src/main/java/dev/hallonia/spike/core/Foe.java) and
+[CubeTouch](../core/src/main/java/dev/hallonia/spike/core/CubeTouch.java); Paper's
+[Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/Fight.java),
+[FightingMannequin](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/FightingMannequin.java),
+[MobFoe](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/MobFoe.java),
 [ShieldArm](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/ShieldArm.java),
 [ShieldRule](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/ShieldRule.java),
 [MobHunting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/MobHunting.java),

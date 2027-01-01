@@ -52,6 +52,25 @@ class StanceTest {
         }
     }
 
+    /**
+     * The leash is 16 blocks straight across, in one world. Catches another length, one that leaves the 16th block
+     * out, and one that counts the height or forgets the world.
+     */
+    @Test
+    void theLeashIsSixteenBlocksStraightAcrossInOneWorld() {
+        Position body = new Position(WORLD, 0.5, 1.0, 0.5);
+
+        assertTrue(ownerStandsAt(body.offset(16.0, 0.0, 0.0)).ownerWithinLeash(body), "16 blocks");
+        assertTrue(ownerStandsAt(body.offset(0.0, 40.0, -16.0)).ownerWithinLeash(body), "16 blocks, far above");
+        assertFalse(ownerStandsAt(body.offset(16.1, 0.0, 0.0)).ownerWithinLeash(body), "over 16 blocks");
+        assertFalse(ownerStandsAt(body.offset(12.0, 0.0, 12.0)).ownerWithinLeash(body), "17 blocks at a slant");
+        assertFalse(ownerStandsAt(new Position("the_nether", 0.5, 1.0, 0.5)).ownerWithinLeash(body), "another world");
+    }
+
+    private static Stance ownerStandsAt(Position place) {
+        return new Stance(new FakeOwner(place, new Facing(0.0F, 0.0F)));
+    }
+
     /** Catches a hold that follows, and a follow that does not start again after one. */
     @Test
     void itFollowsItsOwnerAndOnHoldStands() {
