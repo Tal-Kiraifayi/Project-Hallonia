@@ -25,7 +25,7 @@ This table is the state the design was written from, read at that commit. It is 
 
 | Proof | Part | State | Evidence |
 |---|---|---|---|
-| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 5 Pass, 2 Partial, 1 fixed and needing a retest, 6 Not run, 1 not written. Two of the 5 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
+| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4, played on `5f74cac9` on 2027-01-01 by an AI agent at the screen: 12 Pass (SES-01, APP-01, APP-03, PCK-02 and 8 of the 11 must-pass cases), 1 Partial (MOV-05), 1 Fail as observed (CMB-05), 1 Not run (MOV-03, the owner's case). MOV-02 was judged from stills | [Body test plan](manualTest_companionBody.md) |
 | 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. A play start of the body (join, follow, fight, pack, hunger); nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
 | 1. AI loop | Claude Code | Not started (spike 8) | Proposal section 9 |
 | 1. AI loop | Codex | Not started (spike 9) | Proposal section 9 |
@@ -563,7 +563,7 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | Evaluation score per model | Evaluation set (S0.2.6) | Deferred |
 | Paper internals used | Counted in the spike | Target 0 (proposal 8.1) |
 | Tick time with 200 mobs carrying the target rule | S0.5.4 | Deferred to the gate |
-| Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 2, both to be run again (MOV-01, MOV-02). On NeoForge: 0 |
+| Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 8 (played on `5f74cac9`, 2027-01-01); MOV-05 Partial, CMB-05 Fail as observed, MOV-03 Not run. On NeoForge: 0 |
 | V1 definition-of-done lines in part or done | Proposal section 8, counted for this file on 2026-12-06: 3 of 11 in part (play, mobs, inventory), none done. "In part" means some of the line's behaviour is built and checked, and not all. This count is a floor: other lines have built parts it did not credit (joining and leaving, for one) | Counted again at the gate, by that rule |
 
 ## 10. What will need rework, and why that is acceptable
