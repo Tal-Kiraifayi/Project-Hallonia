@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The mod's phantom check, twin of Paper's (#204, ffcce37b), at ffcce37b0ee96760812187b782b7d2e4135cd9ac. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: ffcce37b0ee96760812187b782b7d2e4135cd9ac
+  # Paper's totem keeps the companion alive, with main after the follow and hold commands (f530a355), at f530a3559e5f91876c974bc12057768f540df994. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: f530a3559e5f91876c974bc12057768f540df994
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: ffcce37b0ee96760812187b782b7d2e4135cd9ac
+  RELOAD_COMMIT: f530a3559e5f91876c974bc12057768f540df994
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

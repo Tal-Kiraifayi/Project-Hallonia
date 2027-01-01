@@ -1,6 +1,5 @@
-# Not counted: planted faults of the pack's and hunger's rules in the core, seen on Paper, and of armour from a dispenser
-# on Paper (branch feat/neoforge-body-7): all of faults-main7.py and faults-main8.py, in one start for each of the runs 1
-# to 4; run 5 has none.
+# Not counted: planted faults of the used totem (HAL-DEF-41, branch fix/totem-paper): its three checks on Paper, in one
+# start for each of the runs 1 to 5. Only these: none of the faults of faults-main9.py is in it.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -8,92 +7,78 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-PACK_RULES = CORE + "PackRules.java"
-DOOR_LINES = CORE + "PackDoorLines.java"
-UPKEEP = CORE + "HungerUpkeep.java"
-GAUGE = CORE + "HungerGauge.java"
-WATCH = CORE + "HealthWatch.java"
-MEAL = CORE + "Meal.java"
-DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
+PACK = "src/main/java/dev/hallonia/spike/paper/pack/CompanionPack.java"
+TOTEMS = "src/main/java/dev/hallonia/spike/paper/UsedTotems.java"
 DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
+RESCUE = "pack_totem_is_used_up"
+STACK = "pack_totem_of_a_stack_goes_one_for_one_rescue"
+CANCELLED = "pack_totem_a_cancelled_rescue_is_not_used"
+UNCANCELLED = "pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing"
+# What the checks say of the pack and the record, as far as the proof reads it (TotemChecks.totemsIn).
+FIRST_HIT = r"after the first hit, alive true: pack main hand {}, off hand {}, carried 0, in the record {},"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
+    # Nobody listens for the resurrection: the pack keeps every totem the body's copy lost.
     'a1': {
         'run': 1,
         'edits': [
-            (PACK_RULES, "return companionName + \"'s pack\";", "return companionName + \"'s bag\";"),
-            (PACK_RULES, "return this == MAIN_HAND || this == OFF_HAND || wornThereByAPlayer;", "return true;"),
-            (DEMO, "new PackRecordEvents(this, records.log()),\n                new DispensedArmour(this));",
-             "new PackRecordEvents(this, records.log()));"),
+            (DEMO, "new DispensedArmour(this), new UsedTotems(this));",
+             "new DispensedArmour(this));"),
         ],
         'proofs': [
-            ("The screen has another title", 'demo_right_click_screens', 'FAIL', r"is titled \S+'s bag, not \S+'s pack"),
-            ("An armour slot takes anything", 'pack_worn_row', 'FAIL', r"boots refused in chestplate slot: false"),
-            ("Nothing listens for the dispenser", 'dispenser_armour_goes_into_the_pack', 'FAIL',
-             r"in the call of the last: the pack holds \{\}, and should hold"),
-            ("Nothing listens for the dispenser", 'dispenser_armour_is_kept_over_its_death', 'FAIL',
-             r"dead: the pack holds \{\}, and should hold"),
+            ("The pack keeps the used totem", RESCUE, 'FAIL', FIRST_HIT.format(1, 1, 2)),
+            ("The pack keeps one of three", STACK, 'FAIL', FIRST_HIT.format(3, 0, 3)),
         ],
     },
-    # No slot is free for what is worn: no dispenser check is judged here.
+    # The pack is right and the record is not written at once: the same tick reads the record as it was.
     'a2': {
         'run': 2,
         'edits': [
-            (PACK_RULES, "isMadeFor.test(worn) && isFree.test(worn))", "isMadeFor.test(worn) && !isFree.test(worn))"),
-            (DOOR_LINES, " is too heavy to keep safely", " is heavy to keep safely"),
+            (TOTEMS, "            companions.recordNow(owner.get());\n", ""),
         ],
         'proofs': [
-            ("Nothing goes on where its slot is free", 'pack_worn_row', 'FAIL', r"wearing helmet AIR"),
-            ("The owner is told another line", 'request_screen_hand_over_refused_is_whole_in_the_live_record', 'FAIL',
-             r"the owner was told that it is too heavy 0 times, not once"),
+            ("The record is not written at once", RESCUE, 'FAIL', FIRST_HIT.format(0, 1, 2)),
+            ("The record is not written at once", STACK, 'FAIL', FIRST_HIT.format(2, 0, 3)),
         ],
     },
-    # Neither the owner nor the door is asked, both at once: the live record's door refuses for an owner who is not
-    # here too, so either alone is not seen.
+    # A rescue that was cancelled is counted as used; a stack that the body's copy was taken from has no other place
+    # to look in when the pack was changed after the dressing.
     'a3': {
         'run': 3,
         'edits': [
-            (UPKEEP, "            body.heal(change.healed());\n", ""),
-            (GAUGE, '? ", too hungry to sprint" : ""', '? ", hungry" : ""'),
-            (MEAL, "steps.run(() -> hunger.eat(foods.nutrition(piece), foods.saturation(piece)));", ""),
-            (DISPENSED, "!pack.hasFreeSlotFor(piece) || ", ""),
-            (DISPENSED, "!companions.isHere(ownerId) || ", ""),
-            (DISPENSED, " || pack.refusalFor(piece, null) != null) {", ") {"),
-            (DISPENSED, "                companions.recordNow(ownerId);\n", ""),
-            (DISPENSED, "pack.movesNothing() || ", ""),
+            (TOTEMS, "priority = EventPriority.MONITOR, ignoreCancelled = true", "priority = EventPriority.MONITOR"),
+            (PACK, "for (int slot = 0; slot < STORAGE_SLOTS; slot++) {\n            if (isUsable(",
+             "for (int slot = 0; false && slot < STORAGE_SLOTS; slot++) {\n            if (isUsable("),
         ],
         'proofs': [
-            ("It never heals", 'hunger_heals_when_fed', 'FAIL', r"0\.000 health back in 30 ticks"),
-            ("The gauge says it otherwise", 'hunger_gauge', 'FAIL', r"at 6 food: 6 x COOKED_CHICKEN, [^;]*, hungry, marker"),
-            ("A meal feeds nobody", 'hunger_stew_bowl', 'FAIL', r"food 16 and saturation 7\.2: false"),
-            ("A filled slot is not asked about", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
-             r"with the slot filled: on the ground is \{\}, and should be"),
-            ("Neither the owner nor the door is asked", 'dispenser_armour_is_in_the_file_of_a_leave_right_after', 'FAIL',
-             r"while it waits: on the ground is \{\}, and should be"),
-            ("Neither the owner nor the door is asked", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
-             r"of what is too heavy: on the ground is \{\}, and should be"),
-            ("The record is not written at once", 'dispenser_armour_goes_into_the_pack', 'FAIL',
-             r"in the call of the last: the record (holds|is) "),
-            ("A companion that leaves is given it", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
-             r"as it leaves: on the ground is \{\}, and should be"),
+            ("A cancelled rescue takes the totem", CANCELLED, 'FAIL',
+             r"after the hit, dead true: pack main hand 0, off hand 0, carried 0, in the record 0,"),
+            ("A changed pack has no other place to look", STACK, 'FAIL',
+             r"after the second hit \(the pack changed, the body not dressed\), alive true: pack main hand 0, off hand 0,"
+             r" carried 2, in the record 2,"),
         ],
     },
+    # The whole stack goes for one rescue.
     'a4': {
         'run': 4,
         'edits': [
-            (MEAL, "foods.remainderOf(piece).ifPresent(remainder -> keep(remainder, noRoom))", "foods.remainderOf(piece)"),
-            (WATCH, "            chargeHit.run();\n", ""),
-            (UPKEEP, "        hunger.respawn();\n", ""),
-            (DISPENSED, "                event.setCancelled(false);\n", ""),
+            (PACK, "if (item.getAmount() > 1) {", "if (item.getAmount() > 3) {"),
         ],
         'proofs': [
-            ("The bowl is lost", 'hunger_stew_bowl', 'FAIL', r"bowls in the pack 0"),
-            ("A hit costs nothing", 'hunger_hit_cost', 'FAIL', r"cactus \([^)]*\): lost [0-9.]+ health, exhaustion 0\.000"),
-            ("It comes back as hungry as it died", 'hunger_after_return', 'FAIL', r"back: true, food 3, "),
-            ("The piece is in the pack and on the ground", 'dispenser_armour_goes_into_the_pack', 'FAIL',
-             r"in the call of the last: on the ground is \{[^}]*DIAMOND_BOOTS=1"),
+            ("One rescue takes a whole stack", STACK, 'FAIL', FIRST_HIT.format(0, 0, 0)),
+        ],
+    },
+    # Whatever is in the named hand is taken from the pack, a sword too.
+    'a5': {
+        'run': 5,
+        'edits': [
+            (TOTEMS, "= event.getHand();", "= event.getHand() == null ? EquipmentSlot.HAND : event.getHand();"),
+            (TOTEMS, "shown.isEmpty() || !shown.hasData(DataComponentTypes.DEATH_PROTECTION)", "shown.isEmpty()"),
+        ],
+        'proofs': [
+            ("A sword is taken for a rescue", UNCANCELLED, 'FAIL',
+             r"after the hit, alive true: pack main hand LIGHT_GRAY_STAINED_GLASS_PANE x1"),
         ],
     },
 }
