@@ -32,7 +32,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * @platform.neoforge mobs-with-rule: The rule is HuntCompanionGoal.attachTo (a Goal in Mob#targetSelector), told
  *     apart by HuntCompanionGoal.isAttachedTo; the zombies are made with Arena#mob (EntityType#create,
- *     Level#addFreshEntity) and made unhurtable with Entity#setInvulnerable; the target is Mob#getTarget.
+ *     Level#addFreshEntity) and made unhurtable with Entity#setPermanentlyInvulnerable; the target is Mob#getTarget.
  *     Hypothesis: nothing of this has run.
  */
 final class ServerTimeMobsScene extends SessionCheck {
@@ -125,7 +125,7 @@ final class ServerTimeMobsScene extends SessionCheck {
         if (withMobs) {
             for (int i = 0; i < COUNT; i++) {
                 Zombie zombie = arena.mob(EntityTypes.ZOMBIE, FIRST_DX + STEP * (i % PER_ROW), FIRST_DZ + i / PER_ROW);
-                zombie.setInvulnerable(true);
+                zombie.setPermanentlyInvulnerable(true);
                 if (rule) {
                     HuntCompanionGoal.attachTo(zombie, lines::add);
                 }
