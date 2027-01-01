@@ -39,6 +39,13 @@ included, as `loop_tokens.py` cuts it (`lines_of_the_run`, `spikes/loop_tokens.p
 AI is attached; those are outside the run, since nothing could be escalated to an AI then. A log with no `gone` line
 gives no token figure; the other three then end at the log's last line, and the result says so.
 
+- **Hours of play can end before the run does:** `H` also stops at a `companion_ended` line, and goes on at the next
+  `companion_made` while the AI is still attached (contract, section 10).
+- **One `attached` line only:** `loop_tokens.py` gives no figure for a log with more than one, so the log is cut to the
+  one run first.
+- **Nothing to divide by:** where `T + E`, `H`, `G` or `D` is 0, that measure is recorded as not measurable, with no
+  figure, never as 0.
+
 | Letter | Counted | Exact rule on the log's lines |
 |---|---|---|
 | `T` | Situations the table settled | `table_row` lines whose `row` is `"2"` (job set aside for a far owner) or `"4"` (next errand started) |
@@ -48,7 +55,7 @@ gives no token figure; the other three then end at the log's last line, and the 
 | `G` | Completed goals | `event_made` lines with `kind` `goal_finished`, `reason_code` `count_reached` and `errand` `gather wood` or `gather crops` (N12) |
 | `D` table | Table decisions that could be undone | The same lines as `T` |
 | `D` AI | AI orders that changed what the companion does | `order_received` lines whose `outcome` raises the version: `done`, `started`, `starts_after_unit`, `resumed`, `busy`, `waiting_out_of_range` |
-| `O` | Overrides | The lines of `D` for which the next order that raised the version is an `order_typed` line, for the same companion, at most 60 seconds later |
+| `O` | Overrides | `order_typed` lines that are the next order after a line of `D`, for the same companion, at most 60 seconds later. Each typed order counts once for the table and once for the AI at most, against the latest line of `D` before it |
 
 **What counts as what:**
 
@@ -66,6 +73,9 @@ gives no token figure; the other three then end at the log's last line, and the 
 - **Lost:** one dropped for another reason (`queue_full`, `ai_gone`, `companion_ended`).
 - **Unanswered:** one with an `event_sent` line and no `order_received`. Overtaken, lost and unanswered escalations stay
   in `E`, because the table did not settle them, and their counts are given beside it.
+- **The next order** after a line is the first `order_typed`, or `order_received` whose `outcome` raises the version,
+  that comes later in the log. A table row is no order itself, so for a row it is the first such line after the row; a
+  second row in between does not end the search, and the typed order then counts against that later row only.
 - **A merged timer** writes no line (contract, section 5), so it is in no count.
 
 ## 3. Where each field comes from
@@ -183,7 +193,8 @@ The sizes are the usual normal approximations, with `z = 1.96 + 0.84` and `p` th
 
 - shares: `(1.96 √(2p(1−p)) + 0.84 √(p₁(1−p₁) + p₂(1−p₂)))² / (p₁−p₂)²` situations;
 - rates: `z² (r₁+r₂) / (r₁−r₂)²` hours;
-- tokens: `2 z² v² / ln(ratio)²` runs, with `v` the spread between runs over their mean, which nobody has measured yet.
+- tokens: `2 z² v² / ln(ratio)²` runs, with `v` the spread between runs over their mean, which nobody has
+  measured yet.
 
 **These sizes are the least, not enough for certain.** They take each situation as independent; in one play session
 they come in bursts, and one owner's hour is not another's. A longer run with one owner says nothing about a second.
