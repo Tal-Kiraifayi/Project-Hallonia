@@ -40,14 +40,15 @@ import java.util.function.LongSupplier;
  * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Not tested headless: no server
  *     check was found that leaves a step out and waits for the time to pass. Unit tested in core, with a clock the
  *     test sets.
- * @platform.neoforge stuck-clock: Level.getGameTime(). Not built.
+ * @platform.neoforge stuck-clock: Level#getGameTime, by the mod's MannequinBody. Not tested headless.
  * @platform.paper stuck-world: World#getName names the world a step was stuck in, so that a body brought to another
  *     world by {@code /companion come} does not leave out the same cells there. Unit tested in core.
- * @platform.neoforge stuck-world: Level.dimension().location().toString(). Not built.
+ * @platform.neoforge stuck-world: The dimension's key, as the mod's Levels.nameOf writes it. Not tested headless.
  * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
  *     standing where it cannot stand. The server checks that jump and drop probably pass through it; none was found
  *     for a body in the air with nowhere to land. Unit tested in core, with a fake body.
- * @platform.neoforge in-the-air: Entity.onGround(), answered by the mod's MannequinBody. Not tested headless.
+ * @platform.neoforge in-the-air: Entity.onGround(), answered by the mod's MannequinBody. Hypothesis: the
+ *     server checks that jump (follow_jumps_a_step) have not run.
  */
 public final class WayRound {
     static final int RECHECK_TICKS = 40;

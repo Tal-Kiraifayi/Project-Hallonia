@@ -111,7 +111,7 @@ public final class SpikeMod {
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
-                        IronKit::putOn, LOGGER::info),
+                        RunningServer.turns(), IronKit::putOn, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
                 LOGGER::info,
                 CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), LOGGER::info);
@@ -159,8 +159,9 @@ public final class SpikeMod {
     /**
      * @platform.neoforge per-tick: A server tick event drives the checks here, and in the play start the session's
      *     companions, once a server tick after the levels have ticked (ServerTickEvent.Post, DemoEvents); not tested
-     *     headless for the play start, whose played case comes with the join's. Once companions walk, the proposal uses
-     *     the entity tick event, so the movement input is set just before the game reads it.
+     *     headless for the play start, whose played case comes with the join's. The movement input a companion's tick
+     *     writes is read by the game in the body's next tick, as in the arena's walking checks, so no entity tick event
+     *     is needed.
      */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {

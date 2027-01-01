@@ -307,6 +307,15 @@ public final class Steering {
         walkingTicks = 0;
         sprinting = false;
         jumpingObstacle = false;
+        letGo();
+    }
+
+    /**
+     * What the last call had its body do is over: nothing walks it and it does not jump, but swims up in water. What it
+     * was after stays as it was, so the next call goes on with it. A body walked by input is let go before each of its
+     * companion's ticks, so that a tick that throws before it walks leaves it standing, not walking on.
+     */
+    public void letGo() {
         body.stopWalking();
         body.jump(body.isInWater());
     }

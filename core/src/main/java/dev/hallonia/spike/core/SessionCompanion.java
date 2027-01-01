@@ -7,26 +7,37 @@ import java.util.function.Function;
 
 /**
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
- * body, and the pose that follows its owner's sneaking. It does not walk, follow, fight, carry a pack, answer a command
- * or come back after a death: a dead companion stays gone until their owner leaves and joins again, the dead body
- * referenced and its id held until the owner leaves, a throw takes the companion out, or the server stops. A companion
- * whose tick keeps throwing is given a new body where it stands, and if that does not help, a new companion takes its
- * place ({@link BodyReset}).
+ * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
+ * its owner's sneaking. It does not open doors, fight, carry a pack or eat, so it may always sprint; it answers no
+ * command, and it does not come back after a death: a dead companion stays gone until their owner leaves and joins
+ * again, the dead body referenced and its id held until the owner leaves, a throw takes the companion out, or the
+ * server stops. A companion whose tick keeps throwing is given a new body where it stands, and if that does not help, a
+ * new companion takes its place ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
-public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> implements SessionMember {
+public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody> implements SessionMember {
+    private final Consumer<String> say;
     private final BodyPresence<B> presence;
     private final Posture posture;
+    private final Owner owner;
+    private final Stance stance;
+    private final NoWayNotice noWay;
     private final BodyReset<B> reset;
     /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
     private final BodyTrouble trouble;
     private boolean asksToBeReplaced;
+    /** Made with each body ({@link BodyChangesHere#bodyMade}): null until the first. */
+    private Steering steering;
 
-    private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<B> onBodyMade,
-            Consumer<String> say, BodyTrouble trouble) {
-        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new PlatformBodyChanges<>(onBodyMade),
-                made -> new NoDeathReturn());
+    private SessionCompanion(String name, Owner owner, Ground ground, WayTurns turns, BodyMaker<B> maker,
+            Consumer<B> onBodyMade, Consumer<String> say, BodyTrouble trouble) {
+        this.say = say;
+        this.owner = owner;
+        this.stance = new Stance(owner);
+        this.noWay = new NoWayNotice(name, owner, say);
+        this.presence = new BodyPresence<>(name, owner, ground, maker, say,
+                new BodyChangesHere(ground, turns, onBodyMade), made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
         this.trouble = trouble;
         this.reset = new BodyReset<>(name, presence, owner, say, trouble, () -> asksToBeReplaced = true);
@@ -37,33 +48,33 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
      *
      * @param words the session's own
      * @param bodies the body maker for a companion of this name, asked for once for each companion
-     * @param ground the ground each companion's presence looks for a place on
+     * @param ground the ground each companion's presence looks for a place on, and its way round over
+     * @param turns the server's, shared by every companion's search for a way
      * @param onBodyMade what the platform does with each new body, called once for each body made, with that body: the
      *     first, one at a kept place, and one made again after a body went with its chunk
      * @param log where each line goes, whole
      * @return a maker that can also replace a companion ({@link MemberMaker#makeInPlaceOf}): the new one stands where
-     *     the old one stood, with its health, goes on with its trouble, and has what the platform does with a new body
-     *     done for it ({@code onBodyMade}), which for this companion is all there is to hand over
+     *     the old one stood, with its health, goes on with its trouble and its order, and has what the platform does
+     *     with a new body done for it ({@code onBodyMade}), which for this companion is all there is to hand over
      */
-    public static <O extends Owner, B extends BodyLife & BodyState & BodyPose>
+    public static <O extends Owner, B extends BodyLife & BodyPose & SteeredBody>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
-            Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
+            Function<String, ? extends BodyMaker<B>> bodies, Ground ground, WayTurns turns, Consumer<B> onBodyMade,
             Consumer<String> log) {
         Consumer<String> say = event -> log.accept(words.line(event));
         return new MemberMaker<>() {
             @Override
             public SessionCompanion<B> make(OwnerSeat<O> owner) {
-                return new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()), onBodyMade,
-                        say, new BodyTrouble());
+                return new SessionCompanion<>(words.name(), owner, ground, turns, bodies.apply(words.name()),
+                        onBodyMade, say, new BodyTrouble());
             }
 
             @Override
             public Optional<Replacement<SessionCompanion<B>>> makeInPlaceOf(OwnerSeat<O> owner,
                     SessionCompanion<B> old) {
-                SessionCompanion<B> next = new SessionCompanion<>(words.name(), owner, ground,
+                SessionCompanion<B> next = new SessionCompanion<>(words.name(), owner, ground, turns,
                         bodies.apply(words.name()), onBodyMade, say, old.trouble);
-                if (!next.presence.takeThePlaceOf(old.presence, () -> {
-                })) {
+                if (!next.presence.takeThePlaceOf(old.presence, () -> next.stance.obeyed(old.stance.order()))) {
                     return Optional.empty();
                 }
                 return Optional.of(new Replacement<>(next, JoinLines.replaced(words.name())));
@@ -92,19 +103,24 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     }
 
     /**
-     * Its part of a server tick: the presence first, every tick; then, only with a live body for the rest of the tick,
-     * the pose, as a part ({@link TickParts}). A missing or dead body is never posed. Asleep is always false: the
+     * Its part of a server tick: the body is let go of the last tick's walking ({@link Steering#letGo}); the presence,
+     * every tick; then, only with a live body for the rest of the tick, following or holding, and last the pose, each
+     * as a part ({@link TickParts}). A missing or dead body is neither walked nor posed. Asleep is always false: the
      * session's companion does not sleep. The presence is not counted, as on Paper: there may be no body. A tick in
-     * which the pose threw counts one toward a new body, a clean one counts clean ({@link BodyReset}); what the pose
-     * threw leaves the tick all the same, for the session to report, and a throw from the reset is added to it.
+     * which a part threw counts one toward a new body, a clean one counts clean ({@link BodyReset}); what a part threw
+     * leaves the tick all the same, for the session to report, and a throw from the reset is added to it.
      */
     @Override
     public void tick() {
+        if (steering != null) {
+            steering.letGo();
+        }
         if (!presence.tick()) {
             return;
         }
         TickParts parts = new TickParts();
-        parts.run(() -> presence.body().ifPresent(body -> posture.update(body, false, false)));
+        parts.run(() -> stance.followOrHold(steering, noWay));
+        parts.run(() -> presence.body().ifPresent(body -> posture.update(body, false, steering.isWalking())));
         boolean threw = parts.countedPartThrew();
         parts.run(() -> reset.count(threw));
         parts.finish();
@@ -118,11 +134,14 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     }
 
     /**
-     * Nothing: the session's companion does not walk, jump, eat, work, raise a shield or sleep, so there is nothing its
-     * body is doing that no tick would end. Its pose follows its owner's sneaking and is set by a tick only.
+     * Its body, if it has a living one in the world, stops where it is: no tick comes to stop it. Its pose follows its
+     * owner's sneaking and is set by a tick only.
      */
     @Override
     public void pause() {
+        if (presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).isPresent()) {
+            steering.stop();
+        }
     }
 
     /** Nothing: the session's companion has no screens. */
@@ -130,10 +149,17 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     public void startsToLeave() {
     }
 
-    /** The body only: the session's companion does nothing else that would have to end first ({@link #pause}). */
+    /**
+     * Its walking ends first ({@link #pause}), in case its body cannot be taken out yet: that body stands. Trouble with
+     * that does not keep the body in the world; it is thrown once the body was tried.
+     */
     @Override
     public boolean putAway() {
-        return presence.putAway();
+        TickParts parts = new TickParts();
+        parts.run(this::pause);
+        boolean out = presence.putAway();
+        parts.finish();
+        return out;
     }
 
     /** Nothing: the next tick makes its body. */
@@ -144,6 +170,9 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     @Override
     public void remove() {
         presence.remove(body -> {
+            if (steering != null) {
+                steering.letGo();
+            }
         });
     }
 
@@ -161,28 +190,55 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         return presence.body();
     }
 
-    /**
-     * What the platform does with each new body, and nothing more of the companion changes with its body yet: it has no
-     * pack, steering or fight in the session. A throw from the platform's part is not caught here.
-     */
-    private static final class PlatformBodyChanges<B> implements BodyPresence.BodyChanges<B> {
+    /** Follow or hold, from now on. No command gives it in the session yet: the mod's checks do. */
+    public void order(Stance.Order newOrder) {
+        stance.obeyed(newOrder);
+    }
+
+    /** Its body's steering, for the checks; empty before its first body. Like its body, a new one with each. */
+    public Optional<Steering> steering() {
+        return Optional.ofNullable(steering);
+    }
+
+    /** What a body's coming and going means for the rest of the companion: its steering, and the platform's part. */
+    private final class BodyChangesHere implements BodyPresence.BodyChanges<B> {
+        private final Ground ground;
+        private final WayTurns turns;
         private final Consumer<B> onBodyMade;
 
-        PlatformBodyChanges(Consumer<B> onBodyMade) {
+        BodyChangesHere(Ground ground, WayTurns turns, Consumer<B> onBodyMade) {
+            this.ground = ground;
+            this.turns = turns;
             this.onBodyMade = onBodyMade;
         }
 
+        /**
+         * A new steering, then the platform's part, in that order, so that a platform that throws leaves a companion
+         * that can walk. That throw is not caught here.
+         */
         @Override
         public void bodyMade(B body) {
+            steering = new Steering(body, ground, () -> true, turns);
             onBodyMade.accept(body);
         }
 
+        /** Nothing: the tick that remakes it has let it go, and if it is kept, the next one does. */
         @Override
         public void remaking(B body) {
         }
 
+        /** An owner out of its reach by now is told that it cannot keep up. A throw does not keep the body here. */
         @Override
         public void leavingWithItsArea(Standing stood, B body) {
+            if (!stance.isFollowing() || steering == null) {
+                return;
+            }
+            try {
+                steering.whyOutOfReach(owner.position()).ifPresent(why -> noWay.leftBehind(stood.at(), why));
+            } catch (RuntimeException wouldNotStop) {
+                new TickParts().run(() -> say.accept("as its area unloaded, something would not stop: "
+                        + wouldNotStop));
+            }
         }
 
         @Override

@@ -30,20 +30,15 @@ import org.bukkit.entity.Mannequin;
  *     "blocked" ({@link Steering}). Tested.
  * @platform.paper way-round: A mannequin is not a Mob, so Paper's Pathfinder (Mob#getPathfinder) does not
  *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
- * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not
- *     apply as it is. Not built.
  * @platform.paper push-once-per-age: Walking adds to the velocity ({@link Walker}), so it is done once per
  *     Entity#getTicksLived of the body ({@link dev.hallonia.spike.core.OnePushPerAge}); the age stands still while the
  *     server does not tick the body. Hypothesis: the check walk_pushes_a_body_once_however_often_called has not run on
  *     a server; in play Hypothesis too.
- * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
- *     the body, so it has no push to pile up. Not built.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
- * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
  * @platform.both sprint: A mannequin sprints only in the sense that it is walked at a sprinting player's
  *     speed. The game stops a player sprinting at a food level of 6 in the client, so for a companion the
- *     steering asks its hunger. Tested on Paper.
+ *     steering asks its hunger. Tested on Paper. The mod's companion has no hunger yet, so it always may.
  */
 public final class FollowSteering {
     public static final double STOP_DISTANCE = Steering.STOP_DISTANCE;
@@ -79,7 +74,6 @@ public final class FollowSteering {
 
         /**
          * @platform.paper keep-up-reach: World#getSimulationDistance. Tested headless at the default, 10.
-         * @platform.neoforge keep-up-reach: ServerLevel.getServer().getPlayerList().getSimulationDistance(). Not built.
          */
         @Override
         public int simulationDistanceInChunks() {

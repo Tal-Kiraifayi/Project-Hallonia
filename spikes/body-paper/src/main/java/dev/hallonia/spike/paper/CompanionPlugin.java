@@ -47,7 +47,6 @@ import org.bukkit.plugin.java.JavaPlugin;
  *     way (core WayTurns, from the same BedMarks): five start on a tick. Unit tested in core, with a tick the test
  *     sets; the server check follow_six_asking_together_five_start_the_sixth_next_tick passed five of five (Tested,
  *     run 104).
- * @platform.neoforge way-turn: MinecraftServer.getTickCount(). Not built.
  */
 public class CompanionPlugin extends JavaPlugin {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";

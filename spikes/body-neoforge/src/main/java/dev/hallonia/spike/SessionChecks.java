@@ -5,9 +5,10 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import com.mojang.authlib.GameProfile;
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
-import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Owner;
@@ -15,6 +16,7 @@ import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.SteeredBody;
 import dev.hallonia.spike.core.Terrain;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.time.Duration;
@@ -1082,7 +1084,7 @@ final class SessionChecks {
     }
 
     /** A body that throws when it is taken out of the world, and is not taken out: the check does that at the end. */
-    private record ThrowingBody(MannequinBody body) implements BodyLife, BodyState, BodyPose {
+    private record ThrowingBody(MannequinBody body) implements BodyLife, BodyPose, SteeredBody {
         @Override
         public void takeOutOfTheWorld() {
             throw new IllegalStateException("the check's body throws when taken out");
@@ -1126,6 +1128,51 @@ final class SessionChecks {
         @Override
         public void setPose(Pose pose) {
             body.setPose(pose);
+        }
+
+        @Override
+        public boolean isOnTheGround() {
+            return body.isOnTheGround();
+        }
+
+        @Override
+        public boolean isInWater() {
+            return body.isInWater();
+        }
+
+        @Override
+        public int ageInTicks() {
+            return body.ageInTicks();
+        }
+
+        @Override
+        public long gameTime() {
+            return body.gameTime();
+        }
+
+        @Override
+        public int simulationDistanceInChunks() {
+            return body.simulationDistanceInChunks();
+        }
+
+        @Override
+        public void face(Facing facing) {
+            body.face(facing);
+        }
+
+        @Override
+        public void jump(boolean jumps) {
+            body.jump(jumps);
+        }
+
+        @Override
+        public void walk(float yaw, Gait gait) {
+            body.walk(yaw, gait);
+        }
+
+        @Override
+        public void stopWalking() {
+            body.stopWalking();
         }
     }
 

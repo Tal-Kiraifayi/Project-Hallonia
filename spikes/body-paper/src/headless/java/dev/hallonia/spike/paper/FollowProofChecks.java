@@ -61,8 +61,6 @@ final class FollowProofChecks {
      *
      * @platform.paper walked-owner: The stand-in owner is a place the check moves; the floor's friction under it is read
      *     with Material#getSlipperiness of the block below. Tested headless.
-     * @platform.neoforge walked-owner: The floor's friction would be read with Block#getFriction of the block below. Not
-     *     built.
      */
     private static final class WalkedOwnerLane {
         static final int WALK_FROM = 20;
