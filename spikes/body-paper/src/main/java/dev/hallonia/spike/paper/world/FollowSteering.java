@@ -129,8 +129,9 @@ public final class FollowSteering {
      *
      * @platform.paper refusal-clock: Bukkit#getCurrentTick, one count for all worlds, for how long a door that its
      *     owner may not open is left alone.
-     * @platform.neoforge refusal-clock: MinecraftServer#getTickCount, in the mod's CompanionDoors. Not run yet:
-     *     Hypothesis.
+     * @platform.neoforge refusal-clock: MinecraftServer#getTickCount, in the mod's CompanionDoors. Tested headless on
+     * the mod
+     *     (GitHub run 53077029701).
      */
     public void opensDoors(DoorsOnTheWay onItsWay) {
         rules.opensDoors(onItsWay, Bukkit::getCurrentTick);
@@ -271,7 +272,8 @@ public final class FollowSteering {
      * @platform.paper put-body: Entity#teleport, to any world; it answers false and moves nothing for an entity that is
      *     not alive or not valid (CraftEntity#teleport0, read on Paper's main branch). Tested headless
      *     (loop_typed_come_while_dead_keeps_request for a dead body).
-     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true), which answers a
+     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true), which answers
+     * a
      *     boolean too (the 26.3 game jar); whether it refuses a dead entity is not read. Not built.
      */
     public boolean putAt(Location place) {
