@@ -46,7 +46,9 @@ What still loads: settings your computer or your organisation gives to everyone 
 
 The package asks you about **every** call of a game tool (`default_tools_approval_mode = "prompt"`). In play that is a question at least every 45 seconds, and nothing happens until you answer. Leave it open for about two minutes and the game says the AI has gone; after 200 seconds your companion leaves with their pack (the game's default settings; `/companion come` brings them back). It is right for a first try: the loop goes no further than you let it.
 
-To play without the questions, change `"prompt"` to `"approve"` in your copy's `.codex/config.toml`. It counts for these four tools, in this folder only. **Then nothing ends a loop that is stuck.** The Claude Code sub-agent ends after 300 turns; Codex's documentation names no such cap for a sub-agent, so the loop uses your plan until you stop it or close Codex. Do it only while you are there to stop it. A limit kept by the game's server is an open proposal, not built: [loop contract](../../docs/epic-0-loop-contract.md), section 11, N16.
+To play without the questions, change `"prompt"` to `"approve"` in your copy's `.codex/config.toml`. It counts for these four tools, in this folder only. **Then only the game's server ends a loop that is stuck.** Codex's documentation names no cap for a sub-agent, so the limit is the game's: after 300 tool calls, about two hours of play (25 quiet minutes if you set `ai-loop.wait-seconds` to 5), it answers every further call with `session_ended`, each held for 45 seconds, and tells you "Ranger's AI has gone. They keep their last order." (`ai-loop.calls-per-loop`; [loop contract](../../docs/epic-0-loop-contract.md), section 11, N16; built, and checked on a server without Codex). It can't end a loop that works on without calling the game, or one that doesn't listen: that one is slowed to a call every 45 seconds and goes on using your plan until you stop it or close Codex. So do it only while you are there to stop it.
+
+To play on after the limit, **start it again**: the skill first tells the game to `stop`, which is one more call you may be asked about, and the new loop has all its 300 calls. Without that `stop` the game takes a new loop for the old one going on until no call has come for two minutes: if a new loop ends at once, wait that long and start it once more. If you start again within two minutes of an end that Codex did not announce, the game still counts the old AI as there: its chat then says that the AI has gone while the new loop starts, and a request still waiting is dropped, so ask again.
 
 ## What it may do
 
@@ -58,7 +60,7 @@ It may call the game's four tools: wait for an event, give one of the orders `fo
 | Changing files | No tool for it | The session's sandbox is read-only. Codex asks you before anything beyond it |
 | Your other tool servers | Out of the sub-agent's reach | **In its reach**, unless Codex has none: hence the empty home above |
 | Who approves | You | You: the package asks for your approval, not for Codex's automatic reviewer. The mode you pick under the message box may change that |
-| A cap on the loop | 300 turns | None, once the calls are approved |
+| A cap on the loop | 300 turns of its own, and the game's 300 calls | The game's 300 calls only |
 
 Why the other servers matter: today the loop is given only your own words, typed with `/companion ask`. The loop contract (section 2) keeps a place for words of other players. Once those reach the loop, a player could try to talk the sub-agent into using a tool of yours. It is told never to follow them, but that is an instruction, not a lock.
 

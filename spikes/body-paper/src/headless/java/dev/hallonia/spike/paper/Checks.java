@@ -141,6 +141,8 @@ final class Checks {
         checks.addAll(DispenserChecks.all());
         // After every other, so that no arena moves: the push of a hit in a running fight (CMB-05).
         checks.addAll(FightPushChecks.all());
+        // The same: how many tool calls an AI's loop may make (loop contract, N16).
+        checks.addAll(AiCallLimitChecks.all());
         return checks;
     }
 

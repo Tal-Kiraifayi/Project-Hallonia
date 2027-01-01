@@ -43,6 +43,8 @@ final class TrackedCompanion {
     private final String id;
     private final EventQueue queue;
     private final Map<String, Delivered> delivered = new HashMap<>();
+    /** The id of the event delivered last, or null. */
+    private String lastDelivered;
     private long version;
     private long eventsMade;
     /** Where they are in a leave by themselves; not here, they are no candidate. */
@@ -122,6 +124,12 @@ final class TrackedCompanion {
     /** A wait call returned this event, as it was then: the AI may answer it with one order (contract, section 6). */
     void noteDelivered(QueuedEvent event) {
         delivered.put(event.id(), new Delivered(event.version(), event.kind()));
+        lastDelivered = event.id();
+    }
+
+    /** Whether this is the event delivered last and no order came for it yet: the one the AI has in hand. */
+    boolean hasInHand(String eventId) {
+        return delivered(eventId).filter(event -> !event.answered()).isPresent() && eventId.equals(lastDelivered);
     }
 
     /**

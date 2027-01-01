@@ -40,7 +40,8 @@ SKILL_CHANGES = (
     ("sub-agent of this plugin **in the background**",
      "sub-agent **in the background**, without waiting for it to finish"),
     # Codex has no turn limit for a sub-agent.
-    ("or it reached its turn limit (then say", "or it ended for another reason (then say"),
+    ("or it reached its turn limit. If the game ended the session or it reached its turn limit, say",
+     "or it ended for another reason. If the game ended the session or it ended for another reason, say"),
     ("a sub-agent that reached its turn limit", "a sub-agent that ended"),
 )
 
@@ -52,7 +53,8 @@ AGENT_SETTINGS_KNOWN = {
     "tools": (", ".join("mcp__plugin_hallonia_hallonia__" + tool
                         for tool in ("wait_for_event", "give_order", "get_status", "stop")),
               "Codex takes the tools from enabled_tools in ai/codex/.codex/config.toml, for the whole session"),
-    "maxTurns": ("300", "Codex has no turn limit for a sub-agent; ai/codex/README.md tells the owner so"),
+    "maxTurns": ("300", "Codex has no turn limit for a sub-agent, only the game's own limit of calls; ai/codex/README.md tells the "
+                        "owner so"),
 }
 
 WRITTEN_BY = "# Written by ai/render_codex_package.py from %s/%s. Change that file, then run the script."

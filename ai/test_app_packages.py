@@ -100,6 +100,16 @@ class BothPackagesTest(unittest.TestCase):
             table_words = set(re.findall(r"(?m)^\| `(\w+)` \|", instructions))
             self.assertEqual(table_words, ORDER_WORDS)
 
+    def test_the_skill_ends_the_last_loop_s_count_before_it_starts_one_and_the_sub_agent_does_not(self):
+        # Without the stop the game takes a loop started again for the one before it (loop contract, N16).
+        for package in (CLAUDE / "skills", CODEX / ".agents" / "skills"):
+            start = re.search(r"(?m)^\*\*To start\*\*.*$", read(package / "companion" / "SKILL.md")).group()
+            with self.subTest(skill=str(package.relative_to(AI))):
+                self.assertIn("`stop`", start)
+                self.assertLess(start.index("`stop`"), start.index("start the `companion-minion` sub-agent"))
+        for instructions in (sub_agent_text_claude(), sub_agent_text_codex()):
+            self.assertNotIn("`stop`", instructions)
+
     def test_the_sub_agents_name_only_tools_and_inputs_the_game_has(self):
         for instructions in (sub_agent_text_claude(), sub_agent_text_codex()):
             self.assertIn("`wait_for_event`", instructions)

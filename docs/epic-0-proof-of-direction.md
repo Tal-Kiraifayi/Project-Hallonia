@@ -230,6 +230,7 @@ The settings of S0.2.1, criterion 7. For the settings decision 22 covers (every 
 | `wait-seconds` | 45 | 5 to 45 | Never more than half the app's tool timeout of 90 seconds (open point j) |
 | `nudge-minutes` | 5 | 1 to 60 | Open point e |
 | `gone-after-seconds` | 120 | 60 to 600 | Contract N3 |
+| `calls-per-loop` | 300 | 50 to 10000 | Contract N16: the 300 is the owner's (2027-01-01); the range is Proposed |
 | `queue-length` | 16 | 1 to 256 | Contract, section 6 |
 | `log-days` | 30 | 0 to 365; 0 keeps every file | Contract, section 5 |
 | `owner` | empty | A player's name, or empty | Contract N2: with a name, only that player's companion is driven. Checks use the name of the check harness's stand-in player, never a real person's. Proposed: a name is what the game accepts from a joining player, 1 to 16 printable ASCII characters with no space (`StringUtil.isValidPlayerName`, read in the game's 26.1.2 source and in the 26.3 jar), and it is compared ignoring case, as the game's own lookup of a player by name is. Anything else gives empty, with the log line of criterion 7 |

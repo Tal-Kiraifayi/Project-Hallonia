@@ -19,8 +19,8 @@ NAMES_IN_ORDER = ["wait_for_event", "give_order", "get_status", "stop"]
 QUOTED_ANSWERS = {
     "wait_for_event": ["event", "nothing_yet", "here", "none", "session_ended", "replaced", "more_than_one_companion",
                        "server_busy"],
-    "give_order": ["outcome", "effects", "said_to_owner", "version", "server_busy"],
-    "get_status": ["snapshot", "no_companion", "more_than_one_companion", "server_busy"],
+    "give_order": ["outcome", "effects", "said_to_owner", "version", "server_busy", "session_ended"],
+    "get_status": ["snapshot", "no_companion", "more_than_one_companion", "server_busy", "session_ended"],
     "stop": ["stopped"],
 }
 # give_order's outcome codes (contract section 3), each a whole word inside the sentence that lists the outcomes.
