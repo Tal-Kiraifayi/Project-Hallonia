@@ -15,7 +15,7 @@ import net.minecraft.world.item.component.SwingAnimation;
  * A companion's mannequin, as the core's fight sees it ({@link FightingBody}).
  *
  * @param seat the companion's owner
- * @param contained what a hit goes through: it posts events to the other mods
+ * @param contained what a hit and the shield go through: they post events to the other mods
  */
 record MannequinFighter(Mannequin body, OwnerSeat<ModOwner> seat, Contained contained) implements FightingBody<Foe> {
     @Override
@@ -37,14 +37,14 @@ record MannequinFighter(Mannequin body, OwnerSeat<ModOwner> seat, Contained cont
         body.setYBodyRot(yaw);
     }
 
-    /** Not built on the mod yet: the companion fights with its shield down (docs/neoforge-body-design.md, slice 4). */
     @Override
     public void raiseShield() {
+        ShieldArm.raise(body, contained);
     }
 
-    /** Nothing to lower: it is never up yet. */
     @Override
     public void lowerShield() {
+        ShieldArm.lower(body, contained);
     }
 
     @Override
