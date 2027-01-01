@@ -111,7 +111,7 @@ Two ways were compared:
 
 **Unchanged:** when it goes to bed and when it gets up, the fight before the sleep, the pose, how far it looks for a bed, and the night: a companion is not counted for skipping it.
 
-**A limit of this design:** with only one player on the server the night can pass about 5 seconds after they lie down, so a companion from far off may arrive too late to lie down. It holds nobody up (heuristic D2). Since issue #45 a bed behind a shut wooden door or fence gate that the owner may open is a bed with a way to it (Hypothesis until its server run); nothing else here changes for that. The way to one bed may lead over another, as it may today.
+**A limit of this design:** with only one player on the server the night can pass about 5 seconds after they lie down, so a companion from far off may arrive too late to lie down. It holds nobody up (heuristic D2). Since issue #45 a bed behind a shut wooden door or fence gate that the owner may open is a bed with a way to it (Tested, GitHub server run 166 at c7d18158, 2026-12-31); nothing else here changes for that. The way to one bed may lead over another, as it may today.
 
 **Standards:** the way-finding and the walk are used as they are (Adopt). Where to lie down from is a rule of the game, for which there is no outside standard; the game's own range is made stricter to fit the ruling (Adapt).
 

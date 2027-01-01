@@ -143,7 +143,8 @@ doors and trapdoors stay shut." Design: [doors and gates](../doors-and-gates-des
   known: another item set as the claim tool.
 - **An owner who cannot be asked,** offline, in another world or a spectator, is no refusal: the door stays shut and the
   companion waits.
-- Hypothesis until the server run of the checks (`DoorChecks`).
+- Tested, GitHub server run 166 at c7d18158, 2026-12-31 (`DoorChecks`): five of five
+  passes, and each of the 13 checks fails on a planted fault. Nobody has played it.
 
 ## Consequences
 

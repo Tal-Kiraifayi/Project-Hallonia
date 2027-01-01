@@ -123,8 +123,8 @@ Iron doors, copper doors and trapdoors stay shut.
 | You hold a golden shovel or a sign, in either hand | Waits there and says nothing, as a click with one of these can claim land or place the sign. It goes on as soon as you put it away |
 | You are offline, in another world or a spectator | Leaves it shut, and waits |
 
-Not in 0.1.0: there a closed door or fence gate is a wall to a companion. The doors have not been tried on a running
-server yet.
+Not in 0.1.0: there a closed door or fence gate is a wall to a companion. The doors passed the automatic checks on
+a test server; nobody has played them yet.
 
 Three refusals in one gather job end the job, and the owner is told once. A bed that is refused is left alone until
 the owner gets up, and nothing is said of it.

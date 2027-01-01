@@ -631,12 +631,13 @@ Not covered by any check: a spawn outside the world's border, where the game tak
 `GameLimitsTest` has that case, and its expected value is our own reading of the game's code, not the game's answer.
 
 Doors and fence gates on the way to the owner (issue 45) add 13 checks, twelve in `DoorChecks` and one in
-`WayTerrainRuleChecks`, so the list is 820 in all, 816 expected to pass and the same 4 known gaps. Hypothesis: not run
-yet. In each scene of `DoorChecks` a stone wall across the arena, with the shut door in it, stands between the companion
-and its owner; a stand-in for a protection plugin hears each question and notes any that is not the owner's right click
-with an empty hand on the door's lower half. Every check ends by what it sees of the door, not at a set tick, and
-listeners and doors are taken away however it ends. The unit tests are `DoorsOnTheWayTest`, `OpenedDoorsTest`,
-`OwnerPassagesTest`, `WayRoundDoorsTest` (in `core`) and `NoWayNoticeTest`.
+`WayTerrainRuleChecks`, so the list is 820 in all, 816 expected to pass and the same 4 known gaps. Tested: GitHub
+server run 166 at c7d18158, 2026-12-31, five of five passes as expected; 17 proofs with planted faults, each check
+among them. In each scene of `DoorChecks` a stone wall across the arena, with the shut door in it, stands between the
+companion and its owner; a stand-in for a protection plugin hears each question and notes any that is not the owner's
+right click with an empty hand on the door's lower half. Every check ends by what it sees of the door, not at a set
+tick, and listeners and doors are taken away however it ends. The unit tests are `DoorsOnTheWayTest`,
+`OpenedDoorsTest`, `OwnerPassagesTest`, `WayRoundDoorsTest` (in `core`) and `NoWayNoticeTest`.
 
 | Check | What it shows |
 |---|---|
@@ -1856,7 +1857,7 @@ place and its own wait.
 | No cutting corners: a diagonal only when both cells beside it are open; a diagonal that takes a jump, onto a block or up a rise of more than a step, only when both are open one block up too | The game's: `isDiagonalValid`, at this height. One block up, Hallonia's own: the jump carries the body there | `noCuttingACornerWhenOneSideIsBlocked`, `aCornerIsNotCutPastABlockOnEitherSide`, `aDiagonalJumpOntoABlockIsNotTakenPastABlockBesideItAtJumpHeight`, `aDiagonalRiseThatTakesAJumpIsNotTakenPastABlockBesideItAtJumpHeight` |
 | A rise of 0.6 or less is walked up, not jumped | The game's: `Attributes.STEP_HEIGHT` (0.6) | `aRiseNoHigherThanAStepIsNoJump`, `way_terrain_thin_shapes` (onto a slab, a carpet, a trapdoor laid flat, with no jump) |
 | Water: it floats at the surface. Put under the surface, it floats half a block up only where its body has the room a standing place has | The game's: `getFloorLevel` for a mob that can float. The room, Hallonia's own: the rule above | At the terrain: `way_terrain_floats_at_a_water_surface` (the top block of a pool two deep floated in at half a block up, not the one under it; a slab holding water is not water). Floating while it walks: `follow_across_water_two_deep_afloat`. Put under a roof: `demo_come_not_under_a_flooded_roof` |
-| An open fence gate and an open door are passed; a closed door is a wall | The game's: `DOOR_OPEN`, `DOOR_WOOD_CLOSED`, `DOOR_IRON_CLOSED` | At the terrain: `way_terrain_closed_door_is_a_wall` (an oak door closed and open) and `way_terrain_closed_gate_stops` (an oak fence gate in a fence line, closed and open). Walking: `follow_open_gate_not_closed` (gates); a walk through a door is in `DoorChecks` (issue 45, not run yet), and MOV-08 covers an open door by hand. Closed wooden doors and gates are opened on a way round: the search reads them as if they stood open (`way_terrain_opened_wooden_door_is_a_way`), the straight walk as they stand. |
+| An open fence gate and an open door are passed; a closed door is a wall | The game's: `DOOR_OPEN`, `DOOR_WOOD_CLOSED`, `DOOR_IRON_CLOSED` | At the terrain: `way_terrain_closed_door_is_a_wall` (an oak door closed and open) and `way_terrain_closed_gate_stops` (an oak fence gate in a fence line, closed and open). Walking: `follow_open_gate_not_closed` (gates); a walk through a door is in `DoorChecks` (issue 45; Tested, GitHub server run 166 at c7d18158, 2026-12-31), and MOV-08 covers an open door by hand. Closed wooden doors and gates are opened on a way round: the search reads them as if they stood open (`way_terrain_opened_wooden_door_is_a_way`), the straight walk as they stand. |
 | Nothing harmful is walked into | The game's: `DAMAGING`, `LAVA`, `FIRE` | The list is [BlockTerrain](src/main/java/dev/hallonia/spike/paper/world/BlockTerrain.java)'s, which the core's `StandingPlace` asks too, not a second one. At the terrain: `way_terrain_keeps_out_of_harm` (each of the eleven, the cell over a magma floor, a sweet berry bush). Not in a way-round check yet. |
 | Walking straight, each stride first asks whether the step into the block its line enters half a block ahead is one these rules allow; if not, it searches | Hallonia's own (issue 10): walking straight it met a fence's rail with its middle inside the fence's block and slid along it | `follow_fence_line_on_a_base_at_a_slant`, `StraightAheadTest` |
 | A search starts from the block its middle is in, if a body can stand there; in the air, or out over open air at the top of a drop it may take, from the block it lands in. With its middle on the ground in a block where its body has no room, it walks back to the middle of the last block it stood in first | Hallonia's own, in place of the game's `getStart`, which starts from a block under a corner of the mob's box and, with none to stand in, from the block itself: from a fence's block no step can be taken (issue 10) | `follow_from_inside_a_fence_cell`, `follow_down_a_slab_drop_unhurt`, `LastStandingTest` |
@@ -1916,8 +1917,8 @@ place and its own wait.
 
 **Known limits:**
 
-- It opens wooden doors and fence gates only (issue 45; not run yet). An iron or copper door, a trapdoor, and a door its
-  owner may not open is a wall to it. Work walks that go straight at a block open none.
+- It opens wooden doors and fence gates only (issue 45; Tested in server run 166). An iron or copper door, a trapdoor,
+  and a door its owner may not open is a wall to it. Work walks that go straight at a block open none.
 - It does not walk off a drop of more than three blocks, counted by block, nor one that falls more than 3.0 from floor to floor (off a slab or a path onto ground three blocks down), even where its owner jumped down: with no other way down it says it has no way (the game's safe drop for a mob is 3, and its safe fall distance 3.0). Before the fix for issue 10 the straight walk took any drop: off a ledge of 4 it lost 1.0 health, and of 5, 2.0.
 - Walking straight at its owner, not on a way round, it aims at its owner while it falls, so it can be carried past a step one block wide below a drop and fall the next drop too: with the fence taken out of `follow_down_two_drops_on_a_way_round` it walked straight off the platform and fell 6.000 at once, losing 3.0 health. On a way round it keeps aiming at the step until it is down (above). Mended in the core (#42): falling into a lower cell, it aims at that cell's middle until it is down there; its check is `follow_down_two_drops_walking_straight`, which ran on a server on 2026-12-26 and failed 5 of 5, each time with one search; with the mend it passed 5 of 5 in GitHub run 51996715669 on 2026-12-26 (the join at 73aae51b), with no search. Whether it searches is a separate rule: with no headway it searches, unless it is falling (point 3 of what following does now).
 - It may walk across a field of crops on its way round (M2 asks it not to).

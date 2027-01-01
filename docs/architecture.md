@@ -846,7 +846,7 @@ up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, 
 ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
 `CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all
 companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
-Hypothesis until its server run.
+Tested, GitHub server run 166 at c7d18158, 2026-12-31.
 
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
 game's rules for a walking mob (jump height 1.125, a drop of at most 3, no cutting corners) and adds Hallonia's own:

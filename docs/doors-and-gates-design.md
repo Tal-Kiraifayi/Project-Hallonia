@@ -1,6 +1,7 @@
 # Doors and gates: design
 
-Status: **built on Paper, Hypothesis until its server run; NeoForge: Not built.** Steps 1 to 3 of section 6 are written.
+Status: **built on Paper, Tested (GitHub server run 166 at c7d18158, 2026-12-31); NeoForge: Not built.** Steps 1 to 3 of
+section 6 are written. Nobody has played it.
 The ruling in section 1 and the answers of 2026-12-31 below it are the owner's. Of D9 only two decisions are the owner's
 and Confirmed (2026-12-26): that the companion closes a door the owner left open, and the 30 seconds. Every other
 decision in section 4, and every other reading in D9, is Proposed. Issue 45.
@@ -174,7 +175,8 @@ step 3 of section 6. A leaf nobody went through is not reported, so it is not to
 
 **Does not cover (today's behaviour stays):** doors left open by other players; doors that were open before, with
 nobody seen opening them; doors someone stands in (the space rule holds them open); iron doors; trapdoors. These are
-in section 7.
+in section 7. Nor a door that a plugin opens a tick or more after the owner's click: at the next look it is still shut,
+so the click is forgotten.
 
 **In the core:** `OpenedDoors#leftOpenByTheOwner(place, owner, cameFrom, data)` puts the door in the list as waiting.
 The core takes the report; it does not see the owner. A door nobody reports is never in the list. The data
