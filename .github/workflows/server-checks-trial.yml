@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # loop limit N16: restart counts anew, one last order, clean proof of the stop fault, at 90f271cbdb0c15a7836a6924802aec50190c428a. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 90f271cbdb0c15a7836a6924802aec50190c428a
+  # Known errors: one table of codes, with the code in the log and in the AI's answers (#573), at 21162c5028c0d738c472045626bfae5d9e902ee3. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 21162c5028c0d738c472045626bfae5d9e902ee3
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 90f271cbdb0c15a7836a6924802aec50190c428a
+  RELOAD_COMMIT: 21162c5028c0d738c472045626bfae5d9e902ee3
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

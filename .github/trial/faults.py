@@ -1,5 +1,5 @@
-# Not counted: planted faults of the limit of calls of an AI's loop (contract N16, branch feat/loop-limit): its four
-# checks on Paper, in one start for each of the runs 1 to 5.
+# Not counted: planted faults of the known errors and their codes (Book of Life, step 1, branch feat/known-errors): its
+# two checks on Paper and the refused body's, in one start for each of the runs 1 to 3.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -7,64 +7,45 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-LIMIT = "../../core/src/main/java/dev/hallonia/spike/core/loop/CallLimit.java"
-LOOP = "../../core/src/main/java/dev/hallonia/spike/core/loop/Loop.java"
-ENDS = "loop_call_limit_ends_the_loop_at_the_limit_and_not_before"
-HELD = "loop_past_the_call_limit_a_loop_that_does_not_listen_is_held"
-IN_HAND = "loop_call_limit_the_order_for_the_event_in_hand_is_still_served"
-ANEW = "loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call"
+PAPER = "src/main/java/dev/hallonia/spike/paper/"
+GAME = PAPER + "PaperLoopGame.java"
+DEMO = PAPER + "DemoMode.java"
+REFUSED = "../../core/src/main/java/dev/hallonia/spike/core/RefusedBody.java"
+THREW = "loop_a_join_that_throws_is_told_to_the_ai_with_its_code"
+BODY = "loop_a_refused_body_is_told_to_the_ai_with_its_code"
+WAITS = "presence_waits_while_a_body_is_refused"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # Nothing ever ends a loop.
+    # The demo does not pass on that nobody came; and the game does not say that the body is refused. Each check meets
+    # only one of the two.
     'a1': {
         'run': 1,
-        'edits': [(LIMIT, "if (served == calls) {", "if (served < 0) {")],
+        'edits': [
+            (DEMO, "                inner.didNotCome(ownerId, owner, why);\n", ""),
+            (GAME, "return Optional.ofNullable(companions.get(companionKey)).flatMap(known -> known.companion().error());",
+             "return Optional.empty();"),
+        ],
         'proofs': [
-            ("A loop is never ended", ENDS, 'FAIL', r"the call past the limit"),
-            ("A loop is never ended", HELD, 'FAIL', r"wait_for_event past the limit"),
-            ("A loop is never ended", ANEW, 'FAIL', r"the call past the second count"),
+            ("The AI is not told that nobody came", THREW, 'FAIL', r"get_status: \{refused=no_companion\}, not "),
+            ("The AI is not told of a refused body", BODY, 'FAIL', r"the error of get_status: null, not "),
         ],
     },
-    # One call too early.
+    # The reason outlives its owner's leaving.
     'a2': {
         'run': 2,
-        'edits': [(LIMIT, "if (served == calls) {", "if (served == calls - 1) {")],
+        'edits': [(GAME, "        loop.leftWithNobody(ownerId.toString());\n", "")],
         'proofs': [
-            ("A loop is ended one call early", ENDS, 'FAIL', r"the calls of 50 that were ended up to the limit"),
-            ("A loop is ended one call early", ANEW, 'FAIL', r"the calls of 50 that were ended after the stop"),
+            ("The reason is told after the owner left", THREW, 'FAIL', r"get_status after they left: "),
         ],
     },
-    # The end is told at once, so a loop that does not listen calls on as fast as it can. And the order for the event
-    # delivered last is refused past the limit: the other check, which the first fault alone leaves as it is.
+    # The refused body's line is an event of the demo's again, not the known error's.
     'a3': {
         'run': 3,
-        'edits': [
-            (LOOP, "while (left > 0L) {", "while (left > waitLimit.toNanos()) {"),
-            (LOOP, "return found.size() == 1 && found.getFirst().hasInHand(call.eventId());", "return false;"),
-        ],
+        'edits': [(REFUSED, "LOG_LINE = KnownError.BODY_REFUSED.line();", 'LOG_LINE = "body refused";')],
         'proofs': [
-            ("The end is told at once", HELD, 'FAIL', r"wait_for_event was answered after \d+ ms, before the wait timer"),
-            ("The order for the last event is lost", IN_HAND, 'FAIL', r"the outcome of the order for the request"),
-        ],
-    },
-    # A stop and the attach after it go on with the old count.
-    'a4': {
-        'run': 4,
-        'edits': [
-            (LOOP, "            callLimit.ends();\n", ""),
-            (LOOP, "                callLimit.startsWithThisCall();\n", ""),
-        ],
-        'proofs': [
-            ("A stop starts no new count", ANEW, 'FAIL', r"the calls of 50 that were ended after the stop"),
-        ],
-    },
-    # Two minutes without a call start no new count.
-    'a5': {
-        'run': 5,
-        'edits': [(LIMIT, "if (nowNanos - lastCallNanos >= silenceNanos) {", "if (nowNanos - lastCallNanos < 0L) {")],
-        'proofs': [
-            ("Silence starts no new count", ANEW, 'FAIL', r"the wait call after two minutes with no call"),
+            ("The log has no code for a refused body", BODY, 'FAIL', r"the log's error lines: \[\], not "),
+            ("The log has no code for a refused body", WAITS, 'FAIL', r"lines said: .*\(not as expected\)"),
         ],
     },
 }
