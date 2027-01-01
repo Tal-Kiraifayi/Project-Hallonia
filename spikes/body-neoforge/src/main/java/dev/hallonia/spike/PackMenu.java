@@ -105,8 +105,7 @@ final class PackMenu extends AbstractContainerMenu {
         ItemStack carried = getCarried();
         boolean belongsThere = !carried.isEmpty() && worn.accepts(CompanionPack.isMadeFor(worn, carried));
         if (belongsThere && mayComeIn(door.refusal(List.of(carried), List.of()), player)) {
-            pack.setItem(worn.index(), carried);
-            setCarried(ItemStack.EMPTY);
+            pack.setItem(worn.index(), carried.split(pack.getMaxStackSize(carried)));
         }
     }
 

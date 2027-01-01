@@ -115,6 +115,15 @@ final class CompanionPack extends SimpleContainer {
         return pack;
     }
 
+    /** As it is: the game's own cuts a stack larger than its item's most, and what it cuts off is gone. */
+    @Override
+    public void setItem(int slot, ItemStack stack, boolean insideTransaction) {
+        getItems().set(slot, stack);
+        if (!insideTransaction) {
+            setChanged();
+        }
+    }
+
     /** What could not be read of it as its owner's file was read, once: nobody is told of it twice in one login. */
     Optional<UnreadPack> takeWhatCouldNotBeRead() {
         Optional<UnreadPack> untold = unread;
@@ -189,11 +198,8 @@ final class CompanionPack extends SimpleContainer {
     private void takeIn(ItemStack stack, int slotsFilledUp) {
         Optional<Worn> own = PackRules.wornByAShiftClick(worn -> isMadeFor(worn, stack),
                 worn -> getItem(worn.index()).isEmpty());
-        if (own.isPresent()) {
-            setItem(own.get().index(), stack.copyAndClear());
-            return;
-        }
-        for (int slot = 0; slot < slotsFilledUp; slot++) {
+        own.ifPresent(worn -> setItem(worn.index(), stack.split(getMaxStackSize(stack))));
+        for (int slot = 0; slot < slotsFilledUp && !stack.isEmpty(); slot++) {
             ItemStack there = getItem(slot);
             if (ItemStack.isSameItemSameComponents(there, stack)) {
                 int moved = Math.min(stack.getCount(), Math.max(0, getMaxStackSize(there) - there.getCount()));

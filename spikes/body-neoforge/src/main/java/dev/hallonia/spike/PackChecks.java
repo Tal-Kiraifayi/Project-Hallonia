@@ -76,7 +76,7 @@ final class PackChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
                 new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
-                new ATotemIsUsedUp(held), new OverItsDeath(held),
+                new LosesNothingOfALargeStack(held), new ATotemIsUsedUp(held), new OverItsDeath(held),
                 new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held));
     }
 
@@ -528,6 +528,46 @@ final class PackChecks {
             ItemStack paper = new ItemStack(Items.PAPER);
             paper.set(DataComponents.CUSTOM_DATA, CustomData.of(written));
             return paper;
+        }
+    }
+
+    private static final class LosesNothingOfALargeStack extends Packed {
+        LosesNothingOfALargeStack(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_loses_nothing_of_a_stack_over_its_most";
+        }
+
+        @Override
+        public String claim() {
+            return "Of 20 ender pearls put in a hand 16 go in and 4 stay on the cursor; of 3 helmets shift-clicked in"
+                    + " one stack one goes on and two into the pack; 80 dirt in the file are 80 once read and saved";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            opensAnEmptyPack(arena);
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            record("the cursor after 20 ender pearls on the main hand",
+                    player.cursorAfterClicking(MAIN_HAND, new ItemStack(Items.ENDER_PEARL, 20)), "4 ender_pearl");
+            player.getInventory().setItem(0, new ItemStack(Items.IRON_HELMET, 3));
+            player.clicks(HOTBAR, ContainerInput.QUICK_MOVE);
+            recordItems("the player after a shift-click", player.getInventory(), Map.of());
+            Map<Integer, String> expected = new TreeMap<>(Map.of(0, "1 iron_helmet", 1, "1 iron_helmet",
+                    HELMET, "1 iron_helmet", MAIN_HAND, "16 ender_pearl"));
+            recordItems("the pack after it", player.pack(), expected);
+            CompoundTag file = player.saved();
+            packIn(file).getListOrEmpty("items").add(storedItem(5, "minecraft:dirt", 80));
+            expected.put(5, "80 dirt");
+            PackPlayer read = readFrom(file, arena);
+            recordItems("the pack read", read.pack(), expected);
+            recordItems("the pack saved and read again", readFrom(read.saved(), arena).pack(), expected);
+            return finish(arena.level);
         }
     }
 
