@@ -32,6 +32,9 @@ import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * What the session checks share. Each check makes its own session ({@link CompanionSession}) on the mod's own maker
@@ -59,6 +62,7 @@ abstract class SessionCheck implements Check {
     /** The session's log lines and every owner's chat lines, in the order they came. */
     final List<String> lines = new ArrayList<>();
     final List<MannequinBody> made = new ArrayList<>();
+    private final List<Object> listeners = new ArrayList<>();
     /** The session's clock: it stands still unless a check moves it on. */
     Instant now = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -168,8 +172,16 @@ abstract class SessionCheck implements Check {
         return answers.outcome();
     }
 
-    /** Each body made taken out. Safe to run twice: a body taken out again changes nothing. */
+    /** Until the check ends, whether it passed, failed or threw. */
+    final <E extends Event> void hears(EventPriority priority, Class<E> kind, Consumer<E> listener) {
+        listeners.add(listener);
+        NeoForge.EVENT_BUS.addListener(priority, kind, listener);
+    }
+
+    /** No longer heard, and each body made taken out. Safe to run twice: a body taken out again changes nothing. */
     void letGo(ServerLevel level) {
+        listeners.forEach(NeoForge.EVENT_BUS::unregister);
+        listeners.clear();
         made.forEach(MannequinBody::takeOutOfTheWorld);
     }
 
@@ -198,9 +210,9 @@ abstract class SessionCheck implements Check {
 
     /**
      * A check's own owner: where they stand (facing +X unless turned), whether they sneak or are dead, their respawn
-     * point (none unless given), and the chat lines they are told, which go into the check's one list and their own. It
-     * can be made to throw: from a given ask of its position on, on every ask from now on, on every ask but being told,
-     * or only when told.
+     * point (none unless given), and the chat lines they are told,
+     * which go into the check's one list and their own. It can be made to throw: from a given ask of its position on,
+     * on every ask from now on, on every ask but being told, or only when told.
      */
     static final class CheckOwner implements ModOwner {
         private final List<String> lines;
@@ -323,6 +335,7 @@ abstract class SessionCheck implements Check {
             respawnPointReads++;
             return respawnPoint.get();
         }
+
 
         @Override
         public void tell(String line) {

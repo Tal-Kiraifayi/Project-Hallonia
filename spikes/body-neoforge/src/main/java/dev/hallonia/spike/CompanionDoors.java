@@ -69,7 +69,7 @@ final class CompanionDoors implements SessionListener<ModOwner, SessionCompanion
         Map<UUID, Position> owners = new HashMap<>();
         List<OpenedDoors.Companion> onTheirWay = new ArrayList<>();
         companions.forEach((ownerId, companion) -> {
-            players.apply(ownerId).ifPresent(player -> owners.put(ownerId, LevelDoors.positionOf(player)));
+            players.apply(ownerId).ifPresent(player -> owners.put(ownerId, Levels.positionOf(player)));
             companion.onTheirWay(ownerId).ifPresent(onTheirWay::add);
         });
         doors.tick(owners, onTheirWay);

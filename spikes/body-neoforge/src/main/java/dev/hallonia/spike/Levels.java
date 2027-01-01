@@ -1,11 +1,13 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.Position;
 import java.util.Optional;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
 /**
@@ -28,6 +30,11 @@ final class Levels {
             return Optional.empty();
         }
         return Optional.ofNullable(server.getLevel(ResourceKey.create(Registries.DIMENSION, id)));
+    }
+
+    /** Where this entity's feet are, for the core. */
+    static Position positionOf(Entity entity) {
+        return new Position(nameOf(entity.level()), entity.getX(), entity.getY(), entity.getZ());
     }
 
     /** This level's name for the core: its dimension's id as text. */
