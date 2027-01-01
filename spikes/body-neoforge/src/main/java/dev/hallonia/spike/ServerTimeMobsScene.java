@@ -2,6 +2,7 @@ package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.ServerTimeRules;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Steering;
 import java.util.ArrayList;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -33,9 +36,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * @platform.neoforge mobs-with-rule: The rule is HuntCompanionGoal.attachTo (a Goal in Mob#targetSelector), told
  *     apart by HuntCompanionGoal.isAttachedTo; the zombies are made with Arena#mob (EntityType#create,
  *     Level#addFreshEntity) and made unhurtable with Entity#setPermanentlyInvulnerable; the target is Mob#getTarget.
- *     Hypothesis: nothing of this has run.
+ *     Hypothesis: rehearsed in short blocks on a PC, not measured.
  */
 final class ServerTimeMobsScene extends SessionCheck {
+    private static final Logger LOGGER = LogUtils.getLogger();
     static final String NAME = "mobs200";
     static final int COUNT = 200;
     /**
@@ -69,6 +73,10 @@ final class ServerTimeMobsScene extends SessionCheck {
     private int toldAtStart;
     private int searchesAtStart;
     private int searchesBefore;
+    private int observed;
+    private boolean hadOpponent;
+    private boolean lossLogged;
+    private final List<String> problems = new ArrayList<>();
 
     ServerTimeMobsScene(HeldBodies held, boolean rule) {
         super(held);
@@ -98,6 +106,15 @@ final class ServerTimeMobsScene extends SessionCheck {
         for (int dx = -WALL_DX; dx <= WALL_DX; dx++) {
             for (int dz = -WALL_DZ; dz <= WALL_DZ; dz++) {
                 if (Math.abs(dx) == WALL_DX || Math.abs(dz) == WALL_DZ) {
+                    for (int dy = 1; dy <= Arena.ROOF_DY; dy++) {
+                        toBuild.block(dx, dy, dz, stone);
+                    }
+                }
+            }
+        }
+        for (int dx = -Arena.HALF_LENGTH; dx <= Arena.HALF_LENGTH; dx++) {
+            for (int dz = -Arena.HALF_WIDTH; dz <= Arena.HALF_WIDTH; dz++) {
+                if (ServerTimeRules.beyondTheLeash(dx, dz)) {
                     for (int dy = 1; dy <= Arena.ROOF_DY; dy++) {
                         toBuild.block(dx, dy, dz, stone);
                     }
@@ -162,6 +179,8 @@ final class ServerTimeMobsScene extends SessionCheck {
         if (mannequin != null && mannequin.getHealth() < mannequin.getMaxHealth()) {
             mannequin.setHealth(mannequin.getMaxHealth());
         }
+        observed++;
+        watchBody(mannequin);
         for (Zombie zombie : mobs) {
             if (!zombie.isAlive()) {
                 continue;
@@ -176,6 +195,36 @@ final class ServerTimeMobsScene extends SessionCheck {
                 targeting++;
             }
         }
+    }
+
+    /**
+     * The first tick the body is gone, or is not on the floor (inside the walls and not below it), is written down with
+     * its place, as Paper's {@code watchBodies} does; a block that holds one is invalid. The first tick after a fight
+     * that the body has no opponent is logged once with its place and its distance from the owner, for diagnosis.
+     */
+    private void watchBody(Mannequin mannequin) {
+        if (mannequin == null) {
+            if (problems.isEmpty()) {
+                problems.add("companion at tick " + observed + ": no body, dead or gone");
+            }
+            return;
+        }
+        double dx = mannequin.getX() - arena.x(0);
+        double dz = mannequin.getZ() - arena.z(0);
+        boolean onTheFloor = mannequin.getY() >= Arena.FLOOR_Y - 1 && Math.abs(dx) <= Arena.HALF_LENGTH + 0.5
+                && Math.abs(dz) <= Arena.HALF_WIDTH + 0.5;
+        if (!onTheFloor && problems.isEmpty()) {
+            problems.add(String.format(Locale.ROOT, "companion at tick %d: off the floor, at %.1f %.1f %.1f (dx, height"
+                    + " over the floor, dz) from the middle", observed, dx, mannequin.getY() - Arena.FLOOR_Y, dz));
+        }
+        boolean hasOpponent = session.companionOf(ownerId).flatMap(SessionCompanion::opponent).isPresent();
+        if (hadOpponent && !hasOpponent && !lossLogged) {
+            lossLogged = true;
+            LOGGER.info("HALLONIA|server time|tick {}: no opponent, body at {} {} {} from the middle", observed,
+                    String.format(Locale.ROOT, "%.2f", dx), String.format(Locale.ROOT, "%.2f", mannequin.getY() - Arena.FLOOR_Y),
+                    String.format(Locale.ROOT, "%.2f", dz));
+        }
+        hadOpponent = hasOpponent;
     }
 
     /** The five columns of a row that are the companion's own, and the scene's four (see {@link Row}). */
@@ -202,8 +251,13 @@ final class ServerTimeMobsScene extends SessionCheck {
 
     /** The "# mobs" line of a block: the scene, the block, the side, the mobs made, the follow range read. */
     String note(int block) {
-        return String.format(Locale.ROOT, "# mobs\t%s\t%d\t%s\t%d\t%.1f", NAME, block,
-                rule ? "rule" : "norule", mobs.size(), followRange);
+        StringBuilder lines = new StringBuilder();
+        for (String problem : problems) {
+            lines.append("# fault\tscene ").append(NAME).append(' ').append(block).append('\t').append(problem)
+                    .append('\n');
+        }
+        return lines.append(String.format(Locale.ROOT, "# mobs\t%s\t%d\t%s\t%d\t%.1f", NAME, block,
+                rule ? "rule" : "norule", mobs.size(), followRange)).toString();
     }
 
     /** The zombies and the companion go; the arena's own entities are taken out with {@link Arena#cleanup}. */

@@ -267,7 +267,7 @@ final class ServerTimeRun implements Listener {
      * @platform.paper whole-tick-clock: ServerTickEndEvent#getTickDuration, in ms, matched to our task's tick by the
      *     tick's number. That the scheduler's tasks lie inside it is a Hypothesis the clock test shows before any block
      *     is measured (Tested, run 52054883069: a wait of 5 ms made the whole tick longer by 4.99 to 5.03 ms).
-     * @platform.neoforge whole-tick-clock: Built for step 3 only (ServerTimeMobsRun, Hypothesis: not run): the run's own
+     * @platform.neoforge whole-tick-clock: Built for step 3 only (ServerTimeMobsRun, Hypothesis: rehearsed, not measured): the run's own
      *     clock from the start of ServerTickEvent.Pre to the end of its listener of ServerTickEvent.Post, the last one.
      *     The server writes its own tick time before that event, and the mod's companions tick in it, so the server's
      *     figure would leave them out. It is not the same measurement as this figure: see the note there.

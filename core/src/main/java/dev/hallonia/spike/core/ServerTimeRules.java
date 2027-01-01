@@ -29,6 +29,15 @@ public final class ServerTimeRules {
         return (job % 2 == 1) != (job >= 5 && job <= 8);
     }
 
+    /**
+     * Whether a floor cell, as offsets of whole blocks from the owner's cell, has any part farther from the owner than
+     * the fight's leash ({@link Stance#LEASH}): a companion that walks there has no opponent and walks back, so the
+     * scene of step 3 fills such cells with stone, and a companion on the floor is always within the leash.
+     */
+    public static boolean beyondTheLeash(int dx, int dz) {
+        return Math.hypot(Math.abs(dx) + 0.5, Math.abs(dz) + 0.5) > Stance.LEASH;
+    }
+
     /** The middle value, or the mean of the two middle ones; NaN for no values. */
     public static double median(List<Double> values) {
         if (values.isEmpty()) {

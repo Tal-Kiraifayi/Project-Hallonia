@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.ServerTimeRules;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
@@ -736,9 +737,9 @@ abstract class ServerTimeScene {
      *
      * @platform.paper mobs-with-rule: HuntCompanionGoal.attachTo (the plugin's goal on the public MobGoals API); the
      *     goal is told apart by its key's name in MobGoals#getAllGoals, as the check of the mob entering the world
-     *     does. Hypothesis: nothing of this has run.
+     *     does. Hypothesis: rehearsed in short blocks, not measured.
      * @platform.neoforge mobs-with-rule: Built as ServerTimeMobsScene (see its note): the mod's own HuntCompanionGoal,
-     *     a Goal in Mob#targetSelector. Hypothesis: nothing of this has run.
+     *     a Goal in Mob#targetSelector. Hypothesis: rehearsed in short blocks, not measured.
      */
     static final class Mobs extends Rest {
         static final int COUNT = 200;
@@ -795,6 +796,17 @@ abstract class ServerTimeScene {
         void build(Arena toBuild, boolean wasWide) {
             super.build(toBuild, wasWide);
             wallRoundFloor(toBuild);
+            // Floor cells that lie past the fight's leash from the owner are stone: the companion has no opponent
+            // there and walks back (ServerTimeRules#beyondTheLeash, the same rule on both platforms).
+            for (int dx = -15; dx <= 15; dx++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    if (ServerTimeRules.beyondTheLeash(dx, dz)) {
+                        for (int dy = 1; dy <= 5; dy++) {
+                            toBuild.block(dx, dy, dz, Material.STONE);
+                        }
+                    }
+                }
+            }
         }
 
         @Override

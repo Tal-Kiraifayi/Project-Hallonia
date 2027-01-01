@@ -28,6 +28,15 @@ class ServerTimeRulesTest {
     }
 
     @Test
+    void theFloorsCornersAreBeyondTheLeashAndItsMiddleIsNot() {
+        assertFalse(ServerTimeRules.beyondTheLeash(0, 0));
+        assertFalse(ServerTimeRules.beyondTheLeash(15, 0));
+        assertFalse(ServerTimeRules.beyondTheLeash(14, 6));
+        assertTrue(ServerTimeRules.beyondTheLeash(15, 4));
+        assertTrue(ServerTimeRules.beyondTheLeash(-15, -6));
+    }
+
+    @Test
     void theMedianOfAnOddCountIsTheMiddleValue() {
         assertEquals(2.0, ServerTimeRules.median(List.of(3.0, 1.0, 2.0)));
     }

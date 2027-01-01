@@ -361,7 +361,7 @@ the highest upper end among them is 0.7035 ms (Fighting, slow tick) against 5 ms
 
 ## 5c. Step 3 of issue #177 (S0.5.4): 200 mobs with the hunting rule and without it
 
-**Evidence: Hypothesis.** Built, not run. What is measured, the place and the method are on the
+**Evidence: Hypothesis.** Rehearsed in short blocks on both platforms, not measured. What is measured, the place and the method are on the
 [results page](epic-0-server-cost-and-mobs-results.md#the-servers-cost-with-200-mobs-s054); this is where it sits in the
 run. It answers no question of section 4 and has no mark: the story sets no pass line.
 

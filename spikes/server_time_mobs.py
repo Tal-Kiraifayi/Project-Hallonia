@@ -49,6 +49,10 @@ SIDES = ('rule', 'norule')
 # floor is in reach wherever the companion stands on it. "Near" is the layout's (farthest mob 15.3 blocks from the
 # companion's start); this guard is that the mobs stay alive, on the floor and within the rule's reach.
 REACH = 34.0
+# On the side "rule" the companion has an opponent in every measured tick but a few: all 200 hunt it and the first reach
+# it within the 100 ticks of settling. Own number, a Hypothesis: 1% of the block's ticks may lack one (60 of 6,000);
+# more means it walked off or back (the leash, Stance.LEASH) and the block is not what it claims.
+NO_OPPONENT_SHARE = 0.01
 SCENE = 'mobs200'
 STEP = '3'
 # What each platform's "whole tick" is; the figures of two platforms are not comparable as equals.
@@ -196,6 +200,11 @@ def block_problems(job, number, side, rows, ticks):
         failing, first = _count(rows, wrong)
         if failing:
             problems.append(f'{where}: {text} in {failing} tick(s), the first at tick {first}')
+    if side == 'rule' and rows:
+        lacking = sum(1 for r in rows if r.opponent != 1)
+        if lacking > NO_OPPONENT_SHARE * len(rows):
+            problems.append(f'{where}: the companion has no opponent in {lacking} of {len(rows)} ticks, over '
+                            f'{NO_OPPONENT_SHARE:.0%}: it was not fighting the hunters')
     if side == 'rule' and rows and st.median([r.targeting for r in rows]) != MOBS:
         problems.append(f'{where}: the median of the mobs that have the body as target is '
                         f'{st.median([r.targeting for r in rows])}, not {MOBS}; the lowest is '
@@ -326,8 +335,8 @@ def collection_ms(ordered):
 
 def block_table(jobs):
     lines = ['| Job | Block | Side | Mean (ms) | 95th percentile (ms) | Longest (ms) | Over 50 ms | Targeting, lowest | '
-             'Targeting, median | Companion\'s own tick, mean (ms) | Collections in the block (ms) | '
-             'Watching, median (ms) |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
+             'Targeting, median | No opponent (ticks) | Companion\'s own tick, mean (ms) | Collections in the block (ms) | '
+             'Watching, median (ms) |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
     for number in sorted(jobs):
         for block, rows in sorted(blocks_of(jobs[number]).items()):
             mean, p95, longest, slow = block_figures(rows)
@@ -336,7 +345,7 @@ def block_table(jobs):
             targets = [r.targeting for r in rows]
             own = st.mean([r.own_ms for r in rows])
             lines.append(f'| {number} | {block} | {rows[0].side} | {mean:.4f} | {p95:.4f} | {longest:.4f} | {slow} | '
-                         f'{min(targets)} | {st.median(targets)} | {own:.4f} | {collection_ms(ordered)} | '
+                         f'{min(targets)} | {st.median(targets)} | {sum(1 for r in rows if r.opponent != 1) if rows[0].side == 'rule' else '-'} | {own:.4f} | {collection_ms(ordered)} | '
                          f'{watching:.4f} |')
     return lines
 

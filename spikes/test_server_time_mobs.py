@@ -28,7 +28,7 @@ def rows(job, block, side, ticks=TICKS, whole=lambda t: 5.0, **bad):
         rule = side == 'rule'
         out.append('\t'.join(str(x) for x in (
             job, 'mobs200', block, side, tick, 500000, '' if col('whole', whole(tick)) is None else col('whole', whole(tick)),
-            col('aged', 1), 0, 0, 0, 0, 0, 0, col('mobs', 200), col('carrying', 200 if rule else 0),
+            col('aged', 1), col('opponent', 1 if rule else 0), 0, 0, 0, 0, 0, col('mobs', 200), col('carrying', 200 if rule else 0),
             col('targeting', (200 if tick > 2 else 0) if rule else 0), col('companion', 1), 1000, 0)))
     return out
 
@@ -183,7 +183,7 @@ class Guards(unittest.TestCase):
         # own_ns is 500000 in every row: 0.5 ms. gc_ms is 0 in every row here: 0 ms of collection.
         text = job_text(per_block={1: rows(1, 1, 'rule', whole=lambda t: float(t)), 2: rows(1, 2, 'norule')})
         out = sm.report({1: sm.parse_job(text)}, True)[0]
-        self.assertIn('| 1 | 1 | rule | 10.5000 | 19.0000 | 20.0000 | 0 | 0 | 200.0 | 0.5000 | 0 |', out)
+        self.assertIn('| 1 | 1 | rule | 10.5000 | 19.0000 | 20.0000 | 0 | 0 | 200.0 | 0 | 0.5000 | 0 |', out)
 
     def test_collection_ms_is_last_tick_less_first_tick(self):
         def make(tick, gc):
@@ -228,6 +228,26 @@ class Guards(unittest.TestCase):
 
     def test_rehearsal_file_is_refused_by_a_counted_judging(self):
         self.has(problems(job_text(), rehearsal=False), 'rehearsal is True')
+
+
+class Opponent(unittest.TestCase):
+    """Rule: on the side "rule" at most 1% of a block's ticks may lack an opponent (NO_OPPONENT_SHARE)."""
+
+    def test_no_opponent_in_a_fifth_of_the_ticks_is_invalid(self):
+        text = job_text(ticks=100, per_block={1: rows(1, 1, 'rule', ticks=100, opponent=lambda t: 0 if t > 80 else 1)})
+        self.assertTrue(any('no opponent in 20 of 100' in p for p in problems(text)))
+
+    def test_one_tick_in_a_hundred_is_allowed(self):
+        text = job_text(ticks=100, per_block={1: rows(1, 1, 'rule', ticks=100, opponent=lambda t: 0 if t == 5 else 1)})
+        self.assertFalse(any('no opponent' in p for p in problems(text)))
+
+    def test_the_norule_side_needs_no_opponent(self):
+        self.assertFalse(any('no opponent' in p for p in problems(job_text())))
+
+    def test_the_block_table_shows_the_ticks_without_one(self):
+        text = job_text(ticks=100, per_block={1: rows(1, 1, 'rule', ticks=100, opponent=lambda t: 0 if t == 1 else 1)})
+        out = sm.report({1: sm.parse_job(text)}, True)[0]
+        self.assertIn('No opponent (ticks)', out)
 
 
 class Platforms(unittest.TestCase):

@@ -71,8 +71,9 @@ carries the extra target rule (spike 4), near one companion, for 5 minutes: the 
 rule and without it. The mob type and the place are written in the result. No pass line in Epic 0; a threshold is
 proposed at the gate (S0.7.2)."
 
-**Status: Hypothesis. The run is built and has not been run: no number is given here, and none may be given until it has
-been.** Built and rehearsed on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither is measured.
+**Status: Hypothesis. Each platform has been rehearsed in short blocks (Paper in GitHub run 53107424245 at bb37b048,
+NeoForge on a PC) and neither has been measured: no number is given here, and none may be given until it has
+been.** The NeoForge half is [below](#the-neoforge-half).
 The criterion's "each platform" is met by the two runs together, and only once both have been run and judged.
 
 ### What is measured, and where
@@ -120,6 +121,13 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   strikes back at zombies that reach it, so its own tick differs between the sides) and the crowding of 200 zombies
   round one body. The judge prints the companion's own tick (`own_ms`) and the server's collection time for each
   block, so that the first and the collections can be weighed; the crowding is not separated. No third scene.
+- **The leash.** A companion fights only within 16 blocks of its owner (`Stance.LEASH`) and walks back past it. In the
+  first rehearsals it chased zombies into the floor's far corners, 16.1 to 16.3 blocks from the owner in the middle,
+  had no opponent in 207 of 600 ticks on NeoForge and in 132 of 600 on Paper, and the time of those ticks was not
+  that of a fight. Both scenes now fill the corner cells that lie past the leash with stone
+  (`ServerTimeRules.beyondTheLeash`, in the core). The judge counts the ticks on side "rule" with no opponent, shows
+  them in the block table, and refuses a block above 1% (own number, a Hypothesis). A body off the floor is a fault
+  line on both platforms (Paper's `watchBodies`; `watchBody` on NeoForge).
 - **Cramming.** By what the code does: the zombies are made invulnerable and the companion's health is put back
   every tick, so crowding damage (the game's entity-cramming rule) cannot thin the 200 or kill the companion. A run
   has not shown that cramming would have mattered.
@@ -148,8 +156,7 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   push by the owner's account, measures the commit named in its `MEASURED`, and ends with the judge's report in the
   job summary. Each job runs
   `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
-- **Unbuilt until CI says so:** the Java of this run was written without a compiler on the PC that wrote it. CI compiles
-  it; the first run may show a mistake the rehearsal is there to find.
+- **Rehearsed, not measured:** the Java compiled and ran in the rehearsals named above; the counted run has not started.
 
 ### The NeoForge half
 
