@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The companion acts on the events table, with shared helpers, log words and order words (#122, #130, #127, #123), at 57b9164de572e7c607e8521f6354704f0ab50c25. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 57b9164de572e7c607e8521f6354704f0ab50c25
+  # The clean-up chain with the log words of slice 3 (#566), all checks and the planted faults of the decision table., at 08c0038d60dab959aa30ad29f336ab3ef3ce2a8a. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 08c0038d60dab959aa30ad29f336ab3ef3ce2a8a
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 57b9164de572e7c607e8521f6354704f0ab50c25
+  RELOAD_COMMIT: 08c0038d60dab959aa30ad29f336ab3ef3ce2a8a
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
