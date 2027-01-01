@@ -1059,6 +1059,10 @@ final class ProtectedBlockChecks {
      * the first tree that lie must not be counted as logs that dropped nothing, nor bring the order's end. Written
      * to fail on the code that noted the logs left only once some log of the job had been cut with its drops off:
      * Hypothesis until run.
+     *
+     * <p>Every drop is put down at rest: the first in the pocket, the others one block from their trunk, on the side
+     * the companion comes from. Thrown down by the game's dice at a corner of the trunk's block, half in the floor, the
+     * plugin's own log could be pushed over the arena's edge, 2 blocks from there, and was then not picked up.
      */
     private static final class LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing extends JudgedCheck {
         private static final int FIRST_LOGS = 4;
@@ -1071,6 +1075,7 @@ final class ProtectedBlockChecks {
         private static final double AT_THE_POCKET = 1.5;
         private static final String GOING = "going to the ";
         private final List<UUID> moved = new ArrayList<>();
+        private final List<UUID> laidBesideTheFirst = new ArrayList<>();
         private Block firstFoot;
         private Block secondFoot;
         private Location pocket;
@@ -1122,29 +1127,36 @@ final class ProtectedBlockChecks {
                 }
                 if (!secondTreeDropsItself) {
                     secondTreeDropsItself = true;
-                    block.getWorld().dropItemNaturally(block.getLocation(), new ItemStack(block.getType()));
+                    lay(arena, arena.at(TREE_DX, SECOND_DZ - 1, 0.0F), new ItemStack(block.getType()));
                 }
                 return Verdict.NO_DROPS;
             });
         }
 
-        /** On the tick the first log breaks, its drop is put down in the pocket, at rest. */
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
-            if (moved.isEmpty() && !breakTicks(fresh, "oak_log").isEmpty()) {
-                Location trunk = firstFoot.getLocation().add(0.5, 0.5, 0.5);
-                for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
-                        item -> item.getItemStack().getType() == Material.OAK_LOG)) {
-                    drop.teleport(pocket);
-                    drop.setVelocity(new Vector());
-                    moved.add(drop.getUniqueId());
-                }
-            }
+            putDownTheFirstTreesDrops(arena);
             for (String line : fresh) {
                 if (line.startsWith(GOING) && ++treesGoneTo == 2) {
                     lyingAtTheSecondTree = logsInThePocket(arena);
                 }
             }
+        }
+
+        /** On the tick it is seen, each drop is put down at rest: the first in the pocket, the others by the trunk. */
+        private void putDownTheFirstTreesDrops(Arena arena) {
+            Location trunk = firstFoot.getLocation().add(0.5, 0.5, 0.5);
+            for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK, FIRST_LOGS,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG && !isPutDown(item))) {
+                boolean isFirst = moved.isEmpty();
+                drop.teleport(isFirst ? pocket : arena.at(TREE_DX - 1, FIRST_DZ, 0.0F));
+                drop.setVelocity(new Vector());
+                (isFirst ? moved : laidBesideTheFirst).add(drop.getUniqueId());
+            }
+        }
+
+        private boolean isPutDown(Item drop) {
+            return moved.contains(drop.getUniqueId()) || laidBesideTheFirst.contains(drop.getUniqueId());
         }
 
         private int logsInThePocket(Arena arena) {
@@ -1158,13 +1170,16 @@ final class ProtectedBlockChecks {
             String told = " They picked up 4 logs. They cut 1 more that they had to leave lying. They cut 1 more that"
                     + " dropped nothing.";
             int lying = lyingInArena(arena, Material.OAK_LOG);
-            String detail = Checks.fmt("drops the check put out of reach: %d; trees gone to: %d; logs lying in the"
+            String detail = Checks.fmt("drops the check put out of reach: %d, beside the trunk: %d; trees gone to: %d;"
+                            + " logs lying in the"
                             + " pocket when it went to the second: %d; logs standing: %d and %d; %d logs in the"
                             + " pack; %d lying, %d of them in the pocket; the plugin dropped one itself: %b",
-                    moved.size(), treesGoneTo, lyingAtTheSecondTree, logsStanding(firstFoot, FIRST_LOGS),
+                    moved.size(), laidBesideTheFirst.size(), treesGoneTo, lyingAtTheSecondTree,
+                    logsStanding(firstFoot, FIRST_LOGS),
                     logsStanding(secondFoot, SECOND_LOGS), inPack(Material.OAK_LOG), lying, logsInThePocket(arena),
                     secondTreeDropsItself);
-            return judged(moved.size() == 1 && treesGoneTo == 2 && lyingAtTheSecondTree == 1
+            return judged(moved.size() == 1 && laidBesideTheFirst.size() == FIRST_LOGS - 1
+                    && treesGoneTo == 2 && lyingAtTheSecondTree == 1
                     && timesSaid("left 1 oak_log it could not get to") == 1
                     && logsStanding(firstFoot, FIRST_LOGS) == 0 && logsStanding(secondFoot, SECOND_LOGS) == 0
                     && secondTreeDropsItself && inPack(Material.OAK_LOG) == 4 && lying == 1
