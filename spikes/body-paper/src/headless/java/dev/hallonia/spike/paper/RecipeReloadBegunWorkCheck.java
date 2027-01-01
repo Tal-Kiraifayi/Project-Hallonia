@@ -43,7 +43,8 @@ import org.bukkit.inventory.Recipe;
  * If the smelt never begins, the check FAILs with "the scene did not happen".
  *
  * @platform.paper data-reload: Bukkit#reloadData twice, the second after both recipe files were deleted. Stopped at its own start
- *     in run 182, in 4 of 4 reload jobs, a fault of the check; mended; Hypothesis until run.
+ *     in run 182, in 4 of 4 reload jobs, a fault of the check; mended. Tested 2027-01-01, one start at 388974b6 on a
+ *     developer's PC: passed; with the mend in SmeltErrand switched off it failed, the smelt had not ended.
  * @platform.neoforge data-reload: MinecraftServer#reloadResources. Not built.
  */
 final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
