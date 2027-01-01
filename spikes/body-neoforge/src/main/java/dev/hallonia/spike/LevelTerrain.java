@@ -1,8 +1,10 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.Terrain;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle of a
@@ -82,11 +85,37 @@ final class LevelTerrain implements Terrain {
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
+    /**
+     * How high the block under a gate holds a body, at the least, for the gate to be read as opened: a slab. A body on
+     * a slab, on farmland or on a dirt path has its feet in that block, and the gate in the cell above them.
+     */
+    private static final double FLOOR_UNDER_A_GATE = 0.5;
 
     private final ServerLevel level;
+    /** The doors to read as they stand, all others being read as opened; empty if every one is read as it stands. */
+    private final Optional<Set<Doors.Place>> asTheyStand;
 
     LevelTerrain(ServerLevel level) {
+        this(level, Optional.empty());
+    }
+
+    private LevelTerrain(ServerLevel level, Optional<Set<Doors.Place>> asTheyStand) {
         this.level = level;
+        this.asTheyStand = asTheyStand;
+    }
+
+    /**
+     * The level as if every shut wooden door and fence gate ({@link HandDoor}) stood open, but for these. An open leaf
+     * is in the way at the side of its cell, as it is in the level. One with no floor under it is read as it stands,
+     * since a body does not walk through it at its feet, where {@link dev.hallonia.spike.core.DoorsOnTheWay} opens: a
+     * gate at the height of a head, or the upper one of two.
+     *
+     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set, at the block's
+     *     place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a server:
+     *     Hypothesis.
+     */
+    static LevelTerrain asIfOpened(ServerLevel level, Set<Doors.Place> butFor) {
+        return new LevelTerrain(level, Optional.of(butFor));
     }
 
     @Override
@@ -174,7 +203,23 @@ final class LevelTerrain implements Terrain {
      */
     @Override
     public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        if (asTheyStand.isPresent() && dx != 0 && dz != 0 && isADoorShutRoundTheCorner(x, z, dx, dz, feet)) {
+            return false;
+        }
         return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
+    }
+
+    /** A body goes straight through a doorway: a shut one in either cell of the step, or at either corner, bars it. */
+    private boolean isADoorShutRoundTheCorner(int x, int z, int dx, int dz, double feet) {
+        int y = (int) Math.floor(feet + TOUCHING);
+        return isADoorShutAt(x, y, z) || isADoorShutAt(x + dx, y, z + dz) || isADoorShutAt(x + dx, y, z)
+                || isADoorShutAt(x, y, z + dz);
+    }
+
+    /** At the feet, or in the cell above them, as over a dirt path. */
+    private boolean isADoorShutAt(int x, int y, int z) {
+        return isLoaded(x, z) && (HandDoor.in(level, new BlockPos(x, y, z)).filter(HandDoor::isShut).isPresent()
+                || HandDoor.in(level, new BlockPos(x, y + 1, z)).filter(HandDoor::isShut).isPresent());
     }
 
     /**
@@ -217,11 +262,10 @@ final class LevelTerrain implements Terrain {
                 boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ, TOUCHING);
                 for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
                     BlockPos pos = new BlockPos(bx, by, bz);
-                    BlockState block = level.getBlockState(pos);
-                    if (isEntered && isClosedDoor(block)) {
+                    if (isEntered && isClosedDoor(pos)) {
                         return false;
                     }
-                    for (AABB local : block.getCollisionShape(level, pos).toAabbs()) {
+                    for (AABB local : shapeOf(pos).toAabbs()) {
                         if (isInSweep(local.move(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ, TOUCHING)) {
                             return false;
                         }
@@ -273,7 +317,7 @@ final class LevelTerrain implements Terrain {
      * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
      */
     private OptionalDouble floorFor(BlockPos here) {
-        if (isHarmful(here) || isClosedDoor(level.getBlockState(here))) {
+        if (isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
         double inHere = holdingTop(here);
@@ -294,7 +338,7 @@ final class LevelTerrain implements Terrain {
     /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
     private double holdingTop(BlockPos pos) {
         double top = 0.0;
-        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+        for (AABB box : shapeOf(pos).toAabbs()) {
             if (holds(box)) {
                 top = Math.max(top, box.maxY);
             }
@@ -325,7 +369,7 @@ final class LevelTerrain implements Terrain {
         }
         for (int y = lowest; y < top; y++) {
             BlockPos pos = new BlockPos(x, y, z);
-            if (isHarmful(pos) || isClosedDoor(level.getBlockState(pos)) || collides(pos, bottom, top)) {
+            if (isHarmful(pos) || isClosedDoor(pos) || collides(pos, bottom, top)) {
                 return false;
             }
         }
@@ -336,7 +380,7 @@ final class LevelTerrain implements Terrain {
     private boolean collides(BlockPos pos, double bottom, double top) {
         AABB body = new AABB(0.5 - HALF_WIDTH, bottom - pos.getY(), 0.5 - HALF_WIDTH,
                 0.5 + HALF_WIDTH, top - pos.getY(), 0.5 + HALF_WIDTH);
-        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+        for (AABB box : shapeOf(pos).toAabbs()) {
             if (box.intersects(body)) {
                 return true;
             }
@@ -344,9 +388,31 @@ final class LevelTerrain implements Terrain {
         return false;
     }
 
-    private static boolean isClosedDoor(BlockState block) {
+    private boolean isClosedDoor(BlockPos pos) {
+        BlockState block = level.getBlockState(pos);
         return block.is(BlockTags.DOORS) && block.hasProperty(BlockStateProperties.OPEN)
-                && !block.getValue(BlockStateProperties.OPEN);
+                && !block.getValue(BlockStateProperties.OPEN) && readAsOpened(pos).isEmpty();
+    }
+
+    /** What a body collides with in this block; of a door read as opened, its open shape. */
+    private VoxelShape shapeOf(BlockPos pos) {
+        return readAsOpened(pos).map(door -> door.asIf(true)).orElseGet(() -> level.getBlockState(pos))
+                .getCollisionShape(level, pos);
+    }
+
+    /** The shut door or gate this block is a half of, if this terrain reads it as if it stood open. */
+    private Optional<HandDoor> readAsOpened(BlockPos pos) {
+        return asTheyStand.flatMap(butFor -> HandDoor.in(level, pos).filter(HandDoor::isShut)
+                .filter(door -> !butFor.contains(LevelDoors.placeOf(level, door.lower())))
+                .filter(door -> isFloorUnderAGate(door.lower().below())));
+    }
+
+    /**
+     * True if what is under a gate holds a body as high as a slab, or is water, where a body floats with its feet half
+     * a block up, as {@link #standingHeight} reads the same cell with no gate over it (an irrigated farm's gate).
+     */
+    private boolean isFloorUnderAGate(BlockPos under) {
+        return isWater(under) || holdingTop(under) >= FLOOR_UNDER_A_GATE;
     }
 
     /**

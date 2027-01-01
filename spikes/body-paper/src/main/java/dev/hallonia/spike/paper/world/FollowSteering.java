@@ -129,7 +129,8 @@ public final class FollowSteering {
      *
      * @platform.paper refusal-clock: Bukkit#getCurrentTick, one count for all worlds, for how long a door that its
      *     owner may not open is left alone.
-     * @platform.neoforge refusal-clock: MinecraftServer#getTickCount. Not built.
+     * @platform.neoforge refusal-clock: MinecraftServer#getTickCount, in the mod's CompanionDoors. Not run yet:
+     *     Hypothesis.
      */
     public void opensDoors(DoorsOnTheWay onItsWay) {
         rules.opensDoors(onItsWay, Bukkit::getCurrentTick);

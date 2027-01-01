@@ -1,0 +1,80 @@
+package dev.hallonia.spike;
+
+import dev.hallonia.spike.core.OpenedDoors;
+import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.OwnerSeat;
+import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.ServerDoors;
+import dev.hallonia.spike.core.SessionCompanion;
+import dev.hallonia.spike.core.SessionListener;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+
+/**
+ * The core's {@link ServerDoors} over the server's levels: each companion the session tells of is given their part, and
+ * {@link #onClick} hears which doors the owners open themselves.
+ *
+ * @platform.neoforge owner-opens-a-door: PlayerInteractEvent.RightClickBlock at the highest priority, before a mod that
+ *     opens the door itself; what came of it is read from the door on the next tick, not from the event. Not run yet:
+ *     Hypothesis.
+ * @platform.neoforge refusal-clock: MinecraftServer#getTickCount, one count for all levels, for how long a door that
+ *     its owner may not open is left alone. Hypothesis until a server run.
+ */
+final class CompanionDoors implements SessionListener<Owner, SessionCompanion<MannequinBody>> {
+    private final Supplier<MinecraftServer> server;
+    /** The player with this id, while they are online. */
+    private final Function<UUID, Optional<ServerPlayer>> players;
+    private final ServerDoors doors;
+    private final Map<UUID, SessionCompanion<MannequinBody>> companions = new HashMap<>();
+
+    CompanionDoors(Supplier<MinecraftServer> server, Function<UUID, Optional<ServerPlayer>> players) {
+        this.server = server;
+        this.players = players;
+        this.doors = new ServerDoors(LevelDoors.openingNone(server));
+    }
+
+    @Override
+    public void made(UUID ownerId, SessionCompanion<MannequinBody> companion, OwnerSeat<Owner> owner, Made how) {
+        companions.put(ownerId, companion);
+        companion.opensDoors(doors.forOneOf(new LevelDoors(server, () -> players.apply(ownerId))),
+                () -> server.get().getTickCount());
+    }
+
+    @Override
+    public void ended(UUID ownerId, Ended how) {
+        companions.remove(ownerId);
+    }
+
+    void onClick(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            HandDoor.in(level, event.getPos()).filter(HandDoor::isShut).ifPresent(door ->
+                    doors.clicked(event.getEntity().getUUID(), LevelDoors.placeOf(level, door.lower())));
+        }
+    }
+
+    /** Once on every tick, after the companions have walked, and also with none ({@link ServerDoors#tick}). */
+    void tick() {
+        Map<UUID, Position> owners = new HashMap<>();
+        List<OpenedDoors.Companion> onTheirWay = new ArrayList<>();
+        companions.forEach((ownerId, companion) -> {
+            players.apply(ownerId).ifPresent(player -> owners.put(ownerId, LevelDoors.positionOf(player)));
+            companion.onTheirWay(ownerId).ifPresent(onTheirWay::add);
+        });
+        doors.tick(owners, onTheirWay);
+    }
+
+    /** The server stops: what a companion opened, and is free, is closed at once. */
+    void stop() {
+        doors.stop();
+    }
+}

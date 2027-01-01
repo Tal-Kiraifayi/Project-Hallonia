@@ -38,8 +38,8 @@ import org.bukkit.util.Vector;
  *     1, pitch 0.9 to 1, and World#sendGameEvent with BLOCK_OPEN or BLOCK_CLOSE, with no entity as its source. The
  *     space of a closed door is World#getNearbyEntities in the boxes of BlockData#getCollisionShape. Not run yet:
  *     Hypothesis.
- * @platform.neoforge doors: DoorBlock#setOpen and a gate's own state, with the owner's ServerPlayer asked first. Not
- *     built.
+ * @platform.neoforge doors: DoorBlock#setOpen and a gate's own state, with the owner's ServerPlayer asked first, in
+ *     the mod's LevelDoors. Not run yet: Hypothesis.
  */
 final class WorldDoors implements Doors {
     private final Supplier<Optional<ProtectedPlaces>> owner;

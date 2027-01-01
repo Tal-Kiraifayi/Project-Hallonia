@@ -1,7 +1,7 @@
 # Doors and gates: design
 
-Status: **built on Paper, Tested (GitHub server run 166 at c7d18158, 2026-12-31); NeoForge: Not built.** Steps 1 to 3 of
-section 6 are written. Nobody has played it.
+Status: **built on Paper, Tested (GitHub server run 166 at c7d18158, 2026-12-31); NeoForge: built, not run
+yet (Hypothesis).** All four steps of section 6 are written. Nobody has played it.
 The ruling in section 1 and the answers of 2026-12-31 below it are the owner's. Of D9 only two decisions are the owner's
 and Confirmed (2026-12-26): that the companion closes a door the owner left open, and the 30 seconds. Every other
 decision in section 4, and every other reading in D9, is Proposed. Issue 45.
@@ -36,7 +36,7 @@ Owner, 2026-12-31, on buttons, all Confirmed:
 | The search drops every step the terrain rules out. It cannot tell a door it could open from a wall | `core/WayFinder.java:113-126` |
 | On Paper a closed door of any kind is a wall by a test of its own, since its thin shape alone would let a body through | `paper/world/BlockTerrain.java:53-55`, `paper/world/BlockTerrain.java:345-348` |
 | A closed fence gate is a wall by its shape: 1.5 blocks tall | `paper/world/BlockTerrain.java:112-117` |
-| The NeoForge mod restates the same rules in `LevelTerrain`. It has no walker yet, so nothing there would open a door | `neoforge/LevelTerrain.java:306-308`, `spikes/body-neoforge/README.md:273` |
+| The NeoForge mod restates the same rules in `LevelTerrain`. It had no walker, so nothing there would open a door | `neoforge/LevelTerrain.java:306-308`, `spikes/body-neoforge/README.md:273` |
 | `WayRound` walks straight while the next step is allowed, and searches when it is not | `core/WayRound.java`, `straight` (moved from Paper; the line numbers were of the old file) |
 | A step the body was stuck on is left out of the searches for 200 ticks | `core/StuckSteps.java:17` |
 
@@ -210,6 +210,12 @@ for the closing.
 - Superseded: the first draft raised `EntityInteractEvent`, as the server does for a villager. GriefPrevention and Towny
   do not judge a mannequin by it.
 
+**On NeoForge** the same order holds, with the mod loader's own event: `PlayerInteractEvent.RightClickBlock` for the
+owner's player, after the game's own refusals (`ServerLevel#mayInteract`). Cancelled, or with its `useBlock` FALSE, it
+is a no. The event has no way to say that the hand is empty: a listener reads what the owner holds, so the limits named
+above for a stick, an axe or a compass are wider there. The tools waited for are Paper's list; no NeoForge mod's claim
+tool was looked for.
+
 ### D7. Which doors
 
 **The tags `wooden_doors` and `fence_gates`, and nothing else.** Copper and iron doors stay walls. The ruling says wooden, and the tag says which doors are. In leaving out copper doors the ruling is narrower than a villager, who opens them. Whether a wooden door is wired to redstone is not asked: a player opens it just the same.
@@ -245,7 +251,7 @@ In the core, without a server:
 | Refused while it stands in the doorway, with no way out: it finds no way, and nothing is opened within that time. After it, with a route whose step leads through the door and nobody forbidding it, it opens the door. After them, with a search that finds no route, it opens nothing. With a cell across the leaf remembered, it gives that up first, and the rest is the same | `WayRound`, `DoorsOnTheWay` |
 | A door that a companion opened and that was closed behind them is opened again when they come back at once: that is no refusal | `DoorsOnTheWay` |
 
-On a server, by the same names on both platforms once both have a walker:
+On a server, by the same names on both platforms (the one after "come" on Paper only):
 
 | Check | Passes when |
 |---|---|
@@ -254,13 +260,13 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_opens_and_closes_a_fence_gate` | The same with a gate. It opens away from the body, and a listener for the game event hears one opening and one closing |
 | `follow_leaves_copper_and_iron_doors_shut` | The body says that it finds no way |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moved |
-| `follow_leaves_a_cancelled_door_shut` | A listener cancels: the door never opens, one question in 300 ticks and three searches or more, and the owner's sentence once (Paper) |
+| `follow_leaves_a_cancelled_door_shut` | A listener cancels: the door never opens, one question in 300 ticks and three searches or more, and the owner's sentence once |
 | `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the sentence of a protected door; then allowed, and brought by "come": it asks again at once and goes through (Paper) |
-| `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after (Paper) |
-| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead (Paper) |
-| `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator; goes on once they are back in survival (Paper) |
+| `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after |
+| `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead |
+| `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator; goes on once they are back in survival |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
-| `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner, and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
+| `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner (on NeoForge: after its owner left), and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
 | `door_does_not_close_on_a_body` | An animal stands in the doorway: the door stays open, and shuts 10 ticks after it is gone |
 
 The sound is heard only in a client, so it is a case in the manual test plan.
@@ -280,7 +286,7 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 | 1 | Core: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors`. Nothing uses them yet | The unit tests |
 | 2 | Paper: the terrain as if opened. Only its check uses it | The new terrain check; the two of today unchanged |
 | 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close (the reports and `following` of D9 are wired here; the adapter supplies the complete roster of companions that follow, every tick, not only those that move or were ticked without fault: the 20-tick grace is the safety net, not the rule). In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
-| 4 | Not built. NeoForge: the same, when it has a walker | The same checks by the same names |
+| 4 | NeoForge: the same, as slice 3 of [the body there](neoforge-body-design.md). Built, not run yet | The same checks by the same names, but for the one that needs "/companion come", which the mod does not have |
 
 ## 7. Open questions
 

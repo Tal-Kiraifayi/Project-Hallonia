@@ -162,7 +162,8 @@ public final class BlockTerrain implements Terrain {
      * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
      *     block's place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a
      *     server: Hypothesis.
-     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set. Not built.
+     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set, in the mod's
+     *     LevelTerrain. Not run yet: Hypothesis.
      */
     static BlockTerrain asIfOpened(World world, Set<Doors.Place> butFor) {
         return new BlockTerrain(world, Optional.of(butFor));

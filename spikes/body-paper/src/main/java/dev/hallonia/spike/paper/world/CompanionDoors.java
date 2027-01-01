@@ -22,7 +22,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
  *     itself, for a right click on a block; what came of it is read from the door on the next tick, not from the event.
  *     The question that is asked for a companion is such an event too, and does no harm: a door that a companion opened
  *     is in the list already. Not run yet: Hypothesis.
- * @platform.neoforge owner-opens-a-door: PlayerInteractEvent.RightClickBlock. Not built.
+ * @platform.neoforge owner-opens-a-door: PlayerInteractEvent.RightClickBlock, heard first, in the mod's class of this
+ *     name. Not run yet: Hypothesis.
  */
 public final class CompanionDoors implements Listener {
     private final ServerDoors doors = new ServerDoors(WorldDoors.openingNone());

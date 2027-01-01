@@ -1,11 +1,13 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.core.WayTurns;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
@@ -34,6 +36,11 @@ final class RunningServer {
             }
 
             @Override
+            public Optional<Terrain> terrainAsIfOpened(String world, Set<Doors.Place> asTheyStand) {
+                return new LevelGround(server()).terrainAsIfOpened(world, asTheyStand);
+            }
+
+            @Override
             public boolean isChunkLoadedAt(Position at) {
                 return new LevelGround(server()).isChunkLoadedAt(at);
             }
@@ -53,6 +60,12 @@ final class RunningServer {
      */
     static WayTurns turns() {
         return new WayTurns(() -> server().getTickCount());
+    }
+
+    /** The play start's doors: an owner is the player with their id on the server's list. */
+    static CompanionDoors doors() {
+        return new CompanionDoors(RunningServer::server,
+                id -> Optional.ofNullable(server().getPlayerList().getPlayer(id)));
     }
 
     private static MinecraftServer server() {

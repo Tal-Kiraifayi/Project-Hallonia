@@ -115,6 +115,9 @@ final class Checks {
         checks.addAll(SprintChecks.all());
         checks.addAll(FollowWaterAndIceChecks.all(held));
         checks.addAll(FollowFarChecks.all(held));
+        // The doors and gates on the way, each in its own arena, last for the same reason.
+        checks.add(new WayTerrainRuleChecks.OpenedWoodenDoorIsAWay());
+        checks.addAll(DoorChecks.all(held));
         return List.copyOf(checks);
     }
 

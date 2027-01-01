@@ -30,12 +30,15 @@ import org.bukkit.inventory.ItemStack;
  *     it was set; the game takes the middle of the world's border instead while that lies outside it
  *     (Level#getWorldBorderAdjustedRespawnData), and so does this. Read in 26.3 build 273. Headless against the game's
  *     own answer (spawn_protection_answers_as_the_games_own_rule).
- * @platform.neoforge spawn-protection: MinecraftServer#isUnderSpawnProtection(level, pos, player) itself. Not built.
+ * @platform.neoforge spawn-protection: ServerLevel#mayInteract, which asks
+ *     MinecraftServer#isUnderSpawnProtection(level, pos, player) itself: for a door only, in the mod's LevelDoors; the
+ *     rest is not built.
  * @platform.paper game-mode-limits: Player#getGameMode, and for adventure mode the item's CAN_BREAK or CAN_PLACE_ON
  *     (DataComponentTypes) as ServerPlayerGameMode and ItemStack#useOn ask them. The API shows only the blocks of such
  *     a rule, not a condition on the block's state or data: a rule with one is taken as a no. Read in 26.3 build 273.
  * @platform.neoforge game-mode-limits: Player#blockActionRestricted for breaking and
- *     ItemStack#canPlaceOnBlockInAdventureMode for planting. Not built.
+ *     ItemStack#canPlaceOnBlockInAdventureMode for planting: not built. A spectator may open no door (the mod's
+ *     LevelDoors).
  */
 public record GameLimits(Player player) {
     public boolean allowsUse(Block block) {
