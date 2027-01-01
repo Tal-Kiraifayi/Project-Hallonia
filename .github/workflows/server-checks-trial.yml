@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Two stalls mended: a step met at an angle, a dropped item out of reach., at a15a8c1ef20cfdaa1fc360d08bd4927b7db304c4. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: a15a8c1ef20cfdaa1fc360d08bd4927b7db304c4
+  # Waking under a low ceiling, a smelt without its recipe, no log left lying, and the push of a hit (#47, #333, #224, #557), at 419045c649f0c474c872bd977a39a810bd1034b1. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 419045c649f0c474c872bd977a39a810bd1034b1
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: a15a8c1ef20cfdaa1fc360d08bd4927b7db304c4
+  RELOAD_COMMIT: 419045c649f0c474c872bd977a39a810bd1034b1
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

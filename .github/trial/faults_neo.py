@@ -1,4 +1,4 @@
-# Not counted: the planted fault of HAL-DEF-44 (branch fix/oblique-step), in one start, run 1.
+# Not counted: the planted fault of the push of a hit in a fight (CMB-05, #557, branch fix/push-when-hit), in one start, run 1.
 # Usage: as faults-neo12.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -8,15 +8,16 @@ MOD = "src/main/java/dev/hallonia/spike/"
 ARENA = MOD + "Arena.java"
 CHECKS = MOD + "Checks.java"
 
-ID = 'phantom_hunt_goal'
-
-STEERING = "../../core/src/main/java/dev/hallonia/spike/core/Steering.java"
+FIGHTER = MOD + "MannequinFighter.java"
 STARTS = {
-    # A slide along the step's face counts as headway again (the rule before HAL-DEF-44).
-    'slide-is-headway': {
+    # Each tick it turns to its opponent the body's speed across is taken away, the push of a hit with it.
+    'fight-takes-the-push-away': {
         'run': 1,
-        'edits': [(STEERING, "slidingTicks = pace != STRAIGHT && isSliding(here) ? slidingTicks + 1 : 0;", "slidingTicks = 0;")],
-        'proofs': [("A slide along the step counts as headway", 'follow_hops_up_a_step_met_at_an_angle_without_a_long_pause', 'FAIL', r"longest pause (1[1-9]|[2-9]\d|\d{3})|timed out")],
+        'edits': [(FIGHTER, "        body.setYBodyRot(yaw);\n",
+                   "        body.setYBodyRot(yaw);\n"
+                   "        body.setDeltaMovement(0.0, body.getDeltaMovement().y, 0.0);\n")],
+        'proofs': [("A hit in a fight pushes for one tick only", 'fight_a_hit_in_a_fight_pushes_as_the_rule', 'FAIL',
+                    r"^pushed 0\.(39|40)\d blocks away from the zombie that hit it, the rule gives 1\.989 ")],
         'only': True,
     },
 }
