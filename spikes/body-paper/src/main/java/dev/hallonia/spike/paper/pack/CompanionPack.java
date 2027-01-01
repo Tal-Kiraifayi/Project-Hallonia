@@ -594,11 +594,10 @@ public final class CompanionPack implements InventoryHolder {
 
     /**
      * The game used up one of what the body held in this hand, a totem that saved it (HAL-DEF-41): the body holds
-     * copies of the pack's items ({@link #dress}), so the pack must be told. One of that kind goes from the slot of that
-     * hand; if that slot no longer holds it (the pack was changed and the body not yet dressed again), from the first
-     * stack of that kind in the carried rows, not the worn row: the other hand's copy is still on the body. With
-     * {@code kind} null, whatever the hand's slot holds. It does not go through {@link #moves()}: the game has done it
-     * already, so it cannot be refused or left undone.
+     * copies of the pack's items ({@link #dress}), so the pack must be told. One of that kind goes from the slot of
+     * that hand; if that slot no longer holds it (the pack was changed and the body not yet dressed again), from the
+     * first stack of that kind in the carried rows, not the worn row: the other hand's copy is still on the body. It
+     * does not go through {@link #moves()}: the game has done it already, so it cannot be refused or left undone.
      *
      * @return false if the pack held none to take
      */
@@ -623,7 +622,7 @@ public final class CompanionPack implements InventoryHolder {
         if (isUsable(inventory.getItem(inHand.index), kind)) {
             return inHand.index;
         }
-        for (int slot = 0; kind != null && slot < STORAGE_SLOTS; slot++) {
+        for (int slot = 0; slot < STORAGE_SLOTS; slot++) {
             if (isUsable(inventory.getItem(slot), kind)) {
                 return slot;
             }
@@ -632,7 +631,7 @@ public final class CompanionPack implements InventoryHolder {
     }
 
     private static boolean isUsable(ItemStack item, Material kind) {
-        return !Items.isNothing(item) && !isMarker(item) && (kind == null || item.getType() == kind);
+        return !Items.isNothing(item) && !isMarker(item) && item.getType() == kind;
     }
 
     private Worn freeArmourSlotFor(ItemStack item) {

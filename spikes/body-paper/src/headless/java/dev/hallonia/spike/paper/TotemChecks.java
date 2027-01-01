@@ -32,7 +32,8 @@ final class TotemChecks {
     }
 
     static List<Check> all() {
-        return List.of(new EachTotemIsUsedUp(), new OneOfAStackAndOnlyInTheHand(), new ACancelledRescueKeepsTheTotem());
+        return List.of(new EachTotemIsUsedUp(), new OneOfAStackAndOnlyInTheHand(), new ACancelledRescueKeepsTheTotem(),
+                new AnUncancelledRescueWithASword());
     }
 
     /** A demo with a stand-in owner and a companion in the arena, ticked by the check; no screen is opened. */
@@ -331,6 +332,62 @@ final class TotemChecks {
             public void onResurrect(EntityResurrectEvent event) {
                 if (event.getEntity().equals(body)) {
                     event.setCancelled(true);
+                }
+            }
+        }
+    }
+
+    /** Another plugin un-cancels a rescue that has no totem: the game takes nothing, so the pack loses nothing. */
+    private static final class AnUncancelledRescueWithASword extends Scene {
+        @Override
+        public String id() {
+            return "pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "A plugin that un-cancels the resurrection of a companion holding an iron sword, no totem: it lives,"
+                    + " and the sword is still in the pack's main hand, one of it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        Outcome step(DemoCompanion companion, int stage) {
+            CompanionPack pack = companion.pack();
+            Mannequin body = companion.body();
+            if (stage == 0) {
+                pack.getInventory().setItem(MAIN_HAND, new ItemStack(Material.IRON_SWORD));
+                companion.dress();
+                listen(new Uncanceller(body));
+                say("staged, and a listener un-cancels the rescue");
+                next();
+            } else if (canBeHit(body)) {
+                body.damage(DEADLY);
+                ItemStack held = pack.getInventory().getItem(MAIN_HAND);
+                say("after the hit, alive " + !body.isDead() + ": pack main hand "
+                        + (held == null ? "nothing" : held.getType() + " x" + held.getAmount()));
+                return verdict(!body.isDead() && held != null && held.getType() == Material.IRON_SWORD
+                        && held.getAmount() == 1);
+            }
+            return null;
+        }
+
+        /** At HIGH, as a plugin that lets a rescue through would. */
+        private static final class Uncanceller implements Listener {
+            private final Mannequin body;
+
+            Uncanceller(Mannequin body) {
+                this.body = body;
+            }
+
+            @EventHandler(priority = EventPriority.HIGH)
+            public void onResurrect(EntityResurrectEvent event) {
+                if (event.getEntity().equals(body)) {
+                    event.setCancelled(false);
                 }
             }
         }

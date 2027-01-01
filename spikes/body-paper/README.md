@@ -645,13 +645,14 @@ answers false; the check then failed, as the companion asks a dead player and th
 One check more, `sulfur_cube_touch_is_harmless` (HAL-DEF-40, finding 10): 822 in all, 818 expected to pass, the same 4
 known gaps. Tested: GitHub run 53082608062 on 0f4278ef (server run 173), all five Paper passes. Planted fault: `CubeMobTouch`
 asks no cube for its attack damage; the check then failed.
-Three checks more for HAL-DEF-41, a used totem that comes back: `pack_totem_is_used_up` (the mod's name for the same
-rule), `pack_totem_of_a_stack_goes_one_for_one_rescue` and `pack_totem_a_cancelled_rescue_is_not_used`: 825 in all, 821
+Four checks more for HAL-DEF-41, a used totem that comes back: `pack_totem_is_used_up` (the mod's name for the same
+rule), `pack_totem_of_a_stack_goes_one_for_one_rescue` and `pack_totem_a_cancelled_rescue_is_not_used` and
+`pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing`: 826 in all, 822
 expected to pass, the same 4 known gaps (Hypothesis: written, not run on a server). Written before the mend: the first
 two are expected to fail without it, as the pack keeps the totem that the body's copy lost.
 The mend is `UsedTotems` (`EntityResurrectEvent` at MONITOR, not cancelled). Planted faults, each to turn the named checks red: no
 listener (the first two); no write of the record (the first two); a cancelled rescue counted, and no other place to look in
-when the pack was changed after the dressing (the third, the second); a whole stack taken for one rescue (the second).
+when the pack was changed after the dressing (the third, the second); a whole stack taken for one rescue (the second); any item in the hand taken (the fourth).
 
 | Check | What it shows |
 |---|---|
@@ -785,6 +786,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | `pack_totem_is_used_up` | Hypothesis, not run | A totem in each hand, hit deadly for real: alive after two hits, the main hand's totem gone from the pack and from the owner's record in the tick of the first, the off hand's in the tick of the second, dead at the third |
 | `pack_totem_of_a_stack_goes_one_for_one_rescue` | Hypothesis, not run | 3 totems in the main hand: 2 after a hit, pack and record. The stack moved to a carried slot before the body is dressed again: the next rescue still takes one from the pack (1 left). Dressed again, the one in the pack saves nobody: dead, and it stays |
 | `pack_totem_a_cancelled_rescue_is_not_used` | Hypothesis, not run | A listener cancels the resurrection: the companion dies, and the totem is still in the pack and in the record |
+| `pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing` | Hypothesis, not run | A listener un-cancels the resurrection of a companion holding an iron sword, no totem: it lives, and the sword is still in the pack's main hand, one of it |
 
 ### Movement
 
