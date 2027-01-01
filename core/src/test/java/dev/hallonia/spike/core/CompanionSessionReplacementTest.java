@@ -66,8 +66,8 @@ class CompanionSessionReplacementTest {
                 made.add(body);
                 staging.accept(body);
                 return Optional.of(body);
-            }, new FakeGround().with(WORLD, new BlockWorld().floor(-20, -20, 20, 20)), body -> onBodyMade.accept(body),
-            lines::add);
+            }, new FakeGround().with(WORLD, new BlockWorld().floor(-20, -20, 20, 20)), WayTurns.unlimited(),
+            body -> onBodyMade.accept(body), lines::add);
     private final MemberMaker<Owner, SessionCompanion<FakeBody>> staged = new MemberMaker<>() {
         @Override
         public SessionCompanion<FakeBody> make(OwnerSeat<Owner> owner) {
@@ -187,6 +187,21 @@ class CompanionSessionReplacementTest {
                 () -> assertFalse(first.isInTheWorld(), "the first body in the world"),
                 () -> assertFalse(second.isInTheWorld(), "the second body in the world"),
                 () -> assertEquals(1, inTheWorld(), "bodies in the world"));
+    }
+
+    /** Catches a replacement that follows again when its old companion was told to hold. */
+    @Test
+    void theReplacementGoesOnWithTheOrder() {
+        joined();
+        session.companionOf(ID).orElseThrow().order(Stance.Order.HOLD);
+        tickTimes(200);
+        FakeBody third = body();
+        third.moveTo(new Standing(new Position(WORLD, 15.5, 1.0, 0.5), NORTH));
+        third.lives();
+        session.tick();
+        assertAll(
+                () -> assertEquals(3, made.size(), "the scene: a replacement was made"),
+                () -> assertEquals(Optional.empty(), third.walks, "on hold, its owner far off"));
     }
 
     @Test

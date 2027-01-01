@@ -109,6 +109,8 @@ final class Checks {
         checks.add(new RoomOverAWallInTheRowBelowCheck());
         // After even that one, in a far chunk of its own: a body another mod refuses (HAL-DEF-34).
         checks.add(new PresenceWaitsWhileRefusedCheck(held));
+        // Following and holding, each in its own arena, after all of these so that no arena before them moves.
+        checks.addAll(FollowChecks.all(held));
         return List.copyOf(checks);
     }
 

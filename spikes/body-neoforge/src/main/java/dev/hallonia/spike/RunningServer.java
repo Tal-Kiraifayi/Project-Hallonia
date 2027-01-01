@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
+import dev.hallonia.spike.core.WayTurns;
 import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -42,6 +43,16 @@ final class RunningServer {
                 new LevelGround(server()).loadChunkAt(at);
             }
         };
+    }
+
+    /**
+     * The turns at the search for a way, shared by every companion of the play start.
+     *
+     * @platform.neoforge way-turn: MinecraftServer#getTickCount, one number for all worlds. Hypothesis: the checks give
+     *     each session turns of its own.
+     */
+    static WayTurns turns() {
+        return new WayTurns(() -> server().getTickCount());
     }
 
     private static MinecraftServer server() {

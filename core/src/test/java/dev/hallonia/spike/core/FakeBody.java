@@ -2,13 +2,17 @@ package dev.hallonia.spike.core;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
- * A fake body for the tests ({@link BodyLife}, {@link BodyState}, {@link BodyPose}): in the world, alive, standing and
- * at 20 health when made, as a mannequin is, the most it can have. What is done to it is written into the list it is
- * given, in order, beside what the rest of the test writes there; a pose set is not written, as the pose rule logs it.
+ * A fake body for the tests ({@link BodyLife}, {@link SteeredBody}, {@link BodyPose}): in the world, alive, standing
+ * and at 20 health when made, as a mannequin is, the most it can have. What is done to it is written into the list it
+ * is given, in order, beside what the rest of the test writes there; a pose set is not written, as the pose rule logs
+ * it.
+ * It is on the ground. Walking does not move it: what walks it is kept apart ({@link #walks}), until it is stopped, and
+ * so is which way it was turned. Its age stands still unless the test lets it live a tick ({@link #lives}).
  */
-final class FakeBody implements BodyLife, BodyState, BodyPose {
+final class FakeBody implements BodyLife, BodyPose, SteeredBody {
     /** A mannequin's own greatest health. */
     static final double GREATEST_HEALTH = 20.0;
 
@@ -29,6 +33,10 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
     boolean throwsOnceTakenOut;
     /** While true nothing happens when it is taken out of the world: it stays. */
     boolean ignoresTakeOut;
+    /** The gait it walks at; empty while nothing walks it. */
+    Optional<Gait> walks = Optional.empty();
+    boolean jumps;
+    private int age;
 
     FakeBody(String called, Standing standing, List<String> done) {
         this.called = called;
@@ -39,6 +47,11 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
     /** Put somewhere else, as a move by the game would. */
     void moveTo(Standing place) {
         standing = place;
+    }
+
+    /** The server ticks it once. */
+    void lives() {
+        age++;
     }
 
     /** Its chunk dropped below full: no longer ticked, its health as it was. */
@@ -107,6 +120,50 @@ final class FakeBody implements BodyLife, BodyState, BodyPose {
     @Override
     public Standing standing() {
         return standing;
+    }
+
+    @Override
+    public boolean isOnTheGround() {
+        return true;
+    }
+
+    @Override
+    public boolean isInWater() {
+        return false;
+    }
+
+    @Override
+    public int ageInTicks() {
+        return age;
+    }
+
+    @Override
+    public long gameTime() {
+        return age;
+    }
+
+    @Override
+    public int simulationDistanceInChunks() {
+        return 10;
+    }
+
+    @Override
+    public void face(Facing facing) {
+    }
+
+    @Override
+    public void jump(boolean nowJumps) {
+        jumps = nowJumps;
+    }
+
+    @Override
+    public void walk(float yaw, Gait gait) {
+        walks = Optional.of(gait);
+    }
+
+    @Override
+    public void stopWalking() {
+        walks = Optional.empty();
     }
 
     @Override

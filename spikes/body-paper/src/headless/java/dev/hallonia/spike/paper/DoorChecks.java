@@ -50,8 +50,8 @@ final class DoorChecks {
     static List<Check> all() {
         return List.of(new OpensADoor(), new LeavesACancelledDoorShut(), new OpensAGate(), new LeavesMetalDoorsShut(),
                 new WaitsWhileAToolIsHeld(), new DoorThePluginOpensItself(), new OwnerAway(), new OwnerDead(),
-                new AsksAgainAfterCome(), new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(), new DoesNotCloseOnABody(),
-                new ClosedWhenTheBodyGoes());
+                new AsksAgainAfterCome(), new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(),
+                new DoesNotCloseOnABody(), new ClosedWhenTheBodyGoes());
     }
 
     /** Ticks from the last that the door was wanted: the core's ten, and a few for the server to move a body. */
