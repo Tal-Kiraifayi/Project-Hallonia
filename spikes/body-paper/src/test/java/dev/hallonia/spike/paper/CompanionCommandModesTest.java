@@ -115,7 +115,7 @@ class CompanionCommandModesTest {
 
     /** The order a player sees in the demo: the subcommands as listed, then the behaviour commands sorted. */
     @Test
-    void theWordsAreOfferedInTheOrderTheyAlwaysWere() {
+    void theWordsAreOfferedSubcommandsFirstThenTheBehaviourWordsSorted() {
         List<String> inOrder = List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob",
                 "backlog", "resume", "drop", "fresh", "ask", "craft", "gather", "hunger", "smelt");
         assertEquals(inOrder, complete(StartMode.DEMO, false, ""));
