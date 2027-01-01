@@ -223,6 +223,8 @@ if (searchCostJob != null && serverTimeJob != null) {
     throw GradleException("-PsearchCost is not combined with -PserverTime.")
 }
 val measuringRun = serverTimeJob != null || searchCostJob != null
+// The checks filled 2 GB (TD-39 in docs/known-issues.md). The measuring runs keep it: their results were taken with it.
+val serverHeap = if (measuringRun) "-Xmx2G" else "-Xmx3G"
 if (serverTimeJob != null && (withLongCheck || reloadCheckAlone)) {
     throw GradleException("-PserverTime is not combined with -Plong or -Preload.")
 }
@@ -345,7 +347,7 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         standardOutput = serverLog.get().asFile.outputStream()
         // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
         // file itself, never the copy in the plugin jar.
-        val asked = mutableListOf(serverJava.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
+        val asked = mutableListOf(serverJava.get(), serverHeap, "-Dhallonia.spike.mode=checks",
             "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
         // Paper's own option, in seconds of real time (30 by default). A check's player answers no keep-alive, and its
         // check ends at a count of ticks: on a server that is behind, 400 ticks can last longer than 30 seconds.
