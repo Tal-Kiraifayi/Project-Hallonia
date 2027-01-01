@@ -130,11 +130,11 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     }
 
     @Override
-    Outcome beforeState(RecipeBook book) {
+    Check.Outcome beforeState(RecipeBook book) {
         long smelts = book.allSmeltings().stream().filter(smelting -> smelting.makes().equals(SMELTS_INTO)).count();
         int crafts = book.formulasFor(CRAFTS).size();
         String detail = seen(book);
-        return smelts == 1 && crafts == 1 ? Outcome.pass(detail) : Outcome.fail(detail);
+        return smelts == 1 && crafts == 1 ? Check.Outcome.pass(detail) : Check.Outcome.fail(detail);
     }
 
     /** Stages the smelt once the first state is in the book, and says true when its furnace holds dirt and fuel. */
@@ -193,7 +193,7 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     }
 
     @Override
-    Outcome judge(RecipeBook book) {
+    Check.Outcome judge(RecipeBook book) {
         FurnaceInventory slots = slotsOfTheFurnace();
         int inFurnace = Items.isNothing(slots.getSmelting()) ? 0 : slots.getSmelting().getAmount();
         int finished = finishedLines();
@@ -206,7 +206,7 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
                 && smelt.ending().reason().equals("nothing smelts into it in a furnace") && inFurnace == 0;
         boolean craftRight = craft != null && finished >= 2 && isOther(craft.ending()) && inPack(CRAFTS) == 0;
         boolean dirtKept = inPack("dirt") == DIRT;
-        return smeltRight && craftRight && dirtKept ? Outcome.pass(detail) : Outcome.fail(detail);
+        return smeltRight && craftRight && dirtKept ? Check.Outcome.pass(detail) : Check.Outcome.fail(detail);
     }
 
     private static boolean isOther(ErrandEnding ending) {
@@ -214,10 +214,10 @@ final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
     }
 
     @Override
-    public Outcome onTimeout(Arena arena) {
+    public Check.Outcome onTimeout(Arena arena) {
         if (!begun) {
             deleteWhatItMade();
-            return Outcome.fail("the scene did not happen: the smelt never began, nothing was removed or reloaded;"
+            return Check.Outcome.fail("the scene did not happen: the smelt never began, nothing was removed or reloaded;"
                     + " companion " + (companion == null ? "not made" : "made") + ", smelt "
                     + (smelt == null ? "not started" : "started") + "; log: " + String.join(" / ", said));
         }
