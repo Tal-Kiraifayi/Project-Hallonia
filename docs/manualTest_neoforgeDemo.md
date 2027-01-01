@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 35 |
+| Not run | 36 |
 | Retired | 0 |
-| **Total** | **35** |
+| **Total** | **36** |
 
 ## How to keep this file
 
@@ -37,7 +37,7 @@ Result words: as in [the Paper plan](manualTest_companionBody.md#how-to-keep-thi
 ## Setup
 
 1. **A copy of a played world, never the world itself.** Stop the Paper server that plays it, copy its world folder, and convert the copy with [paper_world_to_vanilla.py](../spikes/body-neoforge/README.md#converting-a-copy-of-a-world-paper-opened): `python paper_world_to_vanilla.py <copy> <target>`. The tool only reads its source and prints "source unchanged" with a count. Put the target in the play start's server folder under the world name the server starts with (the README's "Use"). Write down which build of the tool made it; the marker `.hallonia-converted` in the target names the tool's version and date.
-2. **Start the play start:** `./gradlew runServer -x downloadAssets` in `spikes/body-neoforge`. Note the commit you built from. The server's log has, once: `SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a summon with the companion's tag refused before it runs), player logged in, player logged out, server tick post, server stopping and right click block (which doors an owner opens); a player who joins gets one companion, Ranger; a mannequin's attack damage reads 2.0` (README, the run table). If it ends with `a mannequin has no attack damage` instead, stop: NFD-07 would fail. It does not stop on its own: type `stop` in its console.
+2. **Start the play start:** `./gradlew runServer -x downloadAssets` in `spikes/body-neoforge`. Note the commit you built from. The server's log has, once: `SPIKE|demo|started: registered entity join level (the companion body's entry rule, and the goal that has monsters hunt a companion), command (a summon with the companion's tag refused before it runs), player logged in, player logged out, server tick post, server stopping and right click block (which doors an owner opens); a player who joins gets one companion, Ranger; a mannequin's attack damage reads 2.0` (README, the run table). If it ends with `a mannequin has no attack damage` instead, stop: NFD-07 would fail. It does not stop on its own: type `stop` in its console.
 3. **Join** at the server's address and port from an unmodded Minecraft 26.3 client. No operator right is given on a join (README), so the queries below are typed in the server's console, where the game takes commands without the leading `/`.
 4. **Nothing in the copy is conjured** for these cases: no block placed or mob made by command. What a case needs is found in the world or made by playing.
 5. **Where Ranger stood.** Ranger follows you, and no command tells them to hold yet. To be some way off from them, leave them behind a wall: stand in a room with them, go out and close the doorway behind you with two blocks, one on the other, placed by hand. A wooden door does not do: Ranger opens it. They stay inside, and you are told once that they cannot find a way to you. Look through a window or take the upper block out a moment to note where they stand. Every distance in these cases is straight across (x and z; height does not count), as the join rule measures it. To leave at a given distance from them, walk that far from Ranger yourself, reading it by F3 from the x and z between you and where they stand, or by counting blocks.
@@ -99,7 +99,7 @@ Name the build as the commit it was made from, "with the staged faults". A resul
 
 ### After a death
 
-Nothing hunts Ranger yet, and a monster they fight seldom kills them, so the steps kill them from the server's console: `kill @e[type=minecraft:mannequin,name=Ranger,limit=1]` (conjured). NFD-10, once in "Not there yet", is the first of these cases. All are Hypothesis until played.
+A monster may take long to kill Ranger, so the steps kill them from the server's console: `kill @e[type=minecraft:mannequin,name=Ranger,limit=1]` (conjured). NFD-10, once in "Not there yet", is the first of these cases. All are Hypothesis until played.
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
@@ -113,9 +113,11 @@ Nothing hunts Ranger yet, and a monster they fight seldom kills them, so the ste
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| NFD-07 | Fights what is after you | Let a monster found in the world come for you (at night, not in Creative), with Ranger beside you. Don't strike it yourself | Ranger walks up to it, turns to it and strikes with the sword about every half second until it is dead. The server's log has an `opponent` line, `struck` lines whose health goes down, and `no opponent`. Ranger's shield stays down | | Not run | | Source: the README, the fight; the core's `Fight` (12 ticks between strikes). Was "Does not fight" until slice 4. If no monster comes, the case stays Not run |
+| NFD-07 | Fights what is after you | Let a monster found in the world come for you (at night, not in Creative), with Ranger beside you. Don't strike it yourself | Ranger walks up to it, turns to it and strikes with the sword about every half second until it is dead. The server's log has an `opponent` line, `struck` lines whose health goes down, and `no opponent`. Ranger's shield is up, and down for each strike; after the kill it is down | | Not run | | Source: the README, the fight; the core's `Fight` (12 ticks between strikes). Was "Does not fight" until slice 4. If no monster comes, the case stays Not run |
 | NFD-33 | Defends your pet | Have a wolf you tamed by playing, made to sit, near Ranger; let a monster go for the wolf (a skeleton does when the wolf has struck it) | Ranger strikes the monster, never the wolf | | Not run | | Source: the README, the fight; the core's `Fight`. If no monster goes for the wolf, the case stays Not run |
 | NFD-34 | Breaks off when you go | While Ranger fights, walk more than 16 blocks away from them | Ranger leaves the monster and follows you | | Not run | | Source: the core's `Stance` (the leash of 16 blocks) |
+| NFD-35 | Monsters come for Ranger | At night, stand where a monster does not see you, for example behind a window, and see Ranger with that monster in the open a few blocks from them | The monster goes for Ranger of its own accord, as it would for a player. Ranger fights it, shield up | | Not run | | Source: the README, the fight; the mod's `MobHunting`. Was "Monsters let Ranger be" until the slice's second part. Piglins, hoglins, zoglins, wardens, breezes and creakings don't: as on Paper |
+| NFD-36 | A slime hurts by touch | In a swamp or a slime chunk, let a slime that is not the smallest reach Ranger | The slime comes for Ranger, and its touch from the side or behind turns them red and hurts them; from the front the shield stops it | | Not run | | Source: the README, the fight; the core's `CubeTouch`. If no slime comes, the case stays Not run |
 
 ### Seen by a second player
 
@@ -132,7 +134,6 @@ Each case below is something the README says the mod's companion does not do yet
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| NFD-35 | Monsters let Ranger be | At night, stand where you see Ranger and a monster does not see you, for example behind a window, with the monster within 10 blocks of Ranger | The monster does not go for Ranger of its own accord, and Ranger does not go for it | | Not run | | Source: the README ("be hunted by monsters" in what it does not do yet). If Ranger struck it before, it may strike back |
 | NFD-08 | Carries no pack | Right-click Ranger | Nothing happens: no pack opens | | Not run | | Source: the README ("carry a pack" in what it does not do yet). On Paper a right-click opens the pack. Ranger wears its kit but holds it in no pack |
 | NFD-09 | Answers no command | Type `/companion follow` in chat | Nothing happens to Ranger: the mod has no commands | | Not run | | Source: the README ("answer a command" in what it does not do yet; "as the mod has no commands") |
 | NFD-11 | No operator right on a join | Type `/time query gametime` in chat, a command only an operator may use | Nothing happens for you: the command is refused, as you are not made an operator | | Not run | | Source: the README (`join-operator-rights`: "No operator right is given on a join"). If the tester is already an operator on this server for another reason, say so and leave the case Not run |
