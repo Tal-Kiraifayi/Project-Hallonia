@@ -645,6 +645,10 @@ answers false; the check then failed, as the companion asks a dead player and th
 One check more, `sulfur_cube_touch_is_harmless` (HAL-DEF-40, finding 10): 822 in all, 818 expected to pass, the same 4
 known gaps. Tested: GitHub run 53082608062 on 0f4278ef (server run 173), all five Paper passes. Planted fault: `CubeMobTouch`
 asks no cube for its attack damage; the check then failed.
+Three checks more for HAL-DEF-41, a used totem that comes back: `pack_totem_is_used_up` (the mod's name for the same
+rule), `pack_totem_of_a_stack_goes_one_for_one_rescue` and `pack_totem_a_cancelled_rescue_is_not_used`: 825 in all, 821
+expected to pass, the same 4 known gaps (Hypothesis: written, not run on a server). Written before the mend: the first
+two are expected to fail without it, as the pack keeps the totem that the body's copy lost.
 
 | Check | What it shows |
 |---|---|
@@ -775,6 +779,9 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | `phantom_hunt_goal` | PASS | The hunt goal in an arena open to the sky; the phantom starts 13 blocks up, wearing a carved pumpkin, the game's own shield from the sun, so the time of day is left alone. First hit at tick 110 (run of 2026-12-12). Its own limit of 600 leaves room for a second swoop (first hit by tick 117, the second 224 to 388 ticks after the first, so by about 505), so one missed swoop still passes; a swoop that circles the mannequin and never closes in was not seen in 2,600 swoops, but is not shown to be below one run in a million. The limit and the chance were worked out from 1,000 throwaway scenes: see the [results](../../docs/epic-0-server-cost-and-mobs-results.md#the-phantom) |
 | `slime_touch_damage` | PASS | A size-2 slime with the hunt goal: no damage in 200 ticks, 57 of them touching the mannequin. With the plugin's touch rule, first damage 14 ticks later (finding 10). |
 | `sulfur_cube_touch_is_harmless` | Tested, run 53082608062 (5 of 5) | A size-2 sulfur cube with no block in it, held half inside the body for 20 ticks, with the touch rule: nothing thrown, no harm (HAL-DEF-40, finding 10) |
+| `pack_totem_is_used_up` | Hypothesis, not run | A totem in each hand, hit deadly for real: alive after two hits, the main hand's totem gone from the pack and from the owner's record in the tick of the first, the off hand's in the tick of the second, dead at the third |
+| `pack_totem_of_a_stack_goes_one_for_one_rescue` | Hypothesis, not run | 3 totems in the main hand: 2 after a hit, pack and record. The stack moved to a carried slot before the body is dressed again: the next rescue still takes one from the pack (1 left). Dressed again, the one in the pack saves nobody: dead, and it stays |
+| `pack_totem_a_cancelled_rescue_is_not_used` | Hypothesis, not run | A listener cancels the resurrection: the companion dies, and the totem is still in the pack and in the record |
 
 ### Movement
 

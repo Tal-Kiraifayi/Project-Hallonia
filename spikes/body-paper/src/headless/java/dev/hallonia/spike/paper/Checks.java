@@ -38,6 +38,7 @@ final class Checks {
         checks.addAll(DemoBodyChecks.all());
         checks.addAll(ItemUseChecks.all());
         checks.addAll(PluginRuleChecks.all());
+        checks.addAll(TotemChecks.all());
         checks.addAll(DemoChecks.all());
         checks.addAll(HungerChecks.all());
         checks.addAll(CraftChecks.all());
