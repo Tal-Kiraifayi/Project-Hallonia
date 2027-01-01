@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class LetsMoveOnTest {
     @Test
     void aLiveRecordLetsAMoveGoOnOnlyWhenTheWriteIsHeld() {
-        OwnerRecords live = new LiveRecords(null);
+        OwnerRecords live = new LiveRecords(null, SavingSetting.PLAYERS_ARE_SAVED);
         for (WriteOutcome before : WriteOutcome.values()) {
             assertEquals(before == WriteOutcome.HELD, live.letsMoveOn(before), before.name());
         }

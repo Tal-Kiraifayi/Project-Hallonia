@@ -133,6 +133,8 @@ final class DemoMode implements Listener, CompanionRoster {
     private final boolean testersAreOperators;
     private final boolean recordFolderIsALink;
     private final CompanionSettings settings;
+    /** Whether the server saves its players, as read at the plugin's start. */
+    private final SavingSetting saving;
     /** Who was kicked for a second login and has not quit or joined since: how their leave is told apart. */
     private final SecondLoginNotes kicked = new SecondLoginNotes();
     /** The owners' companions' records, in the one way this demo was made with ({@link RecordUse}). */
@@ -172,16 +174,19 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /**
      * As above, with the maker of its companions and the way it uses their records, chosen here and nowhere else. The
-     * demo, as every constructor the checks use makes it; {@link #withSettingsFile} is told which start it is.
+     * demo, as every constructor the checks use makes it, on a server that saves its players;
+     * {@link #withSettingsFile} is told which start it is and what the server does.
      */
     DemoMode(Plugin plugin, StoredPackMaker maker, LoopCompanions loop, CompanionSettings settings,
              InstantSource clock, Path recordFolder, RecordUse use) {
-        this(plugin, loop, settings, clock, recordFolder, wayOf(use, plugin, maker), StartMode.DEMO);
+        this(plugin, loop, settings, clock, recordFolder, SavingSetting.PLAYERS_ARE_SAVED,
+                wayOf(use, plugin, maker, SavingSetting.PLAYERS_ARE_SAVED), StartMode.DEMO);
     }
 
     private DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
-                     Path recordFolder, Way way, StartMode mode) {
+                     Path recordFolder, SavingSetting saving, Way way, StartMode mode) {
         this.mode = mode;
+        this.saving = saving;
         this.records = way.records();
         this.settings = settings;
         this.plugin = plugin;
@@ -207,11 +212,11 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** The one place that asks the release toggle. */
-    private static Way wayOf(RecordUse use, Plugin plugin, StoredPackMaker maker) {
+    private static Way wayOf(RecordUse use, Plugin plugin, StoredPackMaker maker, SavingSetting saving) {
         return switch (use) {
             case SHADOW -> new Way(new ShadowRecords(plugin), maker);
             case LIVE -> {
-                LiveRecords live = new LiveRecords(plugin);
+                LiveRecords live = new LiveRecords(plugin, saving);
                 yield new Way(live, live.readBefore(maker));
             }
         };
@@ -226,13 +231,14 @@ final class DemoMode implements Listener, CompanionRoster {
      * What the plugin's start makes, in the {@code mode} it was started in: the companion's settings read from the
      * plugin's settings file ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to
      * {@code log}; its record of the operator rights it gives in {@code recordFolder}; its owners' records in the way
-     * {@code use} says ({@link RecordUse}): live for the plugin's own start ({@link CompanionPlugin}).
+     * {@code use} says ({@link RecordUse}): live for the plugin's own start ({@link CompanionPlugin}). {@code saving}
+     * is whether the server saves its players.
      */
     static DemoMode withSettingsFile(Plugin plugin, HeldBodies held, BedMarks beds, LoopCompanions loop,
                                      Configuration settingsFile, Consumer<String> log, InstantSource clock,
-                                     Path recordFolder, RecordUse use, StartMode mode) {
+                                     Path recordFolder, RecordUse use, SavingSetting saving, StartMode mode) {
         return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder,
-                wayOf(use, plugin, companionsOf(plugin, held, beds, mode)), mode);
+                saving, wayOf(use, plugin, companionsOf(plugin, held, beds, mode), saving), mode);
     }
 
     /**
@@ -638,10 +644,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getPluginManager().registerEvents(doors, plugin);
         packListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
-        if (SavingSetting.isDisabledNow()) {
-            plugin.getLogger().warning("HALLONIA|record|saving is disabled (players.disable-saving): what a"
-                    + " companion carries is written into each player, but the game does not save it");
-        }
+        saving.warning().ifPresent(line -> plugin.getLogger().warning("HALLONIA|record|" + line));
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
     }
 

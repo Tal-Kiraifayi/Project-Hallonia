@@ -64,7 +64,7 @@ final class NormalStartChecks {
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             demo = DemoMode.withSettingsFile(plugin, arena.held, arena.beds, LoopCompanions.NONE,
                     new YamlConfiguration(), line -> { }, InstantSource.system(), CheckRecordFolders.fresh(),
-                    RecordUse.LIVE, StartMode.NORMAL);
+                    RecordUse.LIVE, SavingSetting.PLAYERS_ARE_SAVED, StartMode.NORMAL);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);

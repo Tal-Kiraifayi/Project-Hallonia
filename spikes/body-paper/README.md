@@ -147,7 +147,7 @@ a minute and a half, and the two starts as the demo add about 17 seconds (2026-1
 
 **A run ends itself after 10 minutes,** or 30 with `-Plong`, about three times what a clean run takes: Gradle's own task timeout ends `headlessRun` and the server's process with it, and the output says "The check run passed its limit of 10 minutes and was ended, its server with it (-PcheckRunLimitMinutes overrides the limit)." `-PcheckRunLimitMinutes=<minutes>` sets another limit in whole minutes above 0; the build refuses any other value and says why. A run ended by the limit writes no results; its output names the limit. A forced end saves nothing, so a server copy whose run was ended by the limit is not used again: the next run starts from a fresh copy (`copy-server.sh`).
 
-The check world is kept from run to run, and an arena is cleared when it is built, from its floor up to 16 blocks above it (the roof is at 5), so nothing an earlier run left there stands in a check's way.
+The check world is kept from run to run, and an arena is cleared when it is built, from its floor up to 16 blocks above it (the roof is at 5), so nothing an earlier run left there stands in a check's way. The beds an earlier run left, and loose bed items, are taken away before that clearing, without block updates: with them each bed dropped one item at every later start (see [Moving to 26.4.1](#moving-to-2641)). Not run yet.
 
 The check world's weather is clear for the whole run: at its start, beside the difficulty, the runner clears it and turns off the game's rule that changes it (`ADVANCE_WEATHER`), so no rain falls and no lightning strikes in the scenes that stand in the open. No failure by weather was seen, and none was made on purpose to show this: it sets the scene and changes no check's verdict, and no check reads or needs weather. Natural spawning puts no mob beside a check: the game spawns mobs round real players, the stand-ins are none to it, and the only ones that join, those of [A real player](#a-real-player), stand in the End and are set to spawn none.
 
@@ -167,21 +167,26 @@ spike calls, from the diff against `main`:
 | In 26.3 | In 26.4.1 | Where the spike uses it |
 |---|---|---|
 | `paper-api:26.3.build.273-stable`, `api-version: '26.3'` | `paper-api:26.4.1.build.94-beta`, `api-version: '26.4'` (the lowest API the plugin needs) | `build.gradle.kts`, `plugin.yml` |
-| `Server.Spigot#getSpigotConfig()`, the key `players.disable-saving` of `spigot.yml` | The method is gone and the API has no accessor. The key lives in `config/paper-global.yml` (`GlobalConfiguration.Players#disableSaving` in Paper's source of the branch `dev/26.4.1`), read with `YamlConfiguration`; an unreadable file answers false, as an unanswered question did | `SavingSetting`, used by `DemoMode` and `LiveRecord` |
-| A check set the key in memory on `getSpigotConfig()` | The check writes the key into the settings file for one call and puts the file's own bytes back | `StandstillChecks`, `frozen_companion_tells_its_owner_once` |
+| `Server.Spigot#getSpigotConfig()`, the key `players.disable-saving` of `spigot.yml` | The method is gone and the API has no accessor. The key lives in `config/paper-global.yml` (`GlobalConfiguration.Players#disableSaving` in Paper's source of the branch `dev/26.4.1`), read with `YamlConfiguration` once, at the plugin's start, and kept until the next. A file that can't be read: one warning at the start, and the players are taken as saved. Paper's start option for another settings folder is not supported | `SavingSetting`, read by `CompanionPlugin`, used by `DemoMode` and `LiveRecord` |
+| A check set the key in memory on `getSpigotConfig()` | The check tells the plugin for one call that no player is saved, and leaves the server's settings file alone (at 132e572a it wrote the key into that file) | `StandstillChecks`, `frozen_companion_tells_its_owner_once` |
 | `org.spigotmc.SpigotConfig#saveUserCacheOnStopOnly`, read and set by reflection | `GlobalConfiguration.get().players.saveUserCacheOnStopOnly`, by reflection (not API) | `RealPlayer`, the joins of the real-player checks |
 | `spigot.yml` read at every start | Imported once, see below the settings files table | The check server's settings |
 | Path types of blocks in the game's code | In block tags, `data/minecraft/tags/block/pathfinding/`: `TRAPDOOR` is `DROP_DOWN`, `STICKY_HONEY` is `STICKY`, `COCOA` is `AVOID_IN_AIR`. The spike's rules are unchanged and it reads no tags | The comment of `BlockTerrain` only |
-| Data pack format `[121, 0]` | `[129, 0]`, read from the 26.4 game jar and not checked for 26.4.1 | `town_datapack.py` and its test |
+| Data pack format `[121, 0]` | `[129, 0]`, Read for 26.4.1 in the game's `version.json` (data_major 129, data_minor 0) | `town_datapack.py` and its test |
 
 **Tested** in GitHub run 53135668813 at code 132e572a (Paper 26.4.1 build 94), five full passes, each "833 checks: 829
 passed, 4 failed; 4 known gaps, 0 accepted either way": the same total and the same four known gaps as main on 26.3
 (hoglin, breeze and creaking `set_target_only`, and `shield_alone_blocks`), and 12 of 12 planted faults shown. The first
 run on 26.4.1, GitHub run 53132249830 at 75bad443, had 156 checks ERROR for the missing `org.spigotmc.SpigotConfig` and
 3 process checks fail because their player never joined; both were mended or passed at 132e572a, so the 3 had that
-cause. The check that stages `players.disable-saving` in `config/paper-global.yml` passes on build 94, so the file's
-layout and the plugin's reading of it are Tested; that the server's own start reads the key is **not** tested. **Not
-tested:** a played case, a client, the data pack format for 26.4.1.
+cause. Where `players.disable-saving` lies in Paper's file is Read (`GlobalConfiguration.Players#disableSaving`, which
+`PlayerDataStorage` tests), not Tested: the check at 132e572a wrote the key there itself and read it back. That the
+server's own start reads the key is **not** tested. **Not tested:** a played case, a client, the data pack in a game.
+
+**Changed since that run, not run yet on a server:** the saving setting is read once at the plugin's start, with a
+warning if its file can't be read (the reading and the warning's text have unit tests); its check no longer writes the
+server's file; an arena takes earlier beds away without updates; and the two checks named under the beds below ask for
+no loose bed.
 
 **What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ticks
 counted from a scene's start, ids, timestamps and timings aside). Moved, and the same in all five passes of each run:
@@ -191,13 +196,33 @@ of 160, 5.19 blocks, 0.0374 (a player's 0.0374) on 26.4.1;
 0.2116 blocks a tick and 19 ticks out of the water, and 0.2028 and 18; `follow_across_water_two_deep_afloat` arrives at
 tick 87 with feet 0.673 blocks under the surface, and at tick 98 with
 0.830 (35 and 38 ticks in the water; the limits, 10 ticks more than 1.0 under, are kept); `record_items_go_round` writes
-1383 bytes, and 1370 (cause not looked for). Moved by the spread between passes and not beyond it: the meal checks
+1383 bytes, and 1370; `record_newer_item_is_kept_as_bytes` has newer bytes 121 long, and 122; `record_write_time`
+writes 7844 bytes, and 7842; `live_record_write_time` 5813, and 5811 (causes not looked for).
+Moved by the spread between passes and not beyond it: the meal checks
 (`eat_bread` 9 to 24 ticks, then 19 to 32: the machine's speed decides them), `sleep_not_in_deep_water` (2.32 to 2.82
 blocks, then 2.53 to 2.99), the
 write times and the heap figures. `sleep_not_in_shallow_water` (in the water on 9 to 12 ticks, then on 6 in every pass)
 moved too. Every result is the same, PASS or the same known gap, in every pass. The water figures move together with a
 player's own cost, which fits the 26.4 change of how an entity meets a fluid that the 26.4 note below names
 (Hypothesis, read in the source).
+
+**The beds: not the game, but the kept world.** In the five passes of run 186 `put_away_asleep_gives_the_bed_back`
+counted `red_bed=2` and `put_away_on_guard_gives_the_post_back` `red_bed=1` among the items, before and after the
+companion was put away; in those of run 182 none. It is one loose bed for each bed of the scene and each earlier start
+of these checks on the same world, on both versions:
+
+| Start of these checks on one world | 26.3, run 182 | 26.4.1, run 186 |
+|---|---|---|
+| First | 0 and 0, the counted pass (a world from the cache, with no bed in these two arenas) | 0 and 0, the uncounted pass that makes the world |
+| Second | 2 and 1, a start with a planted fault | 2 and 1, the counted pass |
+| Third | 4 and 2, the same | 4 and 2, a start with a planted fault |
+
+The cause is the arena's clearing (`Arena.build`): it set an earlier start's bed to air block by block with updates, the
+foot first, and the head, its foot gone, dropped a bed (Read in `AbstractBedBlock#updateShape` and
+`Block#updateOrDestroy`; `BedBlock` and `AbstractBedBlock` have the same bytecode in both versions). The plugin's own
+code can't drop one: it writes a bed in one place only (`WorldBeds#setTaken`), the occupied mark of a standing head,
+without updates. The arena now takes such beds and loose bed items away first, and the two checks fail if a bed lies
+loose (not run yet).
 
 **How Paper takes `spigot.yml` over on 26.4.1** (Hypothesis, read in `PaperConfigurationsInitializer`,
 `LegacySpigotConfig` and `LegacySpigotWorldConfig` of Paper's source for `dev/26.4.1`; the class is in the patched
@@ -421,8 +446,8 @@ The checks of story S0.2.4, the AI going away (`AiGoneChecks`), start their loop
 | `put_away_old_order_is_refused_after_come` | Issue 420, slice 1a: An event the AI had not answered before the leave, answered after `come`: `refused_stale`, nothing done. Tested in run 52044963513 on 5b9a205e; since then it asks for a version raised by exactly 1 and for one `order_typed` line of the `come`, with that version (Tested in run 52070658204 at 89ed1018) |
 | `put_away_with_no_ground_is_tried_again` | Issue 420, slice 1a: Called back over a pit of lava: no body, the owner told once that they wait for ground; the pit turned to stone, one body and then "Ranger is back.". Tested in run 52044963513 on 5b9a205e |
 | `put_away_ends_at_the_owners_quit` | Issue 420, slice 1a: The owner quits while they are put away: nobody left in the session, the AI loop's side told that they ended, no body; the next join gives another companion, no longer put away, with the pack as it was and no kit (over the live record: changed since that run; Tested in one local run on Windows at 6de8d39c). Tested in run 52044963513 on 5b9a205e as it was: a new companion |
-| `put_away_asleep_gives_the_bed_back` | Issue 420, slice 1a: Put away asleep: the bed is not marked any more in the same tick; back, they set off for a bed and sleep again. Tested in run 52044963513 on 5b9a205e |
-| `put_away_on_guard_gives_the_post_back` | Issue 420, slice 1a: Put away on guard by the owner's bed: the post is free in the same tick; back, they go on guard again. Tested in run 52044963513 on 5b9a205e |
+| `put_away_asleep_gives_the_bed_back` | Issue 420, slice 1a: Put away asleep: the bed is not marked any more in the same tick; back, they set off for a bed and sleep again. Tested in run 52044963513 on 5b9a205e. That no bed lies loose is asked since 2027-01-01: not run yet |
+| `put_away_on_guard_gives_the_post_back` | Issue 420, slice 1a: Put away on guard by the owner's bed: the post is free in the same tick; back, they go on guard again. Tested in run 52044963513 on 5b9a205e. That no bed lies loose is asked since 2027-01-01: not run yet |
 | `fresh_keeps_the_pack_worn_and_held_and_gives_no_second_kit` | Issue 420, slice 1c: An operator types `/companion fresh` twice on a hurt, hungry companion whose owner took its helmet out and gave it a diamond chestplate: every carried slot (pack, worn and held) is as it was, the helmet is not given back, no kit piece or bread comes twice, full health and food, the old body is gone and one body stands beside the owner, every item counted before and after, the owner hears "Ranger is as new: full health and food, a new body beside you. Their pack, what they wear and what they hold are theirs still, and there is no new kit." Tested in run 52070658204 at 89ed1018 |
 | `fresh_while_put_away_brings_a_fresh_one_with_the_kept_pack` | Issue 420, slice 1c: Put away hurt and hungry, then `/companion fresh`: another companion beside the owner at full health and food with the same slots, no kit again, no longer put away, one body, every item counted; the owner hears the leave line and then the fresh line, never "has left"; the loop is told made, put away, ended, made. Tested in run 52070658204 at 89ed1018 |
 | `fresh_while_leaving_is_refused_and_nothing_moves` | Issue 420, slice 1c: While its body cannot be taken out and it is leaving, `/companion fresh` from an operator answers the one line of one who is leaving, replaces nothing and moves no item; once the body goes it is put away with every item counted. Tested in run 52070658204 at 89ed1018 |
@@ -1541,7 +1566,7 @@ ruling above).
 | `write_that_throws_after_a_move_leaves_only_it_in_doubt` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20 failed by the check's own fault, since mended); failed with a fault named here in a local run, 2026-12-27 | The first write after the move throws, in the packet or at the next tick: the move is made and the record frozen. A stack from the cursor was in the write before, so each item is once in the file or on the cursor. A number key's exchange and a piece worn by shift-click may be there twice or be gone, by no more than was moved. In case j that write is the one with which the second click begins, so that click is refused: one log in the pack, five on the cursor. Each case's stacks are where it puts them, the drags' too. A key's click on coal that lay in the pack is then refused. After the lift each is once. The detail names the cases that had nothing left to write. | `CompanionPack.movesNothing` that returns `takesNothing()` alone; for the drags, `LiveRecords.letsMoveOn` that returns `false` |
 | `frozen_companion_stands_still_and_then_goes_on` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20); failed with its fault in a local run, 2026-12-27 | A job under way, 5 coal at their feet for it, a zombie after them in reach and their owner over 4 blocks off. 20 ticks frozen: no step of the job, the coal on the ground, the zombie unhurt, moved less than 0.1 block, the job kept. After the lift: the zombie struck, the coal picked up, the job ended, and they come nearer. | no `return` after `standStill(parts, body, steering)` in `DemoCompanion` |
 | `frozen_companion_ends_its_meal_beside_the_pack` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20); failed with its fault in a local run, 2026-12-27, before the check's last change | Frozen while eating the first of 3 bread: at once and 40 ticks on one is beside the pack and two are in it, none on the ground or with the owner, and the food level has not risen. After the lift they eat that one, and in the tick they are fed two are left, in the file too. | the question about the standstill left out of `Meal.keep` |
-| `frozen_companion_tells_its_owner_once` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20 failed by the check's own fault, since mended); failed with its fault in a local run, 2026-12-27 | Two freezes of five ticks and more, a click in each: the line once in each. One whose writes are all Errors: once, in the tick of the first. One lifted by its mark and frozen again in the same tick: still once. A last one with `players.disable-saving` on, set in memory for one call: once the line that a new login ends it, and not the other. | `StandstillNotice.toTell` without `&& !told`; for the Error, the notice not in a `finally` in `LiveRecord.writeSettled` |
+| `frozen_companion_tells_its_owner_once` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20 failed by the check's own fault, since mended); failed with its fault in a local run, 2026-12-27 | Two freezes of five ticks and more, a click in each: the line once in each. One whose writes are all Errors: once, in the tick of the first. One lifted by its mark and frozen again in the same tick: still once. A last one on a server that saves no player, as the check tells the plugin for one call (this way since 2027-01-01: not run yet): once the line that a new login ends it, and not the other. | `StandstillNotice.toTell` without `&& !told`; for the Error, the notice not in a `finally` in `LiveRecord.writeSettled` |
 | `frozen_companion_refuses_what_is_asked` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20 failed by the check's own fault, since mended); failed with its fault in a local run, 2026-12-27 | `follow`, `hold`, `resume`, `gather wood`, `craft stick`, `smelt charcoal`, `drop`, `come`, `trade`, `kit`, `fresh` and `hunger give bread`, typed: the reason once each, and pack, job and companion as before. An AI's five words: `refused_pack_not_saved`, and no line. The pack opens; the open request screen takes no drag (it does after the lift); a sword in the boots' slot stays after a close (it is moved after the lift); bones handed to `giveToOwner` all come back. | `drop` in `CompanionCommand` without the question |
 | `frozen_companion_dies_returns_and_is_put_away` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20); failed with its fault in a local run, 2026-12-27 | Killed, back by themselves, put away and brought back in one freeze, with a sword in the boots' slot: the pack the same slot by slot each time, nothing given or dropped, frozen, told once. After the lift the file has each item once. | `CompanionPack.tidy` without the question |
 | `nothing_changes_hands_while_a_look_is_open` | Tested in the five full Paper passes of GitHub run 116 on 161f8364 (before it, one local run on b614df20); failed with its fault in a local run, 2026-12-27 | A try has saved, and its look hangs with the file open. A shift-click out, a number key, the off-hand key, a pick-up and a throw on 37 logs, a shift-click and a number key with 4 bones, and `hunger give`: nothing moves. The player is saved again and the look let go: open, and that file has each item once. Then a shift-click takes the logs out. | `CompanionPack.movesNothing` that returns `takesNothing()` alone |

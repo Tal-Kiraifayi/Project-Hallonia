@@ -199,8 +199,8 @@ undone and nothing given back.
 - *Confirmed* by a mark of the try found in the player's file, no longer by the file's time; the tries wait by capped
   exponential backoff, after 1, 2, 4 and so on up to 60 seconds, since each failed save can leave a temporary file
   behind (P8). Section 10.5 holds.
-- With `players.disable-saving` no save is ever confirmed, and only a new login ends the freeze. The setting is read,
-  and the owner is then told so (10.5).
+- With `players.disable-saving` no save is ever confirmed, and only a new login ends the freeze. The setting is read
+  (on the branch for 26.4.1 once, at the plugin's start), and the owner is then told so (10.5).
 - The companion stands: no job, fight, meal or pick-up. A meal under way ends, its piece kept beside the pack
   (`keepUntilThereIsRoom`), where the record has it. It says once (Confirmed: the owner, 2026-12-28): "I can't save my
   pack right now, so I'm standing still until I can."
@@ -504,11 +504,9 @@ version says `HALLONIA|demo|records|in use: LIVE`.
 
 1. Before anything is restarted, pause every automatic or habitual redeploy, so that none brings the update before the
    packs are empty. Check that the server saves its players: in `spigot.yml`, `disable-saving` under `players` must be
-   `false` (on the branch for 26.4.1: in `config/paper-global.yml`, where Paper 26.4.1 keeps it. Tested: a check that
-   stages
-   the key in that file passes on build 94, GitHub run 53135668813; not tested: that the server's own start reads it,
-   nor a played server). If it is `true`, don't update: a server that
-   doesn't save its players is not supported.
+   `false` (on the branch for 26.4.1: in `config/paper-global.yml`, where Paper 26.4.1 keeps it: Read in Paper's
+   source, `GlobalConfiguration.Players#disableSaving`, tested in `PlayerDataStorage`; not tested on a server). If it is
+   `true`, don't update: a server that doesn't save its players is not supported.
 2. Announce the update with the words above. Only the packs of players who are online can be lost: the version before
    keeps no pack once its owner has logged out.
 3. Wait until those players have emptied their companions' packs and logged out. A companion that is put away must be

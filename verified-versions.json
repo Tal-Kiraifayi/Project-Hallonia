@@ -22,12 +22,12 @@
     "built_by": "CI, on every pull request and every push to a branch it is set up for; this branch (dev/mc-26.4-update) is never merged into main",
     "five_run_record": "five full passes at 132e572a (GitHub run 53135668813), each as expected; no played case and no owner go",
     "played_cases": "none on 26.4.1",
-    "since_last_run": "Only documents have changed since that run."
+    "since_last_run": "Code has changed since that run, and no server run has been made of it: the plugin reads players.disable-saving once at its start and warns if it can't; in the checks' code, the arena takes an earlier start's beds away without updates, two checks ask for no loose bed, and one no longer writes the server's settings file. The unit tests pass. Documents and comments have changed too."
   },
   "neoforge": {
     "status": "built, not verified",
     "version": "26.4.1.9-beta",
-    "built_by": "CI, on every pull request and every push to main",
+    "built_by": "CI, on every pull request and every push to a branch it is set up for; this branch (dev/mc-26.4-update) is never merged into main",
     "checks": {
       "total": 177,
       "last_recorded_run": "2027-01-01, at 132e572a, GitHub run 53135668813, Minecraft 26.4.1, NeoForge 26.4.1.9-beta: five full passes, each as expected",
@@ -43,6 +43,6 @@
     },
     "five_run_record": "five full passes at 132e572a (GitHub run 53135668813), each as expected; no played case and no owner go",
     "played_cases": "none",
-    "since_last_run": "Only documents have changed since that run."
+    "since_last_run": "Only documents and comments have changed in the mod since that run (comments in LevelTerrain, SummonRefusal and the mod file)."
   }
 }

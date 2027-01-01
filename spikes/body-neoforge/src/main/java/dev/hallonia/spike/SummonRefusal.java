@@ -23,8 +23,9 @@ import net.neoforged.neoforge.event.CommandEvent;
  *     minecraft:mannequin, and its data's Tags, read with the codec the game reads an entity's tags with, hold the
  *     companion's tag. It sends the line to the command's source with sendFailure and cancels the event with no
  *     exception set, so Commands#performCommand returns before the command is built or run and writes nothing more
- *     (26.3 source, NeoForge 26.3.0.119): a command block counts no success, and execute store writes nothing. A
- *     command a function runs never posts the event, so it gets no line. Tested headless
+ *     (Read in the sources of 26.3 with NeoForge 26.3.0.119 and of 26.4.1 with 26.4.1.5-beta): a command block
+ *     counts no success, and execute store writes nothing. A command a function runs never posts the event, so it
+ *     gets no line. Tested headless
  *     (summon_of_a_tagged_mannequin_is_refused_before_it_runs).
  */
 final class SummonRefusal {

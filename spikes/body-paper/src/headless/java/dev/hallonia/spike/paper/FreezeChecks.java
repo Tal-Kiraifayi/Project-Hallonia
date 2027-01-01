@@ -94,6 +94,7 @@ final class FreezeChecks {
         final AtomicInteger reads = new AtomicInteger();
         private final AtomicLong clockOfTheWaits = new AtomicLong();
         private Consumer<Runnable> saving = Runnable::run;
+        private boolean nobodyIsSaved;
         /** Null while the looks are not held. */
         private volatile CountDownLatch hold;
 
@@ -130,12 +131,17 @@ final class FreezeChecks {
             return new LiveRecord.TrySeams(usual -> () -> {
                 savedAt.add(clockOfTheWaits.get() / NANOS_IN_A_SECOND);
                 saving.accept(usual);
-            }, usual -> () -> watched(usual), clockOfTheWaits::get);
+            }, usual -> () -> watched(usual), clockOfTheWaits::get, () -> nobodyIsSaved);
         }
 
         /** What each try's save does from now on, given the game's own. */
         final void savingDoes(Consumer<Runnable> withTheGamesOwn) {
             saving = withTheGamesOwn;
+        }
+
+        /** From now on, or no longer, the plugin takes it that the server saves no player. */
+        final void nobodyIsSaved(boolean now) {
+            nobodyIsSaved = now;
         }
 
         final void passes(long seconds) {

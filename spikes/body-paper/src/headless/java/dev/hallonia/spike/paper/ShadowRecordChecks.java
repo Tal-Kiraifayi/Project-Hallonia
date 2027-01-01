@@ -149,7 +149,7 @@ final class ShadowRecordChecks {
     static DemoMode liveDemo(HeldBodies held, BedMarks beds, Path recordFolder) {
         return DemoMode.withSettingsFile(RealPlayerChecks.plugin(), held, beds, LoopCompanions.NONE,
                 new YamlConfiguration(), line -> { }, InstantSource.system(), recordFolder, RecordUse.LIVE,
-                StartMode.DEMO);
+                SavingSetting.PLAYERS_ARE_SAVED, StartMode.DEMO);
     }
 
     /**

@@ -21,9 +21,6 @@ import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.FollowSteering;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +33,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.Cancellable;
@@ -814,7 +810,6 @@ final class StandstillChecks {
      * one if no player is saved.
      */
     private static final class ToldOnce extends StandstillCheck {
-        private static final String DISABLED = "players.disable-saving";
         private static final int STANDS = 5;
 
         ToldOnce() {
@@ -830,8 +825,8 @@ final class StandstillChecks {
         public String claim() {
             return "The owner is told once for each uninterrupted standstill that the companion can't save its pack"
                     + " and stands still: not again at a click, nor as it is lifted and begins again in one tick; in"
-                    + " the same tick if its write ends in an Error; with the server's players.disable-saving on, that"
-                    + " a new login ends it";
+                    + " the same tick if its write ends in an Error; on a server that saves no player, that a new"
+                    + " login ends it";
         }
 
         @Override
@@ -842,7 +837,7 @@ final class StandstillChecks {
                     List.of(doIt(() -> {
                         toldWithNobodySaved();
                         expect(told(Standstill.playersNotSaved()) == 1 && toldThatThePackIsNotSaved() == 4,
-                                "with players.disable-saving on: told so " + told(Standstill.playersNotSaved())
+                                "with nobody saved: told so " + told(Standstill.playersNotSaved())
                                         + " times (1), the other line " + toldThatThePackIsNotSaved() + " times (4)");
                     })),
                     isLifted(),
@@ -913,25 +908,14 @@ final class StandstillChecks {
                     })), isLifted(), List.of(ticks(1)));
         }
 
-        /**
-         * The setting is every check's: it is on for this one call only, in the test server's settings file (the
-         * server itself has read it at its start), and the demo ticked in it. The file gets its own bytes back.
-         */
+        /** For this one call the plugin takes it that the server saves no player, and the demo is ticked in it. */
         private void toldWithNobodySaved() {
+            nobodyIsSaved(true);
             try {
-                byte[] before = Files.readAllBytes(SavingSetting.SETTINGS_FILE);
-                try {
-                    YamlConfiguration settings =
-                            YamlConfiguration.loadConfiguration(SavingSetting.SETTINGS_FILE.toFile());
-                    settings.set(DISABLED, true);
-                    settings.save(SavingSetting.SETTINGS_FILE.toFile());
-                    freezesBy("with nobody saved", () -> setSlot(1, new ItemStack(Material.STRING, 9)));
-                    demo.tick();
-                } finally {
-                    Files.write(SavingSetting.SETTINGS_FILE, before);
-                }
-            } catch (IOException notStaged) {
-                throw new UncheckedIOException("the scene did not happen: the settings file", notStaged);
+                freezesBy("with nobody saved", () -> setSlot(1, new ItemStack(Material.STRING, 9)));
+                demo.tick();
+            } finally {
+                nobodyIsSaved(false);
             }
         }
     }

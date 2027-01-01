@@ -3,8 +3,8 @@
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
 - **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names NeoForge 26.4.1.9-beta (Minecraft 26.4.1;
-  the beta channel) and Paper 26.4.1 build 94. The asset index (36) and the town data pack format (129) were read for
-  26.4 and are not checked for 26.4.1. It compiles and ran on these builds: five full passes in GitHub run 53135668813
+  the beta channel) and Paper 26.4.1 build 94. The asset index (36) and the town data pack format (129) are
+  Read for 26.4.1. It compiles and ran on these builds: five full passes in GitHub run 53135668813
   at code 132e572a, see
   [Moving to 26.4.1](#moving-to-2641); no played case was made. The one run on 26.4 below was on 26.4.0.0-beta.
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
@@ -19,7 +19,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 
 1. Create `run/server.properties` with these lines: `level-type=minecraft\:flat`, `server-port=25599`, `server-ip=127.0.0.1`, `online-mode=true`, `pause-when-empty-seconds=0`. The `run/` folder is not in git, because the server writes a generated secret into that file.
 2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`, and mark `run/` as a check server: create an empty file named `.hallonia-check-server` in it. Without the mark `runChecks`, `runServer` and `runServerModOff` are refused (see "Only a check server's run folder" below). Never mark a folder people play on.
-3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=36`, the asset index Minecraft 26.4 names (`assetIndex.id` in the game's version file, `versions/26.4/26.4.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
+3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=36`, the asset index Minecraft 26.4.1 names (`assetIndex.id` in the game's version file, `versions/26.4.1/26.4.1.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
 That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 177 checks ran (175 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
@@ -197,11 +197,13 @@ sources.
 | Path types of blocks in the game's code | In block tags (`PathType#isForState`); the spike's terrain reads no tags, see the `way-terrain` note in `LevelTerrain` | Not built |
 
 **Tested** in GitHub run 53135668813 at code 132e572a (NeoForge 26.4.1.9-beta): five full passes, each 175 passed and 2
-known gaps, as on 26.3; the reload checks 4 of 4 starts, each 4 passed; the normal start 5 of 5; 12 of 12 planted faults
-shown. The mod loaded with the ranges `[26.4.1.0-beta,26.5)` and `[26.4.1,26.5)`. Whether each ported call keeps its old
+known gaps, as on 26.3; 1 of 1 planted fault shown. The same run's other results are the Paper plugin's, not the mod's:
+the reload checks (4 of 4 starts), the normal start (5 of 5) and 11 of the 12 planted faults.
+The mod loaded with the ranges `[26.4.1.0-beta,26.5)` and `[26.4.1,26.5)`. Whether each ported call keeps its old
 meaning in play (the pack's clicks, the second login, the summon refusal) is shown only as far as those checks reach; a
-played case, a client, the asset index and the data pack format for 26.4.1 are **not** tested. **What moved against main
-on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ids and timings aside): one
+played case and a client are **not** tested. The asset index (36) and the data pack format (129) are Read for 26.4.1, in
+the game's version file and `version.json`.
+**What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ids and timings aside): one
 check, `follow_across_water_two_deep_afloat`, the same in all five passes of each run: on the far bank 70 ticks after
 the owner moved, in the water 35 ticks, lowest feet 0.673 blocks under the surface on 26.3; 81 ticks, 38 ticks, 0.830 on
 26.4.1 (the limits, at least 30 ticks in the water and at most 10 ticks more than 1.0 under, are kept). The Paper

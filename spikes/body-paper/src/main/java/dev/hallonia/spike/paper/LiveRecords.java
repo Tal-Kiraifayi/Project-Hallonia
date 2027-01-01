@@ -24,6 +24,7 @@ import org.bukkit.plugin.Plugin;
  */
 final class LiveRecords implements OwnerRecords {
     private final Plugin plugin;
+    private final SavingSetting saving;
     private final Map<UUID, LiveRecord> records = new HashMap<>();
     /** What each owner's last quit left, while their companion waits for a second login: used up by the next join. */
     private final Map<UUID, CompanionRecord> images = new HashMap<>();
@@ -32,8 +33,10 @@ final class LiveRecords implements OwnerRecords {
     private final LookThreads looks = new LookThreads();
     private LiveRecord.Seams seams = LiveRecord.Seams.NONE;
 
-    LiveRecords(Plugin plugin) {
+    /** {@code saving}: whether the server saves its players, as read at the plugin's start. */
+    LiveRecords(Plugin plugin, SavingSetting saving) {
         this.plugin = plugin;
+        this.saving = saving;
     }
 
     /** For the checks, before an owner joins. */
@@ -84,7 +87,7 @@ final class LiveRecords implements OwnerRecords {
             before.stopsLooking();
         }
         records.put(ownerId, new LiveRecord(login, Optional.ofNullable(images.remove(ownerId)), looks, seams,
-                this::say));
+                saving, this::say));
         return true;
     }
 

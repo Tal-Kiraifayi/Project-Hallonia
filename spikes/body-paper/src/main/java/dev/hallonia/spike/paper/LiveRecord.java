@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -86,11 +87,13 @@ final class LiveRecord implements OwnerRecord {
      * @param saving wraps the saving of the player: one that does nothing, or throws
      * @param opening wraps how the player's file is opened: one that hangs
      * @param nanos the clock of the waits and of a look's time; the looks' threads ask it too
+     * @param nobodyIsSaved true while a check has it that the server saves no player, whatever its settings say
      */
-    record TrySeams(UnaryOperator<Runnable> saving, UnaryOperator<MarkLook.Opener> opening, LongSupplier nanos) {
+    record TrySeams(UnaryOperator<Runnable> saving, UnaryOperator<MarkLook.Opener> opening, LongSupplier nanos,
+                    BooleanSupplier nobodyIsSaved) {
         /** The plugin's own: nothing changed. */
         static final TrySeams NONE = new TrySeams(UnaryOperator.identity(), UnaryOperator.identity(),
-                System::nanoTime);
+                System::nanoTime, () -> false);
     }
 
     private final Player login;
@@ -109,12 +112,15 @@ final class LiveRecord implements OwnerRecord {
     private final FreezeTries<ItemStack> tries;
     private final StandstillNotice notice = new StandstillNotice();
     private final OmissionNotice omissions = new OmissionNotice();
+    /** True if the server saves no player: then only a new login ends a standstill. */
+    private final BooleanSupplier nobodyIsSaved;
 
     /**
      * @param imageBefore what the quit of the login before this one left; empty if there is none
      * @param looks runs what reads the player's file, beside the server's thread
+     * @param saving whether the server saves its players, as read at the plugin's start
      */
-    LiveRecord(Player login, Optional<CompanionRecord> imageBefore, Executor looks, Seams seams,
+    LiveRecord(Player login, Optional<CompanionRecord> imageBefore, Executor looks, Seams seams, SavingSetting saving,
                Consumer<String> sink) {
         this.login = login;
         this.imageBefore = imageBefore;
@@ -128,6 +134,7 @@ final class LiveRecord implements OwnerRecord {
         this.join = new RecordAtJoin<>(keeper, decode,
                 () -> shadow.remove(login.getPersistentDataContainer()), log, "owner " + login.getUniqueId());
         this.tries = triesOf(login, looks, seams.tries());
+        this.nobodyIsSaved = () -> saving.isDisabled() || seams.tries().nobodyIsSaved().getAsBoolean();
     }
 
     private static byte[] drawn() {
@@ -325,7 +332,7 @@ final class LiveRecord implements OwnerRecord {
         if (keeper.state() != RecordKeeper.State.FROZEN) {
             return Optional.empty();
         }
-        return Optional.of(SavingSetting.isDisabledNow() ? Standstill.playersNotSaved() : Standstill.packNotSaved());
+        return Optional.of(nobodyIsSaved.getAsBoolean() ? Standstill.playersNotSaved() : Standstill.packNotSaved());
     }
 
     /**

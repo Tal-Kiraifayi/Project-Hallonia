@@ -118,7 +118,8 @@ public class CompanionPlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         RecordUse use = RecordUse.LIVE;
         demo = DemoMode.withSettingsFile(this, heldBodies, bedMarks, aiLoop.companions(), getConfig(),
-                getLogger()::warning, InstantSource.system(), recordFolder, use, mode);
+                getLogger()::warning, InstantSource.system(), recordFolder, use,
+                SavingSetting.readFrom(SavingSetting.SETTINGS_FILE), mode);
         demo.start();
         getLogger().info("HALLONIA|demo|records|in use: " + use);
         companionsStarted(demo);
