@@ -227,8 +227,7 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 177 checks (175 expected to pass, 2 known gaps) since `fight_a_hit_in_a_fight_pushes_as_the_rule` and
-`fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` ([the fight](#the-fight)) came. Hypothesis: no server has
-run them. Before them:
+`fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` ([the fight](#the-fight)) came. Tested on NeoForge: GitHub run 53119749371 (server run 182, commit 0543993e, 2027-01-01), all five NeoForge passes; the planted fault of the first was shown, none was planted for the second. Before them:
 
 175 checks (173 expected to pass, 2 known gaps) since `follow_hops_up_a_step_met_at_an_angle_without_a_long_pause`
 (HAL-DEF-44) came. Tested in GitHub run 53115727381 (code a15a8c1e, 2027-01-01), 5 of 5 mod runs alike, the fault shown (slide counts as headway); on top at tick 92, longest pause 7 ticks of 10 allowed. Before it:
@@ -568,8 +567,8 @@ The checks are in [FightChecks.java](src/main/java/dev/hallonia/spike/FightCheck
 | `fight_not_past_the_leash` | Tested, run 53082608062 (5 of 5) | Its owner 25 blocks off and a zombie after it 3 blocks off: nothing noticed or struck, and it walks to its owner |
 | `fight_goes_on_when_a_listener_throws_at_a_hit` | Tested, run 53082608062 (5 of 5) | A listener throws at three hits: one line in the log, the same body, and the zombie killed after |
 | `fight_a_magma_cubes_touch_hurts_it` | Tested, run 53082608062 (5 of 5) | A magma cube that is after nobody, standing in the companion: its health falls within 50 ticks, and it strikes nothing |
-| `fight_a_hit_in_a_fight_pushes_as_the_rule` | Hypothesis, no server has run it | In a running fight, its shield up, one plain hit from behind pushes it as far as the game's rule at 0.4 works out (1.989 blocks, within 0.10), and it strikes its opponent at least 3 times after |
-| `fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` | Hypothesis, no server has run it | The same hit 4 ticks after one that the shield stopped: it takes health and moves the companion at most 0.01 blocks, as the game has it, and the fight goes on |
+| `fight_a_hit_in_a_fight_pushes_as_the_rule` | Tested, run 182 (5 of 5) | In a running fight, its shield up, one plain hit from behind pushes it as far as the game's rule at 0.4 works out (1.989 blocks, within 0.10), and it strikes its opponent at least 3 times after |
+| `fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` | Tested, run 182 (5 of 5) | The same hit 4 ticks after one that the shield stopped: it takes health and moves the companion at most 0.01 blocks, as the game has it, and the fight goes on |
 | `shield_alone_blocks` | Tested, run 53082608062 (5 of 5) | 6 damage: none lost from the front, some from behind and with the shield down. A known gap on Paper, expected to pass here |
 | `shield_stays_up_against_an_axe` | Tested, run 53082608062 (5 of 5) | A zombie's two hits with an iron axe, 20 ticks apart: both blocked, the shield up after them |
 | `shield_against_zombie` | Tested, run 53082608062 (5 of 5) | 300 ticks with the shield turned to a zombie that hunts it: at least one hit blocked, no health lost |

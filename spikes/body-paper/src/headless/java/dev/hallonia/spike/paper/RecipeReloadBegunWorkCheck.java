@@ -42,8 +42,8 @@ import org.bukkit.inventory.Recipe;
  * errand loads nothing and waits ({@code SmeltErrand.tend}): the verdict is a FAIL after {@value #END_WITHIN} ticks.
  * If the smelt never begins, the check FAILs with "the scene did not happen".
  *
- * @platform.paper data-reload: Bukkit#reloadData twice, the second after both recipe files were deleted. Hypothesis
- *     until run.
+ * @platform.paper data-reload: Bukkit#reloadData twice, the second after both recipe files were deleted. Stopped at its own start
+ *     in run 182, in 4 of 4 reload jobs, a fault of the check; mended; Hypothesis until run.
  * @platform.neoforge data-reload: MinecraftServer#reloadResources. Not built.
  */
 final class RecipeReloadBegunWorkCheck extends RecipeReloadTwice {
