@@ -1539,8 +1539,9 @@ Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw
 
 ### Armour from a dispenser
 
-HAL-DEF-42; the owner, 2026-12-31. Tested in GitHub run 53103259403, on Paper and on the mod (5 of 5 each); what only a
-person sees is PCK-17's. A dispenser puts armour or a shield
+HAL-DEF-42; the owner, 2026-12-31. What the checks below stage is Tested in GitHub run 53103259403, on Paper and on the
+mod (5 of 5 each). Hypothesis, as no check stages them: the standstill and the two limits named here. What only a person
+sees is PCK-17's. A dispenser puts armour or a shield
 on any living body whose slot is empty. On a companion the piece goes into its own slot of the pack in the same call, as
 if its owner had put it there, and the record is written at once
 ([DispensedArmour.java](src/main/java/dev/hallonia/spike/paper/DispensedArmour.java)). What the pack cannot take the

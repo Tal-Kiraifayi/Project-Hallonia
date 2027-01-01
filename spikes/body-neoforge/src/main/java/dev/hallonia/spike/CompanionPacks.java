@@ -45,8 +45,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  *     VanillaGameEvent), not by whom, and not before the body's first tick: a piece put on that early is found at the
  *     next dressing. So whatever else puts a piece on a bare slot of the body, as /item does, gives it to the pack too.
  *     Read in the 26.3 and NeoForge 26.3.0.119 source; Tested headless for a dispenser (the dispenser_armour_ checks,
- *     GitHub run 53103259403); a piece from /item or another mod, and one put on before the body's first tick, not run:
- *     Hypothesis.
+ *     GitHub run 53103259403), one put on before the body's first tick too (dispenser_armour_goes_into_the_pack). Not
+ *     run, Hypothesis: a piece from /item or another mod, and that an early piece is lost at a leave before dressing.
  */
 final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final String companionName;
