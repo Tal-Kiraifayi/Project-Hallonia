@@ -51,7 +51,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * player's own death and respawn screen; both have played cases.
  *
  * @platform.neoforge stand-in-player: NeoForge's FakePlayer, as in DoorChecks, with ServerPlayer#setRespawnPosition
- *     holds the respawn point in the two checks that read a real bed. Hypothesis until a server run.
+ *     holds the respawn point in the two checks that read a real bed. Tested: both passed (GitHub run 53079240361).
  */
 final class ReturnChecks {
     private static final String ONCE_SAFE = " in 5 seconds, once no monster is within 10 blocks there.";

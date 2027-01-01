@@ -1,7 +1,7 @@
 # Doors and gates: design
 
-Status: **built on Paper, Tested (GitHub server run 166 at c7d18158, 2026-12-31); NeoForge: built, not run
-yet (Hypothesis).** All four steps of section 6 are written. Nobody has played it.
+Status: **built on Paper, Tested (GitHub server run 166 at c7d18158, 2026-12-31); NeoForge: built, Tested
+(GitHub run 53077029701, 5 of 5, 2026-12-31).** All four steps of section 6 are written. Nobody has played it.
 The ruling in section 1 and the answers of 2026-12-31 below it are the owner's. Of D9 only two decisions are the owner's
 and Confirmed (2026-12-26): that the companion closes a door the owner left open, and the 30 seconds. Every other
 decision in section 4, and every other reading in D9, is Proposed. Issue 45.
@@ -266,7 +266,7 @@ On a server, by the same names on both platforms (the one after "come" on Paper 
 | `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after |
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator, nor, on NeoForge, while they are dead; goes on once they are back in survival |
-| `follow_leaves_a_door_shut_while_its_owner_is_dead` | No question and no sentence while the player is dead; goes on once they are alive (Paper; on NeoForge in the row above; Hypothesis until a server ran it) |
+| `follow_leaves_a_door_shut_while_its_owner_is_dead` | No question and no sentence while the player is dead; goes on once they are alive (Paper, Tested in server run 170; on NeoForge in the row above) |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
 | `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner (on NeoForge: after its owner left), and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
 | `follow_leaves_a_door_shut_whose_use_a_mod_denies`, `follow_leaves_a_door_shut_beyond_the_worlds_border`, `follow_leaves_a_door_shut_whose_question_throws` | NeoForge only. The other ways to a no: `useBlock` FALSE, the game's own no before any mod is asked, and a listener that throws. As for the cancelled one |
@@ -290,7 +290,7 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 | 1 | Core: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors`. Nothing uses them yet | The unit tests |
 | 2 | Paper: the terrain as if opened. Only its check uses it | The new terrain check; the two of today unchanged |
 | 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close (the reports and `following` of D9 are wired here; the adapter supplies the complete roster of companions that follow, every tick, not only those that move or were ticked without fault: the 20-tick grace is the safety net, not the rule). In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
-| 4 | NeoForge: the same, as slice 3 of [the body there](neoforge-body-design.md). Built, not run yet | The same checks by the same names, but for the one that needs "/companion come", which the mod does not have |
+| 4 | NeoForge: the same, as slice 3 of [the body there](neoforge-body-design.md). Built, Tested in GitHub run 53077029701 (5 of 5) | The same checks by the same names, but for the one that needs "/companion come", which the mod does not have |
 
 ## 7. Open questions
 

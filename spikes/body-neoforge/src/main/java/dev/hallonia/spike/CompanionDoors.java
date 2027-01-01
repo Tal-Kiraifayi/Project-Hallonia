@@ -25,10 +25,13 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * {@link #onClick} hears which doors the owners open themselves.
  *
  * @platform.neoforge owner-opens-a-door: PlayerInteractEvent.RightClickBlock at the highest priority, before a mod that
- *     opens the door itself; what came of it is read from the door on the next tick, not from the event. Not run yet:
- *     Hypothesis.
+ *     opens the door itself; what came of it is read from the door on the next tick, not from the event. Tested
+ *     headless with a
+ *     stand-in listener (door_its_owner_left_open_is_shut_behind_the_companion and
+ *     follow_goes_through_a_door_a_plugin_opened_itself, GitHub run 53077029701); no real mod's listener was run.
  * @platform.neoforge refusal-clock: MinecraftServer#getTickCount, one count for all levels, for how long a door that
- *     its owner may not open is left alone. Hypothesis until a server run.
+ *     its owner may not open is left alone. Tested headless by follow_leaves_a_cancelled_door_shut (GitHub run
+ *     53077029701): a refused door was asked about once in 300 ticks.
  */
 final class CompanionDoors implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final Supplier<MinecraftServer> server;

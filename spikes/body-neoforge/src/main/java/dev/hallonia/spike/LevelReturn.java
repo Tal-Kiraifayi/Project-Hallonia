@@ -26,8 +26,10 @@ import net.minecraft.world.phys.Vec3;
  * @param seat the owner of the companion that returns
  * @platform.neoforge death-return: Built: the companion comes back at their owner's respawn point or the world's spawn,
  *     or beside their owner when the owner is more than 128 blocks from it or in the Nether or the End, in a new body
- *     at full health with the iron kit on. There is no hunger to fill and no pack to keep yet (slice 5). Not run yet:
- *     Hypothesis.
+ *     at full health with the iron kit on. There is no hunger to fill and no pack to keep yet (slice 5). Tested
+ *     headless (GitHub run 53079240361): back
+ *     at a bed with full health, the kit on and nothing dropped, at the world's spawn, and beside an owner far off or
+ *     in the End. An owner in the Nether and an anchor are not run: Hypothesis.
  * @platform.neoforge home-world-loaded: No home is in a level that is not loaded: such a respawn point is none
  *     (PlayerOwner, as the game has it), and the world's spawn falls back to the overworld, which is always loaded.
  *     Read (26.3 source).
@@ -43,7 +45,10 @@ record LevelReturn(MinecraftServer server, OwnerSeat<ModOwner> seat) implements 
 
     /**
      * @platform.neoforge owner-dimension: The owner's level by its dimension id, Level.NETHER or Level.END; a custom
-     *     dimension is not "away" by itself, as on Paper. Not run yet: Hypothesis.
+     *     dimension is not "away" by itself, as on Paper. Tested headless for the End
+     *     (session_owner_goes_to_the_end_in_its_return, GitHub run 53079240361); the Nether and a custom dimension are
+     *     not
+     *     run: Hypothesis.
      */
     @Override
     public boolean isOwnerInNetherOrEnd() {
@@ -68,7 +73,9 @@ record LevelReturn(MinecraftServer server, OwnerSeat<ModOwner> seat) implements 
      * @platform.neoforge world-spawn: MinecraftServer#getRespawnData and #findRespawnDimension (its level, or the
      *     overworld if that is not loaded): where a player without a respawn point comes back, before the game spreads
      *     players round it. Since 26.1 that may be another dimension than the overworld; Paper's note reads the first
-     *     world's. Not run yet: Hypothesis.
+     *     world's. Tested headless for the overworld's spawn (session_return_at_the_worlds_spawn, GitHub run
+     *     53079240361);
+     *     a spawn in another dimension is not run: Hypothesis.
      */
     @Override
     public Optional<Standing> worldSpawn() {

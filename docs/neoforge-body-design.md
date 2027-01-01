@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1, and slices 3 and 6 are built (all three Hypothesis until their server runs). Slice 4 is built (Hypothesis until its server run). Slice 5 is not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1 (its six checks are Tested in GitHub run 53073703827, 5 of 5; nobody has played it). Slice 3 is built (its sixteen checks are Tested in GitHub run 53077029701, 5 of 5; nobody has played it). Slice 6 is built (its nine checks are Tested in GitHub run 53079240361, 5 of 5; nobody has played it). Slice 4 is built (Hypothesis until its server run). Slice 5 is not built.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
@@ -120,7 +120,7 @@ Slice 5 may need cutting in two (pack, then hunger). That is decided when it is 
 | The owner in another dimension | The core compares the worlds' names: it stands and says it cannot keep up. It does not follow through a portal, as on Paper |
 | Monsters can kill it before it can come back | Not in the order above: slice 6, the return, is built before slice 4 |
 | Two bodies of one companion over a death | One way makes every body, and it takes the last one out first. The return lives in the companion, so a leave, a stop or a throw that takes the companion out ends it. Checked for an owner who leaves, joins again, dies or changes dimension, and for a stop |
-| The return loads a chunk on the server's thread | The home's chunk only, the world's spawn included, in tries a second apart, as on Paper (#414): a bed or anchor is read there in each try, and ground is looked for there in each try that no monster holds. A chunk never visited is generated then. Where the spawn is and which monsters are near is read without loading |
+| The return loads a chunk on the server's thread | The home's chunk, and a neighbour if the bed or anchor is at its edge, the world's spawn included, in tries a second apart, as on Paper (#414): a bed or anchor is read there in each try, and ground is looked for there in each try that no monster holds. A chunk never visited is generated then. Where the spawn is and which monsters are near is read without loading |
 | The checks mode has what the play start lacks | Follow range only, which the play start does not read. Slice 4 registers the attack damage in both, with a proof in the play start |
 | Many companions at once | One queue of searches for the server, 5 a tick (`WayTurns`), shared by all, as on Paper |
 | Nothing was compiled here | The moves and slice 1 were written with no Java on the machine. The names were checked by script and by reading; the build on GitHub is the first compiler |
