@@ -17,5 +17,6 @@ url = "http://127.0.0.1:25580/mcp"
 # Twice the game's longest wait (45 seconds); Codex's own default is 60.
 tool_timeout_sec = 90
 enabled_tools = ["wait_for_event", "give_order", "get_status", "stop"]
-# "prompt" asks you about every call. To approve these four tools once, write "approve" in your own copy.
+# "prompt": you are asked about every call, so the loop goes no further than you let it. With "approve" nobody is
+# asked and nothing ends a loop that is stuck: read the README, "The cautious setting", before you change it.
 default_tools_approval_mode = "prompt"
