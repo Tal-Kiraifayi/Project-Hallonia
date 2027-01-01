@@ -4,10 +4,11 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 - **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names Paper 26.4.1 build 94 (beta channel,
   `paper-api` 26.4.1.build.94-beta) and NeoForge 26.4.1.9-beta. The plugin's `api-version` stays '26.4': it is the
-  lowest API the plugin needs, and nothing here uses a 26.4.1-only call (Hypothesis). It compiles on these builds
-  (Tested, GitHub). A server run on them is in GitHub run 53132249830 at code 75bad443, described in [Moving to
-  26.4.1](#moving-to-2641); a later run's result is not recorded here. The six runs on 26.4 below were made on build 57
-  at an older commit.
+  lowest API the plugin needs, and nothing here uses a 26.4.1-only call (Tested: it compiles on these builds, and
+  the checks ran on them). Five full passes on these builds are in GitHub run 53135668813 at code 132e572a, described
+  in [Moving to
+  26.4.1](#moving-to-2641); no played case was made. The six runs on 26.4 below were made on build 57 at an older
+  commit.
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. The first twelve runs of the body checks were made on 2026-12-02 and 2026-12-03, the last seven on 2026-12-03; later runs are in the run history under [Results](#results). Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** the Gradle build compiles against `paper-api` and not the server jar, so any use of server internals fails the build. It builds clean. One check reads one thing past the API, by reflection, at run time: the title of the pack's inventory, which the API does not give for an inventory (`demo_right_click_screens`, platform note `pack-title`). The product's code does not use reflection, and the loop contract's count of Paper internals leaves the check sources out (section 10).
 - **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter with its normal start and demo (`src/main`), and the check harness (`src/headless`). They make [two jars](#two-jars-and-the-normal-start). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
@@ -173,11 +174,30 @@ spike calls, from the diff against `main`:
 | Path types of blocks in the game's code | In block tags, `data/minecraft/tags/block/pathfinding/`: `TRAPDOOR` is `DROP_DOWN`, `STICKY_HONEY` is `STICKY`, `COCOA` is `AVOID_IN_AIR`. The spike's rules are unchanged and it reads no tags | The comment of `BlockTerrain` only |
 | Data pack format `[121, 0]` | `[129, 0]`, read from the 26.4 game jar and not checked for 26.4.1 | `town_datapack.py` and its test |
 
-**Tested** in GitHub run 53132249830 at code 75bad443: 670 checks passed and the 4 known gaps failed as they do on 26.3;
-156 checks gave ERROR because `org.spigotmc.SpigotConfig` was missing (mended in the next commit, whose run is not
-recorded here), and 3 process checks failed because their player never joined (cause not found). **Hypothesis:** that
-the mended checks pass, and that the file layout of the settings is that of build 94 (read in Paper's source, not in the
-build). **Not tested:** a played case on 26.4.1.
+**Tested** in GitHub run 53135668813 at code 132e572a (Paper 26.4.1 build 94), five full passes, each "833 checks: 829
+passed, 4 failed; 4 known gaps, 0 accepted either way": the same total and the same four known gaps as main on 26.3
+(hoglin, breeze and creaking `set_target_only`, and `shield_alone_blocks`), and 12 of 12 planted faults shown. The first
+run on 26.4.1, GitHub run 53132249830 at 75bad443, had 156 checks ERROR for the missing `org.spigotmc.SpigotConfig` and
+3 process checks fail because their player never joined; both were mended or passed at 132e572a, so the 3 had that
+cause. The check that stages `players.disable-saving` in `config/paper-global.yml` passes on build 94, so the file's
+layout and the plugin's reading of it are Tested; that the server's own start reads the key is **not** tested. **Not
+tested:** a played case, a client, the data pack format for 26.4.1.
+
+**What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ticks
+counted from a scene's start, ids, timestamps and timings aside). Moved, and the same in all five passes of each run:
+`hunger_swim_cost` in the water 124 of 160 ticks, 5.10 blocks, exhaustion 0.0404 (a player's 0.0405) on 26.3, and 117
+of 160, 5.19 blocks, 0.0374 (a player's 0.0374) on 26.4.1;
+`sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player`
+0.2116 blocks a tick and 19 ticks out of the water, and 0.2028 and 18; `follow_across_water_two_deep_afloat` arrives at
+tick 87 with feet 0.673 blocks under the surface, and at tick 98 with
+0.830 (35 and 38 ticks in the water; the limits, 10 ticks more than 1.0 under, are kept); `record_items_go_round` writes
+1383 bytes, and 1370 (cause not looked for). Moved by the spread between passes and not beyond it: the meal checks
+(`eat_bread` 9 to 24 ticks, then 19 to 32: the machine's speed decides them), `sleep_not_in_deep_water` (2.32 to 2.82
+blocks, then 2.53 to 2.99), the
+write times and the heap figures. `sleep_not_in_shallow_water` (in the water on 9 to 12 ticks, then on 6 in every pass)
+moved too. Every result is the same, PASS or the same known gap, in every pass. The water figures move together with a
+player's own cost, which fits the 26.4 change of how an entity meets a fluid that the 26.4 note below names
+(Hypothesis, read in the source).
 
 **How Paper takes `spigot.yml` over on 26.4.1** (Hypothesis, read in `PaperConfigurationsInitializer`,
 `LegacySpigotConfig` and `LegacySpigotWorldConfig` of Paper's source for `dev/26.4.1`; the class is in the patched
@@ -186,8 +206,10 @@ build). **Not tested:** a played case on 26.4.1.
 `config/paper-global.yml` (`players.disable-saving` keeps its path) and writes `world-settings.default` into
 `config/paper-world-defaults.yml`, where `entity-activation-range.*` becomes `entities.activation-range.*` with the same
 key names. With `paper-global.yml` at version 32 or later a `spigot.yml` is not imported again and Paper warns; the
-values then belong in the `config/` files. The checks that depend on the activation range passed in the run above
+values then belong in the `config/` files. The checks that depend on the activation range passed in the five passes
+above
 (Tested), which does not show which of the two files the server read.
+
 ## Deploying a build for testing
 
 No build is deployed for testing unless `gradlew headlessChecks` said "AS EXPECTED" on its commit ([decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md), and its amendment of 2026-12-08, which has the rule enforced). [`redeploy.sh`](redeploy.sh) enforces it: it builds the plugin and installs it into a server folder only when the rule, [`../deploy_gate.py`](../deploy_gate.py), says "deploy" for the head of the worktree it runs in, both before the jar is built and after, and then checks the installed jar (below). It does not stop or start a server.

@@ -19,8 +19,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
  *     no accessor for the setting.
  *     The file is what the server read at its start, so an edit made since is seen here and not by the server.
  *     A missing, unreadable or different-placed file answers false, as an unanswered question did before.
- *     Hypothesis: that the file layout is that of build 94, and that the plugin's start says so, has not been seen
- *     on a server.
+ *     Tested on build 94 (GitHub run 53135668813 at code 132e572a): the check that stages the key in
+ *     this file passes, so the layout and the reading are as written here. Not tested: that the server's own start
+ *     reads the key, and that the plugin's start says so in the log.
  * @platform.neoforge saving-disabled: Not built.
  */
 final class SavingSetting {

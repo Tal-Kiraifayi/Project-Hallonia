@@ -504,8 +504,10 @@ version says `HALLONIA|demo|records|in use: LIVE`.
 
 1. Before anything is restarted, pause every automatic or habitual redeploy, so that none brings the update before the
    packs are empty. Check that the server saves its players: in `spigot.yml`, `disable-saving` under `players` must be
-   `false` (on the branch for 26.4.1: in `config/paper-global.yml`, where Paper 26.4.1 keeps it. Hypothesis: read in
-   Paper's source and staged by a check, not seen on a played server). If it is `true`, don't update: a server that
+   `false` (on the branch for 26.4.1: in `config/paper-global.yml`, where Paper 26.4.1 keeps it. Tested: a check that
+   stages
+   the key in that file passes on build 94, GitHub run 53135668813; not tested: that the server's own start reads it,
+   nor a played server). If it is `true`, don't update: a server that
    doesn't save its players is not supported.
 2. Announce the update with the words above. Only the packs of players who are online can be lost: the version before
    keeps no pack once its owner has logged out.

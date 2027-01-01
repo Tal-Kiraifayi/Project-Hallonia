@@ -8,41 +8,41 @@
     "channel": "beta",
     "api_version": "26.4",
     "checks": {
-      "total": 260,
-      "last_recorded_run": "2026-12-09, at 3d1bcd9, on Paper 26.4 build 57 (alpha), six full runs, each as expected; not run yet on 26.4.1 build 94",
-      "summary_line": "260 checks: 256 passed, 4 failed; 4 known gaps, 0 accepted either way",
+      "total": 833,
+      "last_recorded_run": "2027-01-01, at 132e572a, GitHub run 53135668813, Paper 26.4.1 build 94 (beta): five full passes, each as expected",
+      "summary_line": "833 checks: 829 passed, 4 failed; 4 known gaps, 0 accepted either way",
       "last_recorded_result": {
-        "passed": 256,
-        "of": 260,
+        "passed": 829,
+        "of": 833,
         "known_gaps_failed": 4,
         "either_way_failed": 0,
         "either_way_passed": 0
       }
     },
     "built_by": "CI, on every pull request and every push to a branch it is set up for; this branch (dev/mc-26.4-update) is never merged into main",
-    "five_run_record": "none on 26.4.1 build 94",
+    "five_run_record": "five full passes at 132e572a (GitHub run 53135668813), each as expected; no played case and no owner go",
     "played_cases": "none on 26.4.1",
-    "since_last_run": "The move to 26.4.1 build 94 and main's code merged in since 3d1bcd9 have not been run."
+    "since_last_run": "Only documents have changed since that run."
   },
   "neoforge": {
     "status": "built, not verified",
     "version": "26.4.1.9-beta",
     "built_by": "CI, on every pull request and every push to main",
     "checks": {
-      "total": 35,
-      "last_recorded_run": "2026-12-08, at 5d8cbce, on Minecraft 26.3: one full run, AS EXPECTED; not run yet on 26.4.1.9-beta",
-      "summary_line": "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way",
+      "total": 177,
+      "last_recorded_run": "2027-01-01, at 132e572a, GitHub run 53135668813, Minecraft 26.4.1, NeoForge 26.4.1.9-beta: five full passes, each as expected",
+      "summary_line": "177 checks: 175 passed, 2 failed; 2 known gaps, 0 accepted either way",
       "last_recorded_result": {
-        "passed": 32,
-        "of": 35,
+        "passed": 175,
+        "of": 177,
         "known_gaps_failed": 2,
-        "either_way_failed": 1,
-        "either_way_passed": 1
+        "either_way_failed": 0,
+        "either_way_passed": 0
       },
-      "either_way_checks": "vex_hunt_goal failed and blaze_hunt_goal passed, both accepted either way."
+      "either_way_checks": "none"
     },
-    "five_run_record": "none",
+    "five_run_record": "five full passes at 132e572a (GitHub run 53135668813), each as expected; no played case and no owner go",
     "played_cases": "none",
-    "since_last_run": "Its last recorded run, on 2026-12-08, was made after its code last changed, on 2026-12-07."
+    "since_last_run": "Only documents have changed since that run."
   }
 }

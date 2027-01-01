@@ -52,8 +52,8 @@ A pre-commit hook scans your staged changes for secrets before each commit. Turn
 
 A version is declared verified for `main` only when the full checks read "AS EXPECTED" on it in five runs of five, a played case passed on it, and the owner has given the go. The go is the owner's go for the merge of the change that sets or changes the declaration.
 
-- **Paper, built, not verified (this branch, `dev/mc-26.4-update`):** it names Paper 26.4.1 build 94 (beta). Not run yet on these builds; the file says what there is instead. `main` declares Paper 26.3 build 273, verified.
-- **NeoForge, built, not verified** (26.4.1.9-beta on this branch; not run yet on this build): CI builds it and its headless checks have been run since its code last changed, but it has neither the runs nor the played case that "verified" asks for; the file names the run it has.
+- **Paper, built, not verified (this branch, `dev/mc-26.4-update`):** it names Paper 26.4.1 build 94 (beta). Five full passes on it as expected (GitHub run 53135668813); no played case and no owner go, so not verified. `main` declares Paper 26.3 build 273, verified.
+- **NeoForge, built, not verified** (26.4.1.9-beta on this branch): CI builds it and five full passes were as expected (GitHub run 53135668813), but it has no played case and no owner go that "verified" asks for; the file names the run it has.
 
 CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper server JAR's file name as the build file and the Paper spike's README give it, or this table differ from the declaration.
 
