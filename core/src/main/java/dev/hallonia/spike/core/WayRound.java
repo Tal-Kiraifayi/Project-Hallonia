@@ -612,7 +612,7 @@ public final class WayRound {
 
     /**
      * It stands with no way. The log says where the search started and whether a body can stand there (the plugin
-     * says it once, in {@code NoWayNotice}).
+     * says it once, in {@link NoWayNotice}).
      */
     private Stride noWay(String why, Cell start, boolean startStands) {
         return standBehind(Mode.NO_WAY, why + "; " + describeStart(start, startStands));

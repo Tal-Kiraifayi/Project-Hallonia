@@ -46,7 +46,7 @@ Decisions that sit in the Paper adapter. Each moves to the core before the mod n
 
 The last row stays written twice. `DemoCompanion` also holds sleep and errands, which the mod does not get in Epic 0 ([postponed features](neoforge-postponed-features.md), row 1). Each slice keeps Paper's order, and its review compares the two.
 
-`FollowSteering` stays on Paper as a thin adapter with the methods it has. Some 60 classes call it with the game's `Location`, and none of them has to change.
+`FollowSteering` stays on Paper as a thin adapter with the methods it has. Some 45 source files, checks included, use it with the game's `Location`, and none of them has to change.
 
 ## 3. Moving by input: what the arena checks prove
 

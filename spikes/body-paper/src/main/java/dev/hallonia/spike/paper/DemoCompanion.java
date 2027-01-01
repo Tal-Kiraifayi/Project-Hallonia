@@ -17,6 +17,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.NoWayNotice;
 import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
@@ -41,7 +42,6 @@ import dev.hallonia.spike.paper.body.MannequinBody;
 import dev.hallonia.spike.paper.body.MannequinMaker;
 import dev.hallonia.spike.paper.companion.HealthWatch;
 import dev.hallonia.spike.paper.companion.HungerUpkeep;
-import dev.hallonia.spike.paper.companion.NoWayNotice;
 import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.fight.CubeMobTouch;
@@ -1162,7 +1162,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
             if (!fought) {
                 // No errand and no meal this tick: it follows or holds.
-                parts.run(() -> stance.followOrHold(body, steering, noWay));
+                parts.run(() -> stance.followOrHold(steering.rules(), noWay));
             }
         } else {
             parts.run(() -> ShieldArm.lower(body));
@@ -1292,7 +1292,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
         }
         if (follows) {
-            parts.run(() -> stance.followOrHold(body, steering, noWay));
+            parts.run(() -> stance.followOrHold(steering.rules(), noWay));
         }
         // Not counted toward a new body: the meal has its own limit.
         parts.runUncounted(() -> meal.tick(body));
@@ -1385,7 +1385,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> {
                 if (stance.isFollowing() && !work.hasErrand()) {
                     steering.whyOutOfReach(owner.location())
-                            .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
+                            .ifPresent(why -> noWay.leftBehind(stood.at(), why));
                 }
             });
             parts.run(() -> meal.interrupt(body.mannequin()));

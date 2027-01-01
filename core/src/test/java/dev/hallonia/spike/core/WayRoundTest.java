@@ -38,7 +38,7 @@ class WayRoundTest {
     private static final Position RAISED_LEADER = at(9.5, 1.0, 0.5);
     private static final Position LONG_LEADER = at(40.5, 1.0, 0.5);
 
-    /** FollowSteering's own: under this across in a tick, after more than so many ticks of walking, is no headway. */
+    /** {@link Steering}'s own: under this across in a tick, after more than so many ticks of walking, is no headway. */
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
     /**
@@ -186,7 +186,7 @@ class WayRoundTest {
     }
 
     /**
-     * One tick of following, in the order steering takes it ({@code FollowSteering.tick}): the body is where the game
+     * One tick of following, in the order steering takes it ({@link Steering#tick}): the body is where the game
      * moved it, the way round looks at where it stands, steering says whether it made headway since the tick before,
      * and the way round answers with a stride.
      */
