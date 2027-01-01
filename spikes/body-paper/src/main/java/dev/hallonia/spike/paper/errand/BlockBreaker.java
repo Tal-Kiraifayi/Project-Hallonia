@@ -48,6 +48,9 @@ import org.bukkit.inventory.ItemStack;
  *     everyone near. Not built.
  */
 public final class BlockBreaker {
+    /** The log line of a break starts with this; the headless checks match by it. */
+    public static final String BROKE_PREFIX = "broke ";
+
     public enum Result {
         /** The block is taking damage. */
         WORKING,
@@ -231,7 +234,7 @@ public final class BlockBreaker {
             Toolbelt.wear(worker, tool, kind.getHardness());
         }
         rest = restAfter;
-        worker.say().accept(String.format(Locale.ROOT, "broke %s %s in %d ticks%s", name(kind), with, took,
+        worker.say().accept(String.format(Locale.ROOT, BROKE_PREFIX + "%s %s in %d ticks%s", name(kind), with, took,
                 drops ? "" : ", without drops"));
         return drops ? Result.BROKE : Result.BROKE_WITHOUT_DROPS;
     }

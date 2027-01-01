@@ -2,7 +2,6 @@ package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.DiscColumns;
-import java.util.Comparator;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;

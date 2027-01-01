@@ -373,7 +373,7 @@ final class BodyCountChecks {
                 companion.start(errand);
             }
             if (letGoAt < 0) {
-                headway = fresh.stream().filter(line -> line.startsWith("put ") && line.endsWith(" in the furnace"))
+                headway = fresh.stream().filter(line -> line.startsWith(SmeltErrand.PUT_PREFIX) && line.endsWith(SmeltErrand.IN_THE_FURNACE))
                         .findFirst().orElse("");
                 if (!headway.isEmpty()) {
                     area.letGo();

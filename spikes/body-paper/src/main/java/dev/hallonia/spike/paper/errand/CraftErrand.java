@@ -28,6 +28,10 @@ import org.bukkit.block.Block;
  * what would be made, or when a table is needed and none is near. A refusal changes nothing in the pack.
  */
 public final class CraftErrand implements Errand {
+    /** Log lines start with these; the headless checks match by them. */
+    public static final String GOING_TO_TABLE_PREFIX = "going to a crafting table";
+    public static final String CRAFTED_PREFIX = "crafted ";
+
     /** How a crafting errand ends: once, by name, each with its code in {@link StopReasons}. */
     enum Ending {
         /** What was asked for is made. */
@@ -137,7 +141,7 @@ public final class CraftErrand implements Errand {
                     "they need a crafting table within " + Workplaces.SEARCH_RADIUS + " blocks");
         }
         table = new Approach(nearest);
-        worker.say().accept("going to a crafting table for " + wanted);
+        worker.say().accept(GOING_TO_TABLE_PREFIX + " for " + wanted);
         return true;
     }
 
@@ -151,7 +155,7 @@ public final class CraftErrand implements Errand {
         }
         worker.body().swingMainHand();
         for (CraftPlan.Step step : plan.steps().subList(0, plan.steps().size() - 1)) {
-            worker.say().accept("crafted " + made(step) + " on the way to " + wanted);
+            worker.say().accept(CRAFTED_PREFIX + made(step) + " on the way to " + wanted);
         }
         ending = Report.done(worker, StopReasons.of(Ending.CRAFTED), "crafted " + made(plan.steps().getLast()),
                 ItemLine.of("crafted ").line(madeLine(plan.steps().getLast())));
