@@ -56,7 +56,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  *
  * @platform.neoforge stand-in-player: NeoForge's FakePlayer, made in a level and never added to it or to the player
  *     list, with its place, hands and game mode set; so the list's own answers (an owner who is offline) are not shown
- *     here. Hypothesis until a server run.
+ *     here (not run). It answered the door questions of every door check (GitHub run 53077029701).
  */
 final class DoorChecks {
     private static final int OWNER_GOES_TO_DX = 6;

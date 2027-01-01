@@ -851,7 +851,7 @@ ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened
 `ServerDoors` holds both for the server, and the steps of one opening are `AskedDoor`'s. On Paper `CompanionDoors`
 hears which doors the owners click, and `DemoMode` ticks it after all companions; on the mod a class of the same name
 does both over `LevelDoors`, ticked by `DemoEvents` ([doors-and-gates-design.md](doors-and-gates-design.md)). On Paper
-Tested, GitHub server run 166 at c7d18158, 2026-12-31; on the mod not run yet.
+Tested, GitHub server run 166 at c7d18158, 2026-12-31; on the mod Tested, GitHub run 53077029701.
 
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
 game's rules for a walking mob (jump height 1.125, a drop of at most 3, no cutting corners) and adds Hallonia's own:
@@ -2312,7 +2312,7 @@ topics seen in those files):
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
-| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: built in the mod's `HandDoor`, `LevelDoors` and `CompanionDoors`, not run yet) |
+| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: built in the mod's `HandDoor`, `LevelDoors` and `CompanionDoors`, Tested headless, GitHub run 53077029701) |
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: built for doors only, in `LevelDoors`) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
