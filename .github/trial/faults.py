@@ -50,6 +50,8 @@ TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
 # Planted faults of the game's own limits (#511), numbered on from those in the spike's README. Faults share a start
 # only where no check meets two of them; d23 is alone, as it would hide the first fault of d21 and the first of d22.
 # 'run' is the Paper job that makes the start.
+CUBES = "src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java"
+
 STARTS = {
     'd21': {
         'run': 1,
@@ -206,6 +208,18 @@ STARTS = {
             ("A sign in the owner's off hand is no tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
              r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
         ],
+    },
+    'd40': {
+        'run': 4,
+        'edits': [
+            (CUBES, "        return !cube.isDead() && cube.getAttribute(Attribute.ATTACK_DAMAGE) != null\n"
+                    "                && CubeTouch", "        return !cube.isDead() && CubeTouch"),
+        ],
+        'proofs': [
+            ("A cube is not asked whether it has an attack damage", 'sulfur_cube_touch_is_harmless', 'FAIL',
+             r"^the touch threw at tick \d+: "),
+        ],
+        'only': True,
     },
 }
 # The red proofs of normal_start_check.py, which has no row in the results. Each fault is caught by one line of that
