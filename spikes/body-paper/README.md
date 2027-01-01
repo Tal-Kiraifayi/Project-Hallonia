@@ -659,18 +659,18 @@ unit-tested for a drop near a column's corner). Case 2 of the issue (two solid c
 a unit test (`StraightWayTest`) and no server check: without the mend the body's first step off the exact line asks one
 of the two columns, so a server scene would end alike with and without it.
 One check more, `sleep_stands_up_where_a_body_fits` (issue #47): 830 in all, 826 expected to pass, the same 4 known
-gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 0543993e, 2027-01-01),
+gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 419045c6, 2027-01-01),
 all five Paper passes. Planted faults, each shown on Paper in that run: the body woken where it lay (not
 moved), the fit test told it fits, and the
 mend reading the bed the morning has forgotten (moved on the morning way).
 Two checks more, `fight_a_hit_in_a_fight_pushes_as_the_rule` and
 `fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` (CMB-05): 832 in all, 828 expected to pass, the same 4
-known gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 0543993e, 2027-01-01),
+known gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 419045c6, 2027-01-01),
 all five Paper passes. Planted faults shown on Paper in that run: a hit in a
-fight pushes (`fight_a_hit_in_a_fight_pushes_as_the_rule`) and a hit right after a blocked one
+fight pushes for one tick only (`fight_a_hit_in_a_fight_pushes_as_the_rule`) and a hit right after a blocked one pushes
 (`fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push`).
 One check more, `gather_breaks_a_leaf_the_body_side_meets_by_a_hair` (HAL-DEF-13, issue #224): 833 in all, 829 expected
-to pass, the same 4 known gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 0543993e, 2027-01-01),
+to pass, the same 4 known gaps. Tested on Paper: GitHub run 53119749371 (server run 182, commit 419045c6, 2027-01-01),
 all five Paper passes; the planted fault of the leaf met by a hair was shown. `gather_game_grown_tree` asks
 for more since the same
 change: every log in the pack, none left lying and none given up on the way. Read over the 948 server starts kept from

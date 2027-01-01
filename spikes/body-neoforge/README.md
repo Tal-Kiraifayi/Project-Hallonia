@@ -227,7 +227,7 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 177 checks (175 expected to pass, 2 known gaps) since `fight_a_hit_in_a_fight_pushes_as_the_rule` and
-`fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` ([the fight](#the-fight)) came. Tested on NeoForge: GitHub run 53119749371 (server run 182, commit 0543993e, 2027-01-01), all five NeoForge passes; the planted fault of the first was shown, none was planted for the second. Before them:
+`fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` ([the fight](#the-fight)) came. Tested on NeoForge: GitHub run 53119749371 (server run 182, commit 419045c6, 2027-01-01), all five NeoForge passes; the planted fault of the first was shown, none was planted for the second. Before them:
 
 175 checks (173 expected to pass, 2 known gaps) since `follow_hops_up_a_step_met_at_an_angle_without_a_long_pause`
 (HAL-DEF-44) came. Tested in GitHub run 53115727381 (code a15a8c1e, 2027-01-01), 5 of 5 mod runs alike, the fault shown (slide counts as headway); on top at tick 92, longest pause 7 ticks of 10 allowed. Before it:
