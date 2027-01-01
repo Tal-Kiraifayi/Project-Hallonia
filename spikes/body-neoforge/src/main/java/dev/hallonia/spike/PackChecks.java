@@ -66,6 +66,8 @@ final class PackChecks {
     private static final String STORED_PACK = "hallonia_spike:companion_pack";
     /** The player's own 36 slots follow the pack's 45 in the screen, their hotbar last. */
     private static final int HOTBAR = 45 + 27;
+    /** Their off hand in their inventory, and the button of the key that swaps with it. */
+    private static final int OFF_HAND_KEY = 40;
     private static final Map<Integer, String> NEW_PACK = Map.of(0, "8 bread", HELMET, "1 iron_helmet",
             CHESTPLATE, "1 iron_chestplate", 38, "1 iron_leggings", BOOTS, "1 iron_boots", MAIN_HAND, "1 iron_sword",
             OFF_HAND, "1 shield");
@@ -393,7 +395,8 @@ final class PackChecks {
         @Override
         public String claim() {
             return "An empty helmet slot refuses boots and takes a helmet; a shift-clicked chestplate goes on, and a"
-                    + " second one into the pack; either hand takes anything; and no click moves or copies a marker";
+                    + " second one into the pack; either hand takes anything; the off-hand key, a drag and a"
+                    + " double click work as in a chest; and no click moves or copies a marker";
         }
 
         @Override
@@ -427,8 +430,30 @@ final class PackChecks {
             player.clicks(HOTBAR + 1, ContainerInput.QUICK_MOVE);
             recordItems("the pack", player.pack(), Map.of(0, "1 diamond_chestplate", HELMET, "1 iron_helmet",
                     CHESTPLATE, "1 iron_chestplate", MAIN_HAND, "1 bread"));
+            keyDragAndDoubleClick(screen);
+            recordItems("the pack at the end", player.pack(), Map.of(0, "1 diamond_chestplate", 10, "2 gravel",
+                    11, "2 gravel", HELMET, "1 iron_helmet", CHESTPLATE, "1 iron_chestplate", OFF_HAND, "1 dirt"));
             recordItems("the player at the end", player.getInventory(), Map.of());
             return finish(arena.level);
+        }
+
+        private void keyDragAndDoubleClick(AbstractContainerMenu screen) {
+            record("the cursor after dirt on the off hand", player.cursorAfterClicking(OFF_HAND, Items.DIRT),
+                    "nothing");
+            player.getInventory().setItem(OFF_HAND_KEY, new ItemStack(Items.BREAD, 3));
+            player.clicks(9, OFF_HAND_KEY, ContainerInput.SWAP);
+            record("in the pack after the off-hand key", named(player.pack().getItem(9)), "3 bread");
+            record("the cursor after 5 gravel dragged over two slots",
+                    player.cursorAfterDragging(new ItemStack(Items.GRAVEL, 5), List.of(10, 11)), "1 gravel");
+            player.clicks(9, ContainerInput.PICKUP);
+            player.clicks(9, ContainerInput.PICKUP_ALL);
+            record("the cursor after a double click on 3 bread, 1 in the main hand", named(screen.getCarried()),
+                    "4 bread");
+            screen.setCarried(screen.getSlot(FILLER).getItem().copy());
+            player.clicks(9, ContainerInput.PICKUP_ALL);
+            record("a marker's look-alike on the cursor after a double click", named(screen.getCarried()),
+                    "1 gray_stained_glass_pane");
+            screen.setCarried(ItemStack.EMPTY);
         }
     }
 
