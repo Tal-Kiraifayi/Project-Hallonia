@@ -1002,8 +1002,9 @@ exec "REAL_MV" "$@"
 # An rm that cannot remove the installed jar when the mode is "rm-fail".
 STAND_IN_RM = """#!/usr/bin/env bash
 mode=$(cat "CP_MODE")
-case "$mode:$2" in
-  rm-fail:*/hallonia.jar) exit 1 ;;
+case "$mode:$1:$2" in
+  rm-fail:*:*/hallonia.jar) exit 1 ;;
+  rm-tree-fail:-rf:*) exit 1 ;;
 esac
 exec "REAL_RM" "$@"
 """
@@ -1037,6 +1038,60 @@ INSTALL_MATRIX = {
     "success": "test_a_good_install_replaces_the_prior_jar",
 }
 
+
+
+class RedeployWithRealGitTest(unittest.TestCase):
+    """The script in a real temporary repository: a real detached worktree is made and removed, a stub gradlew builds."""
+
+    def setUp(self):
+        if shutil.which("bash") is None or shutil.which("git") is None:
+            self.skipTest("no bash or git on this machine")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.repo = self.tmp / "repo"
+        self.spike = self.repo / "spikes" / "body-paper"
+        self.spike.mkdir(parents=True)
+        for name in ("redeploy.sh", "earlier_jars.py"):
+            shutil.copy(HERE / "body-paper" / name, self.spike)
+        (self.tmp / "marks").mkdir()
+        gradlew = STUB_GRADLEW.replace("MARKS", (self.tmp / "marks").as_posix())
+        (self.spike / "gradlew").write_text(gradlew, encoding="utf-8", newline="\n")
+        (self.spike / "new.jar").write_bytes(b"committed jar\n")
+        (self.repo / "spikes" / "deploy_gate.py").write_text(STUB_RULE, encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("update-index", "--chmod=+x", "spikes/body-paper/gradlew")
+        self.git("commit", "-q", "-m", "files")
+        self.commit = self.git("rev-parse", "HEAD").strip()
+        self.server = self.tmp / "server"
+        (self.server / "plugins").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def git(self, *args):
+        done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(self.repo),
+                               *args], capture_output=True, text=True, check=True)
+        return done.stdout
+
+    def worktree_folders(self):
+        return [line.split(" ", 1)[1] for line in self.git("worktree", "list", "--porcelain").splitlines()
+                if line.startswith("worktree ")]
+
+    def test_a_real_worktree_is_made_and_removed_and_another_sessions_entry_is_left_alone(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "--detach", str(other), self.commit)
+        shutil.rmtree(other)  # another session's entry whose folder is missing: a prune would drop it
+        before = self.worktree_folders()
+        line = f"deploying {self.commit}: a stand-in answer"
+        (self.repo / "spikes" / "answers.json").write_text(json.dumps([[line, 0], [line, 0]]), encoding="utf-8")
+        done = subprocess.run([shutil.which("bash"), str(self.spike / "redeploy.sh"), str(self.server)],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # Git may change the line ending of a checked-out text file; the committed bytes are the ones built.
+        self.assertEqual((self.server / "plugins" / "hallonia.jar").read_bytes().strip(), b"committed jar")
+        self.assertEqual(self.worktree_folders(), before)
+        self.assertEqual(len(before), 2, before)
 
 
 class RedeployScriptTest(unittest.TestCase):
@@ -1189,6 +1244,20 @@ class RedeployScriptTest(unittest.TestCase):
         folders = self.temporary_folders_for_worktrees()
         self.assertEqual(len(folders), 1, folders)
         self.assertFalse(folders[0].exists(), folders[0])
+
+    def test_a_clean_up_that_fails_does_not_change_the_exit_status_of_a_good_install(self):
+        self.setup_install("rm-tree-fail", b"prior good jar\n")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.installed_jar(), b"new jar\n")
+        self.assertIn("could not be removed; left at", done.stderr)
+
+    def test_a_clean_up_that_fails_does_not_change_the_exit_status_of_a_refusal(self):
+        self.setup_install("rm-tree-fail", b"prior good jar\n")
+        done = self.run_script((DEPLOY_C, 0), (REFUSAL, 1))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("could not be removed; left at", done.stderr)
+        self.assertEqual(self.installed_jar(), b"prior good jar\n")
 
     def test_the_installed_jar_is_the_built_one_never_one_gradle_installs_afterwards(self):
         """TD-10, window 2: installPlugin would write a rebuilt jar (the stub does); the script must not ask it."""

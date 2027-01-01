@@ -141,13 +141,17 @@ put_earlier_jars_back() {
   done < "$EARLIER_MOVES"
 }
 
-# Takes the build's worktree and its temporary folder away, whatever state they are in. It is not an error when there
-# is nothing left to remove.
+# Takes the build's worktree and its temporary folder away, whatever state they are in. Each step may fail (a locked
+# file on Windows) and says where the folder is left; the exit status of the script is never changed by it. Only this
+# run's own worktree entry is removed, never a prune: that would drop other sessions' entries whose folder is missing.
 remove_build_tree() {
   [ -n "$BUILD_TREE" ] || return 0
+  # The script may stand in the tree it is removing.
+  cd "$SPIKE" || echo "could not leave the build's folder; it may stay at $BUILD_TREE" >&2
+  git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 \
+    || echo "the build's worktree was not removed by git; left at $BUILD_TREE" >&2
+  rm -rf "$BUILD_TREE" || echo "the build's temporary folder could not be removed; left at $BUILD_TREE" >&2
   git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 || true
-  rm -rf "$BUILD_TREE"
-  git -C "$SPIKE" worktree prune >/dev/null 2>&1 || true
 }
 
 # On every exit. The staged file goes if it is still there; if the rename was armed and the staged file is gone while
@@ -155,6 +159,8 @@ remove_build_tree() {
 # whole copy of the jar installed before.
 cleanup() {
   local status=$?
+  # set -e holds inside this trap: one failing clean-up step must not end it, or change the exit status.
+  set +e
   # A second signal must not end the put-back half way: the lines it prints say which jar is installed.
   trap '' INT TERM
   trap - EXIT
