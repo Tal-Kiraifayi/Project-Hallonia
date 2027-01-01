@@ -20,7 +20,7 @@ BUILD = Path(os.environ.get("BUILD_FILE", HERE / "build.gradle.kts"))
 MARKER = ".hallonia-check-server"
 
 # The runs that write in run/, and the tasks that touch run/ before them.
-GUARDED_RUNS = ("server", "serverModOff", "checks")
+GUARDED_RUNS = ("server", "serverModOff", "checks", "serverTimeMobs")
 
 
 def strip_comments(text):
@@ -47,7 +47,7 @@ class BuildFileTest(unittest.TestCase):
 
     def test_each_guarded_run_and_its_preparation_wait_for_the_guard(self):
         text = build_text()
-        self.assertRegex(text, r'listOf\("server", "serverModOff", "checks"\)\.forEach')
+        self.assertRegex(text, r'listOf\("server", "serverModOff", "checks", "serverTimeMobs"\)\.forEach')
         self.assertIn('tasks.named("prepare${name}Run") { dependsOn(requireCheckServer) }', text)
         self.assertIn('tasks.named("run$name") { dependsOn(requireCheckServer) }', text)
 

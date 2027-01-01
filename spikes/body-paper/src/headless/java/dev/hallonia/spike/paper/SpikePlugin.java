@@ -88,7 +88,8 @@ public final class SpikePlugin extends CompanionPlugin {
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         ServerTimeRun run = new ServerTimeRun(getLogger(), Bukkit.getWorlds().getFirst(), heldBodies(), bedMarks(),
                 getPluginMeta().getVersion(), job,
-                Boolean.getBoolean(ServerTimeRun.SCENES_PROPERTY), Boolean.getBoolean(ServerTimeRun.REHEARSAL_PROPERTY));
+                Boolean.getBoolean(ServerTimeRun.SCENES_PROPERTY), Boolean.getBoolean(ServerTimeRun.REHEARSAL_PROPERTY),
+                Boolean.getBoolean(ServerTimeRun.MOBS_PROPERTY));
         Bukkit.getPluginManager().registerEvents(run, this);
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }

@@ -33,7 +33,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  * from running.
  *
  * @platform.paper data-reload: Bukkit#reloadData twice in a row, the second after the pack's files were rewritten or
- *     deleted; the check waits for the live recipe iterator each time. Hypothesis until run.
+ *     deleted; the check waits for the live recipe iterator each time. Tested, run 182 (2027-01-01).
  * @platform.neoforge data-reload: MinecraftServer#reloadResources puts a new RecipeManager in place each time. The mod
  *     has no recipe book yet. Not built.
  */
