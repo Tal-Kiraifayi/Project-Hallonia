@@ -19,7 +19,7 @@ Every check named here judges a blow landing on the companion's body (a vanilla 
 | Creaking | Gap: `creaking_set_target_only`. A creaking keeps only a player as its target in the game's own code (`CreakingAi#isAttackTargetStillReachable`) | Gap: `creaking_attack_target_memory`. The same rule: the memory is erased at once |
 | Warden | Working: `warden_anger`. `Warden#setAnger` at the body | Working: `warden_attack_target`. Anger raised, then the target set, with the warden's own public methods |
 | Enderman | Working: `enderman_set_target_only`. `setTarget` once | Working: `enderman_set_target_only`. The same |
-| Phantom | Working: `phantom_hunt_goal`, under open sky (below) | No check |
+| Phantom | Working: `phantom_hunt_goal`, under open sky (below) | Working: `phantom_hunt_goal`, under open sky (below); Tested in [run 53109939145](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/53109939145) |
 
 Where the verdicts come from:
 - **Paper:** the spike's [expected results](../spikes/body-paper/expected-results.tsv) list the three special-mob gaps and one other, and every other check must pass. The verdicts rest on five full runs at `5a403ef` on 2026-12-12, the head that gave the phantom its own limit, each AS EXPECTED (and before them one at `f8ac186`, five at `9ea93ee` and five at `73456dd`, the same): "285 checks: 281 passed, 4 failed; 4 known gaps, 0 accepted either way". Tested.
@@ -62,7 +62,7 @@ Where the verdicts come from:
 
 ### What of S0.5.5 remains for NeoForge
 
-Seven of the eight are named above for NeoForge from five runs made now. The phantom has no check there: the NeoForge spike has no scene open to the sky. Its hunt checks use the same form, so one could be added. Until then, "on each platform" is not met for the phantom on NeoForge.
+Seven of the eight are named above for NeoForge from the five runs of 2026-12-12. The phantom has a check there since #204 (HAL-CHK-19), `phantom_hunt_goal`, the id of Paper's, in a scene open to the sky: no roof, the air cleared 48 blocks up, and the phantom in a carved pumpkin, so the world's time of day is left alone. Everything the scene changes is put back when the run ends, whatever the outcome. It starts 8 blocks up and 5 across, not 13, because the game's own target goal on the mod's side gives its target up once the mob is over 16 blocks away, and 13 up leaves 2 blocks to spare. The limit is Paper's 600 ticks, which rests on Paper's scenes, not on any measured here. In the game's 26.3 code nothing keeps a phantom from taking a mannequin as its target (Verified by reading), and the check passes: in [run 53109939145](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/53109939145) on 2027-01-01, 5 of 5, the phantom had its target after 1 to 22 ticks and hurt the body after 66 to 104; with the roof left on, or the phantom started out of reach, the check fails. Tested. So all eight are named on each platform: on NeoForge six work, and the breeze and the creaking are gaps.
 
 ## The server's cost with 200 mobs (S0.5.4)
 

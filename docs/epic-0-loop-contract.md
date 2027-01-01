@@ -362,7 +362,9 @@ Each is read from the decision log (section 5) unless it says otherwise.
 | Completed goal | As N12 proposes |
 | Paper internals used | The number of places in the loop's code that use a class outside the public Paper API, or reflection. Counted by a script over the production source sets `spikes/body-paper/src/main/java` and `core/src/main/java`: imports of `net.minecraft`, `org.bukkit.craftbukkit` or `com.mojang`, and any use of `java.lang.reflect`. The headless check sources (`src/headless`) are not counted: they ship in the jar for the check run and use a reflection proxy over a public interface, which is test code. On `main` today the count over the two production sets is 0. Target 0 |
 
-Tokens per completed goal (#21) uses the definition N12 settles, worked out from the app's session records, totals only (S0.2.5, criterion 3).
+Tokens per completed goal (#21) uses the definition N12 settles, worked out from the app's session records, totals only (S0.2.5, criterion 3). The rates built on these definitions
+(shift-left, escalation, tokens per completed goal, override) are in [AI decision measures](ai-decision-measures.md),
+Proposed.
 
 **As built (design detail, Proposed).** The measures script of S0.2.5 (`spikes/decision_log_measures.py`) reads the definitions above this way:
 

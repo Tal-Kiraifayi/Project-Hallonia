@@ -14,14 +14,30 @@ import java.util.function.Predicate;
  * <p>The spot's own column is not asked, so a drop lying where a body cannot stand, such as on a cut trunk's stump
  * under the logs above, is walked at straight and taken from beside it, within the pickup's reach.
  *
- * <p>Known limit (known issue HAL-DEF-12): a line through the very corner where two solid columns meet is asked as one
- * step across the corner; the step is refused, but the cell it steps into is open, so the answer is "open", and the drop
- * is walked at straight as before this rule.
+ * <p>The body is 0.6 wide, so the question is asked along three lines, its middle's and the two parallel to it at the
+ * two sides of the body (known issue HAL-DEF-12, cases 2 and 3): a solid block that only a side of the body meets
+ * closes the way, and so does the corner where two solid columns meet, which the middle's line crosses in one step.
+ * The side lines are asked as far as the middle line is, up to the spot's own column, which is not asked on any of
+ * them.
  *
  * <p>Hallonia's own rule (known issue HAL-DEF-10): a drop whose straight way this calls closed is walked round to. It
  * finds no way and plans nothing; it answers yes or no, for the one drop being fetched.
  */
 public final class StraightWay {
+    /**
+     * How far from the middle of the line the two more lines run, one at each side: half the body's width of 0.6, less
+     * a hundredth, so that a body pressed against a wall (its side on the wall's face, and the face is the edge of the
+     * next column) does not read as meeting the wall's column.
+     */
+    private static final double SIDE = 0.3 - 0.01;
+
+    /** The answer of {@link #alongOneLine} for a closed way; otherwise it answers a fraction of the line, 0 to 1. */
+    private static final double CLOSED = -1.0;
+
+    private static boolean isClosed(double answer) {
+        return answer == CLOSED;
+    }
+
     private StraightWay() {
     }
 
@@ -35,23 +51,57 @@ public final class StraightWay {
                                                    double toZ, Predicate<Cell> solid) {
         int endX = (int) Math.floor(toX);
         int endZ = (int) Math.floor(toZ);
+        double middleEnds = alongOneLine(terrain, start, fromX, fromZ, toX, toZ, solid, endX, endZ, 1.0);
+        if (isClosed(middleEnds)) {
+            return true;
+        }
+        double length = Math.hypot(toX - fromX, toZ - fromZ);
+        if (length == 0.0) {
+            return false;
+        }
+        double acrossX = -(toZ - fromZ) / length * SIDE;
+        double acrossZ = (toX - fromX) / length * SIDE;
+        return isClosed(alongOneLine(terrain, start, fromX + acrossX, fromZ + acrossZ, toX + acrossX,
+                toZ + acrossZ, solid, endX, endZ, middleEnds))
+                || isClosed(alongOneLine(terrain, start, fromX - acrossX, fromZ - acrossZ, toX - acrossX,
+                toZ - acrossZ, solid, endX, endZ, middleEnds));
+    }
+
+    /**
+     * Follows one line, as the class comment says, up to the fraction {@code until} of its length. Answers {@link
+     * #CLOSED}
+     * if the way is closed on it; otherwise the fraction at which it enters the spot's column, or 1 if it does
+     * not. A line that starts in another column than the body's (a side of the body reaches over a column's edge) first
+     * steps into that column, and asks the same question of that step.
+     */
+    private static double alongOneLine(Terrain terrain, Cell start, double fromX, double fromZ, double toX, double toZ,
+                                       Predicate<Cell> solid, int endX, int endZ, double until) {
+        Cell at = start;
+        int firstX = (int) Math.floor(fromX);
+        int firstZ = (int) Math.floor(fromZ);
+        if (firstX == endX && firstZ == endZ && (firstX != start.x() || firstZ != start.z())) {
+            return 0.0;
+        }
+        if (firstX != start.x() || firstZ != start.z()) {
+            at = stepOver(terrain, at, firstX - at.x(), firstZ - at.z(), solid);
+            if (at == null) {
+                return CLOSED;
+            }
+        }
         Crossings alongX = new Crossings(fromX, toX - fromX);
         Crossings alongZ = new Crossings(fromZ, toZ - fromZ);
-        Cell at = start;
-        while (Math.min(alongX.next, alongZ.next) < 1.0) {
+        while (Math.min(alongX.next, alongZ.next) < until) {
             boolean crossesX = alongX.next <= alongZ.next;
             boolean crossesZ = alongZ.next <= alongX.next;
             int dx = crossesX ? alongX.direction : 0;
             int dz = crossesZ ? alongZ.direction : 0;
             if (at.x() + dx == endX && at.z() + dz == endZ) {
-                return false;
+                return Math.min(alongX.next, alongZ.next);
             }
-            Optional<Cell> stepped = Steps.next(terrain, at, dx, dz);
-            Cell ahead = at.offset(dx, 0, dz);
-            if (stepped.isEmpty() && solid.test(ahead)) {
-                return true;
+            at = stepOver(terrain, at, dx, dz, solid);
+            if (at == null) {
+                return CLOSED;
             }
-            at = stepped.orElse(ahead);
             if (crossesX) {
                 alongX.passOne();
             }
@@ -59,7 +109,17 @@ public final class StraightWay {
                 alongZ.passOne();
             }
         }
-        return false;
+        return 1.0;
+    }
+
+    /** The cell the body comes to by the step, or null if it cannot step and something solid stands where it would. */
+    private static Cell stepOver(Terrain terrain, Cell at, int dx, int dz, Predicate<Cell> solid) {
+        Optional<Cell> stepped = Steps.next(terrain, at, dx, dz);
+        Cell ahead = at.offset(dx, 0, dz);
+        if (stepped.isEmpty() && solid.test(ahead)) {
+            return null;
+        }
+        return stepped.orElse(ahead);
     }
 
     /**

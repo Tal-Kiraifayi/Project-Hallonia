@@ -69,7 +69,7 @@ import org.bukkit.util.BoundingBox;
  */
 public final class Pickup {
     private static final double REACH_SIDEWAYS = 1.0;
-    private static final double REACH_UP_AND_DOWN = 0.5;
+    static final double REACH_UP_AND_DOWN = 0.5;
     /** How far below and above the spot an item may lie for the companion to walk to it. */
     static final double LYING_BELOW = 1.0;
     private static final double LYING_ABOVE = 2.0;

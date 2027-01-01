@@ -39,6 +39,7 @@ final class FollowChecks {
         return List.of(
                 new FollowsAWalkedOwner(held),
                 new JumpsAStep(held),
+                new HopsUpAStepMetAtAnAngle(held),
                 new RoundFencedYard(held),
                 new NoWayWaits(held),
                 new HoldStays(held),
@@ -320,6 +321,128 @@ final class FollowChecks {
                     + " no, 0, none)", arrivedAt - OWNER_MOVES_AT, yesNo(onTop), watched()), onTop && jumps >= 1
                     && !wentRound && noWayTicks == 0 && toldSinceTheWelcome().isEmpty());
             return finish(arena.level);
+        }
+    }
+
+    /**
+     * MOV-05, "It hops up without stopping for long", the step met at an angle (HAL-DEF-44): the scene of a play
+     * test. A one-block step across the arena from dx -2. The owner joins at dx -11, dz -2, the companion appearing
+     * 2 blocks along +X of them, is put in the lane (dz 0), and walks on steadily along +X, a walking player's step a
+     * tick. The companion, 2 blocks beside the lane, walks straight at them and reaches the step's face a little
+     * beside the lane, where it is held while its z drifts towards the lane: more than 0.003 a tick sideways, under
+     * 0.003 across. From
+     * its first progress across (along +X) until it stands on top, its longest run of ticks with less than
+     * {@link #NO_PROGRESS} across is at most 10, the bound of the Paper plugin's check of the same id. The check also
+     * demands that the scene happened: at least 3 such ticks at the face and no way round; else it fails as "the scene
+     * did not happen".
+     */
+    private static final class HopsUpAStepMetAtAnAngle extends Following {
+        private static final int STEP_DX = -2;
+        private static final int JOINS_DX = -11;
+        private static final int BESIDE_DZ = -2;
+        private static final int OWNER_WALKS_TO_DX = 12;
+        private static final int ON_TOP_WITHIN = 150;
+        private static final int LONGEST_PAUSE = 10;
+        private static final int SIDEWAYS_TICKS_AT_THE_FACE = 3;
+        private final List<String> gains = new ArrayList<>();
+        private double step;
+        private double ownerDx = JOINS_DX;
+        private double lastX = Double.NaN;
+        private double lastZ = Double.NaN;
+        private int firstProgressAt = -1;
+        private int run;
+        private int longestPause;
+        private int slidingTicks;
+        /** Where z was when it was first held at the face: how near the cell edge at dz -0.5 it came. */
+        private double zAtTheFace = Double.NaN;
+
+        HopsUpAStepMetAtAnAngle(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_hops_up_a_step_met_at_an_angle_without_a_long_pause";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner up a one-block step, walking on steadily with the companion starting 2 blocks beside"
+                    + " their lane and meeting the step at an angle, it hops up it and never makes less than 0.003"
+                    + " blocks of progress across for more than 10 ticks in a row on the way";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ON_TOP_WITHIN;
+        }
+
+        @Override
+        void build(Arena arena) {
+            for (int dx = STEP_DX; dx <= Arena.HALF_LENGTH; dx++) {
+                for (int dz = -Arena.HALF_WIDTH; dz <= Arena.HALF_WIDTH; dz++) {
+                    arena.block(dx, 1, dz, STONE);
+                }
+            }
+        }
+
+        @Override
+        Position ownerJoinsAt(Arena arena) {
+            step = walkingPlayerStep(arena.level.getBlockState(arena.pos(0, 0, 0)).getBlock().getFriction());
+            return new Position(OVERWORLD, arena.x(JOINS_DX), FEET, arena.z(BESIDE_DZ));
+        }
+
+        @Override
+        void script(Arena arena, int tick) {
+            if (tick < OWNER_MOVES_AT) {
+                return;
+            }
+            if (tick > OWNER_MOVES_AT) {
+                ownerDx = Math.min(ownerDx + step, OWNER_WALKS_TO_DX);
+            }
+            moveOwner(arena, ownerDx, ownerDx >= STEP_DX - 0.5 ? 1 : 0, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick) {
+            double x = body().getX();
+            double z = body().getZ();
+            if (tick > OWNER_MOVES_AT && !Double.isNaN(lastX)) {
+                noteGain(tick, x - lastX);
+                boolean pressed = x - lastX < NO_PROGRESS && Math.abs(z - lastZ) > NO_PROGRESS && body().onGround();
+                slidingTicks += firstProgressAt >= 0 && pressed ? 1 : 0;
+                zAtTheFace = Double.isNaN(zAtTheFace) && slidingTicks > 0 ? z - arena.z(0) : zAtTheFace;
+            }
+            lastX = x;
+            lastZ = z;
+            boolean onTop = firstProgressAt >= 0 && body().onGround() && body().getY() >= FEET + 1;
+            if (!onTop) {
+                return null;
+            }
+            String figures = fmt("longest pause %d ticks, at most %d allowed; %d ticks pressed on the face and drifting"
+                    + " sideways (at least %d), z at the face %.2f (the cell edge is at -0.5);"
+                    + " first progress at tick %d; progress across each tick: [%s]; %s",
+                    longestPause, LONGEST_PAUSE, slidingTicks, SIDEWAYS_TICKS_AT_THE_FACE, zAtTheFace, firstProgressAt,
+                    String.join(" ", gains), watched());
+            if (slidingTicks < SIDEWAYS_TICKS_AT_THE_FACE || wentRound) {
+                answers.record(fmt("the scene did not happen: on top at tick %d; went round %s (no); %s", tick,
+                        yesNo(wentRound), figures), false);
+            } else {
+                answers.record(fmt("on top of the step at tick %d; %s", tick, figures), longestPause <= LONGEST_PAUSE);
+            }
+            return finish(arena.level);
+        }
+
+        private void noteGain(int tick, double gain) {
+            if (firstProgressAt < 0) {
+                if (gain < NO_PROGRESS) {
+                    return;
+                }
+                firstProgressAt = tick;
+            }
+            gains.add(fmt("%.3f", gain));
+            run = gain < NO_PROGRESS ? run + 1 : 0;
+            longestPause = Math.max(longestPause, run);
         }
     }
 
