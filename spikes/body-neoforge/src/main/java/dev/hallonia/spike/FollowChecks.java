@@ -353,6 +353,8 @@ final class FollowChecks {
         private int run;
         private int longestPause;
         private int slidingTicks;
+        /** Where z was when it was first held at the face: how near the cell edge at dz -0.5 it came. */
+        private double zAtTheFace = Double.NaN;
 
         HopsUpAStepMetAtAnAngle(HeldBodies held) {
             super(held);
@@ -409,6 +411,7 @@ final class FollowChecks {
                 noteGain(tick, x - lastX);
                 boolean pressed = x - lastX < NO_PROGRESS && Math.abs(z - lastZ) > NO_PROGRESS && body().onGround();
                 slidingTicks += firstProgressAt >= 0 && pressed ? 1 : 0;
+                zAtTheFace = Double.isNaN(zAtTheFace) && slidingTicks > 0 ? z - arena.z(0) : zAtTheFace;
             }
             lastX = x;
             lastZ = z;
@@ -417,8 +420,9 @@ final class FollowChecks {
                 return null;
             }
             String figures = fmt("longest pause %d ticks, at most %d allowed; %d ticks pressed on the face and drifting"
-                    + " sideways (at least %d); first progress at tick %d; progress across each tick: [%s]; %s",
-                    longestPause, LONGEST_PAUSE, slidingTicks, SIDEWAYS_TICKS_AT_THE_FACE, firstProgressAt,
+                    + " sideways (at least %d), z at the face %.2f (the cell edge is at -0.5);"
+                    + " first progress at tick %d; progress across each tick: [%s]; %s",
+                    longestPause, LONGEST_PAUSE, slidingTicks, SIDEWAYS_TICKS_AT_THE_FACE, zAtTheFace, firstProgressAt,
                     String.join(" ", gains), watched());
             if (slidingTicks < SIDEWAYS_TICKS_AT_THE_FACE || wentRound) {
                 answers.record(fmt("the scene did not happen: on top at tick %d; went round %s (no); %s", tick,

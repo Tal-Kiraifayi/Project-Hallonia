@@ -237,8 +237,8 @@ final class FollowProofChecks {
      * across (along +X) after its owner moved until it stands on top of the step, its longest run of ticks with less
      * than {@link #NO_PROGRESS} across is at most 10: half a second (chosen from five measured runs, each a pause of 3).
      * Pauses are counted from its first progress; the wait before that is bounded by the 150 ticks it has to get on top.
-     * Met at an angle (HAL-DEF-44), the scene of a play test: the owner joins at dz -2 and is put in the lane (dz 0),
-     * then walks on steadily along +X, a walking player's step a tick, from dx -9; the companion, 2 blocks beside the
+     * Met at an angle (HAL-DEF-44), the scene of a play test: the owner joins at dx -11, dz -2 and is put in the lane (dz 0),
+     * then walks on steadily along +X, a walking player's step a tick, from dx -11; the companion, 2 blocks beside the
      * lane, walks straight at the owner and reaches the step's face a little beside the lane (about 0.2 to 0.4), where
      * it is held while its z drifts towards the lane: more than 0.003 a tick sideways, and under 0.003 across. The same
      * bound of 10 ticks in a row. The check also demands that the scene happened: at least 3 such ticks at the face
@@ -251,7 +251,7 @@ final class FollowProofChecks {
         private static final int ON_TOP_WITHIN = 150;
         private static final int LONGEST_PAUSE = 10;
         private final String id;
-        private static final int ANGLED_START_DX = -9;
+        private static final int ANGLED_START_DX = -11;
         private static final int ANGLED_BESIDE_DZ = -2;
         private static final int ANGLED_OWNER_TO_DX = 12;
         private static final int SIDEWAYS_TICKS_AT_THE_FACE = 3;
@@ -259,6 +259,8 @@ final class FollowProofChecks {
         private final boolean angled;
         private double lastZ = Double.NaN;
         private int slidingTicks;
+        /** Where z was when it was first held at the face: how near the cell edge at dz -0.5 it came. */
+        private double zAtTheFace = Double.NaN;
         private final List<Double> hopGains = new ArrayList<>();
         private double lastX = Double.NaN;
         private int firstProgressAt = -1;
@@ -317,6 +319,7 @@ final class FollowProofChecks {
                 noteGain(tick, x - lastX);
                 boolean pressed = x - lastX < NO_PROGRESS && Math.abs(z - lastZ) > NO_PROGRESS && body().isOnGround();
                 slidingTicks += firstProgressAt >= 0 && pressed ? 1 : 0;
+                zAtTheFace = Double.isNaN(zAtTheFace) && slidingTicks > 0 ? z - arena.z(0) : zAtTheFace;
             }
             lastX = x;
             lastZ = z;
@@ -328,11 +331,12 @@ final class FollowProofChecks {
             boolean happened = !angled || slidingTicks >= SIDEWAYS_TICKS_AT_THE_FACE && !wentRound;
             if (!happened) {
                 return Outcome.fail(Checks.fmt("the scene did not happen: %d ticks at the step with under 0.003 across and over"
-                        + " 0.003 sideways (at least %d), went round %b (no); on top at tick %d; %s", slidingTicks,
-                        SIDEWAYS_TICKS_AT_THE_FACE, wentRound, tick, figures()));
+                        + " 0.003 sideways (at least %d), z at the face %.2f, went round %b (no); on top at tick %d; %s",
+                        slidingTicks, SIDEWAYS_TICKS_AT_THE_FACE, zAtTheFace, wentRound, tick, figures()));
             }
             return verdict(longestPause <= LONGEST_PAUSE, Checks.fmt("on top of the step at tick %d; %d ticks pressed on the"
-                    + " face and drifting sideways; %s", tick, slidingTicks, figures()));
+                    + " face and drifting sideways, z at the face %.2f (the cell edge is at -0.5); %s", tick, slidingTicks,
+                    zAtTheFace, figures()));
         }
 
         /** A walking player's step along +X on the floor below, up on the step's level from its face on. */
