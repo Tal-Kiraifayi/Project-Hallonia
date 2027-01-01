@@ -4,7 +4,7 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.Hunger;
-import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.HungerUpkeep;
 import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Respawn;
@@ -12,7 +12,6 @@ import dev.hallonia.spike.core.ReturnWorld;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.Owner;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -47,11 +46,8 @@ public final class WorldReturn implements ReturnWorld {
      */
     public static Respawn fedReturn(String name, Owner owner, Ground ground, Hunger hunger, Consumer<String> say,
             Consumer<Supplier<Arrival.Attempt>> letGo, BooleanSupplier newBody) {
-        return new Respawn(name, owner, new WorldReturn(owner), ground, say, letGo, newBody, () -> {
-            hunger.respawn();
-            say.accept(String.format(Locale.ROOT, "returned fed: food %d of %d, saturation %.1f",
-                    hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation()));
-        });
+        return new Respawn(name, owner, new WorldReturn(owner), ground, say, letGo, newBody,
+                () -> HungerUpkeep.cameBack(hunger, say));
     }
 
     @Override
