@@ -248,7 +248,7 @@ final class TargetingChecks {
          * arena is made solid. In the NeoForge check's open room the vex left in 6 runs of 12. Air again as the check
          * ends: the world is kept, and a later check in this place may need the air under its floor.
          *
-         * @platform.paper vex-bound-origin: Vex#setBound(Location). Hypothesis: not yet run on a server.
+         * @platform.paper vex-bound-origin: Vex#setBound(Location). Used by vex_hunt_goal, Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
          */
         private static void fillRoundTheRoom(Arena arena, Material material) {
             for (int dx = -VEX_PICK_XZ; dx <= VEX_PICK_XZ; dx++) {

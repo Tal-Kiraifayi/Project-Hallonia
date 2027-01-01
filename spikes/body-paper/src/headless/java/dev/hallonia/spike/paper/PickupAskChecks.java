@@ -21,7 +21,7 @@ import org.bukkit.util.Vector;
  * asked with an {@code EntityPickupItemEvent}, a refused item once in a job, and all that made the item one to take is
  * looked at again after the listeners ran. The scene is a field with one ripe wheat plant, whose drop is the item asked
  * about, or items laid at the companion's feet as it sets off for wood. Written to fail on the code before the change
- * each is about: Hypothesis until run.
+ * each is about. Passes in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
  */
 final class PickupAskChecks {
     private static final String PROTECTED = " here: this place is protected, or you may not build here.";

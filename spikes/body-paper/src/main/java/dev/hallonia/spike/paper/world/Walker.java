@@ -22,7 +22,7 @@ import org.bukkit.util.Vector;
  *     the game takes its sprinting numbers only for a body that is. So the plugin adds the air push of a sprint
  *     itself, and in water lifts the horizontal speed the body kept to at most 0.9 of the speed the walker set at the
  *     last walk (the keep from the attribute for water movement efficiency, and Dolphin's Grace) before adding the
- *     push. Hypothesis: no server has run it.
+ *     push. Tested by the sprint_ checks (server run 188 (GitHub run 53145179547 at 45427a29), five of five passes); not seen in play.
  * @platform.paper walk: The API can read the movement input but not set it, so the body is walked by adding
  *     to its velocity each tick, using the game's own acceleration rule. Tested: same distances as NeoForge.
  */

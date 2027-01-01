@@ -41,8 +41,8 @@ import org.bukkit.event.entity.EntityTeleportEvent;
  * A companion sleeps only in a bed its owner may use (issue 511, decision 14). A stand-in for a protection plugin
  * ({@link JudgesOwnersBeds}) answers for the owner, asked by the right click a player makes on a bed. What each demands
  * comes from the ruling: a refused bed is left as one that is taken, it is asked about once a night, a yes is not kept,
- * and all is looked at again after other plugins' listeners ran inside the question. Written, compiled and not run:
- * Hypothesis until run.
+ * and all is looked at again after other plugins' listeners ran inside the question.
+ * Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
  */
 final class BedAskChecks {
     /** On guard this long, with no bed to go to, it has looked for one twice and had time for a third. */

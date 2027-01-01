@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper.world;
 
-import java.util.Comparator;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;

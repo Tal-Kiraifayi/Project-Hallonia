@@ -2168,7 +2168,7 @@ final class ShadowRecordChecks {
     }
 
     /**
-     * What step 4 expects, as a check that passes only if it is so (Hypothesis until it has run): a move that changes
+     * What step 4 expects, as a check that passes only if it is so (Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes): a move that changes
      * no slot of the owner's raises no callback (a. and c.), and is written by our own handlers before the move; one
      * that does change one is written at once (d.), and so is the number key's exchange, which is ours (f.). A
      * different count of callbacks in a., c. and d. is a different game than the stored-record page's fact P13 says. It
