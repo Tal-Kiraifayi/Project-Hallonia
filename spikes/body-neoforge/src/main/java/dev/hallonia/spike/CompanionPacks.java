@@ -9,10 +9,12 @@ import dev.hallonia.spike.core.SessionLog;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -98,17 +100,28 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
             return owner.login().pack();
         }
 
-        /** Copies, never the pack's own stacks: what the game does to a worn stack must not reach the pack. */
+        /**
+         * The body holds the pack's own stacks, so what the game or another mod takes from them, as a totem that saved
+         * it, is gone from the pack at once. Only of what wears does it hold a copy: a companion's gear does not wear.
+         */
         @Override
         public void dress(MannequinBody body) {
+            Mannequin mannequin = body.mannequin();
             CompanionPack items = items();
             for (PackRules.Worn worn : PackRules.Worn.values()) {
                 EquipmentSlot slot = CompanionPack.slotOf(worn);
                 ItemStack item = items.getItem(worn.index());
-                if (!ItemStack.matches(item, body.mannequin().getItemBySlot(slot))) {
-                    body.mannequin().setItemSlot(slot, item.copy());
+                ItemStack onTheBody = mannequin.getItemBySlot(slot);
+                boolean asACopy = item.isEmpty() || wears(item);
+                if (asACopy ? !ItemStack.matches(item, onTheBody) : item != onTheBody) {
+                    mannequin.setItemSlot(slot, asACopy ? item.copy() : item);
                 }
             }
+        }
+
+        /** Not one that saves its holder from death: the game takes that one, whether or not it can wear. */
+        private static boolean wears(ItemStack item) {
+            return item.isDamageableItem() && !item.has(DataComponents.DEATH_PROTECTION);
         }
 
         @Override

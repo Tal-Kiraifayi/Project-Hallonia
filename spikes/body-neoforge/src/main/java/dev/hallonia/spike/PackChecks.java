@@ -34,6 +34,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -75,7 +76,7 @@ final class PackChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
                 new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
-                new OverItsDeath(held),
+                new ATotemIsUsedUp(held), new OverItsDeath(held),
                 new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held));
     }
 
@@ -527,6 +528,74 @@ final class PackChecks {
             ItemStack paper = new ItemStack(Items.PAPER);
             paper.set(DataComponents.CUSTOM_DATA, CustomData.of(written));
             return paper;
+        }
+    }
+
+    /** The game looks for a totem in the main hand first, and takes one off the stack the body holds. */
+    private static final class ATotemIsUsedUp extends Packed {
+        private static final String TOTEM = "1 totem_of_undying";
+
+        ATotemIsUsedUp(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_totem_is_used_up";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion with a totem in each hand survives two deadly hits and dies of the third: each totem is"
+                    + " gone from the pack at once and stays gone. Bread taken from its hand is gone from the pack too;"
+                    + " wear of its helmet is not the pack's";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            session = session(arena.level.getServer());
+            player = new PackPlayer(arena.level, id);
+            CompanionPack pack = player.pack();
+            pack.clearContent();
+            pack.setItem(MAIN_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            pack.setItem(OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            joins(arena, id, player, 0);
+            Mannequin body = made.getLast().mannequin();
+            record("in its hands", worn(EquipmentSlot.MAINHAND) + ", " + worn(EquipmentSlot.OFFHAND),
+                    TOTEM + ", " + TOTEM);
+
+            survives(arena, body, "the first hit", Map.of(OFF_HAND, TOTEM));
+            survives(arena, body, "the second", Map.of());
+
+            pack.setItem(MAIN_HAND, new ItemStack(Items.BREAD, 3));
+            pack.setItem(HELMET, new ItemStack(Items.IRON_HELMET));
+            session.tick();
+            body.getItemBySlot(EquipmentSlot.MAINHAND).shrink(1);
+            body.getItemBySlot(EquipmentSlot.HEAD).setDamageValue(50);
+            session.tick();
+            recordItems("the pack once one bread was taken", pack, Map.of(HELMET, "1 iron_helmet",
+                    MAIN_HAND, "2 bread"));
+            record("in its main hand", worn(EquipmentSlot.MAINHAND), "2 bread");
+            record("wear on the pack's helmet", "" + pack.getItem(HELMET).getDamageValue(), "0");
+
+            hitsDeadly(arena, body);
+            record("alive after the third", yesNo(body.isAlive()), "no");
+            return finish(arena.level);
+        }
+
+        private void survives(Arena arena, Mannequin body, String hit, Map<Integer, String> left) {
+            hitsDeadly(arena, body);
+            record("alive after " + hit, yesNo(body.isAlive()), "yes");
+            recordItems("the pack after " + hit, player.pack(), left);
+            session.tick();
+            recordItems("the pack a tick later", player.pack(), left);
+            record("in its main hand then", worn(EquipmentSlot.MAINHAND), "nothing");
+        }
+
+        /** With no wait for the game's time between two hits. */
+        private static void hitsDeadly(Arena arena, Mannequin body) {
+            body.damageCooldownTime = 0;
+            body.hurtServer(arena.level, arena.level.damageSources().generic(), 1000.0F);
         }
     }
 
