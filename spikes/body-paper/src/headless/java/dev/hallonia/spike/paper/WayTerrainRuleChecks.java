@@ -152,8 +152,8 @@ final class WayTerrainRuleChecks {
             isNotPassed("a gate at the height of the head", AT_THE_HEAD_DX, feet);
             stands("a gate over a slab, in it", OVER_A_SLAB_DX, 1, GATES_DZ, feet + 0.5);
             stands("a gate over water, floating in the water", OVER_WATER_DX, 1, GATES_DZ, feet + 0.5);
-            across("a gate over water, into it from the land to the west", OVER_WATER_DX - 1, GATES_DZ, 1, 0, feet, true);
-            across("a gate over water, out of it to the land to the east", OVER_WATER_DX, GATES_DZ, 1, 0, feet, true);
+            across("a gate over water, into it from the land", OVER_WATER_DX - 1, GATES_DZ, 1, 0, feet, true);
+            across("a gate over water, out of it to the land", OVER_WATER_DX, GATES_DZ, 1, 0, feet, true);
             for (Material kind : METAL_DOORS) {
                 dx += 4;
                 standsNot(kind.name() + ", in it", dx, 1, 0);
