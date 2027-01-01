@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The small batch of 2026-12-31: waits by ticks, 3 GB for the check server, at 4e0584fb106c548b0d92bfc3d129bc95843cf593. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 4e0584fb106c548b0d92bfc3d129bc95843cf593
+  # the companion's pack and its hunger on NeoForge, after the fight (#545, #547), at 6e473b49854b4154c27942708319ae609f070a24. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 6e473b49854b4154c27942708319ae609f070a24
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 4e0584fb106c548b0d92bfc3d129bc95843cf593
+  RELOAD_COMMIT: 6e473b49854b4154c27942708319ae609f070a24
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

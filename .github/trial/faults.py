@@ -1,4 +1,4 @@
-# Not counted: the planted faults of the wait by the server's ticks (HAL-CHK-32, branch fix/small-1231d).
+# Not counted: planted faults of the pack's rules in the core, seen on Paper (branch feat/neoforge-body-6).
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -47,66 +47,61 @@ TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
 CUBES = "src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java"
 
 # 'run' is the Paper job that makes the start.
-LOOP = CORE + "loop/Loop.java"
-CHECKS = "src/headless/java/dev/hallonia/spike/paper/"
-BACK = CHECKS + "BackWhenAiTalksChecks.java"
-LEAVE = CHECKS + "AiLeaveChecks.java"
-COME_FIRST = 'back_when_ai_app_talks_same_tick_come_then_contact_is_one_body'
-CONTACT_FIRST = 'back_when_ai_app_talks_same_tick_contact_then_come_is_one_body'
-# The server stands still for 22 seconds from the moment the 200 are reached, so the question is not asked in the 15
-# seconds after it. In one of the two checks only: a stop of 44 seconds in a row would come near the watchdog's 60.
-STANDS_STILL = (
-    BACK, "            clock.advance(80);\n            within(this::companionAbsent,",
-    """            if (this instanceof SameTick && id().contains("come_then_contact")) {
-                java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
-                org.bukkit.Bukkit.getScheduler().runTask(JavaPlugin.getPlugin(SpikePlugin.class), () -> {
-                    clock.advance(80);
-                    begun.countDown();
-                    try {
-                        Thread.sleep(22_000L);
-                    } catch (InterruptedException stopping) {
-                        Thread.currentThread().interrupt();
-                    }
-                });
-                begun.await();
-            } else {
-                clock.advance(80);
-            }
-            within(this::companionAbsent,""")
-THREW = r"^the AI's side threw java\.lang\.IllegalStateException: the companion was not put away within 15 seconds of 200"
+PACK_RULES = CORE + "PackRules.java"
+DOOR_LINES = CORE + "PackDoorLines.java"
 
-# 'run' is the Paper job that makes the start. In the two starts that stand still other checks may change too, as they
-# run on the same server: they are listed and judge nothing.
+UPKEEP = CORE + "HungerUpkeep.java"
+GAUGE = CORE + "HungerGauge.java"
+WATCH = CORE + "HealthWatch.java"
+MEAL = CORE + "Meal.java"
 STARTS = {
-    'still-old-wait': {
+    'q1': {
         'run': 1,
         'edits': [
-            STANDS_STILL,
-            (LEAVE, "            untilTicked(holds, LIMIT_SECONDS, otherwise);",
-             "            until(holds, LIMIT_SECONDS, otherwise);"),
+            (PACK_RULES, "return companionName + \"'s pack\";", "return companionName + \"'s bag\";"),
+            (PACK_RULES, "return this == MAIN_HAND || this == OFF_HAND || wornThereByAPlayer;", "return true;"),
         ],
         'proofs': [
-            ("The server stands still, and the wait is by the clock alone as before", COME_FIRST, 'FAIL', THREW + "; wrong"),
+            ("The screen has another title", 'demo_right_click_screens', 'FAIL', r"is titled \S+'s bag, not \S+'s pack"),
+            ("An armour slot takes anything", 'pack_worn_row', 'FAIL', r"boots refused in chestplate slot: false"),
         ],
     },
-    'still': {
+    'q2': {
         'run': 2,
-        'any_exit': True,  # the stop of 22 s outlasts other checks' own waits
-        'edits': [STANDS_STILL],
+        'edits': [
+            (PACK_RULES, "isMadeFor.test(worn) && isFree.test(worn))", "isMadeFor.test(worn) && !isFree.test(worn))"),
+            (DOOR_LINES, " is too heavy to keep safely", " is heavy to keep safely"),
+        ],
         'proofs': [
-            ("The server stands still, and the wait is by its ticks too", COME_FIRST, 'PASS', r"one body, told once"),
+            ("Nothing goes on where its slot is free", 'pack_worn_row', 'FAIL', r"wearing helmet AIR"),
+            ("The owner is told another line", 'request_screen_hand_over_refused_is_whole_in_the_live_record', 'FAIL',
+             r"the owner was told that it is too heavy 0 times, not once"),
         ],
     },
-    'never-leaves': {
+    's1': {
         'run': 3,
         'edits': [
-            (LOOP, "            if (clock.nanos() - lastContactNanos < leaveAfter.toNanos()\n",
-             "            if (clock.nanos() - lastContactNanos < 1000 * leaveAfter.toNanos()\n"),
+            (UPKEEP, "            body.heal(change.healed());\n", ""),
+            (GAUGE, '? ", too hungry to sprint" : ""', '? ", hungry" : ""'),
+            (MEAL, "steps.run(() -> hunger.eat(foods.nutrition(piece), foods.saturation(piece)));", ""),
         ],
         'proofs': [
-            ("The companion is never put away", COME_FIRST, 'FAIL', THREW + r" \(the server ticked \d+ times in \d+ seconds\)"),
-            ("The companion is never put away, contact first", CONTACT_FIRST, 'FAIL',
-             THREW + r" \(the server ticked \d+ times in \d+ seconds\)"),
+            ("It never heals", 'hunger_heals_when_fed', 'FAIL', r"0\.000 health back in 30 ticks"),
+            ("The gauge says it otherwise", 'hunger_gauge', 'FAIL', r"at 6 food: 6 x COOKED_CHICKEN, [^;]*, hungry, marker"),
+            ("A meal feeds nobody", 'hunger_stew_bowl', 'FAIL', r"food 16 and saturation 7\.2: false"),
+        ],
+    },
+    's2': {
+        'run': 4,
+        'edits': [
+            (MEAL, "foods.remainderOf(piece).ifPresent(remainder -> keep(remainder, noRoom))", "foods.remainderOf(piece)"),
+            (WATCH, "            chargeHit.run();\n", ""),
+            (UPKEEP, "        hunger.respawn();\n", ""),
+        ],
+        'proofs': [
+            ("The bowl is lost", 'hunger_stew_bowl', 'FAIL', r"bowls in the pack 0"),
+            ("A hit costs nothing", 'hunger_hit_cost', 'FAIL', r"cactus \([^)]*\): lost [0-9.]+ health, exhaustion 0\.000"),
+            ("It comes back as hungry as it died", 'hunger_after_return', 'FAIL', r"back: true, food 3, "),
         ],
     },
 }
@@ -233,7 +228,7 @@ def one_start(root, out, name, start, counted, say):
         # The judge says nothing of a check that passed.
         told = judged.count(JUDGED[wanted].format(check)) if wanted in JUDGED else 1
         # A start whose checks must all pass ends well; one with a check that must fail does not.
-        shown = (((status != 0) == (wanted != "PASS") or start.get("any_exit")) and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
+        shown = ((status != 0) == (wanted != "PASS") and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
                  and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
             + ("" if shown else f"; the judge's line {told} time(s); detail: {cells[3][:1200]}"))
