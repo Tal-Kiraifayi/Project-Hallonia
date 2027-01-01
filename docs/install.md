@@ -187,8 +187,11 @@ At this commit:
 
 The server's log has one line for it: `HALLONIA|error|<code>|<where>|<cause>|do: <what to do>`. Do what it says after
 `do:`. With a code other than `unknown` the cause is known, and no stack trace is needed. `unknown` is anything else:
-its stack trace is in the log once, beside the line. Every code is in one table in the code,
-[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java). (Hypothesis: no server has run this yet.)
+its stack trace is in the log once, near the line. The line is a warning or an error of the log, never information.
+Every code is in one table in the code,
+[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java). (Tested on Paper in server run 192,
+2027-01-01: the lines `unknown`, of a join, and `body-refused`. Hypothesis: that they are warnings, `earlier-body`, and
+the line of a server of another version, where a method is missing.)
 
 ## Report a fault
 

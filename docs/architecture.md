@@ -183,7 +183,9 @@ The known errors that keep a companion away are one table,
 sentence and the known-issues row. The log's line, what the AI app is told (`Answers.because`) and the owner's sentence
 all come from the row. The closest things there were each hold one part: `Reading.Cause` two codes (the table takes its
 codes from there), `JoinLines` the sentences (the table calls them), `ThrownCauses` the fingerprint of a throw with no row
-(the table's `unknown` uses it), and `Outcome` the answers to an order. `CompanionSession` tells its listener of a login
+(the table's `unknown` uses it), and `Outcome` the answers to an order. An error's line is a warning in the server's log
+on both platforms, and what was thrown goes there as an error with its stack trace: one rule in the core,
+[LevelledLog](../core/src/main/java/dev/hallonia/spike/core/LevelledLog.java), given each platform's logger. `CompanionSession` tells its listener of a login
 that got no companion (`didNotCome`), and that its owner left (`leftWithNobody`).
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
