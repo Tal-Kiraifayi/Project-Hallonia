@@ -198,8 +198,9 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
 
     /**
      * @platform.neoforge jump-when-blocked: The game's horizontalCollision is public (jump_full_block reads it), but
-     *     the companion jumps when the core's steering says so, which goes by headway on both platforms; setJumping(true)
-     *     has the game's own aiStep jump, or swim up in water. Hypothesis: follow_jumps_a_step has not run on a server.
+     *     the companion jumps when the core's steering says so, which goes by headway on both platforms;
+     *     setJumping(true) has the game's own aiStep jump, or swim up in water. Hypothesis: follow_jumps_a_step
+     *     has not run on a server.
      */
     @Override
     public void jump(boolean jumps) {

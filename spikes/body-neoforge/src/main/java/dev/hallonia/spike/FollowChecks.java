@@ -440,8 +440,9 @@ final class FollowChecks {
 
         @Override
         public String claim() {
-            return "Fenced in with its owner walked off, the companion stands without jumping and its owner is told once;"
-                    + " a fence taken out, it comes; fenced in again after reaching its owner, its owner is told again";
+            return "Fenced in with its owner walked off, the companion stands without jumping and its owner is told"
+                    + " once; a fence taken out, it comes; fenced in again after reaching its owner, its owner is told"
+                    + " again";
         }
 
         @Override
@@ -609,8 +610,8 @@ final class FollowChecks {
 
         @Override
         public String claim() {
-            return "When the companion's tick throws before it walks, its body comes to rest within half a block instead"
-                    + " of walking on; when the throwing stops, it follows again";
+            return "When the companion's tick throws before it walks, its body comes to rest within half a block"
+                    + " instead of walking on; when the throwing stops, it follows again";
         }
 
         @Override

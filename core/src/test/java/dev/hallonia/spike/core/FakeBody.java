@@ -6,8 +6,9 @@ import java.util.Optional;
 
 /**
  * A fake body for the tests ({@link BodyLife}, {@link SteeredBody}, {@link BodyPose}): in the world, alive, standing
- * and at 20 health when made, as a mannequin is, the most it can have. What is done to it is written into the list it is
- * given, in order, beside what the rest of the test writes there; a pose set is not written, as the pose rule logs it.
+ * and at 20 health when made, as a mannequin is, the most it can have. What is done to it is written into the list it
+ * is given, in order, beside what the rest of the test writes there; a pose set is not written, as the pose rule logs
+ * it.
  * It is on the ground. Walking does not move it: what walks it is kept apart ({@link #walks}), until it is stopped, and
  * so is which way it was turned. Its age stands still unless the test lets it live a tick ({@link #lives}).
  */

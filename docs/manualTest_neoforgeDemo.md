@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 21 |
+| Not run | 22 |
 | Retired | 0 |
-| **Total** | **21** |
+| **Total** | **22** |
 
 ## How to keep this file
 
