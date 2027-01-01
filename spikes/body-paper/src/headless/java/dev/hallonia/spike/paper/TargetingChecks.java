@@ -234,7 +234,7 @@ final class TargetingChecks {
          * across from the mannequin before it (see the README).
          *
          * @platform.paper phantom-scene: Entity#teleport and EntityEquipment#setHelmet. Tested.
-         * @platform.neoforge phantom-scene: No check; the NeoForge spike has no phantom scene.
+         * @platform.neoforge phantom-scene: The same id, in an arena open to the sky; it starts 8 blocks up, not 13.
          */
         private static void startInTheSky(Phantom phantom) {
             phantom.teleport(phantom.getLocation().add(0, PHANTOM_START_UP, 0));
