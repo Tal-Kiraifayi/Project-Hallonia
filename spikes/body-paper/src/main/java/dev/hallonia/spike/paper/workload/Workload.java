@@ -32,18 +32,19 @@ import java.util.function.Supplier;
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
  * the piece of work in hand to be finished, and the backlog of errands set aside. This raises the companion's
  * events (a new order, their owner more than 16 blocks away, an errand ended, time passed), asks the companion events
- * table ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer. Not every row drives what the
- * companion does yet:
+ * table ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer:
  * <ul>
  *   <li>Rows 1, 2 and 4 are decided by the table and carried out here: a new order goes to the triage table
  *       ({@link Triage}), which weighs it against the job in hand; the owner walking off in the middle of a tree or a
  *       plot sets the job aside as it is, like a follow order, and nothing takes it up again by itself; when an errand
  *       ends, the errand waiting for it starts.</li>
- *   <li>Rows 3 and 3a are carried out by the gathering errands' own owner-far stop, which ends the errand with its
- *       stop line and tally; here the errand's tick simply runs.</li>
- *   <li>Rows 5 and 5a are carried out by the idle ticks ({@link #idle}), once an errand has ended: the oldest waiting
- *       job near the owner is taken up, until none is left, and the owner hears once of each one out of range. Their
- *       conditions still live in {@code takeUpWaiting}.</li>
+ *   <li>Row 3 stops the job for good: the errand is told to stop ({@link Errand#stopForOwnerFar}), and a gathering
+ *       errand does so with its stop line and tally. Row 3a runs the errand's tick, where its own rule decides: a
+ *       gathering errand finishes the unit it has begun and begins no other.</li>
+ *   <li>Rows 5 and 5a set the working off of the backlog going when an errand has ended, and are carried out by the
+ *       idle ticks that follow ({@link #idle}). Each asks the table again, as the owner may have moved: on row 5 the
+ *       oldest waiting job near the owner is taken up, on row 5a none is, and on both the owner hears once of each one
+ *       out of range.</li>
  *   <li>Rows 6 and 13 are acted on from the table's answer, and so is row 14 for every event except an order: whatever
  *       the table answers for an ended errand that is not rows 4 to 5a, for time passed, and for the owner far that is
  *       not rows 2 to 3a, is handed as it is to the one route that says who is asked ({@link Escalate},
@@ -66,9 +67,9 @@ import java.util.function.Supplier;
  * errands alike, before the table is asked.
  *
  * <p>Four conditions about this work still live here, not in the table: the "unit done, next waits" branch of
- * {@link #work}, which finishes the triage table's FINISH_UNIT_THEN_START; "near" and "told once" in
- * {@code takeUpWaiting}; ending the working off of the backlog when it is empty; and the room check in
- * {@code setAsideOrStop}, which stops the job for good when the backlog is full.
+ * {@link #oneTick}, which finishes the triage table's FINISH_UNIT_THEN_START; "told once" in {@code tellOutOfRange};
+ * ending the working off of the backlog when it is empty; and the room check in {@code setAsideOrStop}, which stops the
+ * job for good when the backlog is full.
  *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
  * the table does not know, is answered as not weighed, never guessed at. Whoever gave the order escalates it: the owner
@@ -301,15 +302,38 @@ public final class Workload implements WorkView {
         return new WorkOutcome(Outcome.STARTED, effects);
     }
 
-    /** One tick of work on the errand in hand. Call only with one in hand. */
+    /**
+     * One tick of work on the errand in hand. Call only with one in hand. On each tick its owner is more than the leash
+     * away the event OWNER_FAR is raised, and the table's answer carried out (E-06 rows 2, 3 and 3a).
+     */
     public void work() {
         Worker worker = currentWorker.get();
-        if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
+        if (!WorkArea.ownerIsFar(worker)) {
+            oneTick(worker, current::work);
             return;
         }
+        CompanionEvents.Decision decision = ask(Event.OWNER_FAR);
+        switch (decision) {
+            case SET_JOB_ASIDE -> setJobAsideForOwnerFar(worker);
+            case STOP_JOB_FOR_GOOD -> oneTick(worker, this::stopJobForOwnerFar);
+            case CARRY_ON -> oneTick(worker, current::work);
+            // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state). Were
+            // one to come, it goes to the route as it is (row 14), and the errand's own rule decides, as on row 3a.
+            default -> {
+                escalate.escalated(decision, Escalation.Raised.of(Event.OWNER_FAR));
+                oneTick(worker, current::work);
+            }
+        }
+    }
+
+    /**
+     * The errand in hand gets its tick, or is stopped on it: {@code step} does which, and gives how the errand ended if
+     * it did. What follows is the same for both.
+     */
+    private void oneTick(Worker worker, Function<Worker, Optional<EventDetail.GoalFinished>> step) {
         Optional<EventDetail.GoalFinished> ended;
         try {
-            ended = current.work(worker);
+            ended = step.apply(worker);
         } catch (RuntimeException broken) {
             if (current.threw()) {
                 stopForGoingWrong(worker, broken);
@@ -356,13 +380,27 @@ public final class Workload implements WorkView {
     }
 
     /**
-     * With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. This
-     * carries out E-06 rows 5 and 5a over the ticks after an errand ended, as the owner comes near each waiting job.
+     * With no errand in hand: works off the backlog, if it is doing so. This carries out E-06 rows 5 and 5a over the
+     * ticks after an errand ended: each tick asks the table, by where the owner is now, and does what it answers.
      */
     public void idle() {
         Worker worker = currentWorker.get();
-        if (workingOffBacklog) {
-            takeUpWaiting(worker, false);
+        if (!workingOffBacklog) {
+            return;
+        }
+        if (backlog.isEmpty()) {
+            workingOffBacklog = false;
+            return;
+        }
+        switch (ask(Event.ERRAND_ENDED)) {
+            case TAKE_UP_OLDEST_NEAR -> {
+                tellOutOfRange(false);
+                takeUpOldestNear(worker);
+            }
+            case WAIT_FOR_OWNER_NEAR -> tellOutOfRange(false);
+            // No other answer comes while a job waits and no new errand does (CompanionEventsTest). Were one to come,
+            // nothing is taken up or told, and the table is not asked again until the next errand ends.
+            default -> workingOffBacklog = false;
         }
     }
 
@@ -392,11 +430,11 @@ public final class Workload implements WorkView {
             tellOwner(lines.busyWith(current.inHand().orElseThrow()));
             return WorkOutcome.of(Outcome.BUSY);
         }
-        TakenUp taken = takeUpWaiting(worker, true);
-        if (!taken.tookOne()) {
+        int toldOutOfRange = tellOutOfRange(true);
+        if (!takeUpOldestNear(worker)) {
             return WorkOutcome.of(Outcome.WAITING_OUT_OF_RANGE);
         }
-        return new WorkOutcome(Outcome.RESUMED, Collections.nCopies(taken.toldOutOfRange(), Effect.TOLD_OUT_OF_RANGE));
+        return new WorkOutcome(Outcome.RESUMED, Collections.nCopies(toldOutOfRange, Effect.TOLD_OUT_OF_RANGE));
     }
 
     /** {@code /companion backlog}: what waits, oldest first, with the place of any piece of work left half done. */
@@ -484,38 +522,38 @@ public final class Workload implements WorkView {
         return weighed;
     }
 
+    /** E-06 row 2: the job is set aside, with any errand that waited for it; nothing takes them up by itself. */
+    private void setJobAsideForOwnerFar(Worker worker) {
+        setAsideOrStop(worker, lines::setAsideOwnerFar);
+        setAsideNext(worker);
+        workingOffBacklog = false;
+        carryOutWhatWaits();
+    }
+
     /**
-     * The event OWNER_FAR, raised on each tick its owner is more than the leash away (E-06 rows 2, 3 and 3a). True if
-     * the job was set aside; false if the errand's tick is to run.
+     * E-06 row 3: the job is stopped for good, by the errand's own stop for a far owner, with its stop line and tally.
+     * Only the gathering errands can be mid-unit, and both have one, so in play no other is stopped here; one without
+     * is ended here, and its owner told. Empty if the errand could not stop on this tick.
      */
-    private boolean jobSetAsideForOwnerFar(Worker worker) {
-        CompanionEvents.Decision decision = ask(Event.OWNER_FAR);
-        return switch (decision) {
-            case SET_JOB_ASIDE -> {
-                setAsideOrStop(worker, lines::setAsideOwnerFar);
-                setAsideNext(worker);
-                workingOffBacklog = false;
-                carryOutWhatWaits();
-                yield true;
-            }
-            // Row 3 is carried out by handing the tick to the errand: its own owner-far stop, first in its tick, ends it
-            // for good with its stop line and tally. Only GatherWood and HarvestCrops can be mid-unit, and both have it.
-            case STOP_JOB_FOR_GOOD -> false;
-            // Row 3a: the errand's own rule decides.
-            case CARRY_ON -> false;
-            // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state). Were one
-            // to come, it goes to the route as it is (row 14), and the errand's tick runs as it did before the table.
-            default -> {
-                escalate.escalated(decision, Escalation.Raised.of(Event.OWNER_FAR));
-                yield false;
+    private Optional<EventDetail.GoalFinished> stopJobForOwnerFar(Worker worker) {
+        Errand stopped = current.inHand().orElseThrow();
+        return switch (stopped.stopForOwnerFar(worker)) {
+            case STOPPED -> Optional.of(current.finished());
+            case NOT_NOW -> Optional.empty();
+            case NONE_OF_ITS_OWN -> {
+                tellOwner(lines.stoppedOwnerFar(stopped));
+                current.endEarly(worker);
+                yield Optional.of(new EventDetail.GoalFinished(stopped.name(), EventDetail.ReasonCode.OWNER_FAR,
+                        lines.ownerIsFar(), stopped.progress()));
             }
         };
     }
 
     /**
-     * The event ERRAND_ENDED, raised once each time an errand ends by its own tick (E-06 rows 4 to 6). A full pack's
-     * ending is followed by the owner's full-pack line first, whatever the table answers: its stop line has just been
-     * told (the loop contract, W4: the line follows the stop line). A follow or hold that waited for the plot, the
+     * The event ERRAND_ENDED, raised once each time an errand ends by its own tick or is stopped for a far owner (E-06
+     * rows 4 to 6), and asked again by {@link #idle} while the backlog is worked off. A full pack's ending is followed
+     * by the owner's full-pack line first, whatever the table answers: its stop line has just been told (the loop
+     * contract, W4: the line follows the stop line). A follow or hold that waited for the plot, the
      * first in line, is obeyed before the table is asked, so that the errand that waited is set aside; what was asked
      * after it comes after the table's answer. Each step is carried out whether or not one before it threw, as in
      * {@link #carryOutWhatWaits}: with no errand in hand, nothing would come back for what is left.
@@ -538,7 +576,7 @@ public final class Workload implements WorkView {
         CompanionEvents.Decision decision = ask(Event.ERRAND_ENDED);
         switch (decision) {
             case START_NEXT -> startNext(worker);
-            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()).
+            // Rows 5 and 5a are carried out on the idle ticks that follow, each asking the table again (idle()).
             // After a follow or hold they are not, as with one given with no errand in hand.
             case TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR -> workingOffBacklog = !obeyed;
             // Row 6, and any answer no row gave: the route says who is asked. Row 6 leaves the working off of the backlog
@@ -570,16 +608,12 @@ public final class Workload implements WorkView {
         current.start(starting, worker);
     }
 
-    /** How many waiting jobs too far away the owner was told of, and whether one near them was taken up. */
-    private record TakenUp(int toldOutOfRange, boolean tookOne) {
-    }
-
     /**
-     * Takes up the oldest waiting job near the owner. Of each one too far away the owner hears once, or always if they
-     * asked. A line that could not be told counts as that once: tried again it would fail, and be logged, on every idle
-     * tick. {@code /companion resume} and {@code /companion backlog} tell it whenever the owner asks.
+     * Of each waiting job too far away the owner hears once, or always if they asked. A line that could not be told
+     * counts as that once: tried again it would fail, and be logged, on every idle tick. {@code /companion resume} and
+     * {@code /companion backlog} tell it whenever the owner asks. Returns how many they were told of.
      */
-    private TakenUp takeUpWaiting(Worker worker, boolean asked) {
+    private int tellOutOfRange(boolean asked) {
         int told = 0;
         for (WaitingJob job : backlog.waiting()) {
             if (!job.isNear(owner) && (asked || !job.ownerToldWhereItWaits())) {
@@ -588,6 +622,11 @@ public final class Workload implements WorkView {
                 told++;
             }
         }
+        return told;
+    }
+
+    /** Takes up the oldest waiting job near the owner. False, and nothing done, if none is near them. */
+    private boolean takeUpOldestNear(Worker worker) {
         Optional<WaitingJob> taken = backlog.takeOldest(job -> job.isNear(owner));
         taken.ifPresent(job -> {
             current.takeUp(job.errand(), worker);
@@ -596,7 +635,7 @@ public final class Workload implements WorkView {
         if (backlog.isEmpty()) {
             workingOffBacklog = false;
         }
-        return new TakenUp(told, taken.isPresent());
+        return taken.isPresent();
     }
 
     /**

@@ -7,6 +7,7 @@ import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.CompanionRecord;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
@@ -117,7 +118,7 @@ final class PutAwayChecks {
             "Ranger's pack is full: what was left of their meal is on the ground beside you.";
     private static final String MEAL_KEPT =
             "Ranger's pack is full: what was left of their meal could not be put anywhere: they keep it.";
-    private static final String UNLOADED = "unloaded with its chunk";
+    private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
     private static final int START_AT = 5;
     /** A slot in the middle of the pack, for an item with a name of its own. */
     private static final int NAMED_SLOT = 17;

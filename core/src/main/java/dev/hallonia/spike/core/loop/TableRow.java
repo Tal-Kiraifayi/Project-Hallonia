@@ -17,13 +17,14 @@ import java.util.Optional;
  *       ({@link #triaged})</td><td>The order is carried out by that answer</td></tr>
  *   <tr><td>2</td><td>One when the job is set aside for a far owner</td><td>Carried out by the workload on that
  *       answer, in the same tick</td></tr>
- *   <tr><td>3</td><td>None</td><td>The job is stopped by the gathering errand's own stop for a far owner, which stops
- *       it whatever the table answers: a line would claim a decision the table did not make</td></tr>
+ *   <tr><td>3</td><td>None yet</td><td>One {@code stop_job_for_good} line, when the job has stopped, is Proposed. The
+ *       job is stopped on the table's answer since issue 122; before, the errand stopped it whatever the table
+ *       answered</td></tr>
  *   <tr><td>3a</td><td>None</td><td>Asked on every tick the owner is far (criterion 9)</td></tr>
  *   <tr><td>4</td><td>One each time the next errand is started</td><td>Carried out by the workload on that answer,
  *       in the same tick</td></tr>
- *   <tr><td>5, 5a</td><td>None</td><td>Carried out on the idle ticks that follow, which measure again where the owner
- *       and the waiting jobs are, so what the companion does can differ from the answer the table gave</td></tr>
+ *   <tr><td>5, 5a</td><td>None</td><td>Carried out on the idle ticks that follow, each of which asks the table again,
+ *       as the owner may have moved: a line for each answer would be one a tick</td></tr>
  *   <tr><td>6, 13</td><td>None</td><td>With an AI driving the companion, their decision is the {@code event_made}
  *       line, of tier 1; with none, they do nothing</td></tr>
  *   <tr><td>14</td><td>With an AI driving the companion, none: the {@code event_made} line. With none, one when an

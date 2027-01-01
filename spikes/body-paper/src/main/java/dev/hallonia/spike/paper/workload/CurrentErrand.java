@@ -67,14 +67,19 @@ final class CurrentErrand {
      * it, and its {@link Errand#ending}.
      */
     Optional<EventDetail.GoalFinished> work(Worker worker) {
-        if (errand.tick(worker)) {
-            return Optional.empty();
-        }
+        return errand.tick(worker) ? Optional.empty() : Optional.of(finished());
+    }
+
+    /**
+     * The errand in hand has ended, by its own tick or its own stop for a far owner: it is dropped, and how it ended is
+     * handed back. Call only then, as its {@link Errand#ending} is asked.
+     */
+    EventDetail.GoalFinished finished() {
         Errand ended = errand;
         hold(null);
         say.accept("errand finished: " + ended.name());
         ErrandEnding ending = ended.ending();
-        return Optional.of(new EventDetail.GoalFinished(ended.name(), ending.code(), ending.reason(), ending.tally()));
+        return new EventDetail.GoalFinished(ended.name(), ending.code(), ending.reason(), ending.tally());
     }
 
     void pause(Worker worker) {

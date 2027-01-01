@@ -29,7 +29,11 @@ public final class CompanionEvents {
         NEW_ORDER,
         /** The owner is more than 16 blocks from the companion, or in another world. Raised only with an errand in hand. */
         OWNER_FAR,
-        /** The errand in hand has just ended. */
+        /**
+         * The errand in hand has just ended; asked again on each idle tick after it while jobs wait to be worked off,
+         * as the owner's place, and so which of rows 5 and 5a matches, can change from tick to tick. A
+         * {@code /companion resume} with no job near the owner starts that asking too, with no errand ended.
+         */
         ERRAND_ENDED,
         /** The interval of open point e has run out with no event delivered to the AI (row 13). */
         TIME_PASSED
@@ -74,15 +78,18 @@ public final class CompanionEvents {
         USE_TRIAGE,
         /** Put the job in hand on the backlog as it is, and any errand waiting for it too, and wait. */
         SET_JOB_ASIDE,
-        /** Stop the job in hand for good, telling the owner with the tally. */
+        /** Stop the job in hand for good, whatever the errand's own rules say, telling the owner with the tally. */
         STOP_JOB_FOR_GOOD,
-        /** Go on: the errand's own rules decide what the owner's distance means for it. */
+        /**
+         * Go on: the errand's own rules decide what the owner's distance means for it. A gathering errand finishes the
+         * unit it has begun and then stops; crafting and smelting go on.
+         */
         CARRY_ON,
         /** Start the errand that waited for the one that ended. */
         START_NEXT,
-        /** Take up the oldest waiting job near the owner. */
+        /** Take up the oldest waiting job near the owner, telling the owner once of each one out of range. */
         TAKE_UP_OLDEST_NEAR,
-        /** Work off the backlog as the owner comes near each job, telling the owner once of each one out of range. */
+        /** Take up nothing now: wait for the owner to come near a job, telling them once of each one out of range. */
         WAIT_FOR_OWNER_NEAR,
         /** Escalate: "goal finished" (row 6). */
         ESCALATE_GOAL_FINISHED,

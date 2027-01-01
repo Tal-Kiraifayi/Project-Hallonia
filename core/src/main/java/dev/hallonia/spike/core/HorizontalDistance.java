@@ -4,7 +4,7 @@ package dev.hallonia.spike.core;
  * How far apart two places are straight across, their height not asked. Following ({@link Steering}), the plugin's
  * leash, the rule of where a companion appears when their owner joins ({@link JoinRule}) and the cells near a place
  * ({@link NearbyCells}) measure with it. The work area's tree and crop searches ({@code Tree}, {@code Crops}) count
- * block columns by the same measure in code of their own.
+ * block columns by the same measure in {@link DiscColumns}.
  */
 public final class HorizontalDistance {
     private HorizontalDistance() {

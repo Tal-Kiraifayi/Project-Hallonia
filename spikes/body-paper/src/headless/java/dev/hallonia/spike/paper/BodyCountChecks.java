@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.FuelRule;
+import dev.hallonia.spike.core.HealthWatch;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.paper.body.CompanionBody;
 import dev.hallonia.spike.paper.body.Skins;
@@ -38,7 +40,7 @@ final class BodyCountChecks {
     /** About 7 seconds, as the area unloaded while a tester respawned in play. */
     private static final int SEVEN_SECONDS = 140;
     private static final int WATCH_AFTER_BACK = 30;
-    private static final String UNLOADED = "unloaded with its chunk";
+    private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
     /** The tick the hurt scene sets its body's health, before its area is let go. */
     private static final int HURT_AT = 10;
     /** Half of a mannequin's 20, set by the check as damage would leave it. */
@@ -267,7 +269,7 @@ final class BodyCountChecks {
         }
 
         private long tookSinceMade() {
-            return saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith("took")).count();
+            return saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith(HealthWatch.TOOK_PREFIX)).count();
         }
 
         private Outcome finish(Outcome outcome) {
@@ -662,7 +664,7 @@ final class BodyCountChecks {
             if (cameAt < 0 || tick < cameAt + WATCH_AFTER_COME) {
                 return null;
             }
-            long took = saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith("took")).count();
+            long took = saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith(HealthWatch.TOOK_PREFIX)).count();
             String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d, health %.1f; come at tick %d:"
                     + " brought %b, new body's health as it was made %.1f; \"took\" lines since it was made: %d; log: %s", GONE_AT,
                     wentAt, wentHealth, cameAt, brought, newHealth, took, log());

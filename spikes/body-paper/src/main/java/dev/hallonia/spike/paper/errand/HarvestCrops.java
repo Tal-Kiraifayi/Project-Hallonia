@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.work.Errand;
@@ -13,6 +14,7 @@ import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.workload.Workload;
 import dev.hallonia.spike.paper.world.Crops;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
@@ -125,7 +126,7 @@ public final class HarvestCrops implements Errand {
 
     @Override
     public String orderWord() {
-        return "gather";
+        return TypedWord.GATHER.wire();
     }
 
     /** The order's kind and how many plants are wanted, as the decision log writes them. */
@@ -154,7 +155,7 @@ public final class HarvestCrops implements Errand {
             return Optional.empty();
         }
         return Optional.of(new PartDone("the " + describe().replace(" at ", " plot at "), "is harvested and not planted again",
-                middleOf(plot), true));
+                Workplaces.middleOf(plot), true));
     }
 
     @Override
@@ -163,7 +164,9 @@ public final class HarvestCrops implements Errand {
             // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
             return true;
         }
-        if (WorkArea.ownerIsFar(worker)) {
+        // Its own rule (E-06, row 3a): far from its owner it begins nothing. A plot it has harvested it plants;
+        // whether a far owner stops it before that is the events table's to say (stopForOwnerFar).
+        if (WorkArea.ownerIsFar(worker) && partDone().isEmpty()) {
             return stop(worker, Stop.OWNER_FAR);
         }
         stepTicks++;
@@ -176,6 +179,16 @@ public final class HarvestCrops implements Errand {
             case HARVEST -> harvest(worker);
             case COLLECT -> collect(worker);
         };
+    }
+
+    /** As at the start of a {@link #tick}, what lies in reach is picked up first, so that the tally counts it. */
+    @Override
+    public OwnerFarStop stopForOwnerFar(Worker worker) {
+        if (!pickup.tick(worker)) {
+            return OwnerFarStop.NOT_NOW;
+        }
+        stop(worker, Stop.OWNER_FAR);
+        return OwnerFarStop.STOPPED;
     }
 
     @Override
@@ -210,7 +223,7 @@ public final class HarvestCrops implements Errand {
             return stop(worker, Stop.NO_CROP, noCropLeft(refusedPlots.stream().anyMatch(Crops::isRipe)));
         }
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
-        walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
+        walk = new WalkToSpot(Workplaces.middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
     }
@@ -290,7 +303,7 @@ public final class HarvestCrops implements Errand {
 
     /** Walks to what dropped, nearest first, then plants the plot again and looks for the next plant. */
     private boolean collect(Worker worker) {
-        List<Item> lying = drops.lyingNear(worker, middleOf(plot));
+        List<Item> lying = drops.lyingNear(worker, Workplaces.middleOf(plot));
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(drops::giveUp);
             worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
@@ -359,10 +372,6 @@ public final class HarvestCrops implements Errand {
     private String describe() {
         return Toolbelt.name(new ItemStack(Crops.seedFor(crop))).replace("_seeds", "") + " at "
                 + plot.getX() + " " + plot.getY() + " " + plot.getZ();
-    }
-
-    private static Location middleOf(Block block) {
-        return block.getLocation().add(0.5, 0.0, 0.5);
     }
 
     private void go(Step next) {

@@ -14,6 +14,10 @@ import java.util.function.Predicate;
  * @param <F> the platform's own {@link Foe}
  */
 public final class Fight<F extends Foe> {
+    /** The log lines start with these; the headless checks match by them. */
+    public static final String OPPONENT_PREFIX = "opponent ";
+    public static final String NO_OPPONENT = "no opponent";
+    public static final String STRUCK_PREFIX = "struck ";
     private static final double STRIKE_REACH = 3.0;
     private static final double NOTICE_RANGE = 10.0;
     private static final double MELEE_DISTANCE = 1.5;
@@ -86,8 +90,8 @@ public final class Fight<F extends Foe> {
             return;
         }
         opponent = attacker;
-        say.accept(attacker.map(mob -> String.format(Locale.ROOT, "opponent %s at %.1f blocks", mob.kind(),
-                mob.distance())).orElse("no opponent"));
+        say.accept(attacker.map(mob -> String.format(Locale.ROOT, OPPONENT_PREFIX + "%s at %.1f blocks", mob.kind(),
+                mob.distance())).orElse(NO_OPPONENT));
     }
 
     /**
@@ -121,7 +125,7 @@ public final class Fight<F extends Foe> {
         if (attacker.health() < healthBefore) {
             onHurt.run();
         }
-        say.accept(String.format(Locale.ROOT, "struck %s for %.1f, it has %.1f left", attacker.kind(), damage,
+        say.accept(String.format(Locale.ROOT, STRUCK_PREFIX + "%s for %.1f, it has %.1f left", attacker.kind(), damage,
                 attacker.health()));
     }
 }

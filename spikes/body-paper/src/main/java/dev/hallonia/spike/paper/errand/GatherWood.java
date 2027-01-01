@@ -2,11 +2,12 @@ package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.AskedOnce;
-import dev.hallonia.spike.core.Compass;
+import dev.hallonia.spike.core.Bearing;
 import dev.hallonia.spike.core.LogTally;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.work.Errand;
@@ -15,7 +16,6 @@ import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.workload.Workload;
-import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -139,7 +139,7 @@ public final class GatherWood implements Errand {
 
     @Override
     public String orderWord() {
-        return "gather";
+        return TypedWord.GATHER.wire();
     }
 
     /** The order's kind and how many logs are wanted, as the decision log writes them. */
@@ -177,7 +177,9 @@ public final class GatherWood implements Errand {
             // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
             return true;
         }
-        if (WorkArea.ownerIsFar(worker)) {
+        // Its own rule (E-06, row 3a): far from its owner it begins nothing. A tree it has cut into it finishes;
+        // whether a far owner stops it before that is the events table's to say (stopForOwnerFar).
+        if (WorkArea.ownerIsFar(worker) && partDone().isEmpty()) {
             return stop(worker, Stop.OWNER_FAR);
         }
         // Asked as a tree was left too, but an item refused since then, or before the first, counts as well.
@@ -190,6 +192,16 @@ public final class GatherWood implements Errand {
             case WORK -> work(worker);
             case COLLECT -> collect(worker);
         };
+    }
+
+    /** As at the start of a {@link #tick}, what lies in reach is picked up first, so that the tally counts it. */
+    @Override
+    public OwnerFarStop stopForOwnerFar(Worker worker) {
+        if (!pickup.tick(worker)) {
+            return OwnerFarStop.NOT_NOW;
+        }
+        stop(worker, Stop.OWNER_FAR);
+        return OwnerFarStop.STOPPED;
     }
 
     @Override
@@ -250,8 +262,9 @@ public final class GatherWood implements Errand {
             return Stop.NO_TREE.reason;
         }
         Location foot = nearest.standPoint();
-        int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, foot));
-        String way = Compass.way(foot.getX() - owner.getX(), foot.getZ() - owner.getZ());
+        Bearing bearing = Bearing.of(owner.getX(), owner.getZ(), foot.getX(), foot.getZ());
+        int blocks = bearing.blocks();
+        String way = bearing.way();
         worker.say().accept("nearest tree it could cut: the " + nearest.describe() + ", " + blocks + " blocks " + way + " of its owner");
         return Stop.NO_TREE.reason.and("The nearest they can see is " + Article.of(nearest.kindForOwner()) + " "
                 + blocks + " blocks to the " + way);
