@@ -1913,6 +1913,11 @@ too far away"; `come` is asked first, since with its body unloaded far off it is
 behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather.
 `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
 
+The mod has two commands, `/companion follow` and `/companion hold` (the owner, 2026-12-31), in its
+[CompanionCommands](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/CompanionCommands.java). Both platforms ask
+the core whether an order is taken and what the owner is told if not (`BodyPresence.whyNoOrderIsTaken`). Hypothesis until
+a server has run the mod's.
+
 ```mermaid
 classDiagram
     class CompanionCommand {

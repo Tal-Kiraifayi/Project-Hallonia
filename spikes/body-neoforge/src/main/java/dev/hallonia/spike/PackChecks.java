@@ -106,6 +106,11 @@ final class PackChecks {
             told.add(line.getString());
         }
 
+        /** The lines they were told, in order. */
+        List<String> told() {
+            return List.copyOf(told);
+        }
+
         boolean hasAScreen() {
             return containerMenu != inventoryMenu;
         }

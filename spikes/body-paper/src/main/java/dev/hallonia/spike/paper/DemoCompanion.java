@@ -415,6 +415,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return presence.presence();
     }
 
+    /** What their owner is told when they take no typed order now; empty if they take one. */
+    Optional<String> whyNoOrderIsTaken() {
+        return presence.whyNoOrderIsTaken();
+    }
+
     /** The name they were given when they were made. */
     @Override
     public String name() {
