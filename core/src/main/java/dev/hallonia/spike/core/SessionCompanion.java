@@ -329,8 +329,8 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         }
 
         /**
-         * A new steering and a fight with nobody yet, then the platform's part and what it wears, in that order, so that
-         * a platform that throws leaves a companion that can walk. That throw is not caught here.
+         * A new steering and a fight with nobody yet, then the platform's part and what it wears, in that order, so
+         * that a platform that throws leaves a companion that can walk. That throw is not caught here.
          */
         @Override
         public void bodyMade(B body) {

@@ -21,12 +21,15 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.slf4j.Logger;
 
 /**
@@ -50,8 +53,8 @@ import org.slf4j.Logger;
  *     asked every 20th server tick from the ServerTickEvent the mod already listens to, on the server thread.
  * @platform.neoforge ai-leave: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. Putting a companion away while its owner is still on the server
- *     would be the session's own ({@link CompanionSession#putAway}); the mod's companion closes no screen and ends no
- *     meal for it yet.
+ *     would be the session's own ({@link CompanionSession#putAway}); the mod's companion shuts its pack for
+ *     it, and has no meal to end yet.
  * @platform.neoforge ai-return: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. A companion put away is brought back by the session's own
  *     {@link CompanionSession#comeBack}, as the AI app's contact asks for it; the mod has no AI loop to ask.
@@ -91,8 +94,12 @@ public final class SpikeMod {
     private static final HeldBodies HELD_BODIES = new HeldBodies();
     private static SpikeRun run;
 
-    /** Reads the mode once, as the mod loads, and registers what that mode needs and nothing else. */
+    /**
+     * Reads the mode once, as the mod loads, and registers what that mode needs, and the packs' attachment in every
+     * mode: NeoForge drops a player's attachment it has no type for, and with it a pack, at their next save.
+     */
     public SpikeMod(IEventBus modBus) {
+        registerPacks(modBus);
         String mode = System.getProperty(MODE_PROPERTY, "");
         switch (mode) {
             case DEMO -> startDemo(modBus);
@@ -102,21 +109,30 @@ public final class SpikeMod {
         }
     }
 
+    private static void registerPacks(IEventBus modBus) {
+        DeferredRegister<AttachmentType<?>> types =
+                DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, MOD_ID);
+        types.register("companion_pack", () -> CompanionPack.ON_ITS_OWNER);
+        types.register(modBus);
+    }
+
     /**
-     * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors, the
-     * monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and nothing else. It
-     * says that it has started once the server has, as only then the attack damage can be read back.
+     * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and on their
+     * companions, the monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and
+     * nothing else. It says that it has started once the server has, as only then the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
         registerBodyEntry();
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         CompanionDoors doors = RunningServer.doors(LOGGER::info);
+        CompanionPacks packs = new CompanionPacks(COMPANION_NAME);
         SessionListener<ModOwner, SessionCompanion<MannequinBody>> parts =
-                new SessionListeners<>(List.of(doors, new CompanionFights(LOGGER::info)));
+                new SessionListeners<>(List.of(doors, new CompanionFights(LOGGER::info), packs));
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
-                        RunningServer.turns(), IronKit::putOn, RunningServer::returnFor, LOGGER::info),
+                        RunningServer.turns(), (MannequinBody body) -> {
+                        }, RunningServer::returnFor, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), parts, LOGGER::info,
                 CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, LOGGER::info);
         NeoForge.EVENT_BUS.addListener(events::onLogin);
@@ -125,6 +141,7 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(events::onServerStopping);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
                 doors::onClick);
+        NeoForge.EVENT_BUS.addListener(packs::onRightClick);
         NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onDemoServerStarted);
@@ -133,8 +150,9 @@ public final class SpikeMod {
     private static void onDemoServerStarted(ServerStartedEvent event) {
         LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule, and the goal"
                 + " that has monsters hunt a companion), command (a summon with the companion's tag refused before it"
-                + " runs), player logged in, player logged out, server tick post, server stopping and right click block"
-                + " (which doors an owner opens); a player who joins gets one companion, Ranger; {}",
+                + " runs), player logged in, player logged out, server tick post, server stopping, right click block"
+                + " (which doors an owner opens) and entity interact (an owner opens their companion's pack);"
+                + " a player who joins gets one companion, Ranger; {}",
                 attackDamageReadBack());
     }
 

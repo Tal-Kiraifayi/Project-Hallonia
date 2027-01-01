@@ -47,14 +47,15 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     (session_companion_that_keeps_failing_gets_a_new_body); the core's unit tests hold the rule.
  * @platform.neoforge body-reset: A tick in which a part threw counts one toward the core's BodyReset, the same rule
  *     Paper runs. At 100 in a row the companion is given a new body where it stands (BodyPresence#remakeInPlace): the
- *     same place, facing and health, the iron kit put on by the same onBodyMade as for any new body, its owner told
+ *     same place, facing and health, dressed from its owner's pack as any new body is, its owner told
  *     once and the log saying so. The presence's own tick is not counted. Tested headless 2026-12-24
  *     (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
  * @platform.neoforge companion-replacement: 100 more throws ask for a replacement (the core's
  *     SessionMember#asksToBeReplaced): the session has the mod's maker make a new companion that takes its place
- *     (MemberMaker#makeInPlaceOf, BodyPresence#takeThePlaceOf), with the same place, facing and health and the iron
- *     kit through the same onBodyMade; its owner is told once; 100 more only log. The mod's companion has no pack,
- *     hunger or skin of its own to hand over. Paper hands over the whole pack, the hunger, the stance and the skin, and
+ *     (MemberMaker#makeInPlaceOf, BodyPresence#takeThePlaceOf), with the same place, facing and health; the pack
+ *     is its owner's, so nothing of it is handed over, and a screen of it closes; its owner is told once; 100 more
+ *     only log. The mod's companion has no hunger or skin of its own to hand over. Paper
+ *     hands over the whole pack, the hunger, the stance and the skin, and
  *     gives the new companion no starting kit. Tested headless 2026-12-24
  *     (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens

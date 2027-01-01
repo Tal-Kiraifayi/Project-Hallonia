@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** {@link SessionCompanion} and what it carries ({@link Carried}): when its body is dressed, and when its pack shuts. */
+/** {@link SessionCompanion} and what it carries ({@link Carried}): when it is dressed, and when its pack shuts. */
 class SessionCompanionCarriesTest {
     private static final String WORLD = "world";
     private static final UUID ID = new UUID(0, 1);

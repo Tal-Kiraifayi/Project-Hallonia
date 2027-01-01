@@ -1,0 +1,506 @@
+package dev.hallonia.spike;
+
+import static dev.hallonia.spike.CheckAnswers.fmt;
+
+import com.mojang.authlib.GameProfile;
+import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.Home;
+import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.SessionCompanion;
+import dev.hallonia.spike.core.Standing;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+
+/**
+ * Checks of a companion's pack. Its owners are players on no list, whose right click is the game's own
+ * ({@code Player#interactOn}, NeoForge's event included) and whose clicks in the screen are the menu's own. No client
+ * is there, so what a screen looks like is not judged. Slots are written as numbers, as Paper's pack has them.
+ */
+final class PackChecks {
+    private static final int HELMET = 36;
+    private static final int CHESTPLATE = 37;
+    private static final int BOOTS = 39;
+    private static final int MAIN_HAND = 40;
+    private static final int FILLER = 42;
+    /** The player's own 36 slots follow the pack's 45 in the screen, their hotbar last. */
+    private static final int HOTBAR = 45 + 27;
+    private static final Map<Integer, String> NEW_PACK = Map.of(0, "8 bread", HELMET, "1 iron_helmet",
+            CHESTPLATE, "1 iron_chestplate", 38, "1 iron_leggings", BOOTS, "1 iron_boots", MAIN_HAND, "1 iron_sword",
+            41, "1 shield");
+
+    private PackChecks() {
+    }
+
+    static List<Check> all(HeldBodies held) {
+        return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
+                new OverItsDeath(held), new OverItsOwnersDeath(held), new OverARestart(held));
+    }
+
+    /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
+    private static final class PackPlayer extends FakePlayer {
+        private String title = "";
+
+        PackPlayer(ServerLevel level, UUID id) {
+            super(level, new GameProfile(id, "PackCheckOwner"));
+        }
+
+        @Override
+        public OptionalInt openMenu(MenuProvider provider, Consumer<RegistryFriendlyByteBuf> extraData) {
+            containerMenu = provider.createMenu(1, getInventory(), this);
+            title = provider.getDisplayName().getString();
+            return OptionalInt.of(1);
+        }
+
+        boolean hasAScreen() {
+            return containerMenu != inventoryMenu;
+        }
+
+        CompanionPack pack() {
+            return getData(CompanionPack.ON_ITS_OWNER);
+        }
+
+        void rightClicks(MannequinBody body, InteractionHand hand) {
+            interactOn(body.mannequin(), hand, Vec3.ZERO);
+        }
+
+        void clicks(int slot, ContainerInput how) {
+            containerMenu.clicked(slot, 0, how, this);
+        }
+
+        /** What one click with this stack on the cursor leaves there; the cursor is then empty again. */
+        String cursorAfterClicking(int slot, Item item) {
+            containerMenu.setCarried(new ItemStack(item));
+            clicks(slot, ContainerInput.PICKUP);
+            String left = named(containerMenu.getCarried());
+            containerMenu.setCarried(ItemStack.EMPTY);
+            return left;
+        }
+
+        /** How many of this item they and their companion have, the cursor counted. */
+        int count(Item item) {
+            ItemStack carried = containerMenu.getCarried();
+            return getInventory().countItem(item) + pack().countItem(item)
+                    + (carried.is(item) ? carried.getCount() : 0);
+        }
+    }
+
+    private static String named(ItemStack stack) {
+        return stack.isEmpty() ? "nothing"
+                : stack.getCount() + " " + BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+    }
+
+    /** What lies where, the empty slots left out. */
+    private static Map<Integer, String> itemsIn(Container container) {
+        Map<Integer, String> items = new TreeMap<>();
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            if (!container.getItem(slot).isEmpty()) {
+                items.put(slot, named(container.getItem(slot)));
+            }
+        }
+        return items;
+    }
+
+    /** A session whose companions have packs: nothing dresses a body but its pack. */
+    private abstract static class Packed extends SessionCheck {
+        final UUID id = idOf(id());
+        CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
+        PackPlayer player;
+
+        Packed(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        final CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
+            CompanionPacks packs = new CompanionPacks(NAME);
+            hears(EventPriority.NORMAL, PlayerInteractEvent.EntityInteract.class, packs::onRightClick);
+            return session(server, new LevelGround(server), packs);
+        }
+
+        @Override
+        final Consumer<MannequinBody> onBodyMade() {
+            return body -> {
+            };
+        }
+
+        /** The check's one player joins, with a companion whose pack is the one on the player. */
+        final CheckOwner joins(Arena arena) {
+            session = session(arena.level.getServer());
+            player = new PackPlayer(arena.level, id);
+            return joins(arena, id, player, 0);
+        }
+
+        final CheckOwner joins(Arena arena, UUID who, PackPlayer as, double dz) {
+            CheckOwner owner = ownerAt(arena, 0, dz);
+            owner.has(as.pack());
+            session.joined(who, owner);
+            return owner;
+        }
+
+        final void opens() {
+            player.rightClicks(made.getLast(), InteractionHand.MAIN_HAND);
+            if (!player.hasAScreen()) {
+                answers.cannotStage("no screen opened at the owner's click");
+            }
+        }
+
+        final void recordItems(String whose, Container container, Map<Integer, String> expected) {
+            Map<Integer, String> items = itemsIn(container);
+            answers.record(fmt("%s: %s (%s)", whose, items, new TreeMap<>(expected)), items.equals(expected));
+        }
+
+        final void record(String what, String seen, String expected) {
+            answers.record(fmt("%s: %s (%s)", what, seen, expected), seen.equals(expected));
+        }
+
+        final String worn(EquipmentSlot slot) {
+            return named(made.getLast().mannequin().getItemBySlot(slot));
+        }
+    }
+
+    private static final class OfANewCompanion extends Packed {
+        OfANewCompanion(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_of_a_new_companion";
+        }
+
+        @Override
+        public String claim() {
+            return "A new companion's pack holds the iron kit and 8 bread, its body wears the kit from it, and a helmet"
+                    + " its owner takes out comes off its head and is theirs, once";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            if (tick == 1) {
+                return takesTheHelmet(arena);
+            }
+            session.tick();
+            if (!worn(EquipmentSlot.HEAD).equals("nothing")) {
+                return null;
+            }
+            recordItems("the player", player.getInventory(), Map.of(8, "1 iron_helmet"));
+            record("helmets in all", "" + player.count(Items.IRON_HELMET), "1");
+            return finish(arena.level);
+        }
+
+        private Outcome takesTheHelmet(Arena arena) {
+            joins(arena);
+            recordItems("the pack", player.pack(), NEW_PACK);
+            for (EquipmentSlot slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+                    EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
+                record("on the body's " + slot, worn(slot), NEW_PACK.get(switch (slot) {
+                    case HEAD -> HELMET;
+                    case CHEST -> CHESTPLATE;
+                    case LEGS -> 38;
+                    case FEET -> BOOTS;
+                    case MAINHAND -> MAIN_HAND;
+                    default -> 41;
+                }));
+            }
+            opens();
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            player.clicks(HELMET, ContainerInput.QUICK_MOVE);
+            return null;
+        }
+    }
+
+    private static final class OpensForItsOwnerAlone extends Packed {
+        OpensForItsOwnerAlone(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_opens_for_its_owner_alone";
+        }
+
+        @Override
+        public String claim() {
+            return "Two players click one companion in the same tick: its owner gets its pack, the other nothing. Each"
+                    + " then has their own companion's pack open at once, and what one puts in is in theirs alone";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joins(arena);
+            MannequinBody theirs = made.getLast();
+            UUID otherId = idOf(id() + " other");
+            PackPlayer other = new PackPlayer(arena.level, otherId);
+            joins(arena, otherId, other, 4);
+            MannequinBody others = made.getLast();
+            player.rightClicks(theirs, InteractionHand.OFF_HAND);
+            record("a screen at the owner's off hand", yesNo(player.hasAScreen()), "no");
+            player.setShiftKeyDown(true);
+            player.rightClicks(theirs, InteractionHand.MAIN_HAND);
+            record("a screen at the sneaking owner's click", yesNo(player.hasAScreen()), "no");
+            player.setShiftKeyDown(false);
+            other.rightClicks(theirs, InteractionHand.MAIN_HAND);
+            player.rightClicks(theirs, InteractionHand.MAIN_HAND);
+            record("a screen for the other", yesNo(other.hasAScreen()), "no");
+            record("the owner's screen", player.title, "Ranger's pack");
+            other.rightClicks(others, InteractionHand.MAIN_HAND);
+            record("the other's own screen", other.title, "Ranger's pack");
+            if (player.hasAScreen() && other.hasAScreen()) {
+                record("the owner's cursor", player.cursorAfterClicking(9, Items.DIAMOND), "nothing");
+                record("the other's cursor", other.cursorAfterClicking(9, Items.EMERALD), "nothing");
+            }
+            record("in the owner's", named(player.pack().getItem(9)), "1 diamond");
+            record("in the other's", named(other.pack().getItem(9)), "1 emerald");
+            return finish(arena.level);
+        }
+    }
+
+    private static final class WornSlots extends Packed {
+        WornSlots(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_worn_slots_take_what_is_worn_there";
+        }
+
+        @Override
+        public String claim() {
+            return "An empty helmet slot refuses boots and takes a helmet; a shift-clicked chestplate goes on, and a"
+                    + " second one into the pack; either hand takes anything; and no click moves or copies a marker";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            session = session(arena.level.getServer());
+            player = new PackPlayer(arena.level, id);
+            player.pack().clearContent();
+            joins(arena, id, player, 0);
+            opens();
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            AbstractContainerMenu screen = player.containerMenu;
+            record("shown in the empty helmet slot", screen.getSlot(HELMET).getItem().getHoverName().getString(),
+                    "Helmet (empty)");
+            for (int marker : List.of(HELMET, FILLER, 44)) {
+                for (ContainerInput how : List.of(ContainerInput.PICKUP, ContainerInput.QUICK_MOVE,
+                        ContainerInput.SWAP, ContainerInput.THROW)) {
+                    player.clicks(marker, how);
+                }
+            }
+            record("on the cursor after clicks on markers", named(screen.getCarried()), "nothing");
+            recordItems("the player after them", player.getInventory(), Map.of());
+            record("boots on the helmet slot stay on the cursor",
+                    player.cursorAfterClicking(HELMET, Items.IRON_BOOTS), "1 iron_boots");
+            record("bread on a filler stays on the cursor",
+                    player.cursorAfterClicking(FILLER, Items.BREAD), "1 bread");
+            record("the cursor after a helmet there",
+                    player.cursorAfterClicking(HELMET, Items.IRON_HELMET), "nothing");
+            record("the cursor after bread on the main hand", player.cursorAfterClicking(MAIN_HAND, Items.BREAD),
+                    "nothing");
+            player.getInventory().setItem(0, new ItemStack(Items.IRON_CHESTPLATE));
+            player.getInventory().setItem(1, new ItemStack(Items.DIAMOND_CHESTPLATE));
+            player.clicks(HOTBAR, ContainerInput.QUICK_MOVE);
+            player.clicks(HOTBAR + 1, ContainerInput.QUICK_MOVE);
+            recordItems("the pack", player.pack(), Map.of(0, "1 diamond_chestplate", HELMET, "1 iron_helmet",
+                    CHESTPLATE, "1 iron_chestplate", MAIN_HAND, "1 bread"));
+            recordItems("the player at the end", player.getInventory(), Map.of());
+            return finish(arena.level);
+        }
+    }
+
+    private static final class OverItsDeath extends Packed {
+        private static final int KILLED_AT = 5;
+        private CheckOwner owner;
+        private AbstractContainerMenu screen;
+
+        OverItsDeath(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_kept_over_its_death";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion killed with a diamond helmet on and its pack open drops nothing, the screen stays, and"
+                    + " its new body wears the same helmet out of the same pack";
+        }
+
+        /** 5 seconds from the kill, and one try a second. */
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + 130;
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            if (tick == 1) {
+                owner = joins(arena);
+                owner.respawnsAt(() -> Optional.of(new Home(Optional.of(new Standing(
+                        new Position(OVERWORLD, arena.x(-4), FEET, arena.z(0)), new Facing(0.0F, 0.0F))), "your bed")));
+                opens();
+                player.pack().setItem(HELMET, new ItemStack(Items.DIAMOND_HELMET));
+                screen = player.containerMenu;
+                return answers.staged() ? null : finish(arena.level);
+            }
+            if (tick == KILLED_AT) {
+                record("on its head before", worn(EquipmentSlot.HEAD), "1 diamond_helmet");
+                made.getFirst().mannequin().kill(arena.level);
+            }
+            session.tick();
+            if (made.size() == 1) {
+                return null;
+            }
+            Map<Integer, String> expected = new TreeMap<>(NEW_PACK);
+            expected.put(HELMET, "1 diamond_helmet");
+            recordItems("the pack", player.pack(), expected);
+            record("on the new body's head", worn(EquipmentSlot.HEAD), "1 diamond_helmet");
+            record("the same screen is still good", yesNo(player.containerMenu == screen && screen.stillValid(player)),
+                    "yes");
+            int lying = arena.level.getEntitiesOfClass(ItemEntity.class,
+                    AABB.ofSize(new Vec3(arena.x(0), FEET + 2, arena.z(0)), 32, 8, 14)).size();
+            record("items lying in the arena", "" + lying, "0");
+            return finish(arena.level);
+        }
+    }
+
+    private static final class OverItsOwnersDeath extends Packed {
+        OverItsOwnersDeath(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_kept_over_its_owners_death";
+        }
+
+        @Override
+        public String claim() {
+            return "The player the game makes as an owner comes back from a death, and the one it makes as they come"
+                    + " out of the End, have their companion's pack as it was, and no second kit";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joins(arena);
+            player.pack().setItem(0, new ItemStack(Items.DIAMOND, 3));
+            Map<Integer, String> expected = new TreeMap<>(NEW_PACK);
+            expected.put(0, "3 diamond");
+            PackPlayer afterDeath = new PackPlayer(arena.level, id);
+            afterDeath.restoreFrom(player, false);
+            recordItems("after a death", afterDeath.pack(), expected);
+            PackPlayer outOfTheEnd = new PackPlayer(arena.level, id);
+            outOfTheEnd.restoreFrom(afterDeath, true);
+            recordItems("out of the End", outOfTheEnd.pack(), expected);
+            return finish(arena.level);
+        }
+    }
+
+    private static final class OverARestart extends Packed {
+        OverARestart(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_kept_over_a_restart";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner takes the bread, puts on a diamond helmet and leaves: the screen is no good any more, and"
+                    + " read back from the file they have the bread and the companion the helmet, once each, with no"
+                    + " new kit; an item this game cannot read is written again as it was";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joins(arena);
+            opens();
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            player.pack().setItem(HELMET, new ItemStack(Items.DIAMOND_HELMET));
+            player.clicks(0, ContainerInput.QUICK_MOVE);
+            session.left(id);
+            record("the screen is still good once they left",
+                    yesNo(player.containerMenu.stillValid(player)), "no");
+
+            CompoundTag file = saved(player);
+            CompoundTag unreadable = new CompoundTag();
+            unreadable.putByte("Slot", (byte) 5);
+            unreadable.putString("id", "hallonia_no_such_mod:thing");
+            unreadable.putInt("count", 3);
+            storedItems(file).add(unreadable);
+
+            player = new PackPlayer(arena.level, id);
+            player.load(TagValueInput.create(ProblemReporter.DISCARDING, arena.level.registryAccess(), file));
+            session = session(arena.level.getServer());
+            joins(arena, id, player, 0);
+            Map<Integer, String> expected = new TreeMap<>(NEW_PACK);
+            expected.remove(0);
+            expected.put(HELMET, "1 diamond_helmet");
+            recordItems("the pack", player.pack(), expected);
+            recordItems("the player", player.getInventory(), Map.of(8, "8 bread"));
+            record("on the new body's head", worn(EquipmentSlot.HEAD), "1 diamond_helmet");
+            record("the unreadable item written again", yesNo(storedItems(saved(player)).contains(unreadable)), "yes");
+            return finish(arena.level);
+        }
+
+        /** As the game writes a player's file. */
+        private static CompoundTag saved(PackPlayer player) {
+            TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
+            player.saveWithoutId(file);
+            return file.buildResult();
+        }
+
+        private static ListTag storedItems(CompoundTag file) {
+            return file.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY)
+                    .getCompoundOrEmpty("hallonia_spike:companion_pack").getListOrEmpty("items");
+        }
+    }
+}

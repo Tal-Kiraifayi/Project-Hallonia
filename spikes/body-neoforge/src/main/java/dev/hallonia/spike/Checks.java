@@ -122,6 +122,8 @@ final class Checks {
         checks.addAll(ReturnChecks.all(held));
         checks.addAll(FightChecks.all(held));
         checks.addAll(BareBodyFightChecks.all(held));
+        // The pack a companion carries, with the mod's session, last for the same reason.
+        checks.addAll(PackChecks.all(held));
         return List.copyOf(checks);
     }
 

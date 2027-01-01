@@ -47,11 +47,8 @@ import org.bukkit.persistence.PersistentDataType;
  *
  * @platform.paper hunger-gauge: A marker item in the pack screen, renamed and recounted when the food level
  *     changes. Tested for the item; not yet seen in a client.
- * @platform.neoforge hunger-gauge: The same slot in the chest menu's container. Not built.
  * @platform.paper pack-screen: Bukkit.createInventory with this class as the holder; clicks arrive as
  *     inventory events (see DemoMode). Seen in a client.
- * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
- *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
  * @platform.paper starting-kit: The pack gives the six items (giveIronKit; what was in those slots goes to the pack,
  *     the owner or the ground first) and the body wears them from the pack: one

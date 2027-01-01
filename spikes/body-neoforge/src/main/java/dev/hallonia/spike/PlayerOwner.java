@@ -71,6 +71,11 @@ record PlayerOwner(MinecraftServer server, UUID id) implements ModOwner {
         return id.equals(entityId);
     }
 
+    @Override
+    public CompanionPack pack() {
+        return player().getData(CompanionPack.ON_ITS_OWNER);
+    }
+
     /**
      * Where the game would have this player stand up after dying, by its own rule: a bed, a charged anchor or a forced
      * point that is still there, with room beside it. Nothing is used up: an anchor keeps its charge. Empty with no

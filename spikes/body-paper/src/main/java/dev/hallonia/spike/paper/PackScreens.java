@@ -64,6 +64,10 @@ final class PackScreens implements Listener {
         this.requests = requests;
     }
 
+    /**
+     * @platform.paper pack-opens: PlayerInteractEntityEvent, cancelled for an owner's main hand on their own companion's
+     *     body, and Player#openInventory. Seen in a client.
+     */
     @EventHandler
     public void onRightClick(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Mannequin clicked)) {
