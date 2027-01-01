@@ -476,7 +476,7 @@ Side: none, for every story of this feature: it builds no game software (section
 
 | Story | Acceptance criterion | Proof |
 |---|---|---|
-| S0.7.1 Results | One results document: each criterion above with its result and evidence, and the measured baseline | Review |
+| S0.7.1 Results | One results document: each criterion above with its result and evidence, and the measured baseline | Review. First page: [gate results](epic-0-gate-results.md) |
 | S0.7.2 Thresholds | Thresholds for the proposal's measures (8.1: "Thresholds are set from the Epic 0 baseline"), for tick time and for the evaluation score are proposed from the baseline | Review |
 | S0.7.3 Integration | On one final commit: every unit test and server check of this epic passes together, and the hour is run once more on that build with Claude Code, the first app in the provider order (`AI-02`) | Server check; manual |
 | S0.7.4 Bug bash | The bug bash that closes an epic (`Q-03`), run with Codex. Copilot is left to Epic 5 ([decision record 5](decisions/0005-copilot-joins-the-bug-bash-in-epic-5.md)). Every finding is listed and marked "blocks" or "does not block"; which bugs block is the owner's call (`Q-06`, Open), made at S0.7.5 | Review |
