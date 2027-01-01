@@ -214,7 +214,9 @@ for the closing.
 owner's player, after the game's own refusals (`ServerLevel#mayInteract`). Cancelled, or with its `useBlock` FALSE, it
 is a no. The event has no way to say that the hand is empty: a listener reads what the owner holds, so the limits named
 above for a stick, an axe or a compass are wider there. The tools waited for are Paper's list; no NeoForge mod's claim
-tool was looked for.
+tool was looked for. NeoForge's bus passes on what a listener throws: in the question that is a no, and as a door moves
+it is logged and the door counts as what the level then says it is. A dead owner is not asked for there; on Paper they
+still are, which is a gap to be closed.
 
 ### D7. Which doors
 
@@ -264,9 +266,11 @@ On a server, by the same names on both platforms (the one after "come" on Paper 
 | `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the sentence of a protected door; then allowed, and brought by "come": it asks again at once and goes through (Paper) |
 | `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after |
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead |
-| `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator; goes on once they are back in survival |
+| `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator, nor, on NeoForge, while they are dead; goes on once they are back in survival |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
 | `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner (on NeoForge: after its owner left), and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
+| `follow_leaves_a_door_shut_whose_use_a_mod_denies`, `follow_leaves_a_door_shut_beyond_the_worlds_border`, `follow_leaves_a_door_shut_whose_question_throws` | NeoForge only. The other ways to a no: `useBlock` FALSE, the game's own no before any mod is asked, and a listener that throws. As for the cancelled one |
+| `follow_shuts_a_door_though_a_listener_throws` | NeoForge only. A listener throws as the door opens and as it shuts: gone through, and shut after |
 | `door_does_not_close_on_a_body` | An animal stands in the doorway: the door stays open, and shuts 10 ticks after it is gone |
 
 The sound is heard only in a client, so it is a case in the manual test plan.

@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -44,8 +45,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * the game's own random one, never set. A place in a level that is not loaded is refused with an
      * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error. On every
      * way out that does not add the body, the level refusing it or the add throwing, its id is dropped again, so no id
-     * stays held for a body nothing can take out. A body the level refuses is the answer empty, not a throw. Nothing
-     * headless makes the game's add throw: Read, not tested.
+     * stays held for a body nothing can take out. A body the level refuses is the answer empty, not a throw.
      *
      * @platform.neoforge body-refused: ServerLevel#addFreshEntity answers false when an EntityJoinLevelEvent listener
      *     cancelled the event; the entity is then in no section and not set removed. A body that entered and was
@@ -76,16 +76,37 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         Companions.mark(mannequin);
         mannequin.setCustomName(Component.literal(name));
         mannequin.setCustomNameVisible(true);
+        return isAdded(mannequin, () -> level.addFreshEntity(mannequin))
+                ? Optional.of(new MannequinBody(mannequin, held)) : Optional.empty();
+    }
+
+    /**
+     * Whether its level took the body, which is held from before it is added. If adding it throws, it is taken out
+     * again and the throw goes on: the next try would otherwise stand a second body beside it. Apart so that a check
+     * can throw once the body is in its level (mannequin_out_again_when_adding_it_throws).
+     *
+     * @platform.neoforge listener-throws: EntityJoinLevelEvent is posted before the level takes the body, but
+     *     PlayerEvent.StartTracking after, for each player near it (ChunkMap#addEntity, ServerEntity#addPairing; 26.3
+     *     and NeoForge source), and the bus passes a listener's throw on (LevelDoors). Not run yet: Hypothesis.
+     */
+    boolean isAdded(Mannequin mannequin, BooleanSupplier adding) {
         held.add(mannequin.getUUID());
         boolean added = false;
         try {
-            added = level.addFreshEntity(mannequin);
+            added = adding.getAsBoolean();
+            return added;
+        } catch (RuntimeException | Error threw) {
+            try {
+                mannequin.discard();
+            } catch (RuntimeException whileTakingOut) {
+                threw.addSuppressed(whileTakingOut);
+            }
+            throw threw;
         } finally {
             if (!added) {
                 held.drop(mannequin.getUUID());
             }
         }
-        return added ? Optional.of(new MannequinBody(mannequin, held)) : Optional.empty();
     }
 
     /**

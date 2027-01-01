@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -49,7 +50,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * owner is asked for as a player who is on no list of the server's, and a stand-in for a protection mod hears each
  * question. Every check watches the door, and ends by what it sees and not at a tick set beforehand.
  *
- * <p>Paper's {@code follow_asks_again_at_a_refused_door_after_come} is not here: the mod has no {@code come}.
+ * <p>Paper's {@code follow_asks_again_at_a_refused_door_after_come} is not here: the mod has no {@code come}. The last
+ * four are the mod's own: NeoForge's event has a second way to say no, the game is asked about its border, and the bus
+ * passes on what a listener throws.
  *
  * @platform.neoforge stand-in-player: NeoForge's FakePlayer, made in a level and never added to it or to the player
  *     list, with its place, hands and game mode set; so the list's own answers (an owner who is offline) are not shown
@@ -67,7 +70,8 @@ final class DoorChecks {
         return List.of(new OpensADoor(held), new LeavesACancelledDoorShut(held), new OpensAGate(held),
                 new LeavesMetalDoorsShut(held), new WaitsWhileAToolIsHeld(held), new DoorTheModOpensItself(held),
                 new OwnerAway(held), new OneLeafOfADoubleDoor(held), new DoorTheOwnerLeftOpen(held),
-                new DoesNotCloseOnABody(held), new ClosedWhenTheBodyGoes(held));
+                new DoesNotCloseOnABody(held), new ClosedWhenTheBodyGoes(held), new DoorWhoseUseIsDenied(held),
+                new DoorBeyondTheBorder(held), new QuestionThatThrows(held), new ListenerThatThrows(held));
     }
 
     /** Ticks from the last that the door was wanted: the core's ten, and a few for the server to move a body. */
@@ -121,7 +125,7 @@ final class DoorChecks {
             door = putDoor(arena);
             player = playerIn(level);
             player.setPos(arena.x(OWNER_START_DX), FEET, arena.z(0));
-            doors = new CompanionDoors(level::getServer, owner -> Optional.ofNullable(player));
+            doors = new CompanionDoors(level::getServer, owner -> Optional.ofNullable(player), lines::add);
             mod = new RefusesOwner(id, door);
             hears(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class, doors::onClick);
             hears(EventPriority.NORMAL, PlayerInteractEvent.RightClickBlock.class, mod::onClick);
@@ -224,6 +228,11 @@ final class DoorChecks {
             return mod.allowed() + mod.refusals();
         }
 
+        /** The log's lines of a listener that threw, and of a companion's tick that did. */
+        final List<String> loggedThrows() {
+            return lines.stream().filter(line -> line.contains(" threw")).toList();
+        }
+
         /** With their owner, the door shut behind them, and so for a while. */
         final boolean isThroughAndTheDoorStaysShut(int tick) {
             return arrivedAt >= 0 && closings > 0 && !wasOpen && tick >= lastMovedAt + WATCH_FOR;
@@ -283,12 +292,54 @@ final class DoorChecks {
         }
     }
 
-    /** Its refused twin. Three searches and more come after the no, 40, 80 and 160 ticks apart at the longest. */
-    private static final class LeavesACancelledDoorShut extends DoorCheck {
+    /** One no at the only door. Three searches and more come after it, 40, 80 and 160 ticks apart at the longest. */
+    private abstract static class StaysShutAfterOneNo extends DoorCheck {
         private static final int THREE_SEARCHES_LATER = 300;
         private int toldAt = -1;
         private String sentence;
 
+        StaysShutAfterOneNo(HeldBodies held) {
+            super(held);
+        }
+
+        /** Whether the questions the mods heard are those of this one no. */
+        boolean isAskedOnce() {
+            return mod.refusals() == 1 && mod.allowed() == 0;
+        }
+
+        /** Whether the log has of this no what it should; nothing threw, unless a check says otherwise. */
+        boolean isLoggedRight() {
+            return loggedThrows().isEmpty();
+        }
+
+        @Override
+        public final int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (toldAt < 0) {
+                if (!told().isEmpty()) {
+                    toldAt = tick;
+                    sentence = fmt("Ranger may not open a door on the way to you: this place is protected, or"
+                            + " you may not build here. They wait at %d %d %d.", body().getBlockX(),
+                            body().getBlockY(), body().getBlockZ());
+                }
+                return null;
+            }
+            if (tick < toldAt + THREE_SEARCHES_LATER) {
+                return null;
+            }
+            int searches = steering().searches();
+            return judged(told().equals(List.of(sentence)) && isAskedOnce() && isLoggedRight()
+                    && openings == 0 && bodyDx(arena) < 0 && searches >= 3,
+                    fmt("told at tick %d; %d searches; expected line: %s", toldAt, searches, sentence));
+        }
+    }
+
+    /** The refused twin of the first. */
+    private static final class LeavesACancelledDoorShut extends StaysShutAfterOneNo {
         LeavesACancelledDoorShut(HeldBodies held) {
             super(held);
         }
@@ -307,33 +358,178 @@ final class DoorChecks {
         }
 
         @Override
-        public int timeoutTicks() {
-            return 600;
+        void stage(Arena arena) {
+            mod.refuse();
+        }
+    }
+
+    /** As a mod does that lets the item in the hand be used, but not the block. */
+    private static final class DoorWhoseUseIsDenied extends StaysShutAfterOneNo {
+        DoorWhoseUseIsDenied(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_leaves_a_door_shut_whose_use_a_mod_denies";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a mod does not cancel its owner's right click on the only door but denies the use of the"
+                    + " block, that is a no as well: one question in 300 ticks, the door never moves, and its owner"
+                    + " reads the line of a refused door once";
         }
 
         @Override
         void stage(Arena arena) {
-            mod.refuse();
+            mod.denyTheBlock();
+        }
+    }
+
+    /**
+     * The game's own no to a click, before any mod is asked. Its border is set round the world's middle only while this
+     * check's companion and doors are ticked, and back before the next check's turn.
+     */
+    private static final class DoorBeyondTheBorder extends StaysShutAfterOneNo {
+        private static final double SMALL = 1.0;
+        private WorldBorder border;
+        private double size;
+        private boolean isSmall;
+
+        DoorBeyondTheBorder(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_leaves_a_door_shut_beyond_the_worlds_border";
+        }
+
+        @Override
+        public String claim() {
+            return "Where the only door is beyond the world's border, the game lets its owner use nothing: no mod is"
+                    + " asked, the door never moves in 300 ticks, and its owner reads the line of a refused door once";
+        }
+
+        @Override
+        void script(Arena arena, int tick) {
+            super.script(arena, tick);
+            border = arena.level.getWorldBorder();
+            size = border.getSize();
+            border.setSize(SMALL);
+            isSmall = true;
+            if (border.isWithinBounds(door)) {
+                throw new IllegalStateException("the door is within the small border");
+            }
         }
 
         @Override
         Outcome judge(Arena arena, int tick) {
-            if (toldAt < 0) {
-                if (!told().isEmpty()) {
-                    toldAt = tick;
-                    sentence = fmt("Ranger may not open a door on the way to you: this place is protected, or"
-                            + " you may not build here. They wait at %d %d %d.", body().getBlockX(),
-                            body().getBlockY(), body().getBlockZ());
+            setBack();
+            return super.judge(arena, tick);
+        }
+
+        @Override
+        void letGo(ServerLevel where) {
+            setBack();
+            super.letGo(where);
+        }
+
+        private void setBack() {
+            if (isSmall) {
+                isSmall = false;
+                border.setSize(size);
+            }
+        }
+
+        @Override
+        boolean isAskedOnce() {
+            return asked() == 0;
+        }
+    }
+
+    /** A listener that fails is no yes, and it ends neither the companion's tick nor the companion. */
+    private static final class QuestionThatThrows extends StaysShutAfterOneNo {
+        QuestionThatThrows(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_leaves_a_door_shut_whose_question_throws";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a mod's listener throws as its owner's right click on the only door is asked about, that is"
+                    + " a no: one question in 300 ticks, one line in the log, the door never moves, its owner reads"
+                    + " the line of a refused door once, and the companion keeps its body";
+        }
+
+        @Override
+        void stage(Arena arena) {
+            hears(EventPriority.LOW, PlayerInteractEvent.RightClickBlock.class, event -> {
+                if (event.getEntity().getUUID().equals(id)) {
+                    throw new IllegalStateException("staged: the question");
                 }
-                return null;
-            }
-            if (tick < toldAt + THREE_SEARCHES_LATER) {
-                return null;
-            }
-            int searches = steering().searches();
-            return judged(told().equals(List.of(sentence)) && mod.refusals() == 1 && mod.allowed() == 0
-                    && openings == 0 && bodyDx(arena) < 0 && searches >= 3,
-                    fmt("told at tick %d; %d searches; expected line: %s", toldAt, searches, sentence));
+            });
+        }
+
+        @Override
+        boolean isAskedOnce() {
+            return mod.allowed() == 1 && mod.refusals() == 0;
+        }
+
+        @Override
+        boolean isLoggedRight() {
+            return loggedThrows().equals(List.of("SPIKE|demo|a listener threw as the owner was asked for at the door"
+                    + " at " + door.toShortString() + " in minecraft:overworld, so the answer is no:"
+                    + " java.lang.IllegalStateException: staged: the question"));
+        }
+    }
+
+    /** The bus passes on what a listener throws: at the opening to the companion, at the shutting to the game. */
+    private static final class ListenerThatThrows extends DoorCheck {
+        private int threw;
+
+        ListenerThatThrows(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_shuts_a_door_though_a_listener_throws";
+        }
+
+        @Override
+        public String claim() {
+            return "Where a mod's listener throws as the door opens, and again as it shuts, the companion goes"
+                    + " through all the same, the door is shut behind it and stays so, neither throw leaves the doors,"
+                    + " and the log has one line for each";
+        }
+
+        @Override
+        void stage(Arena arena) {
+            hears(EventPriority.NORMAL, VanillaGameEvent.class, event -> {
+                GameEvent what = event.getVanillaEvent().value();
+                if (event.getLevel() == arena.level && BlockPos.containing(event.getEventPosition()).equals(door)
+                        && (what == GameEvent.BLOCK_OPEN.value() || what == GameEvent.BLOCK_CLOSE.value())) {
+                    threw++;
+                    throw new IllegalStateException("staged: the door");
+                }
+            });
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            String where = "SPIKE|demo|a listener threw as the door at " + door.toShortString()
+                    + " in minecraft:overworld was ";
+            String why = ": java.lang.IllegalStateException: staged: the door";
+            return !isThroughAndTheDoorStaysShut(tick) ? null
+                    : judged(wentThroughOnceAndQuietly() && mod.allowed() == 1 && threw == 2
+                    && loggedThrows().equals(List.of(where + "opened" + why, where + "shut" + why)),
+                    "the listener threw " + threw + " times");
         }
     }
 
@@ -526,13 +722,14 @@ final class DoorChecks {
     }
 
     /**
-     * The player asked for is in another level, as an owner is who left while the companion was on their way; and then
-     * back as a spectator, who may open no door for now.
+     * The player asked for is in another level, as an owner is who left while the companion was on their way; then back
+     * as a spectator, who may open no door for now; and then dead, which Paper's check of this name does not stage.
      */
     private static final class OwnerAway extends DoorCheck {
         private ServerPlayer here;
         private int waitingSince = -1;
         private int lookingOnFrom = -1;
+        private int deadFrom = -1;
         private int backAt = -1;
         private boolean askedOrMoved;
 
@@ -547,9 +744,14 @@ final class DoorChecks {
 
         @Override
         public String claim() {
-            return "While the player whose rights are asked is in another level, and then back as a spectator, the"
-                    + " companion stands at the shut door, no question is raised and nothing is said; with the player"
-                    + " back in survival it asks once, goes through and shuts it";
+            return "While the player whose rights are asked is in another level, then back as a spectator, and then"
+                    + " dead, the companion stands at the shut door, no question is raised and nothing is said; with"
+                    + " the player alive in survival it asks once, goes through and shuts it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
         }
 
         @Override
@@ -580,8 +782,9 @@ final class DoorChecks {
             }
             return !isThroughAndTheDoorStaysShut(tick) ? null
                     : judged(!askedOrMoved && wentThroughOnceAndQuietly() && mod.allowed() == 1, fmt("waited"
-                    + " from tick %d, the player a spectator here from tick %d, in survival from tick %d; asked or"
-                    + " moved before that: %s", waitingSince, lookingOnFrom, backAt, yesNo(askedOrMoved)));
+                    + " from tick %d, the player a spectator here from tick %d, dead from tick %d, alive from tick"
+                    + " %d; asked or moved before that: %s", waitingSince, lookingOnFrom, deadFrom, backAt,
+                    yesNo(askedOrMoved)));
         }
 
         private void comeBack(int tick) {
@@ -590,9 +793,14 @@ final class DoorChecks {
                 player = here;
                 player.gameMode.changeGameModeForPlayer(GameType.SPECTATOR);
                 waitingSince = tick;
+            } else if (deadFrom < 0) {
+                deadFrom = tick;
+                player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+                player.setHealth(0.0F);
+                waitingSince = tick;
             } else {
                 backAt = tick;
-                player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+                player.setHealth(player.getMaxHealth());
             }
         }
     }

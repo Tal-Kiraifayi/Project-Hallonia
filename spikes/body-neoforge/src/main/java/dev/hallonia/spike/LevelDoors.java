@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.AskedDoor;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.SessionLog;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -33,16 +34,28 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * is opened the other mods are asked for the companion's owner, and then it is looked at again ({@link AskedDoor});
  * closing asks nobody. A door in a chunk that is not loaded is none, and nothing is loaded to ask.
  *
- * <p>Nobody is asked, and the door stays shut, while the owner is offline or in another level, is a spectator, or holds
- * in either hand a golden shovel or a sign, which a click would use.
+ * <p>Nobody is asked, and the door stays shut, while the owner is offline, dead or in another level, is a spectator, or
+ * holds in either hand a golden shovel or a sign, which a click would use.
+ *
+ * <p>What another mod's listener throws ends here, with one line in the log: as the owner is asked for, it is a no,
+ * remembered as any other, so the line comes once for a door and not on every tick; as a door moves, the door is taken
+ * for what the level says it is then, so one that was opened is shut again later.
  *
  * @param server the server whose levels these are
  * @param owner the companion's owner, looked up at each ask; empty while they are offline
+ * @param log where a listener's throw is written
  * @platform.neoforge doors: DoorBlock#setOpen on the lower half, from which the upper half follows, with the door's own
  *     sound and game event; for a gate what FenceGateBlock#useWithoutItem does for a player: turned away from a body
  *     that it faces, set with the flags 10, its own openSound or closeSound, and BLOCK_OPEN or BLOCK_CLOSE, with no
  *     entity as its source. The space of a closed door is Level#getEntities in the boxes of its collision shape. Not
  *     run yet: Hypothesis.
+ * @platform.neoforge listener-throws: NeoForge's bus passes a listener's throw on to who posted the event: in
+ *     net.neoforged:bus 8.0.5, EventBus#post catches it, has it logged with its stack trace, and throws it again. A
+ *     moving door posts PlayLevelSoundEvent.AtPosition (ServerLevel#playSeededSound) and VanillaGameEvent
+ *     (ServerLevel#gameEvent), both after the block has changed. So each is caught here. The bus read in its source;
+ *     the catching not run yet: Hypothesis.
+ * @platform.paper listener-throws: The server logs what a listener threw and goes on with the next, so the plugin
+ *     catches nothing at its doors. Hypothesis: the server's event manager was not read for this.
  * @platform.neoforge protected-places: for a door only: PlayerInteractEvent.RightClickBlock for the owner's
  *     ServerPlayer, the main hand on the top of the lower half, posted on NeoForge.EVENT_BUS; cancelled, or
  *     getUseBlock FALSE, is a no. The event has no place for "no item": it reads what the owner holds, which a mod that
@@ -50,17 +63,18 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  *     Headless with a stand-in listener; with a protection mod not run: Hypothesis.
  * @platform.neoforge spawn-protection: for a door only: ServerLevel#mayInteract, which the game asks before a player's
  *     click: MinecraftServer#isUnderSpawnProtection, and the world border, which Paper's side does not ask. Read in the
- *     26.3 source, not run.
+ *     26.3 source, not run; a check stages the border, and none the protection, which needs an operator on the list.
  * @platform.neoforge game-mode-limits: for a door only: a spectator may use none (Entity#isSpectator); breaking and
  *     planting are not built.
  * @platform.neoforge held-tools: LivingEntity#getMainHandItem and #getOffhandItem, Items.GOLDEN_SHOVEL, ItemTags.SIGNS
  *     and ItemTags.HANGING_SIGNS: Paper's list, which names a plugin's tool; no mod's tool was looked for. Not run yet:
  *     Hypothesis.
  */
-record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlayer>> owner) implements Doors {
+record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlayer>> owner, SessionLog log)
+        implements Doors {
     /** For the server's one list of opened doors, which opens none itself: it has nobody to ask for. */
-    static LevelDoors openingNone(Supplier<MinecraftServer> server) {
-        return new LevelDoors(server, Optional::empty);
+    static LevelDoors openingNone(Supplier<MinecraftServer> server, SessionLog log) {
+        return new LevelDoors(server, Optional::empty, log);
     }
 
     /** As the core names the door whose lower half is here. */
@@ -94,7 +108,8 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
         /** An owner who has gone by the end of the question was judged at the wrong place: no yes. */
         @Override
         public boolean mayUse() {
-            return ownerHere().filter(player -> noModObjectsToAClick(player, level, posOf(place.cell()))).isPresent()
+            BlockPos door = posOf(place.cell());
+            return ownerHere().filter(player -> doors.noModObjectsToAClick(player, level, door)).isPresent()
                     && ownerHere().isPresent();
         }
 
@@ -105,7 +120,7 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
 
         @Override
         public void swingOpen() {
-            doors.at(place).ifPresent(door -> swing(door, true, walkingFrom(cameFrom, place.cell())));
+            doors.at(place).ifPresent(door -> doors.swing(door, true, walkingFrom(cameFrom, place.cell())));
         }
 
         @Override
@@ -113,19 +128,26 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
             return level.getBlockState(posOf(place.cell())).toString();
         }
 
+        /** A dead player stays in their level until they respawn, and may click nothing. */
         private Optional<ServerPlayer> ownerHere() {
-            return doors.owner.get().filter(player -> player.level() == level);
+            return doors.owner.get().filter(player -> player.level() == level && player.isAlive());
         }
     }
 
-    private static boolean noModObjectsToAClick(ServerPlayer player, ServerLevel level, BlockPos door) {
+    private boolean noModObjectsToAClick(ServerPlayer player, ServerLevel level, BlockPos door) {
         if (!level.mayInteract(player, door)) {
             return false;
         }
         PlayerInteractEvent.RightClickBlock click = new PlayerInteractEvent.RightClickBlock(player,
                 InteractionHand.MAIN_HAND, door,
                 new BlockHitResult(Vec3.upFromBottomCenterOf(door, 1.0), Direction.UP, door, false));
-        NeoForge.EVENT_BUS.post(click);
+        try {
+            NeoForge.EVENT_BUS.post(click);
+        } catch (RuntimeException threw) {
+            log.trouble("SPIKE|demo|a listener threw as the owner was asked for at " + named(level, door)
+                    + ", so the answer is no", threw);
+            return false;
+        }
         return !click.isCanceled() && !click.getUseBlock().isFalse();
     }
 
@@ -177,8 +199,22 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
                         body -> body instanceof LivingEntity && !body.isSpectator()).isEmpty());
     }
 
+    /** Moves it; a listener that throws as it moves ends nothing else. */
+    private void swing(HandDoor door, boolean open, Direction walking) {
+        try {
+            move(door, open, walking);
+        } catch (RuntimeException threw) {
+            log.trouble("SPIKE|demo|a listener threw as " + named(door.level(), door.lower()) + " was "
+                    + (open ? "opened" : "shut"), threw);
+        }
+    }
+
+    private static String named(ServerLevel level, BlockPos door) {
+        return "the door at " + door.toShortString() + " in " + Levels.nameOf(level);
+    }
+
     /** Set open or shut, never the other way round from what it is; {@code walking} turns an opening gate only. */
-    private static void swing(HandDoor door, boolean open, Direction walking) {
+    private static void move(HandDoor door, boolean open, Direction walking) {
         ServerLevel level = door.level();
         BlockPos pos = door.lower();
         if (door.state().getBlock() instanceof DoorBlock block) {

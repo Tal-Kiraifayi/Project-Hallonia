@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ServerDoors;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
+import dev.hallonia.spike.core.SessionLog;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,19 +35,21 @@ final class CompanionDoors implements SessionListener<Owner, SessionCompanion<Ma
     private final Supplier<MinecraftServer> server;
     /** The player with this id, while they are online. */
     private final Function<UUID, Optional<ServerPlayer>> players;
+    private final SessionLog log;
     private final ServerDoors doors;
     private final Map<UUID, SessionCompanion<MannequinBody>> companions = new HashMap<>();
 
-    CompanionDoors(Supplier<MinecraftServer> server, Function<UUID, Optional<ServerPlayer>> players) {
+    CompanionDoors(Supplier<MinecraftServer> server, Function<UUID, Optional<ServerPlayer>> players, SessionLog log) {
         this.server = server;
         this.players = players;
-        this.doors = new ServerDoors(LevelDoors.openingNone(server));
+        this.log = log;
+        this.doors = new ServerDoors(LevelDoors.openingNone(server, log));
     }
 
     @Override
     public void made(UUID ownerId, SessionCompanion<MannequinBody> companion, OwnerSeat<Owner> owner, Made how) {
         companions.put(ownerId, companion);
-        companion.opensDoors(doors.forOneOf(new LevelDoors(server, () -> players.apply(ownerId))),
+        companion.opensDoors(doors.forOneOf(new LevelDoors(server, () -> players.apply(ownerId), log)),
                 () -> server.get().getTickCount());
     }
 

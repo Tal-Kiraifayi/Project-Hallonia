@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.core.WayTurns;
 import java.util.Optional;
@@ -63,9 +64,9 @@ final class RunningServer {
     }
 
     /** The play start's doors: an owner is the player with their id on the server's list. */
-    static CompanionDoors doors() {
+    static CompanionDoors doors(SessionLog log) {
         return new CompanionDoors(RunningServer::server,
-                id -> Optional.ofNullable(server().getPlayerList().getPlayer(id)));
+                id -> Optional.ofNullable(server().getPlayerList().getPlayer(id)), log);
     }
 
     private static MinecraftServer server() {

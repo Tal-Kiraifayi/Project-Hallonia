@@ -70,9 +70,10 @@ class SessionCompanionDoorsTest {
             return true;
         }
 
+        /** Only for the body that is made again: the presence loads the chunk where the last one stood, by design. */
         @Override
         public void loadChunkAt(Position at) {
-            throw new AssertionError("nothing here loads a chunk");
+            assertEquals(BESIDE_THE_DOOR, at, "the only place whose chunk is loaded");
         }
     };
     private final Function<String, BodyMaker<FakeBody>> bodies = name -> standing -> {

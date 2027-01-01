@@ -111,7 +111,7 @@ public final class SpikeMod {
         registerBodyEntry();
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
-        CompanionDoors doors = RunningServer.doors();
+        CompanionDoors doors = RunningServer.doors(LOGGER::info);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
                         RunningServer.turns(), IronKit::putOn, LOGGER::info),
