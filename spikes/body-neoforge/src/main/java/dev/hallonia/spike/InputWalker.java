@@ -20,7 +20,9 @@ import net.minecraft.world.phys.Vec3;
  *
  * @platform.neoforge walk: The forward input (zza) and setSpeed, read by the game in the body's next tick, whose
  *     travel() walks it. The game keeps the input, 0.98 of it a tick, until it is written again, so it is let go
- *     ({@link #stop}) before each of the companion's ticks. Hypothesis: the follow_ checks have not run on a server.
+ *     ({@link #stop}) before each of the companion's ticks. On land tested headless by the follow_ checks (GitHub run
+ *     53068089224) while the walk wrote these two only; with the velocity written as well (below), which a walk
+ *     leaves as it is, not run yet: Hypothesis. So is the pace in water and in the air.
  * @platform.neoforge sprint-like-a-player: The velocity between two ticks, by the core's rules, as on Paper.
  *     Mannequin#setSprinting(true) would have the game keep 0.9 in water, but it also adds 0.2 to the speed of each
  *     jump, takes the sinking in water away, marks the body as swimming and draws a sprinter's dust (26.3 source),

@@ -47,8 +47,8 @@ import java.util.function.LongSupplier;
  * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
  *     standing where it cannot stand. The server checks that jump and drop probably pass through it; none was found
  *     for a body in the air with nowhere to land. Unit tested in core, with a fake body.
- * @platform.neoforge in-the-air: Entity.onGround(), answered by the mod's MannequinBody. Hypothesis: the
- *     server checks that jump (follow_jumps_a_step) have not run.
+ * @platform.neoforge in-the-air: Entity.onGround(), answered by the mod's MannequinBody. Run headless
+ *     by follow_jumps_a_step, which jumps through it; no check asks for it alone.
  */
 public final class WayRound {
     static final int RECHECK_TICKS = 40;
