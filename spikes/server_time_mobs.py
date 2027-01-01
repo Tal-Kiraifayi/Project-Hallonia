@@ -19,7 +19,8 @@ line is one measured tick with the columns of ROW_COLUMNS.
 What makes a run invalid (each is checked on every tick of every block, and every reason is printed, not the first):
 - fewer than 200 mobs alive and within reach of the companion, or the companion dead or gone, in any tick;
 - a body that did not grow one tick older in any tick;
-- on the side "rule": not all 200 carry the rule in any tick, or no mob ever had the body as target in the block;
+- on the side "rule": not all 200 carry the rule in any tick, or the median tick of a block has fewer than 200 with the
+  body as target;
 - on the side "norule": any mob carries the rule, or any mob has the body as target, in any tick;
 - a block with ticks missing, doubled or out of range, with a time that is not a finite number, or on the wrong side
   for the job's order; a fault line; a job that did not end with "done true"; a clock test that fails; a lost job.
@@ -182,8 +183,10 @@ def block_problems(job, number, side, rows, ticks):
         failing, first = _count(rows, wrong)
         if failing:
             problems.append(f'{where}: {text} in {failing} tick(s), the first at tick {first}')
-    if side == 'rule' and rows and not any(r.targeting >= 1 for r in rows):
-        problems.append(f'{where}: no mob ever had the body as target: the rule did nothing')
+    if side == 'rule' and rows and st.median([r.targeting for r in rows]) != MOBS:
+        problems.append(f'{where}: the median of the mobs that have the body as target is '
+                        f'{st.median([r.targeting for r in rows])}, not {MOBS}; the lowest is '
+                        f'{min(r.targeting for r in rows)}: the rule did not make 200 hunters')
     note = job.notes.get(number)
     if note is None:
         problems.append(f'{where}: no "# mobs" line')
@@ -303,21 +306,35 @@ def job_difference_lines(jobs):
             f'sd {"n/a" if found.stdev is None else f"{found.stdev:.4f}"}.']
 
 
+def collection_ms(ordered):
+    """Garbage collection time inside a block: the running total the last tick wrote less the first tick's."""
+    return ordered[-1].gc_ms - ordered[0].gc_ms
+
+
 def block_table(jobs):
-    lines = ['| Job | Block | Side | Mean (ms) | 95th percentile (ms) | Longest (ms) | Over 50 ms | Targeting, most | '
-             'Watching, median (ms) |', '|---|---|---|---|---|---|---|---|---|']
+    lines = ['| Job | Block | Side | Mean (ms) | 95th percentile (ms) | Longest (ms) | Over 50 ms | Targeting, lowest | '
+             'Targeting, median | Companion\'s own tick, mean (ms) | Collections in the block (ms) | '
+             'Watching, median (ms) |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
     for number in sorted(jobs):
         for block, rows in sorted(blocks_of(jobs[number]).items()):
             mean, p95, longest, slow = block_figures(rows)
             watching = st.median([r.observing_ms for r in rows])
+            ordered = sorted(rows, key=lambda r: r.tick)
+            targets = [r.targeting for r in rows]
+            own = st.mean([r.own_ms for r in rows])
             lines.append(f'| {number} | {block} | {rows[0].side} | {mean:.4f} | {p95:.4f} | {longest:.4f} | {slow} | '
-                         f'{max(r.targeting for r in rows)} | {watching:.4f} |')
+                         f'{min(targets)} | {st.median(targets)} | {own:.4f} | {collection_ms(ordered)} | '
+                         f'{watching:.4f} |')
     return lines
 
 
 def report(jobs, rehearsal):
     """(the text, the problems). Figures are printed only for a run with no problem."""
     problems = []
+    commits = {job.commit for job in jobs.values()}
+    if len(commits) > 1:
+        problems.append(f'the files name {len(commits)} different commits ({", ".join(sorted(commits))}): '
+                        'one run measures one commit')
     if not rehearsal:
         for number in range(1, JOBS + 1):
             if number not in jobs:
@@ -340,7 +357,8 @@ def report(jobs, rehearsal):
     lines += block_table(jobs)
     lines.append('')
     lines.append('Whole tick: the server\'s own time for the tick (ServerTickEndEvent), in ms. "Watching" is the time the '
-                 'scene spent counting the mobs, inside the whole tick on both sides alike.')
+                 'scene spent counting the mobs, inside the whole tick on both sides alike. "Collections" is the '
+                 'server\'s garbage collection time (a running total in the file) within the block.')
     lines.append('No pass line: S0.5.4 sets none; a threshold is proposed at the gate (S0.7.2).')
     return '\n'.join(lines), problems
 

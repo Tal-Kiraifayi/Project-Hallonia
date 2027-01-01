@@ -106,7 +106,8 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   repetitions are what shows that noise.
 - **Guards, on every tick of every block (a run that fails one is INVALID and no figure of it is quoted):** 200 mobs
   alive and within 34 blocks; the companion alive and there; its body growing one tick older; on side "rule" all 200
-  carry the rule (found by its key in `MobGoals#getAllGoals`) and some mob has the body as target; on side "norule" no
+  carry the rule (found by its key in `MobGoals#getAllGoals`) and the median tick of each block has all 200 with the
+  body as target (the lowest is printed too); on side "norule" no
   mob carries it and none has the body as target; no fault line; the clock test; all six jobs.
 - **What the judge prints:** for each side the mean and the 95th percentile of all ticks (rank rule: the value at rank
   0.95 times the count, rounded up), the range and the sample standard deviation of the blocks' means and of their
@@ -115,12 +116,24 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
 - **What the rule side times.** `HuntCompanionGoal` looks for a target only while the mob has none, and nothing in
   the scene clears a target. After the first ticks, side "rule" is 200 zombies that hunt the companion and side
   "norule" is 200 that do not: the difference is the consequence of the rule (pathing, attacks), not the price of
-  its search alone.
+  its search alone. The difference also holds two things the rule brings with it: the companion's own fight (it
+  strikes back at zombies that reach it, so its own tick differs between the sides) and the crowding of 200 zombies
+  round one body. The judge prints the companion's own tick (`own_ms`) and the server's collection time for each
+  block, so that the first and the collections can be weighed; the crowding is not separated. No third scene.
+- **Cramming.** By what the code does: the zombies are made invulnerable and the companion's health is put back
+  every tick, so crowding damage (the game's entity-cramming rule) cannot thin the 200 or kill the companion. A run
+  has not shown that cramming would have mattered.
+- **Idle mobs.** The workflow's `spigot.yml` sets every entity activation range to 0, or with no player online the
+  zombies would count as inactive and an idle mob would be measured:
+  [body-paper README, the server files](../spikes/body-paper/README.md) (`spigot.yml` row).
 - **The scene's own watching** (counting the 200 zombies each tick) runs inside the whole tick on both sides alike. The
   judge prints its median for each block ("Watching") so that it can be weighed; nothing is taken off.
 
 ### Starting it (the PO alone starts runs)
 
+- **Activation range 0:** both workflows write `spigot.yml` with every entity activation range at 0, as the
+  [check server's setup](../spikes/body-paper/README.md) does (its `spigot.yml` row). Without it, with no player online,
+  the zombies would be inactive and idle mobs would be measured.
 - **Cost:** 6 jobs of one start each, and one job to judge: 7 GitHub jobs. Each job has 27,000 ticks (2,400 of
   warm-up, 200 of clock test, 24,400 in four blocks with their settling), 22.5 minutes at 20 ticks a second, and
   about 28 with the build and the start: 6 x 28 = about 170 minutes of runner time and about 1 more for the judge.

@@ -29,7 +29,7 @@ def rows(job, block, side, ticks=TICKS, whole=lambda t: 5.0, **bad):
         out.append('\t'.join(str(x) for x in (
             job, 'mobs200', block, side, tick, 500000, '' if col('whole', whole(tick)) is None else col('whole', whole(tick)),
             col('aged', 1), 0, 0, 0, 0, 0, 0, col('mobs', 200), col('carrying', 200 if rule else 0),
-            col('targeting', (3 if tick > 2 else 0) if rule else 0), col('companion', 1), 1000, 0)))
+            col('targeting', (200 if tick > 2 else 0) if rule else 0), col('companion', 1), 1000, 0)))
     return out
 
 
@@ -150,7 +150,44 @@ class Guards(unittest.TestCase):
 
     def test_rule_side_where_no_mob_ever_targets_is_invalid(self):
         bad = rows(1, 1, 'rule', targeting=0)
-        self.has(problems(job_text(per_block={1: bad})), 'the rule did nothing')
+        self.has(problems(job_text(per_block={1: bad})), 'not 200')
+
+    def test_rule_side_median_of_targets_is_judged_on_both_sides_of_the_limit(self):
+        # 20 ticks; the median of an even count is the mean of the 10th and 11th lowest.
+        # Ticks 1-9 at 0 and 10-20 at 200: 10th and 11th lowest are 200 -> median 200, valid.
+        ok = rows(1, 1, 'rule', targeting=lambda t: 0 if t <= 9 else 200)
+        self.assertEqual(problems(job_text(per_block={1: ok})), [])
+        # Ticks 1-10 at 0 and 11-20 at 200: 10th lowest 0, 11th 200 -> median 100, invalid, lowest 0.
+        low = rows(1, 1, 'rule', targeting=lambda t: 0 if t <= 10 else 200)
+        found = problems(job_text(per_block={1: low}))
+        self.has(found, 'median of the mobs that have the body as target is 100.0, not 200')
+        self.has(found, 'the lowest is 0')
+
+    def test_one_target_for_one_tick_no_longer_passes(self):
+        bad = rows(1, 1, 'rule', targeting=lambda t: 1 if t == 5 else 0)
+        self.has(problems(job_text(per_block={1: bad})), 'not 200')
+
+    def test_files_from_two_commits_are_refused(self):
+        a = sm.parse_job(job_text(job=1, commit='aaa'))
+        b = sm.parse_job(job_text(job=2, commit='bbb', sides=('norule', 'rule')))
+        out, found = sm.report({1: a, 2: b}, True)
+        self.has(found, '2 different commits')
+        self.assertIn('INVALID', out)
+
+    def test_files_from_one_commit_are_not_refused_for_it(self):
+        a = sm.parse_job(job_text(job=1, commit='aaa'))
+        self.assertFalse(any('commits' in p for p in sm.report({1: a}, True)[1]))
+
+    def test_block_table_has_own_time_and_collection_ms_per_block(self):
+        # own_ns is 500000 in every row: 0.5 ms. gc_ms is 0 in every row here: 0 ms of collection.
+        text = job_text(per_block={1: rows(1, 1, 'rule', whole=lambda t: float(t)), 2: rows(1, 2, 'norule')})
+        out = sm.report({1: sm.parse_job(text)}, True)[0]
+        self.assertIn('| 1 | 1 | rule | 10.5000 | 19.0000 | 20.0000 | 0 | 0 | 200.0 | 0.5000 | 0 |', out)
+
+    def test_collection_ms_is_last_tick_less_first_tick(self):
+        def make(tick, gc):
+            return sm.Row(1, 'mobs200', 1, 'rule', tick, 0.5, 5.0, 1, 0, 0, 0, 0, 0, gc, 200, 200, 200, 1, 0.0, 0.0)
+        self.assertEqual(sm.collection_ms([make(1, 40), make(2, 55), make(3, 70)]), 30)
 
     def test_missing_tick_is_invalid(self):
         bad = rows(1, 1, 'rule')[:-1]
