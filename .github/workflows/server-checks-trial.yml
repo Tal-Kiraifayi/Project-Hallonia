@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Paper's totem keeps the companion alive, with main after the follow and hold commands (f530a355), at f530a3559e5f91876c974bc12057768f540df994. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: f530a3559e5f91876c974bc12057768f540df994
+  # A companion hops a step it meets at an angle at once (HAL-DEF-44), at cf7b09b2af289101e1b4b7639bf87746e96f355d. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: cf7b09b2af289101e1b4b7639bf87746e96f355d
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: f530a3559e5f91876c974bc12057768f540df994
+  RELOAD_COMMIT: cf7b09b2af289101e1b4b7639bf87746e96f355d
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

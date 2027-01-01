@@ -1,85 +1,30 @@
-# Not counted: planted faults of the used totem (HAL-DEF-41, branch fix/totem-paper): its three checks on Paper, in one
-# start for each of the runs 1 to 5. Only these: none of the faults of faults-main9.py is in it.
-# Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
+# Not counted: the planted fault of HAL-DEF-44 (branch fix/oblique-step), in one start, run 1.
+# Usage: as faults-main9.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-PACK = "src/main/java/dev/hallonia/spike/paper/pack/CompanionPack.java"
-TOTEMS = "src/main/java/dev/hallonia/spike/paper/UsedTotems.java"
+CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+PACK_RULES = CORE + "PackRules.java"
+DOOR_LINES = CORE + "PackDoorLines.java"
+UPKEEP = CORE + "HungerUpkeep.java"
+GAUGE = CORE + "HungerGauge.java"
+WATCH = CORE + "HealthWatch.java"
+MEAL = CORE + "Meal.java"
+DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
 DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
-RESCUE = "pack_totem_is_used_up"
-STACK = "pack_totem_of_a_stack_goes_one_for_one_rescue"
-CANCELLED = "pack_totem_a_cancelled_rescue_is_not_used"
-UNCANCELLED = "pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing"
-# What the checks say of the pack and the record, as far as the proof reads it (TotemChecks.totemsIn).
-FIRST_HIT = r"after the first hit, alive true: pack main hand {}, off hand {}, carried 0, in the record {},"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
+STEERING = "../../core/src/main/java/dev/hallonia/spike/core/Steering.java"
 STARTS = {
-    # Nobody listens for the resurrection: the pack keeps every totem the body's copy lost.
-    'a1': {
+    # A slide along the step's face counts as headway again (the rule before HAL-DEF-44).
+    'slide-is-headway': {
         'run': 1,
-        'edits': [
-            (DEMO, "new DispensedArmour(this), new UsedTotems(this));",
-             "new DispensedArmour(this));"),
-        ],
-        'proofs': [
-            ("The pack keeps the used totem", RESCUE, 'FAIL', FIRST_HIT.format(1, 1, 2)),
-            ("The pack keeps one of three", STACK, 'FAIL', FIRST_HIT.format(3, 0, 3)),
-        ],
-    },
-    # The pack is right and the record is not written at once: the same tick reads the record as it was.
-    'a2': {
-        'run': 2,
-        'edits': [
-            (TOTEMS, "            companions.recordNow(owner.get());\n", ""),
-        ],
-        'proofs': [
-            ("The record is not written at once", RESCUE, 'FAIL', FIRST_HIT.format(0, 1, 2)),
-            ("The record is not written at once", STACK, 'FAIL', FIRST_HIT.format(2, 0, 3)),
-        ],
-    },
-    # A rescue that was cancelled is counted as used; a stack that the body's copy was taken from has no other place
-    # to look in when the pack was changed after the dressing.
-    'a3': {
-        'run': 3,
-        'edits': [
-            (TOTEMS, "priority = EventPriority.MONITOR, ignoreCancelled = true", "priority = EventPriority.MONITOR"),
-            (PACK, "for (int slot = 0; slot < STORAGE_SLOTS; slot++) {\n            if (isUsable(",
-             "for (int slot = 0; false && slot < STORAGE_SLOTS; slot++) {\n            if (isUsable("),
-        ],
-        'proofs': [
-            ("A cancelled rescue takes the totem", CANCELLED, 'FAIL',
-             r"after the hit, dead true: pack main hand 0, off hand 0, carried 0, in the record 0,"),
-            ("A changed pack has no other place to look", STACK, 'FAIL',
-             r"after the second hit \(the pack changed, the body not dressed\), alive true: pack main hand 0, off hand 0,"
-             r" carried 2, in the record 2,"),
-        ],
-    },
-    # The whole stack goes for one rescue.
-    'a4': {
-        'run': 4,
-        'edits': [
-            (PACK, "if (item.getAmount() > 1) {", "if (item.getAmount() > 3) {"),
-        ],
-        'proofs': [
-            ("One rescue takes a whole stack", STACK, 'FAIL', FIRST_HIT.format(0, 0, 0)),
-        ],
-    },
-    # Whatever is in the named hand is taken from the pack, a sword too.
-    'a5': {
-        'run': 5,
-        'edits': [
-            (TOTEMS, "= event.getHand();", "= event.getHand() == null ? EquipmentSlot.HAND : event.getHand();"),
-            (TOTEMS, "shown.isEmpty() || !shown.hasData(DataComponentTypes.DEATH_PROTECTION)", "shown.isEmpty()"),
-        ],
-        'proofs': [
-            ("A sword is taken for a rescue", UNCANCELLED, 'FAIL',
-             r"after the hit, alive true: pack main hand LIGHT_GRAY_STAINED_GLASS_PANE x1"),
-        ],
+        'edits': [(STEERING, "slidingTicks = pace != STRAIGHT && isSliding(here) ? slidingTicks + 1 : 0;", "slidingTicks = 0;")],
+        'proofs': [("A slide along the step counts as headway", 'follow_hops_up_a_step_met_at_an_angle_without_a_long_pause', 'FAIL', r"longest pause (1[1-9]|[2-9]\d|\d{3})|timed out")],
+        'only': True,
     },
 }
 
