@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Minecraft 26.4.1 again (#211, #568), the stand-in player mended, at 132e572ad3f80bfbed351542bec806ded81a922e. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 132e572ad3f80bfbed351542bec806ded81a922e
+  # Minecraft 26.4.1 (#211, #568) after the review: loose beds, saving setting read once, at c029fec3e8db7333c2688c9255baf1de48066532. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: c029fec3e8db7333c2688c9255baf1de48066532
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 132e572ad3f80bfbed351542bec806ded81a922e
+  RELOAD_COMMIT: c029fec3e8db7333c2688c9255baf1de48066532
   PAPER_JAR: paper-26.4.1-94.jar
   PAPER_SHA256: 63ed116cc87ad2741044ee235b12f1bbcceddbf5699dfbfda6b528e2acf64010
 
