@@ -19,9 +19,10 @@ import org.bukkit.entity.Tameable;
  *
  * @platform.paper defend-pets: Mob#getTarget, and Tameable#isTamed and getOwnerUniqueId for "tamed by its owner",
  *     a sitting pet too (the game's own tamed state and owner, not the sitting pose); IronGolem, Snowman, a golem
- *     of copper by its type's name, and AbstractVillager. Tested with proxies; the server checks have not run.
+ *     of copper by its type's name, and AbstractVillager. Tested with proxies, and by the defend_pets_ checks on the
+ *     server (GitHub run 53082608062).
  * @platform.neoforge defend-pets: TamableAnimal#isTame and the id in getOwnerReference, and Mob#getTarget, in the mod's
- *     LevelFoe. Not run yet: Hypothesis.
+ *     LevelFoe. Tested headless on the mod (GitHub run 53082608062).
  */
 record MobFoe(Mob mob, Mannequin body, Owner owner) implements Foe {
     @Override

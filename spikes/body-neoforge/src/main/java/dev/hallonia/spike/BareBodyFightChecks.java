@@ -31,8 +31,9 @@ import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
  * are the mod's own.
  *
  * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL runs Mob#finalizeSpawn and adds
- *     the mob with its passengers; MobHunting hears each in EntityJoinLevelEvent. Not run yet: Hypothesis
- *     (fight_spawned_zombie_goes_for_it_and_hits).
+ *     the mob with its passengers; MobHunting hears each in EntityJoinLevelEvent. Tested headless by
+ *     fight_spawned_zombie_goes_for_it_and_hits (GitHub run 53082608062): the goal was on the zombie as it entered the
+ *     level.
  */
 final class BareBodyFightChecks {
     private static final float HIT = 6.0F;

@@ -35,7 +35,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  * bare body is asked in {@link BareBodyFightChecks}.
  *
  * @platform.neoforge defend-pets-checks: TamableAnimal#setTame, setOwnerReference with a player's id and
- *     setOrderedToSit, and Mob#setTarget on a zombie with its AI off. Not run yet: Hypothesis.
+ *     setOrderedToSit, and Mob#setTarget on a zombie with its AI off. Tested: the defend_pets_ checks passed (GitHub
+ *     run 53082608062).
  */
 final class FightChecks {
     private static final String STRUCK = "struck ";

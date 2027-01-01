@@ -24,9 +24,10 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * sitting one, and a pet's own AI is off here. What is proved is the companion's rule, not how mobs choose.
  *
  * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and
- *     Mob#setTarget on a zombie with its AI off. Hypothesis: not yet run on a server.
+ *     Mob#setTarget on a zombie with its AI off. Tested headless: the defend_pets_ checks passed in 5 of 5 Paper runs
+ *     of GitHub run 53082608062.
  * @platform.neoforge defend-pets-checks: TamableAnimal#setTame, setOwnerReference and setOrderedToSit, and
- *     Mob#setTarget, in the mod's FightChecks. Not run yet: Hypothesis.
+ *     Mob#setTarget, in the mod's FightChecks. Tested headless on the mod (GitHub run 53082608062).
  */
 final class DefendPetsChecks {
     private static final double WOLF_DX = 2.0;

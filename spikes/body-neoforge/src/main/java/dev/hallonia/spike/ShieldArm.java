@@ -11,11 +11,13 @@ import net.minecraft.world.entity.decoration.Mannequin;
  * @platform.neoforge shield-raise: LivingEntity#startUsingItem(InteractionHand.OFF_HAND) for an item with the
  *     BLOCKS_ATTACKS component, and stopUsingItem. Taking it up posts NeoForge's LivingEntityUseItemEvent.Start;
  *     letting it go posts no event, and only tells the item. While it is up the game posts the event's Tick in the
- *     body's own tick, where a throw is not ours to end (LIM-29). Read (26.3 source); not run yet: Hypothesis
- *     (shield_alone_blocks).
+ *     body's own tick, where a throw is not ours to end (LIM-29). Read (26.3 source); the shield going up is Tested
+ *     headless (demo_fight, shield_against_zombie, GitHub run
+ *     53082608062); that a throw of another mod's listener at the Tick event ends the server is not staged: Hypothesis
+ *     (LIM-29).
  * @platform.neoforge shield-block: No rule of our own: LivingEntity#hurtServer applies the block for any living entity
- *     (applyItemBlocking), with the shield's own delay, arc and damage types. Read (26.3 source); not run yet:
- *     Hypothesis (shield_alone_blocks).
+ *     (applyItemBlocking), with the shield's own delay, arc and damage types. Read (26.3 source); Tested headless
+ *     (shield_alone_blocks, shield_stays_up_against_an_axe, shield_against_zombie, GitHub run 53082608062).
  */
 final class ShieldArm {
     private ShieldArm() {

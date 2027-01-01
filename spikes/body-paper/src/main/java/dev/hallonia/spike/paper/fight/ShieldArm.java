@@ -11,7 +11,7 @@ import org.bukkit.inventory.EquipmentSlot;
  *
  * @platform.paper shield-raise: startUsingItem(EquipmentSlot.OFF_HAND) and clearActiveItem. Tested.
  * @platform.neoforge shield-raise: The game's startUsingItem(InteractionHand.OFF_HAND) and stopUsingItem, in the mod's
- *     ShieldArm. Not run yet: Hypothesis.
+ *     ShieldArm. Tested headless on the mod (GitHub run 53082608062).
  * @platform.both shield-wear: The game wears a shield down, and lets an axe knock it aside, for players only.
  *     A companion's shield does neither unless Hallonia adds it: only Player#blockUsingItem calls
  *     BlocksAttacks#disable. Read from code.

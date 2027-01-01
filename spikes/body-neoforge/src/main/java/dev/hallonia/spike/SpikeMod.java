@@ -64,7 +64,8 @@ import org.slf4j.Logger;
  *     says whether the calling thread is its own (isSameThread, which MinecraftServer has from BlockableEventLoop; read
  *     in the 26.3 game jar), which the guard would ask.
  * @platform.neoforge ai-loop-snapshot: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
- *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
+ *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into
+ *     ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
  * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
@@ -172,7 +173,8 @@ public final class SpikeMod {
      * play start reads it back ({@link #attackDamageReadBack}), as no check runs there.
      *
      * @platform.neoforge attack-attribute: EntityAttributeModificationEvent adds the attribute to the mannequin
-     *     type once at startup. Tested on 26.1.2 in the checks; in the play start not run yet: Hypothesis.
+     *     type once at startup. Tested on 26.1.2 in the checks; in the play start Tested too: the check demo_fight
+     *     struck for 7.0 and attack_damage_attribute passed (GitHub run 53082608062).
      */
     private static void giveMannequinAttackDamage(EntityAttributeModificationEvent event) {
         event.add(EntityTypes.MANNEQUIN, Attributes.ATTACK_DAMAGE);
