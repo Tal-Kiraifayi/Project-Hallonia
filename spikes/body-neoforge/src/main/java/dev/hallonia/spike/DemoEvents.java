@@ -63,7 +63,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge death-return: The session's own tick runs the return (the core's Respawn, asking LevelReturn);
  *     no event is listened to for a death. A leave, a throw that takes the companion out and the server's stop end it
  *     with the companion. A leave while they are dead keeps no place (a dead companion stood nowhere, BodyPresence), so
- *     the next join is beside the owner, as on Paper. Not run yet: Hypothesis
+ *     the next join is beside the owner, as on Paper. Tested headless (GitHub run 53079240361):
+ *     session_owner_leaves_in_its_return_and_joins_again (no body while they were away, one beside them after the join)
+ *     and session_stops_in_its_return (no body after the stop).
  *     (session_owner_leaves_in_its_return_and_joins_again).
  */
 record DemoEvents(CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session, CompanionDoors doors,

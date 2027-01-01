@@ -209,7 +209,10 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the rest of the
 ## Results
 
 123 checks (121 expected to pass, 2 known gaps) since the nine checks of [death and return](#death-and-return) came.
-Hypothesis: no server has run the nine yet. Before them:
+Tested in GitHub run 53079240361 (code 47380494, 2026-12-31): 5 of 5 mod runs alike, 121 pass and the 2 known negative
+results; the reload 4 of 4; 45 of 45 planted faults shown. Paper 817 of 821 in 4 of 5 runs, only the four known gaps;
+in pass 5 two checks failed (`back_when_ai_app_talks_same_tick_*`, "the companion was not put away within 15 seconds
+of 200"), which also failed together in run 139, long before this change. Nobody has played it. Before them:
 
 114 checks (112 expected to pass, 2 known gaps) since the sixteen checks of [doors and gates](#doors-and-gates) came
 and, with them, `mannequin_out_again_when_adding_it_throws`, Tested in GitHub run 53077029701 (code 0a4ce7b1,
@@ -436,13 +439,13 @@ The checks are in [DoorChecks.java](src/main/java/dev/hallonia/spike/DoorChecks.
 
 ### Death and return
 
-The slice built fourth (number 6) of [the body on NeoForge](../../docs/neoforge-body-design.md). Hypothesis, all of it, until its server run. The rules are the core's, the same code as on Paper: [Respawn.java](../../core/src/main/java/dev/hallonia/spike/core/Respawn.java) (what a dead companion does each tick), `Resurrection` (5 seconds, then a try a second), `ReturnRule` (home, or beside the owner) and `DeathLines` (the words). The mod answers what they ask of the game: [LevelReturn.java](src/main/java/dev/hallonia/spike/LevelReturn.java) (the world's spawn, the monsters near, where the owner is) and [PlayerOwner.java](src/main/java/dev/hallonia/spike/PlayerOwner.java) (the owner dead, and their bed, anchor or forced point).
+The slice built fourth (number 6) of [the body on NeoForge](../../docs/neoforge-body-design.md). Tested headless in GitHub run 53079240361 (5 of 5), but for what the notes in the code leave as Hypothesis; nobody has played it. The rules are the core's, the same code as on Paper: [Respawn.java](../../core/src/main/java/dev/hallonia/spike/core/Respawn.java) (what a dead companion does each tick), `Resurrection` (5 seconds, then a try a second), `ReturnRule` (home, or beside the owner) and `DeathLines` (the words). The mod answers what they ask of the game: [LevelReturn.java](src/main/java/dev/hallonia/spike/LevelReturn.java) (the world's spawn, the monsters near, where the owner is) and [PlayerOwner.java](src/main/java/dev/hallonia/spike/PlayerOwner.java) (the owner dead, and their bed, anchor or forced point).
 
 **What a player sees.** Killed, Ranger comes back after 5 seconds: at their owner's bed or anchor, else at the world's spawn; or beside their owner if they are more than 128 blocks from it, or in the Nether or the End. Not while a monster is within 10 blocks of that place. The owner reads where and when as Ranger is killed, once if monsters hold it, and when Ranger is back: Paper's lines, word for word. An owner's own death holds nothing.
 
 **One body.** The dead body is taken out, and its id let go, before the next is made. The owner's leaving and the server's stop take it out at once, and nothing of the return is left: the next join makes one companion beside the owner.
 
-**What is loaded.** The home's chunk, on the server's thread, the world's spawn included: the same rule as Paper's. A bed or anchor is read as Ranger is killed and in each try, which loads its chunk. In each try that no monster holds, the chunk of the home, the spawn's too, is loaded to look for ground there (and generated, if nobody was ever there); the chunks round it are read only if they are loaded. Asking where the spawn is, which monsters are near and where the owner is loads nothing, and a return beside the owner loads nothing to look for ground.
+**What is loaded.** The home's chunk, and a neighbour if the bed or anchor is at its edge, on the server's thread, the world's spawn included: the same rule as Paper's. A bed or anchor is read as Ranger is killed and in each try, which loads its chunk. In each try that no monster holds, the chunk of the home, the spawn's too, is loaded to look for ground there (and generated, if nobody was ever there); the chunks round it are read only if they are loaded. Asking where the spawn is, which monsters are near and where the owner is loads nothing, and a return beside the owner loads nothing to look for ground.
 
 **What is not kept.** On Paper the pack and what Ranger wears, as worn as it was, last over a death, and Ranger comes back fed. The mod has no pack and no hunger yet (slice 5). Ranger comes back in a new iron kit at full health; the old kit is not dropped.
 
@@ -450,15 +453,15 @@ The checks are in [ReturnChecks.java](src/main/java/dev/hallonia/spike/ReturnChe
 
 | Check | Result | What it asserts |
 |---|---|---|
-| `demo_return_at_respawn_point` | Not run | A real bed 20 blocks from the owner, and Ranger killed beside them: back at most 1.5 blocks from the bed's head, full health, all six of the kit on, nothing dropped, then on foot to the owner within 300 ticks, never more than 1 block in a tick. Two lines told, two bodies made, never two in the world |
-| `demo_safe_return` | Not run | A zombie 8 blocks from the bed: held, told once and logged once, for two more tries. The zombie gone and the owner dead: back at the bed within 20 ticks. Three lines told |
-| `demo_return_beside_an_owner_far_from_home` | Not run | The bed 400 blocks off: back under 5 blocks from the owner, told "at your side". The bed looked up twice, its chunk not loaded |
-| `demo_return_tells_its_owner_once` | Not run | Two lines, and nothing more for 40 ticks after the return |
-| `respawn_point_read_as_the_game_has_it` | Not run | A player with no point: none. A bed: at most 1.5 blocks from its head, "your bed". The bed gone: none. A forced point: in its block, "your respawn point". A point in a level that is not loaded: none |
-| `session_return_at_the_worlds_spawn` | Not run | No respawn point, and the server's spawn set 20 blocks off while this check's session is ticked: back there, told "the world's spawn" |
-| `session_owner_leaves_in_its_return_and_joins_again` | Not run | The owner leaves while Ranger is dead: no body in the world, the id not held. They join again elsewhere: one body beside them, alive, and no other for 130 ticks |
-| `session_owner_goes_to_the_end_in_its_return` | Not run | The owner goes to the End meanwhile: back beside them there, one body, told "at your side". The bed not looked up in the try |
-| `session_stops_in_its_return` | Not run | The session stopped while Ranger is dead: no body in the world, and none made for 130 ticks |
+| `demo_return_at_respawn_point` | Tested, run 53079240361 (5 of 5) | A real bed 20 blocks from the owner, and Ranger killed beside them: back at most 1.5 blocks from the bed's head, full health, all six of the kit on, nothing dropped, then on foot to the owner within 300 ticks, never more than 1 block in a tick. Two lines told, two bodies made, never two in the world |
+| `demo_safe_return` | Tested, run 53079240361 (5 of 5) | A zombie 8 blocks from the bed: held, told once and logged once, for two more tries. The zombie gone and the owner dead: back at the bed within 20 ticks. Three lines told |
+| `demo_return_beside_an_owner_far_from_home` | Tested, run 53079240361 (5 of 5) | The bed 400 blocks off: back under 5 blocks from the owner, told "at your side". The bed looked up twice, its chunk not loaded |
+| `demo_return_tells_its_owner_once` | Tested, run 53079240361 (5 of 5) | Two lines, and nothing more for 40 ticks after the return |
+| `respawn_point_read_as_the_game_has_it` | Tested, run 53079240361 (5 of 5) | A player with no point: none. A bed: at most 1.5 blocks from its head, "your bed". The bed gone: none. A forced point: in its block, "your respawn point". A point in a level that is not loaded: none |
+| `session_return_at_the_worlds_spawn` | Tested, run 53079240361 (5 of 5) | No respawn point, and the server's spawn set 20 blocks off while this check's session is ticked: back there, told "the world's spawn" |
+| `session_owner_leaves_in_its_return_and_joins_again` | Tested, run 53079240361 (5 of 5) | The owner leaves while Ranger is dead: no body in the world, the id not held. They join again elsewhere: one body beside them, alive, and no other for 130 ticks |
+| `session_owner_goes_to_the_end_in_its_return` | Tested, run 53079240361 (5 of 5) | The owner goes to the End meanwhile: back beside them there, one body, told "at your side". The bed not looked up in the try |
+| `session_stops_in_its_return` | Tested, run 53079240361 (5 of 5) | The session stopped while Ranger is dead: no body in the world, and none made for 130 ticks |
 
 ### Movement
 
