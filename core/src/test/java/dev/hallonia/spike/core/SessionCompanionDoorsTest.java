@@ -92,7 +92,7 @@ class SessionCompanionDoorsTest {
         SessionWords words = new SessionWords("Wren", "T|", JoinLines::welcome);
         session = new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground,
                 WayTurns.unlimited(), (FakeBody body) -> {
-                }, line -> {
+                }, (OwnerSeat<Owner> seat) -> new FakeReturnWorld(seat), line -> {
                 }), new JoinRule(CompanionSettings.DEFAULTS, () -> Instant.EPOCH), SessionListener.none(), line -> {
                 }, Duration.ZERO, () -> Instant.EPOCH);
         session.joined(ID, owner);

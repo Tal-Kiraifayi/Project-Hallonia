@@ -10,9 +10,10 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
-import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -65,19 +67,19 @@ abstract class SessionCheck implements Check {
     }
 
     /** A session of the check's own on the mod's maker and ground, each body made kept for the check. */
-    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
+    CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
         return session(server, new LevelGround(server));
     }
 
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
-    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
+    CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
         return session(server, ground, SessionListener.none());
     }
 
     /** As {@link #session(MinecraftServer, Ground)}, with one who is told of its companions. */
-    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground,
-            SessionListener<Owner, SessionCompanion<MannequinBody>> listener) {
-        return sessionOn(name -> standing -> {
+    CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground,
+            SessionListener<ModOwner, SessionCompanion<MannequinBody>> listener) {
+        return sessionOn(server, name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing)
                     .orElseThrow();
             made.add(body);
@@ -89,24 +91,25 @@ abstract class SessionCheck implements Check {
      * A session as the play start makes it, on this body maker and ground, with the check's clock and log, and what is
      * done with each body made. Its turns at the search for a way are its own: the checks run side by side.
      */
-    <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
-            Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade) {
-        return sessionOn(bodies, ground, onBodyMade, SessionListener.none());
+    <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<ModOwner, SessionCompanion<B>> sessionOn(
+            MinecraftServer server, Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade) {
+        return sessionOn(server, bodies, ground, onBodyMade, SessionListener.none());
     }
 
-    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
-            Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
-            SessionListener<Owner, SessionCompanion<B>> listener) {
+    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<ModOwner, SessionCompanion<B>> sessionOn(
+            MinecraftServer server, Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
+            SessionListener<ModOwner, SessionCompanion<B>> listener) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
         return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground,
-                WayTurns.unlimited(), onBodyMade, lines::add),
+                WayTurns.unlimited(), onBodyMade, (OwnerSeat<ModOwner> seat) -> new LevelReturn(server, seat),
+                lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), listener, lines::add,
                 CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */
     static <B extends BodyLife & BodyPose & SteeredBody> Optional<B> bodyOf(
-            CompanionSession<Owner, SessionCompanion<B>> session, UUID id) {
+            CompanionSession<ModOwner, SessionCompanion<B>> session, UUID id) {
         return session.companionOf(id).flatMap(SessionCompanion::body);
     }
 
@@ -194,11 +197,12 @@ abstract class SessionCheck implements Check {
     }
 
     /**
-     * A check's own owner: where they stand (facing +X unless turned), whether they sneak, and the chat lines they are
-     * told, which go into the check's one list and their own. It can be made to throw: from a given ask of its position
-     * on, on every ask from now on, on every ask but being told, or only when told.
+     * A check's own owner: where they stand (facing +X unless turned), whether they sneak or are dead, their respawn
+     * point (none unless given), and the chat lines they are told, which go into the check's one list and their own. It
+     * can be made to throw: from a given ask of its position on, on every ask from now on, on every ask but being told,
+     * or only when told.
      */
-    static final class CheckOwner implements Owner {
+    static final class CheckOwner implements ModOwner {
         private final List<String> lines;
         private Position at;
         private boolean sneaking;
@@ -208,6 +212,9 @@ abstract class SessionCheck implements Check {
         private boolean throwingWhenTold;
         private boolean throwingWhenAskedIfSneaking;
         private int sneakingThrows;
+        private boolean dead;
+        private Supplier<Optional<Home>> respawnPoint = Optional::empty;
+        private int respawnPointReads;
 
         CheckOwner(Position at, List<String> lines) {
             this.at = at;
@@ -220,6 +227,20 @@ abstract class SessionCheck implements Check {
 
         void sneak(boolean sneaks) {
             sneaking = sneaks;
+        }
+
+        void die() {
+            dead = true;
+        }
+
+        /** Their respawn point from now on, asked afresh at each read. */
+        void respawnsAt(Supplier<Optional<Home>> point) {
+            respawnPoint = point;
+        }
+
+        /** How often their respawn point was read, which in play may load its chunk. */
+        int respawnPointReads() {
+            return respawnPointReads;
         }
 
         /** The {@code n}th ask of their position from now on throws, and every one after it. */
@@ -288,6 +309,19 @@ abstract class SessionCheck implements Check {
                 throw new IllegalStateException("the check's owner throws when asked if they sneak");
             }
             return sneaking;
+        }
+
+        @Override
+        public boolean isDead() {
+            ask();
+            return dead;
+        }
+
+        @Override
+        public Optional<Home> respawnPoint() {
+            ask();
+            respawnPointReads++;
+            return respawnPoint.get();
         }
 
         @Override

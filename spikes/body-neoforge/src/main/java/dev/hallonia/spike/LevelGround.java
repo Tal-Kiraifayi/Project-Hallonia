@@ -42,10 +42,12 @@ record LevelGround(MinecraftServer server) implements Ground {
 
     /**
      * Loads the chunk at a position in a loaded level, to full. It waits on the server thread until the chunk is full,
-     * as the port's contract allows: the core asks it only for a kept place, one chunk, where its owner's companion
-     * stood. The game holds the chunk so loaded for about one tick (a ticket that ends after one tick); after that,
-     * in play, what holds it is the owner's own tickets, since a kept place is within 16 blocks of the owner. A level
-     * that is not loaded is refused, never loaded.
+     * as the port's contract allows: the core asks it for one chunk, of a kept place, where its owner's companion
+     * stood, or of the home a dead companion comes back at, once in each try of its return. The game holds the chunk
+     * so loaded for about one tick (a ticket that ends after one tick); after that, in play, what holds it is the
+     * owner's own tickets: a kept place is within 16 blocks of the owner, a home within 128 of them, or any distance
+     * while they are dead (beyond the view distance the body goes with its chunk again, as on Paper). A level that is
+     * not loaded is refused, never loaded.
      *
      * @platform.neoforge standing-near: ServerLevel#getChunk(chunkX, chunkZ), which loads the chunk to full with the
      *     game's UNKNOWN ticket, which ends after one tick (TicketType, 26.3 source). A level that is not loaded throws

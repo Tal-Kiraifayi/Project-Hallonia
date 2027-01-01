@@ -32,6 +32,11 @@ final class Levels {
 
     /** This level's name for the core: its dimension's id as text. */
     static String nameOf(Level level) {
-        return level.dimension().identifier().toString();
+        return nameOf(level.dimension());
+    }
+
+    /** The name of the level of this dimension, loaded or not. */
+    static String nameOf(ResourceKey<Level> dimension) {
+        return dimension.identifier().toString();
     }
 }

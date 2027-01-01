@@ -61,7 +61,9 @@ flowchart LR
 
 The core is a build of its own in `core/` that both platform builds include ([the shared core
 story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body
-ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the
+ports, and `ReturnWorld` for the return after a death (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`,
+`LevelReturn`; the mod's own owner type, `ModOwner`, adds to the core's whether they are dead and their respawn point),
+asked directly by their checks and used by the
 play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode
 through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests
 (`CompanionSessionTest`, and `CompanionSessionPortsTest` for its ports: the companion itself, `SessionMember`, made by a
@@ -119,8 +121,8 @@ source set; `GsonJson` and `LoopListener`, in `paper.transport`, and `CompanionS
 `paper.settings`, and `ItemBytes`, `ItemPlaces`, `ItemWords` and `Items`, in `paper.items`, and `Owner`, `RespawnPoint`,
 `Locations`, `PassingOwner`, `SeatedOwner`, `RecordingOwner`, `FullPackNotice`, `OwnerLines`, `ProtectedPlaces` and
 `GameLimits`, in `paper.owner` (the companion's owner: who and where they are, what they are told, and what they may
-do), and `Home`, `ReturnPlace`, `HomeArrival`, `Respawn`,
-`WorldBeds`, `BedMarkUpkeep` and `Sleep`, in `paper.home` (where a body comes back to and where it sleeps), and
+do), and `WorldReturn`, `WorldBeds`, `BedMarkUpkeep` and `Sleep`, in `paper.home` (what a return after a death asks of
+the server, and where a body sleeps), and
 `Companions`, `CompanionBody`, `BodyEntry`, `SavedBodies`, `SummonRefusal`, `HuntCompanionGoal`, `MobHunting`, `Skins`,
 `Appearance`, `MannequinBody` and `MannequinMaker`, in `paper.body` (the tag that tells a companion's body from any
 other mannequin, and the rules that go with it), and `CompanionPack`, `PackStore`, `GiveToOwner`, `PackHandOver`, `Meal`
@@ -154,11 +156,12 @@ once, and from the 17th the next body waits, 1 second doubling to 20, until a bo
 log when the remaking slows and one when it is at once again; the count and the wait are the core's `RemakeBackoff`
 ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports
 `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is
-passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how
-the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out: the
-core's, to which Paper's adds the leash a fight keeps to and being put beside the owner. None of
-the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to
-`BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it.
+passed in as `BodyPresence.DeathReturn` (the core's `Respawn`, over the port `ReturnWorld`; on Paper: `MannequinBody`,
+`MannequinMaker` and `WorldReturn`; on the mod `LevelReturn` answers the port). `Appearance` is how the body looks:
+skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out: the core's, to which
+Paper's adds the leash a fight keeps to and being put beside the owner. None of the three knows `DemoCompanion`: what a body's coming and going
+means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed
+to `Appearance` and `Stance` when they act on it.
 The workload is reached as `companion.workload()`, a `WorkView` that reads it and tells it `resume`, `drop` and
 `timePassed`; an order or an errand goes through `DemoCompanion.order` or `schedule`. `CompanionBody` makes the
 mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining
@@ -236,9 +239,10 @@ which the plugin's start calls), as the loop's are: both readers ask the core's 
 range, and both clean text from the file with the core's `LogText`. `Home` is now only where a companion comes back
 after dying.
 
-Home is `Home.of(owner)`: the owner's respawn point (their bed or respawn anchor, a `RespawnPoint` that
-`Owner.respawnPoint()` gives, empty if they have none) or else the world's spawn. Where a companion comes back after
-dying is decided afresh in each try by `ReturnRule` (core) and `ReturnPlace` (Paper): beside its owner, if the owner is
+Home is the core's `Home.of`: the owner's respawn point (their bed or respawn anchor, which the port
+`ReturnWorld.respawnPoint()` gives, empty if they have none; on Paper from the `RespawnPoint` that
+`Owner.respawnPoint()` gives) or else the world's spawn. Where a companion comes back after
+dying is decided afresh in each try by the core's `ReturnRule` and `ReturnPlace`: beside its owner, if the owner is
 alive and more than 128 blocks (flat) from `Home` or in the Nether or the End, else at `Home`; a try resolves one home
 (`Home.of`) and measures, asks about monsters and places from that one answer. Following never places the body: it walks
 (see 2.3). `FollowSteering.putAt` moves an existing body for `come` and for lying down in a bed, and tells the
@@ -296,7 +300,7 @@ classDiagram
     }
     class Home {
         <<record>>
-        +of(Owner) Home
+        +of(ReturnWorld) Home
     }
     class CompanionRoster {
         <<interface>>
@@ -379,6 +383,12 @@ classDiagram
         <<record>>
     }
     class Respawn
+    class ReturnWorld {
+        <<interface>>
+    }
+    class WorldReturn {
+        +fedReturn(...) Respawn
+    }
     class Appearance {
         +skin(ResolvableProfile, Mannequin) void
         +pose(Pose) void
@@ -430,7 +440,7 @@ classDiagram
         +aimAt(Supplier~Attempt~) void
     }
     class HomeArrival {
-        +tries(String, Owner, Ground) Supplier~Attempt~
+        +tries(String, Owner, ReturnPlace, Ground) Supplier~Attempt~
     }
     class StandingPlace {
         +usualSpot(Position, Facing) Standing
@@ -549,7 +559,11 @@ classDiagram
     DeathReturn <|.. Respawn
     MannequinMaker ..> CompanionBody
     MannequinMaker --> Appearance
-    DemoCompanion ..> HomeArrival
+    DemoCompanion ..> WorldReturn
+    WorldReturn ..> Respawn
+    ReturnWorld <|.. WorldReturn
+    Respawn --> ReturnWorld
+    Respawn ..> HomeArrival
     Appearance ..> Skins
     Stance --> Owner
     Arrival --> Owner
@@ -559,8 +573,9 @@ classDiagram
     HomeArrival ..> Home
     HomeArrival ..> StandingPlace
     JoinRule ..> CompanionSettings
-    Home ..> Owner
-    Home ..> RespawnPoint
+    Home ..> ReturnWorld
+    WorldReturn --> Owner
+    WorldReturn ..> RespawnPoint
     PlayerOwner ..> RespawnPoint
     Owner ..> RespawnPoint
     StandingPlace ..> Owner
@@ -572,7 +587,7 @@ classDiagram
 
 Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the
 player-backed owner. `Arrival` asks `StandingPlace` where to put a body and holds the wait-and-retry rule, which keeps
-that rule in one place (Paper's `HomeArrival` gives it the try home after a death, and itself asks
+that rule in one place (the core's `HomeArrival` gives it the try home after a death, and itself asks
 `StandingPlace.nearest` for that place) (`WayRound` asks the core's `ReachablePlace`, over `StandingPlace.firstAmong`,
 only for the nearest place a walking body can get to). The list of what harms and the rule for where a body can stand
 are both `BlockTerrain`'s, which `StandingPlace` asks through `Terrain`. `Presence` is the core's, the only enum for
@@ -583,12 +598,12 @@ the AI loop's snapshot read that answer. The snapshot puts it in the loop contra
 core.
 
 Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java),
-[HomeArrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/HomeArrival.java),
+[HomeArrival](../core/src/main/java/dev/hallonia/spike/core/HomeArrival.java),
 [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java),
 [Ground](../core/src/main/java/dev/hallonia/spike/core/Ground.java),
 [Locations](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/Locations.java),
 [WorldGround](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/WorldGround.java),
-[Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/Home.java),
+[Home](../core/src/main/java/dev/hallonia/spike/core/Home.java),
 [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/RespawnPoint.java),
 [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/BlockTerrain.java),
 [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java),
@@ -598,7 +613,9 @@ Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java),
 [BodyMaker](../core/src/main/java/dev/hallonia/spike/core/BodyMaker.java),
 [MannequinBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/MannequinBody.java),
 [MannequinMaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/MannequinMaker.java),
-[Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/Respawn.java),
+[Respawn](../core/src/main/java/dev/hallonia/spike/core/Respawn.java),
+[ReturnWorld](../core/src/main/java/dev/hallonia/spike/core/ReturnWorld.java),
+[WorldReturn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/WorldReturn.java),
 [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Appearance.java),
 [Stance](../core/src/main/java/dev/hallonia/spike/core/Stance.java) and
 [Paper's Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/Stance.java),
@@ -1283,10 +1300,10 @@ Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
 `ShieldRule` is a Paper listener that applies a raised shield's block, because Paper's damage event keeps a shield block
 only for players. `MobHunting` gives hostile mobs `HuntCompanionGoal`, which makes them pick the companion as a target.
 `CubeMobTouch` gives slimes and magma cubes their touch damage against the body. `HealthWatch` notices lost health.
-`Respawn` holds the countdown while the body is dead and brings it back at home (`Home`: the owner's respawn point, else
-the world's spawn) once it is safe: the owner is alive, no monster is near that place, and there is ground there to put
-it on. Its new body is made by a `BooleanSupplier` that says false when there is no ground, and it is tried again on a
-later tick.
+The core's `Respawn` holds the countdown while the body is dead and brings it back at home (`Home`: the owner's respawn
+point, else the world's spawn), or beside an owner away from home, once it is safe: no monster is near that place, and
+there is ground there to put it on. Its new body is made by a `BooleanSupplier` that says false when there is
+no ground, and it is tried again on a later tick.
 
 ```mermaid
 classDiagram
@@ -1329,6 +1346,7 @@ classDiagram
     class Home {
         <<record>>
     }
+    class WorldReturn
     class Companions
     class HungerUpkeep
     class Hunger
@@ -1339,7 +1357,8 @@ classDiagram
     DemoCompanion *-- Fight
     DemoCompanion *-- HealthWatch
     DemoCompanion *-- BodyPresence
-    DemoCompanion ..> Respawn
+    DemoCompanion ..> WorldReturn
+    WorldReturn ..> Respawn
     BodyPresence --> DeathReturn
     Respawn ..|> DeathReturn
     DemoCompanion ..> ShieldArm
@@ -1352,7 +1371,7 @@ classDiagram
     Fight ..> ShieldArm
     HealthWatch --> HungerUpkeep
     Respawn --> Owner
-    Respawn --> Hunger
+    WorldReturn ..> Hunger
     Respawn ..> Home
     ShieldRule ..> ShieldArm
     ShieldRule ..> Companions
@@ -1372,7 +1391,8 @@ Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/
 [HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/HuntCompanionGoal.java),
 [CubeMobTouch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/fight/CubeMobTouch.java),
 [HealthWatch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/HealthWatch.java),
-[Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/Respawn.java).
+[Respawn](../core/src/main/java/dev/hallonia/spike/core/Respawn.java),
+[WorldReturn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/WorldReturn.java).
 
 ### 2.5 Pack, items and screens
 
@@ -2171,8 +2191,8 @@ Classes that sit in no diagram of their own, or are used by many:
 | [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` count columns by the same measure in code of their own) |
 | [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
-| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying unless its owner is away from home (`ReturnPlace`) (used by `HomeArrival`, `Respawn`) |
-| [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
+| [Home](../core/src/main/java/dev/hallonia/spike/core/Home.java) | core | the owner's respawn point, else the world's spawn: where a body comes back after dying unless its owner is away from home (`ReturnPlace`) (used by `HomeArrival`, `Respawn`) |
+| [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `WorldReturn`, which makes the core's `Home` of it) |
 | [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/settings/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
 | [OwnerLines](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/owner/OwnerLines.java) | paper | an item line as a component the player's client names in their own language, and as flat text for a stand-in owner |
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/items/Items.java) | paper | item and material ids, bundles and empty stacks (`CompanionPack.stockOf` makes the `Stock` of a slot array) |
@@ -2300,13 +2320,13 @@ topics seen in those files):
 | File | Tagged lines | Example topics |
 |---|---|---|
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 4, 1, 2, 2, 1 | `attack-attribute`, `body-refused` (NeoForge: in `MannequinMaker`), `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
-| `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
+| `WorldGround`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`, `home-world-loaded` in `LevelReturn`; the other two Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge, in the mod's `MannequinBody` and `InputWalker`: `way-round`, `jump-when-blocked`, `walk`, `sprint-like-a-player` and `keep-up-reach` tested headless (GitHub run 53073703827, and 53077029701 with shut doors read as opened, 5 of 5 each; swimming up, ice and the pace in water and air included); `turn` built, not tested headless; `refusal-clock` built in its `CompanionDoors` and tested headless, GitHub run 53077029701; `put-body` Not built) |
-| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 10, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell` and `way-terrain-opened` built, in `LevelTerrain`, the last tested headless, GitHub run 53077029701; `standing-place` and `standing-within-a-chunk` Not built) |
+| `WayRound` (in core), `BlockTerrain` | 6, 10 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell` and `way-terrain-opened` built, in `LevelTerrain`, the last tested headless, GitHub run 53077029701; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 5 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, `way-terrain-opened`, all built, the last tested headless, GitHub run 53077029701 |
 | `HandDoor`, `LevelDoors`, `CompanionDoors`, `DoorChecks` (NeoForge) | 1, 7, 2, 1 | `hand-doors`, `doors`, `listener-throws`, `owner-opens-a-door`, `refusal-clock`, and, for a door only, `protected-places`, `spawn-protection`, `game-mode-limits`, `held-tools`; `stand-in-player`; built, and tested headless in GitHub run 53077029701 but for `spawn-protection` and a real protection mod |
-| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `InputWalker`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 11, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`, and for the walking `way-round`, `push-once-per-age`, `keep-up-reach`, `turn`, `jump-when-blocked`, `walk`, `sprint-like-a-player`; built, and tested headless but for `owner` against a real player, `push-once-per-age` and `turn`; `walk`, `jump-when-blocked`, `sprint-like-a-player` and `keep-up-reach` Tested in GitHub run 53073703827, the maker's `listener-throws` in 53077029701 |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `InputWalker`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 2, 2, 1, 11, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `respawn-point`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`, and for the walking `way-round`, `push-once-per-age`, `keep-up-reach`, `turn`, `jump-when-blocked`, `walk`, `sprint-like-a-player`; built, and tested headless but for `owner` against a real player, `push-once-per-age` and `turn`; `walk`, `jump-when-blocked`, `sprint-like-a-player` and `keep-up-reach` Tested in GitHub run 53073703827, the maker's `listener-throws` in 53077029701, `respawn-point` in 53079240361 |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
@@ -2317,14 +2337,15 @@ topics seen in those files):
 | `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: built for doors only, in `LevelDoors`) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
-| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 8, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
+| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 4, 2, 2, 8, 1, 3, 5 | `respawn-point`, `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`; `respawn-point` tested headless, GitHub run 53079240361), see the tags in each file |
 | `CompanionPlugin` | 6 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: `per-tick` built, `way-turn` built in `RunningServer`, not tested headless; the others Not built) |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: only `stand-in-player`, in `DoorChecks`), `chunk-unload-by-scene`, `chunk-full-by-scene` |
-| `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
+| `DemoMode`, `WorldReturn` | 6, 4 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded`, `owner-dimension`, `world-spawn` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; the return after a death built in `LevelReturn`, tested headless, GitHub run 53079240361; operator rights and the settings file Not built) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (built, tested headless, GitHub run 53079240361), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
-| `SpikeMod`, `Checks` (NeoForge) | 16, 11 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
+| `SpikeMod`, `Checks` (NeoForge) | 15, 11 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, and `companion-ask` notes, Not built |
+| `LevelReturn`, `ReturnChecks` (NeoForge) | 4, 1 | `death-return`, `home-world-loaded`, `owner-dimension`, `world-spawn`; for the checks, `stand-in-player` (a fake player who holds a respawn point): built, and tested headless in GitHub run 53079240361 but for the Nether, an anchor and a custom dimension |
 | `paper_world_to_vanilla.py` (the NeoForge spike's conversion tool, a Python script) | 2 | `world-data-layout` |
 
 Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the

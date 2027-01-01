@@ -67,7 +67,7 @@ class CompanionSessionReplacementTest {
                 staging.accept(body);
                 return Optional.of(body);
             }, new FakeGround().with(WORLD, new BlockWorld().floor(-20, -20, 20, 20)), WayTurns.unlimited(),
-            body -> onBodyMade.accept(body), lines::add);
+            body -> onBodyMade.accept(body), FakeReturnWorld::new, lines::add);
     private final MemberMaker<Owner, SessionCompanion<FakeBody>> staged = new MemberMaker<>() {
         @Override
         public SessionCompanion<FakeBody> make(OwnerSeat<Owner> owner) {

@@ -6,13 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.Respawn;
 import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.RespawnPoint;
+import dev.hallonia.spike.paper.world.WorldGround;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.Location;
@@ -64,7 +68,7 @@ class RespawnTest {
     void theDeathAndReturnPartsCarryTheNameGiven() {
         List<String> told = new ArrayList<>();
         boolean[] ground = {false};
-        Respawn respawn = new Respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
+        Respawn respawn = respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
         }, () -> {
         }, () -> ground[0]);
         respawn.tick();
@@ -82,7 +86,7 @@ class RespawnTest {
     }
 
     /**
-     * Respawn.java:38, "letGo runs once, on the first tick dead, before the death is reported". Catches a letGo that
+     * Respawn's constructor, "runs once, on the first tick dead, before the death is reported". Catches a letGo that
      * runs after the death is logged, on a later tick, again on later ticks, or never.
      */
     @Test
@@ -90,7 +94,7 @@ class RespawnTest {
         int[] letGoCalls = {0};
         List<Integer> letGoCallsWhenLogged = new ArrayList<>();
         boolean[] ground = {false};
-        Respawn respawn = new Respawn("Wren", ownerWithABed(new ArrayList<>()), new Hunger(),
+        Respawn respawn = respawn("Wren", ownerWithABed(new ArrayList<>()), new Hunger(),
                 logged -> letGoCallsWhenLogged.add(letGoCalls[0]), () -> letGoCalls[0]++, () -> ground[0]);
         respawn.tick();
         assertEquals(List.of(1), letGoCallsWhenLogged, "letGo calls so far, at each line logged on the first tick");
@@ -105,8 +109,8 @@ class RespawnTest {
     }
 
     /**
-     * Respawn.java:129, "full food level, 5 saturation". Catches a return that leaves a hungry companion hungry. The
-     * hunger starts at 5 food and no saturation, so the test cannot pass on the starting values.
+     * WorldReturn.fedReturn, "full food level, 5 saturation". Catches a return that leaves a hungry companion hungry.
+     * The hunger starts at 5 food and no saturation, so the test cannot pass on the starting values.
      */
     @Test
     void aCompanionThatReturnsComesBackWithFullFoodAndFiveSaturation() {
@@ -119,7 +123,7 @@ class RespawnTest {
     }
 
     /**
-     * Respawn.java:54, "Its owner being dead does not hold it back". Catches a return that waits for a dead owner: the
+     * Respawn.tick, "Its owner being dead does not hold it back". Catches a return that waits for a dead owner: the
      * owner is told the same three lines as with a living one, and the hunger is restored.
      */
     @Test
@@ -143,7 +147,7 @@ class RespawnTest {
         List<String> told = new ArrayList<>();
         int[] letGoCalls = {0};
         boolean[] throwNow = {true};
-        Respawn respawn = new Respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
+        Respawn respawn = respawn("Wren", ownerWithABed(told), new Hunger(), logged -> {
         }, () -> letGoCalls[0]++, () -> {
             if (throwNow[0]) {
                 throw new IllegalStateException("making the new body");
@@ -166,10 +170,16 @@ class RespawnTest {
         assertEquals("Wren is resurrected now at your bed.", told.get(1));
     }
 
+    /** The plugin's return for this owner ({@link WorldReturn}); where the next body goes is left out here. */
+    private static Respawn respawn(String name, Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo,
+            BooleanSupplier newBody) {
+        return WorldReturn.fedReturn(name, owner, new WorldGround(), hunger, say, whereTo -> letGo.run(), newBody);
+    }
+
     /** Ticks a companion called Wren through its death, a countdown held for lack of ground, and its return. */
     private static void comeBack(Owner owner, Hunger hunger, Runnable letGo) {
         boolean[] ground = {false};
-        Respawn respawn = new Respawn("Wren", owner, hunger, logged -> {
+        Respawn respawn = respawn("Wren", owner, hunger, logged -> {
         }, letGo, () -> ground[0]);
         respawn.tick();
         for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
@@ -294,7 +304,7 @@ class RespawnTest {
     void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
         int[] asked = {0};
         Owner counting = countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked);
-        Respawn respawn = new Respawn("Wren", counting, new Hunger(), logged -> {
+        Respawn respawn = respawn("Wren", counting, new Hunger(), logged -> {
         }, () -> {
         }, () -> false);
         respawn.tick();
@@ -314,7 +324,7 @@ class RespawnTest {
     @Test
     void aComeInTheCountdownNamesTheHomeAndReadsItOnce() {
         int[] asked = {0};
-        Respawn respawn = new Respawn("Wren", countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked), new Hunger(),
+        Respawn respawn = respawn("Wren", countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked), new Hunger(),
                 logged -> {
                 }, () -> {
                 }, () -> false);

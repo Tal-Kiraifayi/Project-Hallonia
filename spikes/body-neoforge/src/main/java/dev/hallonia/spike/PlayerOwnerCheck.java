@@ -45,6 +45,8 @@ final class PlayerOwnerCheck implements Check {
         ask(answers, owner, "position", PlayerOwner::position);
         ask(answers, owner, "facing", PlayerOwner::facing);
         ask(answers, owner, "sneaking", PlayerOwner::isSneaking);
+        ask(answers, owner, "dead", PlayerOwner::isDead);
+        ask(answers, owner, "respawn point", PlayerOwner::respawnPoint);
         ask(answers, owner, "tell", o -> o.tell("a line nobody gets"));
         return answers.outcome();
     }

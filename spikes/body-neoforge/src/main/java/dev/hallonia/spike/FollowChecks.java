@@ -5,7 +5,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Stance;
@@ -66,7 +65,7 @@ final class FollowChecks {
         /** Jumps are counted from here: the body is put on the floor on its first tick and has settled by then. */
         private static final int WATCH_FROM = 10;
         final UUID id = idOf(id());
-        CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+        CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         CheckOwner owner;
         /** Where the check put the owner: read here and not asked of the owner, who may be made to throw. */
         private Position ownerStands;
