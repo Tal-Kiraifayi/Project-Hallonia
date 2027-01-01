@@ -253,40 +253,6 @@ final class Checks {
          * @platform.neoforge vex-bound-origin: Vex#setBoundOrigin(BlockPos), as Evoker.EvokerSummonSpellGoal calls it.
          *     Tested.
          */
-        /**
-         * The phantom's scene, as on Paper: no roof, the air cleared 48 blocks up ({@link Arena#openToTheSky}), and the
-         * phantom wearing a carved pumpkin. From the game's 26.3 source:
-         * <ul>
-         *   <li>A phantom with a target circles round a point 20 to 39 blocks above it
-         *       (Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget), so a roof would stand in its way; and the
-         *       game's TargetingConditions ask for a line of sight, so a phantom outside a roofed room never has a
-         *       target.
-         *   <li>By day it burns, and being hurt ends its swoop (PhantomSweepAttackGoal: wasHurtRecently). Anything in
-         *       the head slot shields a mob that burns in daylight (Mob#burnUndead, sunProtectionSlot is HEAD). So the
-         *       world's time of day is left alone, and the scene is the same by day and by night.
-         *   <li>The added target goal is the game's NearestAttackableTargetGoal, which gives the target up once the
-         *       mob is over its follow range (16) away (TargetGoal#canContinueToUse). So the phantom starts 8 blocks
-         *       up and 5 across, 9.4 blocks from the mannequin: above the roof's height, and with 6 blocks to spare
-         *       for the few ticks before its first swoop (Paper's 13 up leaves 2). Hallonia's own choice of scene.
-         *   <li>It is made with EntitySpawnReason.COMMAND, as every mob here, so the game's finalizeSpawn does not run;
-         *       its circle goal sets the anchor point the first time it picks a point.
-         * </ul>
-         *
-         * @platform.neoforge phantom-scene: Arena#openToTheSky (blocks set without updates, put back by
-         *     Arena#cleanup) and EquipmentSlot.HEAD. Hypothesis: written, not run on a server.
-         */
-        OPEN_SKY_PHANTOM_IN_A_PUMPKIN {
-            @Override
-            void beforeSpawn(Arena arena) {
-                arena.openToTheSky();
-            }
-
-            @Override
-            void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
-                mob.snapTo(mob.getX(), mob.getY() + PHANTOM_START_UP, mob.getZ(), mob.getYRot(), 0.0F);
-                mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
-            }
-        },
         CLOSED_ROOM_ROUND_MANNEQUIN {
             @Override
             void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
@@ -303,6 +269,45 @@ final class Checks {
                     }
                 }
                 vex.setBoundOrigin(mannequin.blockPosition());
+            }
+        },
+        /**
+         * The phantom's scene, as on Paper: no roof, the air cleared 48 blocks up ({@link Arena#openToTheSky}), and the
+         * phantom wearing a carved pumpkin. From the game's 26.3 source:
+         * <ul>
+         *   <li>A phantom with a target circles round a point 20 to 39 blocks above it
+         *       (Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget), so a roof would stand in its way; and the
+         *       game's TargetingConditions ask for a line of sight, so a phantom outside a roofed room never has a
+         *       target.
+         *   <li>By day it burns, and being hurt ends its swoop (PhantomSweepAttackGoal: wasHurtRecently). Anything in
+         *       the head slot shields a mob that burns in daylight (Mob#burnUndead, sunProtectionSlot is HEAD). So the
+         *       world's time of day is left alone, and the scene is the same by day and by night.
+         *   <li>The added target goal is the game's NearestAttackableTargetGoal, which gives the target up once the
+         *       mob is over its follow range (16) away (TargetGoal#canContinueToUse). So the phantom starts 8 blocks
+         *       up and 5 across, 9.4 blocks from the mannequin: above the roof's height, and with 6 blocks to spare
+         *       for the few ticks before its first swoop (Paper's 13 up leaves 2). Hallonia's own choice of scene.
+         *   <li>Made with EntitySpawnReason.COMMAND, a phantom has no anchor point: Phantom#finalizeSpawn sets it
+         *       (blockPosition().above(5)), and PhantomAttackStrategyGoal#setAnchorAboveTarget does nothing while it
+         *       is null. Its circle goal would set it to the phantom's own block (selectNext), but its first move
+         *       target is Vec3.ZERO until then. So finalizeSpawn is called, after the phantom is lifted, as a spawn
+         *       by the game does.
+         * </ul>
+         *
+         * @platform.neoforge phantom-scene: Arena#openToTheSky (blocks set without updates, put back by
+         *     Arena#cleanup) and EquipmentSlot.HEAD. Hypothesis: written, not run on a server.
+         */
+        OPEN_SKY_PHANTOM_IN_A_PUMPKIN {
+            @Override
+            void beforeSpawn(Arena arena) {
+                arena.openToTheSky();
+            }
+
+            @Override
+            void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
+                mob.snapTo(mob.getX(), mob.getY() + PHANTOM_START_UP, mob.getZ(), mob.getYRot(), 0.0F);
+                mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
+                mob.finalizeSpawn(arena.level, arena.level.getCurrentDifficultyAt(mob.blockPosition()),
+                        net.minecraft.world.entity.EntitySpawnReason.COMMAND, null);
             }
         };
 

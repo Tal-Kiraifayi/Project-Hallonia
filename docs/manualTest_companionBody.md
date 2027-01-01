@@ -4,7 +4,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 - **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, blocks with a shield, eats, sleeps, dies and returns.
 - **Test rig today:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
-- **Does not cover:** NeoForge (no demo there yet), the AI side, more than one companion, or anything the [headless checks](../spikes/body-paper/README.md#results) already prove.
+- **Does not cover:** NeoForge ([its own plan](manualTest_neoforgeDemo.md)), the AI side, more than one companion, or anything the [headless checks](../spikes/body-paper/README.md#results) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `companionBody`.
 - **Lines quoted in results:** the game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
 
