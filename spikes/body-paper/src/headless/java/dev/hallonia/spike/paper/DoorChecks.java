@@ -49,9 +49,9 @@ final class DoorChecks {
 
     static List<Check> all() {
         return List.of(new OpensADoor(), new LeavesACancelledDoorShut(), new OpensAGate(), new LeavesMetalDoorsShut(),
-                new WaitsWhileAToolIsHeld(), new DoorThePluginOpensItself(), new OwnerAway(), new AsksAgainAfterCome(),
-                new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(), new DoesNotCloseOnABody(),
-                new ClosedWhenTheBodyGoes());
+                new WaitsWhileAToolIsHeld(), new DoorThePluginOpensItself(), new OwnerAway(), new OwnerDead(),
+                new AsksAgainAfterCome(), new OneLeafOfADoubleDoor(), new DoorTheOwnerLeftOpen(),
+                new DoesNotCloseOnABody(), new ClosedWhenTheBodyGoes());
     }
 
     /** Ticks from the last that the door was wanted: the core's ten, and a few for the server to move a body. */
@@ -544,6 +544,55 @@ final class DoorChecks {
                 backAt = tick;
                 player.plays(GameMode.SURVIVAL);
             }
+        }
+    }
+
+    /**
+     * The player asked for is dead where the companion stands at the shut door: the game ignores a dead player's
+     * clicks, so nobody may be asked and the door stays shut; with the player alive again it asks once and goes
+     * through. Hypothesis until a server ran it.
+     */
+    private static final class OwnerDead extends DoorCheck {
+        private int waitingSince = -1;
+        private int backAt = -1;
+        private boolean askedOrMoved;
+
+        @Override
+        public String id() {
+            return "follow_leaves_a_door_shut_while_its_owner_is_dead";
+        }
+
+        @Override
+        public String claim() {
+            return "While the player whose rights are asked is dead, the demo companion stands at the shut door, no"
+                    + " question is raised and nothing is said; with the player alive again it asks once, goes through"
+                    + " and shuts it";
+        }
+
+        @Override
+        void moveOwner(Arena arena, int tick) {
+            super.moveOwner(arena, tick);
+            if (tick == OWNER_MOVES_AT) {
+                player.die();
+            }
+        }
+
+        @Override
+        Check.Outcome judge(Arena arena, int tick) {
+            if (backAt < 0) {
+                askedOrMoved |= asked() > 0 || openings > 0;
+                boolean waits = companion.steering().isWaitingAtADoor();
+                waitingSince = !waits ? -1 : waitingSince < 0 ? tick : waitingSince;
+                if (waits && tick >= waitingSince + 2 * WATCH_FOR) {
+                    backAt = tick;
+                    player.revive();
+                }
+                return null;
+            }
+            return !isThroughAndTheDoorStaysShut(tick) ? null
+                    : judged(!askedOrMoved && wentThroughOnceAndQuietly() && plugin.allowed() == 1, Checks.fmt("waited"
+                    + " from tick %d, the player dead until tick %d; asked or moved before that: %b", waitingSince,
+                    backAt, askedOrMoved));
         }
     }
 
