@@ -37,7 +37,7 @@ Terms used here:
   - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
   - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
   - ~~The NeoForge run was on 26.1.2, not 26.3.~~ Done 2026-12-04: repeated on 26.3, same results.
-  - The server cost of the extra target rule on a few hundred mobs is unmeasured.
+  - The server cost of the extra target rule with 200 mobs is recorded on both platforms, with no threshold ([results](epic-0-server-cost-and-mobs-results.md#result)).
   - AI usage per hour of play is unmeasured.
 
 ## 2. Decisions so far

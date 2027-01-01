@@ -219,10 +219,11 @@ branch `trial/server-time-mobs` (the trial commit adds only the workflow), measu
 `f84c07d1d5f76a5b58f1a72e4c15df9ad2d410b2`: 12 jobs, 6 for each platform, all green; the judge's verdict job ran for
 each platform and gave exit status 0 ("Every block was what it claims"), 6 jobs of 6, 12 blocks and 72,000 ticks for
 each side. Machine: a GitHub-hosted runner, 4 cores, amd64, Java 25.0.5.1; heap 2,048 MB on Paper and 3,996 MB on
-NeoForge (as the files state). The rehearsals before it: Paper in run 53107424245 at bb37b048, NeoForge on a PC. The
-figures below are copied from the judge's printed report; the only figures that are not are the shares of 50 ms, which
-are those figures divided by 50, and the averages of the collections, which are taken from the report's block table
-(the method is named under each table).
+NeoForge (3,926 MB in NeoForge job 5); cores, Java and heap are the `# processor`, `# java` and `# heap` lines of the
+six files of each platform, all alike but that heap. The rehearsals before it: Paper in run 53107424245 at bb37b048,
+NeoForge on a PC. The figures below are copied from the judge's printed report; the figures that are not are the
+shares of 50 ms (those figures divided by 50), the averages of the collections (from the report's block table), and
+the clock figures of job 1 below (the `# clock test` and `# clock cost ns` lines of its file, checked against it).
 
 The mob type is the zombie, and the place is the check arena's floor with its corners past the leash filled with stone
 (the table "What is measured, and where"). The number is the whole tick in ms: the mean and the 95th percentile of
@@ -271,11 +272,11 @@ The rule adds 2.31% of the step to Paper's mean and 3.53% to NeoForge's (1.1531 
   companion had no opponent were counted and shown: none in 22 of the 24 "rule" blocks of the two platforms, and in
   Paper job 3 block 1 17 of 6,000, and in Paper job 6 block 1 11 of 6,000, both under the 1% allowed.
 - **The difference between the sides is the consequence of the rule** (200 hunters that path to the companion and
-  attack it, and the companion's fight), not the price of the rule's search alone, as the method says. It is the same
-  for the crowding of 200 zombies, which is on both sides. The companion's own tick is shown beside it
-  (`own_ms`, the mean of a block: Paper 0.0953 to 0.2490 ms with the rule and 0.0638 to 0.1921 without; NeoForge
-  0.0254 to 0.0878 and 0.0158 to 0.0881): under 0.25 ms in every block, against differences of the whole tick of
-  1.15 and 1.77 ms.
+  attack it, and the companion's fight), not the price of the rule's search alone, as the method says. The crowding of
+  200 zombies round one body comes with the rule too and is not separated from it. The companion's own tick is shown
+  beside it (`own_ms`, the mean of a block: Paper 0.0953 to 0.2490 ms with the rule and 0.0638 to 0.1921 without;
+  NeoForge 0.0254 to 0.0878 and 0.0158 to 0.0881): under 0.25 ms in every block, against differences of the whole tick
+  of 1.15 and 1.77 ms.
 - **Ticks over 50 ms, with the time of the collections beside them; the cause is not claimed.** Paper: 4 ticks with
   the rule and 3 without, in 7 of the 24 blocks (the longest 81.4905 ms with the rule, 71.3110 ms without). NeoForge:
   3 ticks with the rule, in 3 blocks, and none without (the longest 159.0109 ms, with the rule in job 3 block 4). The
