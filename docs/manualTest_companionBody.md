@@ -53,7 +53,7 @@ Then the grammar of four lines in chat and a fifth in the server's log (known is
 Then a server that does not allow the companion's body (HAL-DEF-34), with unit tests and a check on both platforms,
 both passed on GitHub on 2026-12-30, not seen by a person (SES-29, new).
 
-Then doors and fence gates (issue 45), with unit tests and server checks that have not run yet, not seen by a person
+Then doors and fence gates (issue 45), with unit tests and server checks, Tested in GitHub run 53070047511, not seen by a person
 (MOV-21 to MOV-25, new; MOV-12 no longer uses a gate as a wall).
 
 | Result | Cases |

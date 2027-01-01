@@ -160,8 +160,8 @@ public final class BlockTerrain implements Terrain {
      * gate at the height of a head, or the upper one of two.
      *
      * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
-     *     block's place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a
-     *     server: Hypothesis.
+     *     block's place; no block is changed. Tested headless by way_terrain_opened_wooden_door_is_a_way (GitHub run
+     *     53070047511).
      * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set. Not built.
      */
     static BlockTerrain asIfOpened(World world, Set<Doors.Place> butFor) {
