@@ -592,6 +592,48 @@ public final class CompanionPack implements InventoryHolder {
         }
     }
 
+    /**
+     * The game used up one of what the body held in this hand, a totem that saved it (HAL-DEF-41): the body holds
+     * copies of the pack's items ({@link #dress}), so the pack must be told. One of that kind goes from the slot of
+     * that hand; if that slot no longer holds it (the pack was changed and the body not yet dressed again), from the
+     * first stack of that kind in the carried rows, not the worn row: the other hand's copy is still on the body. It
+     * does not go through {@link #moves()}: the game has done it already, so it cannot be refused or left undone.
+     *
+     * @return false if the pack held none to take
+     */
+    public boolean usedUpOne(EquipmentSlot hand, Material kind) {
+        int slot = slotOfUsed(hand == EquipmentSlot.OFF_HAND ? Worn.OFF_HAND : Worn.MAIN_HAND, kind);
+        if (slot < 0) {
+            return false;
+        }
+        ItemStack item = inventory.getItem(slot);
+        if (item.getAmount() > 1) {
+            ItemStack fewer = item.clone();
+            fewer.setAmount(item.getAmount() - 1);
+            inventory.setItem(slot, fewer);
+        } else {
+            inventory.setItem(slot, null);
+            markEmptySlots();
+        }
+        return true;
+    }
+
+    private int slotOfUsed(Worn inHand, Material kind) {
+        if (isUsable(inventory.getItem(inHand.index), kind)) {
+            return inHand.index;
+        }
+        for (int slot = 0; slot < STORAGE_SLOTS; slot++) {
+            if (isUsable(inventory.getItem(slot), kind)) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isUsable(ItemStack item, Material kind) {
+        return !Items.isNothing(item) && !isMarker(item) && item.getType() == kind;
+    }
+
     private Worn freeArmourSlotFor(ItemStack item) {
         return PackRules.wornByAShiftClick(rule -> Worn.of(rule).isMadeFor(item), rule -> isFree(Worn.of(rule)))
                 .map(Worn::of).orElse(null);

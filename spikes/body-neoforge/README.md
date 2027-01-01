@@ -624,8 +624,8 @@ same save as their inventory. A companion never has an item that its owner's fil
 **What differs from Paper.** A sneaking click opens nothing, as the request screen is on Paper only. A stored value
 that is no record at all (not a compound tag) never reaches the mod: it is dropped, as on Paper, and the pack is empty
 then too. Of a worn stack over its most, the mod puts on one and keeps the
-rest; Paper puts on all of it. A used totem can come back on Paper (HAL-DEF-41 in
-[known-issues.md](../../docs/known-issues.md)).
+rest; Paper puts on all of it. A used totem was coming back on Paper; it is taken from the pack there by `UsedTotems`, Tested in GitHub run 53111885139
+(HAL-DEF-41 in [known-issues.md](../../docs/known-issues.md)).
 
 **What wears does not wear out.** The game wears a body's armour and shield at a hit only for a player, but thorns and
 soul speed wear the piece they are on, on any body. That wear is on the body's copy and the next tick's dressing undoes
