@@ -13,6 +13,7 @@ import static dev.hallonia.spike.paper.SleepScene.verdict;
 import static dev.hallonia.spike.paper.SleepScene.wallRound;
 
 import dev.hallonia.spike.core.BedSide;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.loop.EventDetail;
@@ -947,7 +948,7 @@ final class SleepWalkChecks {
         /** Ticks the area is left let go, after the body went, to show that nothing loads it again. */
         private static final int STAYS_GONE_FOR = 40;
         private static final double STAND_REACH = 8.0;
-        private static final String UNLOADED = "unloaded with its chunk";
+        private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
         private final String id;
         private final double floorDz;
         private final boolean outright;

@@ -5,6 +5,7 @@ import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.home.WorldBeds;
@@ -30,7 +31,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Tested. Since then the first asks for a bed slept in too, and the last three are new; all seven are Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
  */
 final class BedMarkChecks {
-    private static final String UNLOADED = "unloaded with its chunk";
+    private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
     private static final int OWNER_TO_BED_AT = 5;
     private static final int ASLEEP_FOR = 5;
     /** The checks' own cap for a companion to walk to a bed on a small floor and lie down. */

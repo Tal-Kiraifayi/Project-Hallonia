@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.SmeltingGone;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
@@ -60,6 +61,11 @@ import org.bukkit.inventory.ItemStack;
  *     experience; the game hands that out when a player takes from the result slot. Read from code.
  */
 public final class SmeltErrand implements Errand {
+    /** Log lines start or end with these; the headless checks match by them. */
+    public static final String FUEL_PREFIX = "fuel: ";
+    public static final String PUT_PREFIX = "put ";
+    public static final String IN_THE_FURNACE = " in the furnace";
+
     /** How a smelting errand ends: once, by name, each with its code in {@link StopReasons}. */
     enum Ending {
         /** Nothing is left to cook: what they could smelt is in their pack. */
@@ -124,7 +130,7 @@ public final class SmeltErrand implements Errand {
 
     @Override
     public String orderWord() {
-        return "smelt";
+        return TypedWord.SMELT.wire();
     }
 
     /** The item's game id and how many are wanted; no count when it smelts all it holds. */
@@ -320,7 +326,7 @@ public final class SmeltErrand implements Errand {
         }, asTheyAre(slots));
         fuelUsed.add(Items.id(fuel));
         putIn.merge(Items.id(fuel), 1, Integer::sum);
-        worker.say().accept("fuel: 1 " + Items.id(fuel));
+        worker.say().accept(FUEL_PREFIX + "1 " + Items.id(fuel));
         worker.body().swingMainHand();
         return true;
     }
@@ -386,7 +392,7 @@ public final class SmeltErrand implements Errand {
         }
         toLoad -= moved[0];
         putIn.merge(Items.id(type), moved[0], Integer::sum);
-        worker.say().accept("put " + moved[0] + " " + Items.id(type) + " in the furnace");
+        worker.say().accept(PUT_PREFIX + moved[0] + " " + Items.id(type) + IN_THE_FURNACE);
         worker.body().swingMainHand();
     }
 

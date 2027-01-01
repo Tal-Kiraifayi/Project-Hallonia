@@ -620,10 +620,13 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
-    /** Of the pack's window and of what a dispenser brings, as the plugin registers them; the checks register these. */
+    /**
+     * Of the pack's window, of what a dispenser brings and of a used totem, as the plugin registers them; the checks
+     * register these.
+     */
     List<Listener> packListeners() {
         return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
-                new DispensedArmour(this));
+                new DispensedArmour(this), new UsedTotems(this));
     }
 
     /**

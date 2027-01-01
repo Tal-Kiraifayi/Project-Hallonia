@@ -34,6 +34,12 @@ import java.util.function.Consumer;
  *     ate it. The adapter moves it to the pack. Tested on Paper.
  */
 public final class Meal<I> {
+    /** The log lines of a meal start with these; the headless checks match by them. */
+    public static final String EATING_PREFIX = "eating ";
+    public static final String ATE_PREFIX = "ate ";
+    public static final String STOPPED_EATING = "stopped eating";
+    public static final String RESTING_PREFIX = "meal resting";
+
     private final Larder<I> pack;
     private final Foods<I> foods;
     private final Hunger hunger;
@@ -192,7 +198,7 @@ public final class Meal<I> {
             steps.suppressInto(notStarted);
             throw notStarted;
         }
-        say.accept("eating " + foods.name(food));
+        say.accept(EATING_PREFIX + foods.name(food));
     }
 
     private boolean wantsMedicine(Eater<I> body, I item) {
@@ -249,12 +255,12 @@ public final class Meal<I> {
         if (eaten) {
             steps.run(() -> foods.remainderOf(piece).ifPresent(remainder -> keep(remainder, noRoom)));
             steps.run(() -> hunger.eat(foods.nutrition(piece), foods.saturation(piece)));
-            steps.run(() -> say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s",
+            steps.run(() -> say.accept(String.format(Locale.ROOT, ATE_PREFIX + "%s: food %d of %d, saturation %.1f%s",
                     foods.name(piece), hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(),
                     effectsNowOn(body, piece))));
         } else {
             steps.run(() -> keep(piece, noRoom));
-            steps.run(() -> say.accept("stopped eating"));
+            steps.run(() -> say.accept(STOPPED_EATING));
         }
         steps.run(body::dress);
     }
@@ -276,7 +282,7 @@ public final class Meal<I> {
             // A hand that cannot be read gives the piece back: the meal was not seen to be eaten.
             end(body, steps.ask(() -> wasEaten(body), false), steps);
         }
-        steps.run(() -> say.accept("meal resting: it threw " + MealTrouble.MEAL_TRIES
+        steps.run(() -> say.accept(RESTING_PREFIX + ": it threw " + MealTrouble.MEAL_TRIES
                 + " tries with no meal eaten, no meal for " + MealTrouble.MEAL_REST_TICKS + " ticks"));
         // The wording of the line is Proposed.
         if (answer == MealTrouble.Answer.REST_AND_TELL) {

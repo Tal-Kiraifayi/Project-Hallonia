@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TestWords;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -41,9 +42,13 @@ import org.bukkit.entity.Zombie;
 
 /** The /companion command: its subcommands, their help and their tab completion. */
 final class CompanionCommand implements TabExecutor {
-    private static final List<String> SUBCOMMANDS =
-            List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob", "backlog", "resume",
-                    "drop", "fresh", "ask");
+    /**
+     * The subcommands in the order the player is offered them: the orders come from {@link TypedWord}; the words among
+     * them that are not orders are on {@code TypedWords.LEAVE_THE_VERSION}.
+     */
+    private static final List<String> SUBCOMMANDS = List.of(TypedWord.FOLLOW.wire(), TypedWord.HOLD.wire(),
+            TypedWord.COME.wire(), "swing", "pose", "skin", "kit", "pack", "trade", "mob", "backlog",
+            TypedWord.RESUME.wire(), TypedWord.DROP.wire(), "fresh", "ask");
     /** The words of {@code /companion ask} (Epic 0 design, open point a). */
     static final String ASK_USAGE = "ask <words>";
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
@@ -61,9 +66,9 @@ final class CompanionCommand implements TabExecutor {
     /** Commands that live in a file of their own, one per behaviour. */
     private static final Map<String, Subcommand> BEHAVIOUR_COMMANDS = Map.of(
             "hunger", new HungerCommand(),
-            "craft", new CraftCommand(),
-            "smelt", new SmeltCommand(),
-            "gather", new GatherCommand());
+            TypedWord.CRAFT.wire(), new CraftCommand(),
+            TypedWord.SMELT.wire(), new SmeltCommand(),
+            TypedWord.GATHER.wire(), new GatherCommand());
     private static final String SKIN_USAGE = "skin <own, built-in or player name>";
     private static final String HOW_TO_USE_THEM = " Right-click the companion for their pack, sneak"
             + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
@@ -185,9 +190,12 @@ final class CompanionCommand implements TabExecutor {
         this.mode = mode;
     }
 
-    /** Every word a player can type after {@code /companion}. Each is on one of {@link TypedWords}' two lists. */
+    /**
+     * Every word a player can type after {@code /companion}, in the order tab completion offers them: the subcommands,
+     * then the behaviour commands sorted. Each is on one of {@link TypedWords}' two lists.
+     */
     static List<String> words() {
-        return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream()).toList();
+        return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted()).toList();
     }
 
     private static boolean isAWord(String typed) {
@@ -221,7 +229,7 @@ final class CompanionCommand implements TabExecutor {
             makeFresh(player, companion);
             return true;
         }
-        if (word.equals("come")) {
+        if (word.equals(TypedWord.COME.wire())) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
             noteTypedOrder(player, !companion.saysItStandsStill() && companion.comeToOwner()
                     ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
@@ -268,7 +276,7 @@ final class CompanionCommand implements TabExecutor {
         } else if (!companions.isPutAway(ownerId) || word.equals("fresh")) {
             // Fresh brings the one that left, as new, with its pack: it is not answered with the line of one who left.
             return false;
-        } else if (!word.equals("come") || !companions.bringBack(ownerId)) {
+        } else if (!word.equals(TypedWord.COME.wire()) || !companions.bringBack(ownerId)) {
             player.sendMessage(Component.text(OwnerLine.HAS_LEFT.text(companion.name())));
         } else if (companion.isDeadOrReturning()) {
             companion.comeToOwner();
@@ -488,7 +496,7 @@ final class CompanionCommand implements TabExecutor {
             return List.of();
         }
         Stream<String> options = switch (args.length) {
-            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted())
+            case 1 -> words().stream()
                     .filter(word -> !keepsTestWordsFrom(sender) || !TestWords.isTest(List.of(word)));
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "pose" -> poseNames().stream();

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper.errand;
 
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;
@@ -25,7 +26,7 @@ public final class GatherStop {
             new Reason("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
 
     /** The log word of the wood errand: its stop line starts "gather stopped". */
-    public static final String GATHER_WORD = "gather";
+    public static final String GATHER_WORD = TypedWord.GATHER.wire();
     /** The log word of the crops errand: its stop line starts "harvest stopped". */
     public static final String HARVEST_WORD = "harvest";
 

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.paper.errand.BlockBreaker;
 import dev.hallonia.spike.paper.errand.CraftErrand;
 import dev.hallonia.spike.paper.errand.GatherWood;
 import dev.hallonia.spike.paper.errand.PlayerFixtures;
@@ -643,7 +644,7 @@ final class RimReadChecks {
                 return tick > heldAgainAt + FloorCount.FULL_WITHIN ? finish("chunk z 4 never loaded again") : null;
             }
             List<String> since = said.subList(saidBefore, said.size());
-            boolean broke = since.stream().anyMatch(line -> line.startsWith("broke oak_log"));
+            boolean broke = since.stream().anyMatch(line -> line.startsWith(BlockBreaker.BROKE_PREFIX + "oak_log"));
             boolean refused = since.stream().anyMatch(line -> line.startsWith("not allowed to cut"));
             boolean replantRefused = since.contains("could not replant where the trunk stood");
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
@@ -815,7 +816,7 @@ final class RimReadChecks {
                 companion.start(new CraftErrand("wooden_pickaxe", 1, RecipeBook.ofServer()));
             }
             if (letGoAt < 0) {
-                if (fresh.stream().anyMatch(line -> line.startsWith("going to a crafting table"))) {
+                if (fresh.stream().anyMatch(line -> line.startsWith(CraftErrand.GOING_TO_TABLE_PREFIX))) {
                     boolean answered = timesSaid("crafted") > 0 || timesSaid("cannot craft") > 0;
                     if (body() == null || answered) {
                         return finish(Checks.fmt("cannot stage: no walk under way at the let-go, at tick %d: a body %b,"
@@ -844,7 +845,7 @@ final class RimReadChecks {
             }
             List<String> since = said.subList(saidBefore, said.size());
             boolean gone = since.contains(GONE_LINE);
-            boolean crafted = since.stream().anyMatch(line -> line.startsWith("crafted"));
+            boolean crafted = since.stream().anyMatch(line -> line.startsWith(CraftErrand.CRAFTED_PREFIX));
             String detail = Checks.fmt("let go at tick %d, as it set off; chunk z 4 first seen not loaded at tick %d; loaded"
                             + " after the companion's tick on %d of the %d ticks watched; the table gone: %b; crafted: %b;"
                             + " said since: %s; owner told: %s",

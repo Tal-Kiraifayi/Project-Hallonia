@@ -36,7 +36,7 @@ import org.bukkit.inventory.ItemStack;
  * is moved to the east side in one step. The owner is a stand-in, asked for as a stand-in player, and a stand-in for a
  * protection plugin hears each question. Every check watches the door, and ends by what it sees and not at a tick set
  * beforehand. Written to fail on the code before the change, where a shut door is a wall.
- * Passes in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
+ * Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
  */
 final class DoorChecks {
     private static final int OWNER_START_DX = -7;

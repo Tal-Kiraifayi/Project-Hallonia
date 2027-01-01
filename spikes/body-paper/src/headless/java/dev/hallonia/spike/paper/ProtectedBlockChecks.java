@@ -51,7 +51,7 @@ import org.bukkit.util.Vector;
  * B4 and R1), and looks again after other plugins' listeners ran inside the question. A stand-in for a protection
  * plugin ({@link JudgesOwnersBlocks}) answers for the owner. The expected sentences are written out here and not read
  * from the code. Written to fail on the code before the change, which asks in the companion's name.
- * Passes in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
+ * Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
  */
 final class ProtectedBlockChecks {
     private static final String PROTECTED = " here: this place is protected, or you may not build here.";
@@ -1058,7 +1058,7 @@ final class ProtectedBlockChecks {
      * switch the drops off, and for that tree's first log it drops the log itself, which is picked up. The logs of
      * the first tree that lie must not be counted as logs that dropped nothing, nor bring the order's end. Written
      * to fail on the code that noted the logs left only once some log of the job had been cut with its drops off:
-     * Passes in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
+     * Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
      *
      * <p>Every drop is put down at rest: the first in the pocket, the others one block from their trunk, on the side
      * the companion comes from. Thrown down by the game's dice at a corner of the trunk's block, half in the floor, the
@@ -1337,7 +1337,7 @@ final class ProtectedBlockChecks {
      * pack
      * ({@code GatherWood#approach}: it goes to work after a leaf only if a log is in reach). Written to fail on the
      * code that goes to work after the leaf whether or not a log is in reach.
-     * Passes in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
+     * Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
      */
     private static final class LeafOnTheWayBackAfterTheLastLog extends JudgedTree {
         private static final int LAID_DX = 3;

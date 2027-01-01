@@ -62,6 +62,10 @@ class TriageLinesTest {
         assertEquals("Wren has put gathering wood aside: you are more than 16 blocks away, and the oak at 3 101 8 is part cut."
                 + " /companion resume sends them back, /companion drop forgets it.",
                 new TriageLines("Wren").setAsideOwnerFar(wood));
+        assertEquals("Wren has stopped gathering crops for good: you are more than 16 blocks away.",
+                new TriageLines("Wren").stoppedOwnerFar(crops));
+        assertEquals("Wren has stopped gathering wood for good: you are more than 16 blocks away, and nothing will"
+                + " finish the oak at 3 101 8, which is part cut.", new TriageLines("Wren").stoppedOwnerFar(wood));
         assertEquals("Wren already has 8 jobs waiting, so they have stopped gathering wood for good: nothing will finish the"
                 + " oak at 3 101 8, which is part cut.", new TriageLines("Wren").stoppedForGood(wood));
         assertEquals("Wren already has 8 jobs waiting, so they will not take on another. /companion backlog lists them,"

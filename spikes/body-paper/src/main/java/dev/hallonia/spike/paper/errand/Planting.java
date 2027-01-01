@@ -10,6 +10,7 @@ import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.LoadedColumn;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
@@ -145,7 +146,7 @@ public final class Planting {
             }
         }
         if (!isIn[0]) {
-            Location where = spot.getLocation().add(0.5, 0.0, 0.5);
+            Location where = Workplaces.middleOf(spot);
             try {
                 PackHandOver.drop(where, seed);
             } catch (IllegalStateException notInTheWorld) {
