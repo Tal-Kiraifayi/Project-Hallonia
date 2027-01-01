@@ -28,7 +28,8 @@ import org.bukkit.inventory.ItemStack;
  * (issue 441). What it demands is the issue's: what was in a slot goes to a free slot of the pack, else to the owner,
  * else to the ground beside them, before the new piece goes in; every item is counted before and after, by kind, name
  * and amount, so a lost item and a doubled one show alike. The expected counts are the six pieces the slots held plus
- * the six the kit adds, written out here, not read from the code. Not yet run on a server: Hypothesis.
+ * the six the kit adds, written out here, not read from the code.
+ * Tested in GitHub run 53142802017, five of five passes.
  *
  * <p>Faults that each make a check fail, to be put into the code for a run (none has been run yet): giving the kit
  * with a plain {@code setItem} and no home for the old item fails all three; making the pack's home the whole

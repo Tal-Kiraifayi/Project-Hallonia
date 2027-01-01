@@ -59,7 +59,8 @@ import org.bukkit.util.BoundingBox;
  *     pack only, not on the ground as well. Read in the code and staged with a stand-in body; never seen in play.
  *     Before an item is taken the owner is asked, through {@code ProtectedPlaces#mayTake}: EntityPickupItemEvent with
  *     the owner as its entity (issue 511). A refusal is remembered for the job, a yes never. All that made the item one
- *     to take is looked at again after the question. Written and compiled, not run: Hypothesis.
+ *     to take is looked at again after the question. Tested headless with a stand-in
+ *     listener (PickupAskChecks, GitHub run 53142802017).
  * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
  *     block's or a mob's drop. Tested with a thrower set by a check, not with an item a client threw.
  * @platform.neoforge item-thrower: ItemEntity.getOwner() is the entity that threw it; the target a drop is

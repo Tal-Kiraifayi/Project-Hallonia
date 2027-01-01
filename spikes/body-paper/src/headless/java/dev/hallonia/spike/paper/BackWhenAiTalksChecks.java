@@ -24,7 +24,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * expected values are the page's rules: a contact that comes while exactly one companion is put away brings that one
  * back, as it went, by the same return as {@code /companion come}; a contact while it is still leaving, or with two put
  * away, brings back none; {@code come} and a contact in one tick make one body; the AI app is told once. Every check
- * counts every item before and after ({@link ItemCount}). None of them has run on a server: Hypothesis.
+ * counts every item before and after ({@link ItemCount}).
+ * Tested in GitHub run 53142802017, five of five passes.
  */
 final class BackWhenAiTalksChecks {
     private static final String BACK_LINE = "Ranger is back.";

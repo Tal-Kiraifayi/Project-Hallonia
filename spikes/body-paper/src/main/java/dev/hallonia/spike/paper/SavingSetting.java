@@ -26,8 +26,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
  *     spigot.yml's settings. Server.Spigot#getSpigotConfig, which this read 26.3's spigot.yml through, is gone from
  *     the API, and the API has no accessor for the setting. Paper's start option for another settings folder
  *     (--paper-settings-directory) is not followed: the file is then not found here, or is not the server's.
- *     The reading of a file with the key has unit tests. Not tested: that the server's own start reads the key, and
- *     that the plugin's start says so in the log.
+ *     The reading of a file with the key has unit tests. On build 94 (GitHub run 53142802017 at code c029fec3) no log
+ *     has the warning, so the file was found and read. Not tested: that the server's own start reads the key, and that
+ *     the plugin's start warns in a server's log.
  * @platform.neoforge saving-disabled: Not built.
  */
 record SavingSetting(boolean isDisabled, Optional<String> unreadBecause) {

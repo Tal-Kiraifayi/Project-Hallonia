@@ -64,7 +64,8 @@ import org.bukkit.persistence.PersistentDataType;
  * the older file back once the first login is off. What each check demands is the stored-record page's rule for it
  * (sections 3, 6 and 10.2, the second table), not what a run gave.
  *
- * <p>Nothing here has run on a server yet (Hypothesis). What makes each check fail is named in the README.
+ * <p>Tested in GitHub run 53142802017, five of five passes: on connections in memory, not a real second
+ * login. What makes each check fail is named in the README.
  */
 final class SecondLoginChecks {
     private static final int HELMET = JoinChecks.HELMET;

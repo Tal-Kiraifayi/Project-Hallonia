@@ -28,7 +28,7 @@ import dev.hallonia.spike.paper.items.Items;
  * A companion does only what its owner may do at a furnace (issue 511, the design of 2026-12-29, section 6, checks F1
  * and F2). A stand-in for a protection plugin ({@link RefusesOwner}) refuses the owner's right click on a block, as
  * GriefPrevention and Towny do, and says nothing of a mob. Written to fail on the code before the change, where no
- * click is asked and the companion smelts: Hypothesis until run.
+ * click is asked and the companion smelts. Passes in GitHub run 53142802017, five of five.
  */
 final class ProtectedFurnaceChecks {
     private static final int LOGS = 3;

@@ -65,7 +65,7 @@ import org.bukkit.util.Vector;
  * first, then the old place; storage slots only for what is carried"), not read from the code. A check catches whatever
  * the work throws and judges it, so that a broken rule reads as this check's own FAIL. Where the undo throws as well,
  * items are in doubt and nothing is moved after it (issue 450, Confirmed: the owner, 2026-12-27, "Yes, finish
- * (Recommended)"). Not yet run on a server in this form: Hypothesis.
+ * (Recommended)"). Tested in GitHub run 53142802017, five of five passes.
  */
 final class OneMoveChecks {
     private static final String STAGED = "staged for the one-move checks";

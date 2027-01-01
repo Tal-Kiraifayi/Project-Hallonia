@@ -12,7 +12,7 @@ import java.util.Arrays;
  * section 10.6, "Confirmed by a mark"). The mark is 16 random bytes and the number of a try.
  *
  * <p><b>Proposed form of the mark</b> (the design leaves it open; this is the simplest that Paper's
- * PersistentDataContainer can write, Hypothesis: no server has run it yet). {@link CompanionRecord} puts it there. Two
+ * PersistentDataContainer can write, Tested by the check named below). {@link CompanionRecord} puts it there. Two
  * entries at the top of the record, which is the container under {@code hallonia:companion}; the keys of a nested
  * container are namespaced, as the record's other keys are ({@code PlayerRecord.Store.key}):
  * <pre>
@@ -53,7 +53,7 @@ import java.util.Arrays;
  * Optional header fields (a file name, say) are read: another tool may write them.
  *
  * <p><b>Fixtures.</b> Every unit test's file comes from our own writer. A file the game wrote is read by the server's
- * check {@code write_that_threw_is_lifted_by_the_mark} (Hypothesis: not run yet).
+ * check {@code write_that_threw_is_lifted_by_the_mark} (Tested in GitHub run 53142802017).
  *
  * <p><b>The time limit is the caller's.</b> This class has no clock. It stops soon when its thread is interrupted (the
  * flag is checked before each read from the stream, and stays set) and when its stream fails, as a closed stream does:

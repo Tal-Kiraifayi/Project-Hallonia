@@ -107,7 +107,7 @@ import org.bukkit.util.Vector;
  * @platform.neoforge night-guard: Not built.
  * @platform.paper bed-asked: ProtectedPlaces#mayUse on the bed's head block, so a PlayerInteractEvent in the owner's
  *     name (the note protected-places), and never a PlayerBedEnterEvent, which says that the owner goes to bed.
- *     Headless with a stand-in listener, written and compiled, not run: Hypothesis.
+ *     Tested headless with a stand-in listener (BedAskChecks, GitHub run 53142802017).
  * @platform.neoforge bed-asked: The same question on the mod (its note protected-places), and never
  *     CanPlayerSleepEvent. Not looked up in full, not built.
  */

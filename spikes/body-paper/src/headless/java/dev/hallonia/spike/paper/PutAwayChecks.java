@@ -91,9 +91,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * player types. A body that does not go is staged by the check's own body maker. Nothing a player built is touched.
  * Every check whose companion leaves counts every item before and after ({@link ItemCount}).
  *
- * <p>Tested in trial run 33 (GitHub run 52044963513) on 5b9a205e, five of five passes. Not yet run on a server,
- * so Hypothesis: {@link WhoTakesIt#NOBODY_AND_THE_LOG_THROWS}, {@link JobThatWillNotBePutDown}, and what {@link
- * OldOrderAfterCome} asks of the version and the decision log.
+ * <p>Tested in trial run 33 (GitHub run 52044963513) on 5b9a205e, five of five passes, and with what
+ * came since ({@link WhoTakesIt#NOBODY_AND_THE_LOG_THROWS}, {@link JobThatWillNotBePutDown}, what {@link
+ * OldOrderAfterCome} asks of the version and the decision log) in GitHub run 53142802017, five of five passes.
  */
 final class PutAwayChecks {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";

@@ -59,9 +59,9 @@ import org.bukkit.scheduler.BukkitTask;
  * <p>Each rule that holds for both stores is shown over both, by one script: {@link #all} runs it over the shadow and
  * {@link #live} over the live record, which a join reads. Where a comment below says shadow, it holds for either.
  *
- * <p>Nothing here has run on a server yet (Hypothesis): the kinds of click other than a plain pick-up are sent by
- * {@link RealPlayer#click(int, int, String)} for the first time, and the order of events within a packet is the page's
- * fact P13, which these checks are the go or no-go of. Each check has a one-line fault edit that makes it fail, listed
+ * <p>Tested in GitHub run 53142802017, five of five passes: the kinds of click other than a plain pick-up are sent by
+ * {@link RealPlayer#click(int, int, String)}, and the order of events within a packet is the page's fact P13, which
+ * these checks are the go or no-go of. Each check has a one-line fault edit that makes it fail, listed
  * in the pull request that brought it.
  */
 final class ShadowRecordChecks {
@@ -2168,8 +2168,9 @@ final class ShadowRecordChecks {
     }
 
     /**
-     * What step 4 expects, as a check that passes only if it is so (Hypothesis until it has run): a move that changes
-     * no slot of the owner's raises no callback (a. and c.), and is written by our own handlers before the move; one
+     * What step 4 expects, as a check that passes only if it is so (Tested in
+     * GitHub run 53142802017, five of five passes): a move that changes no slot of the owner's raises no callback
+     * (a. and c.), and is written by our own handlers before the move; one
      * that does change one is written at once (d.), and so is the number key's exchange, which is ours (f.). A
      * different count of callbacks in a., c. and d. is a different game than the stored-record page's fact P13 says. It
      * replaces step 3's trace, which expected the gap.

@@ -18,7 +18,8 @@ import org.bukkit.inventory.EquipmentSlot;
  * companion must then be is judged by what it does, not that it stands: the first body is out of the world again (no
  * second body beside it), the second stands, is steered, walks to its owner and is given a job with its own body and
  * steering, and wears its helmet. Its owner is told of the trouble at most once, and no more bodies are made than the
- * two tries, the first thrown and the second a second later. None of this has run on a server: Hypothesis.
+ * two tries, the first thrown and the second a second later.
+ * Tested in GitHub run 53142802017, five of five passes.
  */
 final class ComeWithAFaultyBodyCheck extends PutAwayChecks.Scene {
     /** Where its owner stands once it is back: 8 blocks from where it comes back. */

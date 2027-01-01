@@ -4,8 +4,8 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 
 - **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names NeoForge 26.4.1.9-beta (Minecraft 26.4.1;
   the beta channel) and Paper 26.4.1 build 94. The asset index (36) and the town data pack format (129) are
-  Read for 26.4.1. It compiles and ran on these builds: five full passes in GitHub run 53135668813
-  at code 132e572a, see
+  Read for 26.4.1. It compiles and ran on these builds: the newest five full passes are in
+  GitHub run 53142802017 at code c029fec3, see
   [Moving to 26.4.1](#moving-to-2641); no played case was made. The one run on 26.4 below was on 26.4.0.0-beta.
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
 - **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
@@ -196,20 +196,21 @@ sources.
 | `new Commands(selection, context)` and `commands.getDispatcher()` for completions | `Commands.createVanilla(selection, context)`, which still posts `RegisterCommandsEvent`; completions from `commands.suggestionBox().parse(text, new ServerPlayerSuggestionContext(player)).computeSuggestions()` | `CommandChecks` |
 | Path types of blocks in the game's code | In block tags (`PathType#isForState`); the spike's terrain reads no tags, see the `way-terrain` note in `LevelTerrain` | Not built |
 
-**Tested** in GitHub run 53135668813 at code 132e572a (NeoForge 26.4.1.9-beta): five full passes, each 175 passed and 2
-known gaps, as on 26.3; 1 of 1 planted fault shown. The same run's other results are the Paper plugin's, not the mod's:
-the reload checks (4 of 4 starts), the normal start (5 of 5) and 11 of the 12 planted faults.
-The mod loaded with the ranges `[26.4.1.0-beta,26.5)` and `[26.4.1,26.5)`. Whether each ported call keeps its old
-meaning in play (the pack's clicks, the second login, the summon refusal) is shown only as far as those checks reach; a
-played case and a client are **not** tested. The asset index (36) and the data pack format (129) are Read for 26.4.1, in
-the game's version file and `version.json`.
+**Tested** in GitHub run 53142802017 (server run 187) at code c029fec3 (NeoForge 26.4.1.9-beta): five full passes, each
+175 passed and 2 known gaps, as on 26.3 and in GitHub run 53135668813 (server run 186); 1 of 1 planted fault shown. The
+same run's other results are the Paper plugin's, not the mod's: the reload checks (4 of 4 starts), the normal start (5
+of 5) and 11 of the 12 planted faults. The mod loaded with the ranges `[26.4.1.0-beta,26.5)` and `[26.4.1,26.5)`.
+Whether each ported call keeps its old meaning in play (the pack's clicks, the second login, the summon refusal) is
+shown only as far as those checks reach; a played case, a client and a real second login are **not** tested. The asset
+index (36) and the data pack format (129) are Read for 26.4.1, in the game's version file and `version.json`.
+
 **What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ids
-and timings aside): one check, `follow_across_water_two_deep_afloat`, the same in all five passes of each run: on the far bank 70 ticks after
-the owner moved, in the water 35 ticks, lowest feet 0.673 blocks under the surface on 26.3; 81 ticks, 38 ticks, 0.830 on
-26.4.1 (the limits, at least 30 ticks in the water and at most 10 ticks more than 1.0 under, are kept). The Paper
-spike's copy of this check moved the same way, and so did its swim figures (see the Paper README); the cause is a
-Hypothesis, the 26.4 change of how an entity meets a fluid. The other checks give the same numbers as on 26.3, apart
-from ids and the heap figures.
+and timings aside): one check, `follow_across_water_two_deep_afloat`, the same in all five passes of each run, and in
+run 187 as in run 186: on the far bank 70 ticks after the owner moved, in the water 35 ticks, lowest feet 0.673 blocks
+under the surface on 26.3; 81 ticks, 38 ticks, 0.830 on 26.4.1 (the limits, at least 30 ticks in the water and at most
+10 ticks more than 1.0 under, are kept). The Paper spike's copy of this check moved the same way, and so did its swim
+figures (see the Paper README); the cause is a Hypothesis, the 26.4 change of how an entity meets a fluid. The other
+checks give the same numbers as on 26.3, apart from ids and the heap figures.
 
 ## The same check on both platforms
 
@@ -287,7 +288,7 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 sky ([Mob targeting](#mob-targeting)). Tested in GitHub run 53109939145 (code ffcce37b, 2027-01-01), before the check of the
 next paragraph was joined, so as 173 checks: 5 of 5 mod runs alike, 171 pass and the 2 known negative results; Paper 822
 pass of 826 in 5 of 5, only the four known gaps; the reload 4 of 4; all 23 planted faults shown, two of them for this check.
-The 174 together have not run yet. Before it:
+The 174 together had not run then; the later counts hold them all. Before it:
 
 173 checks (171 expected to pass, 2 known gaps) since `pack_in_the_file_without_a_piece_that_cannot_be_written`
 ([the pack](#the-pack)) came, Tested in GitHub run 53108058744 (code 1540ad9b, 2027-01-01): 5 of 5 mod runs alike, 171 pass

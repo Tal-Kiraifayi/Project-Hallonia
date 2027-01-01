@@ -34,7 +34,7 @@ import org.bukkit.util.BoundingBox;
  *     full chunks are looked through. So a villager is not found while the bed's chunk unloads, as its entities are put
  *     away before ChunkUnloadEvent, nor as the chunk loads, if its entities come later. Read in Paper's 26.3 source;
  *     staged with a villager, not with a player, by sleep_bed_replaced_and_slept_in_is_left_to_the_sleeper and
- *     bed_mark_left_by_a_stop_is_undone_at_the_start (Hypothesis: not run yet).
+ *     bed_mark_left_by_a_stop_is_undone_at_the_start (Tested in GitHub run 53142802017).
  * @platform.neoforge bed-slept-in: LivingEntity#getSleepingPos of the players and entities there. Not built.
  */
 public final class WorldBeds implements MarkedBeds {

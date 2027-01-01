@@ -35,7 +35,8 @@ import org.bukkit.inventory.ItemStack;
  * arena, conjured by command, with a shut door in it: the only way from the companion, in the west, to their owner, who
  * is moved to the east side in one step. The owner is a stand-in, asked for as a stand-in player, and a stand-in for a
  * protection plugin hears each question. Every check watches the door, and ends by what it sees and not at a tick set
- * beforehand. Written to fail on the code before the change, where a shut door is a wall: Hypothesis until run.
+ * beforehand. Written to fail on the code before the change, where a shut door is a wall.
+ * Passes in GitHub run 53142802017, five of five.
  */
 final class DoorChecks {
     private static final int OWNER_START_DX = -7;
