@@ -41,9 +41,11 @@ BLOCK_TICKS = 6000
 # Six jobs: each is one start of the server, with four blocks, two of each side; three start with the rule.
 JOBS = 6
 SIDES = ('rule', 'norule')
-# The mobs must be within this many blocks of the companion, which is inside the zombie's follow range of 35 (the
-# run writes the range it read; a range below this makes the run invalid).
-REACH = 20.0
+# The mobs must be within this many blocks of the companion: inside the zombie's follow range of 35 (the run writes the
+# range it read; a range below this makes the run invalid) and beyond the floor's diagonal of 33.6, so a mob on the
+# floor is in reach wherever the companion stands on it. "Near" is the layout's (farthest mob 15.3 blocks from the
+# companion's start); this guard is that the mobs stay alive, on the floor and within the rule's reach.
+REACH = 34.0
 SCENE = 'mobs200'
 STEP = '3'
 

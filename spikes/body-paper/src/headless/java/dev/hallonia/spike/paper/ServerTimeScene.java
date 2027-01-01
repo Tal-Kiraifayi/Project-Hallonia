@@ -739,8 +739,11 @@ abstract class ServerTimeScene {
      */
     static final class Mobs extends Rest {
         static final int COUNT = 200;
-        /** Own number: within the zombie's follow range (35 in the game's code, written to the file) and 20 blocks. */
-        static final double REACH = 20.0;
+        /**
+         * Own number: inside the zombie's follow range (35 in the game's code, written to the file) and beyond the
+         * floor's diagonal (33.6), so that a zombie on the floor is in reach wherever the companion stands on it.
+         */
+        static final double REACH = 34.0;
         static final int PER_ROW = 20;
         static final double STEP = 1.5;
         static final double FIRST_DX = -14.0;

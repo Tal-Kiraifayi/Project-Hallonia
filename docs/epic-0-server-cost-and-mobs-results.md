@@ -83,7 +83,7 @@ is not met until the mod has its own.
 | The extra target rule | The plugin's `HuntCompanionGoal`, the goal `MobHunting` gives a hostile mob that enters the world |
 | The place | The check arena's floor, 31 by 13 blocks, walled round and roofed, so no zombie leaves it or burns |
 | Layout | 200 zombies, 20 to a row in 10 rows, 1.5 blocks apart along a row and 1 between rows; the companion in the middle, the farthest zombie 15.3 blocks from it |
-| Near | Within 20 blocks of the companion, in every tick (the zombie's follow range is 35 in the game's code; the run writes the one it read) |
+| Near | Laid out within 15.3 blocks of the companion's start; guarded in every tick as within 34 blocks of the companion: inside the zombie's follow range of 35 in the game's code (the run writes the one it read) and beyond the floor's diagonal of 33.6, so a zombie on the floor is always in reach |
 | Time | 5 minutes: a block of 6,000 ticks at 20 ticks a second, after 100 ticks to settle |
 | The number | The server's whole tick in ms (`ServerTickEndEvent`, the clock of the server-time runs), mean and 95th percentile |
 
@@ -100,17 +100,22 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   norule, thrown away), the clock test, then four blocks of 6,000 ticks, rule, norule, norule, rule in odd jobs and
   the reverse in even ones (jobs 5 to 8 the other way round, as in step 1). Six jobs: 12 blocks of each side, 60
   minutes of each.
-- **The seed.** The world is a new flat world in each job, and the layout has no random part. The zombies' own random
-  choices (where they wander, when they turn) are the game's and are **not** fixed by anything here: "the same seed"
-  fixes the world and the layout, not the mobs' dice. The repetitions are what shows that noise.
+- **The seed.** The workflow sets one world seed for all six jobs (`level-seed=2000177`) in a new flat world, and the
+  layout has no random part. The zombies' own random choices (where they wander, when they turn) are the game's and
+  are **not** fixed by anything here: "the same seed" fixes the world and the layout, not the mobs' dice. The
+  repetitions are what shows that noise.
 - **Guards, on every tick of every block (a run that fails one is INVALID and no figure of it is quoted):** 200 mobs
-  alive and within 20 blocks; the companion alive and there; its body growing one tick older; on side "rule" all 200
+  alive and within 34 blocks; the companion alive and there; its body growing one tick older; on side "rule" all 200
   carry the rule (found by its key in `MobGoals#getAllGoals`) and some mob has the body as target; on side "norule" no
   mob carries it and none has the body as target; no fault line; the clock test; all six jobs.
 - **What the judge prints:** for each side the mean and the 95th percentile of all ticks (rank rule: the value at rank
   0.95 times the count, rounded up), the range and the sample standard deviation of the blocks' means and of their
   95th percentiles, the difference between the sides, the difference job by job, and a table of every block. It sets no
   pass line.
+- **What the rule side times.** `HuntCompanionGoal` looks for a target only while the mob has none, and nothing in
+  the scene clears a target. After the first ticks, side "rule" is 200 zombies that hunt the companion and side
+  "norule" is 200 that do not: the difference is the consequence of the rule (pathing, attacks), not the price of
+  its search alone.
 - **The scene's own watching** (counting the 200 zombies each tick) runs inside the whole tick on both sides alike. The
   judge prints its median for each block ("Watching") so that it can be weighed; nothing is taken off.
 
@@ -120,13 +125,15 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   warm-up, 200 of clock test, 24,400 in four blocks with their settling), 22.5 minutes at 20 ticks a second, and
   about 28 with the build and the start: 6 x 28 = about 170 minutes of runner time and about 1 more for the judge.
   Hypothesis: the run has not been timed; step 2's 27,800 ticks took about 26 minutes with the server's start.
-- **A short rehearsal first** (one 600-tick block of each side, no figures): from `spikes/body-paper`,
-  `./gradlew headlessRun -PserverTime=1 -PserverTimeMobs -PserverTimeRehearsal`, then
-  `python spikes/server_time_mobs.py --rehearsal spikes/body-paper/server/server-time-mobs.tsv`. About 3 minutes
-  of server time.
-- **The counted run:** the workflow `.github/workflows/server-time-mobs-trial.yml` of the branch
-  `trial/server-time-mobs` starts on a push of that branch by the owner's account, measures the commit named in its
-  `MEASURED`, and ends with the judge's report in the job summary. Each job runs
+- **A short rehearsal first** (one job, one 600-tick block of each side, no figures, about 10 minutes with the
+  build): `git push origin trial/server-time-mobs-rehearsal` starts
+  `.github/workflows/server-time-mobs-rehearsal.yml` of that branch, which runs job 1 with `-PserverTimeRehearsal` and
+  judges it with `--rehearsal`. It is the first compile of the Java too, so start it before the counted run.
+- **The counted run:** `git push origin trial/server-time-mobs`. The branch exists only in the worktree that built
+  it, on top of the measured commit with one more commit that adds only the workflow
+  `.github/workflows/server-time-mobs-trial.yml`; pushing it also publishes the measured commits. It starts on that
+  push by the owner's account, measures the commit named in its `MEASURED`, and ends with the judge's report in the
+  job summary. Each job runs
   `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
 - **Unbuilt until CI says so:** the Java of this run was written without a compiler on the PC that wrote it. CI compiles
   it; the first run may show a mistake the rehearsal is there to find.
