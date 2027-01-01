@@ -12,13 +12,15 @@ import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Slime;
+import org.bukkit.entity.SulfurCube;
 import org.bukkit.inventory.ItemStack;
 
-/** Checks that prove the plugin's own rules on the demo companion and a mannequin: a meal, sleep and a slime's touch. */
+/** Checks that prove the plugin's own rules on the demo companion and a mannequin: a meal, sleep and a cube's touch. */
 final class PluginRuleChecks {
     private PluginRuleChecks() {
     }
@@ -28,7 +30,8 @@ final class PluginRuleChecks {
                 new DemoMeal(),
                 new SleepSpot(true),
                 new SleepSpot(false),
-                new SlimeTouch());
+                new SlimeTouch(),
+                new SulfurCubeTouch());
     }
 
     /**
@@ -233,6 +236,66 @@ final class PluginRuleChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("no damage even with the touch rule; slime touched for " + touchingTicks + " ticks before it");
+        }
+    }
+
+    /**
+     * Known issue HAL-DEF-40: the sulfur cube is a cube too, and has no attack damage. Put half inside the body with its
+     * AI off, so that it touches from the first tick.
+     */
+    private static final class SulfurCubeTouch implements Check {
+        private static final int WATCH = 20;
+        /** As large as the game makes them; the rule takes a cube of size 1 for harmless whatever its kind. */
+        private static final int LARGEST = 2;
+        private Mannequin mannequin;
+        private SulfurCube cube;
+        private int touchingTicks;
+
+        @Override
+        public String id() {
+            return "sulfur_cube_touch_is_harmless";
+        }
+
+        @Override
+        public String claim() {
+            return "With the touch rule, a sulfur cube that touches a companion's body for 20 ticks throws nothing and"
+                    + " does it no harm";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return WATCH + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            cube = arena.mob(SulfurCube.class, 0.5, 0);
+            cube.setSize(LARGEST);
+            cube.setAI(false);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            boolean touches = cube.getBoundingBox().expand(0.1).overlaps(mannequin.getBoundingBox())
+                    && cube.hasLineOfSight(mannequin);
+            touchingTicks += touches ? 1 : 0;
+            try {
+                CubeMobTouch.tick(mannequin);
+            } catch (RuntimeException thrown) {
+                return Outcome.fail("the touch threw at tick " + tick + ": " + thrown);
+            }
+            if (Checks.isHurt(mannequin)) {
+                return Outcome.fail("hurt at tick " + tick);
+            }
+            if (tick < WATCH) {
+                return null;
+            }
+            String detail = Checks.fmt("size %d, attack damage %s; touched in %d of %d ticks: nothing thrown, no harm",
+                    cube.getSize(), cube.getAttribute(Attribute.ATTACK_DAMAGE) == null ? "none" : "some", touchingTicks,
+                    WATCH);
+            return touchingTicks > 0 && cube.getSize() == LARGEST ? Outcome.pass(detail)
+                    : Outcome.fail("cannot stage: " + detail);
         }
     }
 }
