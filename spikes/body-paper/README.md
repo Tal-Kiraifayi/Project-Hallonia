@@ -682,8 +682,9 @@ passes. Planted faults, each shown in that run: a wood errand that stops mid-tre
 although the table says carry on, each by its own check; and row 3 not acted on, by the two older `backlog_full` checks.
 Four checks more for HAL-DEF-41, a used totem that comes back: `pack_totem_is_used_up` (the mod's name for the same
 rule), `pack_totem_of_a_stack_goes_one_for_one_rescue`, `pack_totem_a_cancelled_rescue_is_not_used` and
-`pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing`: 839 in all, 835 expected to pass (joined with main and the two
-checks above; the joined code has not run), the same 4 known gaps.
+`pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing`: 839 in all, 835 expected to pass, the same
+4 known gaps. Tested on today's code: GitHub run 53171631137 (server run 189, commit d0ef8ac7, 2027-01-01), all five Paper passes,
+with twelve planted faults shown.
 Tested on the code before the join with main: GitHub run 53111885139 (server run 179), 5 of 5 Paper starts, the four checks passing in each. They were written
 before the mend, the first two to fail without it.
 The mend is `UsedTotems` (`EntityResurrectEvent` at MONITOR, not cancelled). Planted faults, all eight seen in run 179,
