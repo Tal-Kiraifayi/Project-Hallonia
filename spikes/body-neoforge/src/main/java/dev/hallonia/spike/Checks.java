@@ -294,7 +294,7 @@ final class Checks {
          * </ul>
          *
          * @platform.neoforge phantom-scene: Arena#openToTheSky (blocks set without updates, put back by
-         *     Arena#cleanup) and EquipmentSlot.HEAD. Hypothesis: written, not run on a server.
+         *     Arena#cleanup) and EquipmentSlot.HEAD. Tested: GitHub run 53109939145, 5 of 5.
          */
         OPEN_SKY_PHANTOM_IN_A_PUMPKIN {
             @Override
@@ -406,8 +406,8 @@ final class Checks {
         private static final int VEX_LIMIT = 2000;
         /**
          * The phantom's limit for its first hit, Paper's number, taken as it is: there a first swoop that missed was
-         * made good by about tick 505 (docs/epic-0-server-cost-and-mobs-results.md). Not measured on the mod:
-         * Hypothesis.
+         * made good by about tick 505 (docs/epic-0-server-cost-and-mobs-results.md). Tested on the mod in five runs
+         * (GitHub run 53109939145): the first hit came at tick 66 to 104, so no late one has been seen here.
          */
         private static final int PHANTOM_LIMIT = 600;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
