@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -589,6 +590,16 @@ class InstalledJarTest(unittest.TestCase):
 
 # ---- with real git: the judge writes the record, the rule reads it ----
 
+def without_inherited_git_variables(test):
+    """GIT_DIR, GIT_INDEX_FILE and the like (set inside a commit hook) override `git -C`: for this test's length the
+    environment has none, so no git call of a case can land in the repository that runs the tests."""
+    patcher = unittest.mock.patch.dict(os.environ)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        del os.environ[name]
+
+
 def git(folder, *args):
     return subprocess.run(["git", "-C", str(folder), "-c", "user.name=test", "-c", "user.email=test@example.invalid",
                            "-c", "commit.gpgsign=false", *args],
@@ -608,6 +619,7 @@ class RealGitCase(unittest.TestCase):
     def setUp(self):
         if shutil.which("git") is None:
             self.skipTest("no git on this machine")
+        without_inherited_git_variables(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.repo = self.tmp / "repo"
@@ -1046,6 +1058,7 @@ class RedeployWithRealGitTest(unittest.TestCase):
     def setUp(self):
         if shutil.which("bash") is None or shutil.which("git") is None:
             self.skipTest("no bash or git on this machine")
+        without_inherited_git_variables(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.repo = self.tmp / "repo"
@@ -1092,6 +1105,30 @@ class RedeployWithRealGitTest(unittest.TestCase):
         self.assertEqual((self.server / "plugins" / "hallonia.jar").read_bytes().strip(), b"committed jar")
         self.assertEqual(self.worktree_folders(), before)
         self.assertEqual(len(before), 2, before)
+
+
+class InheritedGitVariablesTest(unittest.TestCase):
+    """Run from a commit hook, git's own variables point at the hook's repository: the cases must not follow them."""
+
+    def test_the_cases_with_a_real_git_leave_the_repository_the_variables_name_untouched(self):
+        if shutil.which("git") is None:
+            self.skipTest("no git on this machine")
+        with tempfile.TemporaryDirectory() as tmp:
+            decoy = Path(tmp) / "decoy"
+            clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            subprocess.run(["git", "init", "-q", str(decoy)], check=True, env=clean)
+            hooked = dict(clean, GIT_DIR=str(decoy / ".git"), GIT_INDEX_FILE=str(decoy / ".git" / "index"))
+            ran = subprocess.run([sys.executable, "-m", "unittest", "test_deploy_gate.RedeployWithRealGitTest",
+                                  "test_deploy_gate.JudgeWritesTheRecordTest"], cwd=HERE, env=hooked,
+                                 capture_output=True, text=True, timeout=300)
+            self.assertIn("OK", ran.stderr, ran.stderr)
+            after = subprocess.run(["git", "-C", str(decoy), "log", "--oneline"], env=clean, capture_output=True,
+                                   text=True)
+            self.assertEqual((after.stdout, after.returncode == 0 or "does not have any commits" in after.stderr),
+                             ("", True), after.stderr)
+            staged = subprocess.run(["git", "-C", str(decoy), "status", "--porcelain"], env=clean,
+                                    capture_output=True, text=True)
+            self.assertEqual(staged.stdout, "")
 
 
 class RedeployScriptTest(unittest.TestCase):

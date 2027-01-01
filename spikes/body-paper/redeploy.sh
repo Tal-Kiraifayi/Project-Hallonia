@@ -148,8 +148,7 @@ remove_build_tree() {
   [ -n "$BUILD_TREE" ] || return 0
   # The script may stand in the tree it is removing.
   cd "$SPIKE" || echo "could not leave the build's folder; it may stay at $BUILD_TREE" >&2
-  git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 \
-    || echo "the build's worktree was not removed by git; left at $BUILD_TREE" >&2
+  git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 || true
   rm -rf "$BUILD_TREE" || echo "the build's temporary folder could not be removed; left at $BUILD_TREE" >&2
   git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 || true
 }
