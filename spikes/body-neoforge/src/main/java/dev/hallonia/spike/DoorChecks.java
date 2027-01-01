@@ -10,7 +10,6 @@ import dev.hallonia.spike.core.SessionCompanion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -34,7 +33,6 @@ import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -80,7 +78,6 @@ final class DoorChecks {
 
     /** The wall with its door, the companion given their part in the doors, and what the door did, tick by tick. */
     private abstract static class DoorCheck extends FollowChecks.Following {
-        private final List<Object> listeners = new ArrayList<>();
         private ServerLevel level;
         CompanionDoors doors;
         /** Whose rights are asked; the check's owner, as a player. */
@@ -136,19 +133,6 @@ final class DoorChecks {
             ServerPlayer standIn = new FakePlayer(where, new GameProfile(id, "DoorCheckOwner"));
             standIn.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
             return standIn;
-        }
-
-        /** Until the check ends, whether it passed, failed or threw. */
-        final <E extends Event> void hears(EventPriority priority, Class<E> kind, Consumer<E> listener) {
-            listeners.add(listener);
-            NeoForge.EVENT_BUS.addListener(priority, kind, listener);
-        }
-
-        @Override
-        void letGo(ServerLevel where) {
-            listeners.forEach(NeoForge.EVENT_BUS::unregister);
-            listeners.clear();
-            super.letGo(where);
         }
 
         @Override

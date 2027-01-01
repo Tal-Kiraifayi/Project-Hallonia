@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper.work;
 
+import dev.hallonia.spike.core.Stance;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import org.bukkit.Location;
 
@@ -15,7 +16,7 @@ public final class WorkArea {
     /** How far from the owner it looks, with no work in range, for the nearest it could do: three chunks. */
     public static final double FAR_SIGHT = 48.0;
     /** The errand stops, and a fight is dropped, when the owner is further from the companion than this. */
-    public static final double LEASH = 16.0;
+    public static final double LEASH = Stance.LEASH;
 
     private WorkArea() {
     }

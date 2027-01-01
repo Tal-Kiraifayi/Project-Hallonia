@@ -54,11 +54,14 @@ final class FightProofChecks {
      * its log has exactly one "took" line from
      * the hit on; that line is the plugin's form for it, {@code "took %.1f damage, %.1f left"} ({@code HealthWatch}),
      * filled with the health it had before the hit less its health right after, and its health right after; and the
-     * amount the line gives is above 0. The bounds were chosen from five measured runs of this scene: moved 1.989 blocks,
-     * at rest 17 ticks after the hit, one line "took 1.4 damage, 18.6 left". The amount is tied to what the hit did, not
+     * amount the line gives is above 0. The bounds were chosen from five measured runs of this scene: moved 1.989
+     * blocks,
+     * at rest 17 ticks after the hit, one line "took 1.4 damage, 18.6 left". The amount is tied to what the hit did,
+     * not
      * written in, so armour or difficulty may change it.
      *
-     * @platform.paper zombie-hit: LivingEntity#attack on a mob calls the game's Mob.doHurtTarget (CraftLivingEntity#attack,
+     * @platform.paper zombie-hit: LivingEntity#attack on a mob calls the game's Mob.doHurtTarget
+     * (CraftLivingEntity#attack,
      *     read on Paper's main branch). Tested headless.
      * @platform.neoforge zombie-hit: Mob.doHurtTarget(ServerLevel, Entity) would be called directly. Not built.
      * @platform.both fight-stand-in-owner: The owner is the check's stand-in, the plugin's own Owner interface with no
@@ -237,20 +240,22 @@ final class FightProofChecks {
      * zombie is spawned 5 blocks from it as the world spawns one: with the game's spawn extras (so it may be a baby, a
      * jockey, or carry gear) and the spawn reason NATURAL. The check attaches nothing to it: the plugin's own listener,
      * {@code MobHunting}, the one the demo registers, is registered by this check for the spawn call alone and
-     * unregistered at once, so it hears this zombie enter the world and no mob of another check. So the check proves what
+     * unregistered at once, so it hears this zombie enter the world and no mob of another check. So the check proves
+     * what
      * the listener does with a zombie the world adds; that the demo's start registers it is not proven here. The body
      * does not fight back, so whether a zombie lands a hit on Ranger themself, who does, is not proven by a check.
      *
      * <p>Asserted: the zombie takes the body as its target; its own attack lands on the body (a damage event from it,
      * not cancelled, with damage left after armour), and the body's health falls; and it was at least 2.0 blocks nearer
-     * the body when it hit than when it was spawned (it walked to it). Printed, not asserted: whether the hunt goal was on it as it entered the world, what kind
+     * the body when it hit than when it was spawned (it walked to it). Printed, not asserted: whether the hunt goal was
+     * on it as it entered the world, what kind
      * of zombie the spawn made, and the ticks of each step.
      *
      * @platform.paper mob-spawn-route: World#spawn with SpawnReason.NATURAL runs the game's Mob.finalizeSpawn (with the
      *     reason COMMAND, CraftRegionAccessor, read on Paper's main branch) and adds the mob with its passengers; the
      *     plugin's MobHunting hears it through EntityAddToWorldEvent. Tested headless.
-     * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL; the plugin's listener would
-     *     hear EntityJoinLevelEvent. Not built.
+     * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL; the mod's MobHunting hears
+     *     EntityJoinLevelEvent. Tested headless on the mod (the mod's BareBodyFightChecks, GitHub run 53082608062).
      */
     private static final class SpawnedZombieGoesForIt implements Check, Listener {
         private static final int SPAWN_DX = 5;

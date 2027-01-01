@@ -7,7 +7,7 @@ package dev.hallonia.spike.core;
  * <p>Reading (ours): the 30 blocks are measured across, from the owner's bed to the other bed's head, in a straight
  * line, and the bed may be up to {@link #HEIGHT} blocks above or below, as the search was before. The 30 blocks are
  * where a bed is looked for, not how long the way to it may be: a detour round a wall or a pond is allowed. The
- * 16-block leash ({@code WorkArea.LEASH}) keeps work and fights near the owner, and for the walk to bed only it
+ * 16-block leash ({@link Stance#LEASH}) keeps work and fights near the owner, and for the walk to bed only it
  * yields; the bound on the walk is the way-finding's own ({@code WayFinder.MOST_EXPANDED} cells a search, and the
  * owner getting up).
  */

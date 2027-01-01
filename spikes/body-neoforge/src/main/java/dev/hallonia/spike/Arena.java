@@ -127,6 +127,11 @@ final class Arena {
         return mob;
     }
 
+    /** An entity the check had the game make: taken out with the arena's own. */
+    void track(Entity entity) {
+        spawned.add(entity);
+    }
+
     void cleanup() {
         spawned.forEach(Entity::discard);
         spawned.clear();

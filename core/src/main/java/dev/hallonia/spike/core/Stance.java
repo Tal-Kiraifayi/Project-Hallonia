@@ -16,6 +16,9 @@ public class Stance {
         }
     }
 
+    /** The furthest from its owner, straight across, that a companion still fights or works on an errand: one chunk. */
+    public static final double LEASH = 16.0;
+
     private final Owner owner;
     private Order order = Order.FOLLOW;
 
@@ -34,6 +37,13 @@ public class Stance {
     /** The order from now on, once the work in hand has been weighed against it and it was obeyed. */
     public final void obeyed(Order newOrder) {
         order = newOrder;
+    }
+
+    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
+    public final boolean ownerWithinLeash(Position body) {
+        Position at = owner.position();
+        return at.world().equals(body.world())
+                && HorizontalDistance.between(body.x(), body.z(), at.x(), at.z()) <= LEASH;
     }
 
     /**
