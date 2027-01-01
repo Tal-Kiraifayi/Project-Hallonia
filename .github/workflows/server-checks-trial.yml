@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # checks: loose beds and dropped logs (main, Minecraft 26.3), at 45427a299b4351077a61738877bf6d373203325b. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 45427a299b4351077a61738877bf6d373203325b
+  # The totem and the two clean-ups, joined with main, at d0ef8ac796df3cc8abea8b9fbe472bb418c4d673. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: d0ef8ac796df3cc8abea8b9fbe472bb418c4d673
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 45427a299b4351077a61738877bf6d373203325b
+  RELOAD_COMMIT: d0ef8ac796df3cc8abea8b9fbe472bb418c4d673
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

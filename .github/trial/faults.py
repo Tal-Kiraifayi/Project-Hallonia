@@ -1,120 +1,86 @@
-# Not counted: the planted faults of #47 (sleep stand-up) and #333 (smelt whose recipe a reload removed), runs 1 and 2.
-# Usage: as faults-main9.py, whose form and helpers this keeps.
+# Not counted: planted faults of the used totem (HAL-DEF-41, branch fix/totem-paper): its three checks on Paper, in one
+# start for each of the runs 1 to 5. Only these: none of the faults of faults-main9.py is in it.
+# Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-PACK_RULES = CORE + "PackRules.java"
-DOOR_LINES = CORE + "PackDoorLines.java"
-UPKEEP = CORE + "HungerUpkeep.java"
-GAUGE = CORE + "HungerGauge.java"
-WATCH = CORE + "HealthWatch.java"
-MEAL = CORE + "Meal.java"
-DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
+PACK = "src/main/java/dev/hallonia/spike/paper/pack/CompanionPack.java"
+TOTEMS = "src/main/java/dev/hallonia/spike/paper/UsedTotems.java"
 DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
+RESCUE = "pack_totem_is_used_up"
+STACK = "pack_totem_of_a_stack_goes_one_for_one_rescue"
+CANCELLED = "pack_totem_a_cancelled_rescue_is_not_used"
+UNCANCELLED = "pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing"
+# What the checks say of the pack and the record, as far as the proof reads it (TotemChecks.totemsIn).
+FIRST_HIT = r"after the first hit, alive true: pack main hand {}, off hand {}, carried 0, in the record {},"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
-SLEEP = "src/main/java/dev/hallonia/spike/paper/home/Sleep.java"
-SMELT = "src/main/java/dev/hallonia/spike/paper/errand/SmeltErrand.java"
-FIGHTER = "src/main/java/dev/hallonia/spike/paper/fight/FightingMannequin.java"
-SHIELD_RULE = "src/main/java/dev/hallonia/spike/paper/fight/ShieldRule.java"
-ERRAND = "src/main/java/dev/hallonia/spike/paper/errand/"
-PICKUP = ERRAND + "Pickup.java"
-THROUGH_LEAVES = ERRAND + "ThroughLeaves.java"
-TREE_DROPS = ERRAND + "TreeDrops.java"
-
 STARTS = {
-    # Waking leaves the body where it lay (#47): the standing box is in the stone block above the bed.
-    'wake-in-place': {
+    # Nobody listens for the resurrection: the pack keeps every totem the body's copy lost.
+    'a1': {
         'run': 1,
-        'edits': [(SLEEP, "        steps.run(() -> standUpWhereItFits(body));\n", "        steps.run(() -> { });\n")],
-        'proofs': [("A body woken under a low ceiling is not moved out of it", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"on the bed under the block: true; after waking it is at .* meets: STONE at \d+ \d+ \d+")],
-        'only': True,
+        'edits': [
+            (DEMO, "new DispensedArmour(this), new UsedTotems(this));",
+             "new DispensedArmour(this));"),
+        ],
+        'proofs': [
+            ("The pack keeps the used totem", RESCUE, 'FAIL', FIRST_HIT.format(1, 1, 2)),
+            ("The pack keeps one of three", STACK, 'FAIL', FIRST_HIT.format(3, 0, 3)),
+        ],
     },
-    # The stand-up test always says it fits: the same result by another road (a body already in the ceiling is left).
-    'wake-thinks-it-fits': {
+    # The pack is right and the record is not written at once: the same tick reads the record as it was.
+    'a2': {
         'run': 2,
-        'edits': [(SLEEP, "|| !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {",
-                   "|| !isWithin(body, lyingAt, LIES_WITHIN) || true) {")],
-        'proofs': [("A body that is told it fits is left in the ceiling", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"meets: STONE at \d+ \d+ \d+")],
-        'only': True,
+        'edits': [
+            (TOTEMS, "            companions.recordNow(owner.get());\n", ""),
+        ],
+        'proofs': [
+            ("The record is not written at once", RESCUE, 'FAIL', FIRST_HIT.format(0, 1, 2)),
+            ("The record is not written at once", STACK, 'FAIL', FIRST_HIT.format(2, 0, 3)),
+        ],
     },
-    # The mend as 56b44f06 had it: it reads the bed the sleep chose, which the morning has forgotten (ownerInBed(false)).
-    'wake-reads-the-forgotten-bed': {
+    # A rescue that was cancelled is counted as used; a stack that the body's copy was taken from has no other place
+    # to look in when the pack was changed after the dressing.
+    'a3': {
         'run': 3,
-        'edits': [(SLEEP, "if (!isAsleep() || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {",
-                   "if (!isAsleep() || bed == null || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {")],
-        'proofs': [("A body woken the way of a morning is moved out of the ceiling", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"meets: STONE at \d+ \d+ \d+")],
-        'only': True,
+        'edits': [
+            (TOTEMS, "priority = EventPriority.MONITOR, ignoreCancelled = true", "priority = EventPriority.MONITOR"),
+            (PACK, "for (int slot = 0; slot < STORAGE_SLOTS; slot++) {\n            if (isUsable(",
+             "for (int slot = 0; false && slot < STORAGE_SLOTS; slot++) {\n            if (isUsable("),
+        ],
+        'proofs': [
+            ("A cancelled rescue takes the totem", CANCELLED, 'FAIL',
+             r"after the hit, dead true: pack main hand 0, off hand 0, carried 0, in the record 0,"),
+            ("A changed pack has no other place to look", STACK, 'FAIL',
+             r"after the second hit \(the pack changed, the body not dressed\), alive true: pack main hand 0, off hand 0,"
+             r" carried 2, in the record 2,"),
+        ],
     },
-    # Each tick it turns to its opponent the body's speed across is taken away, the push of a hit with it.
-    'fight-takes-the-push-away': {
-        'run': 3,
-        'edits': [(FIGHTER, "        body.setBodyYaw(yaw);\n",
-                   "        body.setBodyYaw(yaw);\n        body.setVelocity(new org.bukkit.util.Vector(0.0,"
-                   " body.getVelocity().getY(), 0.0));\n")],
-        'proofs': [("A hit in a fight pushes for one tick only", 'fight_a_hit_in_a_fight_pushes_as_the_rule', 'FAIL',
-                    r"^pushed 0\.(39|40)\d blocks away from the zombie that hit it, the rule gives 1\.9[89]\d ")],
-        'only': True,
+    # The whole stack goes for one rescue.
+    'a4': {
+        'run': 4,
+        'edits': [
+            (PACK, "if (item.getAmount() > 1) {", "if (item.getAmount() > 3) {"),
+        ],
+        'proofs': [
+            ("One rescue takes a whole stack", STACK, 'FAIL', FIRST_HIT.format(0, 0, 0)),
+        ],
     },
-    # The tempting mend of #557: the plugin itself pushes where the game does not, a hit in the 10 ticks after another.
-    'pushes-where-the-game-does-not': {
-        'run': 3,
-        'edits': [(SHIELD_RULE, "        BlocksAttacks shield = raisedShield(body);\n",
-                   "        Location hitFrom = event.getDamageSource().getSourceLocation();\n"
-                   "        if (body.getNoDamageTicks() > 10 && hitFrom != null) {\n"
-                   "            body.setVelocity(body.getLocation().subtract(hitFrom).toVector().setY(0.0).normalize()"
-                   ".multiply(0.4)\n                    .setY(body.getVelocity().getY()));\n        }\n"
-                   "        BlocksAttacks shield = raisedShield(body);\n")],
-        'proofs': [("A hit right after a blocked one pushes", 'fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push',
-                    'FAIL', r"^pushed (0\.[5-9]|1\.\d)\d* blocks away from the zombie that hit it, the rule gives 0\.000 ")],
-        'only': True,
+    # Whatever is in the named hand is taken from the pack, a sword too.
+    'a5': {
+        'run': 5,
+        'edits': [
+            (TOTEMS, "= event.getHand();", "= event.getHand() == null ? EquipmentSlot.HAND : event.getHand();"),
+            (TOTEMS, "shown.isEmpty() || !shown.hasData(DataComponentTypes.DEATH_PROTECTION)", "shown.isEmpty()"),
+        ],
+        'proofs': [
+            ("A sword is taken for a rescue", UNCANCELLED, 'FAIL',
+             r"after the hit, alive true: pack main hand LIGHT_GRAY_STAINED_GLASS_PANE x1"),
+        ],
     },
-    # The look for a leaf stops 0.001 inside the body's side, as before the mend: a leaf met by less is not found.
-    'side-look-ends-short': {
-        'run': 1,
-        'edits': [(THROUGH_LEAVES, "ONLY_TOUCHING = 1.0E-7;", "ONLY_TOUCHING = 0.001;")],
-        'proofs': [("A leaf that the body's side meets by a hair stops it until it gives the drop up",
-                    'gather_breaks_a_leaf_the_body_side_meets_by_a_hair', 'FAIL',
-                    r"^body and drop put in place: true, .*gave up on a drop: more than 80 ticks spent on it, walking round:"
-                    r" false; .*pressed against: OAK_LEAVES")],
-        'only': True,
-    },
-    # Oak logs are walked to and never picked up: all four end lying and the stop line says so, which the check passed
-    # until now. Other gathering checks fail too; they are listed in the report and prove nothing.
-    'oak-logs-stay-lying': {
-        'run': 2,
-        'edits': [(PICKUP, "        if (!isTakeableNow(worker, item)) {\n            return;\n",
-                   "        if (!isTakeableNow(worker, item) || item.getItemStack().getType() == Material.OAK_LOG) {\n"
-                   "            return;\n")],
-        'proofs': [("A grown tree whose logs stay lying fails its check", 'gather_game_grown_tree', 'FAIL',
-                    r"logs still standing: 0; 0 logs in the pack, 4 left lying; .*, of logs: [1-4];")],
-    },
-    # A log is given up on the second tick of fetching it. Whether it is picked up later in passing is the game's chance:
-    # the check must fail on the giving up alone. Other gathering checks fail too, as above.
-    'logs-given-up-at-once': {
-        'run': 3,
-        'edits': [(TREE_DROPS, "        if (dropTicks > COLLECT_BUDGET) {\n",
-                   "        if (dropTicks > (Tree.isTrunk(drop.getItemStack().getType()) ? 0 : COLLECT_BUDGET)) {\n")],
-        'proofs': [("A log of a grown tree given up on the way fails its check", 'gather_game_grown_tree', 'FAIL',
-                    r"logs still standing: 0; .*, of logs: [1-4];")],
-    },
-}
-
-# Not run by this script: the fault of the reload check, which is judged in the -Preload pass (this script runs the
-# counted pass only, and its proof needs the check to be PASS in the counted results). Its edit is checked to fit.
-# Shown by hand: ./gradlew headlessChecks -Preload with this edit; the check must FAIL after 200 ticks with a detail
-# like "smelt: not ended; dirt in the pack 0, in the furnace 3 (of 3); craft of 1 barrier: not asked".
-RELOAD_FAULTS = {
-    'smelt-ignores-its-removed-recipe': [
-        (SMELT, "        if (SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()),",
-         "        if (false && SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()),")],
 }
 
 # The red proofs of normal_start_check.py, which has no row in the results. Each fault is caught by one line of that
@@ -309,8 +275,6 @@ def main():
     root = Path(sys.argv[1]).resolve()
     for start in STARTS.values():
         edited(root, start["edits"])
-    for edits in RELOAD_FAULTS.values():
-        edited(root, edits)
     # A commit without that check has nothing for its fault to be put in.
     if (root / NORMAL_START_CHECK).is_file():
         for fault in NORMAL_START_FAULTS.values():
