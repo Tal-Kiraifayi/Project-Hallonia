@@ -27,7 +27,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -98,7 +97,7 @@ final class PackChecks {
         }
 
         @Override
-        public OptionalInt openMenu(MenuProvider provider, Consumer<RegistryFriendlyByteBuf> extraData) {
+        public OptionalInt openMenu(MenuProvider provider) {
             containerMenu = provider.createMenu(1, getInventory(), this);
             title = provider.getDisplayName().getString();
             return OptionalInt.of(1);

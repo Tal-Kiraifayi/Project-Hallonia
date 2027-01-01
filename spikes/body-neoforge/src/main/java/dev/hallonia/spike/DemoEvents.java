@@ -32,7 +32,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     is posted first in PlayerList#remove, from ServerConnectionListener#tick), whether a login of the same account
  *     is in hand: inside synchronized on MinecraftServer#getConnection().getConnections() it looks at each
  *     Connection#getPacketListener() that is a ServerLoginPacketListenerImpl, reads its state and
- *     authenticatedProfile (opened by the mod's access transformer, META-INF/accesstransformer.cfg), and the core's
+ *     resolvedUserProfile (opened by the mod's access transformer, META-INF/accesstransformer.cfg), and the core's
  *     SecondLoginWait decides: the same id in the state WAITING_FOR_DUPE_DISCONNECT, or VERIFYING when the old
  *     connection was already closed and the logout came inside PlayerList#disconnectAllPlayersWithProfile. Found:
  *     the session's leftForSecondLogin; otherwise, or if the reading throws, left. Read, not tested headless: no

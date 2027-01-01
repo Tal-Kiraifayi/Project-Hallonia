@@ -82,7 +82,7 @@ lists it as no candidate and gives no snapshot of it, so a queued event stays qu
 time is the still-here join, the next tick carrying on as after any pause; at the limit a tick gives an ordinary leave.
 Paper tells the cause from `PlayerKickEvent` (`SecondLoginNotes` in core holds the note); the mod tells it at the logout
 event by reading the login connections the server holds (`SecondLoginReader`, the mod's only user of its access
-transformer, which opens the login listener's `State` type, `state` and `authenticatedProfile`; the deciding is core's
+transformer, which opens the login listener's `State` type, `state` and `resolvedUserProfile`; the deciding is core's
 `SecondLoginWait`, over plain values), and gives the session the limit `CompanionSettings.DEFAULTS.secondLoginWait()`
 (its `second-login-cause` note). Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding
 over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`;

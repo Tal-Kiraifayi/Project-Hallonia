@@ -38,7 +38,7 @@ final class SecondLoginReader {
             for (Connection connection : connections) {
                 if (connection.getPacketListener() instanceof ServerLoginPacketListenerImpl login) {
                     logins.add(new Login(login.state.name(),
-                            Optional.ofNullable(login.authenticatedProfile).map(profile -> profile.id())));
+                            Optional.ofNullable(login.resolvedUserProfile).map(profile -> profile.id())));
                 }
             }
         }

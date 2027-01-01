@@ -6,7 +6,7 @@ import com.mojang.brigadier.context.ParsedArgument;
 import com.mojang.serialization.Codec;
 import dev.hallonia.spike.core.SummonLines;
 import java.util.List;
-import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -35,17 +35,17 @@ final class SummonRefusal {
     }
 
     static void onCommand(CommandEvent event) {
-        ParseResults<CommandSourceStack> parse = event.getParseResults();
+        ParseResults<ParseContext> parse = event.getParseResults().getParseResults();
         if (refuses(parse)) {
-            parse.getContext().getSource().sendFailure(Component.literal(SummonLines.refused(Companions.tag())));
+            event.getExecutionContext().sendFailure(Component.literal(SummonLines.refused(Companions.tag())));
             event.setCanceled(true);
         }
     }
 
-    private static boolean refuses(ParseResults<CommandSourceStack> parse) {
-        CommandContextBuilder<CommandSourceStack> last = parse.getContext().getLastChild();
-        ParsedArgument<CommandSourceStack, ?> entity = last.getArguments().get("entity");
-        ParsedArgument<CommandSourceStack, ?> data = last.getArguments().get("nbt");
+    private static boolean refuses(ParseResults<ParseContext> parse) {
+        CommandContextBuilder<ParseContext> last = parse.getContext().getLastChild();
+        ParsedArgument<ParseContext, ?> entity = last.getArguments().get("entity");
+        ParsedArgument<ParseContext, ?> data = last.getArguments().get("nbt");
         return !parse.getReader().canRead()
                 && !last.getNodes().isEmpty()
                 && last.getNodes().get(0).getNode() == last.getDispatcher().getRoot().getChild("summon")

@@ -80,7 +80,7 @@ final class PackMenu extends AbstractContainerMenu {
             if (worn.isPresent()) {
                 addSlot(new WornSlot(worn.get(), x, y));
             } else if (index < PackRules.STORAGE_SLOTS) {
-                addSlot(new Slot(pack, index, x, y));
+                addSlot(new Slot(pack, index, x, y, Slot.Section.CONTAINER));
             } else if (index == PackRules.HUNGER_GAUGE_SLOT) {
                 addSlot(new GaugeSlot(nothing, index, x, y));
             } else {
@@ -240,7 +240,7 @@ final class PackMenu extends AbstractContainerMenu {
         private final ItemStack emptyMarker;
 
         WornSlot(Worn worn, int x, int y) {
-            super(pack, worn.index(), x, y);
+            super(pack, worn.index(), x, y, Slot.Section.EQUIPMENT);
             this.emptyMarker = marker(DyeColor.LIGHT_GRAY, worn.emptyLabel());
         }
 
@@ -255,7 +255,7 @@ final class PackMenu extends AbstractContainerMenu {
         private final ItemStack shown = marker(DyeColor.GRAY, PackRules.FILLER_LABEL);
 
         FillerSlot(SimpleContainer nothing, int index, int x, int y) {
-            super(nothing, index, x, y);
+            super(nothing, index, x, y, Slot.Section.CONTAINER);
         }
 
         @Override
@@ -271,7 +271,7 @@ final class PackMenu extends AbstractContainerMenu {
 
     private final class GaugeSlot extends FillerSlot {
         GaugeSlot(SimpleContainer nothing, int index, int x, int y) {
-            super(nothing, index, x, y);
+            super(nothing, index, x, y, Slot.Section.CONTAINER);
         }
 
         @Override

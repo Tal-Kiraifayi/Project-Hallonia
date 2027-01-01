@@ -2,7 +2,6 @@ package dev.hallonia.spike;
 
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import dev.hallonia.spike.PackChecks.PackPlayer;
 import dev.hallonia.spike.core.CompanionSession;
@@ -18,8 +17,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.ServerPlayerSuggestionContext;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.phys.Vec3;
@@ -47,8 +46,8 @@ final class CommandChecks {
             CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session) {
         check.hears(EventPriority.NORMAL, RegisterCommandsEvent.class,
                 new CompanionCommands(session::companionOf)::onRegister);
-        Commands commands = new Commands(Commands.CommandSelection.DEDICATED,
-                CommandBuildContext.simple(server.registryAccess(), server.getWorldData().enabledFeatures()));
+        Commands commands = Commands.createVanilla(Commands.CommandSelection.DEDICATED,
+                CommandBuildContext.simple(server.getWorldData().enabledFeatures()));
         check.stopHearing(); // or the next check's commands would have this one's among them
         return commands;
     }
@@ -160,10 +159,8 @@ final class CommandChecks {
         }
 
         private List<String> completed() {
-            CommandDispatcher<CommandSourceStack> dispatcher = commands.getDispatcher();
-            return dispatcher.getCompletionSuggestions(
-                    dispatcher.parse("companion ", player.createCommandSourceStack())).join().getList().stream()
-                    .map(Suggestion::getText).toList();
+            return commands.suggestionBox().parse("companion ", new ServerPlayerSuggestionContext(player))
+                    .computeSuggestions().join().getList().stream().map(Suggestion::getText).toList();
         }
     }
 
