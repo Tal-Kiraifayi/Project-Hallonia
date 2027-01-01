@@ -72,7 +72,7 @@ and its body stay, not ticked, for up to the limit it is given (`CompanionSettin
 the rule off and the call an ordinary leave); as the wait begins the companion is paused once (`SessionMember.pause`:
 what its body is doing, which no tick ends now, stops, and it keeps everything it has; a throw is logged as a trouble
 and it waits all the same; Paper's stops walking and jumping, gives a meal back to the pack, pauses its errand, lowers
-the shield and wakes, the mod's session companion does none of these and has nothing to stop), the listener is told that
+the shield and wakes, the mod's session companion stops walking and jumping and has nothing else to stop), the listener is told that
 it waits and later that it is back (`SessionListener.waits` and `isBack`, neither is `ended`; Paper's loop game then
 lists it as no candidate and gives no snapshot of it, so a queued event stays queued), and a join of the same owner in
 time is the still-here join, the next tick carrying on as after any pause; at the limit a tick gives an ordinary leave.
@@ -132,8 +132,8 @@ and `PackFuel`, in `paper.pack` (the companion's pack: what it holds, hands over
 `Workload`, `WorkView`, `WaitingJob`, `WorkOutcome`, `TriageLines`, `Escalate`, `TableAnswers`, `EscalationRoute` and
 `CompanionVoice`, in `paper.workload` (the companion's work: the job in hand, the backlog, the tables' answers and who
 is told; `CurrentErrand` stays package-private, as only `Workload` uses it), and `HungerUpkeep`, `HealthWatch`,
-`Stance`, `NoWayNotice` and `StartingItems`, in `paper.companion` (what the companion keeps up between ticks: hunger,
-health, follow or hold, the notice of no way, what a new one starts with), and `Approach`, `BlockBreaker`, `GatherStop`,
+`Stance` and `StartingItems`, in `paper.companion` (what the companion keeps up between ticks: hunger,
+health, follow or hold, what a new one starts with), and `Approach`, `BlockBreaker`, `GatherStop`,
 `Pickup`, `Planting`, `GatherWood`, `HarvestCrops`, `CraftErrand`, `SmeltErrand`, `PackCrafter`, `RecipeBook`,
 `TreeDrops`, `Felling` and `PlayerFixtures`, in `paper.errand` (what an errand does on the ground and at the bench:
 walking up to a block or a spot, breaking, picking up, planting, felling, harvesting, crafting, smelting, the recipe
@@ -155,7 +155,8 @@ log when the remaking slows and one when it is at once again; the count and the 
 ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports
 `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is
 passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how
-the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of
+the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out: the
+core's, to which Paper's adds the leash a fight keeps to and being put beside the owner. None of
 the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to
 `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it.
 The workload is reached as `companion.workload()`, a `WorkView` that reads it and tells it `resume`, `drop` and
@@ -385,7 +386,7 @@ classDiagram
     }
     class Stance {
         +order() Order
-        +followOrHold(Mannequin, FollowSteering, NoWayNotice) void
+        +followOrHold(Steering, NoWayNotice) void
     }
     class CompanionVoice {
         <<interface>>
@@ -599,7 +600,8 @@ Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java),
 [MannequinMaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/MannequinMaker.java),
 [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/home/Respawn.java),
 [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/Appearance.java),
-[Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/Stance.java),
+[Stance](../core/src/main/java/dev/hallonia/spike/core/Stance.java) and
+[Paper's Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/Stance.java),
 [Presence](../core/src/main/java/dev/hallonia/spike/core/Presence.java),
 [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java),
 [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/body/CompanionBody.java),
@@ -806,8 +808,10 @@ Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/work/
 
 ### 2.3 Movement
 
-`FollowSteering` walks the body after a leader: stop when close, walk when further, sprint when far, jump a step it can
-clear, go round anything else, float in water. `Walker` walks the body by adding to its velocity each tick. `Approach`
+`Steering`, in core, walks a body after a leader: stop when close, walk when further, sprint when far, jump a step it can
+clear, go round anything else, float in water. It moves the body through the port `SteeredBody`. On Paper
+`FollowSteering` holds it, answers the port for a mannequin and turns the game's `Location` into a `Position`; `Walker`
+walks the body by adding to its velocity each tick. `Approach`
 and `WalkToSpot` walk to a block or a spot for work. `ThroughLeaves` is a `WalkToSpot.Stride` that breaks leaves in the
 way. `Sleep` and `Posture` are the movement-related states: walking to a bed and lying in it, and the pose that follows
 from what the companion does. `Sleep` takes three places in order, a bed, the floor beside the owner's bed, where it
@@ -819,13 +823,13 @@ loaded, and one left marked by a hard stop as its chunk loads; `WorldBeds` reads
 
 **Following.** The owner ruled on 2026-12-05, "Ranger should not be teleporting to me". Within its keep-up reach the
 body follows on foot, leg by leg, however far that is, and it is never put beside its leader; beyond that reach it
-stands and says so (step 2). `FollowSteering.tick` does this each tick, through `WayRound`:
+stands and says so (step 2). `Steering.tick` does this each tick, through `WayRound`:
 
 | Step | What happens | Where |
 |---|---|---|
 | 1 | `WayRound.noteWhereItStands` notes where its middle is and, if a body can stand there, the cell (`LastStanding`) | `WayRound` |
-| 2 | A leader in another world, or further than `keepUpReach()` (the server's simulation distance less 2 chunks, 128 blocks on the default of 10), is out of every reach: it stands facing them and `NoWayNotice` says it cannot keep up | `FollowSteering.whyOutOfReach` |
-| 3 | Otherwise it stops within `STOP_DISTANCE` (3 blocks), walks again beyond `RESUME_DISTANCE` (4) and sprints beyond `SPRINT_DISTANCE` (8) if its hunger allows | `FollowSteering.steer` |
+| 2 | A leader in another world, or further than `keepUpReach()` (the server's simulation distance less 2 chunks, 128 blocks on the default of 10), is out of every reach: it stands facing them and `NoWayNotice` says it cannot keep up | `Steering.whyOutOfReach` |
+| 3 | Otherwise it stops within `STOP_DISTANCE` (3 blocks), walks again beyond `RESUME_DISTANCE` (4) and sprints beyond `SPRINT_DISTANCE` (8) if its hunger allows | `Steering.steer` |
 | 4 | Walking straight, before each stride `StraightAhead` asks whether the step into the column the line to its leader enters next is one `Steps` allows. If it is not, it searches at once | `WayRound.straight` |
 | 5 | Making no headway, it looks at the step ahead. A step up it can clear, it jumps. Anything else, it searches | `WayRound.straight` |
 | 6 | A search is `WayFinder` over `Steps`, through the `Terrain` port, with `BlockTerrain` as the adapter. It looks for a cell within the stop distance less half a block of the leader (2.5 blocks across when following) and no more than a block above or below them | `WayRound.search` |
@@ -897,10 +901,27 @@ classDiagram
         +tick(Location) void
         +closeIn(Location, double) boolean
         +putAt(Location) boolean
+        +rules() Steering
+    }
+    class Steering {
+        +tick(Position) void
+        +closeIn(Position, double) boolean
+        +put() void
         +stop() void
         +isWalking() boolean
         +hasNoWay() boolean
         +isLeftBehind() boolean
+    }
+    class SteeredBody {
+        <<interface>>
+        +isInWater() boolean
+        +ageInTicks() int
+        +gameTime() long
+        +simulationDistanceInChunks() int
+        +face(Facing) void
+        +jump(boolean) void
+        +walk(float, Gait) void
+        +stopWalking() void
     }
     class WayRound {
         +stride(Position, double, boolean) Stride
@@ -923,8 +944,8 @@ classDiagram
         +jump boolean
     }
     class NoWayNotice {
-        +update(FollowSteering, Location) void
-        +leftBehind(Location, String) void
+        +update(Steering) void
+        +leftBehind(Position, String) void
     }
     class BlockTerrain
     class DoorsOnTheWay {
@@ -1023,14 +1044,17 @@ classDiagram
     DemoCompanion *-- Stance
     DemoCompanion *-- FollowSteering
     DemoCompanion *-- NoWayNotice
-    Stance ..> FollowSteering
+    Stance ..> Steering
     Stance ..> NoWayNotice
-    FollowSteering *-- WayRound
+    FollowSteering *-- Steering
     FollowSteering ..> Walker
-    FollowSteering ..> Stride
-    FollowSteering ..> WayRoundMode
+    Steering --> SteeredBody
+    Steering *-- WayRound
+    Steering ..> Stride
+    Steering ..> WayRoundMode
+    SteeredBody --|> WalkingBody
     NoWayNotice --> Owner
-    NoWayNotice ..> FollowSteering
+    NoWayNotice ..> Steering
     WayRound o-- WayRoundMode
     WayRound *-- StuckSteps
     WayRound *-- SearchBackoff
@@ -1087,7 +1111,7 @@ Notice that the rules are in core and the game is on one side of one port: `WayF
 the world only through `Terrain`, and of the way-finding classes only `BlockTerrain` reads blocks; `StandingPlace`, in
 core since it moved, looks for ground below a spot through `Terrain` too. `WayRound` is the one class that holds the
 state of a way round. It is in core: it is given a `WalkingBody`, a `Ground`, the game's time and `Position`s, and names
-no game class. `FollowSteering` creates and holds it, and turns the game's `Location` into a `Position` and back.
+no game class. `Steering` creates and holds it; Paper's `FollowSteering` turns the game's `Location` into a `Position`.
 
 Walking for work, and lying down:
 
@@ -1196,7 +1220,10 @@ the server did not tick the body. `Posture` asks a `BooleanSupplier` whether the
 `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes
 one that always says false. Sleeping cannot be asked for by command.
 
-Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/FollowSteering.java),
+Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
+[SteeredBody](../core/src/main/java/dev/hallonia/spike/core/SteeredBody.java),
+[Aim](../core/src/main/java/dev/hallonia/spike/core/Aim.java),
+[FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/FollowSteering.java),
 [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/Walker.java),
 [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/errand/Approach.java),
 [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/errand/WalkToSpot.java),
@@ -1220,7 +1247,7 @@ Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/pap
 [HandDoor](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/HandDoor.java),
 [WorldDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/WorldDoors.java),
 [CompanionDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/CompanionDoors.java),
-[NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/NoWayNotice.java),
+[NoWayNotice](../core/src/main/java/dev/hallonia/spike/core/NoWayNotice.java),
 [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java),
 [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java),
 [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java),
@@ -2099,8 +2126,8 @@ classDiagram
 Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), and the NeoForge spike
 holds its checks and the play start's handlers, which drive the core's session (`CompanionSession`): a player who joins
 gets one companion, who stands beside them, or where they stood when their owner left if the owner joins again within 16
-blocks of it and within 30 minutes (decision 38, as on Paper), and sneaks with them, with no other companion behaviour
-yet.
+blocks of it and within 30 minutes (decision 38, as on Paper), follows them on foot and sneaks with them. The rest is
+[the body on NeoForge](neoforge-body-design.md), slice by slice.
 
 Code: [SpikeMod](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeMod.java),
 [SpikeRun](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeRun.java),
@@ -2259,10 +2286,10 @@ topics seen in those files):
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 4, 1, 2, 2, 1 | `attack-attribute`, `body-refused` (NeoForge: in `MannequinMaker`), `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
-| `FollowSteering`, `Walker`, `Sleep` | 16, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach`, `put-body`, `sprint-like-a-player` and `refusal-clock` Not built) |
+| `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge, in the mod's `MannequinBody`: `way-round`, `jump-when-blocked` and `walk` tested headless on land, `keep-up-reach` and `turn` built, not tested headless; `put-body`, `sprint-like-a-player` and `refusal-clock` Not built) |
 | `WayRound` (in core), `BlockTerrain`, `Home` | 6, 10, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place`, `standing-within-a-chunk` and `way-terrain-opened` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
-| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 6, 5, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`; built, and tested headless but for `owner` against a real player and `body-refused` (not run yet) |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 12, 5, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`, and for the walking `way-round`, `push-once-per-age`, `keep-up-reach`, `turn`, `jump-when-blocked`, `walk`; built, and tested headless but for `owner` against a real player, `push-once-per-age`, `keep-up-reach` and `turn` |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
@@ -2274,10 +2301,10 @@ topics seen in those files):
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 8, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
-| `CompanionPlugin` | 7 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: all but `per-tick` Not built) |
+| `CompanionPlugin` | 6 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: `per-tick` built, `way-turn` built in `RunningServer`, not tested headless; the others Not built) |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: Not built), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 9, 1 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |

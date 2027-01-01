@@ -2,22 +2,32 @@ package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
-import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
-import dev.hallonia.spike.core.WalkingBody;
+import dev.hallonia.spike.core.SteeredBody;
 import java.util.Map;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.Mannequin;
 
 /**
  * A companion's body on NeoForge, one mannequin, as the core's rules see it: its life ({@link BodyLife}), where it is
- * ({@link BodyState}), whether it is on the ground ({@link WalkingBody}) and its pose ({@link BodyPose}).
+ * and how it is walked ({@link SteeredBody}), and its pose ({@link BodyPose}).
+ *
+ * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not apply as
+ *     it is; the way is the core's own search over the blocks (LevelTerrain), walked through this class. Tested
+ *     headless by follow_round_fenced_yard (GitHub run 53068089224).
+ * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
+ *     the body, so nothing piles up. The steering still asks for one stride per Entity.tickCount. Walked
+ *     headless by the follow_ checks; that nothing piles up in a body that is not ticked is a Hypothesis.
  */
-final class MannequinBody implements BodyLife, BodyState, BodyPose, WalkingBody {
+final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
+    /** The movement speed of a walking player and of a sprinting one. */
+    private static final float WALK_SPEED = 0.1F;
+    private static final float SPRINT_SPEED = 0.13F;
     /**
      * The core's poses and the game's, row by row; a core pose not in it is refused. A mannequin takes each of the
      * three (Mannequin's valid poses, 26.3 source).
@@ -146,10 +156,75 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose, WalkingBody 
                 mannequin.getZ()), new Facing(mannequin.getYRot(), mannequin.getXRot()));
     }
 
-    /** True if the game says it is on the ground: {@code Entity.onGround()}. Not tested headless. */
+    /** True if the game says it is on the ground: {@code Entity.onGround()}. */
     @Override
     public boolean isOnTheGround() {
         return mannequin.onGround();
+    }
+
+    @Override
+    public boolean isInWater() {
+        return mannequin.isInWater();
+    }
+
+    @Override
+    public int ageInTicks() {
+        return mannequin.tickCount;
+    }
+
+    @Override
+    public long gameTime() {
+        return mannequin.level().getGameTime();
+    }
+
+    /**
+     * @platform.neoforge keep-up-reach: PlayerList#getSimulationDistance, one for the whole server. Read (26.3 source);
+     *     the checks run through it, none tests the limit.
+     */
+    @Override
+    public int simulationDistanceInChunks() {
+        return mannequin.level().getServer().getPlayerList().getSimulationDistance();
+    }
+
+    /**
+     * @platform.neoforge turn: setYRot, setYHeadRot and setXRot here; the trunk with setYBodyRot, as it walks.
+     *     Hypothesis: not seen in a client.
+     */
+    @Override
+    public void face(Facing facing) {
+        mannequin.setYRot(facing.yaw());
+        mannequin.setYHeadRot(facing.yaw());
+        mannequin.setXRot(facing.pitch());
+    }
+
+    /**
+     * @platform.neoforge jump-when-blocked: The game's horizontalCollision is public (jump_full_block reads it), but
+     *     the companion jumps when the core's steering says so, which goes by headway on both platforms;
+     *     setJumping(true) has the game's own aiStep jump, or swim up in water. The jump is tested
+     *     headless by follow_jumps_a_step; swimming up is a Hypothesis.
+     */
+    @Override
+    public void jump(boolean jumps) {
+        mannequin.setJumping(jumps);
+    }
+
+    /**
+     * @platform.neoforge walk: The forward input (zza) and setSpeed, read by the game in the body's next tick, whose
+     *     travel() walks it. The game keeps the input, 0.98 of it a tick, until it is written again, so it is let go
+     *     ({@link #stopWalking}) before each of the companion's ticks. In water and in the air a sprint is walked at
+     *     the walking pace (sprint-like-a-player). On land tested headless by the follow_
+     *     checks; the pace in water and in the air is a Hypothesis.
+     */
+    @Override
+    public void walk(float yaw, Gait gait) {
+        mannequin.setYBodyRot(yaw);
+        mannequin.setSpeed(gait == Gait.SPRINTING ? SPRINT_SPEED : WALK_SPEED);
+        mannequin.zza = 1.0F;
+    }
+
+    @Override
+    public void stopWalking() {
+        mannequin.zza = 0.0F;
     }
 
     /**

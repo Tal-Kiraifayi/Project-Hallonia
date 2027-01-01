@@ -96,26 +96,27 @@ class CompanionSessionTest {
     private final CompanionSession<Owner, SessionCompanion<FakeBody>> session = sessionOn(
             new FakeGround().with(WORLD, blocks), makerFor);
 
-    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
         return sessionOn(new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome), ground, maker);
     }
 
-    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
         return sessionOn(words, ground, maker, body -> {
         });
     }
 
-    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+    private <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker,
             Consumer<B> onBodyMade) {
-        return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground, onBodyMade, lines::add),
+        return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground,
+                WayTurns.unlimited(), onBodyMade, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
                 Duration.ZERO, () -> now);
     }
 
-    private static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(
+    private static <B extends BodyLife & BodyPose & SteeredBody> Optional<B> bodyOf(
             CompanionSession<Owner, SessionCompanion<B>> on, UUID id) {
         return on.companionOf(id).flatMap(SessionCompanion::body);
     }
@@ -397,6 +398,80 @@ class CompanionSessionTest {
         owner.sneak(true);
         session.tick();
         assertEquals(Pose.SNEAKING, bodyOf(session, idOf("fails")).orElseThrow().pose(), "the new body's pose");
+    }
+
+    /** Joined, its body then put 10 blocks across the floor from its owner, as a walk of the owner's would leave it. */
+    private FakeBody tenBlocksFrom(SessionOwner owner, UUID id) {
+        session.joined(id, owner);
+        FakeBody body = bodyOf(session, id).orElseThrow();
+        body.moveTo(new Standing(new Position(WORLD, owner.position().x() + 10.0, 1.0, 0.5), NORTH));
+        return body;
+    }
+
+    private void livesAndTicks(FakeBody body) {
+        body.lives();
+        session.tick();
+    }
+
+    /** It follows from its first tick, and holds and follows at the word. Catches a session that never walks it. */
+    @Test
+    void theCompanionFollowsAnOwnerWhoIsFarAndOnHoldStands() {
+        UUID id = idOf("follows");
+        FakeBody body = tenBlocksFrom(ownerAt(0), id);
+        SessionCompanion<FakeBody> companion = session.companionOf(id).orElseThrow();
+        livesAndTicks(body);
+        assertEquals(Optional.of(Gait.SPRINTING), body.walks, "its owner 10 blocks off");
+        companion.order(Stance.Order.HOLD);
+        livesAndTicks(body);
+        assertEquals(Optional.empty(), body.walks, "on hold");
+        companion.order(Stance.Order.FOLLOW);
+        livesAndTicks(body);
+        assertEquals(Optional.of(Gait.SPRINTING), body.walks, "following again");
+        assertEquals(0, count(LINE + "no way"), "no way logged");
+    }
+
+    /** A body walked by input keeps walking until it is let go. Catches a tick that throws and leaves it walking. */
+    @Test
+    void aTickThatThrowsBeforeItWalksLeavesTheBodyStanding() {
+        SessionOwner owner = ownerAt(0);
+        FakeBody body = tenBlocksFrom(owner, idOf("throws as it follows"));
+        livesAndTicks(body);
+        assertEquals(Optional.of(Gait.SPRINTING), body.walks, "the scene: it walks");
+        owner.throwOnEveryAskButBeingTold();
+        livesAndTicks(body);
+        assertEquals(Optional.empty(), body.walks, "after the tick that threw");
+        assertEquals(1, count(TICK_THREW), "\"its tick threw\" logged");
+    }
+
+    /** No tick comes while it is paused, so nothing else would stop it. */
+    @Test
+    void aPauseStopsTheBodyWhereItIs() {
+        UUID id = idOf("paused");
+        FakeBody body = tenBlocksFrom(ownerAt(0), id);
+        livesAndTicks(body);
+        session.companionOf(id).orElseThrow().pause();
+        assertEquals(Optional.empty(), body.walks);
+    }
+
+    /** With 10 chunks it keeps up to 128 blocks; its body goes with its area 140 blocks from its owner. */
+    @Test
+    void aBodyThatGoesWithItsAreaOutOfReachTellsItsOwnerThatItCannotKeepUpUnlessOnHold() {
+        assertEquals(List.of(WELCOME, "Ranger cannot keep up with you. They wait at 140 1 0."),
+                toldAsItsAreaGoes("follows", Stance.Order.FOLLOW));
+        assertEquals(List.of(WELCOME), toldAsItsAreaGoes("holds", Stance.Order.HOLD));
+    }
+
+    private List<String> toldAsItsAreaGoes(String name, Stance.Order order) {
+        FakeGround ground = new FakeGround().with(WORLD, blocks).notLoaded(WORLD, 8, 0);
+        CompanionSession<Owner, SessionCompanion<FakeBody>> own = sessionOn(ground, makerFor);
+        SessionOwner owner = ownerAt(0);
+        own.joined(idOf(name), owner);
+        own.companionOf(idOf(name)).orElseThrow().order(order);
+        FakeBody body = bodyOf(own, idOf(name)).orElseThrow();
+        body.moveTo(new Standing(new Position(WORLD, 140.5, 1.0, 0.5), NORTH));
+        body.goneWithItsChunk();
+        own.tick();
+        return owner.told();
     }
 
     @Test
@@ -1034,7 +1109,7 @@ class CompanionSessionTest {
      * A visit: the owner joins at x 0.5, their body is moved to {@code stood}, as a walk would leave it, and they
      * leave, so that place is kept, at the time {@link #LEFT}.
      */
-    private static <B extends BodyLife & BodyState & BodyPose> void visitLeavingAt(
+    private static <B extends BodyLife & BodyPose & SteeredBody> void visitLeavingAt(
             CompanionSession<Owner, SessionCompanion<B>> on, UUID id, Standing stood, BiConsumer<B, Standing> move,
             SessionOwner owner) {
         on.joined(id, owner);
@@ -1046,7 +1121,7 @@ class CompanionSessionTest {
         visitLeavingAt(on, id, stood, FakeBody::moveTo, ownerAt(0));
     }
 
-    private static <B extends BodyLife & BodyState & BodyPose> Standing standingOf(
+    private static <B extends BodyLife & BodyPose & SteeredBody> Standing standingOf(
             CompanionSession<Owner, SessionCompanion<B>> on, UUID id) {
         return bodyOf(on, id).map(BodyState::standing).orElse(null);
     }
@@ -1200,7 +1275,7 @@ class CompanionSessionTest {
     }
 
     /** A fake body that throws when it is taken out of the world, and is not taken out. */
-    private record ThrowingBody(FakeBody body) implements BodyLife, BodyState, BodyPose {
+    private record ThrowingBody(FakeBody body) implements BodyLife, BodyPose, SteeredBody {
         @Override
         public void takeOutOfTheWorld() {
             throw new IllegalStateException("the test's body throws when taken out");
@@ -1245,10 +1320,55 @@ class CompanionSessionTest {
         public void setPose(Pose pose) {
             body.setPose(pose);
         }
+
+        @Override
+        public boolean isOnTheGround() {
+            return body.isOnTheGround();
+        }
+
+        @Override
+        public boolean isInWater() {
+            return body.isInWater();
+        }
+
+        @Override
+        public int ageInTicks() {
+            return body.ageInTicks();
+        }
+
+        @Override
+        public long gameTime() {
+            return body.gameTime();
+        }
+
+        @Override
+        public int simulationDistanceInChunks() {
+            return body.simulationDistanceInChunks();
+        }
+
+        @Override
+        public void face(Facing facing) {
+            body.face(facing);
+        }
+
+        @Override
+        public void jump(boolean jumps) {
+            body.jump(jumps);
+        }
+
+        @Override
+        public void walk(float yaw, Gait gait) {
+            body.walk(yaw, gait);
+        }
+
+        @Override
+        public void stopWalking() {
+            body.stopWalking();
+        }
     }
 
     /** A fake body that can be made to throw when asked where it stands, or when it is taken out (and is not). */
-    private static final class ToggledBody implements BodyLife, BodyState, BodyPose {
+    private static final class ToggledBody implements BodyLife, BodyPose, SteeredBody {
         private final FakeBody body;
         private boolean throwsOnStanding;
         private boolean throwsOnTakeOut;
@@ -1322,6 +1442,51 @@ class CompanionSessionTest {
         @Override
         public void setPose(Pose pose) {
             body.setPose(pose);
+        }
+
+        @Override
+        public boolean isOnTheGround() {
+            return body.isOnTheGround();
+        }
+
+        @Override
+        public boolean isInWater() {
+            return body.isInWater();
+        }
+
+        @Override
+        public int ageInTicks() {
+            return body.ageInTicks();
+        }
+
+        @Override
+        public long gameTime() {
+            return body.gameTime();
+        }
+
+        @Override
+        public int simulationDistanceInChunks() {
+            return body.simulationDistanceInChunks();
+        }
+
+        @Override
+        public void face(Facing facing) {
+            body.face(facing);
+        }
+
+        @Override
+        public void jump(boolean jumps) {
+            body.jump(jumps);
+        }
+
+        @Override
+        public void walk(float yaw, Gait gait) {
+            body.walk(yaw, gait);
+        }
+
+        @Override
+        public void stopWalking() {
+            body.stopWalking();
         }
     }
 }

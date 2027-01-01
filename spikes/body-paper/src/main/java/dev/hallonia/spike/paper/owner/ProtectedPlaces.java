@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper.owner;
 
 import dev.hallonia.spike.core.AskedOnce.Answer;
+import dev.hallonia.spike.core.NoWayNotice;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.bukkit.block.Block;
@@ -37,7 +38,7 @@ public interface ProtectedPlaces {
     }
 
     /** Why a place is refused, as far as an event tells: it does not say which plugin refused. */
-    String WHY_REFUSED = "this place is protected, or you may not build here";
+    String WHY_REFUSED = NoWayNotice.WHY_REFUSED;
 
     /**
      * False while the owner cannot be asked about this block: they are offline or in another world. Every question

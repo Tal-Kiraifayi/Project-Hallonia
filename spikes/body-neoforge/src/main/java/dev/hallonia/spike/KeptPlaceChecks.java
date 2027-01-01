@@ -24,9 +24,9 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * Where a companion appears when their owner joins again, through the mod's session: the place kept by the core's join
  * rule, as the Paper plugin keeps it. Each check is the relative of the Paper check named as it is after {@code demo_},
- * with that check's expected values, and makes its own session and owner ({@link SessionCheck}). On the mod the
- * companion does not walk, so where they stood is where they appeared, beside their owner: the owner joins, leaves and
- * joins again elsewhere, all in the check's first tick. One check takes more ticks: the area unloaded as the owner
+ * with that check's expected values, and makes its own session and owner ({@link SessionCheck}). The companion has no
+ * time to walk, so where they stood is where they appeared, beside their owner: the owner joins, leaves and joins again
+ * elsewhere, all in the check's first tick. One check takes more ticks: the area unloaded as the owner
  * left, which waits for a floor of its own 80 blocks off to load and tick, then for the body to go with that area once
  * it is let go, ticking the session meanwhile (up to 200 ticks for each). An owner on the arena's floor faces +X, so
  * the place beside them is the middle of the block 2 along +X.

@@ -5,7 +5,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyMaker;
 import dev.hallonia.spike.core.BodyPose;
-import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.Facing;
@@ -18,6 +17,8 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionWords;
+import dev.hallonia.spike.core.SteeredBody;
+import dev.hallonia.spike.core.WayTurns;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -80,18 +81,19 @@ abstract class SessionCheck implements Check {
 
     /**
      * A session as the play start makes it, on this body maker and ground, with the check's clock and log, and what is
-     * done with each body made.
+     * done with each body made. Its turns at the search for a way are its own: the checks run side by side.
      */
-    <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+    <B extends BodyLife & BodyPose & SteeredBody> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
-        return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, onBodyMade, lines::add),
+        return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground,
+                WayTurns.unlimited(), onBodyMade, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
                 CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */
-    static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(
+    static <B extends BodyLife & BodyPose & SteeredBody> Optional<B> bodyOf(
             CompanionSession<Owner, SessionCompanion<B>> session, UUID id) {
         return session.companionOf(id).flatMap(SessionCompanion::body);
     }

@@ -103,7 +103,8 @@ public final class SpikeMod {
 
     /**
      * The entry rule, the summon's refusal and the session's four handlers, and nothing else: the mannequin attributes
-     * that only the checks register are read by nothing on the session's way (the README says which).
+     * that only the checks register are read by nothing on the session's way yet (the README says which). The strike
+     * (slice 4 of docs/neoforge-body-design.md) will read attack damage, so it has to be registered here with it.
      */
     private static void startDemo() {
         registerBodyEntry();
@@ -111,7 +112,7 @@ public final class SpikeMod {
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
-                        IronKit::putOn, LOGGER::info),
+                        RunningServer.turns(), IronKit::putOn, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
                 LOGGER::info,
                 CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), LOGGER::info);
@@ -146,7 +147,8 @@ public final class SpikeMod {
     /**
      * A mannequin has neither attribute in vanilla; this is the supported NeoForge way to add them.
      * Attack damage lets a held weapon count. Follow range is read by vanilla's nearest-entity sensor.
-     * Neither attribute is marked syncable, so neither is ever sent to a client.
+     * Neither attribute is marked syncable, so neither is ever sent to a client. Only the checks register this: the
+     * play start needs attack damage too once a companion strikes (slice 4), with a proof in that mode.
      *
      * @platform.neoforge attack-attribute: EntityAttributeModificationEvent adds the attribute to the mannequin
      *     type once at startup. Tested on 26.1.2.
@@ -159,8 +161,9 @@ public final class SpikeMod {
     /**
      * @platform.neoforge per-tick: A server tick event drives the checks here, and in the play start the session's
      *     companions, once a server tick after the levels have ticked (ServerTickEvent.Post, DemoEvents); not tested
-     *     headless for the play start, whose played case comes with the join's. Once companions walk, the proposal uses
-     *     the entity tick event, so the movement input is set just before the game reads it.
+     *     headless for the play start, whose played case comes with the join's. The movement input a companion's tick
+     *     writes is read by the game in the body's next tick, as in the arena's walking checks, so no entity tick event
+     *     is needed.
      */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {
