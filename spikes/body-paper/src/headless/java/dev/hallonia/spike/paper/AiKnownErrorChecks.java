@@ -8,8 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.event.EventHandler;
@@ -17,7 +15,6 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * A companion that does not come, as the three who hear of it do: one line of the server's log with the error's code
@@ -36,18 +33,13 @@ final class AiKnownErrorChecks {
     }
 
     private abstract static class ErrorCheck extends AiGoneChecks.GoneCheck {
-        /** The error lines the plugin logged while the owner joined: one main-thread task, so no other check's. */
+        /** The error lines the plugin logged while the owner joined ({@link ErrorLines#during}). */
         final List<String> errorLines = new ArrayList<>();
 
         /** The owner joins, with the plugin's log read meanwhile. Main thread only. */
         final void joins(StandInPlayer player) {
-            Handler reader = new ErrorLines(errorLines);
-            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(reader);
-            try {
-                own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-            } finally {
-                JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(reader);
-            }
+            errorLines.addAll(ErrorLines.during(
+                    () -> own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()))));
         }
 
         final StandInPlayer playerIn(Arena arena) {
@@ -67,29 +59,6 @@ final class AiKnownErrorChecks {
             Map<String, Object> both = new HashMap<>(answer);
             both.put("error", told(error));
             return both;
-        }
-    }
-
-    private static final class ErrorLines extends Handler {
-        private final List<String> lines;
-
-        ErrorLines(List<String> lines) {
-            this.lines = lines;
-        }
-
-        @Override
-        public void publish(LogRecord entry) {
-            if (entry.getMessage().startsWith("HALLONIA|error|")) {
-                lines.add(entry.getMessage());
-            }
-        }
-
-        @Override
-        public void flush() {
-        }
-
-        @Override
-        public void close() {
         }
     }
 

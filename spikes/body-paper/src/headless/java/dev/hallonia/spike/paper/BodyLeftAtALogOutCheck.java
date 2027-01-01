@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.KnownError;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -35,8 +36,9 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
     @Override
     public String claim() {
         return "Its owner quits and the removal of its body fails: no companion, one body standing; a login while that"
-                + " fails again makes no other body, nor does the retry of a removal that does not throw and leaves the"
-                + " body standing, nor does /companion fresh (its throw reaches the caller); once it can go, the retry"
+                + " fails again has the error earlier-body in the log and makes no other body, nor does the retry of a"
+                + " removal that does not throw and leaves the body standing, nor does /companion fresh (its"
+                + " throw reaches the caller); once it can go, the retry"
                 + " takes it out and joins the waiting login with exactly one body, the companion's; a second"
                 + " such body is tried again on the next tick";
     }
@@ -50,7 +52,10 @@ final class BodyLeftAtALogOutCheck extends PutAwayChecks.Scene {
                 quit();
                 expect(demo.of(player.id()) == null, "a companion is left after the quit");
                 expectEqual(1L, livingBodies(), "bodies of theirs alive after a quit whose removal fails");
-                demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+                List<String> errors = ErrorLines.during(
+                        () -> demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty())));
+                expectEqual(List.of(KnownError.EARLIER_BODY.line()), errors,
+                        "the log's error lines of a login while the first stands");
                 expect(demo.of(player.id()) == null, "a companion was made while the first body still stands");
                 expectEqual(made, bodies.size(), "bodies made by a login while the first stands");
                 expectEqual(1L, livingBodies(), "bodies of theirs alive after a login while the first stands");

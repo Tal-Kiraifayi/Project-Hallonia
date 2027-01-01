@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
@@ -1075,6 +1076,9 @@ final class SessionChecks {
             session.joined(thrower, ownerAt(arena, -6, 0));
             answers.record(fmt("bodies made by a later join for the thrower's id while its first body cannot be taken"
                     + " out (issue 447): %d (0)", made.size() - madeBefore), made.size() - madeBefore == 0);
+            long earlierBodyLines = count(lines, KnownError.EARLIER_BODY.line());
+            answers.record(fmt("the log's lines of that join with the code earlier-body: %d (1)", earlierBodyLines),
+                    earlierBodyLines == 1);
             int linesBefore = lines.size();
             session.left(thrower);
             List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
