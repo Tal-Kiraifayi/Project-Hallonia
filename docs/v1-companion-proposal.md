@@ -118,7 +118,7 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (17 checks). The request screen's clicks are not yet run in a client. |
 | Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (23 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
-All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
+All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has a play start of the body only, with the companion following, fighting and keeping a pack (nobody has played it).
 
 The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. They were merged into `main` the same day (pull request 1, build `64c1f4f`) before any case was run in a client. That was the owner's decision, in their words: "we shouldn't be testing anything that hasn't been committed. I'm okay with publicly declaring I had a bug on something I tested after we pushed it to main branch." What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
 
