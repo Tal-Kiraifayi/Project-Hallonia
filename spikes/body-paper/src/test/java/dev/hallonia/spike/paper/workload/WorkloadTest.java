@@ -27,7 +27,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A follow or hold that waits for the seed of a harvested plot, and what is asked after it (heuristic F2): carried out
- * once the seed is back, in the order given, each as if nothing had waited. Places have no world.
+ * once the seed is back, in the order given, each as if nothing had waited. And the companion events table's rows for a
+ * far owner (3 and 3a) and for an errand that ended with jobs waiting (5 and 5a): the workload does what its table
+ * answers, the core's or one of the test's own. Places have no world.
  */
 class WorkloadTest {
     private final Listener owner = new Listener();
@@ -36,6 +38,8 @@ class WorkloadTest {
     private final List<CompanionEvents.Event> eventsAsked = new ArrayList<>();
     private String order = "none yet";
     private boolean askingThrows;
+    /** The core's own table, unless the test gives another before it goes on. */
+    private CompanionEvents.Table table = CompanionEvents.TABLE;
     private final NotLogged logged = new NotLogged();
     private final Workload work = workload();
 
@@ -345,6 +349,153 @@ class WorkloadTest {
         assertEquals(List.of(), inHand());
     }
 
+    /** E-06 row 3: mid-unit with a full backlog, the errand is told to stop and its own tick does not run. */
+    @Test
+    void row3StopsTheJobByItsOwnStopAndNotByItsTick() {
+        fillTheBacklog();
+        harvestAPlot();
+        crops.ownStop = Errand.OwnerFarStop.STOPPED;
+        ownerWalksOff();
+        work.work();
+        assertEquals(0, crops.ticks);
+        assertEquals(List.of(), inHand());
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+        assertTrue(said.contains("errand finished: gather crops"), said.toString());
+    }
+
+    /** An errand that could not stop on this tick, as a listener took it, is still in hand and is asked on the next. */
+    @Test
+    void row3AsksAgainOnTheNextTickIfTheErrandCouldNotStopOnThisOne() {
+        fillTheBacklog();
+        harvestAPlot();
+        crops.ownStop = Errand.OwnerFarStop.NOT_NOW;
+        ownerWalksOff();
+        work.work();
+        assertEquals(List.of("gather crops"), inHand());
+
+        crops.ownStop = Errand.OwnerFarStop.STOPPED;
+        work.work();
+        assertEquals(List.of(), inHand());
+        assertEquals(0, crops.ticks);
+    }
+
+    /** The same state as row 3, and a table that answers "carry on": the errand gets its tick and is not stopped. */
+    @Test
+    void row3AnsweredWithCarryOnGivesTheErrandItsTick() {
+        fillTheBacklog();
+        harvestAPlot();
+        crops.ownStop = Errand.OwnerFarStop.STOPPED;
+        table = answering(CompanionEvents.Decision.STOP_JOB_FOR_GOOD, CompanionEvents.Decision.CARRY_ON);
+        ownerWalksOff();
+        work.work();
+        assertEquals(1, crops.ticks);
+        assertEquals(List.of("gather crops"), inHand());
+    }
+
+    /** E-06 row 3a: with a tidy job the errand's own rule decides, in its tick. */
+    @Test
+    void row3aGivesTheErrandItsTick() {
+        work.schedule(crops);
+        crops.ownStop = Errand.OwnerFarStop.STOPPED;
+        ownerWalksOff();
+        work.work();
+        assertEquals(1, crops.ticks);
+        assertEquals(List.of("gather crops"), inHand());
+    }
+
+    /** Row 3a's state, and a table that answers "stop": stopped for good, also an errand with no stop of its own. */
+    @Test
+    void row3aAnsweredWithStopEndsAlsoAnErrandWithNoStopOfItsOwn() {
+        work.schedule(crops);
+        table = answering(CompanionEvents.Decision.CARRY_ON, CompanionEvents.Decision.STOP_JOB_FOR_GOOD);
+        ownerWalksOff();
+        eventsAsked.clear();
+        work.work();
+        assertEquals(0, crops.ticks);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of(), waiting());
+        assertEquals(List.of("Ranger has stopped gather crops for good: you are more than 16 blocks away."),
+                owner.told);
+        assertEquals(List.of(CompanionEvents.Event.OWNER_FAR, CompanionEvents.Event.ERRAND_ENDED), eventsAsked);
+    }
+
+    /** E-06 row 5: the job near the owner is taken up on the idle tick after the errand ended. */
+    @Test
+    void row5TakesUpTheJobNearTheOwner() {
+        anErrandEndsWithAJobWaiting();
+        work.idle();
+        assertEquals(List.of("older job"), inHand());
+    }
+
+    /** Row 5's state, and a table that answers "wait for the owner": nothing is taken up, however near the job is. */
+    @Test
+    void row5AnsweredWithWaitTakesNothingUp() {
+        table = answering(CompanionEvents.Decision.TAKE_UP_OLDEST_NEAR, CompanionEvents.Decision.WAIT_FOR_OWNER_NEAR);
+        anErrandEndsWithAJobWaiting();
+        work.idle();
+        work.idle();
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("older job"), waiting());
+    }
+
+    /** E-06 row 5a: the owner hears once where the job waits, and it is taken up when they are back. */
+    @Test
+    void row5aTellsOnceWhereTheJobWaitsUntilTheOwnerIsBack() {
+        anErrandEndsWithAJobWaiting();
+        ownerWalksOff();
+        work.idle();
+        work.idle();
+        assertEquals(1, owner.told.size(), owner.told.toString());
+        assertEquals(List.of("older job"), waiting());
+
+        owner.at = here();
+        work.idle();
+        assertEquals(List.of("older job"), inHand());
+    }
+
+    /** Row 5a's state, and a table with no such row: the owner hears nothing, and the job is left to wait. */
+    @Test
+    void row5aAnsweredWithNoRowTellsNothingAndStopsWorkingOffTheBacklog() {
+        table = answering(CompanionEvents.Decision.WAIT_FOR_OWNER_NEAR, CompanionEvents.Decision.NO_ROW);
+        anErrandEndsWithAJobWaiting();
+        ownerWalksOff();
+        work.idle();
+        work.idle();
+        assertEquals(List.of(), owner.told);
+        assertEquals(1, said.stream().filter("no row matches: errand ended"::equals).count(), said.toString());
+
+        owner.at = here();
+        work.idle();
+        assertEquals(List.of("older job"), waiting());
+    }
+
+    /** The core's table, but with this answer wherever it gives that one. */
+    private static CompanionEvents.Table answering(CompanionEvents.Decision instead, CompanionEvents.Decision answer) {
+        return (event, state) -> {
+            CompanionEvents.Decision decided = CompanionEvents.TABLE.decide(event, state);
+            return decided == instead ? answer : decided;
+        };
+    }
+
+    private void fillTheBacklog() {
+        for (int job = 1; job <= Backlog.MOST_WAITING; job++) {
+            work.schedule(new Job("job " + job));
+        }
+    }
+
+    /** With "older job" waiting beside the owner, who has been told nothing since. */
+    private void anErrandEndsWithAJobWaiting() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        crops.ends = true;
+        work.work();
+        owner.told.clear();
+    }
+
+    private void ownerWalksOff() {
+        owner.at = new Location(null, 100.0, 64.0, 0.0);
+    }
+
     private long failedTellings() {
         return said.stream().filter(line -> line.startsWith("telling their owner threw: ")).count();
     }
@@ -377,15 +528,15 @@ class WorkloadTest {
                 (proxy, method, args) -> method.getName().equals("getLocation") ? here() : null);
         Worker worker = new Worker("Ranger", body, null, null, null, owner, line -> {
         }, null);
-        CompanionEvents.Table table = (event, state) -> {
+        CompanionEvents.Table asked = (event, state) -> {
             eventsAsked.add(event);
             if (askingThrows && event == CompanionEvents.Event.ERRAND_ENDED) {
                 throw new IllegalStateException("the table cannot be asked");
             }
-            return CompanionEvents.TABLE.decide(event, state);
+            return table.decide(event, state);
         };
         return new Workload(new TriageLines("Ranger"), owner, said::add, (decision, raised) -> {
-        }, logged, table, () -> worker);
+        }, logged, asked, () -> worker);
     }
 
     private static Location here() {
@@ -398,6 +549,8 @@ class WorkloadTest {
         private boolean seedToPlant;
         private boolean ends;
         private boolean pauseThrows;
+        private OwnerFarStop ownStop = OwnerFarStop.NONE_OF_ITS_OWN;
+        private int ticks;
 
         Job(String name) {
             this.name = name;
@@ -420,7 +573,13 @@ class WorkloadTest {
 
         @Override
         public boolean tick(Worker worker) {
+            ticks++;
             return !ends;
+        }
+
+        @Override
+        public OwnerFarStop stopForOwnerFar(Worker worker) {
+            return ownStop;
         }
 
         @Override

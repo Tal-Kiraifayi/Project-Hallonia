@@ -50,8 +50,8 @@ import org.bukkit.inventory.PlayerInventory;
  * @platform.paper pack-window-writes: PlayerInventorySlotChangeEvent (fired by the game for each changed slot of the
  *     owner's inventory that the open window shows, after the move), PlayerDropItemEvent and InventoryCloseEvent, each
  *     at EventPriority.LOWEST, MONITOR for the drop. The classes and their order are read in the API of 26.3 build
- *     273; the order of events within one packet (page, fact P13) is Hypothesis until the shadow's checks have run on
- *     a server.
+ *     273; the order of events within one packet (page, fact P13) is Tested as far as the shadow's checks ask for it
+ *     (server run 188 (GitHub run 53145179547 at 45427a29), five of five passes).
  * @platform.neoforge pack-window-writes: Not built.
  * @platform.paper pack-key-exchange: InventoryClickEvent of ClickType SWAP_OFFHAND or NUMBER_KEY over the pack,
  *     cancelled and made here at EventPriority.HIGHEST with setCurrentItem and the owner's PlayerInventory. What the

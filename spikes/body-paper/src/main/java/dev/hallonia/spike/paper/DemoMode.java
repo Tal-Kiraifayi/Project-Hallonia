@@ -620,10 +620,13 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
-    /** Of the pack's window and of what a dispenser brings, as the plugin registers them; the checks register these. */
+    /**
+     * Of the pack's window, of what a dispenser brings and of a used totem, as the plugin registers them; the checks
+     * register these.
+     */
     List<Listener> packListeners() {
         return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
-                new DispensedArmour(this));
+                new DispensedArmour(this), new UsedTotems(this));
     }
 
     /**
@@ -926,8 +929,8 @@ final class DemoMode implements Listener, CompanionRoster {
      * counted as present, as after a join whose record could not be set up, only that is cleared up.
      *
      * @platform.paper quit-event-writes: PlayerQuitEvent comes before the game saves the player, with the window
-     *     already closed, so the record's last write is made here (page, fact P2). Hypothesis until a server has run
-     *     record_at_a_quit.
+     *     already closed, so the record's last write is made here (page, fact P2). Tested by record_at_a_quit in
+     *     server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
      * @platform.neoforge quit-event-writes: Not built.
      */
     @EventHandler

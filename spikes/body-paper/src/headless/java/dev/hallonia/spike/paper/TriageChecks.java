@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.errand.CraftErrand;
@@ -50,6 +51,8 @@ final class TriageChecks {
                 new OwnerFarMidTreeBacklogFull(),
                 new OwnerFarMidPlotBacklogFull(),
                 new OwnerFarDropsTheNextErrand(),
+                new CarriesOnWithTheTree(),
+                new CarriesOnWithThePlot(),
                 new OwnerMovesBeforeTheTakeUp("triage_owner_leaves_before_the_take_up", true),
                 new OwnerMovesBeforeTheTakeUp("triage_owner_comes_back_before_the_take_up", false));
     }
@@ -910,13 +913,13 @@ final class TriageChecks {
                     unitAtStop(), told, log());
             boolean choresWait = choresTaken.size() == Backlog.MOST_WAITING
                     && choresTaken.stream().allMatch(Boolean::booleanValue) && waitingWhenStarted == Backlog.MOST_WAITING;
-            boolean stoppedByItsOwnRule = stoppedAt == leftAt + 1 && fromOwnerAtStop > WorkArea.LEASH
+            boolean stoppedWithItsOwnLine = stoppedAt == leftAt + 1 && fromOwnerAtStop > WorkArea.LEASH
                     && stops.equals(List.of(stopLog())) && !told.isEmpty() && told.getLast().equals(stopLine())
                     && told.size() == Backlog.MOST_WAITING + 1;
             boolean nothingSetAside = waitingAtStop == Backlog.MOST_WAITING && timesSaid("errand shelved: " + name) == 0
                     && timesSaid("errand ended early: " + name) == 0;
-            return verdict(choresWait && midUnitWhenLeft && stoppedByItsOwnRule && nothingSetAside && unitLeftAsItWas(),
-                    detail);
+            return verdict(choresWait && midUnitWhenLeft && stoppedWithItsOwnLine && nothingSetAside
+                    && unitLeftAsItWas(), detail);
         }
     }
 
@@ -1080,6 +1083,206 @@ final class TriageChecks {
             List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
             return ages.stream().filter(age -> age == -1).count() == 1 && ages.contains(RIPE)
                     && timesSaid("replanted") == 0;
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+        }
+    }
+
+    /**
+     * The companion does what its table answers for a far owner (issue 122): this one's table answers "carry on" for
+     * every job, where the core's would set a job in the middle of a unit aside (row 2) or stop it (row 3). The
+     * gathering errand then goes by its own rule (row 3a): it finishes the unit it has begun, although its owner is
+     * far, and stops for the far owner before it begins another. The table is the check's own; in play every companion
+     * has the core's.
+     */
+    private abstract static class CarriesOnFarFromItsOwner extends GatherChecks.GatherCheck {
+        private int leftAt = -1;
+        private boolean midUnitWhenLeft;
+        private int stoppedAt = -1;
+        private double fromOwnerAtStop = -1.0;
+
+        /** The start of the line it logs on the tick it breaks the first block of the unit. */
+        abstract String breakLine();
+
+        /** Where the owner walks to: more than 16 blocks from where the companion works. */
+        abstract Location ownerWalksTo(Arena arena);
+
+        /** The start of its stop line in the log, for example "gather stopped". */
+        abstract String stopWord();
+
+        /** The unit as it is at the verdict, for the detail, and whether it was finished and no other begun. */
+        abstract String unit();
+
+        abstract boolean onlyThatUnitFinished();
+
+        @Override
+        final CompanionEvents.Table table() {
+            return (event, state) -> event == CompanionEvents.Event.OWNER_FAR
+                    ? CompanionEvents.Decision.CARRY_ON
+                    : CompanionEvents.TABLE.decide(event, state);
+        }
+
+        @Override
+        final void watch(Arena arena, int tick, List<String> fresh) {
+            if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(breakLine()))) {
+                leftAt = tick;
+                midUnitWhenLeft = companion.workload().inHand().flatMap(Errand::partDone).isPresent();
+                owner.moveTo(ownerWalksTo(arena));
+            }
+            if (stoppedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(stopWord()))) {
+                stoppedAt = tick;
+                fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            }
+        }
+
+        @Override
+        final Outcome judge(Arena arena) {
+            List<String> stops = said.stream().filter(line -> line.startsWith(stopWord())).toList();
+            String detail = Checks.fmt("owner left at tick %d, mid-unit %b; stopped at tick %d, %.1f blocks from its"
+                            + " owner, stop lines %s; %s; set aside %d time(s); owner told: %s; log: %s",
+                    leftAt, midUnitWhenLeft, stoppedAt, fromOwnerAtStop, stops, unit(), timesSaid("errand shelved"),
+                    owner.told(), log());
+            boolean stoppedForTheFarOwner = fromOwnerAtStop > WorkArea.LEASH && stops.size() == 1
+                    && stops.getFirst().startsWith(stopWord() + ": owner too far; ");
+            return verdict(midUnitWhenLeft && onlyThatUnitFinished() && stoppedForTheFarOwner
+                    && timesSaid("errand shelved") == 0, detail);
+        }
+    }
+
+    /** One log more is wanted than the oak has, so that the count does not end the errand with the tree. */
+    private static final class CarriesOnWithTheTree extends CarriesOnFarFromItsOwner {
+        private static final int LOGS = 4;
+        private static final int TREE_AT_DX = 8;
+        private static final double OWNER_STARTS_DX = -2.0;
+        private static final double OWNER_LEAVES_TO_DX = -12.0;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_mid_tree_carries_on_if_the_table_says_so";
+        }
+
+        @Override
+        public String claim() {
+            return "Given a table that answers \"carry on\" for a far owner, the demo companion whose owner walks more"
+                    + " than 16 blocks away after the first log of an oak fells and replants that oak, and then stops"
+                    + " for the far owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS + 1;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_AT_DX, 0, LOGS);
+            startCompanion(arena, OWNER_STARTS_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        String breakLine() {
+            return "broke oak_log";
+        }
+
+        @Override
+        Location ownerWalksTo(Arena arena) {
+            return arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X);
+        }
+
+        @Override
+        String stopWord() {
+            return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD);
+        }
+
+        @Override
+        String unit() {
+            return Checks.fmt("oak %d of %d standing, foot %s", logsStanding(foot, LOGS), LOGS, foot.getType());
+        }
+
+        @Override
+        boolean onlyThatUnitFinished() {
+            return logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING;
+        }
+    }
+
+    /** The same between harvesting a wheat plot and planting it again, with a second ripe plant that stays as it is. */
+    private static final class CarriesOnWithThePlot extends CarriesOnFarFromItsOwner {
+        private static final int RIPE = 7;
+        private static final double OWNER_LEAVES_TO_DX = -20.0;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_mid_plot_carries_on_if_the_table_says_so";
+        }
+
+        @Override
+        public String claim() {
+            return "Given a table that answers \"carry on\" for a far owner, the demo companion whose owner walks more"
+                    + " than 16 blocks away after it harvests a wheat plot plants that plot again, and then stops for"
+                    + " the far owner with the next plant still ripe";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        Errand errand() {
+            return new HarvestCrops(wanted());
+        }
+
+        /** With a seed in the pack, as a wheat plant can drop none. */
+        @Override
+        void scene(Arena arena) {
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.WHEAT_SEEDS, 1);
+        }
+
+        @Override
+        String breakLine() {
+            return "broke wheat";
+        }
+
+        @Override
+        Location ownerWalksTo(Arena arena) {
+            return arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X);
+        }
+
+        @Override
+        String stopWord() {
+            return GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD);
+        }
+
+        @Override
+        String unit() {
+            return Checks.fmt("wheat ages %s (were [7, 7]), replanted %d time(s)",
+                    GatherChecks.HarvestCheck.agesOf(plots), timesSaid("replanted the wheat"));
+        }
+
+        @Override
+        boolean onlyThatUnitFinished() {
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            return timesSaid("replanted the wheat") == 1 && ages.contains(RIPE)
+                    && ages.stream().anyMatch(age -> age >= 0 && age < RIPE);
         }
 
         @Override
@@ -1300,10 +1503,10 @@ final class TriageChecks {
     /**
      * E-06 rows 5 and 5a, the owner moved in the one tick between them and what follows. An errand ends with a job
      * waiting, and the table answers for the owner's place at that moment; the job is taken up, or its owner told where
-     * it waits, on the next idle tick, by the owner's place then ({@code Workload.idle}). So an owner who has just left
-     * is told once and the job waits until they are back. For one who has just come back it is taken up at once, and
-     * they are told nothing of a job out of range. The waiting job is a stand-in that does nothing, set aside by
-     * a craft done on the spot.
+     * it waits, on the next idle tick, which asks the table again, by the owner's place then ({@code Workload.idle}).
+     * So an owner who has just left is told once and the job waits until they are back. For one who has just come back
+     * it is taken up at once, and they are told nothing of a job out of range. The waiting job is a stand-in that does
+     * nothing, set aside by a craft done on the spot.
      */
     private static final class OwnerMovesBeforeTheTakeUp extends ScriptedCompanionCheck {
         private static final double NEAR_DX = -2.0;

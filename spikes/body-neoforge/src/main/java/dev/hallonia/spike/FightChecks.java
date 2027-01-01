@@ -4,6 +4,7 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.Aim;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.Fight;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
@@ -39,9 +40,9 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  *     run 53082608062).
  */
 final class FightChecks {
-    private static final String STRUCK = "struck ";
+    private static final String STRUCK = Fight.STRUCK_PREFIX;
     /** "the log shows "struck ZOMBIE for 7.0"" (CMB-04); the comma ends the amount. */
-    private static final String STRUCK_A_ZOMBIE = "struck ZOMBIE for 7.0,";
+    private static final String STRUCK_A_ZOMBIE = Fight.STRUCK_PREFIX + "ZOMBIE for 7.0,";
 
     private FightChecks() {
     }
@@ -94,7 +95,7 @@ final class FightChecks {
                     .map(line -> line.substring(prefix.length())).toList();
             linesRead = lines.size();
             fresh.stream().filter(line -> line.startsWith(STRUCK)).forEach(strikes::add);
-            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
+            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(Fight.OPPONENT_PREFIX))) {
                 noticedAt = tick;
             }
             return judge(arena, tick);
@@ -177,7 +178,7 @@ final class FightChecks {
                 put(arena);
                 return null;
             }
-            fresh.forEach(line -> inFight = line.startsWith("opponent ") || inFight && !line.equals("no opponent"));
+            fresh.forEach(line -> inFight = line.startsWith(Fight.OPPONENT_PREFIX) || inFight && !line.equals(Fight.NO_OPPONENT));
             if (walkedToFirstStrike < 0 && !strikes.isEmpty()) {
                 noteFirstStrike();
             }
@@ -361,7 +362,7 @@ final class FightChecks {
             if (companionActs()) {
                 answers.record(fmt("noticed at tick %d, strikes %s (each on the zombie)", noticedAt, strikes),
                         noticedAt >= 0 && !strikes.isEmpty()
-                                && strikes.stream().allMatch(line -> line.startsWith("struck ZOMBIE ")));
+                                && strikes.stream().allMatch(line -> line.startsWith(Fight.STRUCK_PREFIX + "ZOMBIE ")));
             } else {
                 answers.record(fmt("noticed at tick %d (never, -1), strikes %s (none), the attacker alive %s",
                         noticedAt, strikes, yesNo(attacker.isAlive())),
@@ -679,7 +680,7 @@ final class FightChecks {
                 hitOnceReady(arena, tick, moved < FollowChecks.NO_PROGRESS);
                 return null;
             }
-            lostItsOpponent |= fresh.contains("no opponent");
+            lostItsOpponent |= fresh.contains(Fight.NO_OPPONENT);
             if (tick > hitAt + WATCH_FOR - STILL_FOR) {
                 mostMoveWhileStill = Math.max(mostMoveWhileStill, moved);
             }

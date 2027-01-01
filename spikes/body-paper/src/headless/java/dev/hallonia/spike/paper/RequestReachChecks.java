@@ -17,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
  * The request screen only when near (issue 115, the owner 2026-12-25: "Only when near (Recommended)"): it opens within
  * the reach of a chest ({@code ScreenReach}) and closes when the owner or the companion is out of it. The stand-in
  * notes each {@code closeInventory}; that the game gives a closed screen's slots back, and what a real client shows,
- * is the manual cases REQ-17 and REQ-18. Not run on a server: Hypothesis.
+ * is the manual cases REQ-17 and REQ-18. The checks are Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
  */
 final class RequestReachChecks {
     private static final String TOO_FAR_AWAY = "Ranger is too far away";

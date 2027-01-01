@@ -32,8 +32,8 @@ import org.bukkit.entity.Mannequin;
  *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
  * @platform.paper push-once-per-age: Walking adds to the velocity ({@link Walker}), so it is done once per
  *     Entity#getTicksLived of the body ({@link dev.hallonia.spike.core.OnePushPerAge}); the age stands still while the
- *     server does not tick the body. Hypothesis: the check walk_pushes_a_body_once_however_often_called has not run on
- *     a server; in play Hypothesis too.
+ *     server does not tick the body. Tested by the check walk_pushes_a_body_once_however_often_called
+ *     (server run 188 (GitHub run 53145179547 at 45427a29), five of five passes); in play Hypothesis.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
  * @platform.both sprint: A mannequin sprints only in the sense that it is walked at a sprinting player's

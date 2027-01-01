@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper.world;
 
-import java.util.Comparator;
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.DiscColumns;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -32,16 +33,13 @@ public final class Crops {
         Block middle = centre.getBlock();
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
-        int reach = (int) Math.ceil(range);
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dz = -reach; dz <= reach; dz++) {
-                for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN && Math.hypot(dx, dz) <= range; dy++) {
-                    Block block = middle.getRelative(dx, dy, dz);
-                    double distance = block.getLocation().add(0.5, 0.0, 0.5).distanceSquared(from);
-                    if (distance < nearestDistance && isRipe(block) && !skip.contains(block)) {
-                        nearest = block;
-                        nearestDistance = distance;
-                    }
+        for (Cell column : DiscColumns.offsets(range)) {
+            for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN; dy++) {
+                Block block = middle.getRelative(column.x(), dy, column.z());
+                double distance = Workplaces.middleOf(block).distanceSquared(from);
+                if (distance < nearestDistance && isRipe(block) && !skip.contains(block)) {
+                    nearest = block;
+                    nearestDistance = distance;
                 }
             }
         }

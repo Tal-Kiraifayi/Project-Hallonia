@@ -22,7 +22,7 @@ import org.bukkit.block.Block;
  * The protection of the world's spawn holds for a companion as for its owner (the owner's answer of 2026-12-31:
  * "companions follow the same limits as players near spawn"). That the rule is the game's own is asked of the game;
  * what a job does with a no is shown at a crafting table here and at a tree in {@link ProtectedBlockChecks}. Written
- * to fail on the code before the change: Hypothesis until run.
+ * to fail on the code before the change. Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
  */
 final class SpawnProtectionChecks {
     private SpawnProtectionChecks() {

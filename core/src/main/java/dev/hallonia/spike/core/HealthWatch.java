@@ -8,6 +8,8 @@ import java.util.function.Consumer;
  * player pays for being hit. It outlives each body and is pointed at the new one when it spawns.
  */
 public final class HealthWatch {
+    /** The log line starts with this; the headless checks match by it. */
+    public static final String TOOK_PREFIX = "took ";
     private final Consumer<String> say;
     private double lastHealth;
 
@@ -23,7 +25,7 @@ public final class HealthWatch {
     /** @param chargeHit run if health was lost, once it is logged */
     public void noteDamageTaken(double health, Runnable chargeHit) {
         if (health < lastHealth) {
-            say.accept(String.format(Locale.ROOT, "took %.1f damage, %.1f left", lastHealth - health, health));
+            say.accept(String.format(Locale.ROOT, TOOK_PREFIX + "%.1f damage, %.1f left", lastHealth - health, health));
             chargeHit.run();
         }
         lastHealth = health;

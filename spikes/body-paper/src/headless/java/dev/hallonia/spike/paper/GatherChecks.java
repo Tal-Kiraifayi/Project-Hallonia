@@ -3,7 +3,9 @@ package dev.hallonia.spike.paper;
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.hallonia.spike.core.BreakTime;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Fight;
 import dev.hallonia.spike.core.HungerExertion;
+import dev.hallonia.spike.core.Meal;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.body.HuntCompanionGoal;
@@ -297,7 +299,7 @@ final class GatherChecks {
             List<Integer> ticks = new ArrayList<>();
             for (String line : fresh) {
                 Matcher matcher = BREAK_TICKS.matcher(line);
-                if (line.startsWith("broke " + kind + " ") && matcher.find()) {
+                if (line.startsWith(BlockBreaker.BROKE_PREFIX + kind + " ") && matcher.find()) {
                     ticks.add(Integer.valueOf(matcher.group(1)));
                 }
             }
@@ -1562,7 +1564,7 @@ final class GatherChecks {
 
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
-            if (atReplant == null && fresh.stream().anyMatch(line -> line.startsWith("replanted oak_sapling"))) {
+            if (atReplant == null && fresh.stream().anyMatch(line -> line.startsWith(GatherWood.REPLANTED_PREFIX + "oak_sapling"))) {
                 atReplant = body().getLocation();
             }
             if (atStop == null && fresh.stream().anyMatch(line -> line.startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD)))) {
@@ -1761,7 +1763,7 @@ final class GatherChecks {
 
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
-            if (!left && fresh.stream().anyMatch(line -> line.startsWith("going to the oak tree"))) {
+            if (!left && fresh.stream().anyMatch(line -> line.startsWith(GatherWood.GOING_TO_THE_PREFIX + "oak tree"))) {
                 left = true;
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
             }
@@ -1836,7 +1838,7 @@ final class GatherChecks {
             }
             logsCutAfterFight += zombie.isDead() ? cutNow : 0;
             for (String line : fresh) {
-                if (line.startsWith("struck")) {
+                if (line.startsWith(Fight.STRUCK_PREFIX)) {
                     strikes++;
                     swordOnEveryStrike &= inHand() == Material.IRON_SWORD;
                 }
@@ -1902,7 +1904,8 @@ final class GatherChecks {
                 return;
             }
             for (String line : fresh) {
-                eating = line.startsWith("eating") || (eating && !line.startsWith("ate ") && !line.startsWith("stopped eating"));
+                eating = line.startsWith(Meal.EATING_PREFIX)
+                        || (eating && !line.startsWith(Meal.ATE_PREFIX) && !line.startsWith(Meal.STOPPED_EATING));
             }
             if (eating) {
                 foodStayedInHand &= inHand() == Material.BREAD;

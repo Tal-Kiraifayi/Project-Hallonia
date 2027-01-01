@@ -33,13 +33,18 @@ abstract class ScriptedCompanionCheck implements Check {
      */
     void startCompanion(Location ownerAt) {
         owner = new StandInOwner(ownerAt);
-        companion = makeCompanion(owner, this::heard, CompanionEvents.TABLE);
+        companion = makeCompanion(owner, this::heard, table());
+    }
+
+    /** The events table the companion is given: the core's own, as in play, unless the check is about the table. */
+    CompanionEvents.Table table() {
+        return CompanionEvents.TABLE;
     }
 
     /** As {@link #startCompanion(Location)}, with a name of the check's own for the companion. */
     void startCompanion(Location ownerAt, String name) {
         owner = new StandInOwner(ownerAt);
-        companion = makeCompanion(name, owner, this::heard, CompanionEvents.TABLE);
+        companion = makeCompanion(name, owner, this::heard, table());
     }
 
     /**

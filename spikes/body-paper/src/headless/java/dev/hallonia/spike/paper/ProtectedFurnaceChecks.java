@@ -28,7 +28,7 @@ import dev.hallonia.spike.paper.items.Items;
  * A companion does only what its owner may do at a furnace (issue 511, the design of 2026-12-29, section 6, checks F1
  * and F2). A stand-in for a protection plugin ({@link RefusesOwner}) refuses the owner's right click on a block, as
  * GriefPrevention and Towny do, and says nothing of a mob. Written to fail on the code before the change, where no
- * click is asked and the companion smelts: Hypothesis until run.
+ * click is asked and the companion smelts. Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five.
  */
 final class ProtectedFurnaceChecks {
     private static final int LOGS = 3;
@@ -293,7 +293,7 @@ final class ProtectedFurnaceChecks {
 
         /** Once the logs are in and the fuel is lit, a tick later: follow sets it aside, the plugin turns, resume. */
         private Outcome setAsideOnceItHasLoadedAndFed(int tick) {
-            if (log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+            if (log.stream().noneMatch(line -> line.startsWith(SmeltErrand.FUEL_PREFIX))) {
                 return tick < LOOK_AT ? null : Outcome.fail("cannot stage: no fuel was put in the furnace; " + log);
             }
             if (litAt < 0) {
@@ -377,7 +377,7 @@ final class ProtectedFurnaceChecks {
         }
 
         private void becomeASpectatorOnceItBurns() {
-            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith(SmeltErrand.FUEL_PREFIX))) {
                 return;
             }
             packBefore = CraftChecks.carried(companion);

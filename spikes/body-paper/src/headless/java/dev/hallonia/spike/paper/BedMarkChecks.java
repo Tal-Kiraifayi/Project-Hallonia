@@ -5,6 +5,7 @@ import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.home.WorldBeds;
@@ -27,11 +28,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * away, or stopped with the server before it could. The unload itself is in {@link SleepWalkChecks}.
  *
  * <p>The first four passed in five full runs of five on 2026-12-26, on 73aae51b (run 51996715669, includes 9623bd4f):
- * Tested. Since then the first asks for a bed slept in too, and the last three are new; no server has run that:
- * Hypothesis.
+ * Tested. Since then the first asks for a bed slept in too, and the last three are new; all seven are Tested in server run 188 (GitHub run 53145179547 at 45427a29), five of five passes.
  */
 final class BedMarkChecks {
-    private static final String UNLOADED = "unloaded with its chunk";
+    private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
     private static final int OWNER_TO_BED_AT = 5;
     private static final int ASLEEP_FOR = 5;
     /** The checks' own cap for a companion to walk to a bed on a small floor and lie down. */

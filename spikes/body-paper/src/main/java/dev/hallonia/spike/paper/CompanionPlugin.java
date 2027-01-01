@@ -37,7 +37,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * The plugin does not run beside the earlier test build {@code HalloniaBodySpike} ({@link EarlierBuild}).
  *
  * @platform.paper start-mode: System.getProperty, read once as the plugin is enabled; with none the normal start.
- *     Hypothesis until a server has run normal_start_check.py.
+ *     Tested by normal_start_check.py in server run 188 (GitHub run 53145179547 at 45427a29), five of five starts.
  * @platform.neoforge start-mode: Not built: the mod still does nothing without the property (SpikeMod).
  * @platform.paper per-tick: A scheduler task that runs every tick drives the companions.
  * @platform.paper scan-turn: Bukkit#getCurrentTick, the server's own tick for all worlds, gives the turns at the scan
