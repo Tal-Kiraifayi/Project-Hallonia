@@ -1,5 +1,5 @@
-# Not counted: planted faults of the used totem (HAL-DEF-41, branch fix/totem-paper): its three checks on Paper, in one
-# start for each of the runs 1 to 5. Only these: none of the faults of faults-main9.py is in it.
+# Not counted: planted faults of the limit of calls of an AI's loop (contract N16, branch feat/loop-limit): its three
+# checks on Paper, in one start for each of the runs 1 to 5.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -7,78 +7,58 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-PACK = "src/main/java/dev/hallonia/spike/paper/pack/CompanionPack.java"
-TOTEMS = "src/main/java/dev/hallonia/spike/paper/UsedTotems.java"
-DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
-RESCUE = "pack_totem_is_used_up"
-STACK = "pack_totem_of_a_stack_goes_one_for_one_rescue"
-CANCELLED = "pack_totem_a_cancelled_rescue_is_not_used"
-UNCANCELLED = "pack_totem_an_uncancelled_rescue_with_a_sword_takes_nothing"
-# What the checks say of the pack and the record, as far as the proof reads it (TotemChecks.totemsIn).
-FIRST_HIT = r"after the first hit, alive true: pack main hand {}, off hand {}, carried 0, in the record {},"
+LIMIT = "../../core/src/main/java/dev/hallonia/spike/core/loop/CallLimit.java"
+LOOP = "../../core/src/main/java/dev/hallonia/spike/core/loop/Loop.java"
+ENDS = "loop_call_limit_ends_the_loop_at_the_limit_and_not_before"
+HELD = "loop_past_the_call_limit_a_loop_that_does_not_listen_is_held"
+ANEW = "loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # Nobody listens for the resurrection: the pack keeps every totem the body's copy lost.
+    # Nothing ever ends a loop.
     'a1': {
         'run': 1,
-        'edits': [
-            (DEMO, "new DispensedArmour(this), new UsedTotems(this));",
-             "new DispensedArmour(this));"),
-        ],
+        'edits': [(LIMIT, "if (served == calls) {", "if (served < 0) {")],
         'proofs': [
-            ("The pack keeps the used totem", RESCUE, 'FAIL', FIRST_HIT.format(1, 1, 2)),
-            ("The pack keeps one of three", STACK, 'FAIL', FIRST_HIT.format(3, 0, 3)),
+            ("A loop is never ended", ENDS, 'FAIL', r"the call past the limit"),
+            ("A loop is never ended", HELD, 'FAIL', r"wait_for_event past the limit"),
+            ("A loop is never ended", ANEW, 'FAIL', r"the call past the second count"),
         ],
     },
-    # The pack is right and the record is not written at once: the same tick reads the record as it was.
+    # One call too early.
     'a2': {
         'run': 2,
-        'edits': [
-            (TOTEMS, "            companions.recordNow(owner.get());\n", ""),
-        ],
+        'edits': [(LIMIT, "if (served == calls) {", "if (served == calls - 1) {")],
         'proofs': [
-            ("The record is not written at once", RESCUE, 'FAIL', FIRST_HIT.format(0, 1, 2)),
-            ("The record is not written at once", STACK, 'FAIL', FIRST_HIT.format(2, 0, 3)),
+            ("A loop is ended one call early", ENDS, 'FAIL', r"the calls of 50 that were ended up to the limit"),
+            ("A loop is ended one call early", ANEW, 'FAIL', r"the calls of 50 that were ended after the stop"),
         ],
     },
-    # A rescue that was cancelled is counted as used; a stack that the body's copy was taken from has no other place
-    # to look in when the pack was changed after the dressing.
+    # The end is told at once, so a loop that does not listen calls on as fast as it can.
     'a3': {
         'run': 3,
-        'edits': [
-            (TOTEMS, "priority = EventPriority.MONITOR, ignoreCancelled = true", "priority = EventPriority.MONITOR"),
-            (PACK, "for (int slot = 0; slot < STORAGE_SLOTS; slot++) {\n            if (isUsable(",
-             "for (int slot = 0; false && slot < STORAGE_SLOTS; slot++) {\n            if (isUsable("),
-        ],
+        'edits': [(LOOP, "while (left > 0L) {", "while (left > waitLimit.toNanos()) {")],
         'proofs': [
-            ("A cancelled rescue takes the totem", CANCELLED, 'FAIL',
-             r"after the hit, dead true: pack main hand 0, off hand 0, carried 0, in the record 0,"),
-            ("A changed pack has no other place to look", STACK, 'FAIL',
-             r"after the second hit \(the pack changed, the body not dressed\), alive true: pack main hand 0, off hand 0,"
-             r" carried 2, in the record 2,"),
+            ("The end is told at once", HELD, 'FAIL', r"wait_for_event was answered after \d+ ms, before the wait timer"),
         ],
     },
-    # The whole stack goes for one rescue.
+    # A stop and the attach after it go on with the old count.
     'a4': {
         'run': 4,
         'edits': [
-            (PACK, "if (item.getAmount() > 1) {", "if (item.getAmount() > 3) {"),
+            (LOOP, "            callLimit.ends();\n", ""),
+            (LOOP, "                callLimit.startsWithThisCall();\n", ""),
         ],
         'proofs': [
-            ("One rescue takes a whole stack", STACK, 'FAIL', FIRST_HIT.format(0, 0, 0)),
+            ("A stop starts no new count", ANEW, 'FAIL', r"the calls of 50 that were ended after the stop"),
         ],
     },
-    # Whatever is in the named hand is taken from the pack, a sword too.
+    # Two minutes without a call start no new count.
     'a5': {
         'run': 5,
-        'edits': [
-            (TOTEMS, "= event.getHand();", "= event.getHand() == null ? EquipmentSlot.HAND : event.getHand();"),
-            (TOTEMS, "shown.isEmpty() || !shown.hasData(DataComponentTypes.DEATH_PROTECTION)", "shown.isEmpty()"),
-        ],
+        'edits': [(LIMIT, "if (nowNanos - lastCallNanos >= silenceNanos) {", "if (nowNanos - lastCallNanos < 0L) {")],
         'proofs': [
-            ("A sword is taken for a rescue", UNCANCELLED, 'FAIL',
-             r"after the hit, alive true: pack main hand LIGHT_GRAY_STAINED_GLASS_PANE x1"),
+            ("Silence starts no new count", ANEW, 'FAIL', r"the wait call after two minutes with no call"),
         ],
     },
 }
