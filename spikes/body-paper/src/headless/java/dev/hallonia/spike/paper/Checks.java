@@ -138,6 +138,8 @@ final class Checks {
         checks.addAll(PresenceWaitsWhileRefusedCheck.all());
         // Floors 172 to 175, no arena: armour that a dispenser puts on a companion (HAL-DEF-42).
         checks.addAll(DispenserChecks.all());
+        // After every other, so that no arena moves: the push of a hit in a running fight (CMB-05).
+        checks.addAll(FightPushChecks.all());
         return checks;
     }
 
