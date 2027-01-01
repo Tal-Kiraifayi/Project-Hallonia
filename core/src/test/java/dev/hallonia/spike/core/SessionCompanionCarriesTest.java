@@ -41,6 +41,11 @@ class SessionCompanionCarriesTest {
         }
 
         @Override
+        public boolean wasClicked() {
+            return false;
+        }
+
+        @Override
         public void opens() {
             open = true;
         }

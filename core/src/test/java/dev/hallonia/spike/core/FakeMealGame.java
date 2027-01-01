@@ -10,12 +10,11 @@ import java.util.function.Predicate;
  * A pack, its foods and a body for the tests of a meal; an item is its name. Bread and the golden apple have the game's
  * numbers (FoodProperties in the 26.3 source), and a stew leaves a bowl.
  */
-final class FakeMealGame implements Larder<String>, Foods<String>, Eater<String> {
+final class FakeMealGame extends FakeHungryBody implements Larder<String>, Foods<String>, EatingBody<String> {
     final List<String> pack = new ArrayList<>();
     final List<String> dropped = new ArrayList<>();
     final List<String> effects = new ArrayList<>();
     int rows = 36;
-    double health = 20.0;
     String hand = "sword";
     boolean using;
     boolean refusesToStart;
@@ -94,16 +93,6 @@ final class FakeMealGame implements Larder<String>, Foods<String>, Eater<String>
     }
 
     @Override
-    public double health() {
-        return health;
-    }
-
-    @Override
-    public float greatestHealth() {
-        return 20.0F;
-    }
-
-    @Override
     public void startEating(String piece) {
         if (refusesToStart) {
             throw new IllegalStateException("the start throws");
@@ -135,6 +124,12 @@ final class FakeMealGame implements Larder<String>, Foods<String>, Eater<String>
     @Override
     public List<String> effectsNowOn(String food) {
         return effects.contains(food) ? List.of("regeneration") : List.of();
+    }
+
+    /** As a mob's hit (the game's damage types). */
+    @Override
+    public float costOfTheLastHit() {
+        return 0.1F;
     }
 
     @Override

@@ -3,7 +3,7 @@ package dev.hallonia.spike.core;
 import java.util.OptionalInt;
 
 /** A body for the tests of hunger: every answer is a field, and healing and starving change its health. */
-final class FakeHungryBody implements HungryBody {
+class FakeHungryBody implements HungryBody {
     Position at = new Position("world", 0.0, 1.0, 0.0);
     boolean onTheGround = true;
     boolean underWater;

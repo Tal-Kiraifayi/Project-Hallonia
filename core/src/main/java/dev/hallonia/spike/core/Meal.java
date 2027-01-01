@@ -196,7 +196,8 @@ public final class Meal<I> {
     }
 
     private boolean wantsMedicine(Eater<I> body, I item) {
-        return HungerAppetite.wantsMedicine((float) body.health(), body.greatestHealth(), body.hasAllEffectsOf(item));
+        return HungerAppetite.wantsMedicine((float) body.health(), (float) body.greatestHealth(),
+                body.hasAllEffectsOf(item));
     }
 
     private boolean wantsFood(Eater<I> body, I item) {

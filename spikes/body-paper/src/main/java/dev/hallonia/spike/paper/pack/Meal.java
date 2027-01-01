@@ -157,8 +157,8 @@ public final class Meal {
         }
 
         @Override
-        public float greatestHealth() {
-            return (float) body.getAttribute(Attribute.MAX_HEALTH).getValue();
+        public double greatestHealth() {
+            return body.getAttribute(Attribute.MAX_HEALTH).getValue();
         }
 
         @Override

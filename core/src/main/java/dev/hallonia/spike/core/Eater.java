@@ -7,7 +7,7 @@ import java.util.Optional;
 public interface Eater<I> {
     double health();
 
-    float greatestHealth();
+    double greatestHealth();
 
     /** Puts this piece in its main hand and has the game start the use of it, as a player's right click does. */
     void startEating(I piece);
