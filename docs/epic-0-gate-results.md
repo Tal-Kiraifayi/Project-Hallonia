@@ -22,8 +22,8 @@ document review that can be opened says so.
   ([decision record 3](decisions/0003-server-checks-stay-out-of-ci.md)).
 - **Server checks** are cited from [run 53094152712][R175], Tested: Paper 818 of 822 and NeoForge 164 of 166, five
   passes each, only the known gaps missing ([mod README](../spikes/body-neoforge/README.md), "Results"). The
-  run's code is `6e473b49`. `main` is three commits later; they change NeoForge mod sources and Paper's
-  `DemoChecks.java`, and no server check has run on them.
+  run's code is `6e473b49`. `main` is three commits later; they change only comments in Java files and documents,
+  no code.
 - **Pull request [#548][pr548]** (draft: NeoForge follow and hold, and dispenser armour) is not merged and has run on
   no server. What only it would prove is not met yet and is marked as waiting for it (S0.4.2 / 1). Its 12 new
   checks and the 40th NeoForge case are not in any count here.
@@ -34,16 +34,16 @@ document review that can be opened says so.
 | State | Criteria |
 |---|---|
 | Met | 72 |
-| Partly | 5 |
+| Partly | 6 |
 | Not met | 10 |
-| Not measured | 16 |
+| Not measured | 15 |
 | **All** | **103** |
 
 | Feature | Met | Partly | Not met | Not measured |
 |---|---|---|---|---|
-| F0.2 Loop with Claude Code (S0.2.0 to S0.2.8) | 60 | 3 | 1 | 7 |
+| F0.2 Loop with Claude Code (S0.2.0 to S0.2.8) | 61 | 3 | 1 | 6 |
 | F0.3 Codex (S0.3) | 1 | 0 | 4 | 0 |
-| F0.4 NeoForge (S0.4) | 9 | 0 | 0 | 5 |
+| F0.4 NeoForge (S0.4) | 8 | 1 | 0 | 5 |
 | F0.5 Paper body proof (S0.5) | 2 | 1 | 1 | 3 |
 | F0.6 Usage (S0.6) | 0 | 0 | 0 | 1 |
 | F0.7 Gate review (S0.7) | 0 | 1 | 4 | 0 |
@@ -70,12 +70,12 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.2.1 / 2 | No event: "nothing yet" when the timer runs out | Met | unit: [LoopTest](../core/src/test/java/dev/hallonia/spike/core/loop/LoopTest.java) (`withNothingQueuedTheCallAnswersNothingYetHereWhenTheTimerRunsOut`) |
 | S0.2.1 / 3 | A waiting call gets "session ended" when the companion leaves | Met | `loop_wait_ends_when_owner_quits` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175] |
 | S0.2.1 / 4 | The endpoint is bound to the contract's loopback addresses only | Met | `loop_endpoint_on_loopback_only` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175] |
-| S0.2.1 / 5 | The queue behaves as the contract says, one test per case | Met | unit: [EventQueueTest](../core/src/test/java/dev/hallonia/spike/core/loop/EventQueueTest.java) |
+| S0.2.1 / 5 | The queue behaves as the contract says, one test per case | Met | unit: [EventQueueTest](../core/src/test/java/dev/hallonia/spike/core/loop/EventQueueTest.java), [LoopTest](../core/src/test/java/dev/hallonia/spike/core/loop/LoopTest.java) |
 | S0.2.1 / 6 | A foreign Origin header is refused | Met | `loop_endpoint_refuses_foreign_origin` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175]; unit: [HttpRulesTest](../core/src/test/java/dev/hallonia/spike/core/loop/HttpRulesTest.java) |
 | S0.2.1 / 7 | Settings: ranges, defaults, one log line for a bad value | Met | unit: [LoopSettingsTest](../core/src/test/java/dev/hallonia/spike/core/loop/LoopSettingsTest.java); `loop_setting_out_of_range_logged` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175] |
 | S0.2.1 / 8 | The loop's interface is in the core, which names no game type | Met | Review on main: no `org.bukkit`, `net.minecraft` or `io.papermc` name under `core/src/main`; the core builds in [CI][CI] |
 | S0.2.1 / 9 | Listener and JSON code import no Paper, Bukkit or Adventure type | Met | [`transport_imports.py`](../spikes/transport_imports.py) with [its test](../spikes/test_transport_imports.py), a step of [CI][CI] |
-| S0.2.1 / 10 | The setting `enabled` turns the endpoint off | Met | `loop_off_opens_no_port` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175]; unit: [EndpointStartTest](../core/src/test/java/dev/hallonia/spike/core/loop/EndpointStartTest.java); played: EP-01 Pass, 2026-12-07, in the [endpoint plan](manualTest_aiLoopEndpoint.md) |
+| S0.2.1 / 10 | The setting `enabled` turns the endpoint off | Met | `loop_off_opens_no_port` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175]; unit: [EndpointStartTest](../core/src/test/java/dev/hallonia/spike/core/loop/EndpointStartTest.java); a normal start has it off (`LoopSettings.NORMAL_START`); played: EP-01 Pass, 2026-12-07, in the [endpoint plan](manualTest_aiLoopEndpoint.md) |
 | S0.2.1 / 11 | A taken port: the game starts without the loop, one log line | Met | `loop_port_taken_server_runs_on` in [LoopChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/LoopChecks.java), [R175]; played: EP-02 Pass, 2026-12-07, in the [endpoint plan](manualTest_aiLoopEndpoint.md) |
 | S0.2.2 / 1 | A typed request reaches the waiting AI as an event | Met | `loop_ask_reaches_the_waiting_ai` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175] |
 | S0.2.2 / 2 | `follow`, `hold`, `gather`, `resume` enter by the typed command's entry point | Met | `loop_ai_order_same_as_typed` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175] |
@@ -90,7 +90,7 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.2.2 / 11 | Two players, `owner` setting empty: every call refused | Met | `loop_two_players_no_owner_setting` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175] |
 | S0.2.2 / 12 | `owner` setting names one player: only that companion is acted on | Met | `loop_owner_setting_names_one` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175] |
 | S0.2.2 / 13 | `NO_CHANGE` to a request tells the owner one line | Met | `loop_no_change_answers` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175]; unit: [LoopOrderTest](../core/src/test/java/dev/hallonia/spike/core/loop/LoopOrderTest.java) |
-| S0.2.2 / 14 | A companion the AI does not drive gets the (a2) line, nothing kept | Met | `loop_ask_with_no_ai_attached` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175]; unit: [AskRuleTest](../core/src/test/java/dev/hallonia/spike/core/loop/AskRuleTest.java) |
+| S0.2.2 / 14 | A companion the AI does not drive gets the (a2) line, nothing kept | Met | `loop_two_players_no_owner_setting`, `loop_owner_setting_names_one` in [AiOrderChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/AiOrderChecks.java), [R175]; unit: [AskRuleTest](../core/src/test/java/dev/hallonia/spike/core/loop/AskRuleTest.java) |
 | S0.2.2 / 15 | A request at a full queue is queued beyond the limit | Met | unit: [EventQueueTest](../core/src/test/java/dev/hallonia/spike/core/loop/EventQueueTest.java) (`aRequestAtAFullQueueOfNoRowMatchesIsQueuedBeyondTheLimit`) |
 | S0.2.3 / 1 | Row 6: an errand ends with nothing waiting, the AI gets `goal_finished` | Met | `loop_goal_finished_count_reached` in [GameAsksChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/GameAsksChecks.java), [R175]; unit: [EscalationTest](../core/src/test/java/dev/hallonia/spike/core/loop/EscalationTest.java); played: GA-02 Pass in the [game-asks plan](manualTest_aiLoopGameAsks.md) |
 | S0.2.3 / 2 | Row 13: after the interval with no event, the AI gets `timer` | Met | unit: [LoopNudgeTest](../core/src/test/java/dev/hallonia/spike/core/loop/LoopNudgeTest.java); `loop_timer_reaches_the_waiting_ai` in [GameAsksChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/GameAsksChecks.java), [R175]; played: GA-01 Pass in the [game-asks plan](manualTest_aiLoopGameAsks.md) |
@@ -104,7 +104,7 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.2.5 / 1 | Each event and order is one log line with the contract's fields | Met | unit: [DecisionLogTest](../core/src/test/java/dev/hallonia/spike/core/loop/DecisionLogTest.java), [DecisionLogFileTest](../core/src/test/java/dev/hallonia/spike/core/loop/DecisionLogFileTest.java); `decision_log_request_answered_by_an_order` in [DecisionLogChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DecisionLogChecks.java), [R175] |
 | S0.2.5 / 2 | A script turns a log into the measures | Met | [`decision_log_measures.py`](../spikes/decision_log_measures.py) with [its test](../spikes/test_decision_log_measures.py), a step of [CI][CI] |
 | S0.2.5 / 3 | Allowance used is read from the app's display; method written down | Not measured | The method is written and Proposed ([results page](epic-0-evaluation-results.md), "The allowance used"); no reading has been taken: the readings are the hour's (S0.2.7). The token script is [`loop_tokens.py`](../spikes/loop_tokens.py) |
-| S0.2.5 / 4 | The log holds no secret and only the player text the contract lists | Not measured | No review is recorded. The contract's fields are held by the unit tests above; that is not a review of what a player can put into a field |
+| S0.2.5 / 4 | The log holds no secret and only the player text the contract lists | Partly | unit: [DecisionLogTest](../core/src/test/java/dev/hallonia/spike/core/loop/DecisionLogTest.java) tests both halves (its "criterion 4" section, `noLineKindHasAFieldForASecret`); the review the criterion asks for is not recorded |
 | S0.2.5 / 5 | Paper internals used (target 0) is counted | Met | 0, by [`paper_internals.py`](../spikes/paper_internals.py) over the production sources, a step of [CI][CI]; count in the [results page](epic-0-evaluation-results.md) |
 | S0.2.5 / 6 | Hours to move to the next Minecraft release | Not measured | Minecraft 26.4 came out on 2026-12-08, so the measure applies, but no time was recorded for the move: "Hours: Not measured" in the [results page](epic-0-evaluation-results.md) |
 | S0.2.5 / 7 | With the loop off, no decision-log file or folder is made | Met | `decision_log_loop_off_makes_no_folder` in [DecisionLogChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DecisionLogChecks.java), [R175] |
@@ -121,9 +121,9 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.2.7 / 4 | The owner says whether the companion felt responsive | Not measured | No hour has been played: 4 of 4 cases Not run in the [hour plan](manualTest_theHour.md) |
 | S0.2.8 / 1 | The package is one folder holding manifest, tool server entry, one skill, one sub-agent | Met | Listing of [`ai/claude-code`](../ai/claude-code/README.md) on main: `.claude-plugin/plugin.json`, `.mcp.json`, `skills/companion`, `agents/companion-minion.md` |
 | S0.2.8 / 2 | Tool server entry: name, address, port setting (default 25580), timeout 90000 | Met | [`.mcp.json`](../ai/claude-code/.mcp.json) and [`plugin.json`](../ai/claude-code/.claude-plugin/plugin.json) read on main |
-| S0.2.8 / 3 | The sub-agent pins the cheapest tier and names the model | Met | [`companion-minion.md`](../ai/claude-code/agents/companion-minion.md): `model: claude-haiku-5-5`, `maxTurns: 300` |
-| S0.2.8 / 4 | `claude plugin validate` gives no error and no warning on the plugin | Met | Tested, run here on 2027-01-01 at main: manifest valid; the only warnings are the plugin-directory ones (icon and listing), which the criterion allows; [README](../ai/claude-code/README.md), "Checks" |
-| S0.2.8 / 5 | Loaded for one run, the package connects to the stand-in and each of the four tools answers | Partly | The six evaluation runs loaded the package against the stand-in and called `wait_for_event` and `give_order` ([results](epic-0-evaluation-results.md)); no record shows `get_status` or `stop` answering through the package |
+| S0.2.8 / 3 | The sub-agent pins the cheapest tier and names the model | Met | [`companion-minion.md`](../ai/claude-code/agents/companion-minion.md): `model: claude-haiku-5-5`, `maxTurns: 300`. The model half only; the instructions half is not reviewed here |
+| S0.2.8 / 4 | `claude plugin validate` gives no error and no warning on the plugin | Met | [Pull request 68](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/68) records Claude Code 2.1.335: "Validation passed", no error and no warning on the plugin; only the plugin-directory warnings (icon, privacy address) the criterion allows; [README](../ai/claude-code/README.md), "Checks" |
+| S0.2.8 / 5 | Loaded for one run, the package connects to the stand-in and each of the four tools answers | Met | [Pull request 68](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/68), 2026-12-07, Claude Code 2.1.335: `get_status`, `wait_for_event`, `give_order` and `stop` each answered through the package |
 | S0.2.8 / 6 | The README says how to approve the tools once; no prompt appears in the hour | Partly | The README gives the one allow rule ([README](../ai/claude-code/README.md)); that no prompt appears is proven only in the hour (S0.2.7), Not measured |
 | S0.2.8 / 7 | The package holds no secret, token or personal data, and writes nothing to settings | Met | Review on main: the folder holds two manifests, one agent file, one skill, one README; CI scans the history for secrets ([workflow](../.github/workflows/checks.yml)) |
 | S0.3.1 / 1 | A Codex package exists in the repository | Not met | `ai/` holds only `claude-code` and the shared files |
@@ -143,8 +143,8 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.4.3 / 4 | Worn armour shows in an unmodded client with the attack-damage attribute set | Not measured | No client has seen it; [NeoForge plan](manualTest_neoforgeDemo.md) Not run |
 | S0.4.4 / 1 | One core module both builds compile against; NeoForge uses a core class in running code | Met | `core_way_finder_finds_a_route` in [CoreRouteCheck](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/CoreRouteCheck.java), [R175]; the mod's jar build fails without the core ([build file](../spikes/body-neoforge/build.gradle.kts)) |
 | S0.4.4 / 2 | Classes that read the companion's name are given it as a value | Met | [`companion_name_reads.py`](../spikes/companion_name_reads.py) with [its test](../spikes/test_companion_name_reads.py), a step of [CI][CI] |
-| S0.4.4 / 3 | The ports a behaviour needs are in the core, and both adapters implement them | Met | Mod adapters [LevelGround](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelGround.java), [LevelTerrain](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelTerrain.java), [ModOwner](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/ModOwner.java), [MannequinBody](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/MannequinBody.java). Issue [#209][i209] still has its "Owner" and "Ground" boxes unticked, worded "Paper only": the boxes are behind the code |
-| S0.4.4 / 4 | Rule classes that needed only those ports move into the core, with unit tests | Met | Unit tests under [`core/src/test`](../core/src/test), run by [CI][CI] |
+| S0.4.4 / 3 | The ports a behaviour needs are in the core and both adapters implement them; no companion rule is written a second time | Partly | Source files only: mod adapters [LevelGround](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelGround.java), [LevelTerrain](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelTerrain.java), [ModOwner](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/ModOwner.java), [MannequinBody](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/MannequinBody.java). The criterion also needs SES-01, MOV-01 and CMB-03 played after each move; none is. Issue [#209][i209] still has its "Owner" and "Ground" boxes unticked, worded "Paper only": the boxes are behind the code |
+| S0.4.4 / 4 | Rule classes that needed only those ports move into the core, with unit tests | Met | Core rule classes [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java), [ArrivalAsk](../core/src/main/java/dev/hallonia/spike/core/ArrivalAsk.java), [HomeArrival](../core/src/main/java/dev/hallonia/spike/core/HomeArrival.java), [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java) and [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), with [ArrivalTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalTest.java), [ArrivalAskTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalAskTest.java), [SteeringTest](../core/src/test/java/dev/hallonia/spike/core/SteeringTest.java) and [WayFinderTest](../core/src/test/java/dev/hallonia/spike/core/WayFinderTest.java), run by [CI][CI] |
 | S0.5.1 / 1 | Each of the 15 proof cases has a result on Paper that meets the pass rule | Not met | [body plan](manualTest_companionBody.md): of the 11 cases that must pass, MOV-01 and MOV-02 are Pass on `b2de009` (S0.5.1 asks for a rerun on the build under test), CMB-02 Partial, CMB-03 fixed and needing a retest, MOV-03, MOV-05, MOV-06, MOV-09, MOV-19, CMB-04 and CMB-05 Not run. Of the other four, SES-01, APP-01, APP-03 and PCK-02 are Pass |
 | S0.5.2 / 1 | Smoothness (MOV-03) judged by eyes or a recording | Not measured | MOV-03 Not run in the [body plan](manualTest_companionBody.md) |
 | S0.5.3 / 1 | A second player sees the companion, its gear and its movement | Not measured | APP-05 Not run in the [body plan](manualTest_companionBody.md) |
@@ -153,7 +153,7 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.5.6 / 1 | The ice case is written into the body plan; each spike-1 clause names its case | Met | MOV-19 and "What the proof cases show of spike 1" in the [body plan](manualTest_companionBody.md) |
 | S0.5.7 / 1 | Issues 42 to 47 are each marked against the 15 cases | Met | "Issues 42 to 47 and the proof cases" in the [body plan](manualTest_companionBody.md): none of the six stops a case |
 | S0.6.1 / 1 | The allowance per hour with one companion is recorded for each app | Not measured | Needs the hour (S0.2.7) and, for Codex, its package (S0.3.2); neither exists |
-| S0.7.1 / 1 | One results document: each criterion with its result and evidence, and the measured baseline | Partly | This page has every criterion and its result; the baseline it would hold is mostly Not measured |
+| S0.7.1 / 1 | One results document: each criterion with its result and evidence, and the measured baseline | Partly | This page has every criterion of S0.2 to S0.7 and its result; S0.1 is not on it (it has its own [document](epic-0-prior-art-and-outside-rules.md)); the baseline is mostly Not measured |
 | S0.7.2 / 1 | Thresholds are proposed from the baseline | Not met | Proposed at the gate from the baseline; none is written here |
 | S0.7.3 / 1 | One final commit: every unit test and server check passes together, and the hour is run again | Not met | Not run: no final commit is named and the hour has not been played |
 | S0.7.4 / 1 | The bug bash, run with Codex; each finding marked blocks or does not block | Not met | Not run; depends on the Codex package (S0.3.1) |
@@ -163,16 +163,14 @@ criterion per story. The criterion text is shortened here; the design's text rul
 
 Open means anything not Met. Each line appears under the one who can close it; a few need more than one.
 
-| Who | Lines | What they need |
-|---|---|---|
 | Who | Lines | What it takes |
 |---|---|---|
 | The owner, on the hour | S0.2.5 / 3, S0.2.7 / 1 to 4, S0.2.8 / 6, S0.6.1 | The design has the owner play the hour in their own client and app, and say in their own words whether it felt responsive. Who plays is not decided here |
 | The owner, at the gate | S0.5.2, S0.7.5; S0.2.6 / 3 and S0.7.2 to confirm | The design marks S0.5.2 and S0.7.5 as human in the loop: eyes or a recording, and a go, improve or stop |
-| An agent at a screen | S0.2.4 / 1, S0.2.8 / 5, S0.4.1 / 1 and 2, S0.4.2 / 1, S0.4.3 / 4, S0.5.1 | Drives a client on a test server in a copy of a played world and records each case in its plan. The walking cases need a key held; a run on 2026-12-30 could not hold one (NS-06, [normal-start plan](manualTest_normalStart.md)); that another tool can is a Hypothesis |
+| An agent at a screen | S0.2.4 / 1, S0.4.1 / 1 and 2, S0.4.4 / 3, S0.4.2 / 1, S0.4.3 / 4, S0.5.1 | Drives a client on a test server in a copy of a played world and records each case in its plan. The walking cases need a key held; a run on 2026-12-30 could not hold one (NS-06, [normal-start plan](manualTest_normalStart.md)); that another tool can is a Hypothesis |
 | A server run | S0.5.4, S0.5.5 (phantom on NeoForge), S0.7.3 (its checks); a rerun for the three commits after R175 | Started on GitHub's machines, not by CI. S0.5.4 ([#177][i177]) and the phantom ([#204][i204]) need their code first |
 | Two players | S0.4.1 / 4, S0.5.3 | A second client; [decision record 8](decisions/0008-app-05-may-be-played-on-a-new-world.md) lets APP-05 be played on a new world |
-| Nothing yet | S0.3.1 / 1, S0.3.2, S0.7.4; S0.2.5 / 4 and 6 | The Codex package and its runs do not exist; S0.2.5 / 4 needs a review; S0.2.5 / 6 cannot be recovered, as no time was recorded, and waits for the next release |
+| Nothing yet | S0.3.1 / 1, S0.3.2, S0.7.4; S0.2.5 / 4 and 6; S0.7.1 (this page: the baseline waits on the lines above) | The Codex package and its runs do not exist; S0.2.5 / 4 needs a review; S0.2.5 / 6 cannot be recovered, as no time was recorded, and waits for the next release |
 
 ## Links
 
