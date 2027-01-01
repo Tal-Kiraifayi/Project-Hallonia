@@ -4,7 +4,9 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DragImage;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -14,6 +16,12 @@ interface CompanionRoster {
     DemoCompanion of(UUID ownerId);
 
     Collection<DemoCompanion> all();
+
+    /** Whose companion this is the body of, if it is one's. */
+    Optional<UUID> ownerOf(Mannequin body);
+
+    /** True if this owner's login, the one their companion belongs to now, is on the server. */
+    boolean isHere(UUID ownerId);
 
     /** True while this player's companion leaves by itself and its body has not gone out of the world yet. */
     boolean isLeaving(UUID ownerId);

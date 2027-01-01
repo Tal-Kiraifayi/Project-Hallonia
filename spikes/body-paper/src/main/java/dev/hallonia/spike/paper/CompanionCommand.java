@@ -3,7 +3,6 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Posture;
-import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TestWords;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -233,15 +232,11 @@ final class CompanionCommand implements TabExecutor {
             ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
-        Presence presence = companion.presence();
-        if (presence == Presence.AWAY) {
-            // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
-            // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
-            player.sendMessage(Component.text(companion.unlessRefused(DeathLines.tooFarAwayLine(companion.name()))));
-            return true;
-        }
-        if (presence == Presence.NOT_ARRIVED) {
-            player.sendMessage(Component.text(companion.unlessRefused(Arrival.waitingLine(companion.name()))));
+        Optional<String> whyNot = companion.whyNoOrderIsTaken();
+        if (whyNot.isPresent()) {
+            // Told each time, at once, apart from the line told once after 10 seconds away; nothing changes and no
+            // version is raised.
+            player.sendMessage(Component.text(whyNot.get()));
             return true;
         }
         Optional<TypedOrder> takenOn = switch (word) {

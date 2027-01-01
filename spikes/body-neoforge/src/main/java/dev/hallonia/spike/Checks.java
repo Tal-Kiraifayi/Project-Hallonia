@@ -125,6 +125,10 @@ final class Checks {
         // The pack a companion carries, with the mod's session, last for the same reason.
         checks.addAll(PackChecks.all(held));
         checks.addAll(HungerChecks.all(held));
+        // The two commands, each in its own arena, last so that no arena before them moves.
+        checks.addAll(CommandChecks.all(held));
+        // Armour from a dispenser, each in its own arena, last for the same reason (HAL-DEF-42).
+        checks.addAll(DispenserChecks.all(held));
         return List.copyOf(checks);
     }
 

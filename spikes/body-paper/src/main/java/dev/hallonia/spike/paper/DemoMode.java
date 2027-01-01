@@ -621,22 +621,12 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * The pack window's listeners and the one for what the game uses up on a body, as the plugin registers them; the
-     * checks register these same ones.
+     * Of the pack's window, of what a dispenser brings and of a used totem, as the plugin registers them; the checks
+     * register these.
      */
-    List<Listener> windowListeners() {
+    List<Listener> packListeners() {
         return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
-                new UsedTotems(this));
-    }
-
-    /** The owner whose companion has this body now, if any. */
-    Optional<UUID> ownerOfBody(Mannequin body) {
-        return seats.keySet().stream()
-                .filter(ownerId -> {
-                    DemoCompanion companion = of(ownerId);
-                    return companion != null && companion.hasBody(body);
-                })
-                .findFirst();
+                new DispensedArmour(this), new UsedTotems(this));
     }
 
     /**
@@ -650,7 +640,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(requests, plugin);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getPluginManager().registerEvents(doors, plugin);
-        windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
+        packListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         if (SavingSetting.isDisabledNow()) {
             plugin.getLogger().warning("HALLONIA|record|saving is disabled (players.disable-saving): what a"
                     + " companion carries is written into each player, but the game does not save it");
@@ -713,6 +703,18 @@ final class DemoMode implements Listener, CompanionRoster {
     @Override
     public Collection<DemoCompanion> all() {
         return session.all();
+    }
+
+    @Override
+    public Optional<UUID> ownerOf(Mannequin body) {
+        return seats.keySet().stream()
+                .filter(ownerId -> session.companionOf(ownerId).filter(its -> its.hasBody(body)).isPresent())
+                .findFirst();
+    }
+
+    @Override
+    public boolean isHere(UUID ownerId) {
+        return presentLogin(ownerId).isPresent();
     }
 
     /** Each owner's record on its own: an Error out of one goes on once the others are written. */

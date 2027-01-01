@@ -531,7 +531,7 @@ final class FollowChecks {
 
     /**
      * On hold, its owner 12 blocks off for 100 ticks, it stays where it stands and says nothing; told to follow, it
-     * comes. The mod has no command for either yet, so the check gives the order.
+     * comes. The check gives the order itself; typed, it is {@link CommandChecks}'.
      */
     private static final class HoldStays extends Following {
         private static final int HOLD_AT = 10;

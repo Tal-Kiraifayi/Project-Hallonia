@@ -48,7 +48,7 @@ final class TotemChecks {
         public final void start(Arena arena) {
             JavaPlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             demo = new DemoMode(plugin, arena.held, arena.beds, CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
-            listeners.addAll(demo.windowListeners());
+            listeners.addAll(demo.packListeners());
             listeners.forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
             typed = AiOrderChecks.TypedScene.joined(arena, demo, StandInPlayer.NAME, 0);
         }

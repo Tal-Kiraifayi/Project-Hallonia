@@ -28,10 +28,10 @@ import org.bukkit.inventory.ItemStack;
  *     from the pack in the same moment. Tested on the mod by pack_totem_is_used_up (GitHub run 53094152712).
  */
 final class UsedTotems implements Listener {
-    private final DemoMode demo;
+    private final CompanionRoster companions;
 
-    UsedTotems(DemoMode demo) {
-        this.demo = demo;
+    UsedTotems(CompanionRoster companions) {
+        this.companions = companions;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -39,7 +39,7 @@ final class UsedTotems implements Listener {
         if (!(event.getEntity() instanceof Mannequin body)) {
             return;
         }
-        Optional<UUID> owner = demo.ownerOfBody(body);
+        Optional<UUID> owner = companions.ownerOf(body);
         if (owner.isEmpty()) {
             return;
         }
@@ -52,8 +52,8 @@ final class UsedTotems implements Listener {
         if (shown.isEmpty() || !shown.hasData(DataComponentTypes.DEATH_PROTECTION)) {
             return;
         }
-        if (demo.of(owner.get()).pack().usedUpOne(hand, shown.getType())) {
-            demo.recordNow(owner.get());
+        if (companions.of(owner.get()).pack().usedUpOne(hand, shown.getType())) {
+            companions.recordNow(owner.get());
         }
     }
 }
