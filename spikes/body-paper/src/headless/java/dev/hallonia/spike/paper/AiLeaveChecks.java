@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
 final class AiLeaveChecks {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
     private static final String LEAVE_LINE = PutAwayChecks.LEFT_LINE;
-    private static final long CLOCK_LIMIT_SECONDS = 15;
+    /** In the server's seconds, 20 ticks each ({@link AiGoneChecks.GoneCheck#untilTicked}). */
+    private static final long LIMIT_SECONDS = 15;
 
     private AiLeaveChecks() {
     }
@@ -113,9 +114,9 @@ final class AiLeaveChecks {
             expect(companionHere(), "the companion was gone " + when);
         }
 
-        /** Clock time: a line or a state the once-a-second question brings, watched for, never a fixed tick. */
+        /** A line or a state that the question asked every 20 ticks brings: watched for, never a fixed tick. */
         void within(java.util.function.BooleanSupplier holds, String otherwise) throws Exception {
-            until(holds, CLOCK_LIMIT_SECONDS, otherwise);
+            untilTicked(holds, LIMIT_SECONDS, otherwise);
         }
 
         List<String> lines(int from) throws Exception {
@@ -166,7 +167,7 @@ final class AiLeaveChecks {
             expectEqual(List.of(), lines(heard), "the lines 119 seconds after the last contact");
             expect(attached(), "gone before 120 seconds");
             clock.advance(1);
-            within(() -> goneLineHeard(heard), "no gone line within " + CLOCK_LIMIT_SECONDS + " seconds of 120");
+            within(() -> goneLineHeard(heard), "no gone line within " + LIMIT_SECONDS + " seconds of 120");
             expect(!attached(), "still attached at 120");
             expectTheOrderKept();
             clock.advance(79);
@@ -175,7 +176,7 @@ final class AiLeaveChecks {
             expectEqual(List.of(GONE_LINE), lines(heard), "the lines at 199 seconds");
             clock.advance(1);
             within(this::companionAbsent,
-                    "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 200");
+                    "the companion had not left within " + LIMIT_SECONDS + " seconds of 200");
             quietly();
             expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines at 200 seconds");
             clock.advance(600);
@@ -208,7 +209,7 @@ final class AiLeaveChecks {
             int heard = heardCount(owner);
             call("wait_for_event", Map.of());
             clock.advance(120);
-            within(() -> goneLineHeard(heard), "no gone line within " + CLOCK_LIMIT_SECONDS + " seconds of 120");
+            within(() -> goneLineHeard(heard), "no gone line within " + LIMIT_SECONDS + " seconds of 120");
             clock.advance(30);
             call("get_status", Map.of());
             // The contact is the call's arrival: at 150, or later if a busy server had it made again. The leaving is
@@ -225,7 +226,7 @@ final class AiLeaveChecks {
             clock.advance(1);
             clock.reach(answered + Duration.ofSeconds(200).toNanos());
             within(this::companionAbsent,
-                    "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 350");
+                    "the companion had not left within " + LIMIT_SECONDS + " seconds of 350");
             quietly();
             expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines at 350 seconds");
             seen.add("gone at 120; get_status at 150; there at 200 and 349; told " + LEAVE_LINE + " and gone at 350");

@@ -29,6 +29,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class BackWhenAiTalksChecks {
     private static final String BACK_LINE = "Ranger is back.";
     private static final int NAMED_SLOT = 17;
+    /** In the server's seconds, 20 ticks each ({@link AiGoneChecks.GoneCheck#untilTicked}). */
     private static final long BODY_LIMIT_SECONDS = 20;
 
     private BackWhenAiTalksChecks() {
@@ -162,7 +163,7 @@ final class BackWhenAiTalksChecks {
                 seen.add("told once: " + event.get("kind") + ", beside_owner " + event.get("beside_owner")
                         + ", state " + shown.get("state"));
             }
-            until(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "no body stood beside the owner in time");
+            untilTicked(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "no body stood beside the owner in time");
             onMain(() -> {
                 expect(owner.companion() == companion, "another companion came");
                 expectEqual(leftWith[0], companion.body().getHealth(), "its health, as it left");
@@ -274,7 +275,7 @@ final class BackWhenAiTalksChecks {
             call("wait_for_event", Map.of());
             clock.advance(120);
             clock.advance(80);
-            until(() -> onMainQuietly(() -> staged.isLeaving(owner.player.id())), 15,
+            untilTicked(() -> onMainQuietly(() -> staged.isLeaving(owner.player.id())), 15,
                     "the companion was not leaving within 15 seconds of 200");
             call("get_status", Map.of());
             call("wait_for_event", Map.of());
@@ -284,14 +285,14 @@ final class BackWhenAiTalksChecks {
             expect(onMain(() -> staged.isPutAway(owner.player.id())) == false, "it was put away with its body in");
             expect(onMain(() -> owner.companion()) == companion, "another companion");
             bodiesStay = false;
-            until(() -> onMainQuietly(() -> staged.isPutAway(owner.player.id())), 15,
+            untilTicked(() -> onMainQuietly(() -> staged.isPutAway(owner.player.id())), 15,
                     "it was not put away once it could");
             quietly();
             quietly();
             expect(onMain(() -> staged.isPutAway(owner.player.id())), "the earlier contact brought it back");
             expect(onMain(() -> companion.body()) == null, "it has a body again before a contact");
             call("get_status", Map.of());
-            until(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "the next contact did not bring it back");
+            untilTicked(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "the next contact did not bring it back");
             expectEqual(1L, bodiesNearTheOwner(), "bodies of theirs alive");
             seen.add("still leaving: contact asked nothing; put away: the next contact brought it back");
         }
@@ -334,14 +335,14 @@ final class BackWhenAiTalksChecks {
 
         @Override
         void play() throws Exception {
-            until(() -> bodyOf(owner) && bodyOf(second), 15, "the companions had no bodies within 15 seconds");
+            untilTicked(() -> bodyOf(owner) && bodyOf(second), 15, "the companions had no bodies within 15 seconds");
             DemoCompanion first = onMain(() -> owner.companion());
             DemoCompanion other = onMain(() -> second.companion());
             Location firstStood = onMain(() -> first.body().getLocation());
             Location otherStood = onMain(() -> other.body().getLocation());
             Map<String, Integer> items = bothItems(firstStood, otherStood);
             onMain(() -> own.demo.leaveFor(owner.player.id()) && own.demo.leaveFor(second.player.id()));
-            until(() -> !companionHereQuietly(), 15, "both were not put away within 15 seconds");
+            untilTicked(() -> !companionHereQuietly(), 15, "both were not put away within 15 seconds");
             call("get_status", Map.of());
             call("wait_for_event", Map.of());
             quietly();
@@ -352,7 +353,8 @@ final class BackWhenAiTalksChecks {
             expectEqual(items, bothItems(firstStood, otherStood), "every item there is, after the contacts");
             onMain(() -> owner.type("come"));
             onMain(() -> second.type("come"));
-            until(() -> bodyStands(first) && bodyStands(other), BODY_LIMIT_SECONDS, "come did not bring both back");
+            untilTicked(() -> bodyStands(first) && bodyStands(other), BODY_LIMIT_SECONDS,
+                    "come did not bring both back");
             expectEqual(items, bothItems(firstStood, otherStood), "every item there is, once both are back");
             seen.add("two put away: two contacts and two runs of the second brought none; come brought each back");
         }
@@ -424,7 +426,7 @@ final class BackWhenAiTalksChecks {
                     owner.type("come");
                 }
             });
-            until(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "no body stood beside the owner in time");
+            untilTicked(() -> bodyStands(companion), BODY_LIMIT_SECONDS, "no body stood beside the owner in time");
             quietly();
             expect(onMain(() -> owner.companion()) == companion, "another companion");
             expectEqual(1L, bodiesNearTheOwner(), "bodies of theirs alive");
