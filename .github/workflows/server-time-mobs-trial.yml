@@ -1,10 +1,10 @@
 # TRIAL: step 3 of the server-time measurement (issue #177, S0.5.4): 200 zombies near one companion, with the hunting
-# rule and without it, on Paper and on the NeoForge mod, on GitHub's machines. REHEARSAL: short blocks, no figure is a result.
+# rule and without it, on Paper and on the NeoForge mod, on GitHub's machines. The counted run.
 # Results page: docs/epic-0-server-cost-and-mobs-results.md. MEASURED is the full sha of the measured commit.
 # The owner accepted the Minecraft EULA for further runs that only their own account starts (2026-12-26).
 # It starts only on a push to the branch trial/server-time-mobs of this repository by the owner's account. No pull
 # request, fork or schedule starts it, and a copy of this file accepts nothing on anyone else's behalf. Only the PO starts it.
-name: Server time, step 3, 200 mobs, rehearsal (trial)
+name: Server time, step 3, 200 mobs (trial)
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [paper, neoforge]
-        job: [1, 2]
+        job: [1, 2, 3, 4, 5, 6]
     steps:
       # The measured code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +87,7 @@ jobs:
       - name: Paper, the server-time run, job ${{ matrix.job }}
         if: matrix.platform == 'paper'
         working-directory: spikes/body-paper
-        run: ./gradlew --console=plain headlessRun -PserverTime=${{ matrix.job }} -PserverTimeMobs -PserverTimeRehearsal -PcheckRunLimitMinutes=40
+        run: ./gradlew --console=plain headlessRun -PserverTime=${{ matrix.job }} -PserverTimeMobs -PcheckRunLimitMinutes=40
 
       - name: NeoForge, set up the check server as its README describes
         if: matrix.platform == 'neoforge'
@@ -115,7 +115,7 @@ jobs:
         if: matrix.platform == 'neoforge'
         timeout-minutes: 45
         working-directory: spikes/body-neoforge
-        run: ./gradlew --console=plain runServerTimeMobs -PserverTime=${{ matrix.job }} -PserverTimeRehearsal -x downloadAssets
+        run: ./gradlew --console=plain runServerTimeMobs -PserverTime=${{ matrix.job }} -x downloadAssets
 
       - name: Keep the results
         if: always()
@@ -155,13 +155,11 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t files < <(find files -type f -name server-time-mobs.tsv | sort)
-          jobs=2
+          jobs=6
           echo "## ${{ matrix.platform }}" >> "$GITHUB_STEP_SUMMARY"
           status=0
           if [ "${#files[@]}" -gt 0 ]; then
-            for file in "${files[@]}"; do
-              python3 spikes/server_time_mobs.py --rehearsal "$file" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
-            done
+            python3 spikes/server_time_mobs.py "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
           fi
           if [ "${#files[@]}" -ne "$jobs" ]; then
             echo "::error::found ${#files[@]} result files for $jobs jobs"
