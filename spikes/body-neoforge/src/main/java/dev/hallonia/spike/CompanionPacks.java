@@ -30,7 +30,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * @platform.neoforge pack-opens: PlayerInteractEvent.EntityInteract, cancelled for an owner's main hand on their own
  *     companion's body, and ServerPlayer#openMenu. Anyone else's click is left to the game, which does nothing with a
  *     mannequin. A sneaking owner's click is taken, as on Paper, and opens nothing: the mod has no request screen. Read
- *     in the 26.3 source, not run yet: Hypothesis (pack_opens_for_its_owner_alone).
+ *     in the 26.3 source; Tested headless by pack_opens_for_its_owner_alone (GitHub run 53094152712): the off hand and
+ *     a sneaking
+ *     click opened nothing, and two owners each had their own screen.
  */
 final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final String companionName;

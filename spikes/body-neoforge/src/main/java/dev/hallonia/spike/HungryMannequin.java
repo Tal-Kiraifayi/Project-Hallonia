@@ -22,23 +22,29 @@ import net.minecraft.world.level.gamerules.GameRules;
  *
  * @param dressing puts on it what its pack says it wears and holds
  * @platform.neoforge hunger-movement: The body's place at the session's tick, after the levels have ticked, against
- *     the tick before, with the steering's word on whether it was sprinting. Read, not run yet: Hypothesis
- *     (hunger_sprint_at_seven).
+ *     the tick before, with the steering's word on whether it was sprinting. Tested headless by hunger_sprint_at_seven
+ *     and
+ *     hunger_no_sprint_when_low (GitHub run 53094152712).
  * @platform.neoforge hunger-jump: Counted as on Paper, by the body leaving the ground moving up
  *     (Entity#getDeltaMovement) while the steering is jumping an obstacle; NeoForge's LivingJumpEvent is not used, so
- *     that one rule serves both. Hypothesis.
- * @platform.neoforge hunger-effect: LivingEntity#getEffect(MobEffects.HUNGER). Hypothesis.
+ *     that one rule serves both. Not run: Hypothesis (no check counts a jump).
+ * @platform.neoforge hunger-effect: LivingEntity#getEffect(MobEffects.HUNGER). Tested headless by hunger_gauge (GitHub
+ * run 53094152712).
  * @platform.neoforge hunger-hit-cost: LivingEntity#getLastDamageSource and DamageSource#getFoodExhaustion, read when
  *     the body's health has dropped. The game sets it on a hit that succeeded and forgets it after 40 ticks. Paper asks
  *     its event object whether that hit was charged already; here the drop in health alone says so, as damage sources
- *     are shared objects. Hypothesis (hunger_hit_cost).
+ *     are shared objects. Tested headless by hunger_hit_cost (GitHub run 53094152712): a cactus and a fall.
  * @platform.neoforge hunger-health: LivingEntity#heal(float), which posts NeoForge's LivingHealEvent, and hurtServer
- *     with damageSources().starve(). Hypothesis (hunger_heals_when_fed).
+ *     with damageSources().starve(). Healing Tested headless by hunger_heals_when_fed (GitHub run 53094152712);
+ *     starving not run:
+ *     Hypothesis.
  * @platform.neoforge hunger-world-rules: Level#getDifficulty and the game rule NATURAL_HEALTH_REGENERATION. The checks
- *     run on normal difficulty. Hypothesis.
+ *     run on normal difficulty, with the game rule as it is. Other difficulties and the rule off: not run, Hypothesis.
  * @platform.neoforge eating: LivingEntity#startUsingItem(InteractionHand.MAIN_HAND) starts the meal, and isUsingItem
  *     turning false ends it, used up or not. Another mod that cancels NeoForge's LivingEntityUseItemEvent.Start leaves
- *     it unused, so the piece goes back. Hypothesis (eat_bread, hunger_eats_bread).
+ *     it unused, so the piece goes back. Tested headless for a meal (eat_bread, hunger_eats_bread, GitHub run
+ *     53094152712); a cancelled start: not
+ *     run, Hypothesis.
  */
 record HungryMannequin(MannequinBody body, Consumer<MannequinBody> dressing) implements EatingBody<ItemStack> {
     private Mannequin mannequin() {

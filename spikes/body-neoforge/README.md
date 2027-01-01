@@ -222,7 +222,10 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 166 checks (164 expected to pass, 2 known gaps) since the twelve checks of [the pack](#the-pack) and the fourteen of
-[hunger](#hunger) came. Hypothesis: no server has run these twenty-six yet. Before them:
+[hunger](#hunger) came, Tested in GitHub run 53094152712 (code 6e473b49, 2026-12-31): 5 of 5 mod runs alike, 164 pass and
+the 2 known negative results; Paper 818 in 5 of 5, only the four known gaps; the reload 4 of 4; 48 of 48 planted faults
+shown, 35 of them on the mod. The owners of the pack and hunger checks are stand-in players (`FakePlayer`), so no
+login, no client and no server stop and start were in them. Nobody has played it. Before them:
 
 140 checks (138 expected to pass, 2 known gaps) since the eight checks of the second part of [the fight](#the-fight)
 came: the shield, the hunting goal and the touch of cubes, Tested in GitHub run 53082608062 (code 0f4278ef, 2026-12-31):
@@ -524,8 +527,9 @@ The checks are in [FightChecks.java](src/main/java/dev/hallonia/spike/FightCheck
 ### The pack
 
 The first part of the slice built last (number 5) of [the body on NeoForge](../../docs/neoforge-body-design.md).
-Hypothesis, all of it, until its server run. Built as a draft; whether the mod saves before Epic 0's gate (NF3) is the
-owner's to confirm. The layout, the words and the rules of the worn row are the core's
+Tested headless in GitHub run 53094152712 (5 of 5), with stand-in players as owners, but for what the notes in the code and
+the rows leave as Hypothesis; what a client draws is NFD-08's, and nobody has played it. Built as a draft; whether the
+mod saves before Epic 0's gate (NF3) is the owner's to confirm. The layout, the words and the rules of the worn row are the core's
 ([PackRules.java](../../core/src/main/java/dev/hallonia/spike/core/PackRules.java)), the same code as on Paper.
 [CompanionPack.java](src/main/java/dev/hallonia/spike/CompanionPack.java) holds the items,
 [PackMenu.java](src/main/java/dev/hallonia/spike/PackMenu.java) is the screen,
@@ -581,22 +585,23 @@ game's own clicks. Not staged: a real player's leave and login, and what a clien
 
 | Check | Result | What it asserts |
 |---|---|---|
-| `pack_of_a_new_companion` | Not run | The kit in the worn row and 8 bread, worn by the body; the helmet taken out comes off its head, and there is one helmet in all |
-| `pack_opens_for_its_owner_alone` | Not run | Two players click one companion in the same tick: one screen, its owner's. Both then have their own open, and what each puts in is in theirs alone. The other hand and a sneaking click open nothing |
-| `pack_worn_slots_take_what_is_worn_there` | Not run | Boots refused on the helmet slot, a helmet taken; a shift-clicked chestplate goes on, a second into the pack; bread in the main hand, dirt in the off hand; the off-hand key, a drag over two slots and a double click as in a chest; four kinds of click on three markers move nothing, nor does a double click with a marker's look-alike |
-| `pack_puts_a_wrong_piece_right` | Not run | Boots put on a worn helmet: the helmet on the cursor, the boots in their own slot. Dirt on a worn chestplate goes into the pack; gravel, with the pack full, to the owner |
-| `pack_takes_nothing_too_heavy` | Not run | Two things of 600,000 bytes: the first goes in, the second is refused at a click, a shift-click, a number key and a drag, told each time, and stays where it was. Bread goes in, the first comes out |
-| `pack_loses_nothing_of_a_stack_over_its_most` | Not run | 20 ender pearls on a hand: 16 in, 4 on the cursor; 3 helmets in one stack shift-clicked: one worn, two in the pack; 80 dirt in the file are 80 once read and saved |
-| `pack_totem_is_used_up` | Not run | A totem in each hand: two deadly hits survived, each totem gone from the pack at once and a tick later, dead at the third; one of 3 bread taken from the body's hand leaves 2 in the pack; wear on the body's helmet is not on the pack's |
-| `pack_kept_over_its_death` | Not run | The same pack and screen, the diamond helmet on the new body, nothing lying about |
-| `pack_kept_over_its_owners_death` | Not run | The player the game makes after a death, and the one after the End, have the pack as it was |
-| `pack_kept_over_a_restart` | Not run | Saved, read back and joined again: each item once, no second kit, an unreadable item written again and its owner told once; the old screen no good once its owner left |
-| `pack_that_cannot_be_read_is_set_aside` | Not run | A record with no items, with items that are no list, and with a thing that is no item in the list: an empty pack, no kit, the owner told once, and the old record in the file as it was, also with a diamond in the pack and after another login. A word in the record's place: empty too, and told |
-| `pack_owner_of_an_unreadable_one_is_told_once_back` | Not run | A stored pack that cannot be read, its first login gone for a second before a tick, and every ask of it throwing: no line in two ticks. The second login, telling which throws twice: two lines in the log, then told once. One body throughout |
+| `pack_of_a_new_companion` | Tested, run 53094152712 (5 of 5) | The kit in the worn row and 8 bread, worn by the body; the helmet taken out comes off its head, and there is one helmet in all |
+| `pack_opens_for_its_owner_alone` | Tested, run 53094152712 (5 of 5) | Two players click one companion in the same tick: one screen, its owner's. Both then have their own open, and what each puts in is in theirs alone. The other hand and a sneaking click open nothing |
+| `pack_worn_slots_take_what_is_worn_there` | Tested, run 53094152712 (5 of 5) | Boots refused on the helmet slot, a helmet taken; a shift-clicked chestplate goes on, a second into the pack; bread in the main hand, dirt in the off hand; the off-hand key, a drag over two slots and a double click as in a chest; four kinds of click on three markers move nothing, nor does a double click with a marker's look-alike |
+| `pack_puts_a_wrong_piece_right` | Tested, run 53094152712 (5 of 5) | Boots put on a worn helmet: the helmet on the cursor, the boots in their own slot. Dirt on a worn chestplate goes into the pack; gravel, with the pack full, to the owner |
+| `pack_takes_nothing_too_heavy` | Tested, run 53094152712 (5 of 5) | Two things of 600,000 bytes: the first goes in, the second is refused at a click, a shift-click, a number key and a drag, told each time, and stays where it was. Bread goes in, the first comes out |
+| `pack_loses_nothing_of_a_stack_over_its_most` | Tested, run 53094152712 (5 of 5) | 20 ender pearls on a hand: 16 in, 4 on the cursor; 3 helmets in one stack shift-clicked: one worn, two in the pack; 80 dirt in the file are 80 once read and saved |
+| `pack_totem_is_used_up` | Tested, run 53094152712 (5 of 5) | A totem in each hand: two deadly hits survived, each totem gone from the pack at once and a tick later, dead at the third; one of 3 bread taken from the body's hand leaves 2 in the pack; wear on the body's helmet is not on the pack's |
+| `pack_kept_over_its_death` | Tested, run 53094152712 (5 of 5) | The same pack and screen, the diamond helmet on the new body, nothing lying about |
+| `pack_kept_over_its_owners_death` | Tested, run 53094152712 (5 of 5) | The player the game makes after a death, and the one after the End, have the pack as it was |
+| `pack_kept_over_a_restart` | Tested, run 53094152712 (5 of 5) | Saved, read back and joined again: each item once, no second kit, an unreadable item written again and its owner told once; the old screen no good once its owner left |
+| `pack_that_cannot_be_read_is_set_aside` | Tested, run 53094152712 (5 of 5) | A record with no items, with items that are no list, and with a thing that is no item in the list: an empty pack, no kit, the owner told once, and the old record in the file as it was, also with a diamond in the pack and after another login. A word in the record's place: empty too, and told |
+| `pack_owner_of_an_unreadable_one_is_told_once_back` | Tested, run 53094152712 (5 of 5) | With stand-in owners, a stored pack that cannot be read, its first login gone for a second before a tick, and every ask of it throwing: no line in two ticks. The second login, telling which throws twice: two lines in the log, then told once. One body throughout |
 
 ### Hunger
 
-The second part of that slice. Hypothesis, all of it, until its server run. Ranger gets hungry, eats and heals by the
+The second part of that slice. Tested headless in GitHub run 53094152712 (5 of 5), with stand-in players as owners, but for
+what the notes in the code leave as Hypothesis; nobody has played it. Ranger gets hungry, eats and heals by the
 rules Paper's companion has, and by the same code: when a meal starts and ends, what an action costs and what the gauge
 reads are the core's ([Meal.java](../../core/src/main/java/dev/hallonia/spike/core/Meal.java),
 [HungerUpkeep.java](../../core/src/main/java/dev/hallonia/spike/core/HungerUpkeep.java),
@@ -637,19 +642,19 @@ the rules are the core's, with unit tests, and the body's part in them has only 
 
 | Check | Result | What it asserts |
 |---|---|---|
-| `eat_bread` | Not run | A bare mannequin told to use bread: 32 ticks, one piece gone, no health from it |
-| `hunger_eats_bread` | Not run | No meal at 16 food, one at 15, none at 17 until it is hurt; the pack's bread goes down by one each time; the sword is back in its hand |
-| `hunger_stew_bowl` | Not run | A stew eaten, its bowl in the pack |
-| `hunger_heals_when_fed` | Not run | 2 health in 30 ticks from 5 saturation; 1 on the 80th tick at 18 food, for a food point; none at 17 |
-| `hunger_no_sprint_when_low`, `hunger_sprint_at_seven` | Not run | Its owner 22 blocks off: at 6 food it walks and spends nothing, at 7 it sprints for 0.1 a block |
-| `hunger_hit_cost` | Not run | 0.1 for a cactus, nothing for a fall |
-| `hunger_after_return` | Not run | Killed at 3 food in a meal: the bread is back in the pack, a save meanwhile has it fed, and it returns with 20 food and 5 saturation |
-| `hunger_gauge` | Not run | The last slot at 20 and at 6 food and under the Hunger effect; no click takes it; its owner told once |
-| `hunger_kept_over_a_restart` | Not run | Left in the middle of a meal, hurt: food, saturation and health as they were, each bread once. An unreadable condition costs the pack nothing and is written again |
-| `hunger_meal_at_a_leave_with_a_full_pack` | Not run | The piece is in the owner's inventory, before a second login too; on the ground at their feet with no room there or if they are dead; beside the pack if nobody takes it. Once each time, and told |
-| `hunger_never_keeps_the_pack_from_its_file` | Not run | A stored saturation of 1e300 is read as a finite one, and the pack is in the next save. With a piece beside the pack that cannot be written, the pack, the hunger and the other piece are in it too |
-| `hunger_piece_kept_with_a_wrong_number` | Not run | A stored food level of 21 is read as 20, one that is no number has the condition set aside with one line in the log; the meal's piece is kept both times, once |
-| `hunger_meal_ends_as_the_pack_closes` | Not run | A meal goes on with the screen open and ends as it closes, without a click; the next one begins with the same piece |
+| `eat_bread` | Tested, run 53094152712 (5 of 5) | A bare mannequin told to use bread: 32 ticks, one piece gone, no health from it |
+| `hunger_eats_bread` | Tested, run 53094152712 (5 of 5) | No meal at 16 food, one at 15, none at 17 until it is hurt; the pack's bread goes down by one each time; the sword is back in its hand |
+| `hunger_stew_bowl` | Tested, run 53094152712 (5 of 5) | A stew eaten, its bowl in the pack |
+| `hunger_heals_when_fed` | Tested, run 53094152712 (5 of 5) | 2 health in 30 ticks from 5 saturation; 1 on the 80th tick at 18 food, for a food point; none at 17 |
+| `hunger_no_sprint_when_low`, `hunger_sprint_at_seven` | Tested, run 53094152712 (5 of 5) | Its owner 22 blocks off: at 6 food it walks and spends nothing, at 7 it sprints for 0.1 a block |
+| `hunger_hit_cost` | Tested, run 53094152712 (5 of 5) | 0.1 for a cactus, nothing for a fall |
+| `hunger_after_return` | Tested, run 53094152712 (5 of 5) | Killed at 3 food in a meal: the bread is back in the pack, a save meanwhile has it fed, and it returns with 20 food and 5 saturation |
+| `hunger_gauge` | Tested, run 53094152712 (5 of 5) | The last slot at 20 and at 6 food and under the Hunger effect; no click takes it; its owner told once |
+| `hunger_kept_over_a_restart` | Tested, run 53094152712 (5 of 5) | Left in the middle of a meal, hurt: food, saturation and health as they were, each bread once. An unreadable condition costs the pack nothing and is written again |
+| `hunger_meal_at_a_leave_with_a_full_pack` | Tested, run 53094152712 (5 of 5) | The piece is in the owner's inventory, before a second login too; on the ground at their feet with no room there or if they are dead; beside the pack if nobody takes it. Once each time, and told |
+| `hunger_never_keeps_the_pack_from_its_file` | Tested, run 53094152712 (5 of 5) | A stored saturation of 1e300 is read as a finite one, and the pack is in the next save. With a piece beside the pack that cannot be written, the pack, the hunger and the other piece are in it too |
+| `hunger_piece_kept_with_a_wrong_number` | Tested, run 53094152712 (5 of 5) | A stored food level of 21 is read as 20, one that is no number has the condition set aside with one line in the log; the meal's piece is kept both times, once |
+| `hunger_meal_ends_as_the_pack_closes` | Tested, run 53094152712 (5 of 5) | A meal goes on with the screen open and ends as it closes, without a click; the next one begins with the same piece |
 
 ### Movement
 

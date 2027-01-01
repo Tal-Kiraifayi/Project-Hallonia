@@ -2885,7 +2885,8 @@ final class DemoChecks {
          *     title() returns the title given; called by reflection, in this check only, since Inventory has no title in
          *     the API. Tested in demo_right_click_screens.
          * @platform.neoforge pack-title: The game's own menu opening takes the title with the menu (MenuProvider), so a
-         *     check reads it there: pack_opens_for_its_owner_alone, not run yet: Hypothesis.
+         *     check reads it there: pack_opens_for_its_owner_alone: Tested
+         *     headless on the mod (GitHub run 53094152712).
          */
         private static String titleOf(Inventory inventory) {
             try {
