@@ -6,8 +6,9 @@ import java.util.Set;
 
 /**
  * Runs what posts events to the other mods, so that what one of their listeners throws ends here: the companion goes on
- * with its tick, and a mob enters its level. One line in the log for each kind of thing that threw, and another only once it has gone well
- * again, as most of them are tried again on the next tick. What threw is not finished: a hit does not land.
+ * with its tick, and a mob enters its level. One line in the log for each kind of thing that threw, and another only
+ * once it has gone well again, as most of them are tried again on the next tick. What threw is not finished: a hit does
+ * not land.
  *
  * <p>The bus passes a listener's throw on to who posted the event; on Paper the server logs it and goes on with the
  * next listener (the listener-throws notes of {@link LevelDoors}).

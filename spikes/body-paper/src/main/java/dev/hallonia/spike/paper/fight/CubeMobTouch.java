@@ -20,8 +20,7 @@ import org.bukkit.entity.Mannequin;
  *     golems. Tested on Paper for a slime; magma cube unchecked.
  * @platform.paper slime-touch: The cube attacks through LivingEntity#attack(Entity), which throws for a cube with no
  *     ATTACK_DAMAGE. Tested for a slime; the sulfur cube left out, Hypothesis (sulfur_cube_touch_is_harmless).
- * @platform.neoforge slime-touch: Call the cube's own doHurtTarget, or hurt the body with the cube's
- *     mob-attack damage source. Untested.
+ * @platform.neoforge slime-touch: The cube's own doHurtTarget, in the mod's CubeMobTouch. Not run yet: Hypothesis.
  */
 public final class CubeMobTouch {
     private CubeMobTouch() {
