@@ -1,126 +1,103 @@
-# Not counted: planted faults of the doors and gates on NeoForge (branch feat/neoforge-body-3, slice 3).
+# Not counted: planted faults of the return after a death on NeoForge (branch feat/neoforge-body-4, slice 6).
 # Usage: python3 faults.py <spikes/body-neoforge> <output folder> <counted spike-results.tsv>   (--check: only that every
 # edit fits once; the environment variable TRIAL_RUN names the job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-ASKED_DOOR = CORE + "AskedDoor.java"
+PRESENCE = CORE + "BodyPresence.java"
+COMPANION = CORE + "SessionCompanion.java"
+RESPAWN = CORE + "Respawn.java"
+RULE = CORE + "ReturnRule.java"
 MOD = "src/main/java/dev/hallonia/spike/"
-LEVEL_DOORS = MOD + "LevelDoors.java"
-HAND_DOOR = MOD + "HandDoor.java"
-COMPANION_DOORS = MOD + "CompanionDoors.java"
-MAKER = MOD + "MannequinMaker.java"
+LEVEL_RETURN = MOD + "LevelReturn.java"
+PLAYER_OWNER = MOD + "PlayerOwner.java"
 
-# One start for each job. Where a start holds more than one fault, no proof's check meets another's fault. With n1 every
-# check that waits for a door to be shut fails too: that is the same fault, not another.
+# One start for each job. Where a start holds more than one fault, no proof's check is decided by another's fault. Other
+# return checks fail with some of them too (p1: every check with a bed): that is the same fault, not another.
 STARTS = {
-    'n1': {
+    'p1': {
         'run': 1,
         'edits': [
-            (LEVEL_DOORS, "            block.setOpen(null, level, door.state(), pos, open);\n",
-             "            if (open) {\n"
-             "                block.setOpen(null, level, door.state(), pos, true);\n"
-             "            }\n"),
-            (LEVEL_DOORS, "            BlockState moved = door.asIf(open);\n",
-             "            if (!open) {\n"
-             "                return;\n"
-             "            }\n"
-             "            BlockState moved = door.asIf(true);\n"),
-            (MAKER, "                mannequin.discard();\n", ""),
+            (LEVEL_RETURN, "        return seat.login().respawnPoint();\n", "        return Optional.empty();\n"),
+            (PRESENCE, "        if (body != null) {\n"
+                       "            body.takeOutOfTheWorld();\n"
+                       "        }\n"
+                       "        double keptBefore", "        double keptBefore"),
         ],
         'proofs': [
-            ("The door is left open", 'follow_opens_a_door_its_owner_may_use', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and shut 0 times,"),
-            ("The gate is left open", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and shut 0 times,"),
-            ("A body whose add threw is left in its level", 'mannequin_out_again_when_adding_it_throws', 'FAIL',
-             r"after it: removed no, found by its level yes, held no \(yes, no, no\) \(not as expected\)"),
+            ("The world's spawn is asked instead of the bed", 'demo_return_at_respawn_point', 'FAIL',
+             r"back at tick \d+, 2\d\.\d\d blocks from the bed's head \(1\.5 at most\) \(not as expected\)"),
+            ("The killed body is not taken out before the next is made", 'session_return_at_the_worlds_spawn', 'FAIL',
+             r"blocks from the world's spawn \(under 0\.01\); owner told: .*its id held yes \(no, no\)"
+             r" \(not as expected\)"),
         ],
     },
-    'n2': {
+    'p2': {
         'run': 2,
         'edits': [
-            (HAND_DOOR, "state.is(BlockTags.WOODEN_DOORS)", "state.is(BlockTags.DOORS)"),
-            (LEVEL_DOORS, "            log.trouble(\"SPIKE|demo|something threw as \" + named(",
-             "            if (true) {\n"
-             "                throw threw;\n"
-             "            }\n"
-             "            log.trouble(\"SPIKE|demo|something threw as \" + named("),
-            (LEVEL_DOORS, "if (!level.mayInteract(player, door)) {", "if (level == null) {"),
+            (LEVEL_RETURN, "                .map(level -> !level.getEntities((Entity) null, near,"
+                           " LevelReturn::isLivingMonster).isEmpty())\n", "                .map(level -> false)\n"),
+            (PLAYER_OWNER, "        return ServerPlayer.findRespawnAndUseSpawnBlock(level, config, false).map(stands -> {\n",
+             "        return Optional.of(ServerPlayer.RespawnPosAngle.of(Vec3.atBottomCenterOf(set.pos()), set.pos(),\n"
+             "                0.0F)).map(stands -> {\n"),
         ],
         'proofs': [
-            ("Any door is opened", 'follow_leaves_copper_and_iron_doors_shut', 'FAIL',
-             r"^iron door moved: (yes|no); arrived at tick -?\d+; the door opened 1 and shut 0 times,"),
-            ("Any door is read as opened", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
-             r"iron_door, into it: room across yes \(no expected\) \(not as expected\)"),
-            ("A throw as a door moves goes on", 'follow_shuts_a_door_though_a_listener_throws', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and shut 0 times,.*its tick threw"),
-            ("The game is not asked", 'follow_leaves_a_door_shut_beyond_the_worlds_border', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 1 allowed, 0 refused,"),
+            ("Monsters are not asked about", 'demo_safe_return', 'FAIL',
+             r"^killed at tick 5, held since tick -1, the monster gone and its owner dead at tick -1, back at tick"
+             r" 10\d "),
+            ("The block of the respawn point is not asked", 'respawn_point_read_as_the_game_has_it', 'FAIL',
+             r"; the bed gone: your respawn point \(none\) \(not as expected\)"),
         ],
     },
-    'n3': {
+    'p3': {
         'run': 3,
         'edits': [
-            (LEVEL_DOORS, "return !click.isCanceled() && !click.getUseBlock().isFalse();", "return true;"),
-            (LEVEL_DOORS, "!player.isSpectator() && ", ""),
-            (LEVEL_DOORS, "!holdsWhatAClickUses(player)", "true"),
+            (RULE, "        return !owner.world().equals(home.world())\n"
+                   "                || HorizontalDistance.between(owner.x(), owner.z(), home.x(), home.z()) >"
+                   " AWAY_BEYOND_BLOCKS;\n", "        return false;\n"),
+            (RESPAWN, "        resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);\n",
+             "        owner.tell(killedLine(name, place.last().called()));\n"
+             "        resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);\n"),
         ],
         'proofs': [
-            ("The event's answer is not read", 'follow_leaves_a_cancelled_door_shut', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 0 allowed, 1 refused,"),
-            ("A spectator is asked for", 'follow_leaves_a_door_shut_while_its_owner_is_away', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 1 allowed, 0 refused,"),
-            ("An owner with a tool in hand is asked for", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 1 allowed, 0 refused,"),
+            ("It always comes back at home", 'demo_return_beside_an_owner_far_from_home', 'FAIL',
+             r"(^timed out; killed at tick 5, back at tick -1, |back at tick \d+, \d{3}\.\d blocks from its owner)"
+             r".*Ranger was killed\. They come back at your bed in"),
+            ("Its owner is told in each tick", 'demo_return_tells_its_owner_once', 'FAIL',
+             r"^owner told: \[(Ranger was killed\. They come back at your bed in 5 seconds, once no monster is within"
+             r" 10 blocks there\., ){20}"),
         ],
     },
-    'n4': {
+    'p4': {
         'run': 4,
         'edits': [
-            (ASKED_DOOR, "        if (after == Now.SHUT) {\n            if (!allowed) {",
-             "        if (after == Now.SHUT || !allowed) {\n            if (!allowed) {"),
-            (COMPANION_DOORS, ".filter(HandDoor::isShut)", ".filter(door -> !door.isShut())"),
-            (LEVEL_DOORS, "            doors.at(place).ifPresent(door -> doors.swing(door, true,"
-             " walkingFrom(cameFrom, place.cell())));\n",
-             "            doors.at(place).ifPresent(door -> doors.swing(door, true, walkingFrom(cameFrom, place.cell())));\n"
-             "            HandDoor.in(level, posOf(place.cell()).south())\n"
-             "                    .ifPresent(door -> doors.swing(door, true, Direction.EAST));\n"),
-            (LEVEL_DOORS, " && player.isAlive()", ""),
-            (LEVEL_DOORS, " && !click.getUseBlock().isFalse()", ""),
+            (LEVEL_RETURN, "        return world.equals(NETHER) || world.equals(END);\n",
+             "        return world.isEmpty();\n"),
+            (LEVEL_RETURN, "        LevelData.RespawnData spawn = server.getRespawnData();\n",
+             "        LevelData.RespawnData spawn = LevelData.RespawnData.DEFAULT;\n"),
         ],
         'proofs': [
-            ("After a no it does not look again", 'follow_goes_through_a_door_a_plugin_opened_itself', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and shut 0 times,"),
-            ("The owner's click is not heard", 'door_its_owner_left_open_is_shut_behind_the_companion', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and shut 0 times,"),
-            ("It opens both leaves", 'follow_opens_one_leaf_of_a_double_door', 'FAIL',
-             r"^the other leaf moved: yes; "),
-            ("A dead owner is asked for", 'follow_leaves_a_door_shut_while_its_owner_is_away', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 1 allowed, 0 refused,"),
-            ("A denied use is not read", 'follow_leaves_a_door_shut_whose_use_a_mod_denies', 'FAIL',
-             r"^timed out; arrived at tick \d+; the door opened 1 and .*; questions: 0 allowed, 1 refused,"),
+            ("The End is not told apart", 'session_owner_goes_to_the_end_in_its_return', 'FAIL',
+             r"the respawn point read 2 times \(1: .*\) \(not as expected\)"),
+            ("The server's own spawn is not read", 'session_return_at_the_worlds_spawn', 'FAIL',
+             r"^killed at tick 5, back at tick \d+, 2\d\.\d\d blocks from the world's spawn"),
         ],
     },
-    'n5': {
+    'p5': {
         'run': 5,
         'edits': [
-            (LEVEL_DOORS, "body -> body instanceof LivingEntity && ", "body -> body instanceof ServerPlayer && "),
-            (COMPANION_DOORS, "        doors.stop();\n", ""),
-            (LEVEL_DOORS, "            log.trouble(\"SPIKE|demo|a listener threw as the owner",
-             "            if (true) {\n"
-             "                throw threw;\n"
-             "            }\n"
-             "            log.trouble(\"SPIKE|demo|a listener threw as the owner"),
+            (COMPANION, "        presence.remove(body -> {\n",
+             "        if (presence.body().filter(BodyLife::isDead).isPresent()) {\n"
+             "            return;\n"
+             "        }\n"
+             "        presence.remove(body -> {\n"),
         ],
         'proofs': [
-            ("An animal in the doorway is not seen", 'door_does_not_close_on_a_body', 'FAIL',
-             r"^the animal stood there from tick \d+ to \d+; shut 1 ticks later; "),
-            ("The doors are left as they are at the stop", 'door_closed_when_the_body_goes', 'FAIL',
-             r"^left at tick \d+, shut 1[0-4] ticks later; opened again at tick \d+, open after the stop: yes; "),
-            ("A throw in the question goes on", 'follow_leaves_a_door_shut_whose_question_throws', 'FAIL',
-             r"^cannot stage: 2 bodies made by tick \d+, lines .*its tick threw"),
+            ("A leave lets the dead body be", 'session_owner_leaves_in_its_return_and_joins_again', 'FAIL',
+             r"^its owner left at tick \d+: bodies in the world 1 \(0\), its id held yes \(no\) \(not as expected\)"),
+            ("A stop lets the dead body be", 'session_stops_in_its_return', 'FAIL',
+             r"^stopped at tick \d+: bodies in the world 1 \(0\) \(not as expected\)"),
         ],
     },
 }
