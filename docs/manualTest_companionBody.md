@@ -11,7 +11,8 @@ What a person has to check by joining a server with an unmodded Minecraft client
 ## Where it stands
 
 Latest build played: `8e0936f4` (2027-01-01, on Paper 26.3 by an AI agent at the screen, run 7 of the run log): MOV-05
-and CMB-05 were replayed. Before it, `5f74cac9` (the same day, run 6): 10 cases, those two among them. Latest build with results from a person: `1e04297` (2026-12-09, on a
+and CMB-05 were replayed. Before it, `5f74cac9` (the same day, run 6): 10 cases, those two among them.
+Latest build with results from a person: `1e04297` (2026-12-09, on a
 copy of the played world, run 5 of the run log), where SES-01, SES-07, SES-08 and SES-12, decision 38's arrival on
 joining, were played and passed. Before it, `99941b4` (session I, 2026-12-06, on a played world), the code that was
 merged. That build holds the fixes made after `fcac741` (the last two paragraphs before the counts); session I ran the
