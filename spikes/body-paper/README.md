@@ -182,9 +182,8 @@ The first row that applies is the answer, printed as one line. For each commit o
 4. Start the test server again as before, and check the build it runs: `/version Hallonia`, or `HALLONIA|build|` in its
    log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the
    server and redeploy. The script's own check reads the same stamp from the installed jar, so this step now only
-   confirms what the server loaded; what it still cannot catch is a file changed after the build was set up, as the
-   stamp is read once ([TD-10](../../docs/known-issues.md), window 1: that is detected by the rule's second answer only
-   while the change is still uncommitted, and is not prevented). Shown on `ba41a2a` (2026-12-26), for the script as it
+   confirms what the server loaded. A file of this folder changed during the build cannot reach the jar, because the
+   build runs in its own detached worktree ([TD-10](../../docs/known-issues.md), window 1). Shown on `ba41a2a` (2026-12-26), for the script as it
    was then (`redeploy.sh` was rewritten on 2026-12-27 and the run has not been repeated on it): a real `redeploy.sh`
    install into an empty scratch folder passed, and a refusal with the installed jar changed just before the check
    removed it and stopped the script. Not shown: starting the target server and reading its loaded version, and a real
