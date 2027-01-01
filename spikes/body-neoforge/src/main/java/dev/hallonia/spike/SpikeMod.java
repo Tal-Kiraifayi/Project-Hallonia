@@ -71,15 +71,15 @@ import org.slf4j.Logger;
  *     ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
- * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
- *     has no /companion command; one would be a Brigadier command, and ask would take its words as a greedy string
+ * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). It would
+ *     be a word more of the mod's Brigadier command ({@link CompanionCommands}) and take its words as a greedy string
  *     argument.
  * @platform.neoforge ai-loop-decision-log: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). A mod has
  *     no plugin data folder; the day files would go in a folder of the mod's own under the server folder, written the
  *     same way, as the core makes every line.
- * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
- *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
- *     typed order reaches, on the server thread the server's executor hands work to.
+ * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod's typed
+ *     orders, follow and hold, reach the companion by SessionCompanion#order; the AI's would do the same, on the server
+ *     thread the server's executor hands work to.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {
@@ -119,9 +119,9 @@ public final class SpikeMod {
 
     /**
      * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and on their
-     * companions, what of a saved pack could not be read, the monsters' hunting goal and the mannequin's attack damage,
-     * which a companion's strike reads, and nothing else. It says that it has started once the server has, as only then
-     * the attack damage can be read back.
+     * companions, their two commands, what a dispenser puts on a companion, what of a saved pack could not be read, the
+     * monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and nothing else. It
+     * says that it has started once the server has, as only then the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
         registerBodyEntry();
@@ -144,6 +144,8 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
                 doors::onClick);
         NeoForge.EVENT_BUS.addListener(packs::onRightClick);
+        NeoForge.EVENT_BUS.addListener(packs::onPutOn);
+        NeoForge.EVENT_BUS.addListener(new CompanionCommands(events.session()::companionOf)::onRegister);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, ServerTickEvent.Post.class,
                 tick -> packs.tellWhatCouldNotBeRead());
         NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
@@ -155,7 +157,9 @@ public final class SpikeMod {
         LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule, and the goal"
                 + " that has monsters hunt a companion), command (a summon with the companion's tag refused before it"
                 + " runs), player logged in, player logged out, server tick post, server stopping, right click block"
-                + " (which doors an owner opens) and entity interact (an owner opens their companion's pack);"
+                + " (which doors an owner opens), entity interact (an owner opens their companion's pack), vanilla game"
+                + " event (armour a dispenser puts on a companion goes into its pack) and register commands (/companion"
+                + " follow and /companion hold);"
                 + " a player who joins gets one companion, Ranger; {}",
                 attackDamageReadBack());
     }

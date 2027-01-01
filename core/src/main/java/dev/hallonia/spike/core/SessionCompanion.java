@@ -14,7 +14,9 @@ import java.util.function.Supplier;
  * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}), and fights once it
  * was given its part in that ({@link #fights}), and wears what its pack holds once it was given one ({@link #carries}).
  * It is hungry, heals and eats once it was given what to eat ({@link #eats}); until then it may always sprint, and a
- * strike costs it nothing. It answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's
+ * strike costs it nothing. Its owner can have it follow or hold ({@link #order}).
+ *
+ * <p>Killed, it comes back by itself ({@link Respawn}): at its owner's
  * home, or beside an owner who is away from it. Until then the dead body stays referenced and its id held, and the
  * next body is made only once that one is taken out, so there are never two; the owner's leaving, a throw that takes
  * the companion out and the server's stop end the return. A companion whose tick keeps throwing is given a new body
@@ -276,9 +278,17 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         return presence.body();
     }
 
-    /** Follow or hold, from now on. No command gives it in the session yet: the mod's checks do. */
+    /**
+     * Follow or hold, from now on: kept over its death, a new body and a replacement. Its owner's leaving ends it: the
+     * companion of their next join follows. An order of its owner's is asked about first ({@link #whyNoOrderIsTaken}).
+     */
     public void order(Stance.Order newOrder) {
         stance.obeyed(newOrder);
+    }
+
+    /** What its owner is told when it takes no order now; empty if it takes one. */
+    public Optional<String> whyNoOrderIsTaken() {
+        return presence.whyNoOrderIsTaken();
     }
 
     /** Its body's steering, for the checks; empty before its first body. Like its body, a new one with each. */

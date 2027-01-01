@@ -96,6 +96,24 @@ class CompanionSessionReturnTest {
                 () -> assertEquals(List.of(WELCOME, KILLED, BACK), owner.told()));
     }
 
+    /** Given while it is dead, as on Paper (N4): its owner far from the bed it comes back at, it stands there. */
+    @Test
+    void anOrderToHoldGivenWhileItIsDeadIsKeptOverTheReturn() {
+        deadFor(MEANWHILE);
+        SessionCompanion<FakeBody> companion = session.companionOf(ID).orElseThrow();
+        assertEquals(Optional.empty(), companion.whyNoOrderIsTaken(), "it takes the order");
+        companion.order(Stance.Order.HOLD);
+        tickTimes(THE_REST);
+        assertEquals(2, made.size(), "the scene: it is back");
+        made.getLast().lives();
+        tickTimes(1);
+        assertEquals(Optional.empty(), made.getLast().walks, "on hold");
+        companion.order(Stance.Order.FOLLOW);
+        made.getLast().lives();
+        tickTimes(1);
+        assertTrue(made.getLast().walks.isPresent(), "following, 10 blocks from its owner");
+    }
+
     @Test
     void killedAgainItComesBackAgain() {
         deadFor(BACK_AFTER);

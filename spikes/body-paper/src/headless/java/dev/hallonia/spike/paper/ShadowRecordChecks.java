@@ -349,9 +349,9 @@ final class ShadowRecordChecks {
             SpikePlugin plugin = RealPlayerChecks.plugin();
             DemoMode made = demoOf(plugin);
             demo = made;
-            // The window's listeners are the plugin's own, from the same call its start registers them by.
+            // The pack's listeners are the plugin's own, from the same call its start registers them by.
             List<Listener> listeners = new ArrayList<>(List.of(made, made.requests()));
-            listeners.addAll(made.windowListeners());
+            listeners.addAll(made.packListeners());
             // Each of these hears the events of this check's own login only: the checks run side by side.
             listeners.forEach(this::hear);
             BukkitTask ticking = Bukkit.getScheduler().runTaskTimer(plugin, made::tick, 1L, 1L);
