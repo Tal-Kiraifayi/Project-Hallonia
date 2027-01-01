@@ -31,8 +31,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 /**
  * What a companion of the mod's session fights, and how it strikes. The first six have the names, scenes and bounds of
  * the Paper plugin's checks; the others are the mod's own. Every number a check asks for is written out here, so that a
- * retuned rule fails it. What a mob is after is set by the scene but in {@code demo_fight}; what the game does to a bare
- * body is asked in {@link BareBodyFightChecks}.
+ * retuned rule fails it. What a mob is after is set by the scene but in {@code demo_fight}; what the game does to a
+ * bare body is asked in {@link BareBodyFightChecks}.
  *
  * @platform.neoforge defend-pets-checks: TamableAnimal#setTame, setOwnerReference with a player's id and
  *     setOrderedToSit, and Mob#setTarget on a zombie with its AI off. Not run yet: Hypothesis.

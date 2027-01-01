@@ -98,8 +98,8 @@ final class BareBodyFightChecks {
 
         @Override
         public String claim() {
-            return "With no rule of the mod's, a mannequin that raises a shield takes nothing from a hit in front of it,"
-                    + " and damage from behind or with the shield down";
+            return "With no rule of the mod's, a mannequin that raises a shield takes nothing from a hit in front"
+                    + " of it, and damage from behind or with the shield down";
         }
 
         @Override
@@ -394,8 +394,8 @@ final class BareBodyFightChecks {
         @Override
         public String claim() {
             return "A zombie spawned as the world spawns one, with the mod's hunting listener on the bus and nothing"
-                    + " attached by the check, takes a companion's body as its target and not a nearer mannequin that is"
-                    + " no companion, walks at least 2.0 blocks nearer it and hits it";
+                    + " attached by the check, takes a companion's body as its target and not a nearer mannequin that"
+                    + " is no companion, walks at least 2.0 blocks nearer it and hits it";
         }
 
         @Override
@@ -442,8 +442,8 @@ final class BareBodyFightChecks {
         private Outcome judged(Arena arena, int tick) {
             answers.record(fmt("hunting goal on it as it entered the level %s", yesNo(goalOnEntering)), goalOnEntering);
             answers.record(fmt("targeted the body at tick %d (not never, -1)", targetedAt), targetedAt >= 0);
-            answers.record(fmt("by tick %d hit for %.2f (more than 0), %.2f blocks off when spawned and %.2f when it hit"
-                    + " (at least %.1f nearer)", tick, hit, spawnDistance, hitDistance, LEAST_CLOSING),
+            answers.record(fmt("by tick %d hit for %.2f (more than 0), %.2f blocks off when spawned and %.2f when it"
+                    + " hit (at least %.1f nearer)", tick, hit, spawnDistance, hitDistance, LEAST_CLOSING),
                     hit > 0.0F && spawnDistance - hitDistance >= LEAST_CLOSING);
             answers.record(fmt("the other mannequin hurt %s (no)", yesNo(isHurt(noCompanion))), !isHurt(noCompanion));
             answers.note(fmt("baby %s, riding %s", yesNo(zombie.isBaby()), zombie.getVehicle()));
@@ -453,8 +453,8 @@ final class BareBodyFightChecks {
         /** No hit in time: the distance of the hit stays -1, so what follows from it is no answer. */
         @Override
         public Outcome onTimeout(Arena arena) {
-            answers.record(fmt("no hit in %d ticks, hunting goal on it %s, targeted the body at tick %d, after the other"
-                    + " mannequin now %s", LIMIT, yesNo(goalOnEntering), targetedAt,
+            answers.record(fmt("no hit in %d ticks, hunting goal on it %s, targeted the body at tick %d, after the"
+                    + " other mannequin now %s", LIMIT, yesNo(goalOnEntering), targetedAt,
                     yesNo(zombie.getTarget() == noCompanion)), false);
             return finish(arena.level);
         }
