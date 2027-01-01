@@ -176,6 +176,18 @@ final class ServerTimeMobsRun {
             samples.add(current);
             current = null;
         }
+        endSegmentWhenDone();
+    }
+
+    /** A segment ends after its last tick is among its samples: ended earlier, that tick would count for the next. */
+    private void endSegmentWhenDone() {
+        if (finished || !arenaReady || draining) {
+            return;
+        }
+        Segment segment = plan.get(segmentIndex);
+        if (age == segment.settle() + segment.measured()) {
+            end(segment);
+        }
     }
 
     private void step(MinecraftServer server) {
@@ -212,9 +224,6 @@ final class ServerTimeMobsRun {
             return;
         }
         measure(segment);
-        if (age == segment.settle() + segment.measured()) {
-            end(segment);
-        }
     }
 
     // ---- the arena and the scene ----
