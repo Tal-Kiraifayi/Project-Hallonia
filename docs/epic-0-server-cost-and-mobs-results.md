@@ -66,4 +66,76 @@ Seven of the eight are named above for NeoForge from five runs made now. The pha
 
 ## The server's cost with 200 mobs (S0.5.4)
 
-Not yet measured.
+The criterion, from the design: "Tick time is recorded on each platform with 200 mobs of one goal-based type that
+carries the extra target rule (spike 4), near one companion, for 5 minutes: the mean and the 95th percentile, with the
+rule and without it. The mob type and the place are written in the result. No pass line in Epic 0; a threshold is
+proposed at the gate (S0.7.2)."
+
+**Status: Hypothesis. The run is built and has not been run: no number is given here, and none may be given until it has
+been.** Paper only. NeoForge is **not built**: the scene and the run are Paper's, and the criterion's "each platform"
+is not met until the mod has its own.
+
+### What is measured, and where
+
+| Element | Choice |
+|---|---|
+| Mob type | Zombie: a goal-based type (it picks its target with goals), and one the demo gives the rule to |
+| The extra target rule | The plugin's `HuntCompanionGoal`, the goal `MobHunting` gives a hostile mob that enters the world |
+| The place | The check arena's floor, 31 by 13 blocks, walled round and roofed, so no zombie leaves it or burns |
+| Layout | 200 zombies, 20 to a row in 10 rows, 1.5 blocks apart along a row and 1 between rows; the companion in the middle, the farthest zombie 15.3 blocks from it |
+| Near | Within 20 blocks of the companion, in every tick (the zombie's follow range is 35 in the game's code; the run writes the one it read) |
+| Time | 5 minutes: a block of 6,000 ticks at 20 ticks a second, after 100 ticks to settle |
+| The number | The server's whole tick in ms (`ServerTickEndEvent`, the clock of the server-time runs), mean and 95th percentile |
+
+### The method
+
+It is the server-time run of [step 2](server-time-measurement-design.md#5a-step-2-built-in-pull-request-444), extended
+with one scene, not a second way of measuring (design, [section 5c](server-time-measurement-design.md)).
+- **Two sides, one difference.** Side "rule": each zombie gets `HuntCompanionGoal`. Side "norule": nothing. The world,
+  the place, the layout, the companion, the warm-up, the clock and the counting are the same.
+- **The companion ticks on both sides.** It is the same server with the same companion; only the mobs' rule differs. The
+  companion's health is put back every tick and the zombies cannot be hurt (fixtures, so that 200 mobs stay 200 and the
+  companion stays); this is the same on both sides.
+- **Order and repetition.** One job is one start of the server: one warm-up block for each side (1,200 ticks, rule then
+  norule, thrown away), the clock test, then four blocks of 6,000 ticks, rule, norule, norule, rule in odd jobs and
+  the reverse in even ones (jobs 5 to 8 the other way round, as in step 1). Six jobs: 12 blocks of each side, 60
+  minutes of each.
+- **The seed.** The world is a new flat world in each job, and the layout has no random part. The zombies' own random
+  choices (where they wander, when they turn) are the game's and are **not** fixed by anything here: "the same seed"
+  fixes the world and the layout, not the mobs' dice. The repetitions are what shows that noise.
+- **Guards, on every tick of every block (a run that fails one is INVALID and no figure of it is quoted):** 200 mobs
+  alive and within 20 blocks; the companion alive and there; its body growing one tick older; on side "rule" all 200
+  carry the rule (found by its key in `MobGoals#getAllGoals`) and some mob has the body as target; on side "norule" no
+  mob carries it and none has the body as target; no fault line; the clock test; all six jobs.
+- **What the judge prints:** for each side the mean and the 95th percentile of all ticks (rank rule: the value at rank
+  0.95 times the count, rounded up), the range and the sample standard deviation of the blocks' means and of their
+  95th percentiles, the difference between the sides, the difference job by job, and a table of every block. It sets no
+  pass line.
+- **The scene's own watching** (counting the 200 zombies each tick) runs inside the whole tick on both sides alike. The
+  judge prints its median for each block ("Watching") so that it can be weighed; nothing is taken off.
+
+### Starting it (the PO alone starts runs)
+
+- **Cost:** 6 jobs of one start each, and one job to judge: 7 GitHub jobs. Each job has 27,000 ticks (2,400 of
+  warm-up, 200 of clock test, 24,400 in four blocks with their settling), 22.5 minutes at 20 ticks a second, and
+  about 28 with the build and the start: 6 x 28 = about 170 minutes of runner time and about 1 more for the judge.
+  Hypothesis: the run has not been timed; step 2's 27,800 ticks took about 26 minutes with the server's start.
+- **A short rehearsal first** (one 600-tick block of each side, no figures): from `spikes/body-paper`,
+  `./gradlew headlessRun -PserverTime=1 -PserverTimeMobs -PserverTimeRehearsal`, then
+  `python spikes/server_time_mobs.py --rehearsal spikes/body-paper/server/server-time-mobs.tsv`. About 3 minutes
+  of server time.
+- **The counted run:** the workflow `.github/workflows/server-time-mobs-trial.yml` of the branch
+  `trial/server-time-mobs` starts on a push of that branch by the owner's account, measures the commit named in its
+  `MEASURED`, and ends with the judge's report in the job summary. Each job runs
+  `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
+- **Unbuilt until CI says so:** the Java of this run was written without a compiler on the PC that wrote it. CI compiles
+  it; the first run may show a mistake the rehearsal is there to find.
+
+### Result
+
+Not yet measured. The table below is filled in from the judge's report and nothing else.
+
+| Side | Mean (ms) | 95th percentile (ms) | Spread over blocks | Valid blocks |
+|---|---|---|---|---|
+| With the rule | not measured | not measured | not measured | not measured |
+| Without the rule | not measured | not measured | not measured | not measured |
