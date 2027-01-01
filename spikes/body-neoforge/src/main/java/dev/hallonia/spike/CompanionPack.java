@@ -31,8 +31,8 @@ import net.neoforged.neoforge.attachment.AttachmentType;
  * @platform.neoforge stored-record: An AttachmentType on the player, with a codec as its serializer, copyOnDeath, and a
  *     copyHandler that hands the same object on, as the player it comes from is gone. The game writes it with the
  *     player's file (Entity#saveWithoutId). It holds the pack, the companion's food, saturation and health, and what
- *     it has beside the pack ({@link StoredCondition}); where the companion stood is not stored. Read in the 26.3 source, not run yet: Hypothesis (pack_kept_over_a_restart,
- *     pack_kept_over_its_owners_death, hunger_kept_over_a_restart).
+ *     it has beside the pack ({@link StoredCondition}); where the companion stood is not stored. Read in the
+ *     26.3 source, not run yet: Hypothesis (pack_kept_over_a_restart, pack_kept_over_its_owners_death, hunger_kept_over_a_restart).
  */
 final class CompanionPack extends SimpleContainer {
     /**

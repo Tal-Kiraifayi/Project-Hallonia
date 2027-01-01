@@ -21,8 +21,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
  * Gives each companion the session tells of its owner's pack to wear and to eat from, with the hunger and health that
- * are stored with it, and opens the pack's screen at its owner's right click. The pack is its owner's ({@link ModOwner#pack}) and is asked for each time, so a new login of theirs is
- * answered with what that login holds.
+ * are stored with it, and opens the pack's screen at its owner's right click. The pack is its owner's ({@link ModOwner#pack}) and
+ * is asked for each time, so a new login of theirs is answered with what that login holds.
  *
  * @platform.neoforge pack-opens: PlayerInteractEvent.EntityInteract, cancelled for an owner's main hand on their own
  *     companion's body, and ServerPlayer#openMenu. Anyone else's click is left to the game, which does nothing with a

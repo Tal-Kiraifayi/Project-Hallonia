@@ -42,8 +42,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
  * @platform.neoforge tick-parts: The parts of the session's companion's tick (the core's TickParts) are the fight's
  *     cooldown, its hunger, the touch of cubes, the look round for an attacker, the fight or following, a meal (not
- *     counted toward a new body, as it has its own limit), and the pose: what one throws is kept to the end of the tick and leaves it, to be logged and told once by the session, as any
- *     other. It has no errand to stop. Tested with the pose alone headless 2026-12-24
+ *     counted toward a new body, as it has its own limit), and the pose: what one throws is kept to the end of the
+ *     tick and leaves it, to be logged and told once by the session, as any other. It has no errand to stop. Tested with the pose alone headless 2026-12-24
  *     (session_companion_that_keeps_failing_gets_a_new_body); the core's unit tests hold the rule.
  * @platform.neoforge body-reset: A tick in which a part threw counts one toward the core's BodyReset, the same rule
  *     Paper runs. At 100 in a row the companion is given a new body where it stands (BodyPresence#remakeInPlace): the
