@@ -64,6 +64,10 @@ final class PackScreens implements Listener {
         this.requests = requests;
     }
 
+    /**
+     * @platform.paper pack-opens: PlayerInteractEntityEvent, cancelled for an owner's main hand on their own
+     *     companion's body, and Player#openInventory. Seen in a client.
+     */
     @EventHandler
     public void onRightClick(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Mannequin clicked)) {
@@ -366,7 +370,6 @@ final class PackScreens implements Listener {
      *     window's top inventory: the cursor (a place or a swap with the cursor) or, for a shift-click in the owner's
      *     own inventory, the clicked item. Tested in a local full
      *     run at ff9f3a9c (2026-12-27): door_asks_where_the_item_goes passes; the clicks themselves have no check.
-     * @platform.neoforge pack-door: Not built.
      */
     private static boolean refusesWhatComesIn(InventoryClickEvent event, CompanionPack pack, boolean inPack) {
         if (inPack && CompanionPack.isMarker(event.getCurrentItem())) {

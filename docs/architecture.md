@@ -1816,9 +1816,12 @@ Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/e
 
 The hunger rules are in core and follow the game's rules for a player: `Hunger` holds food level, saturation and
 exhaustion and has a `tick`. `HungerRules` holds the constants, `HungerExertion` the cost of each action,
-`HungerDifficulty` the starvation limit per difficulty, `HungerAppetite` when to eat. The paper side feeds the rules:
-`HungerUpkeep` charges the body's movement, jumps and hits and applies healing and starvation to its health. `Meal` eats
-from the pack. `CompanionPack.showHunger` draws the food level into the pack screen.
+`HungerDifficulty` the starvation limit per difficulty, `HungerAppetite` when to eat. Core classes feed the rules on
+both platforms: `HungerUpkeep` charges the body's movement and jumps and applies healing and starvation to its health,
+`HealthWatch` charges the hits, `Meal` eats from the pack, and `HungerGauge` has the words of the gauge. They ask the
+ports `HungryBody`, `Eater`, `Larder` and `Foods`. Paper's `HungerUpkeep` and `Meal`, drawn below, answer them for the
+plugin, and its `CompanionPack.showHunger` draws the gauge. On the mod `Nourishment` (core) holds the parts together for
+a `SessionCompanion`, and `HungryMannequin`, `PackLarder`, `FoodItems`, `FoodGauge` and `StoredCondition` answer.
 
 ```mermaid
 classDiagram
@@ -2352,12 +2355,14 @@ topics seen in those files):
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: built for doors only, in `LevelDoors`) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
-| `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
-| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 4, 2, 2, 8, 1, 3, 5 | `respawn-point`, `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`; `respawn-point` tested headless, GitHub run 53079240361), see the tags in each file |
+| `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 7, 2, 2, 2 | see the tags in each file; what is the same on both platforms is in the core's classes of the same names |
+| `HungryMannequin`, `FoodItems` (NeoForge) | 7, 2 | `hunger-movement`, `hunger-jump`, `hunger-effect`, `hunger-hit-cost`, `hunger-health`, `hunger-world-rules`, `eating`, `food-values`, `food-remainder`: built, and tested headless in GitHub run 53094152712 but for `hunger-jump`, the world's rules (difficulty and natural regeneration are not varied) and starving |
+| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 6, 4, 2, 2, 8, 1, 3, 5 | `respawn-point`, `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`; `respawn-point` tested headless, GitHub run 53079240361), see the tags in each file |
 | `CompanionPlugin` | 6 | `start-mode`, `per-tick`, `scan-turn`, `way-turn` (NeoForge: `per-tick` built, `way-turn` built in `RunningServer`, not tested headless; the others Not built) |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: only `stand-in-player`, in `DoorChecks`), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `WorldReturn` | 6, 4 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded`, `owner-dimension`, `world-spawn` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; the return after a death built in `LevelReturn`, tested headless, GitHub run 53079240361; operator rights and the settings file Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (built, tested headless, GitHub run 53079240361), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack and the skin, in `DemoCompanion`; the hunger on both, on the mod a Hypothesis: only a unit test of the core hands it over, no server check does), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (built, tested headless, GitHub run 53079240361), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
+| `CompanionPack`, `PackMenu`, `PackDoor`, `CompanionPacks` (NeoForge) | 2, 2, 2, 1 | `stored-record` and `set-aside` (Paper: `PlayerRecord`), `pack-screen`, `hunger-gauge` (Paper: `CompanionPack` for both), `pack-opens` and `pack-door` (Paper: `PackScreens`), `item-bytes` (Paper: `ItemBytes`): built, and tested headless in GitHub run 53094152712 with stand-in players; what a client draws is not seen |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 15, 11 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, and `companion-ask` notes, Not built |

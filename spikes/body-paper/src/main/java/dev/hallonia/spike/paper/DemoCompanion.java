@@ -862,19 +862,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return meal.inHand();
     }
 
-    /**
-     * Its health for the stored record: the body's while it lives, what is kept for its next body while it has none
-     * (read without using it up); empty: full, as for a body to come after its death (the record's page, section 2).
-     */
+    /** {@link BodyPresence#healthToStore}. */
     OptionalDouble healthToStore() {
-        if (presence.presence() == Presence.DEAD) {
-            return OptionalDouble.empty();
-        }
-        Mannequin body = body();
-        if (body != null && body.isValid() && !body.isDead()) {
-            return OptionalDouble.of(body.getHealth());
-        }
-        return presence.keptHealth();
+        return presence.healthToStore();
     }
 
     /**

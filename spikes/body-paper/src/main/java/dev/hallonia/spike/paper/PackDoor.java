@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.PackDoorLines;
 import dev.hallonia.spike.core.RecordBound;
 import dev.hallonia.spike.paper.items.ItemBytes;
 import dev.hallonia.spike.paper.items.Items;
@@ -55,7 +56,7 @@ final class PackDoor {
 
     /**
      * See {@link OwnerRecord#refusal}. What it reads may throw: whoever asks says what that means for the item. The
-     * line of a stack that is too heavy is Confirmed (the owner, 2026-12-28); the wording of the other two is Proposed.
+     * lines are the core's ({@link PackDoorLines}).
      */
     String refusal(DemoCompanion companion, List<ItemStack> incoming, List<ItemStack> displaced,
                    CompanionPack.Door.Move move) {
@@ -69,14 +70,10 @@ final class PackDoor {
             delta = move == CompanionPack.Door.Move.CLICK ? rowsOf(incoming) - countedRowsOf(displaced)
                     : growthOfAdding(companion, incoming, move);
         } catch (RuntimeException cannot) {
-            return first + " cannot be saved, so it is not taken in.";
+            return PackDoorLines.cannotBeSaved(first);
         }
-        return switch (RecordBound.doorAnswers(before, before + delta, kept.get(), bound)) {
-            case TAKES -> null;
-            case TOO_HEAVY -> first + " is too heavy to keep safely in the pack, so it is not taken in.";
-            case KEPT_FILLS_IT -> companion.name()
-                    + " still keeps things this server can't read, so there is no room for this.";
-        };
+        return PackDoorLines.refusal(RecordBound.doorAnswers(before, before + delta, kept.get(), bound),
+                companion.name(), first).orElse(null);
     }
 
     /**

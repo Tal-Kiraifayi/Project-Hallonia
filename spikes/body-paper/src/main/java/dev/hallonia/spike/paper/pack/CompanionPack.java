@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.HungerGauge;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
@@ -15,13 +17,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -47,11 +47,8 @@ import org.bukkit.persistence.PersistentDataType;
  *
  * @platform.paper hunger-gauge: A marker item in the pack screen, renamed and recounted when the food level
  *     changes. Tested for the item; not yet seen in a client.
- * @platform.neoforge hunger-gauge: The same slot in the chest menu's container. Not built.
  * @platform.paper pack-screen: Bukkit.createInventory with this class as the holder; clicks arrive as
  *     inventory events (see DemoMode). Seen in a client.
- * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
- *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
  * @platform.paper starting-kit: The pack gives the six items (giveIronKit; what was in those slots goes to the pack,
  *     the owner or the ground first) and the body wears them from the pack: one
@@ -59,28 +56,37 @@ import org.bukkit.persistence.PersistentDataType;
  *     them, with its rations: one that takes the place of another has only what the other had.
  */
 public final class CompanionPack implements InventoryHolder {
-    /** The worn and held slots, in the order they sit in the bottom row. */
+    /** The worn and held slots of {@link PackRules}, each with the body's slot it dresses. */
     private enum Worn {
-        HELMET(36, EquipmentSlot.HEAD, "Helmet"),
-        CHESTPLATE(37, EquipmentSlot.CHEST, "Chestplate"),
-        LEGGINGS(38, EquipmentSlot.LEGS, "Leggings"),
-        BOOTS(39, EquipmentSlot.FEET, "Boots"),
-        MAIN_HAND(40, EquipmentSlot.HAND, "Main hand"),
-        OFF_HAND(41, EquipmentSlot.OFF_HAND, "Off hand");
+        HELMET(PackRules.Worn.HELMET, EquipmentSlot.HEAD),
+        CHESTPLATE(PackRules.Worn.CHESTPLATE, EquipmentSlot.CHEST),
+        LEGGINGS(PackRules.Worn.LEGGINGS, EquipmentSlot.LEGS),
+        BOOTS(PackRules.Worn.BOOTS, EquipmentSlot.FEET),
+        MAIN_HAND(PackRules.Worn.MAIN_HAND, EquipmentSlot.HAND),
+        OFF_HAND(PackRules.Worn.OFF_HAND, EquipmentSlot.OFF_HAND);
 
+        private final PackRules.Worn rule;
         private final int index;
         private final EquipmentSlot slot;
         private final String label;
 
-        Worn(int index, EquipmentSlot slot, String label) {
-            this.index = index;
+        Worn(PackRules.Worn rule, EquipmentSlot slot) {
+            this.rule = rule;
+            this.index = rule.index();
             this.slot = slot;
-            this.label = label;
+            this.label = rule.label();
         }
 
-        /** Either hand holds anything; an armour slot takes only what a player could wear there. */
         boolean accepts(ItemStack item) {
-            return this == MAIN_HAND || this == OFF_HAND || item.getType().getEquipmentSlot() == slot;
+            return rule.accepts(isMadeFor(item));
+        }
+
+        private boolean isMadeFor(ItemStack item) {
+            return item.getType().getEquipmentSlot() == slot;
+        }
+
+        static Worn of(PackRules.Worn rule) {
+            return at(rule.index());
         }
 
         static Worn at(int index) {
@@ -111,12 +117,10 @@ public final class CompanionPack implements InventoryHolder {
         String refusal(List<ItemStack> incoming, List<ItemStack> displaced, Move move);
     }
 
-    private static final int SIZE = 45;
+    private static final int SIZE = PackRules.SIZE;
     /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
-    public static final int STORAGE_SLOTS = 36;
-    private static final int RATION_PIECES = 8;
-    private static final List<Integer> FILLER_SLOTS = List.of(42, 43);
-    public static final int HUNGER_GAUGE_SLOT = 44;
+    public static final int STORAGE_SLOTS = PackRules.STORAGE_SLOTS;
+    public static final int HUNGER_GAUGE_SLOT = PackRules.HUNGER_GAUGE_SLOT;
     private static final NamespacedKey MARKER = new NamespacedKey("hallonia", "marker");
     /** The key of the earlier test builds: a filler item saved under it is still a filler item. */
     private static final NamespacedKey EARLIER_MARKER = new NamespacedKey("hallonia_spike", "marker");
@@ -126,7 +130,7 @@ public final class CompanionPack implements InventoryHolder {
     }
 
     /** The slots that hold what the companion has: the carried rows and the worn row, not the fillers or the gauge. */
-    public static final List<Integer> CARRIED_SLOTS = IntStream.range(0, Worn.OFF_HAND.index + 1).boxed().toList();
+    public static final List<Integer> CARRIED_SLOTS = PackRules.CARRIED_SLOTS;
 
     private final Inventory inventory;
     private final ItemMoves moves = new ItemMoves();
@@ -146,9 +150,9 @@ public final class CompanionPack implements InventoryHolder {
 
     /** For the checks only: its inventory is what {@code standIn} makes of the real one, so that one can throw. */
     public CompanionPack(String companionName, UnaryOperator<Inventory> standIn) {
-        inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack")));
-        ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
-        FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
+        inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(PackRules.title(companionName))));
+        ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, PackRules.FILLER_LABEL);
+        PackRules.FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
         showHunger(HungerRules.MAX_FOOD, HungerRules.START_SATURATION, false);
         markEmptySlots();
     }
@@ -543,7 +547,7 @@ public final class CompanionPack implements InventoryHolder {
     /** Bread to eat when hurt, unless the pack already has some. */
     public void giveRations() {
         if (!inventory.contains(Material.BREAD)) {
-            takeIn(new ItemStack(Material.BREAD, RATION_PIECES));
+            takeIn(new ItemStack(Material.BREAD, PackRules.RATION_PIECES));
         }
     }
 
@@ -553,7 +557,6 @@ public final class CompanionPack implements InventoryHolder {
      *
      * @platform.paper food-values: item.getData(DataComponentTypes.FOOD) gives the item's own nutrition,
      *     saturation and "can always eat". Tested.
-     * @platform.neoforge food-values: stack.get(DataComponents.FOOD), the same record. Not built.
      */
     ItemStack firstFood(Predicate<ItemStack> wanted) {
         for (int slot = 0; slot < STORAGE_SLOTS; slot++) {
@@ -572,12 +575,11 @@ public final class CompanionPack implements InventoryHolder {
             return;
         }
         gaugeShown = reading;
-        String name = String.format(Locale.ROOT, "Food %d of %d", foodLevel, HungerRules.MAX_FOOD);
-        String detail = String.format(Locale.ROOT, "Saturation %.1f%s%s", saturation,
-                foodLevel <= HungerRules.SPRINT_LEVEL ? ", too hungry to sprint" : "", hungerEffect ? ", Hunger effect" : "");
-        ItemStack gauge = marker(hungerEffect ? Material.ROTTEN_FLESH : Material.COOKED_CHICKEN, name);
+        String detail = HungerGauge.detail(foodLevel, saturation, hungerEffect);
+        ItemStack gauge = marker(hungerEffect ? Material.ROTTEN_FLESH : Material.COOKED_CHICKEN,
+                HungerGauge.name(foodLevel));
         gauge.editMeta(meta -> meta.lore(List.of(Component.text(detail))));
-        gauge.setAmount(Math.max(1, foodLevel));
+        gauge.setAmount(HungerGauge.pieces(foodLevel));
         inventory.setItem(HUNGER_GAUGE_SLOT, gauge);
     }
 
@@ -591,13 +593,8 @@ public final class CompanionPack implements InventoryHolder {
     }
 
     private Worn freeArmourSlotFor(ItemStack item) {
-        for (Worn worn : Worn.values()) {
-            boolean ownSlot = worn != Worn.MAIN_HAND && item.getType().getEquipmentSlot() == worn.slot;
-            if (ownSlot && isFree(worn)) {
-                return worn;
-            }
-        }
-        return null;
+        return PackRules.wornByAShiftClick(rule -> Worn.of(rule).isMadeFor(item), rule -> isFree(Worn.of(rule)))
+                .map(Worn::of).orElse(null);
     }
 
     private boolean isFree(Worn worn) {
@@ -615,7 +612,7 @@ public final class CompanionPack implements InventoryHolder {
     }
 
     private static ItemStack emptyMarker(Worn worn) {
-        return marker(Material.LIGHT_GRAY_STAINED_GLASS_PANE, worn.label + " (empty)");
+        return marker(Material.LIGHT_GRAY_STAINED_GLASS_PANE, worn.rule.emptyLabel());
     }
 
     private static ItemStack marker(Material material, String name) {

@@ -62,7 +62,7 @@ After a loss, the next join makes a new companion: full health, new hunger, a ne
   is the one to keep: nothing lost, nothing doubled, the owner told.
 - [d] `DemoCompanion.java:724-734` (`lettingGo`) leaves the pack as it is, but for a meal's piece, which it puts
   back (731). That the dead body drops nothing of what
-  it wears is read for the mod (`IronKit.java:114-115`) and a Hypothesis on Paper; if it did, the next body,
+  it wears is read for the mod (`IronKit.java:114-115`) and Tested on it (`pack_kept_over_its_death`, GitHub run 53094152712: no item lying in the arena), and a Hypothesis on Paper; if it did, the next body,
   dressed from the pack, would wear the same items a second time.
 - [h] `Respawn.java:147-151`; full health, `KeptHealth.java:7-8`. [v] `KeptHealth.java:10-28`.
 - [t] The plugin's stop, `SpikePlugin.java:132-136` (headless source set), `DemoMode.java:363-371`,

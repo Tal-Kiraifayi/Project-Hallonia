@@ -14,7 +14,9 @@ import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.OwnerSeat;
+import dev.hallonia.spike.core.OwnersHands;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionWords;
@@ -31,6 +33,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
@@ -88,7 +91,12 @@ abstract class SessionCheck implements Check {
                     .orElseThrow();
             made.add(body);
             return Optional.of(body);
-        }, ground, IronKit::putOn, listener);
+        }, ground, onBodyMade(), listener);
+    }
+
+    /** What is done with each body made: the kit, unless the check's companions have a pack to wear it from. */
+    Consumer<MannequinBody> onBodyMade() {
+        return IronKit::putOn;
     }
 
     /**
@@ -233,6 +241,11 @@ abstract class SessionCheck implements Check {
         private Supplier<Optional<Home>> respawnPoint = Optional::empty;
         private int respawnPointReads;
         private Optional<UUID> knownBy = Optional.empty();
+        private CompanionPack pack = new CompanionPack();
+        private OwnersHands<ItemStack> hands = (piece, refused) -> {
+            refused.accept(piece);
+            return PutAwayLines.Place.KEPT;
+        };
 
         CheckOwner(Position at, List<String> lines) {
             this.at = at;
@@ -259,6 +272,16 @@ abstract class SessionCheck implements Check {
         /** The id the game knows them by: what bears it is taken for them, and what it tamed is theirs. */
         void isKnownBy(UUID id) {
             knownBy = Optional.of(id);
+        }
+
+        /** What their companion carries: an empty pack unless given one. */
+        void has(CompanionPack theirs) {
+            pack = theirs;
+        }
+
+        /** Who takes what their companion cannot keep: nobody unless given. */
+        void hasHands(OwnersHands<ItemStack> theirs) {
+            hands = theirs;
         }
 
         /** How often their respawn point was read, which in play may load its chunk. */
@@ -351,6 +374,18 @@ abstract class SessionCheck implements Check {
         public boolean hasId(UUID entityId) {
             ask();
             return knownBy.filter(entityId::equals).isPresent();
+        }
+
+        @Override
+        public PutAwayLines.Place take(ItemStack piece, Consumer<ItemStack> refused) {
+            ask();
+            return hands.take(piece, refused);
+        }
+
+        @Override
+        public CompanionPack pack() {
+            ask();
+            return pack;
         }
 
         @Override

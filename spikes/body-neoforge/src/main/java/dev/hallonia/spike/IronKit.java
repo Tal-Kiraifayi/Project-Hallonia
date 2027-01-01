@@ -1,39 +1,38 @@
 package dev.hallonia.spike;
 
-import net.minecraft.world.entity.EquipmentSlot;
+import dev.hallonia.spike.core.PackRules.Worn;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * The companion's starting kit, on every body the session makes for it: an iron helmet, chestplate, leggings and boots
- * on their four armour slots, an iron sword in the main hand and a shield in the off hand. One of each, as the game
- * makes it new: no enchantment, wear or name. The mod has no pack, so the kit is not stored anywhere: each new body is
- * given it again.
+ * A new companion's starting kit: an iron helmet, chestplate, leggings and boots, an iron sword for the main hand and a
+ * shield for the off hand. One of each, as the game makes it new: no enchantment, wear or name. In the play start it
+ * lies in a new companion's pack ({@link CompanionPack}), once, and the body wears what the pack holds. A check whose
+ * session has no packs puts it on each body itself ({@link #putOn}).
  *
  * @platform.neoforge equipment: LivingEntity#setItemSlot(EquipmentSlot, ItemStack) puts worn and held items on the
  *     mannequin. Tested headless on 26.3 for the four armour slots and the main hand (armour_reduces_damage,
  *     attack_damage_attribute); all six on a companion's body: session_companion_wears_the_iron_kit. A
  *     mannequin's worn items are not dropped on its death (Read, 26.3 source).
- * @platform.neoforge starting-kit: The six items are written here a second time, until the pack moves into the core
- *     (TD-29): the Paper plugin's pack gives them and puts them on the body from it. Held to these values by
- *     session_companion_wears_the_iron_kit, which writes its own six.
+ * @platform.neoforge starting-kit: The six items are written here a second time (TD-29): the core has no game types.
+ *     Held to these values by session_companion_wears_the_iron_kit and pack_of_a_new_companion, which write their own.
  */
 final class IronKit {
-    /** The six slots and what each wears or holds. */
+    /** The six worn slots and what lies in each. */
     private enum Piece {
-        HELMET(EquipmentSlot.HEAD, Items.IRON_HELMET),
-        CHESTPLATE(EquipmentSlot.CHEST, Items.IRON_CHESTPLATE),
-        LEGGINGS(EquipmentSlot.LEGS, Items.IRON_LEGGINGS),
-        BOOTS(EquipmentSlot.FEET, Items.IRON_BOOTS),
-        SWORD(EquipmentSlot.MAINHAND, Items.IRON_SWORD),
-        SHIELD(EquipmentSlot.OFFHAND, Items.SHIELD);
+        HELMET(Worn.HELMET, Items.IRON_HELMET),
+        CHESTPLATE(Worn.CHESTPLATE, Items.IRON_CHESTPLATE),
+        LEGGINGS(Worn.LEGGINGS, Items.IRON_LEGGINGS),
+        BOOTS(Worn.BOOTS, Items.IRON_BOOTS),
+        SWORD(Worn.MAIN_HAND, Items.IRON_SWORD),
+        SHIELD(Worn.OFF_HAND, Items.SHIELD);
 
-        private final EquipmentSlot slot;
+        private final Worn worn;
         private final Item item;
 
-        Piece(EquipmentSlot slot, Item item) {
-            this.slot = slot;
+        Piece(Worn worn, Item item) {
+            this.worn = worn;
             this.item = item;
         }
     }
@@ -41,10 +40,20 @@ final class IronKit {
     private IronKit() {
     }
 
+    /** The kit's piece for this slot, a new stack of one. */
+    static ItemStack pieceFor(Worn worn) {
+        for (Piece piece : Piece.values()) {
+            if (piece.worn == worn) {
+                return new ItemStack(piece.item);
+            }
+        }
+        throw new IllegalArgumentException("The kit has nothing for " + worn);
+    }
+
     /** Puts the six items on the body, each a new stack of one. */
     static void putOn(MannequinBody body) {
-        for (Piece piece : Piece.values()) {
-            body.mannequin().setItemSlot(piece.slot, new ItemStack(piece.item));
+        for (Worn worn : Worn.values()) {
+            body.mannequin().setItemSlot(CompanionPack.slotOf(worn), pieceFor(worn));
         }
     }
 }

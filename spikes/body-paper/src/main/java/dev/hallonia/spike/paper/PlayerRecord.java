@@ -30,7 +30,6 @@ import org.bukkit.persistence.PersistentDataType;
  * @platform.paper stored-record: One container under a key of ours in the player's PersistentDataContainer; the game
  *     saves it with the inventory, and keeps keys nobody knows. Tested only by the record checks, on a container of
  *     their own; not played.
- * @platform.neoforge stored-record: A player attachment with a serializer and copyOnDeath. Not built.
  */
 final class PlayerRecord {
     /** The real key, written out here and not taken from the plugin's name, which an earlier build named for a spike. */
