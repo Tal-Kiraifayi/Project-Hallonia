@@ -163,7 +163,9 @@ public final class HarvestCrops implements Errand {
             // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
             return true;
         }
-        if (WorkArea.ownerIsFar(worker)) {
+        // Its own rule (E-06, row 3a): far from its owner it begins nothing. A plot it has harvested it plants;
+        // whether a far owner stops it before that is the events table's to say (stopForOwnerFar).
+        if (WorkArea.ownerIsFar(worker) && partDone().isEmpty()) {
             return stop(worker, Stop.OWNER_FAR);
         }
         stepTicks++;
@@ -176,6 +178,16 @@ public final class HarvestCrops implements Errand {
             case HARVEST -> harvest(worker);
             case COLLECT -> collect(worker);
         };
+    }
+
+    /** As at the start of a {@link #tick}, what lies in reach is picked up first, so that the tally counts it. */
+    @Override
+    public OwnerFarStop stopForOwnerFar(Worker worker) {
+        if (!pickup.tick(worker)) {
+            return OwnerFarStop.NOT_NOW;
+        }
+        stop(worker, Stop.OWNER_FAR);
+        return OwnerFarStop.STOPPED;
     }
 
     @Override

@@ -64,8 +64,22 @@ public final class TriageLines {
     /** "Ranger has put gathering wood aside: you are more than 16 blocks away, and the oak at 3 101 8 is part cut. ..." */
     String setAsideOwnerFar(Errand aside) {
         String unit = aside.partDone().map(done -> ", and " + done.what() + " " + done.state()).orElse("");
-        return name + " has put " + aside.doing() + " aside: you are more than " + (int) WorkArea.LEASH
-                + " blocks away" + unit + ". " + RESUME_OR_DROP;
+        return name + " has put " + aside.doing() + " aside: " + ownerIsFar() + unit + ". " + RESUME_OR_DROP;
+    }
+
+    /**
+     * "Ranger has stopped crafting 1 stick for good: you are more than 16 blocks away." For an errand with no stop line
+     * of its own for a far owner. Nothing in play says it: the core's table stops only a job in the middle of a unit,
+     * and those have a line of their own.
+     */
+    String stoppedOwnerFar(Errand stopped) {
+        String left = stopped.partDone().map(unit -> ", and nothing will finish " + unit.described()).orElse("");
+        return name + " has stopped " + stopped.doing() + " for good: " + ownerIsFar() + left + ".";
+    }
+
+    /** "you are more than 16 blocks away". */
+    String ownerIsFar() {
+        return "you are more than " + (int) WorkArea.LEASH + " blocks away";
     }
 
     /** The backlog was full when a follow or hold order came, so the job in hand was stopped for good. */

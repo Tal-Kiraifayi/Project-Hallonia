@@ -177,7 +177,9 @@ public final class GatherWood implements Errand {
             // Set aside, or its body dead, inside a question about an item: this tick does nothing more.
             return true;
         }
-        if (WorkArea.ownerIsFar(worker)) {
+        // Its own rule (E-06, row 3a): far from its owner it begins nothing. A tree it has cut into it finishes;
+        // whether a far owner stops it before that is the events table's to say (stopForOwnerFar).
+        if (WorkArea.ownerIsFar(worker) && partDone().isEmpty()) {
             return stop(worker, Stop.OWNER_FAR);
         }
         // Asked as a tree was left too, but an item refused since then, or before the first, counts as well.
@@ -190,6 +192,16 @@ public final class GatherWood implements Errand {
             case WORK -> work(worker);
             case COLLECT -> collect(worker);
         };
+    }
+
+    /** As at the start of a {@link #tick}, what lies in reach is picked up first, so that the tally counts it. */
+    @Override
+    public OwnerFarStop stopForOwnerFar(Worker worker) {
+        if (!pickup.tick(worker)) {
+            return OwnerFarStop.NOT_NOW;
+        }
+        stop(worker, Stop.OWNER_FAR);
+        return OwnerFarStop.STOPPED;
     }
 
     @Override
