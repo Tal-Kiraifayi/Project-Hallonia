@@ -904,7 +904,7 @@ DEPLOY_R = f"deploying {R}: a stand-in answer"
 # The stub rule gives the next of its answers each time it is asked, and keeps count in a file beside it.
 # Asked to verify-jar, it keeps the arguments in a file and answers from verify.json, a pass when there is none.
 STUB_RULE = """import json, pathlib, sys
-here = pathlib.Path(__file__).parent
+here = pathlib.Path(__file__).resolve().parent
 if sys.argv[1] == "verify-jar":
     (here / "verify-args").write_text(json.dumps(sys.argv[2:]))
     # Each question is counted; verify.json is [line, status, first question it applies from] (1 when absent).
