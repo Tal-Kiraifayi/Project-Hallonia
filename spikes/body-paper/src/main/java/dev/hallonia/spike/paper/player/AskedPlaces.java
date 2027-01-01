@@ -93,7 +93,9 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
      * everyday items, whose click changes no block. Tools renamed in a plugin's settings are not known here.
      *
      * @platform.paper held-tools: PlayerInventory#getItemInMainHand and #getItemInOffHand, and the item tags
-     *     Tag.ITEMS_SIGNS and Tag.ITEMS_HANGING_SIGNS. Not run yet: Hypothesis.
+     *     Tag.ITEMS_SIGNS and Tag.ITEMS_HANGING_SIGNS. Tested headless at a door (GitHub run 53057686986, 5 of 5) for
+     *     a golden shovel in the main hand and a sign in the other, and that a stick and a wooden axe are none; hanging
+     *     signs are not run: Hypothesis.
      * @platform.neoforge held-tools: LivingEntity#getMainHandItem and #getOffhandItem, ItemTags.SIGNS and
      *     ItemTags.HANGING_SIGNS, in the mod's LevelDoors. Tested headless for a golden shovel and a sign
      *     (GitHub run 53077029701); a mod's tool: Hypothesis.

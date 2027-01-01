@@ -8,7 +8,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * When a check judges the "AI has gone" line too late: late by the clock, 65 seconds when due at 60, and more than 41
- * server ticks past the due tick. Either alone is only a slow machine.
+ * server ticks past the due tick. Either alone is only a slow machine. And when a wait for something the server's ticks
+ * bring is over: one of 15 seconds lasts 15 by the clock and 300 ticks, 20 a second.
  */
 class AiGoneChecksTest {
     private static final long FIVE_SECONDS = TimeUnit.SECONDS.toNanos(5);
@@ -38,5 +39,21 @@ class AiGoneChecksTest {
     @Test
     void aLineBeforeItWasDueIsNeverTooLate() {
         assertFalse(AiGoneChecks.isTooLate(-1, -1));
+    }
+
+    @Test
+    void aWaitIsNotOverWhileTheServerHasTickedTooFewTimesHoweverLateTheClock() {
+        assertFalse(AiGoneChecks.isWaitOver(15, LONG_LATE, 15));
+        assertFalse(AiGoneChecks.isWaitOver(15, LONG_LATE, 300));
+    }
+
+    @Test
+    void aWaitIsNotOverBeforeItsSecondsHoweverManyTicks() {
+        assertFalse(AiGoneChecks.isWaitOver(15, TimeUnit.SECONDS.toNanos(15), 1000));
+    }
+
+    @Test
+    void aWaitIsOverOnceTheClockAndTheTicksHaveBothRunOut() {
+        assertTrue(AiGoneChecks.isWaitOver(15, TimeUnit.SECONDS.toNanos(15) + 1, 301));
     }
 }

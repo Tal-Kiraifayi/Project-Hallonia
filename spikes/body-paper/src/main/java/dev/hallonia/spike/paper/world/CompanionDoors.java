@@ -21,7 +21,9 @@ import org.bukkit.event.player.PlayerInteractEvent;
  * @platform.paper owner-opens-a-door: PlayerInteractEvent at the lowest priority, before a plugin that opens the door
  *     itself, for a right click on a block; what came of it is read from the door on the next tick, not from the event.
  *     The question that is asked for a companion is such an event too, and does no harm: a door that a companion opened
- *     is in the list already. Not run yet: Hypothesis.
+ *     is in the list already. Tested headless (GitHub run 53057686986, 5 of 5): a door that its owner opened with a
+ *     click and left open is shut behind the companion. With a plugin that opens the door itself on the owner's own
+ *     click not run: Hypothesis.
  * @platform.neoforge owner-opens-a-door: PlayerInteractEvent.RightClickBlock, heard first, in the mod's class of this
  *     name. Tested headless on the mod (GitHub run 53077029701).
  */

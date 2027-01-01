@@ -37,8 +37,10 @@ import org.bukkit.util.Vector;
  *     the game's DoorBlock#setOpen; a gate that faces the body is turned away from it, as FenceGateBlock#useWithoutItem
  *     does for a player. The API plays nothing for it, so World#playSound with the key of the wood's own sound, volume
  *     1, pitch 0.9 to 1, and World#sendGameEvent with BLOCK_OPEN or BLOCK_CLOSE, with no entity as its source. The
- *     space of a closed door is World#getNearbyEntities in the boxes of BlockData#getCollisionShape. Not run yet:
- *     Hypothesis.
+ *     space of a closed door is World#getNearbyEntities in the boxes of BlockData#getCollisionShape. Tested headless
+ *     (GitHub run 53057686986, 5 of 5): an oak door's two halves opened and shut together, one leaf of a double door,
+ *     a gate opened away from the body with one opening and one closing heard as game events, and a door kept open
+ *     while an animal stood in it. The sounds are read by no check: Hypothesis.
  * @platform.neoforge doors: DoorBlock#setOpen and a gate's own state, with the owner's ServerPlayer asked first, in
  *     the mod's LevelDoors. Tested headless on the mod (GitHub run 53077029701).
  */
