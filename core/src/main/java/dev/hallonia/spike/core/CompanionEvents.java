@@ -31,7 +31,8 @@ public final class CompanionEvents {
         OWNER_FAR,
         /**
          * The errand in hand has just ended; asked again on each idle tick after it while jobs wait to be worked off,
-         * as the owner's place, and so which of rows 5 and 5a matches, can change from tick to tick.
+         * as the owner's place, and so which of rows 5 and 5a matches, can change from tick to tick. A
+         * {@code /companion resume} with no job near the owner starts that asking too, with no errand ended.
          */
         ERRAND_ENDED,
         /** The interval of open point e has run out with no event delivered to the AI (row 13). */

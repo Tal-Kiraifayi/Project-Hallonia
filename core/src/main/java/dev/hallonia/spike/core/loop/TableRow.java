@@ -17,9 +17,9 @@ import java.util.Optional;
  *       ({@link #triaged})</td><td>The order is carried out by that answer</td></tr>
  *   <tr><td>2</td><td>One when the job is set aside for a far owner</td><td>Carried out by the workload on that
  *       answer, in the same tick</td></tr>
- *   <tr><td>3</td><td>None</td><td>None was named for it while the errand stopped the job whatever the table answered.
- *       Since issue 122 the job is stopped on that answer, so a line could be written; that is the loop contract's to
- *       say</td></tr>
+ *   <tr><td>3</td><td>None yet</td><td>One {@code stop_job_for_good} line, when the job has stopped, is Proposed. The
+ *       job is stopped on the table's answer since issue 122; before, the errand stopped it whatever the table
+ *       answered</td></tr>
  *   <tr><td>3a</td><td>None</td><td>Asked on every tick the owner is far (criterion 9)</td></tr>
  *   <tr><td>4</td><td>One each time the next errand is started</td><td>Carried out by the workload on that answer,
  *       in the same tick</td></tr>
