@@ -25,7 +25,7 @@ This table is the state the design was written from, read at that commit. It is 
 
 | Proof | Part | State | Evidence |
 |---|---|---|---|
-| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4, played on `5f74cac9` on 2027-01-01 by an AI agent at the screen: 12 Pass (SES-01, APP-01, APP-03, PCK-02 and 8 of the 11 must-pass cases), 1 Partial (MOV-05), 1 Fail as observed (CMB-05), 1 Not run (MOV-03, the owner's case). MOV-02 was judged from stills | [Body test plan](manualTest_companionBody.md) |
+| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 12 Pass, 1 Partial (MOV-05), 1 Fail as observed (CMB-05), 1 Not run (MOV-03, the owner's case). Of the 12 Pass, 8 (8 of the 11 must-pass cases) were played on `5f74cac9` on 2027-01-01 by an AI agent at the screen; 4 are carried forward from older builds: SES-01 on `1e04297`, APP-01, APP-03 and PCK-02 on `b2de009`. MOV-02 was judged from stills | [Body test plan](manualTest_companionBody.md) |
 | 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. A play start of the body (join, follow, fight, pack, hunger); nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
 | 1. AI loop | Claude Code | Not started (spike 8) | Proposal section 9 |
 | 1. AI loop | Codex | Not started (spike 9) | Proposal section 9 |
