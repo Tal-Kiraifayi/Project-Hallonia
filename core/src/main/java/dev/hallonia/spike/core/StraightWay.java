@@ -31,6 +31,13 @@ public final class StraightWay {
      */
     private static final double SIDE = 0.3 - 0.01;
 
+    /** The answer of {@link #alongOneLine} for a closed way; otherwise it answers a fraction of the line, 0 to 1. */
+    private static final double CLOSED = -1.0;
+
+    private static boolean isClosed(double answer) {
+        return answer == CLOSED;
+    }
+
     private StraightWay() {
     }
 
@@ -45,7 +52,7 @@ public final class StraightWay {
         int endX = (int) Math.floor(toX);
         int endZ = (int) Math.floor(toZ);
         double middleEnds = alongOneLine(terrain, start, fromX, fromZ, toX, toZ, solid, endX, endZ, 1.0);
-        if (middleEnds < 0.0) {
+        if (isClosed(middleEnds)) {
             return true;
         }
         double length = Math.hypot(toX - fromX, toZ - fromZ);
@@ -54,15 +61,16 @@ public final class StraightWay {
         }
         double acrossX = -(toZ - fromZ) / length * SIDE;
         double acrossZ = (toX - fromX) / length * SIDE;
-        return alongOneLine(terrain, start, fromX + acrossX, fromZ + acrossZ, toX + acrossX, toZ + acrossZ, solid, endX,
-                endZ, middleEnds) < 0.0
-                || alongOneLine(terrain, start, fromX - acrossX, fromZ - acrossZ, toX - acrossX, toZ - acrossZ, solid,
-                endX, endZ, middleEnds) < 0.0;
+        return isClosed(alongOneLine(terrain, start, fromX + acrossX, fromZ + acrossZ, toX + acrossX,
+                toZ + acrossZ, solid, endX, endZ, middleEnds))
+                || isClosed(alongOneLine(terrain, start, fromX - acrossX, fromZ - acrossZ, toX - acrossX,
+                toZ - acrossZ, solid, endX, endZ, middleEnds));
     }
 
     /**
-     * Follows one line, as the class comment says, up to the fraction {@code until} of its length. Answers a negative
-     * number if the way is closed on it; otherwise the fraction at which it enters the spot's column, or 1 if it does
+     * Follows one line, as the class comment says, up to the fraction {@code until} of its length. Answers {@link
+     * #CLOSED}
+     * if the way is closed on it; otherwise the fraction at which it enters the spot's column, or 1 if it does
      * not. A line that starts in another column than the body's (a side of the body reaches over a column's edge) first
      * steps into that column, and asks the same question of that step.
      */
@@ -77,7 +85,7 @@ public final class StraightWay {
         if (firstX != start.x() || firstZ != start.z()) {
             at = stepOver(terrain, at, firstX - at.x(), firstZ - at.z(), solid);
             if (at == null) {
-                return -1.0;
+                return CLOSED;
             }
         }
         Crossings alongX = new Crossings(fromX, toX - fromX);
@@ -92,7 +100,7 @@ public final class StraightWay {
             }
             at = stepOver(terrain, at, dx, dz, solid);
             if (at == null) {
-                return -1.0;
+                return CLOSED;
             }
             if (crossesX) {
                 alongX.passOne();

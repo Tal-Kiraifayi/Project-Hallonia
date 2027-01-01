@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.LowerDrop;
 import dev.hallonia.spike.core.StraightWay;
 import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.paper.work.Toolbelt;
@@ -53,8 +54,8 @@ public final class TreeDrops {
      * ({@link dev.hallonia.spike.core.WayRound}), 0.725, which must not be less than the 0.707 from any point of a
      * column to its middle, so that a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 -
      * 0.707 = 0.218 at most. A distance across only: a drop lying lower than the pickup reaches down (0.5 below the
-     * body's feet) is not taken from here, so for such a drop the walk round stops at {@link #PICKUP_DISTANCE} instead
-     * (known issue HAL-DEF-12, case 1).
+     * body's feet) is not taken from here, so for such a drop the walk round goes to the middle of the drop's column
+     * ({@link LowerDrop}) instead (known issue HAL-DEF-12, case 1).
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
     /**
@@ -74,12 +75,6 @@ public final class TreeDrops {
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
-    /**
-     * Where a standing body starts a walk round to a drop lying lower than the pickup reaches: the stop of
-     * {@link #PICKUP_DISTANCE} and the same margin over it as {@link #ROUND_START_MARGIN} is under the certain reach.
-     * The drop is then walked to closely, and the body steps down to it.
-     */
-    private static final double LOWER_START_DISTANCE = PICKUP_DISTANCE + ROUND_START_MARGIN;
     private static final double FALL_HEIGHT = 12.0;
     /** How many ticks in a row it waits for what is still falling: 2 seconds. Hallonia's own number. */
     static final int FALL_BUDGET = 40;
@@ -316,7 +311,10 @@ public final class TreeDrops {
             worker.steering().forgetTheWayRound();
         }
         if (goingRound && isLowerThanThePickupReaches(worker, drop.getLocation())) {
-            worker.steering().walkRoundTo(drop.getLocation(), PICKUP_DISTANCE, LOWER_START_DISTANCE);
+            Location middle = drop.getLocation();
+            middle.setX(LowerDrop.middleOfColumn(middle.getX()));
+            middle.setZ(LowerDrop.middleOfColumn(middle.getZ()));
+            worker.steering().walkRoundTo(middle, LowerDrop.STOP_DISTANCE, LowerDrop.START_DISTANCE);
         } else if (goingRound) {
             worker.steering().walkRoundTo(drop.getLocation(), ROUND_STOP_DISTANCE, ROUND_START_DISTANCE);
         } else {
@@ -327,10 +325,13 @@ public final class TreeDrops {
     /**
      * True if the drop lies more than the pickup's reach down ({@link Pickup#REACH_UP_AND_DOWN}, 0.5) below the body's
      * feet: a stop at a distance across only would leave the body standing beside it on higher ground (known issue
-     * HAL-DEF-12, case 1). Level drops, and drops lying higher, keep the stop across.
+     * HAL-DEF-12, case 1). Level drops, and drops lying higher, keep the stop across. Going to the column's middle, not
+     * stopping 0.5 from the drop, keeps the way round's search radius (0.725 for the stop across; 0.5 would miss a
+     * drop more
+     * than 0.5 from its column's middle) and takes the body off a ledge that its side rests on.
      */
     private static boolean isLowerThanThePickupReaches(Worker worker, Location drop) {
-        return drop.getY() < worker.body().getLocation().getY() - Pickup.REACH_UP_AND_DOWN;
+        return LowerDrop.isLowerThan(drop.getY(), worker.body().getLocation().getY(), Pickup.REACH_UP_AND_DOWN);
     }
 
     /**

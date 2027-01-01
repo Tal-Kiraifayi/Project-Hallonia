@@ -30,6 +30,10 @@ final class DropAtACornerChecks {
         private boolean broken;
         private boolean staged;
         private boolean putInPlace;
+        private Location bodyPlacedAt;
+        private Location dropPlacedAt;
+        private int stagedAt = -1;
+        /** How much higher the body's feet were than the drop once the body rested: NaN until it did. */
         private double bodyHigherBy = Double.NaN;
 
         /** The blocks of the case, and nothing else. */
@@ -40,6 +44,9 @@ final class DropAtACornerChecks {
 
         /** Where the drop is put. */
         abstract Location dropAt(Arena arena);
+
+        /** True if the scene is the one the case names, from where the body was put and how high it then rested. */
+        abstract boolean sceneHappened(Location bodyPlaced, double restedHigherBy);
 
         /** Takes the blocks of the case down again. */
         abstract void takeDown(Arena arena);
@@ -58,6 +65,9 @@ final class DropAtACornerChecks {
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
             broken |= !breakTicks(fresh, "oak_log").isEmpty();
+            if (staged && Double.isNaN(bodyHigherBy) && tick > stagedAt && body().isOnGround()) {
+                bodyHigherBy = body().getLocation().getY() - dropPlacedAt.getY();
+            }
             if (!broken || staged) {
                 return;
             }
@@ -71,7 +81,9 @@ final class DropAtACornerChecks {
                         && FollowSteering.horizontalDistance(drop.getLocation(), dropAt) <= OFF_BY_AT_MOST
                         && FollowSteering.horizontalDistance(body().getLocation(), bodyAt) <= OFF_BY_AT_MOST;
                 drop.setVelocity(new Vector());
-                bodyHigherBy = bodyAt.getY() - dropAt.getY();
+                bodyPlacedAt = bodyAt;
+                dropPlacedAt = dropAt;
+                stagedAt = tick;
                 staged = true;
             }
         }
@@ -86,7 +98,11 @@ final class DropAtACornerChecks {
                     putInPlace, bodyHigherBy, standing, pickedUp("oak_log"), inPack(Material.OAK_LOG),
                     lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), timesSaid("gave up on a drop"),
                     walksRound(), log());
-            return verdict(putInPlace && standing == ROOM_FOR_ONE_TREE - 1 && pickedUp("oak_log") == 1
+            boolean happened = putInPlace && sceneHappened(bodyPlacedAt, bodyHigherBy);
+            if (!happened) {
+                return verdict(false, "the scene did not happen; " + detail);
+            }
+            return verdict(standing == ROOM_FOR_ONE_TREE - 1 && pickedUp("oak_log") == 1
                     && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
                     && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
                     && timesSaid("gave up on a drop") == 0 && walksRound() == 1, detail);
@@ -102,8 +118,8 @@ final class DropAtACornerChecks {
      * Case 3: a solid block that only the body's side meets. The body is 3 blocks before the drop on one row, its
      * middle 0.2 from the edge of its column, so its side reaches 0.1 into the next column, where a pillar two blocks
      * high stands a column ahead; the middle's line meets nothing. The straight way is closed by the pillar, so it
-     * walks round. Before the mend the way counted as open, the body stood against the pillar, and the drop was given up
-     * after 80 ticks (Hypothesis, traced by reading).
+     * walks round. Before the mend the way counted as open, the body stood against the pillar, and the drop was given
+     * up after 80 ticks (Hypothesis, traced by reading).
      */
     static final class PillarOnlyTheSideMeets extends StagedDrop {
         private static final int PILLAR_DX = 0;
@@ -138,6 +154,14 @@ final class DropAtACornerChecks {
             return arena.at(2.0, ROW_DZ, 0.0F);
         }
 
+        /** The body's middle 0.8 across its column, so its side reaches 0.1 into the pillar's column. */
+        @Override
+        boolean sceneHappened(Location bodyPlaced, double restedHigherBy) {
+            double across = bodyPlaced.getZ() - Math.floor(bodyPlaced.getZ());
+            boolean sideOverTheEdge = Math.floor(bodyPlaced.getZ() + 0.3) == Math.floor(bodyPlaced.getZ()) + 1;
+            return Math.abs(across - 0.8) <= 0.03 && sideOverTheEdge;
+        }
+
         @Override
         void takeDown(Arena arena) {
             arena.block(PILLAR_DX, 1, PILLAR_DZ, Material.AIR);
@@ -147,9 +171,10 @@ final class DropAtACornerChecks {
 
     /**
      * Case 1: a drop lying lower than the pickup reaches. Stone one block high in the body's column and in the
-     * two columns of the next row beside it; in the row's second column a pillar two high, too high to step on; and the
-     * drop on the floor in the row's third column. The body stands on
-     * the stone, one block above the drop. The straight way is closed by the pillar, so it walks round over the stone.
+     * two columns of the next row beside it; in the row's second column a pillar three high, too high to step on;
+     * and the drop on the floor in the row's third column. The body stands on the stone, one block above the drop.
+     * The straight way is closed by the
+     * pillar, so it walks round over the stone.
      * Before the mend the walk round stopped within 1.225 across of the drop, on the stone, 1 above it, out of the
      * pickup's vertical reach (0.5), and the drop was given up after 80 ticks (Hypothesis, traced by reading).
      */
@@ -177,6 +202,7 @@ final class DropAtACornerChecks {
             arena.block(BODY_DX + 1, 1, ROW + 1, Material.STONE);
             arena.block(BODY_DX + 1, 1, ROW, Material.STONE);
             arena.block(BODY_DX + 1, 2, ROW, Material.STONE);
+            arena.block(BODY_DX + 1, 3, ROW, Material.STONE);
         }
 
         @Override
@@ -189,9 +215,15 @@ final class DropAtACornerChecks {
             return arena.at(BODY_DX + 2, ROW, 0.0F);
         }
 
+        /** The body rests on the stone, about one block above the drop. */
+        @Override
+        boolean sceneHappened(Location bodyPlaced, double restedHigherBy) {
+            return Math.abs(restedHigherBy - 1.0) <= 0.1;
+        }
+
         @Override
         void takeDown(Arena arena) {
-            for (int dy = 1; dy <= 2; dy++) {
+            for (int dy = 1; dy <= 3; dy++) {
                 arena.block(BODY_DX, dy, ROW, Material.AIR);
                 arena.block(BODY_DX, dy, ROW + 1, Material.AIR);
                 arena.block(BODY_DX + 1, dy, ROW + 1, Material.AIR);
