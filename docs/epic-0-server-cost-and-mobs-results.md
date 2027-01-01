@@ -72,7 +72,7 @@ rule and without it. The mob type and the place are written in the result. No pa
 proposed at the gate (S0.7.2)."
 
 **Status: Hypothesis. The run is built and has not been run: no number is given here, and none may be given until it has
-been.** Built on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither has run. The criterion's
+been.** Built and rehearsed on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither is measured. The criterion's
 "each platform" is met by the two runs together, and only once both have been run and judged.
 
 ### What is measured, and where
@@ -153,7 +153,8 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
 
 ### The NeoForge half
 
-**Evidence: Hypothesis. Built without a compiler and not run: no number is given.** The same scene on the mod
+**Evidence: Hypothesis, no number is given.** One rehearsal ran on a PC on 2027-01-01 (short blocks, code `092df1a7`): in
+every tick 200 mobs were alive and near, the companion was there and the clock test passed. The same scene on the mod
 (`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file, `server-time-mobs.tsv`,
 in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge, and it reads both. What
 is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the seed-free layout, one
@@ -196,8 +197,6 @@ as equals.** Compare the rule with the norule on one platform; compare platforms
   ages in every tick is guarded, that the zombies move is not.
 - **Not set:** no game rules are set (no player is on the server, so nothing spawns), and the time of day is not held.
   The judge does not ask for either.
-- **Unbuilt until CI says so:** written without a compiler; CI compiles it. Names not yet met in this code base are the
-  ones to suspect first: `Entity#setInvulnerable`, `Mob#getTarget`, `LivingEntity#getMaxHealth`.
 
 ### Result
 

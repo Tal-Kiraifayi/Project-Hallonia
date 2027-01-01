@@ -379,7 +379,7 @@ run. It answers no question of section 4 and has no mark: the story sets no pass
 - **Why a judge of its own and not a flag of `server_time_scenes.py`:** that judge's columns, scenes and marks are
   bound to 25 companions and 1,200 ticks; reading the mob counts into columns called cows and zombies would lie.
 - **Blocks not left out.** A block that fails a guard makes the run invalid; there is no "unrelated to speed" list.
-- **The NeoForge half (Hypothesis: built without a compiler, not run).** `runServerTimeMobs -PserverTime=<1 to 6>` in
+- **The NeoForge half (rehearsed in short blocks, not measured yet).** `runServerTimeMobs -PserverTime=<1 to 6>` in
   `spikes/body-neoforge` runs the same scene and plan and writes the same file, which the same judge reads; the
   order of the blocks and the clock test's rule are in the core (`ServerTimeRules`), used by both runs. Its whole tick is
   the run's own clock from the start of `ServerTickEvent.Pre` to the end of the last listener of `ServerTickEvent.Post`
