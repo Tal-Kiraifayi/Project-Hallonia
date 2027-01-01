@@ -15,14 +15,7 @@ public final class Report {
     private Report() {
     }
 
-    /** For example "cannot craft stick: they need 2 more planks of any kind", told to the owner as it is. */
-    public static ErrandEnding refuse(Worker worker, String task, ReasonCode code, String reason) {
-        worker.say().accept("cannot " + task + ": " + reason);
-        worker.owner().tell(worker.name() + " cannot " + task + ": " + reason + ".");
-        return new ErrandEnding(code, reason, "");
-    }
-
-    /** As above, the owner told the lines with the items in them: "Ranger cannot craft [Stick]: ...". */
+    /** For example "Ranger cannot craft [Stick]: ...", the owner told the lines with the items in them. */
     public static ErrandEnding refuse(Worker worker, String task, ItemLine taskLine, ReasonCode code, String reason,
             ItemLine reasonLine) {
         worker.say().accept("cannot " + task + ": " + reason);
@@ -31,14 +24,7 @@ public final class Report {
         return new ErrandEnding(code, reason, "");
     }
 
-    /** For example "crafted 4 stick", told to the owner as "Ranger crafted 4 stick. Look in their pack.". */
-    public static ErrandEnding done(Worker worker, ReasonCode code, String whatItDid) {
-        worker.say().accept(whatItDid);
-        worker.owner().tell(worker.name() + " " + whatItDid + ". Look in their pack.");
-        return new ErrandEnding(code, "", whatItDid);
-    }
-
-    /** As above, the owner told the line with the items in it: "Ranger crafted 4 \u00d7 [Stick]. Look in their pack.". */
+    /** For example "Ranger crafted 4 \u00d7 [Stick]. Look in their pack.", with the items in the owner's line. */
     public static ErrandEnding done(Worker worker, ReasonCode code, String whatItDid, ItemLine whatItDidLine) {
         worker.say().accept(whatItDid);
         worker.owner().tell(OwnerLines.component(
