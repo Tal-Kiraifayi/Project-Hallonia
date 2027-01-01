@@ -21,13 +21,11 @@ import net.minecraft.world.entity.decoration.Mannequin;
  *     it is; the way is the core's own search over the blocks (LevelTerrain), walked through this class. Tested
  *     headless by follow_round_fenced_yard (GitHub run 53068089224).
  * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
- *     the body, so nothing piles up. The steering still asks for one stride per Entity.tickCount. Walked
- *     headless by the follow_ checks; that nothing piles up in a body that is not ticked is a Hypothesis.
+ *     the body, so that does not pile up. What InputWalker adds to a sprint's velocity would, but the steering asks
+ *     for one stride per Entity.tickCount. Walked headless by the follow_ checks before that was added; that nothing
+ *     piles up in a body that is not ticked is a Hypothesis.
  */
 final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
-    /** The movement speed of a walking player and of a sprinting one. */
-    private static final float WALK_SPEED = 0.1F;
-    private static final float SPRINT_SPEED = 0.13F;
     /**
      * The core's poses and the game's, row by row; a core pose not in it is refused. A mannequin takes each of the
      * three (Mannequin's valid poses, 26.3 source).
@@ -48,10 +46,12 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
 
     private final Mannequin mannequin;
     private final HeldBodies held;
+    private final InputWalker walker;
 
     MannequinBody(Mannequin mannequin, HeldBodies held) {
         this.mannequin = mannequin;
         this.held = held;
+        this.walker = new InputWalker(mannequin);
     }
 
     Mannequin mannequin() {
@@ -179,7 +179,9 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
 
     /**
      * @platform.neoforge keep-up-reach: PlayerList#getSimulationDistance, one for the whole server. Read (26.3 source);
-     *     the checks run through it, none tests the limit.
+     *     the checks of run 53068089224 went through it, none tested the limit; follow_cannot_keep_up, which does,
+     *     is Tested headless (GitHub run 53073703827): out of reach at 200 blocks with a simulation distance of 10
+     *     chunks, the body moved 0.00 blocks and the owner was told.
      */
     @Override
     public int simulationDistanceInChunks() {
@@ -201,30 +203,22 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
      * @platform.neoforge jump-when-blocked: The game's horizontalCollision is public (jump_full_block reads it), but
      *     the companion jumps when the core's steering says so, which goes by headway on both platforms;
      *     setJumping(true) has the game's own aiStep jump, or swim up in water. The jump is tested
-     *     headless by follow_jumps_a_step; swimming up is a Hypothesis.
+     *     headless by follow_jumps_a_step; swimming up is Tested headless by
+     *     follow_across_water_two_deep_afloat (GitHub run 53073703827).
      */
     @Override
     public void jump(boolean jumps) {
         mannequin.setJumping(jumps);
     }
 
-    /**
-     * @platform.neoforge walk: The forward input (zza) and setSpeed, read by the game in the body's next tick, whose
-     *     travel() walks it. The game keeps the input, 0.98 of it a tick, until it is written again, so it is let go
-     *     ({@link #stopWalking}) before each of the companion's ticks. In water and in the air a sprint is walked at
-     *     the walking pace (sprint-like-a-player). On land tested headless by the follow_
-     *     checks; the pace in water and in the air is a Hypothesis.
-     */
     @Override
     public void walk(float yaw, Gait gait) {
-        mannequin.setYBodyRot(yaw);
-        mannequin.setSpeed(gait == Gait.SPRINTING ? SPRINT_SPEED : WALK_SPEED);
-        mannequin.zza = 1.0F;
+        walker.step(yaw, gait);
     }
 
     @Override
     public void stopWalking() {
-        mannequin.zza = 0.0F;
+        walker.stop();
     }
 
     /**

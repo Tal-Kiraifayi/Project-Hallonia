@@ -19,6 +19,13 @@ class GaitPhysicsTest {
         assertEquals(0.026, GaitPhysics.airPush(Gait.SPRINTING), EXACT);
     }
 
+    /** A mannequin gets a walker's 0.02 from the game itself: a sprint lacks 0.006, a walk nothing. */
+    @Test
+    void theGameLeavesASprintersLastSixThousandthsOutInTheAir() {
+        assertEquals(0.006, GaitPhysics.airPushTheGameLeavesOut(Gait.SPRINTING), 1e-12);
+        assertEquals(0.0, GaitPhysics.airPushTheGameLeavesOut(Gait.WALKING), EXACT);
+    }
+
     @Test
     void walkingInWaterKeepsEightTenthsATick() {
         assertEquals(0.8, GaitPhysics.waterKeep(Gait.WALKING, 0.0, true, false), EXACT);

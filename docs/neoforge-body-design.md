@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slices 2 to 6 are not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1 (its six checks are Tested in GitHub run 53073703827, 5 of 5; nobody has played it). Slices 3 to 6 are not built.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
@@ -73,7 +73,7 @@ Where NeoForge differs from Paper:
 |---|---|---|
 | How it walks | The plugin adds to the velocity. A tick without a push brakes | The mod writes the input (`zza`) and the speed. **The input stays until it is written again**: each tick the game keeps 0.98 of it. So the body is let go at the start of each of the companion's ticks, and a rule that throws leaves it standing |
 | Ground, ice, water | The plugin works out the friction | The game does |
-| Sprint | The speed, and the air push added | The speed. The air push and the water keep are not in the input: slice 2 |
+| Sprint | The speed, and the air push added | The speed. The air push and the water keep are not in the input: the mod adds them to the velocity between two ticks, by the core's rules (`InputWalker`, slice 2). Not by marking the body as sprinting: the game would then also lengthen each jump, stop it sinking in water and draw a sprinter's dust, which Paper's does not |
 | Blocked | No progress across, as there is no collision flag | The game has one (`horizontalCollision`). Not used: one rule for both |
 | When | Before the server ticks the worlds | After it. The input written after one tick is read in the next, as in the checks above |
 | Shield | The plugin blocks the damage itself | The game's own blocking should run (Hypothesis) |
@@ -85,7 +85,7 @@ Each is one review and one server run. Check names are Paper's where the rule is
 | # | What a player sees | Checks | Planted fault, one for each check |
 |---|---|---|---|
 | 1 | It walks after you, goes round a fence, jumps a step, waits and says so when there is no way | `follow_a_walked_owner_rests_near_them`, `follow_jumps_a_step`, `follow_round_fenced_yard`, `follow_no_way_waits`; the mod's own `session_hold_stays_at_its_post` and `session_lets_the_body_go_when_following_throws` | It stops 1 block from its owner instead of 3; the jump is never passed on; every way is straight; the notice is never given; hold follows; the input is not let go when a rule throws |
-| 2 | It keeps up at a run, in water and off a ledge, and says when it can't. If the owner agrees (question 1): `/companion follow` and `/companion hold` | `sprint_through_water_keeps_a_players_nine_tenths`, `sprint_jump_pushes_a_players_twenty_six_thousandths`, `follow_across_water_two_deep_afloat`, `follow_slides_on_ice_rests_later_and_nearer`, `follow_cannot_keep_up`, `follow_unloaded_as_its_owner_went_says_it_cannot_keep_up` | The water keep left at 0.8; the air push left at 0.02; no jump in water; a fixed braking distance; reach without limit; nothing said as its area goes |
+| 2 | It keeps up at a run, in water and off a ledge, and says when it can't. If the owner agrees (question 1): `/companion follow` and `/companion hold` | `sprint_through_water_keeps_a_players_nine_tenths`, `sprint_jump_pushes_a_players_twenty_six_thousandths`, `follow_across_water_two_deep_afloat`, `follow_slides_on_ice_rests_later_and_nearer`, `follow_cannot_keep_up`, `follow_unloaded_as_its_owner_went_says_it_cannot_keep_up` | The water keep left at 0.8; the air push left at 0.02; it never swims up; it stops dead wherever it stands; reach without limit; nothing said as its area goes |
 | 3 | It opens wooden doors and gates on its way, and shuts them | `follow_opens_a_door_its_owner_may_use`, `follow_opens_and_closes_a_fence_gate`, `follow_leaves_copper_and_iron_doors_shut`, `follow_leaves_a_cancelled_door_shut` | The door left open; the gate left open; any door opened; the event's answer not read |
 | 4 | Monsters go for it. It raises its shield, closes in and strikes back, for you too | `demo_fight`, `demo_fight_hold`, `shield_alone_blocks`, `shield_against_zombie`, `defend_pets_owners_sitting_wolf_is_defended` | No goal added; closes in on hold; (none for the game's own block: it is recorded as seen); shield never raised; pets not asked about |
 | 5 | A right click opens its pack. It gets hungry, eats and heals | `eat_bread`, `hunger_eats_bread`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low` | The food not used up; the meal never started; no healing; sprints at any hunger |
@@ -99,7 +99,7 @@ Slice 5 may need cutting in two (pack, then hunger). That is decided when it is 
 
 **Slice 4 also has the touch of slimes and magma cubes:** `slime_touch_damage`, with the touch rule left out as its fault.
 
-**In slice 1, not in it:** it sprints on the ground only. A shut door is a wall. It walks out of water at a walk. Hold is in the code and its check, but **no player can give the order yet** (question 1).
+**After slices 1 and 2:** a shut door is a wall. Hold is in the code and its check, but **no player can give the order yet** (question 1).
 
 ## 5. Risks
 
