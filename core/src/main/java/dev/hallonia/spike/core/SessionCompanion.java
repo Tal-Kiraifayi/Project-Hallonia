@@ -13,11 +13,11 @@ import java.util.function.Supplier;
  * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
  * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}), and fights once it
  * was given its part in that ({@link #fights}). It does not carry a pack or eat, so it may always sprint, and a strike
- * costs it nothing; it answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's home, or beside an owner who is away from it. Until then the dead body stays
- * referenced and its id held, and the next body is made only once that one is taken out, so there are never two; the
- * owner's leaving, a throw that takes the companion out and the server's stop end the return. A companion whose tick
- * keeps throwing is given a new body where it stands, and if that does not help, a new companion takes its place
- * ({@link BodyReset}).
+ * costs it nothing; it answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's home, or
+ * beside an owner who is away from it. Until then the dead body stays referenced and its id held, and the next body is
+ * made only once that one is taken out, so there are never two; the owner's leaving, a throw that takes the companion
+ * out and the server's stop end the return. A companion whose tick keeps throwing is given a new body where it
+ * stands, and if that does not help, a new companion takes its place ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
@@ -131,9 +131,10 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
      * every tick; then, only with a live body for the rest of the tick, the fight's cooldown and the touch of cubes,
      * which can kill it; then a fight if something is after them or their owner, otherwise following or holding, and
      * last the pose, each as a part ({@link TickParts}), in the order Paper's companion has them. A missing or dead
-     * body is neither walked nor posed. Asleep is always false: the session's companion does not sleep. The presence is not counted, as on Paper: there may be no body. A tick in
-     * which a part threw counts one toward a new body, a clean one counts clean ({@link BodyReset}); what a part threw
-     * leaves the tick all the same, for the session to report, and a throw from the reset is added to it.
+     * body is neither walked nor posed. Asleep is always false: the session's companion does not sleep. The presence
+     * is not counted, as on Paper: there may be no body. A tick in which a part threw counts one toward
+     * a new body, a clean one counts clean ({@link BodyReset}); what a part threw leaves the tick all the same, for
+     * the session to report, and a throw from the reset is added to it.
      */
     @Override
     public void tick() {
