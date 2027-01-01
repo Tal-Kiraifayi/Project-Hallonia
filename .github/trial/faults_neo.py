@@ -1,152 +1,103 @@
-# Not counted: planted faults of the fight on NeoForge (branch feat/neoforge-body-5, slice 4, first part).
+# Not counted: planted faults of the return after a death on NeoForge (branch feat/neoforge-body-4, slice 6).
 # Usage: python3 faults.py <spikes/body-neoforge> <output folder> <counted spike-results.tsv>   (--check: only that every
 # edit fits once; the environment variable TRIAL_RUN names the job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+PRESENCE = CORE + "BodyPresence.java"
 COMPANION = CORE + "SessionCompanion.java"
+RESPAWN = CORE + "Respawn.java"
+RULE = CORE + "ReturnRule.java"
 MOD = "src/main/java/dev/hallonia/spike/"
-LEVEL_FOE = MOD + "LevelFoe.java"
-FIGHTER = MOD + "MannequinFighter.java"
-CONTAINED = MOD + "Contained.java"
-SPIKE_MOD = MOD + "SpikeMod.java"
-SHIELD_ARM = MOD + "ShieldArm.java"
-CUBES = MOD + "CubeMobTouch.java"
-HUNTING = MOD + "MobHunting.java"
-GOAL = MOD + "HuntCompanionGoal.java"
-FIGHTS = MOD + "CompanionFights.java"
+LEVEL_RETURN = MOD + "LevelReturn.java"
+PLAYER_OWNER = MOD + "PlayerOwner.java"
 
-# Two starts at most for each job. Where a start holds more than one fault, no proof's check is decided by another's fault. Other
-# fight checks fail with some of them too (p5: every check with a strike): that is the same fault, not another.
+# One start for each job. Where a start holds more than one fault, no proof's check is decided by another's fault. Other
+# return checks fail with some of them too (p1: every check with a bed): that is the same fault, not another.
 STARTS = {
     'p1': {
         'run': 1,
         'edits': [
-            (FIGHTER, "        return body.getAttributeValue(Attributes.ATTACK_DAMAGE);\n",
-             "        return body.getAttributeBaseValue(Attributes.ATTACK_DAMAGE);\n"),
-            (COMPANION, "        return livingBody().filter(body -> stance.ownerWithinLeash(body.standing().at()))\n",
-             "        return livingBody()\n"),
+            (LEVEL_RETURN, "        return seat.login().respawnPoint();\n", "        return Optional.empty();\n"),
+            (PRESENCE, "        if (body != null) {\n"
+                       "            body.takeOutOfTheWorld();\n"
+                       "        }\n"
+                       "        double keptBefore", "        double keptBefore"),
         ],
         'proofs': [
-            ("The sword does not count in a strike", 'demo_fight', 'FAIL',
-             r"strikes \[struck ZOMBIE for 2\.0, .*\] \(at least 3, each .*\) \(not as expected\)"),
-            ("It fights however far its owner is", 'fight_not_past_the_leash', 'FAIL',
-             r"noticed at tick 1\d \(never, -1\), strikes \[struck ZOMBIE for .*\(not as expected\)"),
+            ("The world's spawn is asked instead of the bed", 'demo_return_at_respawn_point', 'FAIL',
+             r"back at tick \d+, 2\d\.\d\d blocks from the bed's head \(1\.5 at most\) \(not as expected\)"),
+            ("The killed body is not taken out before the next is made", 'session_return_at_the_worlds_spawn', 'FAIL',
+             r"blocks from the world's spawn \(under 0\.01\); owner told: .*its id held yes \(no, no\)"
+             r" \(not as expected\)"),
         ],
     },
     'p2': {
         'run': 2,
         'edits': [
-            (LEVEL_FOE, "        return target instanceof OwnableEntity pet && isTamed(target) && isOwnedByTheOwner(pet)"
-                        " && target.isAlive()\n"
-                        "                && target.level() == body.level();\n", "        return false;\n"),
-            (LEVEL_FOE, "        return target != null && seat.login().hasId(target.getUUID());\n",
-             "        return false;\n"),
+            (LEVEL_RETURN, "                .map(level -> !level.getEntities((Entity) null, near,"
+                           " LevelReturn::isLivingMonster).isEmpty())\n", "                .map(level -> false)\n"),
+            (PLAYER_OWNER, "        return ServerPlayer.findRespawnAndUseSpawnBlock(level, config, false).map(stands -> {\n",
+             "        return Optional.of(ServerPlayer.RespawnPosAngle.of(Vec3.atBottomCenterOf(set.pos()), set.pos(),\n"
+             "                0.0F)).map(stands -> {\n"),
         ],
         'proofs': [
-            ("Pets are not asked about", 'defend_pets_owners_sitting_wolf_is_defended', 'FAIL', r"^timed out at "),
-            ("What is after the owner is let be", 'fight_a_mob_that_is_after_its_owner', 'FAIL', r"^timed out at "),
+            ("Monsters are not asked about", 'demo_safe_return', 'FAIL',
+             r"^killed at tick 5, held since tick -1, the monster gone and its owner dead at tick -1, back at tick"
+             r" 10\d "),
+            ("The block of the respawn point is not asked", 'respawn_point_read_as_the_game_has_it', 'FAIL',
+             r"; the bed gone: your respawn point \(none\) \(not as expected\)"),
         ],
     },
     'p3': {
         'run': 3,
         'edits': [
-            (LEVEL_FOE, "isTamed(target) && isOwnedByTheOwner(pet) && target.isAlive()\n",
-             "isTamed(target) && target.isAlive()\n"),
-            (CONTAINED, "                log.trouble(\"SPIKE|demo|something threw at \" + what, threw);\n"
-                        "            }\n",
-             "                log.trouble(\"SPIKE|demo|something threw at \" + what, threw);\n"
-             "            }\n"
-             "            throw threw;\n"),
+            (RULE, "        return !owner.world().equals(home.world())\n"
+                   "                || HorizontalDistance.between(owner.x(), owner.z(), home.x(), home.z()) >"
+                   " AWAY_BEYOND_BLOCKS;\n", "        return false;\n"),
+            (RESPAWN, "        resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);\n",
+             "        owner.tell(killedLine(name, place.last().called()));\n"
+             "        resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);\n"),
         ],
         'proofs': [
-            ("Anyone's pet is taken for the owner's", 'defend_pets_another_players_wolf_is_left_alone', 'FAIL',
-             r"noticed at tick 1\d \(never, -1\), strikes \[struck ZOMBIE for .*\(not as expected\)"),
-            ("A listener's throw goes on into the tick", 'fight_goes_on_when_a_listener_throws_at_a_hit', 'FAIL',
-             r"strikes \[struck ZOMBIE for [^\]]*\] \(at least 6\) \(not as expected\)"),
+            ("It always comes back at home", 'demo_return_beside_an_owner_far_from_home', 'FAIL',
+             r"(^timed out; killed at tick 5, back at tick -1, |back at tick \d+, \d{3}\.\d blocks from its owner)"
+             r".*Ranger was killed\. They come back at your bed in"),
+            ("Its owner is told in each tick", 'demo_return_tells_its_owner_once', 'FAIL',
+             r"^owner told: \[(Ranger was killed\. They come back at your bed in 5 seconds, once no monster is within"
+             r" 10 blocks there\., ){20}"),
         ],
     },
     'p4': {
         'run': 4,
         'edits': [
-            (LEVEL_FOE, "        return isTamed(mob);\n", "        return false;\n"),
-            (LEVEL_FOE, "        return body.getBoundingBox().inflate(blocks).intersects(mob.getBoundingBox());\n",
-             "        return true;\n"),
+            (LEVEL_RETURN, "        return world.equals(NETHER) || world.equals(END);\n",
+             "        return world.isEmpty();\n"),
+            (LEVEL_RETURN, "        LevelData.RespawnData spawn = server.getRespawnData();\n",
+             "        LevelData.RespawnData spawn = LevelData.RespawnData.DEFAULT;\n"),
         ],
         'proofs': [
-            ("A tamed wolf is not spared for a pet's sake",
-             'defend_pets_never_hits_one_of_the_owners_wolves_that_is_after_another', 'FAIL',
-             r"noticed at tick 1\d \(never, -1\), strikes \[struck WOLF for .*\(not as expected\)"),
-            ("It strikes from any distance", 'demo_fight', 'FAIL',
-             r"walked 0\.\d\d blocks to its first strike \(at least \d\.\d\d\) \(not as expected\)"),
+            ("The End is not told apart", 'session_owner_goes_to_the_end_in_its_return', 'FAIL',
+             r"the respawn point read 2 times \(1: .*\) \(not as expected\)"),
+            ("The server's own spawn is not read", 'session_return_at_the_worlds_spawn', 'FAIL',
+             r"^killed at tick 5, back at tick \d+, 2\d\.\d\d blocks from the world's spawn"),
         ],
     },
     'p5': {
         'run': 5,
         'edits': [
-            (SPIKE_MOD, "        event.add(EntityTypes.MANNEQUIN, Attributes.ATTACK_DAMAGE);\n", ""),
+            (COMPANION, "        presence.remove(body -> {\n",
+             "        if (presence.body().filter(BodyLife::isDead).isPresent()) {\n"
+             "            return;\n"
+             "        }\n"
+             "        presence.remove(body -> {\n"),
         ],
         'proofs': [
-            ("The attack damage is not registered", 'attack_damage_attribute', 'FAIL',
-             r"^the mannequin has no attack-damage attribute"),
-        ],
-    },
-    'q1': {
-        'run': 1,
-        'edits': [
-            (SHIELD_ARM, "        if (!body.isUsingItem() && ", "        if (false && "),
-            (CUBES, "        return cube.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)\n"
-                    "                && CubeTouch", "        return CubeTouch"),
-        ],
-        'proofs': [
-            ("The shield is never raised", 'shield_alone_blocks', 'FAIL',
-             r"shields up after 11 ticks no \(not as expected\)"),
-            ("A cube is not asked whether it has an attack damage", 'sulfur_cube_touch_is_harmless', 'FAIL',
-             r"thrown, by the log: \[SPIKE\|demo\|something threw at a cube's touch.*\(nothing\) \(not as expected\)"),
-        ],
-    },
-    'q2': {
-        'run': 2,
-        'edits': [
-            (FIGHTER, "        ShieldArm.lower(body, contained);\n", ""),
-            (CUBES, "                && CubeTouch.hurts(cube instanceof MagmaCube, cube.getSize());\n",
-             "                && false;\n"),
-        ],
-        'proofs': [
-            ("The shield stays up in a strike", 'demo_fight', 'FAIL',
-             r"on a tick it struck yes \(no\) \(not as expected\)"),
-            ("No cube's touch counts", 'slime_touch_damage', 'FAIL',
-             r"first hurt at tick \d+ \(after 200\), health 20\.0 \(not as expected\)"),
-        ],
-    },
-    'q3': {
-        'run': 3,
-        'edits': [
-            (HUNTING, " && !usesBrainForTargets(mob)) {\n", " && usesBrainForTargets(mob)) {\n"),
-            (FIGHTS, "                body -> CubeMobTouch.tick(body.mannequin(), contained));\n",
-             "                body -> { });\n"),
-        ],
-        'proofs': [
-            ("A zombie gets no hunting goal", 'fight_spawned_zombie_goes_for_it_and_hits', 'FAIL',
-             r"^no hit in 400 ticks, hunting goal on it no, "),
-            ("The companion is not given the touch", 'fight_a_magma_cubes_touch_hurts_it', 'FAIL', r"^timed out at "),
-        ],
-    },
-    'q4': {
-        'run': 4,
-        'edits': [
-            (GOAL, "body -> Companions.isCompanion(body) && body.isAlive()", "body -> body.isAlive()"),
-            (CONTAINED, "            if (wentWell.getAsBoolean()) {\n",
-             "            if (wentWell.getAsBoolean() || true) {\n"),
-        ],
-        'proofs': [
-            # It may kill the other mannequin in time and then hit the body, or not: both are the fault.
-            ("Any mannequin is hunted", 'fight_spawned_zombie_goes_for_it_and_hits', 'FAIL',
-             r"^no hit in 400 ticks, hunting goal on it yes, |the other mannequin hurt yes \(no\) \(not as expected\)"),
-            ("A refused hit is taken for one that went well",
-             'fight_a_listener_that_throws_at_a_touch_is_told_once', 'FAIL',
-             r"refused between its hits: threw \d+ times, lines of it in the log \d+ \(1\) \(not as expected\)"),
+            ("A leave lets the dead body be", 'session_owner_leaves_in_its_return_and_joins_again', 'FAIL',
+             r"^its owner left at tick \d+: bodies in the world 1 \(0\), its id held yes \(no\) \(not as expected\)"),
+            ("A stop lets the dead body be", 'session_stops_in_its_return', 'FAIL',
+             r"^stopped at tick \d+: bodies in the world 1 \(0\) \(not as expected\)"),
         ],
     },
 }

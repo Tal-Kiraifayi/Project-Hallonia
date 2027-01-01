@@ -1,8 +1,5 @@
-# Not counted: planted faults of the game's own limits for the owner, which are spawn protection, game mode and a
-# look-alike screen (#511, branch feat/spawn-and-mode), and the red proofs of the normal start (#510).
-# Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit
-# fits once; the environment variable TRIAL_RUN names the Paper job, and only the starts of that run are made)
-#        python3 faults.py <spikes/body-paper> <output folder> --normal-start peaceful|operator|ai-port   (its red proofs)
+# Not counted: the planted faults of the wait by the server's ticks (HAL-CHK-32, branch fix/small-1231d).
+# Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -47,179 +44,70 @@ STEERING = "src/main/java/dev/hallonia/spike/paper/FollowSteering.java"
 TABLE_USED = r'in the pack 1 pickaxes, 0 planks, 0 sticks'
 TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
 
-# Planted faults of the game's own limits (#511), numbered on from those in the spike's README. Faults share a start
-# only where no check meets two of them; d23 is alone, as it would hide the first fault of d21 and the first of d22.
-# 'run' is the Paper job that makes the start.
 CUBES = "src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java"
 
+# 'run' is the Paper job that makes the start.
+LOOP = CORE + "loop/Loop.java"
+CHECKS = "src/headless/java/dev/hallonia/spike/paper/"
+BACK = CHECKS + "BackWhenAiTalksChecks.java"
+LEAVE = CHECKS + "AiLeaveChecks.java"
+COME_FIRST = 'back_when_ai_app_talks_same_tick_come_then_contact_is_one_body'
+CONTACT_FIRST = 'back_when_ai_app_talks_same_tick_contact_then_come_is_one_body'
+# The server stands still for 22 seconds from the moment the 200 are reached, so the question is not asked in the 15
+# seconds after it. In one of the two checks only: a stop of 44 seconds in a row would come near the watchdog's 60.
+STANDS_STILL = (
+    BACK, "            clock.advance(80);\n            within(this::companionAbsent,",
+    """            if (this instanceof SameTick && id().contains("come_then_contact")) {
+                java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
+                org.bukkit.Bukkit.getScheduler().runTask(JavaPlugin.getPlugin(SpikePlugin.class), () -> {
+                    clock.advance(80);
+                    begun.countDown();
+                    try {
+                        Thread.sleep(22_000L);
+                    } catch (InterruptedException stopping) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+                begun.await();
+            } else {
+                clock.advance(80);
+            }
+            within(this::companionAbsent,""")
+THREW = r"^the AI's side threw java\.lang\.IllegalStateException: the companion was not put away within 15 seconds of 200"
+
+# 'run' is the Paper job that makes the start. In the two starts that stand still other checks may change too, as they
+# run on the same server: they are listed and judge nothing.
 STARTS = {
-    'd21': {
+    'still-old-wait': {
         'run': 1,
         'edits': [
-            (PROTECTION, "Math.abs(z - spawnZ)) <= radius;", "Math.abs(z - spawnZ)) < radius;"),
-            (LIMITS, "if (rule == null || !rule.equals(ItemAdventurePredicate.itemAdventurePredicate(rule.predicates()))) {",
-             "if (rule == null) {"),
-            (SMELT, "if (!worker.owner().protectedPlaces().mayGoOnUsing(furnace.block())) {", "if (false) {"),
-            (LIMITS, "covers(seed, DataComponentTypes.CAN_PLACE_ON, spot.getRelative(BlockFace.DOWN))",
-             "covers(seed, DataComponentTypes.CAN_PLACE_ON, spot)"),
+            STANDS_STILL,
+            (LEAVE, "            untilTicked(holds, LIMIT_SECONDS, otherwise);",
+             "            until(holds, LIMIT_SECONDS, otherwise);"),
         ],
         'proofs': [
-            ("The edge of the spawn's square is left out: the game's own rule", 'spawn_protection_answers_as_the_games_own_rule',
-             'FAIL', r"9 of 49 columns protected, 25 expected; answers that differ from the game's: \[no operator at"
-             r" [^\]]*the game says true.*as before: true"),
-            ("The edge of the spawn's square is left out: a crafting table", 'crafting_table_in_spawn_protection_is_not_used',
-             'FAIL', TABLE_USED),
-            ("The edge of the spawn's square is left out: a tree", 'tree_in_spawn_protection_stands_and_the_owner_is_told_once',
-             'FAIL', TREE_CUT),
-            ("A condition of the axe's rule that the API does not show is passed over",
-             'tree_of_an_owner_in_adventure_mode_stands_and_the_owner_is_told_once', 'FAIL', TREE_CUT),
-            ("A sapling's rule is asked about the spot, not about the block below it",
-             'tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt', 'FAIL',
-             r'0 of 4 logs standing, the foot AIR; .*; 1 saplings in the pack.*asked of the owner: 4 breaks, 0 placings'),
-            # Loaded and lit, so the owner is a spectator by then; the smelt goes on until the check's time is up.
-            ("A furnace's yes outlives the change to spectator",
-             'furnace_is_used_for_an_adventure_owner_and_left_once_they_are_a_spectator', 'FAIL',
-             r'^timed out; (?!.*may not use the furnace)(?=.*put \d+ oak_log in the furnace)(?=.*fuel: )'),
+            ("The server stands still, and the wait is by the clock alone as before", COME_FIRST, 'FAIL', THREW + "; wrong"),
         ],
     },
-    'd22': {
+    'still': {
         'run': 2,
-        'edits': [
-            (CRAFT, "return owners.canBeAskedAbout(table.block()) && !owners.mayUse(table.block());", "return false;"),
-            (BUILD_MODE, "case ONLY_WITH_ITS_ITEM -> itemAllowsIt.getAsBoolean();", "case ONLY_WITH_ITS_ITEM -> false;"),
-            (SCREENS, "&& player.getOpenInventory().getTopInventory().equals(viewBefore);",
-             "&& player.getOpenInventory().getTopInventory().getType() == viewBefore.getType()\n"
-             "                && player.getOpenInventory().getTopInventory().getSize() == viewBefore.getSize();"),
-        ],
+        'any_exit': True,  # the stop of 22 s outlasts other checks' own waits
+        'edits': [STANDS_STILL],
         'proofs': [
-            ('The crafting table is not asked about', 'crafting_table_in_spawn_protection_is_not_used', 'FAIL', TABLE_USED),
-            ('In adventure mode the item is not asked: always no',
-             'tree_an_adventure_owners_axe_may_break_is_cut_and_not_replanted', 'FAIL',
-             r'4 of 4 logs standing.*asked of the owner: 0 breaks'),
-            ('In adventure mode the item is not asked: always no, with a sapling that may be planted',
-             'tree_is_replanted_for_an_adventure_owner_with_a_sapling_that_may_go_on_dirt', 'FAIL',
-             r'4 of 4 logs standing.*asked of the owner: 0 breaks'),
-            ('The screens are compared by kind and size',
-             'furnace_screen_is_not_opened_over_a_look_alike_of_the_screen_before', 'FAIL',
-             r'^wrong: a furnace screen was opened over the chest'),
+            ("The server stands still, and the wait is by its ticks too", COME_FIRST, 'PASS', r"one body, told once"),
         ],
     },
-    'd23': {
+    'never-leaves': {
         'run': 3,
         'edits': [
-            (LIMITS, "return protection.refuses(block.getX(), block.getZ(), !server.getOperators().isEmpty(), player.isOp());",
-             "return false;"),
+            (LOOP, "            if (clock.nanos() - lastContactNanos < leaveAfter.toNanos()\n",
+             "            if (clock.nanos() - lastContactNanos < 1000 * leaveAfter.toNanos()\n"),
         ],
         'proofs': [
-            ("The spawn's protection is never asked: the game's own rule", 'spawn_protection_answers_as_the_games_own_rule',
-             'FAIL', r"0 of 49 columns protected, 25 expected; answers that differ from the game's: \[no operator at"),
-            ("The spawn's protection is never asked: a crafting table", 'crafting_table_in_spawn_protection_is_not_used',
-             'FAIL', TABLE_USED),
-            ("The spawn's protection is never asked: a tree", 'tree_in_spawn_protection_stands_and_the_owner_is_told_once',
-             'FAIL', TREE_CUT),
+            ("The companion is never put away", COME_FIRST, 'FAIL', THREW + r" \(the server ticked \d+ times in \d+ seconds\)"),
+            ("The companion is never put away, contact first", CONTACT_FIRST, 'FAIL',
+             THREW + r" \(the server ticked \d+ times in \d+ seconds\)"),
         ],
-    },
-    # Doors and fence gates (#45, branch feat/45-doors-step3): d24 to d26. In d24 nothing is ever closed again, so every
-    # check that waits for a door to shut fails with it; only those named for it are proofs.
-    'd24': {
-        'run': 1,
-        'edits': [
-            (CORE + "ServerDoors.java", "        opened.tick(companions);\n", ""),
-            (ON_THE_WAY, "FORBIDDEN_FOR_TICKS = 6_000;", "FORBIDDEN_FOR_TICKS = 60;"),
-            (BLOCK_TERRAIN, "return under.getType() == Material.WATER || holdingTop(under) >= FLOOR_UNDER_A_GATE;",
-             "return holdingTop(under) >= FLOOR_UNDER_A_GATE;"),
-        ],
-        'proofs': [
-            ("No door is closed behind anybody", 'follow_opens_a_door_its_owner_may_use', 'FAIL',
-             r'^timed out; .*the door opened 1 and shut 0 times.*questions: 1 allowed, 0 refused'),
-            ("No door is closed behind anybody: the body was brought away", 'door_closed_when_the_body_goes', 'FAIL',
-             r'^timed out; .*the door opened 1 and shut 0 times'),
-            ("A refused door is asked about again after three seconds", 'follow_leaves_a_cancelled_door_shut', 'FAIL',
-             r'questions: 0 allowed, ([2-9]|\d\d+) refused'),
-            ("A gate over water is a wall", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
-             r'a gate over water, floating in the water: not stood in'),
-        ],
-    },
-    'd25': {
-        'run': 2,
-        'edits': [
-            (ASKED, "item == Material.GOLDEN_SHOVEL ||", "item == Material.GOLDEN_SHOVEL || item == Material.STICK ||"),
-            (WORLD_DOORS, "places.canBeAskedAbout(door) && places.mayGoOnUsing(door)", "places.canBeAskedAbout(door)"),
-            (STEERING, "        rules.askDoorsAgain();\n", ""),
-            (WORLD_DOORS, "gate.setFacing(walking);", "gate.setFacing(gate.getFacing());"),
-            (SERVER_DOORS, "if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {",
-             "if (event.getAction() == Action.LEFT_CLICK_BLOCK) {"),
-            (WORLD_DOORS, "? Space.TAKEN : Space.FREE;", "? Space.FREE : Space.FREE;"),
-            (BLOCK_TERRAIN, "\n                .filter(door -> isFloorUnderAGate(door.lower().getRelative(0, -1, 0))));", ");"),
-            (WORLD_DOORS, "        block.setBlockData(moved, true);\n",
-             "        block.setBlockData(moved, true);\n"
-             "        for (BlockFace side : open ? List.of(BlockFace.NORTH, BlockFace.SOUTH) : List.<BlockFace>of()) {\n"
-             "            HandDoor.in(block.getRelative(side)).filter(HandDoor::isShut)\n"
-             "                    .ifPresent(other -> other.lower().setBlockData(other.asIf(true), true));\n"
-             "        }\n"),
-        ],
-        'proofs': [
-            ("A stick in the owner's hand is a tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
-             r'^timed out; .*the door opened 0 and.*questions: 0 allowed, 0 refused'),
-            ("A spectator's click is a refusal", 'follow_leaves_a_door_shut_while_its_owner_is_away', 'FAIL',
-             r'^timed out; .*the door opened 0 and.*owner told: \[Ranger may not open a door on the way to you: '),
-            ("\"come\" forgets no refusal", 'follow_asks_again_at_a_refused_door_after_come', 'FAIL',
-             r'^timed out; .*the door opened 0 and.*questions: 0 allowed, 1 refused'),
-            ("A gate opens towards the body", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
-             r'^opened away from the body: false; .*the door opened 1 and shut 1 times'),
-            ("The owner's own click is not heard", 'door_its_owner_left_open_is_shut_behind_the_companion', 'FAIL',
-             r'^timed out; .*the door opened 1 and shut 0 times'),
-            ("The space a door fills is always free", 'door_does_not_close_on_a_body', 'FAIL',
-             r'^the animal stood there from tick \d+ to \d+; shut 1 ticks later'),
-            ("A gate with no floor under it is read as opened", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
-             r'two gates one on the other, into it: room across yes \(no expected\) \(not as expected\)'
-             r'.*a gate at the height of the head, into it: room across yes \(no expected\) \(not as expected\)'),
-            ("The leaf beside the door is opened too", 'follow_opens_one_leaf_of_a_double_door', 'FAIL',
-             r'^the other leaf moved: true'),
-        ],
-    },
-    'd26': {
-        'run': 3,
-        'edits': [
-            (CORE + "AskedDoor.java", "        boolean allowed = mayUse();\n",
-             "        boolean allowed = mayUse();\n        if (!allowed) {\n"
-             "            return Doors.Opening.FORBIDDEN;\n        }\n"),
-            (WAY_ROUND, "(mode == Mode.NO_WAY || mode == Mode.BEHIND) && keptOutByADoor",
-             "mode == Mode.NO_WAY && keptOutByADoor"),
-            (HAND_DOOR, "Tag.WOODEN_DOORS.isTagged(kind) ||", "Tag.DOORS.isTagged(kind) ||"),
-            (WORLD_DOORS, "open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE", "GameEvent.BLOCK_OPEN"),
-            (ASKED, " || Tag.ITEMS_SIGNS.isTagged(item)", ""),
-            (ASKED, "return owner.isDead();", "return false;"),
-        ],
-        'proofs': [
-            ("The door is not looked at again after a no", 'follow_goes_through_a_door_a_plugin_opened_itself', 'FAIL',
-             r'^timed out; .*the door opened 1 and shut 0 times.*questions: 0 allowed, 1 refused'),
-            ("Behind a refused door with the owner far off, only \"cannot keep up\" is said",
-             'follow_asks_again_at_a_refused_door_after_come', 'FAIL',
-             r'^called at tick \d+, came: true; .*owner told: \[Ranger cannot keep up with you'),
-            ("Copper and iron doors are opened too", 'follow_leaves_copper_and_iron_doors_shut', 'FAIL',
-             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
-            ("Copper and iron doors are read as opened too", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
-             r'COPPER_DOOR, into it: room across yes \(no expected\) \(not as expected\)'),
-            ("The game hears of an opening as the gate shuts", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
-             r'^opened away from the body: true; the game heard '),
-            ("A dead owner is asked for at a door", 'follow_leaves_a_door_shut_while_its_owner_is_dead', 'FAIL',
-             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
-            ("A sign in the owner's off hand is no tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
-             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
-        ],
-    },
-    'd40': {
-        'run': 4,
-        'edits': [
-            (CUBES, "        return !cube.isDead() && cube.getAttribute(Attribute.ATTACK_DAMAGE) != null\n"
-                    "                && CubeTouch", "        return !cube.isDead() && CubeTouch"),
-        ],
-        'proofs': [
-            ("A cube is not asked whether it has an attack damage", 'sulfur_cube_touch_is_harmless', 'FAIL',
-             r"^the touch threw at tick \d+: "),
-        ],
-        'only': True,
     },
 }
 # The red proofs of normal_start_check.py, which has no row in the results. Each fault is caught by one line of that
@@ -345,7 +233,7 @@ def one_start(root, out, name, start, counted, say):
         # The judge says nothing of a check that passed.
         told = judged.count(JUDGED[wanted].format(check)) if wanted in JUDGED else 1
         # A start whose checks must all pass ends well; one with a check that must fail does not.
-        shown = ((status != 0) == (wanted != "PASS") and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
+        shown = (((status != 0) == (wanted != "PASS") or start.get("any_exit")) and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
                  and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
             + ("" if shown else f"; the judge's line {told} time(s); detail: {cells[3][:1200]}"))
