@@ -18,8 +18,8 @@ Paths are shortened: **core** is `core/src/main/java/dev/hallonia/spike/core/`, 
 |---|---|---|
 | S0.2.5 / 4 | The decision log holds no secret, and only the player text the contract lists | **Met**, with one remark (TD-42) |
 | S0.4.4 / 7 | Ports in plain types on both platforms, rule classes in the core with tests, against ruled lists | **Partly**: the code is there; the ruled lists of the later moves are not (TD-44) |
-| S0.4.4 / 8 | No companion rule exists on both sides; a difference is in an adapter and tagged | **Not met**: 21 rules are on both sides, most of them small (TD-28, TD-29, TD-43). The tags are complete |
-| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, and eight later moves have no jar comparison (TD-44) |
+| S0.4.4 / 8 | No companion rule exists on both sides; a difference is in an adapter and tagged | **Not met**: of 21 things written on both sides, 11 are companion rules and 5 are so in part; the other 5 are an adapter's facts (TD-29, TD-43). The tags are complete |
+| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, and ten later moves have no jar comparison (TD-44) |
 | S0.4.4 / 2 and 3 | The jar's file list; a failing core test fails the Paper `check` | **Not reviewed**: both need a build. The steps are below |
 
 ## S0.2.5 / 4: what the decision log holds
@@ -92,44 +92,61 @@ changes only.
 ## S0.4.4 / 8: rules found on both sides
 
 **Result: Not met** as it is worded. The large decisions are in the core, once. The two adapters were then compared
-class by class, and these rules are written in both. All are Verified by reading. No row was found to decide
-differently on the two sides, but this review did not look for a check that holds each pair together.
+class by class, and 21 things are written in both. All are Verified by reading. The column "Kind" says what each is:
 
-| # | The rule | The mod | Paper | Known before |
-|---|---|---|---|---|
-| 1 | What the terrain calls a floor, room, water or harm: eleven harmful blocks, the sizes, and the sums over shapes. Paper writes the step height as 0.6; the mod reads the core's | `LevelTerrain.java:57-435` | `world/BlockTerrain.java:103-463` | TD-28 |
-| 2 | Who hunts a companion: a mob with no target takes the nearest living companion it can see, in its follow range, 16 blocks if it has none | `HuntCompanionGoal.java:25-78` | `body/HuntCompanionGoal.java:24-78` | No |
-| 3 | Which mobs get that goal: every enemy but six kinds that choose by their brain | `MobHunting.java:30-45` | `body/MobHunting.java:26-42` | No |
-| 4 | When a cube's touch is asked about: alive, has attack damage, touches, in sight | `CubeMobTouch.java:31-48` | `fight/CubeMobTouch.java:33-49` | No |
-| 5 | What counts as the owner's pet, a golem, a villager or trader | `LevelFoe.java:56-85` | `fight/MobFoe.java:50-72` | No |
-| 6 | The shield goes up only with nothing in use and a blocking item in the off hand; it is lowered only if it was raised | `ShieldArm.java:27` | `fight/ShieldArm.java:24` | No |
-| 7 | Doors: which blocks a hand opens, which way a gate swings, from which side the companion comes, whether the space is free, spectators not counted | `HandDoor.java:30`, `LevelDoors.java:183-246` | `world/HandDoor.java:34`, `world/WorldDoors.java:127-188` | No |
-| 8 | What in an owner's hand makes a click on a door mean something else | `LevelDoors.java:163` | `player/AskedPlaces.java:104-117` | No |
-| 9 | Walking speed 0.1, sprinting 0.13, damping 0.98, and the speed made good from them | `InputWalker.java:36-90` | `world/Walker.java:31-74` | No |
-| 10 | The iron kit, and a new companion's 8 bread | `IronKit.java:23-50`, `CompanionPack.java:101` | `pack/CompanionPack.java:479`, `:548`, `companion/StartingItems.java:17` | TD-29, the kit only |
-| 11 | Food: what is medicine, the first food in the pack's order, and when the hand is free again | `FoodItems.java:53`, `PackLarder.java:20`, `HungryMannequin.java:144` | `pack/Meal.java:131`, `:179`, `pack/CompanionPack.java:561` | No |
-| 12 | The hunger gauge's picture: rotten flesh under the hunger effect, else cooked chicken | `FoodGauge.java:20-30` | `pack/CompanionPack.java:572-584` | No |
-| 13 | What a respawn point is called: a bed, an anchor, or other | `PlayerOwner.java:119` | `player/PlayerOwner.java:62` | No |
-| 14 | When a home is not safe: a living enemy in the box round it; and that the Nether and the End count as away | `LevelReturn.java:56`, `:93` | `home/WorldReturn.java:64`, `:94` | No |
-| 15 | A wrong piece in a worn slot is put right, and the order the pack is filled in | `CompanionPack.java:198-230` | `pack/CompanionPack.java:361-394` | No |
-| 16 | What a click adds to the pack's stored size | `PackDoor.java:43-73` | `PackDoor.java:61-77`, `:150-174` | No |
-| 17 | An item for the owner goes to the inventory, then to their feet, and else is kept; a drop counts only once it is in the world | `PlayersHands.java:19-34`, `ItemDrop.java:14` | `pack/GiveToOwner.java:47-72`, `pack/PackHandOver.java:158` | No |
-| 18 | Armour from a dispenser goes in only if the slot is free, the pack takes it and the owner is there | `CompanionPacks.java:226` | `DispensedArmour.java:51` | No |
-| 19 | A body with the companion's tag that we did not make is refused. The mod refuses one from a save here too; Paper does that in `SavedBodies` | `BodyEntry.java:47` | `body/BodyEntry.java:51` | No |
-| 20 | The name "Ranger", the built-in skin "sunny", the line for a sender who is no player, and a main-hand click that opens the pack | `SpikeMod.java:91`, `Skins.java:16`, `CompanionCommands.java:34`, `CompanionPacks.java:148` | `DemoMode.java:107`, `body/Skins.java:18`, `CompanionCommand.java:200`, `PackScreens.java:72` | No |
-| 21 | The order of a tick. Compared part by part: cooldown, damage taken, hunger, cube touch, fight or follow, meal, pose, in the same order on both; Paper has sleep and errands beside them | `core/SessionCompanion.java:146-201` | `DemoCompanion.java:1085-1289` | The body's design, section 2 |
+- **Companion rule** (11): a choice of ours about what a companion does, which the criterion wants once. These rows
+  carry the result.
+- **Adapter's fact** (5): what the game's own objects say, or a part the story leaves to the adapter. No breach.
+- **Both** (5): a rule and a fact in one place.
 
-- **What could move.** Rows 9 to 12, 15, 17, 18, 20 and the side in row 7 (`walkingFrom`, a sum over two core cells)
-  need few or no game types. Rows 2 to 6, 13, 14, 16 and 19 ask the game for facts, but the choice made from them is a
-  companion rule.
+**Three rows do not decide the same on both sides,** each written down before this review:
+
+- Row 19: the mod refuses any entity with the companion's tag (`BodyEntry.java:48`), Paper a mannequin only
+  (`body/BodyEntry.java:52`). So an armour stand with the tag enters on Paper and not on the mod. Both are Tested
+  headless by their own checks, and known limit LIM-12 has both.
+- Row 18: the mod also takes in a piece that `/item` or another mod put on, as the game does not say who did
+  (HAL-DEF-42).
+- Row 10: a normal start on Paper gives a new companion nothing (`companion/StartingItems.java:36`, point 2 of
+  [its design](design/normal-start.md)); the mod has the demo's start only.
+
+In the other rows no difference in what is decided was found. In row 20, a sneaking click opens the request screen on
+Paper, and the mod has no such screen. This review did not look for a check that holds each pair together.
+
+| # | What is written twice | Kind | The mod | Paper | Known before |
+|---|---|---|---|---|---|
+| 1 | What the terrain calls a floor, room, water or harm: eleven harmful blocks, the sizes, and the sums over shapes. Paper writes the step height as 0.6; the mod reads the core's | Adapter's fact: section 4 of the story leaves floor, water and harm to it | `LevelTerrain.java:57-435` | `world/BlockTerrain.java:103-463` | TD-28 |
+| 2 | Who hunts a companion: a mob with no target takes the nearest living companion it can see, in its follow range, 16 blocks if it has none | Companion rule: whom a monster picks | `HuntCompanionGoal.java:25-78` | `body/HuntCompanionGoal.java:24-78` | No |
+| 3 | Which mobs get that goal: every enemy but six kinds that choose by their brain | Companion rule: which monsters take part | `MobHunting.java:30-45` | `body/MobHunting.java:26-42` | No |
+| 4 | When a cube's touch is asked about: alive, has attack damage, touches, in sight | Companion rule: when a touch counts | `CubeMobTouch.java:31-48` | `fight/CubeMobTouch.java:33-49` | No |
+| 5 | What counts as the owner's pet, a golem, a villager or trader | Adapter's fact: what the game's own types say | `LevelFoe.java:56-85` | `fight/MobFoe.java:50-72` | No |
+| 6 | The shield goes up only with nothing in use and a blocking item in the off hand; it is lowered only if it was raised | Companion rule: when the arm goes up and down | `ShieldArm.java:27` | `fight/ShieldArm.java:24` | No |
+| 7 | Doors: which blocks a hand opens, which way a gate swings, from which side the companion comes, whether the space is free, spectators not counted | Both: blocks, gates and shapes are facts; the side it comes from and that spectators don't count are rules | `HandDoor.java:30`, `LevelDoors.java:183-246` | `world/HandDoor.java:34`, `world/WorldDoors.java:127-188` | No |
+| 8 | What in an owner's hand makes a click on a door mean something else | Companion rule: the list of items is ours | `LevelDoors.java:163` | `player/AskedPlaces.java:104-117` | No |
+| 9 | Walking speed 0.1, sprinting 0.13, damping 0.98, and the speed made good from them | Both: the speeds are a rule; how the push is made is the adapter's, by section 4 | `InputWalker.java:36-90` | `world/Walker.java:31-74` | No |
+| 10 | The iron kit, and a new companion's 8 bread | Companion rule: what a companion starts with | `IronKit.java:23-50`, `CompanionPack.java:101` | `pack/CompanionPack.java:479`, `:548`, `companion/StartingItems.java:17` | TD-29, the kit only |
+| 11 | Food: what is medicine, the first food in the pack's order, and when the hand is free again | Both: what is medicine and which food is first are rules; the hand is a fact | `FoodItems.java:53`, `PackLarder.java:20`, `HungryMannequin.java:144` | `pack/Meal.java:131`, `:179`, `pack/CompanionPack.java:561` | No |
+| 12 | The hunger gauge's picture: rotten flesh under the hunger effect, else cooked chicken | Adapter's fact: the picture in its own screen | `FoodGauge.java:20-30` | `pack/CompanionPack.java:572-584` | No |
+| 13 | What a respawn point is called: a bed, an anchor, or other | Adapter's fact: which block it is | `PlayerOwner.java:119` | `player/PlayerOwner.java:62` | No |
+| 14 | When a home is not safe: a living enemy in the box round it; and that the Nether and the End count as away | Both: that a living enemy in the box makes a home unsafe is a rule; the dimension is a fact | `LevelReturn.java:56`, `:93` | `home/WorldReturn.java:64`, `:94` | No |
+| 15 | A wrong piece in a worn slot is put right, and the order the pack is filled in | Companion rule: where a piece goes | `CompanionPack.java:198-230` | `pack/CompanionPack.java:361-394` | No |
+| 16 | What a click adds to the pack's stored size | Adapter's fact: its own stacks and their stored size; the limit and the words are in the core | `PackDoor.java:43-73` | `PackDoor.java:61-77`, `:150-174` | No |
+| 17 | An item for the owner goes to the inventory, then to their feet, and else is kept; a drop counts only once it is in the world | Companion rule: the order of the places | `PlayersHands.java:19-34`, `ItemDrop.java:14` | `pack/GiveToOwner.java:47-72`, `pack/PackHandOver.java:158` | No |
+| 18 | Armour from a dispenser goes in only if the slot is free, the pack takes it and the owner is there | Companion rule: when a piece goes in | `CompanionPacks.java:226` | `DispensedArmour.java:51` | HAL-DEF-42, the difference |
+| 19 | A body with the companion's tag that we did not make is refused: any entity on the mod, a mannequin only on Paper. The mod refuses one from a save here too; Paper does that in `SavedBodies` | Companion rule: who may enter with the tag | `BodyEntry.java:48` | `body/BodyEntry.java:52` | LIM-12 |
+| 20 | The name "Ranger", the built-in skin "sunny", the line for a sender who is no player, and a main-hand click that opens the pack | Both: the skin is the adapter's, by section 4; the name, the line and the click are rules | `SpikeMod.java:91`, `Skins.java:16`, `CompanionCommands.java:34`, `CompanionPacks.java:148` | `DemoMode.java:107`, `body/Skins.java:18`, `CompanionCommand.java:200`, `PackScreens.java:72` | No |
+| 21 | The order of a tick. Compared part by part: cooldown, damage taken, hunger, cube touch, fight or follow, meal, pose, in the same order on both; Paper has sleep and errands beside them | Companion rule: what comes first | `core/SessionCompanion.java:146-201` | `DemoCompanion.java:1085-1289` | The body's design, section 2 |
+
+- **What could move.** The rules in rows 8 to 11, 15, 17, 18 and 20, and the side in row 7 (`walkingFrom`, a sum over
+  two core cells), need few or no game types. Rows 2, 3, 4, 6, 14 and 19 ask the game for facts first, but the choice
+  made from them could be the core's. Row 21 waits on sleep and errands for the mod.
 - **Not counted as rules:** translations of the game's own values (difficulty, poses, loaded chunks) and the refusal
   of a typed `/summon`, whose words are in the core.
 - **The second half holds.** `python spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src
   spikes/body-neoforge/paper_world_to_vanilla.py` ends with 0: 216 topics, 482 notes, none with one side missing. The
   script reads tags; it cannot see a rule written twice.
 - **The review at each change** is not in the pull requests: none of #537 to #548 lists what stays on both sides.
-- **To close it:** move these rules, or have the criterion's wording ruled on for facts that each adapter must read.
-  That is a decision for the project's owner.
+- **To close it:** move the rules of the 16 rows that hold one, or have the owner rule which of them may stay on both
+  sides.
 
 ## S0.4.4 / 10: what was to stay as it is
 
@@ -144,7 +161,7 @@ change.
 | Package names | The core's and the mod's unchanged. Paper's one package is sorted into several | Issue #129, by the owner's "Yes, bit by bit (Recommended)" (2026-12-28) |
 | `/companion` and the lines a reader sees | The core moves changed none (see below). Paper's log prefix is `HALLONIA`, the mod's still `SPIKE` | #510, which also edited section 6 to match |
 | System properties | All kept; new ones added | |
-| Check ids | The mod's all kept. On Paper two are gone: `demo_fresh_after_a_hurt_body_went_has_full_health` and `demo_join_after_a_hurt_body_went_has_full_health` | The stored record (#434) |
+| Check ids | The mod's all kept. On Paper two are renamed: `demo_fresh_after_a_hurt_body_went_has_full_health` and `demo_join_after_a_hurt_body_went_has_full_health` now start with `shadow_demo_` | The stored record (#434) |
 | Gradle task names and README commands | Every name is kept, but **the mod's `runServer` changed its meaning**: it ran the checks, and since #246 it is the play start; `runChecks` runs the checks | #246, a change of this story |
 | The workflow's name and its three jobs | Unchanged | |
 
@@ -154,8 +171,9 @@ change.
   found was reworded for issue #59. `/companion` got `follow` and `hold` on the mod, as its stories ask.
 - **Missing 1: the question before #246.** Section 6 says a change that needs something on the list changed "stops and
   asks". The pull request tells of the change; no question or answer is recorded.
-- **Missing 2: the jar's file list in each later change.** It is recorded for #216 and #228. None of #261, #311, #408,
-  #537, #540, #542, #544, #547 has one. It can be made afterwards with the script below.
+- **Missing 2: the jar's file list in each later change.** It is recorded for #216 and #228. None of these ten moves
+  has one: #230, #261, #311, #408, #537, #540, #542, #544, #547, #548. Nor have #298, #301, #302, #401 and #539, which
+  changed shared code too. It can be made afterwards with the script below.
 - **Out of date:** section 6 still reads as if the plugin's name, main class, version stamp and packages were
   unchanged, though other work changed them (TD-44).
 - **Remark:** two classes got new names as they moved from the mod to the core in #261: `DemoMode` is
@@ -203,10 +221,11 @@ git worktree remove --force ../jar-after
 differ, `plugin.yml` in its version stamp alone (`unzip -p <jar> plugin.yml` on both). Any other line is a finding to
 explain. Record the whole output with both commits.
 
-**For criterion 10,** do the same for each later move, its merge against that merge's first parent: `aef232d5` (#261),
-`adf20e98` (#311), `24f92060` (#408), `a53547b3` (#537), `7a738df8` (#540), `75ec1ea3` (#542), `9300b119` (#544),
-`b30cc391` (#547). From
-#510 on the jar is `hallonia.jar`. There, name every added and missing class in the record.
+**For criterion 10,** do the same for each later move, its merge against that merge's first parent: `2e0e3339` (#230),
+`aef232d5` (#261), `adf20e98` (#311), `24f92060` (#408), `a53547b3` (#537), `7a738df8` (#540), `75ec1ea3` (#542),
+`9300b119` (#544), `b30cc391` (#547), `a870451d` (#548); and for `0c2bb10e` (#298), `f460b06d` (#301), `40583c12`
+(#302), `320eab24` (#401) and `826c225f` (#539). From #510 on, that is from #537, the jar is `hallonia.jar`. Name
+every added and missing class in the record.
 
 ### Criterion 3: a failing core test fails the Paper check
 
@@ -217,7 +236,7 @@ git worktree add --detach ../core-test origin/main
 cd ../core-test/spikes/body-paper
 set -o pipefail
 ./gradlew check --no-build-cache --console=plain | tee ../../../check-green.log; echo "exit $?"
-grep -c '^> Task :core:test' ../../../check-green.log
+grep -c '^> Task :core:test$' ../../../check-green.log
 ls ../../core/build/test-results/test/TEST-*.xml | wc -l
 sed -i 's/assertEquals("1 log", Plural.of(1/assertEquals("2 log", Plural.of(1/' \
   ../../core/src/test/java/dev/hallonia/spike/core/PluralTest.java
