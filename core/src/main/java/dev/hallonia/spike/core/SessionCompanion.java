@@ -6,13 +6,14 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
- * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}). It does not fight,
- * carry a pack or eat, so it may always sprint; it answers no command. Killed, it comes back by itself
- * ({@link Respawn}): at its owner's home, or beside an owner who is away from it. Until then the dead body stays
+ * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}), and fights once it
+ * was given its part in that ({@link #fights}). It does not carry a pack or eat, so it may always sprint, and a strike
+ * costs it nothing; it answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's home, or beside an owner who is away from it. Until then the dead body stays
  * referenced and its id held, and the next body is made only once that one is taken out, so there are never two; the
  * owner's leaving, a throw that takes the companion out and the server's stop end the return. A companion whose tick
  * keeps throwing is given a new body where it stands, and if that does not help, a new companion takes its place
@@ -27,6 +28,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     private final Owner owner;
     private final Stance stance;
     private final NoWayNotice noWay;
+    private final Fight<Foe> fight;
     private final BodyReset<B> reset;
     /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
     private final BodyTrouble trouble;
@@ -36,6 +38,14 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     /** What gives each body's steering this companion's part in the doors; nothing until it has one. */
     private Consumer<Steering> doorsFor = made -> {
     };
+    /** What makes of each body one that fights; one that sees nobody until it has its part in fights. */
+    private Function<B, FightingBody<Foe>> fighterOf = body -> FightingBody.seeingNobody();
+    /** Its body as the fight sees it, made with each body. */
+    private FightingBody<Foe> fighter = FightingBody.seeingNobody();
+    private Consumer<B> cubesTouch = body -> {
+    };
+    /** Finds what it fights now: nothing, and nobody is asked, until it has its part in fights. */
+    private Supplier<Optional<Foe>> looksRound = Optional::empty;
 
     private SessionCompanion(String name, Owner owner, Ground ground, WayTurns turns, BodyMaker<B> maker,
             Consumer<B> onBodyMade, ReturnWorld returnWorld, Consumer<String> say, BodyTrouble trouble) {
@@ -46,12 +56,13 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         this.presence = new BodyPresence<>(name, owner, ground, maker, say,
                 new BodyChangesHere(ground, turns, onBodyMade), made -> new Respawn(name, owner, returnWorld, ground,
                         say, made::letGo, made::spawnBodyAsAsked, SessionCompanion::nothingToFeed));
+        this.fight = new Fight<>(say, SessionCompanion::nothingToFeed);
         this.posture = new Posture(owner, () -> false, say);
         this.trouble = trouble;
         this.reset = new BodyReset<>(name, presence, owner, say, trouble, () -> asksToBeReplaced = true);
     }
 
-    /** What coming back after a death means for the rest of it: nothing, as it has no hunger and no pack yet. */
+    /** What coming back after a death, and a strike that hurt, mean for its hunger: nothing, as it has none yet. */
     private static void nothingToFeed() {
     }
 
@@ -117,9 +128,10 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
 
     /**
      * Its part of a server tick: the body is let go of the last tick's walking ({@link Steering#letGo}); the presence,
-     * every tick; then, only with a live body for the rest of the tick, following or holding, and last the pose, each
-     * as a part ({@link TickParts}). A missing or dead body is neither walked nor posed. Asleep is always false: the
-     * session's companion does not sleep. The presence is not counted, as on Paper: there may be no body. A tick in
+     * every tick; then, only with a live body for the rest of the tick, the fight's cooldown and the touch of cubes,
+     * which can kill it; then a fight if something is after them or their owner, otherwise following or holding, and
+     * last the pose, each as a part ({@link TickParts}), in the order Paper's companion has them. A missing or dead
+     * body is neither walked nor posed. Asleep is always false: the session's companion does not sleep. The presence is not counted, as on Paper: there may be no body. A tick in
      * which a part threw counts one toward a new body, a clean one counts clean ({@link BodyReset}); what a part threw
      * leaves the tick all the same, for the session to report, and a throw from the reset is added to it.
      */
@@ -132,11 +144,45 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
             return;
         }
         TickParts parts = new TickParts();
-        parts.run(() -> stance.followOrHold(steering, noWay));
-        parts.run(() -> presence.body().ifPresent(body -> posture.update(body, false, steering.isWalking())));
+        parts.run(fight::coolDown);
+        parts.run(() -> presence.body().ifPresent(cubesTouch));
+        if (livingBody().isPresent()) {
+            boolean fighting = fightOrFollow(parts);
+            parts.run(() -> presence.body().ifPresent(body -> posture.update(body, fighting, steering.isWalking())));
+        }
         boolean threw = parts.countedPartThrew();
         parts.run(() -> reset.count(threw));
         parts.finish();
+    }
+
+    /**
+     * One decision for the tick: true if something is fought. Looking that throws counts as no attacker; one that was
+     * found is fought even if noting it throws; and with a fight that throws, it follows or holds.
+     */
+    private boolean fightOrFollow(TickParts parts) {
+        Optional<Foe> attacker = parts.ask(looksRound, Optional.empty());
+        parts.run(() -> fight.noteOpponent(attacker));
+        boolean fought = attacker.isPresent() && parts.ask(() -> {
+            fight.engage(fighter, steering, attacker.get(), stance.isFollowing());
+            return true;
+        }, false);
+        if (attacker.isEmpty()) {
+            parts.run(fighter::lowerShield);
+        }
+        if (!fought) {
+            parts.run(() -> stance.followOrHold(steering, noWay));
+        }
+        return attacker.isPresent();
+    }
+
+    /** Within the leash of its owner, the nearest that is after one it defends; past it, nothing. */
+    private Optional<Foe> attackerNow() {
+        return livingBody().filter(body -> stance.ownerWithinLeash(body.standing().at()))
+                .flatMap(body -> fight.nearestAttacker(fighter));
+    }
+
+    private Optional<B> livingBody() {
+        return presence.body().filter(body -> body.isInTheWorld() && !body.isDead());
     }
 
     @Override
@@ -147,13 +193,14 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     }
 
     /**
-     * Its body, if it has a living one in the world, stops where it is: no tick comes to stop it. Its pose follows its
-     * owner's sneaking and is set by a tick only.
+     * Its body, if it has a living one in the world, stops where it is and lowers its shield: no tick comes to do so.
+     * Its pose follows its owner's sneaking and is set by a tick only.
      */
     @Override
     public void pause() {
-        if (presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).isPresent()) {
+        if (livingBody().isPresent()) {
             steering.stop();
+            fighter.lowerShield();
         }
     }
 
@@ -225,11 +272,30 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     }
 
     /**
+     * From now on it fights what is after it, its owner or its owner's pets ({@link Fight}), within the leash
+     * ({@link Stance#ownerWithinLeash}), and cubes hurt it by touch; until then neither.
+     *
+     * @param asFighter what makes of a body of its own one that fights: asked once for each body
+     * @param touch has each cube that touches the body hurt it ({@link CubeTouch}); run once a tick for a living body
+     */
+    public void fights(Function<B, FightingBody<Foe>> asFighter, Consumer<B> touch) {
+        fighterOf = asFighter;
+        cubesTouch = touch;
+        looksRound = this::attackerNow;
+        presence.body().ifPresent(body -> fighter = asFighter.apply(body));
+    }
+
+    /** The mob it is fighting now, if any: for the checks. */
+    public Optional<Foe> opponent() {
+        return fight.opponent();
+    }
+
+    /**
      * Where it is on its way, for the doors that are closed behind it; empty with no living body in the world. An owner
      * has one companion, so it is known there by its owner's id. It names them as followed only while it follows them.
      */
     public Optional<OpenedDoors.Companion> onTheirWay(UUID ownerId) {
-        return presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).map(body -> {
+        return livingBody().map(body -> {
             WayRound.Heading heading = steering.heading();
             return new OpenedDoors.Companion(ownerId, body.standing().at(), heading.from(), heading.to(),
                     heading.ahead(), stance.isFollowing() ? Optional.of(ownerId) : Optional.empty());
@@ -249,13 +315,15 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         }
 
         /**
-         * A new steering, then the platform's part, in that order, so that a platform that throws leaves a companion
-         * that can walk. That throw is not caught here.
+         * A new steering and a fight with nobody yet, then the platform's part, in that order, so that a platform that
+         * throws leaves a companion that can walk. That throw is not caught here.
          */
         @Override
         public void bodyMade(B body) {
             steering = new Steering(body, ground, () -> true, turns);
             doorsFor.accept(steering);
+            fight.forgetOpponent();
+            fighter = fighterOf.apply(body);
             onBodyMade.accept(body);
         }
 

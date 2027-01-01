@@ -28,4 +28,41 @@ public interface FightingBody<F extends Foe> {
 
     /** What one hit with the item in its main hand deals before armour. */
     double attackDamage();
+
+    /** For a companion that was given no part in fights: it sees nobody, so it never turns on anyone. */
+    static <F extends Foe> FightingBody<F> seeingNobody() {
+        return new FightingBody<>() {
+            @Override
+            public List<F> mobsWithin(double blocks) {
+                return List.of();
+            }
+
+            /** Asked only of a body with an opponent. */
+            @Override
+            public Position at() {
+                throw new IllegalStateException("A body that sees nobody fights nobody");
+            }
+
+            @Override
+            public void face(float yaw) {
+            }
+
+            @Override
+            public void raiseShield() {
+            }
+
+            @Override
+            public void lowerShield() {
+            }
+
+            @Override
+            public void swing() {
+            }
+
+            @Override
+            public double attackDamage() {
+                return 0.0;
+            }
+        };
+    }
 }
