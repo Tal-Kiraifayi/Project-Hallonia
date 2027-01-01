@@ -34,6 +34,7 @@ import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 /**
@@ -137,6 +138,9 @@ public final class Sleep {
     /** A monster this far from a bed's head may still be near the cell beside it, which is 2 blocks off at most. */
     private static final double FROM_THE_BED_A_MONSTER_COUNTS = MonsterClearance.BLOCKS + 2.0;
     private static final int SECOND_SWING_AT = 7;
+    /** The box of a standing body, as a player's: 0.6 wide, 1.8 high. */
+    private static final double STANDING_HALF_WIDTH = 0.3;
+    private static final double STANDING_HEIGHT = 1.8;
     /** How far above a bed block's base the game puts a sleeping player. */
     private static final double HEIGHT_ON_BED = 0.6875;
 
@@ -300,6 +304,7 @@ public final class Sleep {
      */
     public void wake(Mannequin body) {
         TickParts steps = new TickParts();
+        steps.run(() -> standUpWhereItFits(body));
         steps.run(() -> undoLyingDown(body));
         if (isAsleep()) {
             steps.run(() -> say.accept("woke up"));
@@ -325,6 +330,47 @@ public final class Sleep {
         goalCell = null;
         goal = null;
         lyingAt = null;
+    }
+
+    /**
+     * Issue 47: a bed may have a ceiling a block above it: lying there is fine, as for a player, but standing up on the
+     * bed is not, for the body's box is then in the ceiling. Like the game, which puts a player who wakes in a cell
+     * beside the bed where the body fits ({@code AbstractBedBlock.findStandUpPosition}), it is put in the nearest of
+     * the cells beside the bed, at the height it stands there. Only if it still lies where it lay down and the box of a
+     * standing body does not fit there. The bed is read where it lay, not from {@code bed}, which the morning, a hold
+     * order or a removal has cleared before it wakes; a column that is not loaded is not read. Unlike the game, which
+     * with no such cell puts the body 0.1 above the bed, inside the ceiling, it stays where it lay.
+     */
+    private void standUpWhereItFits(Mannequin body) {
+        if (!isAsleep() || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {
+            return;
+        }
+        Block head = lyingAt.getBlock();
+        if (!LoadedColumn.isLoaded(head) || !(head.getBlockData() instanceof Bed)) {
+            return;
+        }
+        World world = body.getWorld();
+        BlockTerrain terrain = new BlockTerrain(world);
+        cellBeside(terrain, head, body.getLocation()).ifPresent(cell -> body.teleport(new Location(world,
+                cell.middleX(), terrain.standingHeight(cell).orElse(cell.y()), cell.middleZ(),
+                lyingAt.getYaw(), 0.0F)));
+    }
+
+    /** True if no collidable block in a loaded column meets the box of a standing body at this place. */
+    private static boolean standingBoxFits(Location at) {
+        BoundingBox box = new BoundingBox(at.getX() - STANDING_HALF_WIDTH, at.getY(), at.getZ() - STANDING_HALF_WIDTH,
+                at.getX() + STANDING_HALF_WIDTH, at.getY() + STANDING_HEIGHT, at.getZ() + STANDING_HALF_WIDTH);
+        for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX()); x++) {
+            for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ()); z++) {
+                for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY()); y++) {
+                    Block block = at.getWorld().getBlockAt(x, y, z);
+                    if (LoadedColumn.isLoaded(block) && block.isCollidable() && block.getBoundingBox().overlaps(box)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** Puts back what lying down changed and nothing has put back yet, each on its own. */

@@ -21,6 +21,7 @@ import dev.hallonia.spike.paper.home.Sleep;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import dev.hallonia.spike.paper.world.FollowSteering;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.bukkit.Location;
@@ -31,6 +32,7 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
 
 /**
  * Where and when a companion lies down (issue #44, docs/lie-down-in-a-bed-design.md, section 5): the other eleven rows
@@ -67,7 +69,8 @@ final class SleepPlaceChecks {
                 new NotABedClosesNothing(),
                 new FightReopensNothing(),
                 new BedTakenGoesOnGuard(),
-                new EndsItsMeal());
+                new EndsItsMeal(),
+                new StandsUpWhereABodyFits());
     }
 
     /** A wall two blocks tall across the arena at this dx, with a one block gap at gapDz, or none. */
@@ -138,6 +141,86 @@ final class SleepPlaceChecks {
                 startedOff, OFF_THE_MIDDLE, startedBeside, setOffForABed(), tick, beside, onBed, claimed, log());
             return verdict(Math.abs(startedOff - OFF_THE_MIDDLE) < 0.01 && !startedBeside && setOffForABed() && beside
                     && onBed && claimed, detail);
+        }
+    }
+
+    /**
+     * Issue #47: an empty bed with a stone block right above it. A player may lie in such a bed, and the game puts one
+     * who wakes in a cell beside it where the body fits, never up into the ceiling. So: it lies down (the scene
+     * happens), and once it has woken it stands where a 0.6 by 1.8 box meets no block. Without the mend it is woken
+     * where it lay, 0.6875 above the bed's base, so the box reaches 2.49 and the stone block from 2.0 on is in it. It
+     * wakes the way of a morning, {@code ownerInBed(false)} and then {@code leave}, when the sleep has forgotten its
+     * bed: a mend that reads the bed it chose is then red.
+     */
+    private static final class StandsUpWhereABodyFits extends Scene {
+        private static final double HALF_WIDTH = 0.3;
+        private static final double HEIGHT = 1.8;
+        private Block emptyBed;
+
+        @Override
+        public String id() {
+            return "sleep_stands_up_where_a_body_fits";
+        }
+
+        @Override
+        public String claim() {
+            return "In an empty bed with a block right above it the companion lies down, and on waking stands in a "
+                    + "place where a standing body's box meets no block, not in the ceiling";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            emptyBed = bed(arena, 0, 1, 3, false);
+            arena.block(0, 2, 3, Material.STONE);
+            arena.block(1, 2, 3, Material.STONE);
+            begin(arena, owners, -1, 3);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            tickSleep();
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean lay = liesOnBed(body.getLocation(), emptyBed);
+            // The way of a morning: the owner is up, which forgets the bed, and only then the body is sent to leave.
+            sleep.ownerInBed(false);
+            sleep.leave(body, steering);
+            Location up = body.getLocation();
+            String meets = blocksMetBy(arena, up);
+            String detail = Checks.fmt("it lay down at tick %d, on the bed under the block: %b; after waking it is at "
+                    + "%.2f %.2f %.2f and a 0.6 by 1.8 box there meets: %s; log: %s",
+                    tick, lay, up.getX(), up.getY(), up.getZ(), meets, log());
+            return verdict(lay && meets.equals("nothing"), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the scene did not happen: it never lay down in the bed under the block; log: "
+                    + log());
+        }
+
+        private static String blocksMetBy(Arena arena, Location at) {
+            BoundingBox box = new BoundingBox(at.getX() - HALF_WIDTH, at.getY(), at.getZ() - HALF_WIDTH,
+                    at.getX() + HALF_WIDTH, at.getY() + HEIGHT, at.getZ() + HALF_WIDTH);
+            List<String> met = new ArrayList<>();
+            for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX()); x++) {
+                for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ()); z++) {
+                    for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY()); y++) {
+                        Block block = arena.world.getBlockAt(x, y, z);
+                        if (block.isCollidable() && block.getBoundingBox().overlaps(box)) {
+                            met.add(block.getType() + " at " + x + " " + y + " " + z);
+                        }
+                    }
+                }
+            }
+            return met.isEmpty() ? "nothing" : String.join(", ", met);
         }
     }
 

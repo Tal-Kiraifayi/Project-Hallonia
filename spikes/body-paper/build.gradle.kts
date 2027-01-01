@@ -189,7 +189,7 @@ val serverLog = layout.buildDirectory.file("headless-server.log")
 val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
-// -Preload runs the three checks that reload the server's data, alone and one after the other: a reload changes the
+// -Preload runs the four checks that reload the server's data, alone and one after the other: a reload changes the
 // whole server (issue #333).
 val reloadCheckAlone = providers.gradleProperty("reload").isPresent
 if (reloadCheckAlone && withLongCheck) {
@@ -465,6 +465,7 @@ tasks.register<Exec>("headlessChecks") {
         judge += "recipe_reload_refresh"
         judge += "recipe_reload_changed_recipe_replaces_the_old"
         judge += "recipe_reload_removed_recipe_is_no_longer_planned_or_offered"
+        judge += "recipe_reload_removed_recipe_ends_work_begun"
     } else {
         judge += "--stamp=$buildStamp"
     }

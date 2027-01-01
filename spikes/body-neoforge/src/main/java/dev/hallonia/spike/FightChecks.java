@@ -61,6 +61,11 @@ final class FightChecks {
                 new HurtByAMagmaCubesTouch(held));
     }
 
+    /** The push of a hit in a running fight, apart so that these arenas come after every other. */
+    static List<Check> pushes(HeldBodies held) {
+        return List.of(new HitInAFight(held, false), new HitInAFight(held, true));
+    }
+
     /** The companion given its part in fights, as the play start gives it, and what it said of them. */
     private abstract static class Fighting extends FollowChecks.Following {
         static final int MOB_ARRIVES_AT = 10;
@@ -579,6 +584,174 @@ final class FightChecks {
             answers.record(fmt("health %.2f of %.1f at tick %d (after tick %d)", body().getHealth(),
                     body().getMaxHealth(), tick, MOB_ARRIVES_AT), tick > MOB_ARRIVES_AT);
             answers.record(fmt("strikes %s (none)", strikes), strikes.isEmpty());
+            return finish(arena.level);
+        }
+    }
+
+    /**
+     * Paper's two scenes of CMB-05 in a running fight (its FightPushChecks), measured by the game's rule
+     * ({@code LivingEntity#hurtServer}, 26.3 source). A hit pushes at 0.4 and flashes red. But a hit that a shield
+     * stops whole neither pushes nor flashes, and it starts the half second in which the next hit only counts for what
+     * it takes over the last one: that next hit takes its health and, again, neither pushes nor flashes.
+     *
+     * <p>The companion fights a zombie of 200 health 3 blocks in front of it, so it stands, strikes every 12 ticks and
+     * has its shield up in between. A second zombie, after nobody, stands one block off, behind and to the side, and
+     * lands one plain hit; in the other scene the opponent's hit on the shield comes 4 ticks before it. The push ends
+     * within reach of the opponent, so the companion has no cause to walk.
+     */
+    private static final class HitInAFight extends Fighting {
+        private static final int WATCH_FOR = 60;
+        private static final int STILL_FOR = 20;
+        private static final double OPPONENT_DX = 3.0;
+        /** One block from the companion, 127 degrees off where it looks: a shield covers 90 to each side. */
+        private static final double HITTER_DX = -0.6;
+        private static final double HITTER_DZ = 0.8;
+        private static final float OPPONENTS_HEALTH = 200.0F;
+        private static final int AFTER_THE_BLOCK = 4;
+        /** With more than this left of a hit's 20 ticks, the next only counts for what it takes over that one. */
+        private static final int SHORTENED_ABOVE = 10;
+        /** The rule at 0.4 on stone, worked out by Paper's MovementChecks#pushDistance, and that check's tolerance. */
+        private static final double PUSH_BY_THE_RULE = 1.989;
+        private static final double TOLERANCE = 0.10;
+        private static final double MOST_SIDEWAYS = 0.05;
+        private static final double NOT_MOVED = 0.01;
+        /** Five strikes fit in the 60 ticks watched; the one before the hit may push the first back. */
+        private static final int LEAST_STRIKES_AFTER = 3;
+        private final boolean afterABlock;
+        private Zombie opponent;
+        private Zombie hitter;
+        private Vec3 last;
+        private Vec3 stoodAt;
+        private int blockedAt = -1;
+        private int hitAt = -1;
+        private int strikesBefore;
+        private int shortenedFor;
+        private float healthAtFirst;
+        private float healthBefore;
+        private float healthAfter;
+        private double mostMoveWhileStill;
+        private boolean lostItsOpponent;
+
+        /** The scene is set before {@code super}, which makes the owner's id of it ({@link FollowChecks.Following}). */
+        HitInAFight(HeldBodies held, boolean afterABlock) {
+            this.afterABlock = afterABlock;
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return afterABlock ? "fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push"
+                    : "fight_a_hit_in_a_fight_pushes_as_the_rule";
+        }
+
+        @Override
+        public String claim() {
+            return afterABlock
+                    ? "In a fight, a plain hit from behind 4 ticks after one its shield stopped takes the companion's"
+                            + " health and does not move it, as the game has it, and the fight goes on"
+                    : "In a fight, in its kit and with its shield up, the companion is pushed by one plain hit from"
+                            + " behind as far as the game's rule at 0.4 works out (within 0.10 blocks), and the fight"
+                            + " goes on";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return MOB_ARRIVES_AT + 60 + WATCH_FOR + 20;
+        }
+
+        @Override
+        void script(Arena arena, int tick) {
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (tick < MOB_ARRIVES_AT) {
+                return null;
+            }
+            if (tick == MOB_ARRIVES_AT) {
+                putFoes(arena);
+                last = body().position();
+                return null;
+            }
+            double moved = across(last, body().position());
+            last = body().position();
+            if (hitAt < 0) {
+                hitOnceReady(arena, tick, moved < FollowChecks.NO_PROGRESS);
+                return null;
+            }
+            lostItsOpponent |= fresh.contains("no opponent");
+            if (tick > hitAt + WATCH_FOR - STILL_FOR) {
+                mostMoveWhileStill = Math.max(mostMoveWhileStill, moved);
+            }
+            return tick < hitAt + WATCH_FOR ? null : conclude(arena);
+        }
+
+        private void putFoes(Arena arena) {
+            double dx = body().getX() - arena.x(0);
+            double dz = body().getZ() - arena.z(0);
+            opponent = standingZombie(arena, dx + OPPONENT_DX, body());
+            opponent.getAttribute(Attributes.MAX_HEALTH).setBaseValue(OPPONENTS_HEALTH);
+            opponent.setHealth(OPPONENTS_HEALTH);
+            hitter = arena.mob(EntityTypes.ZOMBIE, dx + HITTER_DX, dz + HITTER_DZ);
+            hitter.setNoAi(true);
+            healthAtFirst = body().getHealth();
+        }
+
+        private void hitOnceReady(Arena arena, int tick, boolean still) {
+            if (blockedAt >= 0) {
+                if (tick == blockedAt + AFTER_THE_BLOCK) {
+                    land(arena, tick);
+                }
+                return;
+            }
+            if (strikes.isEmpty() || !still || !body().isBlocking()) {
+                return;
+            }
+            if (afterABlock) {
+                opponent.doHurtTarget(arena.level, body());
+                blockedAt = tick;
+            } else {
+                land(arena, tick);
+            }
+        }
+
+        private void land(Arena arena, int tick) {
+            hitAt = tick;
+            stoodAt = body().position();
+            strikesBefore = strikes.size();
+            shortenedFor = body().damageCooldownTime;
+            healthBefore = body().getHealth();
+            hitter.doHurtTarget(arena.level, body());
+            healthAfter = body().getHealth();
+        }
+
+        private Outcome conclude(Arena arena) {
+            boolean cooldownAsMeant = afterABlock ? shortenedFor > SHORTENED_ABOVE : shortenedFor == 0;
+            double armour = body().getAttributeValue(Attributes.ARMOR);
+            double resistance = body().getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
+            if (!cooldownAsMeant || healthBefore != healthAtFirst || armour <= 0.0 || resistance != 0.0) {
+                answers.cannotStage(fmt("ticks left of the last hit's invulnerability %d, health %.2f and %.2f right"
+                        + " before the hit, armour %.1f, knockback resistance %.1f", shortenedFor, healthAtFirst,
+                        healthBefore, armour, resistance));
+            }
+            Vec3 line = stoodAt.subtract(hitter.position());
+            Vec3 move = body().position().subtract(stoodAt);
+            double length = Math.hypot(line.x, line.z);
+            double pushed = (move.x * line.x + move.z * line.z) / length;
+            double sideways = Math.abs(move.x * line.z - move.z * line.x) / length;
+            double expected = afterABlock ? 0.0 : PUSH_BY_THE_RULE;
+            double within = afterABlock ? NOT_MOVED : TOLERANCE;
+            answers.record(fmt("pushed %.3f blocks away from the zombie that hit it, the rule gives %.3f (within %.2f),"
+                    + " sideways %.3f (at most %.2f)", pushed, expected, within, sideways, MOST_SIDEWAYS),
+                    Math.abs(pushed - expected) <= within && sideways <= MOST_SIDEWAYS);
+            answers.record(fmt("moved at most %.4f in a tick of the last %d (under %.3f)", mostMoveWhileStill,
+                    STILL_FOR, FollowChecks.NO_PROGRESS), mostMoveWhileStill < FollowChecks.NO_PROGRESS);
+            answers.record(fmt("health %.2f to %.2f by the hit (less)", healthBefore, healthAfter),
+                    healthAfter < healthBefore);
+            int strikesAfter = strikes.size() - strikesBefore;
+            answers.record(fmt("strikes after the hit %d (at least %d), lost its opponent %s (no)", strikesAfter,
+                    LEAST_STRIKES_AFTER, yesNo(lostItsOpponent)), strikesAfter >= LEAST_STRIKES_AFTER
+                    && !lostItsOpponent && opponent.isAlive());
             return finish(arena.level);
         }
     }

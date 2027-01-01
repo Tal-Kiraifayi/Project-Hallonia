@@ -18,8 +18,13 @@ final class ThroughLeaves implements WalkToSpot.Stride {
     private static final double NO_PROGRESS = 0.01;
     private static final int STUCK_TICKS = 8;
     private static final double ONE_STEP = 0.9;
-    /** A block the body's side runs along without pressing into is not in its way: so far inside its edge it looks. */
-    private static final double ONLY_TOUCHING = 0.001;
+    /**
+     * A block the body's side runs along without pressing into is not in its way: so far inside its edge it looks. The
+     * game's own measure: a block stops a body that reaches over its edge by more than this (VoxelShape.collideX, the
+     * game's source). With 0.001 here, a leaf met by less than that stopped the body and was not found (known issue
+     * HAL-DEF-13).
+     */
+    private static final double ONLY_TOUCHING = 1.0E-7;
 
     private final TreeHands hands;
     private Location lastSpot;

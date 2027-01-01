@@ -22,7 +22,7 @@ import java.util.Map;
  * reload: it still plans and offers the command block that no recipe makes any more.
  *
  * @platform.paper data-reload: the second Bukkit#reloadData does not see a recipe file that was deleted from the pack
- *     folder. Hypothesis until run.
+ *     folder. Tested, run 182 (2027-01-01).
  * @platform.neoforge data-reload: MinecraftServer#reloadResources. Not built.
  */
 final class RecipeReloadRemovedCheck extends RecipeReloadTwice {
