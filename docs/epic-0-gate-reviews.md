@@ -7,7 +7,9 @@ result, and the evidence.
 - **Date:** 2027-01-01.
 - **Reviewer:** an independent review by an AI agent, Claude Opus.
 - **How:** by reading the code, its history and the pull requests. Two things were built for this page afterwards, on a
-  workstation: the jars of sixteen changes, and the Paper `check` with a failing core test. No server was run.
+  workstation: the jars of 24 changes, and the Paper `check` with a failing core test. No server was run.
+- **Judged again** the same day at `8133743c`, after pull request #553: S0.4.4, criteria 7 and 10, with the port lists
+  and the jar comparisons in place. Neither the core nor a class of the Paper plugin changed in between.
 - **Labels:** "Verified" means read in the source at this commit, or counted there by the command given. Test results
   are quoted from their own records and were not run again. "Tested" means built or run for this page, at the commits
   named.
@@ -19,9 +21,9 @@ Paths are shortened: **core** is `core/src/main/java/dev/hallonia/spike/core/`, 
 | Criterion | Asks | Result |
 |---|---|---|
 | S0.2.5 / 4 | The decision log holds no secret, and only the player text the contract lists | **Met**, with one remark (TD-42) |
-| S0.4.4 / 7 | Ports in plain types on both platforms, rule classes in the core with tests, against ruled lists | **Partly**: the code is there; the ruled lists of the later moves are not (TD-44) |
+| S0.4.4 / 7 | Ports in plain types on both platforms, rule classes in the core with tests, against ruled lists | **Partly**: the code and the lists are there; the lists of the later moves were written after them, not ruled at their reading, and three ports are implemented on the mod only (TD-44) |
 | S0.4.4 / 8 | No companion rule exists on both sides; a difference is in an adapter and tagged | **Not met**: of 21 things written on both sides, 11 are companion rules and 5 are so in part; the other 5 are an adapter's facts (TD-29, TD-43). The tags are complete |
-| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, and eight changes of the NeoForge demo have no jar comparison (TD-44) |
+| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, with no question recorded; and one change, of checks, has no jar comparison (TD-44) |
 | S0.4.4 / 2 | The Paper jar holds the same files as before the first change, the version stamp apart | **Met**, with one remark: the change's own new check is in the jar |
 | S0.4.4 / 3 | The Paper `check` runs the core's tests exactly once, and a failing core test fails it | **Met** |
 
@@ -61,8 +63,9 @@ value that is not a string.
 
 ## S0.4.4 / 7: ports, adapters and rule classes
 
-**Result: Partly.** Three of its four parts hold. The lists "ruled at that change's reading" are written for two
-changes only.
+**Result: Partly.** By its own wording the ports are to be in the core "with the lists ruled at that change's
+reading", and "both adapters implement them". Every port has its list now, but only the lists of two changes were
+ruled at their reading; and three ports have one adapter.
 
 | Behaviour | Ports in the core | Paper's adapter | The mod's adapter | Rule classes in the core |
 |---|---|---|---|---|
@@ -72,23 +75,23 @@ changes only.
 | Return after a death (#542) | `ReturnWorld` | `WorldReturn` | `LevelReturn` | `Respawn`, `Home`, `ReturnPlace`, `HomeArrival` |
 | Fight and shield (#543, #544) | `Foe`, `FightingBody` | `MobFoe`, `FightingMannequin` | `LevelFoe`, `MannequinFighter` | `Fight`, `CubeTouch` |
 | Hunger and eating (#547) | `HungryBody`, `Eater`, `Foods`, `Larder` | `HungerUpkeep`, `Meal` | `HungryMannequin`, `FoodItems`, `PackLarder` | `HungerUpkeep`, `HealthWatch`, `Meal`, `HungerGauge` |
-| Pack (#545) | None: the screen is each adapter's | `CompanionPack` | `CompanionPack` | `PackRules`, `PackDoorLines` |
+| Pack (#545, #547) | `Carried`, `OwnersHands`; the screen is each adapter's | None: `DemoCompanion` and `GiveToOwner` do it, behind no port | `CompanionPacks.OwnersPack`, `PlayersHands` | `PackRules`, `PackDoorLines` |
 
 - **Plain types: holds.** Verified: no file in the core imports anything but `java.*` and the core's own packages
   (`grep -rhE "^import" core/src/main/java`), and `core/build.gradle.kts` names no dependency but the test library.
-- **Both adapters: holds** for every port in the table (Verified by a search for the classes that implement each).
+- **Both adapters: holds but for three ports** (Verified by a search for the classes that implement each).
   `EatingBody`, `Carried` and `OwnersHands` are implemented on the mod only, as Paper's companion is still its own
   class.
 - **Unit tests: hold**, with a remark. There are 190 test classes in the core. `HomeArrival`, `ReturnPlace`, `Home`,
   `Aim`, `Nourishment` and `HealthWatch` have no test class of their own name; `RespawnTest`, `SteeringTest`,
   `HungerUpkeepTest` and `SessionCompanionEatsTest` reach them through the class that uses them.
-- **Ruled lists: missing.** Step 2 of the story's [section 4](shared-core-story.md#4-plain-types-and-ports) says the
-  ruled list is written there in the same change. It has the lists for the standing-place rules and for arrival, pose
-  and presence, and none for steering, doors, the fight, the return, hunger or the pack. It still shows the first
-  reading, with the ports `BodyDrive`, `Opponents` and `BodyArms`, which were never built under those names. Section 2
-  of the [body's design](neoforge-body-design.md) names the decision moved, the class and the port for each, but not
-  the questions of each port or what was taken off. So the ports could not be checked against a list, only against the
-  code that uses them.
+- **Ruled lists: written, but not when the criterion asks.** Step 2 of the story's
+  [section 4](shared-core-story.md#4-plain-types-and-ports) has the ruled list written in the same change. That was done
+  for the standing-place rules and for arrival, pose and presence. The lists for steering, doors, the return, the fight,
+  hunger and the pack were written on 2027-01-01, after those changes, and read from the code. So they show what each
+  port asks; that the code agrees with them proves nothing, and nobody ruled on them before it was built.
+- **To close it:** the time of the ruling can't be made up for. It takes a ruling on the lists as they stand, or a
+  recorded word that lists written afterwards will do; and the same for the three ports, or a second adapter for each.
 - **Issue #209** is behind the code: its boxes that say `Owner` and `Ground` are answered on Paper only are out of
   date.
 
@@ -174,17 +177,17 @@ change.
   found was reworded for issue #59. `/companion` got `follow` and `hold` on the mod, as its stories ask.
 - **Missing 1: the question before #246.** Section 6 says a change that needs something on the list changed "stops and
   asks". The pull request tells of the change; no question or answer is recorded.
-- **The jar's file list in each later change.** #228 recorded its own. For the fifteen later changes that an earlier
-  reading of this page named as missing, it was made afterwards, with #216's: the
-  [table below](#the-jars-of-sixteen-changes-compared). Every difference was traced to a source the change touched, or
-  to one it uses.
-- **Missing 2: that list for eight more changes.** They are part of S0.4.1 (issue #209) and changed the core, the
-  plugin or the checks in its jar, so the jars can differ: #242, #246, #252, #254, #256, #266, #307 and #308. None
-  records a comparison. The earlier reading of this page overlooked them.
-- **Missing 3: the differences by name.** The criterion wants every one named. This page names the classes that are
-  gone and gives the rest as counts; the steps below print them all.
-- **Out of date:** section 6 still reads as if the plugin's name, main class, version stamp and packages were
-  unchanged, though other work changed them (TD-44).
+- **The jar's file list in each later change: done but for one.** #228 recorded its own, by class. For 23 later
+  changes it was made afterwards, with #216's, and every difference is named: the
+  [jar comparisons](epic-0-gate-jar-comparisons.md). Each was traced to a source the change touched, or to one it uses.
+- **Missing 2: that list for #240** (`7656d709`), a part of S0.4.1 (issue #209). It changed Paper's checks, which were
+  in the jar then, and comments in `BlockTerrain`. Both earlier readings of this page overlooked it. The changes
+  looked for are those that name issue #209 or a story of S0.4 in their pull request and touch the core, the plugin or
+  its checks.
+- **Section 6 is level with the code:** its table says what has changed since the story's base, by which change, and
+  what is on record about it.
+- **To close it:** the comparison for #240, and the owner's word on `runServer`, as its change can't be asked about
+  beforehand any more.
 - **Remark:** two classes got new names as they moved from the mod to the core in #261: `DemoMode` is
   `CompanionSession` and `DemoCompanion` is `SessionCompanion`. Section 6 keeps the names of moved classes of the
   plugin's jar; these were the mod's.
@@ -193,47 +196,26 @@ change.
 
 **Result: both Met.** Tested on 2027-01-01, by the steps at the end of this page.
 
-### The jars of sixteen changes, compared
+### The jars, compared
 
-Each merge was compared with its first parent: both jars built with `clean jar`, and every file in them compared by
-its SHA-256.
+For 24 changes the jar of the merge was compared with the jar of its first parent: both built with `clean jar`, and
+every file compared by its SHA-256. The counts and every difference by name are in the
+[jar comparisons](epic-0-gate-jar-comparisons.md). Their lists were checked against the raw output, name by name, and
+agree.
 
-| Change | Before | After | Files before | Files after | Gone | Added | Differ |
-|---|---|---|---|---|---|---|---|
-| #216 | `eb01c87c` | `63a4147b` | 642 | 643 | 0 | 1 | 2 |
-| #230 | `d31147ac` | `2e0e3339` | 669 | 679 | 8 | 18 | 40 |
-| #261 | `aaf8df55` | `aef232d5` | 707 | 711 | 0 | 4 | 1 |
-| #298 | `f636a13b` | `0c2bb10e` | 733 | 733 | 0 | 0 | 2 |
-| #301 | `10c2733f` | `f460b06d` | 740 | 749 | 0 | 9 | 6 |
-| #302 | `f460b06d` | `40583c12` | 749 | 764 | 0 | 15 | 10 |
-| #311 | `2f45222a` | `adf20e98` | 793 | 794 | 1 | 2 | 15 |
-| #401 | `de80150c` | `320eab24` | 808 | 815 | 0 | 7 | 1 |
-| #408 | `82855e73` | `24f92060` | 836 | 888 | 6 | 58 | 197 |
-| #537 | `34d54d66` | `a53547b3` | 627 | 631 | 4 | 8 | 21 |
-| #539 | `a53547b3` | `826c225f` | 631 | 631 | 0 | 0 | 2 |
-| #540 | `9ad0efdc` | `7a738df8` | 631 | 635 | 0 | 4 | 13 |
-| #542 | `7a738df8` | `75ec1ea3` | 635 | 636 | 7 | 8 | 10 |
-| #544 | `75ec1ea3` | `9300b119` | 636 | 644 | 0 | 8 | 11 |
-| #547 | `9275e361` | `b30cc391` | 644 | 668 | 1 | 25 | 25 |
-| #548 | `b30cc391` | `a870451d` | 668 | 669 | 0 | 1 | 13 |
-
-"Differ" counts `plugin.yml` in every row; it is the only file that is no class among all the differences.
-
-- **Criterion 2 is the row of #216,** the story's first change. Nothing is gone. Added: `UnloadedChunkCheck.class`.
+- **Criterion 2 is #216,** the story's first change. Nothing is gone. Added: `UnloadedChunkCheck.class`.
   Differ: `Checks.class`, which lists that check, and `plugin.yml`, in its version stamp alone. **Remark:** taken by the
   letter, the jar holds one file more. It is the new server check that section 5 of the
   [story](shared-core-story.md) asks of this change, and the jar held the checks then.
-- **Gone, 27 in all:** 20 are in the core after the change under the same class name (#230: `Arrival`, `BodyPresence`
+- **Gone, 28 in all:** 20 are in the core after the change under the same class name (#230: `Arrival`, `BodyPresence`
   and `Posture`; #408: `ReachablePlace` and `WayRound`; #537: `NoWayNotice` and `Stance$Order`; #542: `Home`,
-  `HomeArrival`, `Respawn` and `ReturnPlace`; each with its inner classes). The other 7 are inner classes of classes
-  that stayed: `DemoMode$Kept` (#230), `DemoCompanion$2` (#311), `Sleep$Spot` (#408),
-  `SessionCompanion$PlatformBodyChanges` and `FollowSteering$Pace` (#537), `SessionCompanion$NoDeathReturn` (#542),
-  `PackDoor$1` (#547).
-- **Four classes differ though their own source did not change.** `javap -c` on both shows why:
-  - `Workload` (#230): the same bytecode; only the constant pool differs. It uses `Owner`, whose source changed.
-  - `GatherChecks$StraightWayReadsNoUnloadedChunk` (#408): two calls of `TreeDrops.isSolidButForLeaves` take the core's
-    `Terrain` where they took `BlockTerrain`.
-  - `CompanionOrders` and `CompanionSnapshot` (#537): `Stance$Order` is in the core's package now.
+  `HomeArrival`, `Respawn` and `ReturnPlace`; each with its inner classes). The other 8 are inner classes of classes
+  that stayed: `DemoMode$Kept` (#230), `SessionCompanion$NoBodyChanges` (#307), `DemoCompanion$2` (#311), `Sleep$Spot`
+  (#408), `SessionCompanion$PlatformBodyChanges` and `FollowSteering$Pace` (#537), `SessionCompanion$NoDeathReturn`
+  (#542), `PackDoor$1` (#547).
+- **Four classes differ though their own source did not change:** `Workload` (#230),
+  `GatherChecks$StraightWayReadsNoUnloadedChunk` (#408), `CompanionOrders` and `CompanionSnapshot` (#537). Each uses a
+  class that changed or moved; the page has the reason for each, read with `javap -c`.
 - **No difference is left unexplained.**
 
 ### The Paper check with a failing core test
@@ -261,22 +243,7 @@ git worktree add --detach ../jar-before eb01c87c
 git worktree add --detach ../jar-after 63a4147b
 (cd ../jar-before/spikes/body-paper && ./gradlew clean jar)
 (cd ../jar-after/spikes/body-paper && ./gradlew clean jar)
-cat > ../compare_jars.py <<'PY'
-import hashlib, sys, zipfile
-
-def files(jar):
-    with zipfile.ZipFile(jar) as z:
-        names = [i.filename for i in z.infolist() if not i.is_dir()]
-        assert len(names) == len(set(names)), "a name is in the jar twice"
-        return {n: hashlib.sha256(z.read(n)).hexdigest() for n in names}
-
-before, after = files(sys.argv[1]), files(sys.argv[2])
-print(len(before), "files before,", len(after), "after")
-for n in sorted(before.keys() - after.keys()): print("gone   ", n)
-for n in sorted(after.keys() - before.keys()): print("added  ", n)
-for n in sorted(before.keys() & after.keys()):
-    if before[n] != after[n]: print("differs", n)
-PY
+# the script of the jar comparisons page, saved as ../compare_jars.py
 JAR=spikes/body-paper/build/libs/hallonia-body-spike.jar
 python ../compare_jars.py ../jar-before/$JAR ../jar-after/$JAR
 git worktree remove --force ../jar-before
@@ -287,10 +254,8 @@ git worktree remove --force ../jar-after
 differ, `plugin.yml` in its version stamp alone (`unzip -p <jar> plugin.yml` on both). Any other line is a finding to
 explain. Record the whole output with both commits.
 
-**For criterion 10,** do the same for a later change, its merge against that merge's first parent. The commits of those
-done are in the table above. Still to do: `3adf5d8b` (#242), `7ecc8950` (#246), `73eaf5c9` (#252), `e8365e39` (#254),
-`aaf8df55` (#256), `011cb3db` (#266), `e785d475` (#307) and `b1b87ae5` (#308). From #510 on, and so from #537 in the
-table, the jar is `hallonia.jar`. Name every difference in the record.
+**For criterion 10,** do the same for a later change, its merge against that merge's first parent. Still to do:
+`7656d709` (#240). From #510 on the jar is `hallonia.jar`. Name every difference in the record.
 
 ### A failing core test fails the Paper check
 

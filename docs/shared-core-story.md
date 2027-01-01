@@ -355,6 +355,8 @@ None of these changes in this story. A change that needs one of them to change s
 - The Gradle task names in use, and the commands in the READMEs.
 - The workflow's name and its three jobs' names.
 
+The jar's list of files, change by change: the [jar comparisons](epic-0-gate-jar-comparisons.md).
+
 **Where the list stands now.** Some of it has changed since, most by other work than this story's. Compared with the
 story's base, `80eb59e`, at the commit that section 4's last lists were read at. What is not in the table is unchanged,
 or was only added to.

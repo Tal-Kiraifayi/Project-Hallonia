@@ -68,6 +68,7 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [Standards alignment](docs/standards-alignment.md)
 - [Epic 0 gate: the reviews on record](docs/epic-0-gate-reviews.md)
 - [Epic 0: gate results](docs/epic-0-gate-results.md): every criterion of the gate, its state and its proof
+- [Epic 0: jar comparisons of the core moves](docs/epic-0-gate-jar-comparisons.md)
 - [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), and how the tables are curated
 - [Spike E-06: decision events (Accepted)](docs/spike-e06-decision-events.md): which in-game events go to game code, a decision table, or the AI, and the first tier 1 table
 - [Decision records](docs/decisions/)
