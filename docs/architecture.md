@@ -1414,7 +1414,8 @@ Code: the core's [Fight](../core/src/main/java/dev/hallonia/spike/core/Fight.jav
 `CompanionPack` is the companion's inventory and an `InventoryHolder`. `PackStore` reads and writes its storage rows and
 turns them into a core `Stock`. `Items` converts between Bukkit items and `Stock` ids. `PackScreens` handles clicks and
 closes on the pack screen. `RequestScreens` opens the "ask them to make something" trade screen and `RequestMenu` builds
-its offers from the core `RequestList`.
+its offers from the core `RequestList`. `DispensedArmour` takes armour that a dispenser puts on the body into the pack; on
+the mod `CompanionPacks` does (HAL-DEF-42, Hypothesis until a server has run it).
 
 ```mermaid
 classDiagram
@@ -2367,7 +2368,7 @@ topics seen in those files):
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck`, `RealPlayer`, `RealPlayerChecks` (paper headless) | 2, 5, 2, 1, 1, 1, 1, 2, 2 | `records-option`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `real-player` and `screen-at-a-quit` (NeoForge: only `stand-in-player`, in `DoorChecks`), `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `WorldReturn` | 6, 4 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded`, `owner-dimension`, `world-spawn` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; the return after a death built in `LevelReturn`, tested headless, GitHub run 53079240361; operator rights and the settings file Not built) |
 | `DemoEvents`, `RunningServer` (NeoForge) | 9, 2 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack and the skin, in `DemoCompanion`; the hunger on both, on the mod not run yet), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (built, tested headless, GitHub run 53079240361), `session-events`, `running-server`, `way-turn` (built, not tested headless) |
-| `CompanionPack`, `PackMenu`, `PackDoor`, `CompanionPacks` (NeoForge) | 2, 2, 2, 1 | `stored-record` and `set-aside` (Paper: `PlayerRecord`), `pack-screen`, `hunger-gauge` (Paper: `CompanionPack` for both), `pack-opens` and `pack-door` (Paper: `PackScreens`), `item-bytes` (Paper: `ItemBytes`): built, not run yet |
+| `CompanionPack`, `PackMenu`, `PackDoor`, `CompanionPacks` (NeoForge) | 2, 2, 2, 2 | `stored-record` and `set-aside` (Paper: `PlayerRecord`), `pack-screen`, `hunger-gauge` (Paper: `CompanionPack` for both), `pack-opens` and `pack-door` (Paper: `PackScreens`), `item-bytes` (Paper: `ItemBytes`), `dispenser-armour` (Paper: `DispensedArmour`): built, not run yet |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 15, 11 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, and `companion-ask` notes, Not built |

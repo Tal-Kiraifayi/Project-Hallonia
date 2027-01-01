@@ -645,6 +645,8 @@ answers false; the check then failed, as the companion asks a dead player and th
 One check more, `sulfur_cube_touch_is_harmless` (HAL-DEF-40, finding 10): 822 in all, 818 expected to pass, the same 4
 known gaps. Tested: GitHub run 53082608062 on 0f4278ef (server run 173), all five Paper passes. Planted fault: `CubeMobTouch`
 asks no cube for its attack damage; the check then failed.
+Four checks more, the `dispenser_armour_` ones (HAL-DEF-42; [armour from a dispenser](#armour-from-a-dispenser)): 826 in
+all, 822 expected to pass, the same 4 known gaps. Hypothesis: no server has run these four yet.
 
 | Check | What it shows |
 |---|---|
@@ -1146,7 +1148,7 @@ at quit or stop (`HALLONIA|record|shadow|cost`), and shown by `record_write_time
 | `record_outlives_a_change_of_world` | Tested in one local run on 2026-12-27 at 27f903f1 (522 PASS, four platform gaps) | The shadow stays through the End and back, and a change in each world is written. | the write skipped while the player is in the End |
 | `record_shift_click_with_no_room` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1; its script changed after 27f903f1, and the fault named here has not been run since | A shift-click into a full inventory writes nothing (each click seen left to the game; no write counted in the first one's packet): 64 in the shadow, none in the inventory, at a save at once and at the game's. | no write while the owner's inventory has no free slot (no-room), none while it holds 63 cobblestones (room for one) |
 | `record_shift_click_with_room_for_one` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1; its script changed after 27f903f1, and the fault named here has not been run since | With room for one: 63 in the shadow, 64 in the inventory, at both saves; each click seen left to the game. | no write while the owner's inventory has no free slot (no-room), none while it holds 63 cobblestones (room for one) |
-| `record_after_each_click` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1; its script changed after 27f903f1, and the fault named here has not been run since | Twelve kinds of click and close: no item twice, none missing but on the cursor. What is on the ground is counted with the file, so a drop that succeeds is three on the ground and none in the file. | the slot-change handler of `PackRecordEvents` writes nothing (the check registers the plugin's own list, `DemoMode.windowListeners`) |
+| `record_after_each_click` | Tested in the five full Paper passes of GitHub run 119 on 440f21c1; its script changed after 27f903f1, and the fault named here has not been run since | Twelve kinds of click and close: no item twice, none missing but on the cursor. What is on the ground is counted with the file, so a drop that succeeds is three on the ground and none in the file. | the slot-change handler of `PackRecordEvents` writes nothing (the check registers the plugin's own list, `DemoMode.packListeners`) |
 | `record_write_that_throws_is_only_logged` | Tested in one local run on 2026-12-27 at 27f903f1 (522 PASS, four platform gaps) | A write that throws is logged once; the click and the meal go on; the next write is whole. | the base moved before the write, so a write that threw is never tried again |
 | `record_follows_work_and_meals` | Tested in one local run on 2026-12-27 at 27f903f1 (522 PASS, four platform gaps) | A pick-up, a craft and a kept piece are made as changes of the pack (not by the real jobs), and a meal under way is real; each is in the shadow once. | the meal's piece left out of beside |
 | `record_at_a_quit` | Tested in one local run on 2026-12-27 at 27f903f1 (522 PASS, four platform gaps); failed in 2 of 5 passes of run 106 at 8c1ae6ad, with the meal ended by the game just before the quit (Meal#interrupt counts it eaten only when the hand is empty); the check now notes the meal at its baseline and credits one bread only for a meal ended after it: passed in the five full Paper passes of GitHub run 119 on 440f21c1, in none of which a meal ended there, so the credit itself is Hypothesis | A quit with a full pack, a wrong slot, a meal and a stack in hand: once each in the file. The tidying the click queued runs before this quit is handled: it ends the meal, puts its piece back and writes the pack, so the meal is over at the quit itself; the next row has it under way. | `Meal.settle` does not put back the piece of a meal cut short: caught, GitHub run 121 on cf8912ba (the write at the quit removed is not expected to show here, only in the next row) |
@@ -1533,6 +1535,28 @@ Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw
 | Check | Result | Detail | Fault that fails it |
 |---|---|---|---|
 | `record_move_with_items_in_doubt_is_in_the_file_when_the_packet_is_done` | Tested in the five full Paper passes of GitHub run 115 on b1199cac, and failed with the faults named here | Items in doubt, the owner's inventory empty but for the scene, and the owner saved in the call of the click: the off-hand key with both places full and with either one empty, a number key (both full, out, in), a shift-click out, in and of a helmet, a put-down, a swap with the cursor, a pick-up, a double-click, a drag in the pack and one over both, a drop. Each item is once in the player's file, or on the cursor. After the drop the 3 bread are on the ground and none is in the file. The off-hand key changes no slot of the pack or the owner, and the owner is told the line on items in doubt, once. | The three off-hand keys: that key's refusal taken out of `PackRecordEvents.whileInDoubt`. The three number keys, the three shift-clicks and the drop: `PackRecordEvents.writeIfItsPackIsOpen` that writes nothing with items in doubt. Unproven, as no fault here fails them: the put-down, the swap with the cursor, the pick-up, the double-click and both drags |
+
+### Armour from a dispenser
+
+HAL-DEF-42; the owner, 2026-12-31. Hypothesis, all of it, until a server has run it. A dispenser puts armour or a shield
+on any living body whose slot is empty. On a companion the piece goes into its own slot of the pack in the same call, as
+if its owner had put it there, and the record is written at once
+([DispensedArmour.java](src/main/java/dev/hallonia/spike/paper/DispensedArmour.java)). What the pack cannot take the
+dispenser throws out, as it does any item: its slot is filled, it is too heavy, items are in doubt, the companion stands
+still or leaves, or it waits for its owner's second login. Nobody is told. Limits: another plugin's handler at `MONITOR`
+after ours that cancels the event leaves the piece twice, and one that changes the piece into something the game
+dispenses in another way is not followed.
+
+The checks ([DispenserChecks.java](src/headless/java/dev/hallonia/spike/paper/DispenserChecks.java), floors 172 to 175)
+use the game's own player, a live record and a real dispenser over the companion's head, told to dispense by the server's
+own call: the redstone before it is not staged, nor a companion that stands still over a frozen record.
+
+| Check | Result | What it shows | Fault that should fail it |
+|---|---|---|---|
+| `dispenser_armour_goes_into_the_pack` | Not run | Four pieces of armour and a shield on a bare companion: each in its slot of the pack, the record and the file saved in the same call, the helmet as worn as it was, none on the ground or left in the dispenser; the same after the next dressing | nothing listens for the dispenser; the record is not written at once; the event stays cancelled, so the piece is there twice |
+| `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Not run | A helmet before the body shows the one its owner put in, boots over a small bound, leggings as the companion leaves, a chestplate with items in doubt, and a helmet with one on: each once on the ground, the pack and the body as they were | a filled slot is not asked about; whether the companion leaves is not asked; neither the door nor whether the owner is here is asked |
+| `dispenser_armour_is_kept_over_its_death` | Not run | Killed in the call a helmet was put on: the new body wears it. Boots dispensed on the dead body are on the ground | nothing listens for the dispenser |
+| `dispenser_armour_is_in_the_file_of_a_leave_right_after` | Not run | The owner leaves in the call a helmet, and later leggings, were put on: in the file, once, and worn after the next login. Boots while the companion waits for a second login are on the ground and in no pack | neither the door nor whether the owner is here is asked (a live record's door refuses for an owner who is not here too, so one alone is not seen) |
 
 ### An error halfway through an item move
 

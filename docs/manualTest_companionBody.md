@@ -56,6 +56,9 @@ both passed on GitHub on 2026-12-30, not seen by a person (SES-29, new).
 Then doors and fence gates (issue 45), with unit tests and server checks, Tested in GitHub run 53070047511, not seen by a person
 (MOV-21 to MOV-25, new; MOV-12 no longer uses a gate as a wall).
 
+Then armour from a dispenser (HAL-DEF-42), with server checks that no server has run yet, not seen by a person (PCK-17,
+new).
+
 | Result | Cases |
 |---|---|
 | Pass | 33 |
@@ -63,9 +66,9 @@ Then doors and fence gates (issue 45), with unit tests and server checks, Tested
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 91 |
+| Not run | 92 |
 | Retired | 5 |
-| **Total** | **144** |
+| **Total** | **145** |
 
 ## How to keep this file
 
@@ -213,6 +216,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | PCK-14 | Fresh with both screens open | Set-up: an operator. Right-click the companion so its pack is open; with coal and a stick on you, sneak and right-click it for the request screen and put the coal and stick in the price slots. Type `/companion fresh` | The pack window and the request screen close; the coal and stick are back in your inventory once, none in a pack; the new companion has the pack as it was | | Not run | | The server side is the check `fresh_closes_its_screens_and_nothing_goes_into_the_old_pack`; only a real client shows that the screens go and that the game gives back the price slots. |
 | PCK-15 | Items in doubt: the warning, the pack, and fresh | Set-up: an operator; a test server with the staged fault of the note; 5 cobblestone and a helmet in Ranger's storage rows, the worn helmet taken off; Ranger at work on a gather order, with one more waiting (they pick things up only at work). 1. Throw a slime ball at Ranger's feet while they work, stay until they have had it in reach for a second or two, and read the chat. 2. Give a gather order; sneak and right-click Ranger. 3. Walk off, then `/companion hold`. 4. Open the pack, take the cobblestone out; shift-click a helmet in your own inventory; pick it up from the storage row onto your cursor and click the helmet slot's marker with it. 5. Put the helmet from your cursor into your inventory and the cobblestone back into a storage row, and close the pack. Take a stack of torches into your off hand, open the pack, point at the cobblestone and press the off-hand key (`F`). Look at the slot and at your off hand at once, then close the pack, look at your off hand, and open the pack again. 6. Pick up the slime ball yourself. 7. `/companion fresh`, then a gather order | 1. Once, a line that begins "Something went wrong as Ranger moved items, so some may be missing or doubled. Ranger has stopped work and moves no more items; they still follow and fight." and ends "If you are an operator, /companion fresh ends this and keeps the pack, once it says "Ranger is as new". Logging out and back in ends it too, and keeps the pack as it was last saved; after a second login, once the server stops waiting for you (120 seconds)."; the job ends, and what waited is dropped. 2. The same line each time, no job, no request screen. 3. Ranger follows and holds as before. 4. The cobblestone is in your inventory once; the shift-clicked helmet goes to a storage row, not onto the body; the marker stays and the helmet stays on your cursor. 5. The key does nothing: the same line as in 2, once for the press; the cobblestone stays in its slot and the torches in your off hand, each once, at once and after the pack is opened again. If your off hand or the slot shows the other item for a moment, or until the pack is closed, note it: the client may guess the exchange before the server's answer. 6. No new line. 7. "Ranger is as new"; the pack is as you left it, and the gather order starts | #450 | Not run | | New with issue 450. The staged fault is one line in a local build, never pushed: in `Pickup.take`, after its first `if`, `if (item.getItemStack().getType() == Material.SLIME_BALL) { worker.pack().moves().run("staged", () -> { throw new IllegalStateException("move"); }, () -> { throw new IllegalStateException("undo"); }); }`. No such fault has been seen in play. The server side is in the checks `items_in_doubt_end_the_job_in_hand_refuse_the_next_and_tell_the_owner_once`, `pack_screen_marker_click_with_items_in_doubt_wears_nothing` and `fresh_ends_items_in_doubt_and_keeps_the_pack`; how the line reads in the chat and what a real client shows of the clicks is for eyes. |
 | PCK-16 | Items in doubt: logging out and back in ends it | Set-up and step 1 as PCK-15, then pick up the slime ball yourself. Open the pack and note every slot; close it. Log out and join again; if you were put out by a second login, wait until the server no longer keeps Ranger for you (120 seconds) | One Ranger with the pack as you noted it, every item once, and no second kit, as the line said; no line of PCK-15 comes; it takes a gather order | #450, #434 | Not run | | New with issue 450. Changed with the live record: before it, your leaving lost the pack, and a new Ranger came with the kit. A piece that no record can hold is the exception (SES-25). |
+| PCK-17 | Armour from a dispenser | A dispenser with a button, and Ranger on hold on the block in front of it. 1. Take the helmet and the boots out of Ranger's pack and close it; put one helmet and one pair of boots into the dispenser and press the button twice. Look at Ranger for a few seconds, then open and close the pack twice. 2. Put another helmet into the dispenser and press. 3. Leave and join | 1: Ranger wears both and keeps them on; they are in their own slots of the pack. 2: the second helmet lies on the ground; Ranger's stays. 3: Ranger wears the same two; nothing is missing or there twice | HAL-DEF-42 | Not run | | New. The server side: the `dispenser_armour_` checks, which stage no redstone. The mod's matching case: NFD-40 |
 
 ### Trade
 

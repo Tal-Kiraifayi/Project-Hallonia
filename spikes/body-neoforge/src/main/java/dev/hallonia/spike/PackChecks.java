@@ -49,6 +49,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
@@ -176,6 +177,17 @@ final class PackChecks {
                 : stack.getCount() + " " + BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
     }
 
+    /** One with 600,000 bytes on it that no compression makes smaller, the same for the same seed. */
+    static ItemStack heavy(Item item, long seed) {
+        byte[] noise = new byte[600_000];
+        new Random(seed).nextBytes(noise);
+        CompoundTag written = new CompoundTag();
+        written.putByteArray("noise", noise);
+        ItemStack stack = new ItemStack(item);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(written));
+        return stack;
+    }
+
     /** What lies where, the empty slots left out. */
     private static Map<Integer, String> itemsIn(Container container) {
         Map<Integer, String> items = new TreeMap<>();
@@ -207,6 +219,7 @@ final class PackChecks {
         final CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
             packs = new CompanionPacks(NAME, lines::add);
             hears(EventPriority.NORMAL, PlayerInteractEvent.EntityInteract.class, packs::onRightClick);
+            hears(EventPriority.NORMAL, VanillaGameEvent.class, packs::onPutOn);
             return session(server, new LevelGround(server), packs);
         }
 
@@ -568,15 +581,8 @@ final class PackChecks {
             return finish(arena.level);
         }
 
-        /** Paper with 600,000 bytes on it that no compression makes smaller, the same for the same seed. */
         private static ItemStack heavy(long seed) {
-            byte[] noise = new byte[600_000];
-            new Random(seed).nextBytes(noise);
-            CompoundTag written = new CompoundTag();
-            written.putByteArray("noise", noise);
-            ItemStack paper = new ItemStack(Items.PAPER);
-            paper.set(DataComponents.CUSTOM_DATA, CustomData.of(written));
-            return paper;
+            return PackChecks.heavy(Items.PAPER, seed);
         }
     }
 

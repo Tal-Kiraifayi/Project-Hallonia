@@ -135,6 +135,8 @@ final class Checks {
         checks.addAll(WayTerrainRuleChecks.last());
         // In a far chunk of its own, with no arena: a body another plugin refuses (HAL-DEF-34).
         checks.addAll(PresenceWaitsWhileRefusedCheck.all());
+        // Floors 172 to 175, no arena: armour that a dispenser puts on a companion (HAL-DEF-42).
+        checks.addAll(DispenserChecks.all());
         return checks;
     }
 

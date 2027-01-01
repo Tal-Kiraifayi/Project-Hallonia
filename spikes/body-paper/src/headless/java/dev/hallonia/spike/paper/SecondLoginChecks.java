@@ -1329,7 +1329,7 @@ final class SecondLoginChecks {
         }
 
         private <L extends Listener> L windowListener(Class<L> kind) {
-            return demo.windowListeners().stream().filter(kind::isInstance).map(kind::cast).findFirst().orElseThrow();
+            return demo.packListeners().stream().filter(kind::isInstance).map(kind::cast).findFirst().orElseThrow();
         }
 
         private static InventoryClickEvent clickOf(Player who, Inventory top) {
