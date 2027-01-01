@@ -2,7 +2,7 @@
 
 The Codex package of Hallonia's AI loop: it lets an AI in Codex drive your companion in Minecraft. It is the sibling of the [Claude Code package](../claude-code/README.md): the same four game tools, the same rules for the companion. How the loop works is the [loop contract](../../docs/epic-0-loop-contract.md).
 
-**Status, 2027-01-01: Hypothesis.** It was written from OpenAI's documentation. Codex was not started with it, and nothing was played. What was read and what was not is under [Evidence](#evidence).
+**Status, 2027-01-01: Hypothesis.** It was written from OpenAI's documentation. Codex was not started with it, and nothing was played. What was read and what was not is under [Evidence](#evidence). The cases a person is to play, none played yet: [manual test plan](../../docs/manualTest_codexPackage.md).
 
 | Part | File | What it is for |
 |---|---|---|
