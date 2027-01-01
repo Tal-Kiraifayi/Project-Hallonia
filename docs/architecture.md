@@ -848,8 +848,9 @@ Paper: it asks `ProtectedPlaces.mayUse` in the owner's name and looks again afte
 wait here (the owner is away, a spectator, or holds a claim tool or a sign), or refused: then the route is given
 up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10
 ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
-`CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all
-companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
+`ServerDoors` holds both for the server, and the steps of one opening are `AskedDoor`'s. On Paper `CompanionDoors`
+hears which doors the owners click, and `DemoMode` ticks it after all companions
+([doors-and-gates-design.md](doors-and-gates-design.md)).
 Tested, GitHub server run 166 at c7d18158, 2026-12-31.
 
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
@@ -965,6 +966,16 @@ classDiagram
         +open(Place, Cell) Opening
         +close(Place) void
     }
+    class AskedDoor {
+        <<interface>>
+        +openAsItsOwner() Opening
+    }
+    class ServerDoors {
+        +forOneOf(Doors) DoorsOnTheWay
+        +clicked(UUID, Place) void
+        +tick(Map, List~Companion~) void
+        +stop() void
+    }
     class WorldDoors
     class CompanionDoors
     class ReachablePlace {
@@ -1077,8 +1088,10 @@ classDiagram
     OpenedDoors ..> Doors
     OwnerPassages ..> OpenedDoors
     Doors <|.. WorldDoors
-    CompanionDoors *-- OpenedDoors
-    CompanionDoors *-- OwnerPassages
+    WorldDoors ..> AskedDoor
+    ServerDoors *-- OpenedDoors
+    ServerDoors *-- OwnerPassages
+    CompanionDoors *-- ServerDoors
     ReachablePlace ..> StandingPlace
     ReachablePlace ..> Terrain
     ReachablePlace ..> NearbyCells
@@ -1244,6 +1257,8 @@ Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
 [DoorsOnTheWay](../core/src/main/java/dev/hallonia/spike/core/DoorsOnTheWay.java),
 [OpenedDoors](../core/src/main/java/dev/hallonia/spike/core/OpenedDoors.java),
 [OwnerPassages](../core/src/main/java/dev/hallonia/spike/core/OwnerPassages.java),
+[AskedDoor](../core/src/main/java/dev/hallonia/spike/core/AskedDoor.java),
+[ServerDoors](../core/src/main/java/dev/hallonia/spike/core/ServerDoors.java),
 [HandDoor](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/HandDoor.java),
 [WorldDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/WorldDoors.java),
 [CompanionDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/CompanionDoors.java),
