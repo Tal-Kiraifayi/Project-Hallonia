@@ -106,6 +106,9 @@ public final class WayRound {
     private final Ground ground;
     private final LongSupplier gameTime;
     private final WayTurns turns;
+    /** Empty for a body that opens no doors ({@link #opensDoors}). */
+    private Optional<DoorsOnTheWay> doors = Optional.empty();
+    private LongSupplier serverTick = () -> 0L;
     private final StuckSteps stuckSteps = new StuckSteps();
     private final SearchBackoff backoff = new SearchBackoff();
     private final LastStanding lastStanding = new LastStanding();
@@ -131,6 +134,16 @@ public final class WayRound {
     private boolean foundNoneAtAll;
     /** True if its last stride wanted a search and it was not its turn ({@link WayTurns}). */
     private boolean waitingForATurn;
+    /** True if its last stride stood at a shut door that can't be asked about now ({@link DoorsOnTheWay.Passage}). */
+    private boolean waitingAtADoor;
+    /** True if its last search found no way and came as far as a door that its owner may not open. */
+    private boolean keptOutByADoor;
+    /** Walking straight, the cell it enters next; empty while that is its own, and on any other walk. */
+    private Optional<Cell> enteringNext = Optional.empty();
+
+    /** Where it is on its way, for {@link OpenedDoors}: the two cells of its step, and its route's after them. */
+    public record Heading(Cell from, Optional<Cell> to, List<Cell> ahead) {
+    }
 
     /** {@code gameTime} is the game's time, in ticks, of the world the body is in. Searches are not limited. */
     public WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
@@ -146,6 +159,16 @@ public final class WayRound {
     }
 
     /**
+     * From now on it opens the doors and gates on its way: it searches as if they stood open, and walks straight as
+     * they stand. Until it is told so a shut door is a wall. {@code serverTickNow} is one count of ticks for all
+     * worlds, for how long a refusal is remembered.
+     */
+    public void opensDoors(DoorsOnTheWay onItsWay, LongSupplier serverTickNow) {
+        doors = Optional.of(onItsWay);
+        serverTick = serverTickNow;
+    }
+
+    /**
      * True while its last stride wanted a search and it was not its turn: it stood, or walked on its route, as it does
      * between two searches. That is no failed search, uses up no limit of tries or time, and is no mode of its own:
      * {@link #mode()} stays what it was, so nothing reads it as "no way" or "behind".
@@ -156,6 +179,39 @@ public final class WayRound {
 
     public Mode mode() {
         return mode;
+    }
+
+    /** True while it stands on its route at a shut door that can't be asked about now. It counts as no failed walk. */
+    public boolean isWaitingAtADoor() {
+        return waitingAtADoor;
+    }
+
+    /**
+     * True while it has no way, or none nearer a leader beyond its search, and that search came as far as a door its
+     * owner may not open.
+     */
+    public boolean isKeptOutByADoor() {
+        return (mode == Mode.NO_WAY || mode == Mode.BEHIND) && keptOutByADoor;
+    }
+
+    /** Its owner's word: every door may be asked about again, and if one was refused it looks for a way at once. */
+    public void askDoorsAgain() {
+        if (doors.map(DoorsOnTheWay::forgetRefusals).orElse(false)) {
+            forget();
+        }
+    }
+
+    /**
+     * On a route the step it is on; walking straight its own cell and the next; else only its own. So too while it
+     * waits at a shut door, which may last: it holds no other door open meanwhile.
+     */
+    public Heading heading() {
+        if (waitingAtADoor || mode != Mode.ON_ROUTE || nextLeg >= legs.size()) {
+            return new Heading(middleCell(), enteringNext, List.of());
+        }
+        Step step = legs.get(nextLeg).step();
+        return new Heading(step.from(), Optional.of(step.to()),
+                legs.subList(nextLeg + 1, legs.size()).stream().map(Leg::cell).toList());
     }
 
     /**
@@ -211,8 +267,17 @@ public final class WayRound {
         lastStuck = null;
         searchedFor = null;
         outOfReach = false;
+        standsAtNoDoor();
         waitingForATurn = false;
         turns.leave(this);
+    }
+
+    /** Off its route, or stopped: the step a door was opened for is forgotten; what was refused is not. */
+    private void standsAtNoDoor() {
+        doors.ifPresent(DoorsOnTheWay::notOnRoute);
+        waitingAtADoor = false;
+        keptOutByADoor = false;
+        enteringNext = Optional.empty();
     }
 
     /** Its leader is out of every reach (another world, or further than it can be kept moving): it stands. */
@@ -221,6 +286,7 @@ public final class WayRound {
         legs = List.of();
         outOfReach = true;
         foundNoneAtAll = false;
+        standsAtNoDoor();
         waitingForATurn = false;
         turns.leave(this);
         reason = why;
@@ -232,10 +298,15 @@ public final class WayRound {
             forget();
         }
         waitingForATurn = false;
+        waitingAtADoor = false;
+        enteringNext = Optional.empty();
+        if (mode != Mode.ON_ROUTE) {
+            doors.ifPresent(DoorsOnTheWay::notOnRoute);
+        }
         return switch (mode) {
             case STRAIGHT -> onTerrain(terrain -> straight(terrain, leader, stopDistance, blocked));
             case ON_ROUTE -> alongRoute(leader, stopDistance, blocked);
-            case BACK -> onTerrain(terrain -> walkingBack(terrain, leader, stopDistance, blocked));
+            case BACK -> onSearchTerrain(terrain -> walkingBack(terrain, leader, stopDistance, blocked));
             case NO_WAY, BEHIND -> waiting(leader, stopDistance);
         };
     }
@@ -251,15 +322,18 @@ public final class WayRound {
     private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
-            return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);
+            return isInTheAir() ? Stride.straight(leader, false) : searchAgain(leader, stopDistance);
         }
         Position at = at();
         if (isFallingInto(terrain, here.get(), at.y())) {
             return Stride.straight(middleOf(here.get()), false);
         }
-        if (!StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z()).isOpenFrom(terrain, here.get())) {
-            return search(terrain, leader, stopDistance);
+        StraightAhead next = StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z());
+        if (!next.isOpenFrom(terrain, here.get())) {
+            return searchAgain(leader, stopDistance);
         }
+        enteringNext = Optional.of(here.get().offset(next.dx(), 0, next.dz()))
+                .filter(cell -> !cell.equals(here.get()));
         if (!blocked) {
             return Stride.straight(leader, false);
         }
@@ -271,7 +345,7 @@ public final class WayRound {
         if (isFalling(terrain)) {
             return Stride.straight(leader, false);
         }
-        return search(terrain, leader, stopDistance);
+        return searchAgain(leader, stopDistance);
     }
 
     /**
@@ -314,6 +388,17 @@ public final class WayRound {
         if (nextLeg == legs.size()) {
             return endOfRoute(leader, stopDistance);
         }
+        switch (doorsOn(legs.get(nextLeg).step())) {
+            case REFUSED -> {
+                // Until its turn comes it stands here, still on this route: the door is refused on the next tick too.
+                return searchAgain(leader, stopDistance);
+            }
+            case WAIT -> {
+                waitingAtADoor = true;
+                return Stride.stand();
+            }
+            case CLEAR -> { }
+        }
         if (++ticksOnLeg > RECHECK_TICKS) {
             Optional<Stride> looked = searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
             if (looked.isPresent()) {
@@ -321,6 +406,12 @@ public final class WayRound {
             }
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
+    }
+
+    /** Opens what is shut on this step, if it may. */
+    private DoorsOnTheWay.Passage doorsOn(Step step) {
+        return doors.map(way -> way.onRoute(at().world(), step, serverTick.getAsLong()))
+                .orElse(DoorsOnTheWay.Passage.CLEAR);
     }
 
     /**
@@ -350,7 +441,7 @@ public final class WayRound {
      * once it stands where a body can stand.
      */
     private Optional<Stride> searchAfterStuck(Step stuckOn, Position leader, double stopDistance) {
-        Optional<Terrain> terrain = terrain();
+        Optional<Terrain> terrain = searchTerrain();
         if (terrain.isEmpty()) {
             // As before the turns: a step it was stuck on is noted, and nothing else happens without a terrain.
             stuckSteps.remember(at().world(), stuckOn, gameTime.getAsLong());
@@ -417,7 +508,7 @@ public final class WayRound {
      * does what it does between two searches.
      */
     private Optional<Stride> searchInTurn(Position leader, double stopDistance) {
-        Optional<Terrain> terrain = terrain();
+        Optional<Terrain> terrain = searchTerrain();
         if (terrain.isEmpty()) {
             return Optional.of(Stride.stand());
         }
@@ -433,6 +524,7 @@ public final class WayRound {
     /** The search itself, from the cell it stands in, its turn taken. */
     private Stride searchFrom(Terrain terrain, Cell start, Position leader, double stopDistance) {
         foundNoneAtAll = false;
+        keptOutByADoor = false;
         searches++;
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
         Set<Step> leftOut = stuckSteps.leftOutAt(at().world(), gameTime.getAsLong());
@@ -442,15 +534,18 @@ public final class WayRound {
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
             backoff.foundNothing();
-            foundNoneAtAll = leftOut.isEmpty();
-            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells; %s",
-                    route.expanded(), describeStart(start, true)));
+            foundNoneAtAll = leftOut.isEmpty() && refusedDoors().isEmpty();
+            keptOutByADoor = cameToAForbiddenDoor(route);
+            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells%s; %s",
+                    route.expanded(), atTheDoor(), describeStart(start, true)));
         }
         if (!route.isFound() && !route.getsNearer()) {
             backoff.foundNothing();
-            foundNoneAtAll = leftOut.isEmpty();
-            return noWay(String.format(Locale.ROOT, "%s after looking at %d cells",
-                    route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded()), start, true);
+            foundNoneAtAll = leftOut.isEmpty() && refusedDoors().isEmpty();
+            keptOutByADoor = cameToAForbiddenDoor(route);
+            return noWay(String.format(Locale.ROOT, "%s after looking at %d cells%s",
+                    route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded(),
+                    atTheDoor()), start, true);
         }
         backoff.startOver();
         towards = !route.isFound();
@@ -463,7 +558,19 @@ public final class WayRound {
         legs = legsOf(terrain, start, route.steps());
         nextLeg = 0;
         ticksOnLeg = 0;
-        return strideOnto(legs.get(0), at(), false);
+        Step first = legs.get(0).step();
+        // A shut door is met on the next tick; until then it does not press against it.
+        return doors.filter(way -> way.isShutOn(at().world(), first)).isPresent() ? Stride.stand()
+                : strideOnto(legs.get(0), at(), false);
+    }
+
+    private boolean cameToAForbiddenDoor(Route route) {
+        return doors.filter(way -> way.isForbiddenBeside(route.lookedAt(), at().world(), serverTick.getAsLong()))
+                .isPresent();
+    }
+
+    private String atTheDoor() {
+        return keptOutByADoor ? ", as far as a door its owner may not open" : "";
     }
 
     /**
@@ -594,8 +701,24 @@ public final class WayRound {
         return terrain().map(stride).orElseGet(Stride::stand);
     }
 
+    /**
+     * What it plans its way over: the world as it stands, or, for a body that opens doors, as if they stood open but
+     * for those it was refused.
+     */
+    private Optional<Terrain> searchTerrain() {
+        return doors.isEmpty() ? terrain() : ground.terrainAsIfOpened(at().world(), refusedDoors());
+    }
+
+    private Set<Doors.Place> refusedDoors() {
+        return doors.map(way -> way.readAsTheyStand(at().world(), serverTick.getAsLong())).orElse(Set.of());
+    }
+
+    private Stride onSearchTerrain(Function<Terrain, Stride> stride) {
+        return searchTerrain().map(stride).orElseGet(Stride::stand);
+    }
+
     private Stride searchAgain(Position leader, double stopDistance) {
-        return onTerrain(terrain -> search(terrain, leader, stopDistance));
+        return onSearchTerrain(terrain -> search(terrain, leader, stopDistance));
     }
 
     /** The cell its middle is in, at its feet. */

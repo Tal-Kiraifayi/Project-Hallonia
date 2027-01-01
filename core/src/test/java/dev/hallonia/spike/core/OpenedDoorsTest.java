@@ -108,6 +108,25 @@ class OpenedDoorsTest {
         assertEquals(List.of(), doors.closes);
     }
 
+    // Rule: a gate on a dirt path is in the cell above the feet of who walks through it: wanted in From, in To and
+    // ahead, and gone through, which sets the side.
+    // Catches: a copy that compares the cells alone, and shuts the gate in front of the companion.
+    @Test
+    void aGateOnALowFloorIsWantedAndGoneThroughFromTheCellBelow() {
+        Cell under = DOOR_CELL.below();
+        tick(30, companion(at(9.5, 10.5), WEST, under));
+        tick(30, companion(at(10.5, 10.5), under, EAST));
+        tick(30, companion(at(9.0, 10.5), new Cell(7, 64, 10), WEST, under));
+        assertEquals(List.of(), doors.closes);
+
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, under));
+        tick(1, companion(SECOND, new Position(WORLD, 10.5, 63.9375, 10.5), under, WEST));
+        tick(1, companion(SECOND, at(9.5, 10.5), WEST, null));
+        doors.players.add(at(9.0, 10.5)); // Not the side it came from, so not held.
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
     // Rule: wanted by a companion on a route with the door further on, within 2 blocks: 1.5 yes, 2.5 no.
     // Catches: a copy with no distance, or one that reads 2 as 1 or 3.
     @Test

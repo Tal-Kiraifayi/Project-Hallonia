@@ -6,6 +6,7 @@ import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -22,6 +23,7 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 /**
  * The server's answer to what a player may do: the other plugins are asked in the player's name, with the event they
@@ -80,6 +82,27 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     public boolean mayUse(Block block) {
         return whileHere(block, false, () -> game().allowsUse(block)
                 && (block.getType() == Material.CRAFTING_TABLE || noPluginObjectsToAClickOn(block)));
+    }
+
+    /**
+     * In either hand, as a sign goes up from both: GriefPrevention's claim tool, a golden shovel, as it comes, and any
+     * sign, which BlockLocker puts on a door. Not GriefPrevention's stick nor WorldEdit's wooden axe and compass:
+     * everyday items, whose click changes no block. Tools renamed in a plugin's settings are not known here.
+     *
+     * @platform.paper held-tools: PlayerInventory#getItemInMainHand and #getItemInOffHand, and the item tags
+     *     Tag.ITEMS_SIGNS and Tag.ITEMS_HANGING_SIGNS. Not run yet: Hypothesis.
+     * @platform.neoforge held-tools: LivingEntity#getMainHandItem and #getOffhandItem, ItemTags.SIGNS and
+     *     ItemTags.HANGING_SIGNS. Not built.
+     */
+    @Override
+    public boolean holdsWhatAClickUses() {
+        PlayerInventory held = owner.getInventory();
+        return isUsedByAClick(held.getItemInMainHand().getType()) || isUsedByAClick(held.getItemInOffHand().getType());
+    }
+
+    private static boolean isUsedByAClick(Material item) {
+        return item == Material.GOLDEN_SHOVEL || Tag.ITEMS_SIGNS.isTagged(item)
+                || Tag.ITEMS_HANGING_SIGNS.isTagged(item);
     }
 
     @Override

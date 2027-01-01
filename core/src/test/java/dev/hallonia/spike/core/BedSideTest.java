@@ -134,10 +134,17 @@ class BedSideTest {
 
     @Test
     void noWayIsAnyOfTheFourOfTheDesign() {
-        assertTrue(BedSide.hasNoWay(false, false, false, false, true, false));
-        assertTrue(BedSide.hasNoWay(true, true, false, true, true, false));
-        assertTrue(BedSide.hasNoWay(true, false, true, true, true, false));
-        assertTrue(BedSide.hasNoWay(true, false, false, false, true, false));
+        assertTrue(BedSide.hasNoWay(false, false, false, false, false, true, false));
+        assertTrue(BedSide.hasNoWay(true, true, false, false, true, true, false));
+        assertTrue(BedSide.hasNoWay(true, false, true, false, true, true, false));
+        assertTrue(BedSide.hasNoWay(true, false, false, false, false, true, false));
+    }
+
+    // Rule (issue 45): at a shut door that waits for its owner's hands, which stay as they are until the owner gets up.
+    // Catches: a copy in which it stands at that door all night.
+    @Test
+    void waitingAtADoorIsNoWayToABed() {
+        assertTrue(BedSide.hasNoWay(true, false, false, true, true, true, false));
     }
 
     @Test
@@ -151,8 +158,8 @@ class BedSideTest {
 
     @Test
     void aBodyOnItsWayInTheAirOrArrivedHasNoWayYet() {
-        assertFalse(BedSide.hasNoWay(true, false, false, true, true, false));
-        assertFalse(BedSide.hasNoWay(true, false, false, false, false, false));
-        assertFalse(BedSide.hasNoWay(true, false, false, false, true, true));
+        assertFalse(BedSide.hasNoWay(true, false, false, false, true, true, false));
+        assertFalse(BedSide.hasNoWay(true, false, false, false, false, false, false));
+        assertFalse(BedSide.hasNoWay(true, false, false, false, false, true, true));
     }
 }

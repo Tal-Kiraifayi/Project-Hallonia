@@ -91,8 +91,8 @@ as an embedded jar, and the mod's `build` fails without it. The Paper jar holds 
 | Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
 | core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` and, since the third, `paper.owner` and, since the fourth, `paper.home` and, since the fifth, `paper.body` and, since the sixth, `paper.pack` and, since the seventh, `paper.world` and, since the eighth, `paper.work` and, since the ninth, `paper.fight` and, since the tenth, `paper.workload` and `paper.companion` and, since the eleventh, `paper.errand` and, since the thirteenth, `paper.player` | 141 files counted with `ls` on 2026-12-31: 38 in the flat package, 3 in `paper.transport`, 2 in `paper.settings`, 4 in `paper.items`, 10 in `paper.owner`, 7 in `paper.home`, 11 in `paper.body`, 6 in `paper.pack`, 8 in `paper.world`, 7 in `paper.work`, 4 in `paper.fight`, 10 in `paper.workload`, 5 in `paper.companion`, 22 in `paper.errand`, 4 in `paper.player` (the figure of 2026-12-29, 111 in the flat package, did not count the classes added since) |
-| paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 131 files counted with `ls` on 2026-12-31 |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` and, since #502, `paper.settings` and, since the second step of #129, `paper.items` and, since the third, `paper.owner` and, since the fourth, `paper.home` and, since the fifth, `paper.body` and, since the sixth, `paper.pack` and, since the seventh, `paper.world` and, since the eighth, `paper.work` and, since the ninth, `paper.fight` and, since the tenth, `paper.workload` and `paper.companion` and, since the eleventh, `paper.errand` and, since the thirteenth, `paper.player` | 144 files counted with `ls` on 2026-12-31: 38 in the flat package, 3 in `paper.transport`, 2 in `paper.settings`, 4 in `paper.items`, 10 in `paper.owner`, 7 in `paper.home`, 11 in `paper.body`, 6 in `paper.pack`, 11 in `paper.world`, 7 in `paper.work`, 4 in `paper.fight`, 10 in `paper.workload`, 5 in `paper.companion`, 22 in `paper.errand`, 4 in `paper.player` (the figure of 2026-12-29, 111 in the flat package, did not count the classes added since) |
+| paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 132 files counted with `ls` on 2026-12-31 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
 Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../core/build.gradle.kts),
@@ -125,8 +125,8 @@ do), and `Home`, `ReturnPlace`, `HomeArrival`, `Respawn`,
 `Appearance`, `MannequinBody` and `MannequinMaker`, in `paper.body` (the tag that tells a companion's body from any
 other mannequin, and the rules that go with it), and `CompanionPack`, `PackStore`, `GiveToOwner`, `PackHandOver`, `Meal`
 and `PackFuel`, in `paper.pack` (the companion's pack: what it holds, hands over and eats from), and `BlockTerrain`,
-`WorldGround`, `LoadedColumn`, `Walker`, `FollowSteering`, `Tree`, `Crops` and `Workplaces`, in `paper.world` (what a
-body reads of the world around it, and how it walks in it), and `Worker`, `Errand`, `ErrandEnding`, `WorkArea`,
+`WorldGround`, `LoadedColumn`, `Walker`, `FollowSteering`, `Tree`, `Crops`, `Workplaces`, `HandDoor`, `WorldDoors` and
+`CompanionDoors`, in `paper.world` (what a body reads of the world around it, how it walks in it; doors), and `Worker`, `Errand`, `ErrandEnding`, `WorkArea`,
 `Toolbelt`, `ToolHand` and `Report`, in `paper.work` (what an errand works with, at and how it ends), and `Fight`,
 `ShieldArm`, `ShieldRule` and `CubeMobTouch`, in `paper.fight` (how a companion fights and keeps its shield up), and
 `Workload`, `WorkView`, `WaitingJob`, `WorkOutcome`, `TriageLines`, `Escalate`, `TableAnswers`, `EscalationRoute` and
@@ -837,13 +837,24 @@ start on a tick, the rest wait in the order they asked and ask again on the next
 does between two searches (walks on its route, or stands), and its mode, its counts of stuck routes and its waits are
 not changed ([search-cost-design.md](search-cost-design.md), section 6).
 
+**Doors:** the straight walk reads a closed door as it stands, a wall; the search reads the terrain as if every closed
+wooden door and fence gate stood open, but for those refused (`Ground.terrainAsIfOpened`). On a route, `DoorsOnTheWay`
+(one for each companion) opens a closed one on the present step through the port `Doors`, which `WorldDoors` is on
+Paper: it asks `ProtectedPlaces.mayUse` in the owner's name and looks again after the question. Its answer is go on,
+wait here (the owner is away, a spectator, or holds a claim tool or a sign), or refused: then the route is given
+up and searched again with that door as a wall, for 6,000 ticks. `OpenedDoors`, one for the server, closes each door 10
+ticks after nobody wants it; `OwnerPassages` tells it of a door the owner opened, went through and left open.
+`CompanionDoors` holds both for the server and hears which doors the owners click, and `DemoMode` ticks it after all
+companions ([doors-and-gates-design.md](doors-and-gates-design.md)).
+Tested, GitHub server run 166 at c7d18158, 2026-12-31.
+
 The search, from the code's own words: A* over the steps `Steps` allows, shortest first, capped. `Steps` follows the
 game's rules for a walking mob (jump height 1.125, a drop of at most 3, no cutting corners) and adds Hallonia's own:
 every step is also swept across the edge it crosses, and a drop is judged from floor to floor. Past its cap, or beyond
 reach, the search never hands over a part of a route as if it were the way. A leader beyond the search's reach is gone
 towards leg by leg: the search answers with a route towards them (`Route.Outcome.TOWARDS`), and it searches again at the
 end of each leg. A leg that gets no nearer is "no way nearer", and the body stands (`WayRound.Mode.BEHIND`) and says it
-cannot keep up.
+cannot keep up, or, if a door its owner may not open is why, that.
 
 What `WayRound` keeps between ticks:
 
@@ -857,10 +868,12 @@ What `WayRound` keeps between ticks:
 | `WayFinder` | The most cells one search looks beyond, the furthest cell from the start it looks at, and how near the nearest reachable cell a leg towards a far leader must end | `MOST_EXPANDED`, 2,000; `FURTHEST`, 32; `NEAR_ENOUGH`, 1.0 |
 | `NearbyCells` | How far from a spot a place it looks for may be | `ACROSS`, 3; `UP_OR_DOWN`, 2 |
 
-The two notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has
-reached its owner since: "Ranger cannot find a way to you. They wait at x y z." and "Ranger cannot keep up with you.
-They wait at x y z." If the body is unloaded with its chunk while it follows an owner by then out of reach,
-`DemoCompanion` asks `NoWayNotice.leftBehind` to say it, since no tick of the steering may come to.
+The three notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has
+reached its owner since: "Ranger cannot find a way to you. They wait at x y z."; "Ranger cannot keep up with you. They
+wait at x y z."; and in place of either, where the search came as far as a door the owner may not open, "Ranger may not
+open a door on the way to you: this place is protected, or you may not build here. They wait at x y z." If the body is
+unloaded with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind`
+to say it, since no tick of the steering may come to.
 
 What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond
 `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot) and
@@ -914,6 +927,25 @@ classDiagram
         +leftBehind(Location, String) void
     }
     class BlockTerrain
+    class DoorsOnTheWay {
+        +onRoute(String, Step, long) Passage
+        +readAsTheyStand(String, long) Set
+        +forgetRefusals() boolean
+    }
+    class OpenedDoors {
+        +tick(List~Companion~) void
+        +stop() void
+    }
+    class OwnerPassages {
+        +tick(Map) void
+    }
+    class Doors {
+        <<interface>>
+        +open(Place, Cell) Opening
+        +close(Place) void
+    }
+    class WorldDoors
+    class CompanionDoors
     class ReachablePlace {
         +nearestItCanGetTo(Terrain, Position) Optional
     }
@@ -1015,6 +1047,14 @@ classDiagram
     WayRound o-- Step
     WayRound ..> Cell
     Terrain <|.. BlockTerrain
+    WayRound o-- DoorsOnTheWay
+    DoorsOnTheWay ..> Doors
+    DoorsOnTheWay ..> OpenedDoors
+    OpenedDoors ..> Doors
+    OwnerPassages ..> OpenedDoors
+    Doors <|.. WorldDoors
+    CompanionDoors *-- OpenedDoors
+    CompanionDoors *-- OwnerPassages
     ReachablePlace ..> StandingPlace
     ReachablePlace ..> Terrain
     ReachablePlace ..> NearbyCells
@@ -1173,6 +1213,13 @@ Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/pap
 [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/Workplaces.java),
 [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java),
 [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/BlockTerrain.java),
+[Doors](../core/src/main/java/dev/hallonia/spike/core/Doors.java),
+[DoorsOnTheWay](../core/src/main/java/dev/hallonia/spike/core/DoorsOnTheWay.java),
+[OpenedDoors](../core/src/main/java/dev/hallonia/spike/core/OpenedDoors.java),
+[OwnerPassages](../core/src/main/java/dev/hallonia/spike/core/OwnerPassages.java),
+[HandDoor](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/HandDoor.java),
+[WorldDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/WorldDoors.java),
+[CompanionDoors](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/CompanionDoors.java),
 [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/companion/NoWayNotice.java),
 [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java),
 [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java),
@@ -2212,8 +2259,8 @@ topics seen in those files):
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 4, 1, 2, 2, 1 | `attack-attribute`, `body-refused` (NeoForge: in `MannequinMaker`), `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
-| `FollowSteering`, `Walker`, `Sleep` | 12, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach`, `put-body` and `sprint-like-a-player` Not built) |
-| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
+| `FollowSteering`, `Walker`, `Sleep` | 16, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `sprint-like-a-player`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach`, `put-body`, `sprint-like-a-player` and `refusal-clock` Not built) |
+| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 10, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place`, `standing-within-a-chunk` and `way-terrain-opened` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
 | `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck`, `PresenceWaitsWhileRefusedCheck` (NeoForge) | 1, 2, 1, 6, 5, 1, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`, `body-refused`; built, and tested headless but for `owner` against a real player and `body-refused` (not run yet) |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
@@ -2221,7 +2268,8 @@ topics seen in those files):
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
-| `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 8, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: Not built) |
+| `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `GameLimits` | 4 | `spawn-protection`, `game-mode-limits` (NeoForge: Not built) |
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |

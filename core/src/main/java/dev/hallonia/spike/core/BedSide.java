@@ -72,11 +72,13 @@ public final class BedSide {
 
     /**
      * True if there is no way to the place: the walk did not answer (the place is beyond its reach), the way-finding
-     * has no way or the body is left behind, or it is on the wrong floor ({@link #isOnTheWrongFloor}).
+     * has no way or the body is left behind, it waits at a shut door that can't be asked about now, as its owner may
+     * hold what they hold until they get up, or it is on the wrong floor ({@link #isOnTheWrongFloor}).
      */
-    public static boolean hasNoWay(boolean walkAnswered, boolean noWay, boolean leftBehind, boolean walking,
-            boolean onGround, boolean arrived) {
-        return !walkAnswered || noWay || leftBehind || isOnTheWrongFloor(walkAnswered, walking, onGround, arrived);
+    public static boolean hasNoWay(boolean walkAnswered, boolean noWay, boolean leftBehind,
+            boolean waitingAtADoor, boolean walking, boolean onGround, boolean arrived) {
+        return !walkAnswered || noWay || leftBehind || waitingAtADoor
+                || isOnTheWrongFloor(walkAnswered, walking, onGround, arrived);
     }
 
     /**

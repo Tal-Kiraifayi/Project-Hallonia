@@ -18,7 +18,7 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 ## Where it stands
 
 **Round 3, 2026-12-30: 12 of 23 cases passed (PP-09 on its second try), 1 is inconclusive and 10 were not run.** PP-24
-to PP-26 were added on 2026-12-31 and have not been run. No person has played this plan. Round 3 was played in the rig
+to PP-30 were added on 2026-12-31 and have not been run. No person has played this plan. Round 3 was played in the rig
 described below, which differs from the plan's rig.
 
 | Result | Cases |
@@ -26,8 +26,8 @@ described below, which differs from the plan's rig.
 | Pass | 11 |
 | Pass on the retry, after a failed first try | 1 (PP-09) |
 | Inconclusive | 1 (PP-13) |
-| Not run | 13 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-26) |
-| **Total** | **26** |
+| Not run | 17 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-30) |
+| **Total** | **30** |
 
 **Round 3.** Played by an AI agent at the screen on the owner's word; no person has played it. Build: `main` at
 949ebda8. Paper 26.3 build 273, GriefPrevention 16.18.8 (the one protection plugin), an unmodded 26.3 client on the same
@@ -280,4 +280,40 @@ The "Result" line of PP-01 to PP-23 below is what round 3 showed.
 - **Steps:** With a plugin that opens a window of its own on a right click on a furnace, or a small test plugin that
   does. Order a smelt on the request screen, beside that furnace.
 - **Expected:** The plugin's window stays open. No furnace screen takes its place.
+- **Result:** Not run.
+
+### PP-27 A door that is not yours
+
+- **Steps:** In the claim, a room with one shut wooden door and no other way in. Order `/companion follow` and stand
+  outside the claim, Ranger beside you, nothing in your hands. Get into the room without opening the door (as an
+  operator: `/tp`). Wait a minute.
+- **Expected:** The door does not move. Once in the chat: "Ranger may not open a door on the way to you: this place is
+  protected, or you may not build here. They wait at" and where Ranger stands. The protection plugin's own message may
+  come beside it, once and not again and again.
+- **Result:** Not run.
+
+### PP-28 Asked again
+
+- **Steps:** After PP-27 let the other player give you the right to use the door, and stay in the room. Watch for five
+  minutes. Then PP-27 again from the start, and, once the line has come and the right is given, type
+  `/companion come`, go out through the wall as you came in, and wait.
+- **Expected:** The first time Ranger comes through the door within about five and a half minutes of the line, and the
+  door is shut behind them. The second time they stand beside you at once, and then come out through the door to you
+  with no wait of minutes.
+- **Result:** Not run.
+
+### PP-29 A claim tool or a sign in your hand
+
+- **Steps:** In the open, with GriefPrevention, a room with one shut wooden door. Leave Ranger outside, following you,
+  and hold a golden shovel as you get into the room and shut the door. Wait 20 seconds. Put the shovel away. Do the
+  same with a sign in the off hand. Then once more with a stick in your hand, and keep it there.
+- **Expected:** While you hold it Ranger stands at the door, no line comes from Ranger or the plugin, no claim is begun
+  or changed, and the sign is not placed. As soon as it is put away Ranger opens the door, comes in and shuts it.
+  With the stick Ranger does not wait and comes in at once; GriefPrevention may show you a claim.
+- **Result:** Not run.
+
+### PP-30 A plugin that opens the door itself
+
+- **Steps:** With BlockLocker: a wooden door locked to you, with its sign. Stand inside, Ranger outside, following you.
+- **Expected:** Ranger comes in, the door is shut behind them, and no refusal is told.
 - **Result:** Not run.

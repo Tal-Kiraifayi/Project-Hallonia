@@ -72,6 +72,7 @@ final class StandInPlayer implements InvocationHandler {
     private boolean operator;
     private GameMode mode = GameMode.SURVIVAL;
     private ItemStack inMainHand = ItemStack.empty();
+    private ItemStack inOffHand = ItemStack.empty();
     private Server server = Bukkit.getServer();
     private int tradeScreensOpened;
     private int screensClosed;
@@ -98,6 +99,7 @@ final class StandInPlayer implements InvocationHandler {
                     case "getStorageContents", "getContents" -> carried.clone();
                     case "addItem" -> taken((ItemStack[]) args[0]);
                     case "getItemInMainHand" -> inMainHand;
+                    case "getItemInOffHand" -> inOffHand;
                     case "getItem" -> args[0] instanceof Integer slot ? carried[slot]
                             : emptyAnswer(proxy, method, args);
                     case "setItem" -> {
@@ -119,6 +121,11 @@ final class StandInPlayer implements InvocationHandler {
     /** What its main hand holds, which is none of what it carries: nothing unless a check says so. */
     void holds(ItemStack item) {
         inMainHand = item;
+    }
+
+    /** The same for its other hand. */
+    void holdsInOffHand(ItemStack item) {
+        inOffHand = item;
     }
 
     /** From now on it sees this server as its own ({@link ServerWithItsSpawnAt}); the real one until then. */

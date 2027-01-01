@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper.world;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.Terrain;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import org.bukkit.Material;
@@ -12,6 +14,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Openable;
 import org.bukkit.util.BoundingBox;
+import org.bukkit.util.VoxelShape;
 
 /**
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
@@ -131,11 +134,38 @@ public final class BlockTerrain implements Terrain {
      * source), half a block into the one above.
      */
     private static final double REACH_ABOVE = 0.5;
+    /**
+     * How high the block under a gate holds a body, at the least, for the gate to be read as opened: a slab. A body on
+     * a slab, on farmland or on a dirt path has its feet in that block, and the gate in the cell above them.
+     */
+    private static final double FLOOR_UNDER_A_GATE = 0.5;
 
     private final World world;
+    /** The doors to read as they stand, all others being read as opened; empty if every one is read as it stands. */
+    private final Optional<Set<Doors.Place>> asTheyStand;
 
     public BlockTerrain(World world) {
+        this(world, Optional.empty());
+    }
+
+    private BlockTerrain(World world, Optional<Set<Doors.Place>> asTheyStand) {
         this.world = world;
+        this.asTheyStand = asTheyStand;
+    }
+
+    /**
+     * The world as if every shut wooden door and fence gate ({@link HandDoor}) stood open, but for these. An open leaf
+     * is in the way at the side of its cell, as it is in the world. One with no floor under it is read as it stands,
+     * since a body does not walk through it at its feet, where {@link dev.hallonia.spike.core.DoorsOnTheWay} opens: a
+     * gate at the height of a head, or the upper one of two.
+     *
+     * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
+     *     block's place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a
+     *     server: Hypothesis.
+     * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set. Not built.
+     */
+    static BlockTerrain asIfOpened(World world, Set<Doors.Place> butFor) {
+        return new BlockTerrain(world, Optional.of(butFor));
     }
 
     @Override
@@ -205,7 +235,23 @@ public final class BlockTerrain implements Terrain {
      */
     @Override
     public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        if (asTheyStand.isPresent() && dx != 0 && dz != 0 && isADoorShutRoundTheCorner(x, z, dx, dz, feet)) {
+            return false;
+        }
         return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
+    }
+
+    /** A body goes straight through a doorway: a shut one in either cell of the step, or at either corner, bars it. */
+    private boolean isADoorShutRoundTheCorner(int x, int z, int dx, int dz, double feet) {
+        int y = (int) Math.floor(feet + TOUCHING);
+        return isADoorShutAt(x, y, z) || isADoorShutAt(x + dx, y, z + dz) || isADoorShutAt(x + dx, y, z)
+                || isADoorShutAt(x, y, z + dz);
+    }
+
+    /** At the feet, or in the cell above them, as over a dirt path. */
+    private boolean isADoorShutAt(int x, int y, int z) {
+        return isLoaded(x, z) && (HandDoor.in(world.getBlockAt(x, y, z)).filter(HandDoor::isShut).isPresent()
+                || HandDoor.in(world.getBlockAt(x, y + 1, z)).filter(HandDoor::isShut).isPresent());
     }
 
     /**
@@ -253,7 +299,7 @@ public final class BlockTerrain implements Terrain {
                     if (isEntered && isClosedDoor(block)) {
                         return false;
                     }
-                    for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
+                    for (BoundingBox local : shapeOf(block).getBoundingBoxes()) {
                         if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ,
                             TOUCHING)) {
                             return false;
@@ -306,7 +352,7 @@ public final class BlockTerrain implements Terrain {
      * The floor a body in this block stands on: the higher of something low in it that holds it and the top of the
      * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
      */
-    private static OptionalDouble floorFor(Block here) {
+    private OptionalDouble floorFor(Block here) {
         if (isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
@@ -326,9 +372,9 @@ public final class BlockTerrain implements Terrain {
     }
 
     /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
-    private static double holdingTop(Block block) {
+    private double holdingTop(Block block) {
         double top = 0.0;
-        for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+        for (BoundingBox box : shapeOf(block).getBoundingBoxes()) {
             if (holds(box)) {
                 top = Math.max(top, box.getMaxY());
             }
@@ -367,15 +413,29 @@ public final class BlockTerrain implements Terrain {
     }
 
     /** The body's box, as seen from inside this block, against the block's own collision shape. */
-    private static boolean collides(Block block, double bottom, double top) {
+    private boolean collides(Block block, double bottom, double top) {
         BoundingBox body = new BoundingBox(0.5 - HALF_WIDTH, bottom - block.getY(), 0.5 - HALF_WIDTH,
                 0.5 + HALF_WIDTH, top - block.getY(), 0.5 + HALF_WIDTH);
-        return block.getCollisionShape().overlaps(body);
+        return shapeOf(block).overlaps(body);
     }
 
-    private static boolean isClosedDoor(Block block) {
+    private boolean isClosedDoor(Block block) {
         BlockData data = block.getBlockData();
-        return Tag.DOORS.isTagged(block.getType()) && data instanceof Openable door && !door.isOpen();
+        return Tag.DOORS.isTagged(block.getType()) && data instanceof Openable door && !door.isOpen()
+                && readAsOpened(block).isEmpty();
+    }
+
+    /** What a body collides with in this block; of a door read as opened, its open shape. */
+    private VoxelShape shapeOf(Block block) {
+        return readAsOpened(block).map(door -> door.asIf(true).getCollisionShape(block.getLocation()))
+                .orElseGet(block::getCollisionShape);
+    }
+
+    /** The shut door or gate this block is a half of, if this terrain reads it as if it stood open. */
+    private Optional<HandDoor> readAsOpened(Block block) {
+        return asTheyStand.flatMap(butFor -> HandDoor.in(block).filter(HandDoor::isShut)
+                .filter(door -> !butFor.contains(WorldDoors.placeOf(door.lower())))
+                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >= FLOOR_UNDER_A_GATE));
     }
 
     /**

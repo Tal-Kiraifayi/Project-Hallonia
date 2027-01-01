@@ -124,6 +124,28 @@ of any protected place. `GameLimits` reads the server; the rules are `SpawnProte
 - Tested (GitHub server run 165 at 5235cda0, 2026-12-31): `SpawnProtectionChecks` and six more checks passed in
   five of five passes, and each fails on a planted fault. Nobody has played it.
 
+### Doors and fence gates
+
+The owner's yes, 2026-12-31: "companions open doors and fence gates on their way to you and close them again." and "Iron
+doors and trapdoors stay shut." Design: [doors and gates](../doors-and-gates-design.md), D6.
+
+- **The right click, on the lower half,** by `ProtectedPlaces.mayUse`, as for a furnace: with it come the spawn's
+  protection and the owner's game mode. Closing asks nobody, as the server asks nobody when a villager closes a door.
+- **A no that is a yes.** BlockLocker cancels the click of a player who may use the door, and opens it itself (Fact, its
+  code). So the door is looked at again after the question: one that stands open is gone through, and closed behind.
+- **A no is remembered for five minutes,** by the companion and the door's place, as a plugin may write to the owner at
+  each question. "/companion come makes it ask at once." (the owner, 2026-12-31)
+- **Nothing is asked while the owner holds a golden shovel or a sign,** in either hand: GriefPrevention takes a click
+  with the shovel for a claim, and BlockLocker puts the sign up (Fact, their code). The companion waits at the door
+  until it is put away. Everyday items do not make it wait. Limits: GriefPrevention takes a click with a stick for a
+  question about a claim; for an owner with the right to use WorldEdit, that plugin sets a selection point with a wooden
+  axe or may carry them through a wall with a compass, and cancels the click, which reads as a no (Fact, its code). Not
+  known: another item set as the claim tool.
+- **An owner who cannot be asked,** offline, in another world or a spectator, is no refusal: the door stays shut and the
+  companion waits.
+- Tested, GitHub server run 166 at c7d18158, 2026-12-31 (`DoorChecks`): five of five
+  passes, and each of the 13 checks fails on a planted fault. Nobody has played it.
+
 ## Consequences
 
 - Job, skill and logging plugins take the companion's blocks for the owner's: they may pay, give experience or log the
@@ -134,7 +156,8 @@ of any protected place. `GameLimits` reads the server; the rules are `SpawnProte
 - A plugin that listened for the companion's `EntityChangeBlockEvent` no longer hears it.
 - The constructors of the four events are marked internal by Paper and can change with a version. One unit holds
   them. To be looked at with each new game version.
-- Not covered: doors. A companion opens none, so there is nothing to ask.
+- A door is a new place where a plugin may write to the owner, or count the click as theirs, though they are not at it.
+- Not covered: pressure plates a companion steps on. They are pressed in the body's name, and nobody is asked.
 - **A plugin that acts on a right click on a bed acts for the owner. Hallonia cancels the owner's synchronous Paper
   spawn change during the bed question.** EssentialsX
   moves the clicker's respawn point to the clicked bed, if its `update-bed-at-daytime` is on (the default) and the

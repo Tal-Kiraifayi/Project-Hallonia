@@ -207,21 +207,31 @@ public final class OpenedDoors {
         return followerWentThrough;
     }
 
-    /** In the door's cell or the one above it: the door's upper half, or the height of a jump in a gate. */
+    /**
+     * In the door's cell; in the one above it, the door's upper half or the height of a jump in a gate; or in the one
+     * below, for a gate on a floor less than a block high ({@link #isMetIn}).
+     */
     private static boolean isInDoorway(Cell cell, Doors.Place place) {
-        int above = cell.y() - place.cell().y();
-        return isSameColumn(cell, place.cell()) && (above == 0 || above == 1);
+        return isSameColumn(cell, place.cell()) && Math.abs(cell.y() - place.cell().y()) <= 1;
+    }
+
+    /**
+     * True if a body with its feet in this cell has the door in its way: it is there, or in the cell above. On a dirt
+     * path, farmland or a slab the feet are in the floor's own block and the gate stands on that.
+     */
+    static boolean isMetIn(Cell feet, Cell door) {
+        return feet.equals(door) || feet.above().equals(door);
     }
 
     /** Within one tick: in the same cell or the next, no more than one block up or down. Else it was put there. */
-    private static boolean isOneMove(Position last, Position now) {
+    static boolean isOneMove(Position last, Position now) {
         Cell from = last.cell();
         Cell to = now.cell();
         return last.world().equals(now.world()) && Math.abs(from.y() - to.y()) <= 1
                 && Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z()) <= 1;
     }
 
-    private static boolean isSameColumn(Cell one, Cell other) {
+    static boolean isSameColumn(Cell one, Cell other) {
         return one.x() == other.x() && one.z() == other.z();
     }
 
@@ -233,8 +243,10 @@ public final class OpenedDoors {
             return true;
         }
         for (Companion companion : companions) {
-            boolean hasItOnTheirStep = companion.from().equals(cell) || companion.to().filter(cell::equals).isPresent();
-            if (companion.at().world().equals(place.world()) && (hasItOnTheirStep || companion.ahead().contains(cell)
+            boolean hasItOnTheirStep = isMetIn(companion.from(), cell)
+                    || companion.to().filter(to -> isMetIn(to, cell)).isPresent();
+            boolean hasItAhead = companion.ahead().stream().anyMatch(next -> isMetIn(next, cell));
+            if (companion.at().world().equals(place.world()) && (hasItOnTheirStep || hasItAhead
                     && companion.at().squaredDistanceTo(floor) <= nearSquared)) {
                 return true;
             }

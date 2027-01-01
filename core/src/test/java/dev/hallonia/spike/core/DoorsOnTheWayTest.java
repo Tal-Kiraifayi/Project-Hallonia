@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.DoorsOnTheWay.Passage;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +40,7 @@ class DoorsOnTheWayTest {
     // Catches: a copy that looks only at From, or that gives the wrong side.
     @Test
     void aClosedDoorInToIsOpened() {
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 0));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 0));
         assertEquals(List.of(DOOR), doors.openTries);
         assertEquals("open", doors.data.get(DOOR));
         assertEquals(WEST, doors.lastCameFrom);
@@ -49,9 +50,35 @@ class DoorsOnTheWayTest {
     // Catches: a copy that looks only at To, or that takes To as the side.
     @Test
     void aClosedDoorInFromIsOpened() {
-        assertFalse(way.onRoute(WORLD, OUT_OF_DOOR, 0));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, OUT_OF_DOOR, 0));
         assertEquals(List.of(DOOR), doors.openTries);
         assertEquals(WEST, doors.lastCameFrom);
+    }
+
+    // Rule: a gate on a floor less than a block high, a dirt path, is in the cell above the feet: it is opened, in
+    // From and in To, and it is the gate that is remembered.
+    // Catches: a copy that looks in the cell of the feet alone, and presses against the gate.
+    @Test
+    void aGateAboveTheFeetIsOpened() {
+        Step intoTheGate = new Step(WEST, DOOR_CELL.below());
+        assertTrue(way.isShutOn(WORLD, intoTheGate));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, intoTheGate, 0));
+        assertEquals(List.of(DOOR), doors.openTries);
+        assertEquals(WEST, doors.lastCameFrom);
+
+        doors.closedDoor(DOOR);
+        doors.forbidden.add(DOOR);
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, new Step(DOOR_CELL.below(), EAST), 1));
+        assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 1));
+    }
+
+    // Rule: a door two cells above the feet is not in the way.
+    // Catches: a copy that opens whatever hangs over the way.
+    @Test
+    void aGateHighOverTheWayIsNotOpened() {
+        Cell under = DOOR_CELL.below().below();
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, new Step(WEST.below().below(), under), 0));
+        assertEquals(List.of(), doors.openTries);
     }
 
     // Rule: a door that is already open is not opened.
@@ -59,7 +86,7 @@ class DoorsOnTheWayTest {
     @Test
     void anOpenDoorIsNotOpened() {
         doors.openDoor(DOOR);
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 0));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 0));
         assertEquals(List.of(), doors.openTries);
     }
 
@@ -67,7 +94,7 @@ class DoorsOnTheWayTest {
     // Catches: a copy that opens every closed door near the route.
     @Test
     void aDoorBeyondTheStepIsNotOpened() {
-        assertFalse(way.onRoute(WORLD, new Step(new Cell(8, 64, 10), WEST), 0));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, new Step(new Cell(8, 64, 10), WEST), 0));
         assertEquals(List.of(), doors.openTries);
     }
 
@@ -109,7 +136,7 @@ class DoorsOnTheWayTest {
     @Test
     void aDoorUnloadedRightAfterItWasOpenedIsClosedOnItsReturn() {
         doors.unloadsAfterOpening = true;
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 0));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 0));
         opened.tick(List.of());
         doors.openDoor(DOOR);
         for (int tick = 0; tick < 9; tick++) {
@@ -123,23 +150,25 @@ class DoorsOnTheWayTest {
     @Test
     void aForbiddenOpeningGivesUpTheRouteAndNamesTheDoor() {
         doors.forbidden.add(DOOR);
-        assertTrue(way.onRoute(WORLD, INTO_DOOR, 1_000));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, INTO_DOOR, 1_000));
         assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 1_000));
         assertEquals("closed", doors.data.get(DOOR));
     }
 
-    // Rule: a refused door is not tried again for 200 ticks: not from another side, not on another step. At 200 it is.
-    // Catches: a copy that forgets at 199 or keeps to 201; one that remembers by step instead of by door.
+    // Rule: a door its owner may not open is not asked about again for 6000 ticks, the owner's five minutes: not from
+    // another side, not on another step. At 6000 it is.
+    // Catches: a copy that forgets at 5999 or keeps to 6001, or after the 200 of a door shut again; one that remembers
+    // by step instead of by door.
     @Test
-    void aRefusedDoorIsNotTriedAgainForTwoHundredTicks() {
+    void aForbiddenDoorIsNotAskedAboutAgainForFiveMinutes() {
         doors.forbidden.add(DOOR);
         way.onRoute(WORLD, INTO_DOOR, 1_000);
-        assertTrue(way.onRoute(WORLD, OUT_OF_DOOR, 1_100));
-        assertTrue(way.onRoute(WORLD, BACK_INTO_DOOR, 1_199));
-        assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 1_199));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, OUT_OF_DOOR, 1_200));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, BACK_INTO_DOOR, 6_999));
+        assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 6_999));
         assertEquals(1, doors.openTries.size());
-        assertEquals(Set.of(), way.readAsTheyStand(WORLD, 1_200));
-        assertTrue(way.onRoute(WORLD, BACK_INTO_DOOR, 1_200));
+        assertEquals(Set.of(), way.readAsTheyStand(WORLD, 7_000));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, BACK_INTO_DOOR, 7_000));
         assertEquals(2, doors.openTries.size());
     }
 
@@ -149,11 +178,11 @@ class DoorsOnTheWayTest {
     void aSecondRefusalStartsTheTimeOver() {
         doors.forbidden.add(DOOR);
         way.onRoute(WORLD, INTO_DOOR, 0);
-        way.onRoute(WORLD, INTO_DOOR, 200);
+        way.onRoute(WORLD, INTO_DOOR, 6_000);
         assertEquals(2, doors.openTries.size());
-        way.onRoute(WORLD, INTO_DOOR, 399);
+        way.onRoute(WORLD, INTO_DOOR, 11_999);
         assertEquals(2, doors.openTries.size());
-        way.onRoute(WORLD, INTO_DOOR, 400);
+        way.onRoute(WORLD, INTO_DOOR, 12_000);
         assertEquals(3, doors.openTries.size());
     }
 
@@ -161,14 +190,14 @@ class DoorsOnTheWayTest {
     // Catches: a copy that opens it again on the same step, so that a door shut in its face is opened every tick.
     @Test
     void aDoorShutAgainOnTheSameStepIsARefusal() {
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 500));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 500));
         doors.closedDoor(DOOR);
-        assertTrue(way.onRoute(WORLD, INTO_DOOR, 501));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, INTO_DOOR, 501));
         assertEquals(1, doors.openTries.size());
         assertEquals(Set.of(DOOR), way.readAsTheyStand(WORLD, 501));
-        assertTrue(way.onRoute(WORLD, INTO_DOOR, 699));
+        assertEquals(Passage.REFUSED, way.onRoute(WORLD, INTO_DOOR, 699));
         assertEquals(1, doors.openTries.size());
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 701));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 701));
         assertEquals(2, doors.openTries.size());
     }
 
@@ -179,7 +208,7 @@ class DoorsOnTheWayTest {
         way.onRoute(WORLD, INTO_DOOR, 0);
         way.onRoute(WORLD, OUT_OF_DOOR, 1);
         doors.closedDoor(DOOR);
-        assertFalse(way.onRoute(WORLD, BACK_INTO_DOOR, 2));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, BACK_INTO_DOOR, 2));
         assertEquals(2, doors.openTries.size());
         assertEquals(Set.of(), way.readAsTheyStand(WORLD, 2));
     }
@@ -191,7 +220,7 @@ class DoorsOnTheWayTest {
         way.onRoute(WORLD, INTO_DOOR, 0);
         way.notOnRoute();
         doors.closedDoor(DOOR);
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 50));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 50));
         assertEquals(2, doors.openTries.size());
     }
 
@@ -203,7 +232,7 @@ class DoorsOnTheWayTest {
         way.onRoute(WORLD, INTO_DOOR, 0);
         DoorsOnTheWay other = new DoorsOnTheWay(doors, opened);
         assertEquals(Set.of(), other.readAsTheyStand(WORLD, 5));
-        assertTrue(other.onRoute(WORLD, INTO_DOOR, 10));
+        assertEquals(Passage.REFUSED, other.onRoute(WORLD, INTO_DOOR, 10));
         assertEquals(2, doors.openTries.size());
     }
 
@@ -217,7 +246,7 @@ class DoorsOnTheWayTest {
         way.onRoute(WORLD, INTO_DOOR, 0);
         assertEquals(Set.of(), way.readAsTheyStand("nether", 1));
         doors.forbidden.clear();
-        assertFalse(way.onRoute("nether", INTO_DOOR, 10));
+        assertEquals(Passage.CLEAR, way.onRoute("nether", INTO_DOOR, 10));
         assertEquals(nether, doors.openTries.get(1));
     }
 
@@ -228,7 +257,69 @@ class DoorsOnTheWayTest {
         doors.forbidden.add(DOOR);
         way.onRoute(WORLD, INTO_DOOR, 0);
         doors.openDoor(DOOR);
-        assertFalse(way.onRoute(WORLD, INTO_DOOR, 10));
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 10));
         assertEquals(1, doors.openTries.size());
+    }
+
+    // Rule: at its owner's word (/companion come) it may ask at once about a door they could not open before.
+    // Catches: a copy that keeps the refusal over the word, or that says there was none.
+    @Test
+    void afterItsRefusalsAreForgottenItAsksAtOnce() {
+        doors.forbidden.add(DOOR);
+        way.onRoute(WORLD, INTO_DOOR, 0);
+        assertTrue(way.forgetRefusals());
+        assertFalse(way.forgetRefusals());
+        assertEquals(Set.of(), way.readAsTheyStand(WORLD, 1));
+        way.onRoute(WORLD, INTO_DOOR, 1);
+        assertEquals(2, doors.openTries.size());
+    }
+
+    // Rule: a door that can't be asked about now is no refusal: it waits, tries on the next tick, and then goes on.
+    // Catches: a copy that gives up the route, or remembers it as refused.
+    @Test
+    void aDoorThatCannotBeAskedAboutNowIsWaitedFor() {
+        doors.notNow = true;
+        assertEquals(Passage.WAIT, way.onRoute(WORLD, INTO_DOOR, 0));
+        assertEquals(Passage.WAIT, way.onRoute(WORLD, INTO_DOOR, 1));
+        assertEquals(Set.of(), way.readAsTheyStand(WORLD, 1));
+        doors.notNow = false;
+        assertEquals(Passage.CLEAR, way.onRoute(WORLD, INTO_DOOR, 2));
+        assertEquals("open", doors.data.get(DOOR));
+    }
+
+    // Rule: the door in To is left until the one in From is open.
+    // Catches: a copy that asks about both, and tells of a door it is not at yet.
+    @Test
+    void theSecondDoorIsLeftWhileTheFirstIsShut() {
+        doors.closedDoor(new Doors.Place(WORLD, EAST));
+        doors.notNow = true;
+        way.onRoute(WORLD, OUT_OF_DOOR, 0);
+        assertEquals(List.of(DOOR), doors.openTries);
+    }
+
+    // Rule: a search that looked at a cell beside a door its owner may not open came as far as that door; not once
+    // somebody opened it, not in another world, not after the five minutes.
+    // Catches: a copy that blames any refused door, however far the search was from it.
+    @Test
+    void aForbiddenDoorIsFoundBesideTheCellsLookedAt() {
+        doors.forbidden.add(DOOR);
+        way.onRoute(WORLD, INTO_DOOR, 0);
+        assertTrue(way.isForbiddenBeside(Set.of(WEST), WORLD, 1));
+        assertTrue(way.isForbiddenBeside(Set.of(WEST.below()), WORLD, 1));
+        assertFalse(way.isForbiddenBeside(Set.of(new Cell(8, 64, 10)), WORLD, 1));
+        assertFalse(way.isForbiddenBeside(Set.of(WEST), "nether", 1));
+        assertFalse(way.isForbiddenBeside(Set.of(WEST), WORLD, 6_000));
+        doors.openDoor(DOOR);
+        assertFalse(way.isForbiddenBeside(Set.of(WEST), WORLD, 1));
+    }
+
+    // Rule: only its owner's no is told as one; a door shut again in its face is not.
+    // Catches: a copy that takes every refusal for the owner's.
+    @Test
+    void aDoorShutInItsFaceIsNotAForbiddenOne() {
+        way.onRoute(WORLD, INTO_DOOR, 0);
+        doors.closedDoor(DOOR);
+        way.onRoute(WORLD, INTO_DOOR, 1);
+        assertFalse(way.isForbiddenBeside(Set.of(WEST), WORLD, 2));
     }
 }

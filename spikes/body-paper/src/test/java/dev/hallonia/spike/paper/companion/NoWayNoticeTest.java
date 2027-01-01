@@ -25,6 +25,14 @@ class NoWayNoticeTest {
                 NoWayNotice.cannotFindAWay("Wren", new Location(null, -3.5, 64.0, 8.5)));
     }
 
+    /** The owner's words of 2026-12-31 (#45), for a door on the way that they may not open. */
+    @Test
+    void theDoorLineSaysWhyItIsShutAndWhereTheyWait() {
+        assertEquals("Ranger may not open a door on the way to you: this place is protected, or you may not build here."
+                        + " They wait at 10 64 20.",
+                NoWayNotice.mayNotOpenADoor("Ranger", new Location(null, 10.5, 64.0, 20.5)));
+    }
+
     /** It names the companion by the name it is given, whatever it is. */
     @Test
     void theCannotKeepUpLineCarriesTheNameGiven() {

@@ -113,16 +113,17 @@ public final class WayFinder {
                     nearest = next;
                 }
                 if (beyondReach && nearest.estimate() <= nearEnough) {
-                    return Route.towards(stepsTo(nearest.cell()), done.size());
+                    return Route.towards(stepsTo(nearest.cell()), done);
                 }
                 if (done.size() == MOST_EXPANDED) {
-                    return beyondReach ? Route.towards(stepsTo(nearest.cell()), done.size())
-                            : Route.none(Route.Outcome.OUT_OF_BUDGET, done.size());
+                    return beyondReach ? Route.towards(stepsTo(nearest.cell()), done)
+                            : Route.none(Route.Outcome.OUT_OF_BUDGET, done);
                 }
                 done.add(next.cell());
                 expand(next);
             }
-            return beyondReach ? Route.towards(stepsTo(nearest.cell()), done.size()) : Route.none(Route.Outcome.NO_ROUTE, done.size());
+            return beyondReach ? Route.towards(stepsTo(nearest.cell()), done)
+                    : Route.none(Route.Outcome.NO_ROUTE, done);
         }
 
         private void expand(Open from) {

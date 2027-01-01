@@ -38,8 +38,9 @@ All go through `WayRound.searchFrom` (Verified):
 fails, the fourth is chosen and fails, a post is chosen, and four posts fail: eight steps, up to 12,000 cells.
 If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 
-- **Today an owner has one companion** (`CompanionSession`). A closed door is a wall, so an owner indoors can cost a
-  failed search every 40 ticks if its wait is reset each time (else up to 400).
+- **Today an owner has one companion** (`CompanionSession`). A closed door that it may not open is a wall
+  (since issue 45 it opens the others), so an owner indoors can cost a failed search every 40 ticks if its wait is
+  reset each time (else up to 400).
 - **Several at once:** by chance, or as owners go to bed together; how often isn't known. Likelier with M-02 (5
   Minion sessions for a connection, up to 25 bots).
 
