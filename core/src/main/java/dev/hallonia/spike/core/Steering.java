@@ -18,7 +18,9 @@ import java.util.function.LongSupplier;
  * companion opens wooden doors and fence gates as its owner may ({@link #opensDoors}).
  *
  * <p>Blocked means no headway: under 0.003 blocks across in a tick, once it has walked more than 5 ticks since it last
- * stood still. The same on both platforms, as only one of them has a collision flag.
+ * stood still; and, for a walk that finds a way round (following, not {@link #closeIn}), 5 ticks in a row of moving
+ * but mostly not towards its aim, as along a wall. The same on both platforms, as only one of them has a collision
+ * flag.
  *
  * <p>One steering belongs to one body. Nothing here knows a game class.
  */
@@ -33,6 +35,8 @@ public final class Steering {
     private static final int TICKS_BEFORE_BLOCKED = 5;
     /** Of what it moved in a tick, the share that must be towards its aim for that to be headway. */
     private static final double HEADWAY_SHARE = 0.5;
+    /** Ticks in a row of moving without headway before that is blocked. */
+    private static final int SLIDING_TICKS_BEFORE_BLOCKED = 5;
     private static final int CHUNKS_SHORT_OF_TICKING = 2;
     private static final int BLOCKS_PER_CHUNK = 16;
 
@@ -53,6 +57,8 @@ public final class Steering {
     private boolean sprinting;
     private boolean jumpingObstacle;
     private int walkingTicks;
+    /** Ticks in a row it moved, but mostly not towards where it aimed. */
+    private int slidingTicks;
     private Position lastPosition;
     /** Where the last stride aimed, for judging headway; empty when the last tick did not walk. */
     private Optional<Position> lastAim = Optional.empty();
@@ -195,7 +201,9 @@ public final class Steering {
         }
         if (walking) {
             walkingTicks++;
-            boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && isWithoutHeadway(here);
+            slidingTicks = pace != STRAIGHT && isSliding(here) ? slidingTicks + 1 : 0;
+            boolean blocked = slidingTicks >= SLIDING_TICKS_BEFORE_BLOCKED
+                    || walkingTicks > TICKS_BEFORE_BLOCKED && across(here, lastPosition) < NO_PROGRESS;
             take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
         } else {
             wayRound.forget();
@@ -208,17 +216,14 @@ public final class Steering {
     }
 
     /**
-     * No headway: under {@link #NO_PROGRESS} across since the last tick, or what it moved was mostly not towards where
-     * that tick's stride aimed (under {@link #HEADWAY_SHARE} of it). Sliding along a wall it is across the aim, so a
-     * step in its way gets the hop at once, as in line with it, and not once the slide has brought it in line
-     * (HAL-DEF-44). With no aim to judge by (it did not walk last tick, or stood on it) only the first counts.
+     * It moved since the last tick, but what it moved was mostly not towards where that tick's stride aimed (under
+     * {@link #HEADWAY_SHARE} of it): sliding along a wall. Five of these in a row are blocked, so a step in its way
+     * gets the hop as in line with it, and not once the slide has brought it in line (HAL-DEF-44). Standing still is
+     * the other test ({@link #NO_PROGRESS}). Not so with no aim to judge by: it did not walk last tick.
      */
-    private boolean isWithoutHeadway(Position here) {
+    private boolean isSliding(Position here) {
         double moved = across(here, lastPosition);
-        if (moved < NO_PROGRESS) {
-            return true;
-        }
-        if (lastAim.isEmpty()) {
+        if (moved < NO_PROGRESS || lastAim.isEmpty()) {
             return false;
         }
         double dx = lastAim.get().x() - lastPosition.x();
@@ -228,7 +233,7 @@ public final class Steering {
             return false;
         }
         double along = ((here.x() - lastPosition.x()) * dx + (here.z() - lastPosition.z()) * dz) / length;
-        return along < NO_PROGRESS || along < HEADWAY_SHARE * moved;
+        return along < HEADWAY_SHARE * moved;
     }
 
     /** Walks the stride, facing where it goes; or stands facing the leader. */
@@ -337,6 +342,7 @@ public final class Steering {
     /** It stands, and swims up in water. */
     private void standStill() {
         walkingTicks = 0;
+        slidingTicks = 0;
         sprinting = false;
         jumpingObstacle = false;
         letGo();
