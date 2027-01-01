@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1 (its six checks are Tested in GitHub run 53073703827, 5 of 5; nobody has played it). Slice 3 is built (its sixteen checks are Tested in GitHub run 53077029701, 5 of 5; nobody has played it). Slice 6 is built (its nine checks are Tested in GitHub run 53079240361, 5 of 5; nobody has played it). Slice 4 is built (Hypothesis until its server run). Slice 5 is not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1 (its six checks are Tested in GitHub run 53073703827, 5 of 5; nobody has played it). Slice 3 is built (its sixteen checks are Tested in GitHub run 53077029701, 5 of 5; nobody has played it). Slice 6 is built (its nine checks are Tested in GitHub run 53079240361, 5 of 5; nobody has played it). Slice 4 is built (its seventeen checks are Tested in GitHub run 53082608062, 5 of 5; nobody has played it). Slice 5 is not built.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
@@ -19,7 +19,7 @@
 | Swim | `WaterCarry`, `GaitPhysics` | `Walker` | A check walks in water | Floating (slice 1); a sprinting player's speed in water and in the air (slice 2) | Small |
 | Doors | `DoorsOnTheWay`, `OpenedDoors`, `OwnerPassages`; the steps of one opening only in Paper's `WorldDoors` | `CompanionDoors`, `HandDoor`, `WorldDoors` | A shut door is a wall | The three Paper classes' twins; asking as the owner | Middle: slice 3 |
 | Fight | `Fight`, since slice 4 | `Fight`, `FightingMannequin`, `MobFoe` | Built with slice 4: `LevelFoe`, `MannequinFighter`, `CompanionFights` | Nothing | Middle: slice 4 |
-| Shield | When it is up: `Fight` | `ShieldArm`, `ShieldRule` | Built with slice 4: `ShieldArm`. No rule of ours, as the game blocks by itself there (Read, not run) | Nothing | Small: slice 4, second part |
+| Shield | When it is up: `Fight` | `ShieldArm`, `ShieldRule` | Built with slice 4: `ShieldArm`. No rule of ours, as the game blocks by itself there (Tested: `shield_alone_blocks`, GitHub run 53082608062) | Nothing | Small: slice 4, second part |
 | Hunted by monsters | Nothing | `MobHunting`, `HuntCompanionGoal` | Built with slice 4: `MobHunting`, `HuntCompanionGoal` | Nothing | Small: slice 4, second part |
 | Touch of slimes and magma cubes | `CubeTouch`, since slice 4 | `CubeMobTouch`: the game's touch hurts only players and iron golems | Built with slice 4: `CubeMobTouch` | Nothing | Small: slice 4, second part |
 | Eat | `Hunger` and its rules | `Meal`, `HungerUpkeep`, `CompanionPack` | No hunger, no pack | A pack; the meal; the upkeep's rules in the core | Large: slice 5 |
@@ -77,7 +77,7 @@ Where NeoForge differs from Paper:
 | Sprint | The speed, and the air push added | The speed. The air push and the water keep are not in the input: the mod adds them to the velocity between two ticks, by the core's rules (`InputWalker`, slice 2). Not by marking the body as sprinting: the game would then also lengthen each jump, stop it sinking in water and draw a sprinter's dust, which Paper's does not |
 | Blocked | No progress across, as there is no collision flag | The game has one (`horizontalCollision`). Not used: one rule for both |
 | When | Before the server ticks the worlds | After it. The input written after one tick is read in the next, as in the checks above |
-| Shield | The plugin blocks the damage itself | The game's own blocking runs for any living entity (Read, not run: `shield_alone_blocks`) |
+| Shield | The plugin blocks the damage itself | The game's own blocking runs for the companion's body (Tested: `shield_alone_blocks`, GitHub run 53082608062: 6 damage from the front lost 0.0, from behind 6.0) |
 
 ## 4. The slices
 
@@ -133,7 +133,7 @@ Only where NeoForge can't behave like Paper as things stand.
 |---|---|---|
 | 1 | The mod has no commands, and your ruling NF3 (2026-12-06) leaves them alone until Epic 0's gate. But without one you can't tell a companion on NeoForge to hold. May slice 2 add two words, `/companion follow` and `/companion hold`, saying what they say on Paper? | Yes, those two only. Everything else about commands stays as NF3 left it |
 
-**Question 2 is dropped.** It asked whether an axe may knock the companion's shield aside on NeoForge and not on Paper. There is no such difference: only `Player.blockUsingItem` calls `BlocksAttacks.disable`, and the same method of `LivingEntity`, which a mannequin has, does not (Read in the 26.3 source, not run). So the shield stays up against an axe on both platforms. The mod's check `shield_stays_up_against_an_axe` asks the game.
+**Question 2 is dropped.** It asked whether an axe may knock the companion's shield aside on NeoForge and not on Paper. There is no such difference: only `Player.blockUsingItem` calls `BlocksAttacks.disable`, and the same method of `LivingEntity`, which a mannequin has, does not (Read in the 26.3 source). So the shield stays up against an axe on both platforms. The mod's check `shield_stays_up_against_an_axe` asked the game: a zombie's two hits with an iron axe were both blocked and the shield was up after them (Tested, GitHub run 53082608062; no player's axe was tried).
 
 ## 7. Standards
 

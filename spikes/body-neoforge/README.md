@@ -216,11 +216,12 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the rest of the
 ## Results
 
 140 checks (138 expected to pass, 2 known gaps) since the eight checks of the second part of [the fight](#the-fight)
-came: the shield, the hunting goal and the touch of cubes. Hypothesis: no server has run the eight yet, nor
-`demo_fight` with the shield. Before them:
+came: the shield, the hunting goal and the touch of cubes, Tested in GitHub run 53082608062 (code 0f4278ef, 2026-12-31):
+5 of 5 mod runs alike, 138 pass and the 2 known negative results; Paper 818 of 822 in 5 of 5, only the four known
+gaps; the reload 4 of 4; 53 of 53 planted faults shown, 17 of them on the mod. Nobody has played it. Before them:
 
-132 checks (130 expected to pass, 2 known gaps) since the nine checks of [the fight](#the-fight) came. Hypothesis: no
-server has run the nine yet. Before them:
+132 checks (130 expected to pass, 2 known gaps) since the nine checks of [the fight](#the-fight) came. Tested
+in the same run (53082608062). Before them:
 
 123 checks (121 expected to pass, 2 known gaps) since the nine checks of [death and return](#death-and-return) came.
 Tested in GitHub run 53079240361 (code 47380494, 2026-12-31): 5 of 5 mod runs alike, 121 pass and the 2 known negative
@@ -480,15 +481,15 @@ The checks are in [ReturnChecks.java](src/main/java/dev/hallonia/spike/ReturnChe
 
 ### The fight
 
-The slice built fifth (number 4) of [the body on NeoForge](../../docs/neoforge-body-design.md). Hypothesis, all of it, until its server run. The rules are the core's, the same code as on Paper: [Fight.java](../../core/src/main/java/dev/hallonia/spike/core/Fight.java) (which mob, what is spared, reach, cooldown) and the leash in `Stance`. The mod answers what they ask of the game: [LevelFoe.java](src/main/java/dev/hallonia/spike/LevelFoe.java) (a mob near the body), [MannequinFighter.java](src/main/java/dev/hallonia/spike/MannequinFighter.java) (the body) and [ShieldArm.java](src/main/java/dev/hallonia/spike/ShieldArm.java).
+The slice built fifth (number 4) of [the body on NeoForge](../../docs/neoforge-body-design.md). Tested headless in GitHub run 53082608062 (5 of 5), but for what the notes in the code leave as Hypothesis; nobody has played it. The rules are the core's, the same code as on Paper: [Fight.java](../../core/src/main/java/dev/hallonia/spike/core/Fight.java) (which mob, what is spared, reach, cooldown) and the leash in `Stance`. The mod answers what they ask of the game: [LevelFoe.java](src/main/java/dev/hallonia/spike/LevelFoe.java) (a mob near the body), [MannequinFighter.java](src/main/java/dev/hallonia/spike/MannequinFighter.java) (the body) and [ShieldArm.java](src/main/java/dev/hallonia/spike/ShieldArm.java).
 
 **What a player sees.** Ranger walks up to a mob within 10 blocks that is after them, after their owner or after a pet of their owner's, and strikes it with the sword until it is dead. Further than 16 blocks from their owner they fight nothing and follow. For a pet's sake alone they spare tamed animals, golems, villagers and traders. Their shield is up while they fight, but for the strike itself, and stops what comes from the front.
 
 **Monsters come for Ranger.** [MobHunting.java](src/main/java/dev/hallonia/spike/MobHunting.java) gives each hostile mob the goal [HuntCompanionGoal.java](src/main/java/dev/hallonia/spike/HuntCompanionGoal.java) as it enters a level: with no target, it takes the nearest companion it sees within its follow range. Left out, as on Paper, are the mobs that pick targets through a brain: piglins, hoglins, zoglins, wardens, breezes and creakings. Registered in the play start only.
 
-**Slimes and magma cubes hurt by touch**, by the core's `CubeTouch` ([CubeMobTouch.java](src/main/java/dev/hallonia/spike/CubeMobTouch.java)). Only a cube with an attack damage is asked to attack, so the sulfur cube, which has no melee touch, is left alone, and its attack, which would throw, is never called (HAL-DEF-40). One that holds a hot block does hurt what it pushes: that is a rule of the game's own, for any living entity (Read in the 26.3 source, not run).
+**Slimes and magma cubes hurt by touch**, by the core's `CubeTouch` ([CubeMobTouch.java](src/main/java/dev/hallonia/spike/CubeMobTouch.java)). Only a cube with an attack damage is asked to attack, so the sulfur cube, which has no melee touch, is left alone, and its attack, which would throw, is never called (HAL-DEF-40). One that holds a hot block does hurt what it pushes: that is a rule of the game's own, for any living entity (Read in the 26.3 source; no check holds a hot block: Hypothesis).
 
-**The shield has no rule here.** The game blocks for any living entity, where on Paper the plugin does it. An axe leaves the shield up, as on Paper: the game lowers a shield for players only (Read in the 26.3 source, not run). Two things differ from Paper: the game varies the pitch of the block's sound, and the log has no line for a blocked hit.
+**The shield has no rule here.** The game blocks for any living entity, where on Paper the plugin does it. An axe leaves the shield up, as on Paper: the game lowers a shield for players only (Read in the 26.3 source; `shield_stays_up_against_an_axe` Tested it for a zombie's axe, run 53082608062). Two things differ from Paper: the game varies the pitch of the block's sound, and the log has no line for a blocked hit.
 
 **What another mod may throw.** A hit posts NeoForge's damage events, and the bus passes a listener's throw on to who posted the event. [Contained.java](src/main/java/dev/hallonia/spike/Contained.java) ends it at the hit, with one line in the log for that mob until a hit of it or on it lands. The hit stops where the listener threw. At the events before the health is taken (`LivingIncomingDamageEvent`, `LivingDamageEvent.Pre`), a listener that throws every time means that no hit ever lands, where on Paper the server logs the throw and the hit does land. At `LivingDamageEvent.Post` the health is already gone. While the shield is up, the game also posts an event in the body's own tick, which the mod doesn't cover: known limit LIM-29. The throw comes out of the game's own hit halfway, and the mod does not finish it in the game's place.
 
@@ -496,20 +497,20 @@ The checks are in [FightChecks.java](src/main/java/dev/hallonia/spike/FightCheck
 
 | Check | Result | What it asserts |
 |---|---|---|
-| `demo_fight` | Not run | Crouched beside its owner, it stands up for a zombie held 8 blocks off, walks at least the distance less 4.5 blocks before its first strike, aims within 1 degree, and kills it with at least 3 strikes, each logged as `struck ZOMBIE for 7.0`. The zombie is given the hunting goal. The shield is up on every tick of the fight but those it strikes on, at least 20, and down after the kill |
-| `defend_pets_owners_sitting_wolf_is_defended`, `defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit` | Not run | A zombie after the owner's tamed wolf: struck and killed, and the wolf unhurt |
-| `defend_pets_another_players_wolf_is_left_alone`, `defend_pets_never_hits_one_of_the_owners_wolves_that_is_after_another`, `defend_pets_leaves_another_players_wolf_that_is_after_the_owners_wolf` | Not run | Nothing noticed and nothing struck for 150 ticks |
-| `fight_a_mob_that_is_after_its_owner` | Not run | A zombie after a stand-in with the owner's id, and not after the companion: struck and killed |
-| `fight_not_past_the_leash` | Not run | Its owner 25 blocks off and a zombie after it 3 blocks off: nothing noticed or struck, and it walks to its owner |
-| `fight_goes_on_when_a_listener_throws_at_a_hit` | Not run | A listener throws at three hits: one line in the log, the same body, and the zombie killed after |
-| `fight_a_magma_cubes_touch_hurts_it` | Not run | A magma cube that is after nobody, standing in the companion: its health falls within 50 ticks, and it strikes nothing |
-| `shield_alone_blocks` | Not run | 6 damage: none lost from the front, some from behind and with the shield down. A known gap on Paper, expected to pass here |
-| `shield_stays_up_against_an_axe` | Not run | A zombie's two hits with an iron axe, 20 ticks apart: both blocked, the shield up after them |
-| `shield_against_zombie` | Not run | 300 ticks with the shield turned to a zombie that hunts it: at least one hit blocked, no health lost |
-| `slime_touch_damage` | Not run | A size-2 slime put against it: touches it in 200 ticks without the rule and does no harm; with the rule it does |
-| `sulfur_cube_touch_is_harmless` | Not run | A size-2 sulfur cube with no block in it, held half inside the body for 20 ticks, with the rule: nothing thrown, no harm |
-| `fight_a_listener_that_throws_at_a_touch_is_told_once` | Not run | A listener that throws at every touch of one magma cube while another's land, and one that throws at a cube whose next touches the game refuses: one line each in the log in 30 ticks |
-| `fight_spawned_zombie_goes_for_it_and_hits` | Not run | A zombie spawned with the reason NATURAL while the mod's hunting listener is on the bus: it has the goal, leaves a nearer mannequin alone that is no companion, comes at least 2.0 blocks nearer and hits |
+| `demo_fight` | Tested, run 53082608062 (5 of 5) | Crouched beside its owner, it stands up for a zombie held 8 blocks off, walks at least the distance less 4.5 blocks before its first strike, aims within 1 degree, and kills it with at least 3 strikes, each logged as `struck ZOMBIE for 7.0`. The zombie is given the hunting goal. The shield is up on every tick of the fight but those it strikes on, at least 20, and down after the kill |
+| `defend_pets_owners_sitting_wolf_is_defended`, `defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit` | Tested, run 53082608062 (5 of 5) | A zombie after the owner's tamed wolf: struck and killed, and the wolf unhurt |
+| `defend_pets_another_players_wolf_is_left_alone`, `defend_pets_never_hits_one_of_the_owners_wolves_that_is_after_another`, `defend_pets_leaves_another_players_wolf_that_is_after_the_owners_wolf` | Tested, run 53082608062 (5 of 5) | Nothing noticed and nothing struck for 150 ticks |
+| `fight_a_mob_that_is_after_its_owner` | Tested, run 53082608062 (5 of 5) | A zombie after a stand-in with the owner's id, and not after the companion: struck and killed |
+| `fight_not_past_the_leash` | Tested, run 53082608062 (5 of 5) | Its owner 25 blocks off and a zombie after it 3 blocks off: nothing noticed or struck, and it walks to its owner |
+| `fight_goes_on_when_a_listener_throws_at_a_hit` | Tested, run 53082608062 (5 of 5) | A listener throws at three hits: one line in the log, the same body, and the zombie killed after |
+| `fight_a_magma_cubes_touch_hurts_it` | Tested, run 53082608062 (5 of 5) | A magma cube that is after nobody, standing in the companion: its health falls within 50 ticks, and it strikes nothing |
+| `shield_alone_blocks` | Tested, run 53082608062 (5 of 5) | 6 damage: none lost from the front, some from behind and with the shield down. A known gap on Paper, expected to pass here |
+| `shield_stays_up_against_an_axe` | Tested, run 53082608062 (5 of 5) | A zombie's two hits with an iron axe, 20 ticks apart: both blocked, the shield up after them |
+| `shield_against_zombie` | Tested, run 53082608062 (5 of 5) | 300 ticks with the shield turned to a zombie that hunts it: at least one hit blocked, no health lost |
+| `slime_touch_damage` | Tested, run 53082608062 (5 of 5) | A size-2 slime put against it: touches it in 200 ticks without the rule and does no harm; with the rule it does |
+| `sulfur_cube_touch_is_harmless` | Tested, run 53082608062 (5 of 5) | A size-2 sulfur cube with no block in it, held half inside the body for 20 ticks, with the rule: nothing thrown, no harm |
+| `fight_a_listener_that_throws_at_a_touch_is_told_once` | Tested, run 53082608062 (5 of 5) | A listener that throws at every touch of one magma cube while another's land, and one that throws at a cube whose next touches the game refuses: one line each in the log in 30 ticks |
+| `fight_spawned_zombie_goes_for_it_and_hits` | Tested, run 53082608062 (5 of 5) | A zombie spawned with the reason NATURAL while the mod's hunting listener is on the bus: it has the goal, leaves a nearer mannequin alone that is no companion, comes at least 2.0 blocks nearer and hits |
 
 ### Movement
 
