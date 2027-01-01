@@ -23,7 +23,9 @@ document review that can be opened says so.
   ([decision record 3](decisions/0003-server-checks-stay-out-of-ci.md)).
 - **Server checks** are cited from [run 53103259403][R176], Tested: Paper 822 of 826 and NeoForge 170 of 172, five
   passes each, only the known gaps missing ([mod README](../spikes/body-neoforge/README.md), "Results"). The
-  run's code is `5f74cac9`. `main` after it changes only comments in Java files and documents, no code.
+  run's code is `5f74cac9`. Up to `a870451d`, `main` after it changes only comments in Java files and documents.
+  [Run 53108058744](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/53108058744) checked the small
+  change after that (HAL-DEF-43): NeoForge 171 of 173, Paper as before.
 - **S0.4.4** sets its criteria in its own design, the [shared core story](shared-core-story.md), section 8. Its
   eleven criteria are listed, and the design's four outcomes are covered by them: outcome 1 by criteria 1 and 4,
   outcome 3 by 7, outcome 4 by 7 and its unit tests, and outcome 2 by the name-reads script,
