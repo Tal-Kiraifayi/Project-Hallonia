@@ -185,7 +185,7 @@ all come from the row. The closest things there were each hold one part: `Readin
 codes from there), `JoinLines` the sentences (the table calls them), `ThrownCauses` the fingerprint of a throw with no row
 (the table's `unknown` uses it), and `Outcome` the answers to an order. An error's line is a warning in the server's log
 on both platforms, and what was thrown goes there as an error with its stack trace: one rule in the core,
-[LevelledLog](../core/src/main/java/dev/hallonia/spike/core/LevelledLog.java), given each platform's logger. `CompanionSession` tells its listener of a login
+[LevelledLog](../core/src/main/java/dev/hallonia/spike/core/LevelledLog.java), given each platform's logger (the warning Tested on Paper in server run 193; on the mod unit tests only). `CompanionSession` tells its listener of a login
 that got no companion (`didNotCome`), and that its owner left (`leftWithNobody`).
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for

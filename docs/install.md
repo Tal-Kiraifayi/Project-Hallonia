@@ -189,13 +189,14 @@ The server's log has one line for it: `HALLONIA|error|<code>|<where>|<cause>|do:
 `do:`. With a code other than `unknown` the cause is known, and no stack trace is needed. `unknown` is anything else:
 its stack trace is in the log once, near the line. The line is a warning or an error of the log, never information.
 Every code is in one table in the code,
-[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java). (Tested on Paper in server run 192,
-2027-01-01: the lines `unknown`, of a join, and `body-refused`. Hypothesis: that they are warnings, `earlier-body`, and
-the line of a server of another version, where a method is missing.)
+[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java). (Tested on Paper in server run 193,
+2027-01-01: the lines `unknown`, of a join, `body-refused` and `earlier-body`, each as a warning. Tested by unit tests
+only: the line of a server of another version, where a method is missing.)
 
 ## Report a fault
 
 Open an issue on [the project's issues page](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues). Say the
 version line from your log (`HALLONIA|build|...`), what you did and what you saw. Post only the log lines that start
-with `HALLONIA|`, and take out player names and addresses first. Do not post `server.properties`, the decision log, or
-a whole server log. Do not post a password, token or key; if one leaks, see [SECURITY.md](../SECURITY.md).
+with `HALLONIA|`. For an error with the code `unknown`, post its stack trace too: the lines near it that name what was
+thrown, and the lines below that start with `at` or `Caused by`. First take out player names, addresses and folder
+paths, in the stack trace as well. Do not post `server.properties`, the decision log, or a whole server log. Do not post a password, token or key; if one leaks, see [SECURITY.md](../SECURITY.md).
