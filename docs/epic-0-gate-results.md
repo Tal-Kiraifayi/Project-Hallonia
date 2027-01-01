@@ -24,23 +24,27 @@ document review that can be opened says so.
 - **Server checks** are cited from [run 53103259403][R176], Tested: Paper 822 of 826 and NeoForge 170 of 172, five
   passes each, only the known gaps missing ([mod README](../spikes/body-neoforge/README.md), "Results"). The
   run's code is `5f74cac9`. `main` after it changes only comments in Java files and documents, no code.
+- **S0.4.4** sets its criteria in its own design, the [shared core story](shared-core-story.md), section 8; the eleven of that section are listed, and the
+  design's four outcomes are covered by them (outcome 1 by criteria 1 and 4, outcome 2 by the name-reads script,
+  below, outcome 3 by 7, outcome 4 by 7 and the unit tests). Outcome 2: [`companion_name_reads.py`](../spikes/companion_name_reads.py)
+  with [its test](../spikes/test_companion_name_reads.py), a step of [CI][CI]; it finds no read of the name but the companion's.
 - Evidence labels are those of [CLAUDE.md](../CLAUDE.md).
 
 ## Count
 
 | State | Criteria |
 |---|---|
-| Met | 72 |
-| Partly | 6 |
+| Met | 75 |
+| Partly | 10 |
 | Not met | 10 |
 | Not measured | 15 |
-| **All** | **103** |
+| **All** | **110** |
 
 | Feature | Met | Partly | Not met | Not measured |
 |---|---|---|---|---|
 | F0.2 Loop with Claude Code (S0.2.0 to S0.2.8) | 61 | 3 | 1 | 6 |
 | F0.3 Codex (S0.3) | 1 | 0 | 4 | 0 |
-| F0.4 NeoForge (S0.4) | 8 | 1 | 0 | 5 |
+| F0.4 NeoForge (S0.4) | 11 | 5 | 0 | 5 |
 | F0.5 Paper body proof (S0.5) | 2 | 1 | 1 | 3 |
 | F0.6 Usage (S0.6) | 0 | 0 | 0 | 1 |
 | F0.7 Gate review (S0.7) | 0 | 1 | 4 | 0 |
@@ -138,10 +142,17 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.4.3 / 2 | `shield_alone_blocks` is run on NeoForge and its result recorded | Met | `shield_alone_blocks` in [BareBodyFightChecks](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/BareBodyFightChecks.java); it passes on NeoForge (not in the mod's [expected results](../spikes/body-neoforge/expected-results.tsv)), a known gap on Paper |
 | S0.4.3 / 3 | If it passes alone, no rule is built and `shield_rule_blocks` is not applicable; tags agree | Met | [Mod's README](../spikes/body-neoforge/README.md): no rule here; `@platform.neoforge shield-block` in [ShieldArm](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/ShieldArm.java); `platform_notes.py` reports no one-sided topic (run here) |
 | S0.4.3 / 4 | Worn armour shows in an unmodded client with the attack-damage attribute set | Not measured | No client has seen it; [NeoForge plan](manualTest_neoforgeDemo.md) Not run |
-| S0.4.4 / 1 | One core module both builds compile against; NeoForge uses a core class in running code | Met | `core_way_finder_finds_a_route` in [CoreRouteCheck](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/CoreRouteCheck.java), [R176]; the mod's jar build fails without the core ([build file](../spikes/body-neoforge/build.gradle.kts)) |
-| S0.4.4 / 2 | Classes that read the companion's name are given it as a value | Met | [`companion_name_reads.py`](../spikes/companion_name_reads.py) with [its test](../spikes/test_companion_name_reads.py), a step of [CI][CI] |
-| S0.4.4 / 3 | The ports a behaviour needs are in the core and both adapters implement them; no companion rule is written a second time | Partly | Source files only: mod adapters [LevelGround](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelGround.java), [LevelTerrain](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelTerrain.java), [ModOwner](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/ModOwner.java), [MannequinBody](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/MannequinBody.java). The criterion also needs SES-01, MOV-01 and CMB-03 played after each move; none is. Issue [#209][i209] still has its "Owner" and "Ground" boxes unticked, worded "Paper only": the boxes are behind the code |
-| S0.4.4 / 4 | Rule classes that needed only those ports move into the core, with unit tests | Met | Core rule classes [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java), [ArrivalAsk](../core/src/main/java/dev/hallonia/spike/core/ArrivalAsk.java), [HomeArrival](../core/src/main/java/dev/hallonia/spike/core/HomeArrival.java), [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java) and [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), with [ArrivalTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalTest.java), [ArrivalAskTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalAskTest.java), [SteeringTest](../core/src/test/java/dev/hallonia/spike/core/SteeringTest.java) and [WayFinderTest](../core/src/test/java/dev/hallonia/spike/core/WayFinderTest.java), run by [CI][CI] |
+| S0.4.4 / 1 | The core is a build of its own in `core/`, no game class on its path, both builds include it | Met | [`core/build.gradle.kts`](../core/build.gradle.kts) names only the test library; [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216) (core as its own build, both builds include it); [CI][CI] builds it |
+| S0.4.4 / 2 | The Paper plugin jar holds the same files as before the change | Met | [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216): the jar holds main's classes byte for byte but for the new check's class and the check list; 640 against 639 classes |
+| S0.4.4 / 3 | The Paper `check` runs the core's unit tests exactly once, and a failing core test fails it | Partly | The Paper build file makes `check` depend on the core's `check` ([`build.gradle.kts`](../spikes/body-paper/build.gradle.kts)); [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216) records the core's tests run once by it, 963 pass. Missing: a record of the run with a test made to fail |
+| S0.4.4 / 4 | The mod calls `WayFinder.find` in running code; `core_way_finder_finds_a_route` fails without the call | Met | `core_way_finder_finds_a_route` in [CoreRouteCheck](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/CoreRouteCheck.java), [R176]; [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216): seen failing without the call ("NO_ROUTE") |
+| S0.4.4 / 5 | The NeoForge `build` fails when the core is not inside the mod jar | Met | [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216): seen failing with the embedding taken out ("the core is not embedded"), then put back |
+| S0.4.4 / 6 | A server started from the built mod jar alone logs the check's line | Met | [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216): one start from the built jar, the core loaded from the embedded jar, 36 of 38 AS EXPECTED |
+| S0.4.4 / 7 | Before a behaviour is built on NeoForge, its ports are in the core, both adapters implement them, and the rule classes that needed only them move with their unit tests | Partly | Each change has a record: [pull request 228](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/228), [pull request 230](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/230), [pull request 246](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/246), [pull request 261](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/261), with unit tests ([ArrivalTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalTest.java), [ArrivalAskTest](../core/src/test/java/dev/hallonia/spike/core/ArrivalAskTest.java), [SteeringTest](../core/src/test/java/dev/hallonia/spike/core/SteeringTest.java), [WayFinderTest](../core/src/test/java/dev/hallonia/spike/core/WayFinderTest.java)) and independent reviews. Mod adapters [LevelGround](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/LevelGround.java) and [ModOwner](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/ModOwner.java). Missing: a review against the ruled lists for every change; issue [#209][i209] still has its Owner and Ground boxes unticked |
+| S0.4.4 / 8 | No companion rule exists on both sides; a difference is in a tagged adapter | Partly | `platform_notes.py` reports no one-sided topic: 214 topics, 478 notes (run here; a step of [CI][CI]); [pull request 228](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/228), [pull request 230](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/230) and [pull request 246](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/246) each record it. Missing: the review of each change that no rule is written twice |
+| S0.4.4 / 9 | Five full runs on each platform AS EXPECTED at each change, and the played case recorded for each group moved | Partly | Five of five on both platforms, [R176] and in [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216). Not played: SES-01, MOV-01 and CMB-03 are not Pass after the moves ([body plan](manualTest_companionBody.md)) |
+| S0.4.4 / 10 | Nothing on the list of section 6 has changed | Partly | The jar comparison is recorded for [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216) and for [pull request 228](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/228) (classes gone and added named). Not read for the later changes |
+| S0.4.4 / 11 | The wrappers name one Gradle version and the builds one Java version; CI fails when they differ | Met | [`build_versions.py`](../spikes/build_versions.py) with [its test](../spikes/test_build_versions.py), steps of [CI][CI]; [pull request 216](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/216): seen failing on each made-up difference in its six places |
 | S0.5.1 / 1 | Each of the 15 proof cases has a result on Paper that meets the pass rule | Not met | [body plan](manualTest_companionBody.md): of the 11 cases that must pass, MOV-01 and MOV-02 are Pass on `b2de009` (S0.5.1 asks for a rerun on the build under test), CMB-02 Partial, CMB-03 fixed and needing a retest, MOV-03, MOV-05, MOV-06, MOV-09, MOV-19, CMB-04 and CMB-05 Not run. Of the other four, SES-01, APP-01, APP-03 and PCK-02 are Pass |
 | S0.5.2 / 1 | Smoothness (MOV-03) judged by eyes or a recording | Not measured | MOV-03 Not run in the [body plan](manualTest_companionBody.md) |
 | S0.5.3 / 1 | A second player sees the companion, its gear and its movement | Not measured | APP-05 Not run in the [body plan](manualTest_companionBody.md) |
@@ -164,10 +175,10 @@ Open means anything not Met. Each line appears under the one who can close it; a
 |---|---|---|
 | The owner, on the hour | S0.2.5 / 3, S0.2.7 / 1 to 4, S0.2.8 / 6, S0.6.1 | The design has the owner play the hour in their own client and app, and say in their own words whether it felt responsive. Who plays is not decided here |
 | The owner, at the gate | S0.5.2, S0.7.5; S0.2.6 / 3 and S0.7.2 to confirm | The design marks S0.5.2 and S0.7.5 as human in the loop: eyes or a recording, and a go, improve or stop |
-| An agent at a screen | S0.2.4 / 1, S0.4.1 / 1 and 2, S0.4.4 / 3, S0.4.2 / 1, S0.4.3 / 4, S0.5.1 | Drives a client on a test server in a copy of a played world and records each case in its plan. The walking cases need a key held; a run on 2026-12-30 could not hold one (NS-06, [normal-start plan](manualTest_normalStart.md)); that another tool can is a Hypothesis |
+| An agent at a screen | S0.2.4 / 1, S0.4.1 / 1 and 2, S0.4.4 / 9, S0.4.2 / 1, S0.4.3 / 4, S0.5.1 | Drives a client on a test server in a copy of a played world and records each case in its plan. The walking cases need a key held; a run on 2026-12-30 could not hold one (NS-06, [normal-start plan](manualTest_normalStart.md)); that another tool can is a Hypothesis |
 | A server run | S0.5.4, S0.5.5 (phantom on NeoForge), S0.7.3 (its checks) | Started on GitHub's machines, not by CI. S0.5.4 ([#177][i177]) and the phantom ([#204][i204]) need their code first |
 | Two players | S0.4.1 / 4, S0.5.3 | A second client; [decision record 8](decisions/0008-app-05-may-be-played-on-a-new-world.md) lets APP-05 be played on a new world |
-| Nothing yet | S0.3.1 / 1, S0.3.2, S0.7.4; S0.2.5 / 4 and 6; S0.7.1 (this page: the baseline waits on the lines above) | The Codex package and its runs do not exist; S0.2.5 / 4 needs a review; S0.2.5 / 6 cannot be recovered, as no time was recorded, and waits for the next release |
+| Nothing yet | S0.4.4 / 3, 7, 8 and 10 (a record or a review each), S0.3.1 / 1, S0.3.2, S0.7.4; S0.2.5 / 4 and 6; S0.7.1 (this page: the baseline waits on the lines above) | The Codex package and its runs do not exist; S0.2.5 / 4 needs a review; S0.2.5 / 6 cannot be recovered, as no time was recorded, and waits for the next release |
 
 ## Links
 
