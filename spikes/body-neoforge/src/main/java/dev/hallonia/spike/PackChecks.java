@@ -239,10 +239,16 @@ final class PackChecks {
         /** As {@link #joins(Arena)}, with nothing in the pack, and its screen open. */
         final void opensAnEmptyPack(Arena arena) {
             session = session(arena.level.getServer());
-            player = new PackPlayer(arena.level, id);
-            player.pack().clearContent();
-            joins(arena, id, player, 0);
+            player = joinsWithAnEmptyPack(arena, id, 0);
             opens();
+        }
+
+        /** The player who joined the session under way, with nothing in the pack. */
+        final PackPlayer joinsWithAnEmptyPack(Arena arena, UUID who, double dz) {
+            PackPlayer as = new PackPlayer(arena.level, who);
+            as.pack().clearContent();
+            joins(arena, who, as, dz);
+            return as;
         }
 
         final CheckOwner joins(Arena arena, UUID who, PackPlayer as, double dz) {

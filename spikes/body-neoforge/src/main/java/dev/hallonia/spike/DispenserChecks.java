@@ -92,6 +92,7 @@ final class DispenserChecks {
         private static final Map<Integer, String> ALL = Map.of(HELMET, "1 diamond_helmet",
                 CHESTPLATE, "1 diamond_chestplate", LEGGINGS, "1 diamond_leggings", BOOTS, "1 diamond_boots",
                 OFF_HAND, "1 shield");
+        private PackChecks.PackPlayer other;
 
         GoesIntoThePack(HeldBodies held) {
             super(held);
@@ -106,13 +107,17 @@ final class DispenserChecks {
         public String claim() {
             return "Each piece of armour and a shield that a dispenser puts on a bare companion is in its own slot of"
                     + " the pack in the same call, once, as worn as it was, shown in the open screen, still on the body"
-                    + " ticks later and in its owner's file; one put on a body just made, a tick later";
+                    + " ticks later and in its owner's file; one put on a body just made, a tick later. A bare"
+                    + " companion of another owner gets none of it";
         }
 
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
-                opensAnEmptyPack(arena);
+                session = session(arena.level.getServer());
+                other = joinsWithAnEmptyPack(arena, idOf(id() + " other"), 4);
+                player = joinsWithAnEmptyPack(arena, id, 0); // last, so that the dispenser is over this one's companion
+                opens();
                 if (!answers.staged()) {
                     return finish(arena.level);
                 }
@@ -144,6 +149,7 @@ final class DispenserChecks {
             CompanionPack inTheFile = readFrom(player.saved(), arena).pack();
             recordItems("the pack in the file", inTheFile, ALL);
             record("the helmet's wear in the file", "" + inTheFile.getItem(HELMET).getDamageValue(), "" + DAMAGE);
+            recordItems("the other owner's pack", other.pack(), Map.of());
             recordLying(arena, "at the end", List.of());
             return finish(arena.level);
         }
