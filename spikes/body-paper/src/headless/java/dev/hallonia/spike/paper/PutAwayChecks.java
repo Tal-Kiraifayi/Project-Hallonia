@@ -3396,12 +3396,19 @@ final class PutAwayChecks {
                 return null;
             }
             boolean afresh = timesSaid(setsOff()) == 2;
+            int looseBeds = looseBeds();
             Map<String, Integer> atTheEnd = everyItem();
-            String detail = Checks.fmt("%s; there again at tick %d, \"%s\" said %d times, items %s; owner told %s;"
-                    + " log: %s", asItLeft, tick, setsOff(), timesSaid(setsOff()), atTheEnd, owner.told(), log());
+            String detail = Checks.fmt("%s; there again at tick %d, \"%s\" said %d times, items %s; loose beds"
+                    + " %d, 0 asked; owner told %s; log: %s", asItLeft, tick, setsOff(), timesSaid(setsOff()), atTheEnd,
+                    looseBeds, owner.told(), log());
             companion.remove();
-            return verdict(givenBack && afresh && atTheEnd.equals(items) && owner.told().equals(List.of(BACK_LINE)),
-                    detail);
+            return verdict(givenBack && afresh && looseBeds == 0 && atTheEnd.equals(items)
+                    && owner.told().equals(List.of(BACK_LINE)), detail);
+        }
+
+        /** The beds of the scene stand as blocks, so one in the pack or on the ground is one too many. */
+        private int looseBeds() {
+            return everyItem().getOrDefault(Items.id(Material.RED_BED), 0);
         }
 
         private Map<String, Integer> everyItem() {
@@ -3426,7 +3433,7 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "Put away asleep in a bed, that bed is not marked any more in the same tick; brought back, it sets"
-                    + " off for a bed and sleeps again, the owner told only that it is back";
+                    + " off for a bed and sleeps again, the owner told only that it is back, and no bed lies loose";
         }
 
         @Override
@@ -3462,7 +3469,7 @@ final class PutAwayChecks {
         @Override
         public String claim() {
             return "Put away on guard by its owner's bed, its post is free for another in the same tick; brought back,"
-                    + " it goes to stand guard again, the owner told only that it is back";
+                    + " it goes to stand guard again, the owner told only that it is back, and no bed lies loose";
         }
 
         @Override
