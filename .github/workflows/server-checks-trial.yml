@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # a dead owner is not asked for at a door (#541), at 89dad4803324322f6365dfc8953b5c2973657f24. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 89dad4803324322f6365dfc8953b5c2973657f24
+  # doors on NeoForge (#540), at 0a4ce7b18d7d9c6b8d107ccc708efdd464fa94da. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 0a4ce7b18d7d9c6b8d107ccc708efdd464fa94da
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 89dad4803324322f6365dfc8953b5c2973657f24
+  RELOAD_COMMIT: 0a4ce7b18d7d9c6b8d107ccc708efdd464fa94da
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

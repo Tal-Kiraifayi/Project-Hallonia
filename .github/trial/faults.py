@@ -122,7 +122,7 @@ STARTS = {
     'd24': {
         'run': 1,
         'edits': [
-            (SERVER_DOORS, "        opened.tick(companions);\n", ""),
+            (CORE + "ServerDoors.java", "        opened.tick(companions);\n", ""),
             (ON_THE_WAY, "FORBIDDEN_FOR_TICKS = 6_000;", "FORBIDDEN_FOR_TICKS = 60;"),
             (BLOCK_TERRAIN, "return under.getType() == Material.WATER || holdingTop(under) >= FLOOR_UNDER_A_GATE;",
              "return holdingTop(under) >= FLOOR_UNDER_A_GATE;"),
@@ -179,9 +179,9 @@ STARTS = {
     'd26': {
         'run': 3,
         'edits': [
-            (WORLD_DOORS, "        boolean allowed = places.mayUse(door);\n",
-             "        boolean allowed = places.mayUse(door);\n        if (!allowed) {\n"
-             "            return Opening.FORBIDDEN;\n        }\n"),
+            (CORE + "AskedDoor.java", "        boolean allowed = mayUse();\n",
+             "        boolean allowed = mayUse();\n        if (!allowed) {\n"
+             "            return Doors.Opening.FORBIDDEN;\n        }\n"),
             (WAY_ROUND, "(mode == Mode.NO_WAY || mode == Mode.BEHIND) && keptOutByADoor",
              "mode == Mode.NO_WAY && keptOutByADoor"),
             (HAND_DOOR, "Tag.WOODEN_DOORS.isTagged(kind) ||", "Tag.DOORS.isTagged(kind) ||"),
