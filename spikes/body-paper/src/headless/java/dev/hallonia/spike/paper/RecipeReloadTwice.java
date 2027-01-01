@@ -25,8 +25,8 @@ import org.bukkit.inventory.ShapelessRecipe;
  *
  * <p>Like {@link RecipeReloadCheck} it runs alone, with {@code -Dhallonia.spike.reload=true}, in the world of its own
  * ({@link ReloadTurn#WORLD}), makes its own pack folder and takes away the files it made, and only those (README, "A
- * reload check"). The three reload checks take turns ({@link ReloadTurn}); before any of them changes anything, each
- * start looks at all three pack folders, and one that is there stops it and changes nothing. Before the change the book
+ * reload check"). The four reload checks take turns ({@link ReloadTurn}); before any of them changes anything, each
+ * start looks at all the pack folders, and one that is there stops it and changes nothing. Before the change the book
  * must give the old recipes ({@link #beforeState}): else the check FAILs, and a pack that never shows is an ERROR.
  * The final state is judged on the book held since before and on the one asked for anew. What the pack holds comes
  * from the data pack's own files; what is expected comes from the planner's rule in docs and the recipe files, not
@@ -49,14 +49,20 @@ abstract class RecipeReloadTwice implements Check {
     private RecipeBook held;
     private String atTheFirstState;
     private boolean reloadedAgain;
-    private final ReloadGrace grace = new ReloadGrace();
+    private final ReloadGrace grace;
     private final ReloadGrace graceBefore = new ReloadGrace();
     private final ReloadTurn.Place place;
     private boolean reloadedFirst;
 
     RecipeReloadTwice(String namespace, int timeout) {
+        this(namespace, timeout, ReloadGrace.TICKS);
+    }
+
+    /** As above, with the ticks a verdict that is not a pass yet may wait after the second reload is live. */
+    RecipeReloadTwice(String namespace, int timeout, int graceTicks) {
         this.namespace = namespace;
         this.timeout = timeout;
+        this.grace = new ReloadGrace(graceTicks);
         this.place = new ReloadTurn.Place(namespace);
     }
 
@@ -78,6 +84,18 @@ abstract class RecipeReloadTwice implements Check {
 
     /** The verdict on the book once the second state is live; its detail says what was seen. */
     abstract Outcome judge(RecipeBook book);
+
+    /** Called every tick of this check's turn, before anything else: for work that runs between the reloads. */
+    void whileItRuns(Arena arena) {
+    }
+
+    /**
+     * Asked each tick once the first state is live and the book gives it, and before the pack is changed: false while
+     * the check stages what the change is to meet (work begun). The pack is changed on the first tick it says true.
+     */
+    boolean isReadyForTheChange(Arena arena) {
+        return true;
+    }
 
     /** Its own 2400 ticks for two reloads and the budgets of the checks before it, which it waits for. */
     @Override
@@ -120,6 +138,7 @@ abstract class RecipeReloadTwice implements Check {
         if (!place.myTurn()) {
             return null;
         }
+        whileItRuns(arena);
         if (!reloadedFirst) {
             makePackAndReload();
             return null;
@@ -136,6 +155,9 @@ abstract class RecipeReloadTwice implements Check {
             if (!old.pass()) {
                 deleteWhatItMade();
                 return Outcome.fail("before the change, " + old.detail());
+            }
+            if (!isReadyForTheChange(arena)) {
+                return null;
             }
             atTheFirstState = seen(held);
             rewrite();
@@ -188,7 +210,7 @@ abstract class RecipeReloadTwice implements Check {
     }
 
     /** The last made first. No third reload: nothing else runs in this server, and it stops after the verdict. */
-    private void deleteWhatItMade() {
+    void deleteWhatItMade() {
         try {
             while (!made.isEmpty()) {
                 Files.deleteIfExists(made.get(made.size() - 1));

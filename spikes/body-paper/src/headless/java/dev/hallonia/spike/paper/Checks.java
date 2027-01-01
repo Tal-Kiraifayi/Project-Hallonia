@@ -28,6 +28,7 @@ final class Checks {
             List<Check> reloads = new ArrayList<>(RecipeReloadCheck.all());
             reloads.addAll(RecipeReloadChangedCheck.all());
             reloads.addAll(RecipeReloadRemovedCheck.all());
+            reloads.addAll(RecipeReloadBegunWorkCheck.all());
             return reloads;
         }
         List<Check> checks = new ArrayList<>();

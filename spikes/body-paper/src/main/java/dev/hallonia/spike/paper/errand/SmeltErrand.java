@@ -243,6 +243,9 @@ public final class SmeltErrand implements Errand {
         if (!collect(worker, slots, store)) {
             return refuse(worker, Ending.NO_ROOM, "their pack has no room; the rest is in the furnace");
         }
+        if (book.smeltingInto(wanted).isEmpty()) {
+            return stopForARemovedRecipe(worker, slots, store);
+        }
         boolean cooking = !Items.isNothing(slots.getSmelting());
         if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
             return finish(worker);
@@ -390,8 +393,24 @@ public final class SmeltErrand implements Errand {
         return false;
     }
 
+    /**
+     * Issue 333: a data-pack reload took the furnace recipe away while this smelt was under way, so the game cooks no
+     * more. What has not been cooked comes back as it does with no fuel
+     * left, and the errand ends as one for which no recipe smelts into the item does, at once.
+     */
+    private boolean stopForARemovedRecipe(Worker worker, FurnaceInventory slots, PackStore store) {
+        takeBackWhatIsNotCooked(worker, slots, store);
+        return refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace");
+    }
+
     /** With nothing left to burn, what has not been cooked comes back to the pack. */
     public boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
+        takeBackWhatIsNotCooked(worker, slots, store);
+        return refuse(worker, Ending.NO_FUEL,
+                "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");
+    }
+
+    private void takeBackWhatIsNotCooked(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack uncooked = slots.getSmelting();
         if (!Items.isNothing(uncooked) && worker.pack().refusalForAJob(uncooked) == null) {
             store.move(uncooked + " back out of the furnace", () -> {
@@ -403,8 +422,6 @@ public final class SmeltErrand implements Errand {
             worker.say().accept("the " + uncooked.getAmount() + " " + Toolbelt.name(uncooked)
                     + " not cooked stay in the furnace: the pack cannot keep them safely");
         }
-        return refuse(worker, Ending.NO_FUEL,
-                "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");
     }
 
     private Stock inputsIn(Stock stock) {
