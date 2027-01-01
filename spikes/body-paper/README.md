@@ -631,15 +631,15 @@ Not covered by any check: a spawn outside the world's border, where the game tak
 `GameLimitsTest` has that case, and its expected value is our own reading of the game's code, not the game's answer.
 
 Doors and fence gates on the way to the owner (issue 45) add 13 checks, twelve in `DoorChecks` and one in
-`WayTerrainRuleChecks`, so the list is 820 in all, 816 expected to pass and the same 4 known gaps. Tested: GitHub
+`WayTerrainRuleChecks`; the list was then 820 in all, 816 expected to pass and 4 known gaps. Tested: GitHub
 server run 166 at c7d18158, 2026-12-31, five of five passes as expected; 17 proofs with planted faults, each check
 among them. In each scene of `DoorChecks` a stone wall across the arena, with the shut door in it, stands between the
 companion and its owner; a stand-in for a protection plugin hears each question and notes any that is not the owner's
 right click with an empty hand on the door's lower half. Every check ends by what it sees of the door, not at a set
 tick, and listeners and doors are taken away however it ends. The unit tests are `DoorsOnTheWayTest`,
 `OpenedDoorsTest`, `OwnerPassagesTest`, `WayRoundDoorsTest` and `NoWayNoticeTest`, all in `core`.
-One check more, `follow_leaves_a_door_shut_while_its_owner_is_dead`: 821 in all, 817 expected to pass, the same 4 known gaps
-(Hypothesis: written, not run on a server). Planted fault: `AskedPlaces.canBeAskedIn`, take out `&& !owner.isDead()`; the
+One check more, `follow_leaves_a_door_shut_while_its_owner_is_dead`: 821 in all, 817 expected to pass, the same 4
+known gaps (Hypothesis: written, not run on a server). Planted fault: `AskedPlaces.ignoresClicks` answers false; the
 check must then fail, as the companion asks a dead player and the door opens.
 
 | Check | What it shows |

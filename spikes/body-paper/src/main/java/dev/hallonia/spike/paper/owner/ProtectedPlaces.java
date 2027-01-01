@@ -60,6 +60,15 @@ public interface ProtectedPlaces {
     }
 
     /**
+     * True while the game ignores the owner's clicks, as it does a dead player's. Another plugin asked by then judges
+     * a click that cannot happen, so a companion at a door waits. The errands do not look at this: they ask for a dead
+     * owner as for a living one.
+     */
+    default boolean ignoresClicks() {
+        return false;
+    }
+
+    /**
      * Whether a yes to {@link #mayUse} still holds as far as the game itself goes, for whoever keeps one over a stay: a
      * yes ends when the owner becomes a spectator. No plugin is asked. True while the owner cannot be asked.
      */

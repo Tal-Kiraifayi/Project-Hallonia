@@ -100,6 +100,11 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
         return isUsedByAClick(held.getItemInMainHand().getType()) || isUsedByAClick(held.getItemInOffHand().getType());
     }
 
+    @Override
+    public boolean ignoresClicks() {
+        return owner.isDead();
+    }
+
     private static boolean isUsedByAClick(Material item) {
         return item == Material.GOLDEN_SHOVEL || Tag.ITEMS_SIGNS.isTagged(item)
                 || Tag.ITEMS_HANGING_SIGNS.isTagged(item);
@@ -198,7 +203,7 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     private boolean canBeAskedIn(World where) {
-        return owner.isOnline() && !owner.isDead() && owner.getWorld().equals(where);
+        return owner.isOnline() && owner.getWorld().equals(where);
     }
 
     private boolean noPluginObjectsToPlacing(Block placed, BlockState before, ItemStack seed) {
