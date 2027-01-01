@@ -403,11 +403,17 @@ public final class SmeltErrand implements Errand {
      * left, and the errand ends as one for which no recipe smelts into the item does, at once.
      */
     private boolean stopForARemovedRecipe(Worker worker, FurnaceInventory slots, PackStore store, boolean noneLeft) {
-        takeBackWhatIsNotCooked(worker, slots, store);
-        // With another recipe left, "nothing smelts into it" would be untrue: the existing "in use" ending is the
-        // closest true one (the furnace holds what no recipe for this item takes any more).
+        ItemStack inInput = slots.getSmelting();
+        // Only what the smelt itself put in comes back; what someone else added stays in the furnace.
+        if (SmeltingGone.isTheSmeltsOwn(Items.isNothing(inInput) ? null : Items.id(inInput.getType()),
+                smelting.accepts())) {
+            takeBackWhatIsNotCooked(worker, slots, store);
+        }
+        // With another recipe left, "nothing smelts into it" would be untrue. FURNACE_IN_USE keeps its meaning (the
+        // furnace holds something this smelt cannot go on with); its sentence here says why (the owner's rule of
+        // 2026-12-27: a known corner case gets an error that explains why).
         return noneLeft ? refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace")
-                : refuse(worker, Ending.FURNACE_IN_USE, "the furnace is in use for something else");
+                : refuse(worker, Ending.FURNACE_IN_USE, "what was in the furnace no longer smelts into it");
     }
 
     /** With nothing left to burn, what has not been cooked comes back to the pack. */

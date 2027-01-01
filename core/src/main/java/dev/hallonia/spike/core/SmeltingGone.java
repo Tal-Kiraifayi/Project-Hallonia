@@ -21,7 +21,12 @@ public final class SmeltingGone {
      *     added by someone else (a player, a hopper) and never ends the smelt
      */
     public static boolean hasEnded(Optional<Smelting> now, String inputInFurnace, Set<String> acceptedWhenItBegan) {
-        return now.isEmpty() || inputInFurnace != null && acceptedWhenItBegan.contains(inputInFurnace)
+        return now.isEmpty() || isTheSmeltsOwn(inputInFurnace, acceptedWhenItBegan)
                 && !now.get().accepts().contains(inputInFurnace);
+    }
+
+    /** True if the input in the furnace is of a kind the smelt took when it began, and so may have put there itself. */
+    public static boolean isTheSmeltsOwn(String inputInFurnace, Set<String> acceptedWhenItBegan) {
+        return inputInFurnace != null && acceptedWhenItBegan.contains(inputInFurnace);
     }
 }

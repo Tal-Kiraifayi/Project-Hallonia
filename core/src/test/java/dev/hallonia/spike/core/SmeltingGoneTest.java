@@ -38,4 +38,11 @@ class SmeltingGoneTest {
     void anInputSomeoneElseAddedNeverEndsIt() {
         assertFalse(SmeltingGone.hasEnded(charcoalFrom("oak_log"), "raw_iron", Set.of("oak_log")));
     }
+
+    @Test
+    void onlyAKindTheSmeltTookWhenItBeganIsItsOwn() {
+        assertTrue(SmeltingGone.isTheSmeltsOwn("oak_log", Set.of("oak_log")));
+        assertFalse(SmeltingGone.isTheSmeltsOwn("raw_iron", Set.of("oak_log")));
+        assertFalse(SmeltingGone.isTheSmeltsOwn(null, Set.of("oak_log")));
+    }
 }
