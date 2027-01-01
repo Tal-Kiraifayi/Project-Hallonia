@@ -35,6 +35,8 @@ import java.util.function.Supplier;
  * @param <B> the adapter's handle to one body
  */
 public final class BodyPresence<B extends BodyLife & BodyState> {
+    /** The log line for an unloaded body starts with this; the headless checks match by it. */
+    public static final String UNLOADED_PREFIX = "unloaded with its chunk";
     /** Logged once, on the suspect loss that first slows a run of them (decision 10). */
     public static final String SLOWED_LINE =
             "its body keeps reading as gone where it stands: the next body waits, longer each time, until one stays";
@@ -660,7 +662,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         stoodWhenUnloaded = body.standing();
         boolean chunkLoaded = ground.isChunkLoadedAt(stoodWhenUnloaded.at());
         Cell stood = stoodWhenUnloaded.at().cell();
-        say.accept(String.format(Locale.ROOT, "unloaded with its chunk: waits at %d %d %d until that is loaded again",
+        say.accept(String.format(Locale.ROOT, UNLOADED_PREFIX + ": waits at %d %d %d until that is loaded again",
                 stood.x(), stood.y(), stood.z()));
         changes.leavingWithItsArea(stoodWhenUnloaded, body);
         keptHealth.keep(body.health());

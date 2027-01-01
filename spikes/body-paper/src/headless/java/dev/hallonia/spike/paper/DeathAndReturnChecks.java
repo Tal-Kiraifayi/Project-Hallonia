@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.core.TimeAway;
@@ -931,7 +932,7 @@ final class DeathAndReturnChecks {
         private static final int BACK_AFTER = 220;
         private static final int AGAIN_AFTER = 20;
         private static final int WATCH_AFTER_BACK = 30;
-        private static final String UNLOADED = "unloaded with its chunk: waits at ";
+        private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX + ": waits at ";
         private final int unloads;
         private final List<Integer> unloadedAt = new ArrayList<>();
         /** The tick its owner went 200 blocks off, each time: the first tick its body was seen gone. */
@@ -1043,7 +1044,7 @@ final class DeathAndReturnChecks {
             String detail = Checks.fmt("bodies gone with the chunk at ticks %s; its owner went 200 blocks off at ticks %s, the"
                     + " area full then: %s; owner told: %s; its floor %s, at the end: %s; log: %s", unloadedAt, ownerWentAt,
                     fullWhenGone, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
-            boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
+            boolean counted = timesSaid(BodyPresence.UNLOADED_PREFIX) == unloads && timesSaid("body spawned") == unloads + 1;
             boolean ownerWentAsItWent = ownerWentAt.equals(unloadedAt) && !fullWhenGone.contains(true);
             return finish(verdict(counted && ownerWentAsItWent && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor),
                     detail));
@@ -1199,7 +1200,7 @@ final class DeathAndReturnChecks {
     private static final class TooFarAwayAfterTenSeconds extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
         private static final int HELD_AGAIN_AFTER = 140;
-        private static final String UNLOADED = "unloaded with its chunk: waits at ";
+        private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX + ": waits at ";
         private final boolean heldAgain;
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
@@ -1382,7 +1383,7 @@ final class DeathAndReturnChecks {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
                 area.letGo();
             }
-            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(BodyPresence.UNLOADED_PREFIX))) {
                 unloadedAt = tick;
             }
             if (unloadedAt < 0) {
@@ -1479,7 +1480,7 @@ final class DeathAndReturnChecks {
             if (tick == GONE_AT) {
                 area.letGo();
             }
-            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(BodyPresence.UNLOADED_PREFIX))) {
                 unloadedAt = tick;
             }
             if (unloadedAt < 0) {

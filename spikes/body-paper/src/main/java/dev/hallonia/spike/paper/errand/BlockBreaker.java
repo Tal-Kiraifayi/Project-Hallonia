@@ -1,15 +1,17 @@
 package dev.hallonia.spike.paper.errand;
 
+import dev.hallonia.spike.core.Aim;
 import dev.hallonia.spike.core.BreakTime;
+import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Pauses;
+import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces.BreakAnswer;
 import dev.hallonia.spike.paper.work.ToolHand;
 import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.Crops;
-import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.LoadedColumn;
 import dev.hallonia.spike.paper.world.Tree;
 import java.util.HashSet;
@@ -278,11 +280,9 @@ public final class BlockBreaker {
     private static void face(Mannequin body, Block target) {
         Location eye = body.getEyeLocation();
         Location centre = target.getLocation().add(0.5, 0.5, 0.5);
-        float yaw = FollowSteering.yawTowards(eye, centre);
-        double rise = centre.getY() - eye.getY();
-        double run = Math.max(FollowSteering.horizontalDistance(eye, centre), 0.001);
-        body.setRotation(yaw, (float) -Math.toDegrees(Math.atan2(rise, run)));
-        body.setBodyYaw(yaw);
+        Facing facing = Aim.at(Locations.position(eye), Locations.position(centre));
+        body.setRotation(facing.yaw(), facing.pitch());
+        body.setBodyYaw(facing.yaw());
     }
 
     private static String name(Material material) {

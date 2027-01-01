@@ -13,6 +13,7 @@ import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.workload.Workload;
 import dev.hallonia.spike.paper.world.Crops;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
@@ -154,7 +154,7 @@ public final class HarvestCrops implements Errand {
             return Optional.empty();
         }
         return Optional.of(new PartDone("the " + describe().replace(" at ", " plot at "), "is harvested and not planted again",
-                middleOf(plot), true));
+                Workplaces.middleOf(plot), true));
     }
 
     @Override
@@ -222,7 +222,7 @@ public final class HarvestCrops implements Errand {
             return stop(worker, Stop.NO_CROP, noCropLeft(refusedPlots.stream().anyMatch(Crops::isRipe)));
         }
         crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
-        walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
+        walk = new WalkToSpot(Workplaces.middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
     }
@@ -302,7 +302,7 @@ public final class HarvestCrops implements Errand {
 
     /** Walks to what dropped, nearest first, then plants the plot again and looks for the next plant. */
     private boolean collect(Worker worker) {
-        List<Item> lying = drops.lyingNear(worker, middleOf(plot));
+        List<Item> lying = drops.lyingNear(worker, Workplaces.middleOf(plot));
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(drops::giveUp);
             worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
@@ -371,10 +371,6 @@ public final class HarvestCrops implements Errand {
     private String describe() {
         return Toolbelt.name(new ItemStack(Crops.seedFor(crop))).replace("_seeds", "") + " at "
                 + plot.getX() + " " + plot.getY() + " " + plot.getZ();
-    }
-
-    private static Location middleOf(Block block) {
-        return block.getLocation().add(0.5, 0.0, 0.5);
     }
 
     private void go(Step next) {

@@ -1,11 +1,10 @@
 package dev.hallonia.spike.paper.workload;
 
 import dev.hallonia.spike.core.Backlog;
-import dev.hallonia.spike.core.Compass;
+import dev.hallonia.spike.core.Bearing;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.WorkArea;
-import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -123,8 +122,9 @@ public final class TriageLines {
     /** "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at 3 101 8. They go back ..." */
     String waitsOutOfRange(WaitingJob job, Location owner) {
         Location place = job.place();
-        int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, place));
-        String way = Compass.way(place.getX() - owner.getX(), place.getZ() - owner.getZ());
+        Bearing bearing = Bearing.of(owner.getX(), owner.getZ(), place.getX(), place.getZ());
+        int blocks = bearing.blocks();
+        String way = bearing.way();
         String at = job.errand().partDone().map(Errand.PartDone::what).orElse(place.getBlockX() + " " + place.getBlockY()
                 + " " + place.getBlockZ());
         return name + " has " + job.errand().doing() + " waiting " + blocks + " blocks to the " + way

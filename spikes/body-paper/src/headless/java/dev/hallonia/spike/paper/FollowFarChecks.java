@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.List;
@@ -99,7 +100,7 @@ final class FollowFarChecks {
             if (tick == LET_GO_AT) {
                 watch.letGo(tick);
             }
-            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(BodyPresence.UNLOADED_PREFIX))) {
                 unloadedAt = tick;
                 toldOnUnloadTick = List.copyOf(owner.told().subList(heardBeforeThisTick, owner.told().size()));
             }

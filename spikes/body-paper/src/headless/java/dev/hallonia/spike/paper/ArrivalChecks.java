@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
@@ -1186,7 +1187,7 @@ final class ArrivalChecks {
             if (tick == LET_GO_AT) {
                 watch.letGo(tick);
             }
-            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(BodyPresence.UNLOADED_PREFIX))) {
                 wentAt = tick;
                 stood = lastAt;
                 if (stood != null) {
@@ -1226,11 +1227,11 @@ final class ArrivalChecks {
                             + " ground read the chunk where they stood as %s; log: %s", LET_GO_AT, watch.seenAt(),
                     watch.fullWhenGone(), wentAt, wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt,
                     backAt - fullAt, backFromWhereItStood, tick, bodiesFound(onTheFloor), timesSaid("killed"),
-                    timesSaid("unloaded with its chunk"), owner.told(), groundWhenFound, log());
+                    timesSaid(BodyPresence.UNLOADED_PREFIX), owner.told(), groundWhenFound, log());
             return finish(verdict(watch.seen() && !watch.fullWhenGone() && madeWhileLetGo == 0 && fullAt >= 0
                     && backAt >= fullAt && backAt - fullAt <= NEXT_TRY_WITHIN && backFromWhereItStood >= 0.0
                     && backFromWhereItStood < 0.75 && isOnlyItsBody(onTheFloor) && timesSaid("killed") == 0
-                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
+                    && timesSaid(BodyPresence.UNLOADED_PREFIX) == 1 && timesSaid("body spawned") == 2
                     && owner.told().isEmpty(), detail));
         }
 
@@ -1314,10 +1315,10 @@ final class ArrivalChecks {
             String detail = Checks.fmt("taken out at tick %d, its chunk loaded then: %b; back at tick %d, %.2f blocks"
                             + " from where they stood; killed: %d; taken for gone with its chunk: %d; owner told: %s;"
                             + " log: %s", TAKEN_OUT_AT, chunkLoadedWhenTakenOut, backAt, backFromWhereItStood,
-                    timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
+                    timesSaid("killed"), timesSaid(BodyPresence.UNLOADED_PREFIX), owner.told(), log());
             return verdict(chunkLoadedWhenTakenOut && backAt == TAKEN_OUT_AT + 1 && backFromWhereItStood >= 0.0
                     && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
-                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
+                    && timesSaid(BodyPresence.UNLOADED_PREFIX) == 1 && timesSaid("body spawned") == 2
                     && owner.told().isEmpty(), detail);
         }
     }

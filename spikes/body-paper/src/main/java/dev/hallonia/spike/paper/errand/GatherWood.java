@@ -2,7 +2,7 @@ package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.AskedOnce;
-import dev.hallonia.spike.core.Compass;
+import dev.hallonia.spike.core.Bearing;
 import dev.hallonia.spike.core.LogTally;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
@@ -15,7 +15,6 @@ import dev.hallonia.spike.paper.work.Toolbelt;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.workload.Workload;
-import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -262,8 +261,9 @@ public final class GatherWood implements Errand {
             return Stop.NO_TREE.reason;
         }
         Location foot = nearest.standPoint();
-        int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, foot));
-        String way = Compass.way(foot.getX() - owner.getX(), foot.getZ() - owner.getZ());
+        Bearing bearing = Bearing.of(owner.getX(), owner.getZ(), foot.getX(), foot.getZ());
+        int blocks = bearing.blocks();
+        String way = bearing.way();
         worker.say().accept("nearest tree it could cut: the " + nearest.describe() + ", " + blocks + " blocks " + way + " of its owner");
         return Stop.NO_TREE.reason.and("The nearest they can see is " + Article.of(nearest.kindForOwner()) + " "
                 + blocks + " blocks to the " + way);
