@@ -14,7 +14,7 @@ It is a folder you open in Codex, not a plugin. OpenAI's plugin page lists skill
 
 ## Install
 
-**Use the command line or the editor extension, with an empty Codex home of its own.** A sub-agent in Codex reaches every tool server you have set up, and nothing in this package can prevent that. Codex keeps those servers, your sign-in and your sessions in its home folder, `~/.codex`. With another, empty home it finds none of your servers.
+**Use the command line, with an empty Codex home of its own.** A sub-agent in Codex reaches every tool server you have set up, and nothing in this package can prevent that. Codex keeps those servers, your sign-in and your sessions in its home folder, `~/.codex`. With another, empty home it finds none of your servers.
 
 1. Copy this folder, with its two hidden folders `.codex` and `.agents`, to a place of your own **outside any Git repository**. Inside one, Codex also reads that repository's settings and its `AGENTS.md`.
 2. Make an empty folder beside it, also outside any Git repository. Codex does not make it for you.
@@ -26,9 +26,11 @@ It is a folder you open in Codex, not a plugin. OpenAI's plugin page lists skill
    codex --cd "<your copy>"
    ```
 
-   It counts for that terminal window only; your usual Codex is not changed. You may have to sign in again. The sign-in may then lie in that folder as `auth.json`: treat it like a password.
+   The setting counts for that terminal window only; your usual Codex is not changed. You may have to sign in again. The sign-in may then lie in that folder as `auth.json`: treat it like a password.
 
 What still loads: settings your computer or your organisation gives to everyone (system and managed settings), and skills in `~/.agents/skills`. Step 3 of the next part shows whether a tool server came with them.
+
+**The editor extension.** It reads `CODEX_HOME` too, but only if your editor was started with it. No page read says how to make sure of that, so these steps are for the command line.
 
 **The desktop app.** OpenAI's page lists `CODEX_HOME` for the command line, the editor extension, the app server and the installers, **not for the desktop app**. So there you cannot count on a home of its own, and the sub-agent reaches all your tool servers. The second way, for the app or if you keep your usual home: set `enabled = false` on **every** other server in `~/.codex/config.toml`, and switch off plugins that bring one, before you start; switch them on again afterwards. Leaving a server on "ask" is not enough: one wrong click, or a tool you approved earlier, is a way through.
 
@@ -68,7 +70,7 @@ The package holds no secret, token or personal data, and it writes nothing to yo
 
 **Codex keeps transcripts.** What you typed with `/companion ask` is in them. They are under the Codex home: `sessions`, `archived_sessions` and `history.jsonl`.
 
-- **With a home of its own:** stop the loop, sign out there (`codex logout`, in the same terminal window), close Codex, and delete both folders, your copy and the home. The transcripts, and the sign-in if it lay there, go with it.
+- **With a home of its own:** stop the loop, close Codex, and delete both folders, your copy and the home. The transcripts go with it, and so does the sign-in if it lay there as `auth.json`. To sign out as well, type `/logout` in Codex before you close it, or `codex logout` in the same terminal window after. **Careful:** the sign-in may lie in your system's own credential store instead. OpenAI's pages do not say that it is kept apart for each home, so signing out here may sign you out of your usual Codex too.
 - **With your usual home:** stop the loop, type `/delete` in the session, which deletes it and its sub-agent's, and delete your copy. Look in `~/.codex/history.jsonl` for what is left, and in `~/.codex/config.toml` for a line about the trusted folder (`[projects."<your copy>"]`). Switch your other tool servers on again.
 
 Nothing else was installed.
