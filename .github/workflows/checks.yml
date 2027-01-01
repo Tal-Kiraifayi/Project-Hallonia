@@ -58,6 +58,8 @@ jobs:
           python3 ai/evaluation/test_set.py
           python3 ai/evaluation/test_run_set.py
           python3 ai/test_loop_tools.py
+          python3 ai/test_app_packages.py
+          python3 ai/test_render_codex_package.py
           python3 spikes/test_transport_imports.py
           python3 spikes/test_package_circles.py
           python3 spikes/test_companion_name_reads.py

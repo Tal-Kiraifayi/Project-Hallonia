@@ -1,0 +1,22 @@
+# Codex reads this file only in this folder, and only after you have trusted the folder.
+
+# The companion's AI needs the game's four tools and nothing else. Its sub-agent takes these limits over from the
+# session and cannot set them itself. Commands may read files, not change them; you are asked before anything more.
+sandbox_mode = "read-only"
+approval_policy = "on-request"
+# You, not Codex's automatic reviewer.
+approvals_reviewer = "user"
+web_search = "disabled"
+
+[features]
+view_image = false
+
+# The game's endpoint, on this computer. Its port must be the game's setting ai-loop.port.
+[mcp_servers.hallonia]
+url = "http://127.0.0.1:25580/mcp"
+# Twice the game's longest wait (45 seconds); Codex's own default is 60.
+tool_timeout_sec = 90
+enabled_tools = ["wait_for_event", "give_order", "get_status", "stop"]
+# "prompt": you are asked about every call, so the loop goes no further than you let it. With "approve" nobody is
+# asked and nothing ends a loop that is stuck: read the README, "The cautious setting", before you change it.
+default_tools_approval_mode = "prompt"

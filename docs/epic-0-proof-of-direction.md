@@ -374,7 +374,7 @@ Side: server, for every story of this feature that builds game software; none fo
 
 Starts after F0.2 passes. One endpoint and one tool list, with a thin package per app (`AI-10`). The contract's trial showed Claude Code calling the game's endpoint directly, with no bridge. Whether Codex does the same has been read in its documentation and not tried: S0.3.1 tries it first, and decision record 6 names a failure as a reason to revisit. Proposed: the two packages take the sub-agent's instructions from one text, so they cannot drift apart.
 
-**S0.3.1 The Codex package.**
+**S0.3.1 The Codex package.** Written on 2027-01-01 from OpenAI's documentation, in [`ai/codex`](../ai/codex/README.md); not yet run in Codex, so Hypothesis. Its README lists what differs (criterion 1). Criterion 2 is answered by reading: a sub-agent can run on a cheaper model ([spike](spike-cheaper-sub-agents.md)).
 
 | # | Acceptance criterion | Proof |
 |---|---|---|
