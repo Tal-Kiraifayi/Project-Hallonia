@@ -13,8 +13,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * writing only; a login still reads the file). With it on, a companion's record is written into a player that is never
  * saved: the plugin says so once in the log at its start, and a companion that stands still tells its owner so.
  *
- * <p>Read once, at the plugin's start, and kept: an edit of the file made since counts for neither the server nor the
- * plugin until the next start. It decides only what is told.
+ * <p>Read once, at the plugin's start, and kept. An edit of the file made since counts for the plugin only from the
+ * next start; for the server too, unless someone uses {@code /paper reload}, which reads the file again (Read in the
+ * classes of 26.4.1): restart the server after a change of this key. It decides only what is told.
  *
  * @param isDisabled whether the server saves no player; false if the file could not be read
  * @param unreadBecause why the file could not be read; empty if it was

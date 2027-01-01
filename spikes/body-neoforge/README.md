@@ -203,13 +203,14 @@ The mod loaded with the ranges `[26.4.1.0-beta,26.5)` and `[26.4.1,26.5)`. Wheth
 meaning in play (the pack's clicks, the second login, the summon refusal) is shown only as far as those checks reach; a
 played case and a client are **not** tested. The asset index (36) and the data pack format (129) are Read for 26.4.1, in
 the game's version file and `version.json`.
-**What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ids and timings aside): one
-check, `follow_across_water_two_deep_afloat`, the same in all five passes of each run: on the far bank 70 ticks after
+**What moved against main on 26.3** (the five passes of GitHub run 182 and of run 186 compared, detail by detail; ids
+and timings aside): one check, `follow_across_water_two_deep_afloat`, the same in all five passes of each run: on the far bank 70 ticks after
 the owner moved, in the water 35 ticks, lowest feet 0.673 blocks under the surface on 26.3; 81 ticks, 38 ticks, 0.830 on
 26.4.1 (the limits, at least 30 ticks in the water and at most 10 ticks more than 1.0 under, are kept). The Paper
 spike's copy of this check moved the same way, and so did its swim figures (see the Paper README); the cause is a
 Hypothesis, the 26.4 change of how an entity meets a fluid. The other checks give the same numbers as on 26.3, apart
 from ids and the heap figures.
+
 ## The same check on both platforms
 
 A check has the same id in both spikes where it proves the same claim by the same route, so the two `spike-results.tsv` files can be joined on it. Where the route differs, the claim differs, and the id says which route.

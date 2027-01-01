@@ -213,7 +213,7 @@ of these checks on the same world, on both versions:
 
 | Start of these checks on one world | 26.3, run 182 | 26.4.1, run 186 |
 |---|---|---|
-| First | 0 and 0, the counted pass (a world from the cache, with no bed in these two arenas) | 0 and 0, the uncounted pass that makes the world |
+| First | 0 and 0, the counted pass (a world from the cache, with no bed in these two arenas) | 0 and 0, inferred (the uncounted pass that makes the world; its results are not among the saved files) |
 | Second | 2 and 1, a start with a planted fault | 2 and 1, the counted pass |
 | Third | 4 and 2, the same | 4 and 2, a start with a planted fault |
 
