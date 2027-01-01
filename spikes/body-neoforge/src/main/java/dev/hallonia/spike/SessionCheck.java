@@ -178,10 +178,15 @@ abstract class SessionCheck implements Check {
         NeoForge.EVENT_BUS.addListener(priority, kind, listener);
     }
 
-    /** No longer heard, and each body made taken out. Safe to run twice: a body taken out again changes nothing. */
-    void letGo(ServerLevel level) {
+    /** Every listener of the check's is taken off the bus; it may put others on. */
+    final void stopHearing() {
         listeners.forEach(NeoForge.EVENT_BUS::unregister);
         listeners.clear();
+    }
+
+    /** No longer heard, and each body made taken out. Safe to run twice: a body taken out again changes nothing. */
+    void letGo(ServerLevel level) {
+        stopHearing();
         made.forEach(MannequinBody::takeOutOfTheWorld);
     }
 

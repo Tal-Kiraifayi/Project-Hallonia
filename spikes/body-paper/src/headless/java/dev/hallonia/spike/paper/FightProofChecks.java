@@ -249,8 +249,8 @@ final class FightProofChecks {
      * @platform.paper mob-spawn-route: World#spawn with SpawnReason.NATURAL runs the game's Mob.finalizeSpawn (with the
      *     reason COMMAND, CraftRegionAccessor, read on Paper's main branch) and adds the mob with its passengers; the
      *     plugin's MobHunting hears it through EntityAddToWorldEvent. Tested headless.
-     * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL; the plugin's listener would
-     *     hear EntityJoinLevelEvent. Not built.
+     * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL; the mod's MobHunting hears
+     *     EntityJoinLevelEvent. Not run yet: Hypothesis (the mod's BareBodyFightChecks).
      */
     private static final class SpawnedZombieGoesForIt implements Check, Listener {
         private static final int SPAWN_DX = 5;

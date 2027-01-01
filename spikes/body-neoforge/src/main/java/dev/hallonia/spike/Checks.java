@@ -121,6 +121,7 @@ final class Checks {
         // Killed and back again, each in its own arena, last for the same reason.
         checks.addAll(ReturnChecks.all(held));
         checks.addAll(FightChecks.all(held));
+        checks.addAll(BareBodyFightChecks.all(held));
         return List.copyOf(checks);
     }
 

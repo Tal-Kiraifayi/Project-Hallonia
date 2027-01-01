@@ -21,6 +21,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -30,8 +31,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 /**
  * What a companion of the mod's session fights, and how it strikes. The first six have the names, scenes and bounds of
  * the Paper plugin's checks; the others are the mod's own. Every number a check asks for is written out here, so that a
- * retuned rule fails it. What a mob is after is set by the scene: that monsters come for a companion by themselves, the
- * shield, and the touch of slimes are not built on the mod yet.
+ * retuned rule fails it. What a mob is after is set by the scene but in {@code demo_fight}; what the game does to a bare
+ * body is asked in {@link BareBodyFightChecks}.
  *
  * @platform.neoforge defend-pets-checks: TamableAnimal#setTame, setOwnerReference with a player's id and
  *     setOrderedToSit, and Mob#setTarget on a zombie with its AI off. Not run yet: Hypothesis.
@@ -55,7 +56,8 @@ final class FightChecks {
                         Wolves.OWNERS, false, After.OWNERS_OTHER_WOLF),
                 new PetScene("defend_pets_leaves_another_players_wolf_that_is_after_the_owners_wolf", held,
                         Wolves.OWNERS, false, After.ANOTHER_PLAYERS_WOLF),
-                new DefendsItsOwner(held), new NotPastTheLeash(held), new ListenerThrowsAtAHit(held));
+                new DefendsItsOwner(held), new NotPastTheLeash(held), new ListenerThrowsAtAHit(held),
+                new HurtByAMagmaCubesTouch(held));
     }
 
     /** The companion given its part in fights, as the play start gives it, and what it said of them. */
@@ -102,10 +104,9 @@ final class FightChecks {
     }
 
     /**
-     * Paper's demo_fight, without the shield. The zombie is held where it was put until the first strike, its movement
-     * speed made 0, so that the walk to it is the companion's own; if it moved more than 0.01 blocks by then the scene
-     * was not staged. Paper's check gives it the goal that has it hunt a companion; here the scene sets its target, as
-     * that goal is not built on the mod yet.
+     * Paper's demo_fight. The zombie takes the companion as its target by the hunting goal the check gives it, and is
+     * held where it was put until the first strike, its movement speed made 0, so that the walk to it is the
+     * companion's own; if it moved more than 0.01 blocks by then the scene was not staged.
      */
     private static final class WalksUpAndKills extends Fighting {
         private static final Identifier HOLD = Identifier.fromNamespaceAndPath("hallonia", "demo_fight_hold");
@@ -120,6 +121,8 @@ final class FightChecks {
         private double walkedToFirstStrike = -1;
         private double zombieMoved;
         private boolean wasItsTarget;
+        private int shieldTicks;
+        private boolean shieldUpOnAStrike;
         private boolean crouchedBefore;
         private boolean inFight;
         private boolean stoodThroughout = true;
@@ -137,10 +140,11 @@ final class FightChecks {
 
         @Override
         public String claim() {
-            return "The companion, crouched beside its owner, stands up when a zombie is after it, walks to that zombie"
+            return "The companion, crouched beside its owner, stands up when a zombie hunts it, walks to that zombie"
                     + " facing it, at least the start distance less its reach of 3.0 less 1.5 blocks before its first"
-                    + " strike, strikes it at least 3 times, each strike logged as \"struck ZOMBIE for 7.0\", and kills"
-                    + " it; then it is in no fight (the shield is not built on the mod yet)";
+                    + " strike, strikes it at least 3 times, each strike logged as \"struck ZOMBIE for 7.0\", its"
+                    + " shield up except on the ticks it strikes, and kills it; then the shield is down and it is in no"
+                    + " fight";
         }
 
         @Override
@@ -151,6 +155,7 @@ final class FightChecks {
         @Override
         void script(Arena arena, int tick) {
             owner.sneak(true);
+            wasItsTarget |= zombie != null && strikes.isEmpty() && zombie.getTarget() == body();
         }
 
         @Override
@@ -172,6 +177,9 @@ final class FightChecks {
                 return tick < deadAt + 2 ? null : conclude(arena);
             }
             if (inFight) {
+                boolean struck = fresh.stream().anyMatch(line -> line.startsWith(STRUCK));
+                shieldTicks += ShieldArm.isRaised(body()) ? 1 : 0;
+                shieldUpOnAStrike |= struck && ShieldArm.isRaised(body());
                 stoodThroughout &= body().getPose() == Pose.STANDING;
                 float wanted = Aim.yaw(body().getX(), body().getZ(), zombie.getX(), zombie.getZ());
                 worstAim = Math.max(worstAim, Math.abs(Mth.wrapDegrees(body().getYRot() - wanted)));
@@ -184,8 +192,7 @@ final class FightChecks {
             zombie = arena.mob(EntityTypes.ZOMBIE, OWNER_START_DX + 10, 0);
             zombie.getAttribute(Attributes.MOVEMENT_SPEED).addTransientModifier(
                     new AttributeModifier(HOLD, -1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            zombie.setTarget(body());
-            wasItsTarget = zombie.getTarget() == body();
+            HuntCompanionGoal.attachTo(zombie, lines::add);
             zombiePutAt = zombie.position();
         }
 
@@ -209,7 +216,11 @@ final class FightChecks {
                     worstAim <= WORST_AIM);
             answers.record(fmt("strikes %s (at least 3, each \"%s\")", strikes, STRUCK_A_ZOMBIE), strikes.size() >= 3
                     && strikes.stream().allMatch(line -> line.startsWith(STRUCK_A_ZOMBIE)));
-            answers.record(fmt("in a fight after the kill %s", yesNo(inFight)), !inFight);
+            answers.record(fmt("shield up in %d ticks (at least 1), on a tick it struck %s (no)", shieldTicks,
+                    yesNo(shieldUpOnAStrike)), shieldTicks > 0 && !shieldUpOnAStrike);
+            boolean shieldUp = ShieldArm.isRaised(body());
+            answers.record(fmt("after the kill in a fight %s (no), shield up %s (no)", yesNo(inFight), yesNo(shieldUp)),
+                    !inFight && !shieldUp);
             answers.note(fmt("its health %.1f", body().getHealth()));
             return finish(arena.level);
         }
@@ -514,6 +525,54 @@ final class FightChecks {
                 threw++;
                 throw new IllegalStateException("staged by the check");
             }
+        }
+    }
+
+    /**
+     * The mod's own: the companion of the session is given the touch of cubes, and a magma cube's counts. The cube is
+     * after nobody, so the companion neither fights it nor raises its shield; its AI is off, and it stands in the body.
+     */
+    private static final class HurtByAMagmaCubesTouch extends Fighting {
+        private AbstractCubeMob cube;
+
+        HurtByAMagmaCubesTouch(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "fight_a_magma_cubes_touch_hurts_it";
+        }
+
+        @Override
+        public String claim() {
+            return "A magma cube that touches the companion of a session hurts it, in its iron kit, and the companion"
+                    + " does not strike a cube that is after nobody";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        void script(Arena arena, int tick) {
+        }
+
+        @Override
+        Outcome judge(Arena arena, int tick) {
+            if (tick == MOB_ARRIVES_AT) {
+                cube = arena.mob(EntityTypes.MAGMA_CUBE, body().getX() - arena.x(0), body().getZ() - arena.z(0));
+                cube.setSize(2, true);
+                cube.setNoAi(true);
+            }
+            if (body().getHealth() >= body().getMaxHealth()) {
+                return null;
+            }
+            answers.record(fmt("health %.2f of %.1f at tick %d (after tick %d)", body().getHealth(),
+                    body().getMaxHealth(), tick, MOB_ARRIVES_AT), tick > MOB_ARRIVES_AT);
+            answers.record(fmt("strikes %s (none)", strikes), strikes.isEmpty());
+            return finish(arena.level);
         }
     }
 }
