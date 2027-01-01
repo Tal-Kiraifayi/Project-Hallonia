@@ -359,6 +359,36 @@ the highest upper end among them is 0.7035 ms (Fighting, slow tick) against 5 ms
 - **Order effects, shown beside the verdict:** the split by order of blocks and by position is of the typical tick only; the
   medians differ by at most 0.1178 ms (Fighting, by position), far below the mark of 2.5 ms.
 
+## 5c. Step 3 of issue #177 (S0.5.4): 200 mobs with the hunting rule and without it
+
+**Evidence: Tested.** Measured once on each platform: GitHub run 53116736503, six jobs each, judged valid. The figures
+and what they do not show are on the results page. What is measured, the place and the method are on the
+[results page](epic-0-server-cost-and-mobs-results.md#the-servers-cost-with-200-mobs-s054); this is where it sits in the
+run. It answers no question of section 4 and has no mark: the story sets no pass line.
+
+| What | Where |
+|---|---|
+| The scene: 200 zombies round one companion, the rule given or not | `ServerTimeScene.java`, `Mobs` |
+| The plan and the file: `-PserverTime=<1 to 6> -PserverTimeMobs` writes `server-time-mobs.tsv` | `ServerTimeRun.java`, `build.gradle.kts` |
+| The same on NeoForge: `runServerTimeMobs -PserverTime=<1 to 6>` | `ServerTimeMobsRun.java`, `ServerTimeMobsScene.java`, `ServerTimeRules.java` (core) |
+| The judge and its tests | `spikes/server_time_mobs.py`, `spikes/test_server_time_mobs.py` |
+
+- **Shared with step 2:** the run's clock (the whole tick), the tick numbering, the warm-up and settling, the clock
+  test, the block order of step 1 (`with` is "rule"), the rows and their columns; the judge imports
+  `server_time.py` for the mean, the clock test and the order. **Own to step 3:** one companion and blocks of 6,000
+  ticks (the scene says how many of each), and a file of its own, because its last four columns mean other things.
+- **Why a judge of its own and not a flag of `server_time_scenes.py`:** that judge's columns, scenes and marks are
+  bound to 25 companions and 1,200 ticks; reading the mob counts into columns called cows and zombies would lie.
+- **Blocks not left out.** A block that fails a guard makes the run invalid; there is no "unrelated to speed" list.
+- **The NeoForge half (Tested in the same run).** `runServerTimeMobs -PserverTime=<1 to 6>` in
+  `spikes/body-neoforge` runs the same scene and plan and writes the same file, which the same judge reads; the
+  order of the blocks and the clock test's rule are in the core (`ServerTimeRules`), used by both runs. Its whole tick is
+  the run's own clock from the start of `ServerTickEvent.Pre` to the end of the last listener of `ServerTickEvent.Post`
+  (the server's own figure is written before `Post` and would leave the companion out, as section 3 says). That is
+  **not** what Paper's `ServerTickEndEvent` figure holds, so the two platforms' figures are never compared as equals; the
+  [results page](epic-0-server-cost-and-mobs-results.md#the-neoforge-half) says what each holds, and the judge names the
+  platform and refuses files of two platforms in one judging.
+
 ## 6. What no result here can tell
 
 - What a played server feels like: real players, a real world, other plugins, what clients must be sent.
