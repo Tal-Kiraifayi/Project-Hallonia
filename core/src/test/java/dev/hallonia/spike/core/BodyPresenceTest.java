@@ -169,6 +169,22 @@ class BodyPresenceTest {
         assertEquals(Optional.empty(), presence.body());
     }
 
+    /** Follow and hold, as typed: a dead companion takes the order and keeps it over the return. */
+    @Test
+    void anOrderIsTakenWhileItIsHereOrDeadAndNotBeforeItCameOrWhileItIsAway() {
+        BodyPresence<FakeBody> presence = presence();
+        assertEquals(Optional.of("Wren is waiting: there is no ground under you they can stand on."),
+                presence.whyNoOrderIsTaken(), "before its first body");
+        presence.arrive(Arrival::aimBesideOwner);
+        assertEquals(Optional.empty(), presence.whyNoOrderIsTaken(), "here");
+        made.getFirst().killed();
+        assertEquals(Optional.empty(), presence.whyNoOrderIsTaken(), "dead");
+        BodyPresence<FakeBody> other = arrived();
+        made.getLast().goneWithItsChunk();
+        assertEquals(Optional.of(DeathLines.tooFarAwayLine("Wren")), other.whyNoOrderIsTaken(),
+                "gone with its chunk, before its own tick has seen it");
+    }
+
     @Test
     void aBodyIsMadeAtFullHealthThenTheChangeIsToldThenLogged() {
         BodyPresence<FakeBody> presence = presence();

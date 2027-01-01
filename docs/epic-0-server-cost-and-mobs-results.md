@@ -72,8 +72,8 @@ rule and without it. The mob type and the place are written in the result. No pa
 proposed at the gate (S0.7.2)."
 
 **Status: Hypothesis. The run is built and has not been run: no number is given here, and none may be given until it has
-been.** Built and rehearsed on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither is measured. The criterion's
-"each platform" is met by the two runs together, and only once both have been run and judged.
+been.** Built and rehearsed on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither is measured.
+The criterion's "each platform" is met by the two runs together, and only once both have been run and judged.
 
 ### What is measured, and where
 
@@ -153,15 +153,16 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
 
 ### The NeoForge half
 
-**Evidence: Hypothesis, no number is given.** One rehearsal ran on a PC on 2027-01-01 (short blocks, code `092df1a7`): in
-every tick 200 mobs were alive and near, the companion was there and the clock test passed. The same scene on the mod
-(`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file, `server-time-mobs.tsv`,
-in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge, and it reads both. What
-is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the seed-free layout, one
-companion in the middle, the reach of 34 blocks, the two sides ("rule": the mod's `HuntCompanionGoal` on every zombie;
-"norule": nothing), the warm-up of one block of each side, the clock test, the four blocks of 6,000 ticks after 100
-to settle, the order of the blocks (`ServerTimeRules.withFirst` in the core, used by both runs), the clock test's rule
-(`ServerTimeRules.clockTestPasses`, the same) and the guards the judge applies to every tick.
+**Evidence: Hypothesis, no number is given.** One rehearsal ran on a PC on 2027-01-01 (short blocks, code `092df1a7`):
+in every tick 200 mobs were alive and near, the companion was there and the clock test passed. The same scene on the mod
+(`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file,
+`server-time-mobs.tsv`, in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge,
+and it reads both. What is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the
+seed-free layout, one companion in the middle, the reach of 34 blocks, the two sides ("rule": the mod's
+`HuntCompanionGoal` on every zombie; "norule": nothing), the warm-up of one block of each side, the clock test, the four
+blocks of 6,000 ticks after 100 to settle, the order of the blocks (`ServerTimeRules.withFirst` in the core, used by
+both runs), the clock test's rule (`ServerTimeRules.clockTestPasses`, the same) and the guards the judge applies to
+every tick.
 
 | | Paper | NeoForge |
 |---|---|---|

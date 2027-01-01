@@ -265,6 +265,20 @@ class BodyPresenceRefusedTest {
         assertEquals(12.0, made.getLast().health(), "the health kept from the unload was not used up by a refusal");
     }
 
+    /** Why there is no body comes before where it is: neither "waiting for ground" nor "too far away". */
+    @Test
+    void anOrderGivenWhileTheBodyIsRefusedIsAnsweredWithThat() {
+        assertEquals(Optional.of(OWNERS_LINE), arrivedRefused().whyNoOrderIsTaken(), "it never came");
+        worldRefuses = false;
+        made.clear();
+        BodyPresence<FakeBody> presence = arrived();
+        worldRefuses = true;
+        made.getFirst().goneWithItsChunk();
+        runTo(presence, tick + 5);
+        assertEquals(Presence.AWAY, presence.presence(), "the scene");
+        assertEquals(Optional.of(OWNERS_LINE), presence.whyNoOrderIsTaken(), "its body went, and the next is refused");
+    }
+
     /** From then on it is the chunk that keeps the companion away, and that is what their owner hears. */
     @Test
     void itsChunkUnloadingWhileRefusedMakesItTooFarAway() {

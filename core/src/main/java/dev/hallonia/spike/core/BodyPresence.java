@@ -229,6 +229,19 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         return refusal.line();
     }
 
+    /**
+     * What their owner is told, each time they give one, when an order to follow or to hold is not taken: that the
+     * companion is too far away or waits for ground, or that the world refuses its body ({@link #refusedLine}). Empty
+     * if the order is taken: also while the companion is dead, who keeps it over the return.
+     */
+    public Optional<String> whyNoOrderIsTaken() {
+        return switch (presence()) {
+            case AWAY -> Optional.of(refusedLine().orElse(DeathLines.tooFarAwayLine(name)));
+            case NOT_ARRIVED -> Optional.of(refusedLine().orElse(Arrival.waitingLine(name)));
+            case HERE, DEAD -> Optional.empty();
+        };
+    }
+
     /** The current body; empty before it has arrived. A new one replaces it each time it returns after dying. */
     public Optional<B> body() {
         return Optional.ofNullable(body);
