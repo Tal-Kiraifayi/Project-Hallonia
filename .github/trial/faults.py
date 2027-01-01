@@ -1,4 +1,4 @@
-# Not counted: planted faults of the limit of calls of an AI's loop (contract N16, branch feat/loop-limit): its three
+# Not counted: planted faults of the limit of calls of an AI's loop (contract N16, branch feat/loop-limit): its four
 # checks on Paper, in one start for each of the runs 1 to 5.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
@@ -11,6 +11,7 @@ LIMIT = "../../core/src/main/java/dev/hallonia/spike/core/loop/CallLimit.java"
 LOOP = "../../core/src/main/java/dev/hallonia/spike/core/loop/Loop.java"
 ENDS = "loop_call_limit_ends_the_loop_at_the_limit_and_not_before"
 HELD = "loop_past_the_call_limit_a_loop_that_does_not_listen_is_held"
+IN_HAND = "loop_call_limit_the_order_for_the_event_in_hand_is_still_served"
 ANEW = "loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
@@ -34,12 +35,17 @@ STARTS = {
             ("A loop is ended one call early", ANEW, 'FAIL', r"the calls of 50 that were ended after the stop"),
         ],
     },
-    # The end is told at once, so a loop that does not listen calls on as fast as it can.
+    # The end is told at once, so a loop that does not listen calls on as fast as it can. And the order for the event
+    # delivered last is refused past the limit: the other check, which the first fault alone leaves as it is.
     'a3': {
         'run': 3,
-        'edits': [(LOOP, "while (left > 0L) {", "while (left > waitLimit.toNanos()) {")],
+        'edits': [
+            (LOOP, "while (left > 0L) {", "while (left > waitLimit.toNanos()) {"),
+            (LOOP, "return found.size() == 1 && found.getFirst().hasInHand(call.eventId());", "return false;"),
+        ],
         'proofs': [
             ("The end is told at once", HELD, 'FAIL', r"wait_for_event was answered after \d+ ms, before the wait timer"),
+            ("The order for the last event is lost", IN_HAND, 'FAIL', r"the outcome of the order for the request"),
         ],
     },
     # A stop and the attach after it go on with the old count.
