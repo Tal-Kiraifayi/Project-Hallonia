@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built in the commits after this page (Hypothesis: no server has run it). Slices 2 to 6 are not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slices 2 to 6 are not built.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 

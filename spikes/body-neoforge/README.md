@@ -203,7 +203,8 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the rest of the
 ## Results
 
 91 checks (89 expected to pass, 2 known gaps) since the six checks of [following and holding](#following-and-holding)
-came. Hypothesis: no server has run the six yet. Before them:
+came, Tested in GitHub run 53068089224
+(5 of 5, 2026-12-31; six planted faults, one for each of the six, were each caught by its check). Before them:
 
 85 checks (83 expected to pass, 2 known gaps) since `presence_waits_while_a_body_is_refused` came (HAL-DEF-34), Tested
 in GitHub run 52863922823 (5 of 5, 2026-12-30). Before it:
@@ -369,12 +370,12 @@ The first slice of [the body on NeoForge](../../docs/neoforge-body-design.md). T
 
 | Check | Result | What it asserts |
 |---|---|---|
-| `follow_a_walked_owner_rests_near_them` | Not run | The owner walks 20 blocks at a walking player's pace, past Ranger, and stops: 120 ticks later Ranger has been still for the last 20 or more, between 1.5 and 3.0 blocks from them |
-| `follow_jumps_a_step` | Not run | The owner goes up a one-block step: within 150 ticks Ranger stands on it within 3 blocks of them, jumped at least once, never went round and told nothing |
-| `follow_round_fenced_yard` | Not run | The owner goes into a fenced yard whose gap is on the far side: within 300 ticks Ranger stands within 3 blocks of them, and 20 ticks later is in the yard within 3.5 blocks; went round, never jumped and told nothing |
-| `follow_no_way_waits` | Not run | Fenced in with the owner off: the owner is told once, word for word with the block Ranger waits in, and Ranger moves less than 0.3 blocks. A fence taken out: they come within 200 ticks. Fenced in again: told and logged a second time. No jump throughout |
-| `session_hold_stays_at_its_post` | Not run | On hold with the owner 12 blocks off for 100 ticks: moved less than 0.5 blocks, told nothing. On follow they come within 150 ticks |
-| `session_lets_the_body_go_when_following_throws` | Not run | While walking, every ask of the owner throws for 30 ticks: Ranger's input is 0 after each of them and they move at most 0.5 blocks. The throwing over, they come within 150 ticks |
+| `follow_a_walked_owner_rests_near_them` | Tested, run 53068089224 | The owner walks 20 blocks at a walking player's pace, past Ranger, and stops: 120 ticks later Ranger has been still for the last 20 or more, between 1.5 and 3.0 blocks from them |
+| `follow_jumps_a_step` | Tested, run 53068089224 | The owner goes up a one-block step: within 150 ticks Ranger stands on it within 3 blocks of them, jumped at least once, never went round and told nothing |
+| `follow_round_fenced_yard` | Tested, run 53068089224 | The owner goes into a fenced yard whose gap is on the far side: within 300 ticks Ranger stands within 3 blocks of them, and 20 ticks later is in the yard within 3.5 blocks; went round, never jumped and told nothing |
+| `follow_no_way_waits` | Tested, run 53068089224 | Fenced in with the owner off: the owner is told once, word for word with the block Ranger waits in, and Ranger moves less than 0.3 blocks. A fence taken out: they come within 200 ticks. Fenced in again: told and logged a second time. No jump throughout |
+| `session_hold_stays_at_its_post` | Tested, run 53068089224 | On hold with the owner 12 blocks off for 100 ticks: moved less than 0.5 blocks, told nothing. On follow they come within 150 ticks |
+| `session_lets_the_body_go_when_following_throws` | Tested, run 53068089224 | While walking, every ask of the owner throws for 30 ticks: Ranger's input is 0 after each of them and they move at most 0.5 blocks. The throwing over, they come within 150 ticks |
 
 ### Movement
 

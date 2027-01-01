@@ -178,7 +178,7 @@ final class FollowChecks {
      * after, the companion comes to rest, still for the last 20 of them, between 1.5 and 3.0 blocks from its owner.
      *
      * @platform.neoforge walked-owner: The owner is a place the check moves; the floor's friction under them is read
-     *     with Block#getFriction. Hypothesis until a server run.
+     *     with Block#getFriction. Tested headless (GitHub run 53068089224).
      */
     private static final class FollowsAWalkedOwner extends Following {
         private static final int START_DX = -11;
