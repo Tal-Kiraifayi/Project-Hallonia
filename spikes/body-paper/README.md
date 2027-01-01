@@ -648,6 +648,17 @@ asks no cube for its attack damage; the check then failed.
 Four checks more, the `dispenser_armour_` ones (HAL-DEF-42; [armour from a dispenser](#armour-from-a-dispenser)): 826 in
 all, 822 expected to pass, the same 4 known gaps. Tested: GitHub run 53103259403 on 5f74cac9 (server run 176), all five
 Paper passes.
+Two checks more, the HAL-DEF-12 ones (`gather_walks_round_a_block_only_the_body_side_meets`,
+`gather_walks_on_to_a_drop_lying_lower_than_the_pickup_reaches`; issue #215): 828 in all, 824 expected to pass, the
+same 4 known gaps. Hypothesis: not run yet. Case 2 of the issue (two solid columns at a corner, exact diagonal) has a unit test
+(`StraightWayTest`) and no server check: without the mend the body's first step off the exact line asks one of the two
+columns, so a server scene would end alike with and without it. Planted faults to show them red:
+- In `core/.../core/StraightWay.java`, `isClosedBySomethingSolid`: replace `return alongOneLine(terrain, start,
+  fromX + acrossX,` by `return false && alongOneLine(terrain, start, fromX + acrossX,`. Check 1 then reads "gave up on
+  a drop: 1 time(s); walks round: 0", and the give-up line names the STONE the body is pressed against.
+- In `errand/TreeDrops.java`, `isLowerThanThePickupReaches`: replace `return drop.getY() < worker.body()` by
+  `return false && drop.getY() < worker.body()`. Check 2 then reads "gave up on a drop: 1 time(s)" with walks round: 1
+  and the body higher than the drop by 1.00.
 
 | Check | What it shows |
 |---|---|
@@ -1720,6 +1731,8 @@ Not run in these checks: a click on the request screen. A trade view needs a pla
 | `gather_follow_in_a_walk_round_comes_to_the_owner` | The drop put behind the trunk in a pocket walled two high, so the walk round finds no way; the owner's follow order on that tick: the errand is set aside, they come to their owner and do not say they cannot find a way to them. Failed before the way round was forgotten on a pause |
 | `gather_breaks_a_leaf_only_the_body_side_meets` | A grown leaf at head height in the column ahead that only the body's side meets: the body's middle 0.2 from its column's edge, room in the pack for one more log, that log's drop 3 blocks straight ahead, and a second leaf 0.5 beyond the body's other side. They break the first leaf, pick the drop up, give up on nothing, and the second leaf and the tree's other logs stand. Each leaf has a spruce log on top of it so that it does not decay. Tested: passed in two full runs on 2026-12-26 with the mend; without the mend the drop was given up after 80 ticks and the line named the oak leaves the body was pressed against (HAL-DEF-13, issue #224). It proves the mechanism only; that this is the cause of the losses on the grown tree stays a Hypothesis |
 | `gather_straight_way_reads_no_unloaded_chunk_and_loads_none` | The straight way's question to a drop, whether a cell is closed by something solid, called directly for a cell over a held floor 400 blocks off, once its chunk has been let go and has unloaded: it answers closed and the chunk is still not loaded; held again and loaded, the same cell answers open. Staged as `demo_join_search_reads_no_unloaded_chunk_and_loads_none` is. Failed before the fix: it answered closed, but reading the cell's block had loaded the chunk |
+| `gather_walks_round_a_block_only_the_body_side_meets` | A solid block two high in the column ahead that only the body's side meets (the body's middle 0.2 from its column's edge), room in the pack for one more log, its drop 3 blocks straight ahead: one walk round, the drop picked up, nothing given up (HAL-DEF-12 case 3, issue #215). Hypothesis: not run. Expected red without the mend: the way counts as open, the body stands against the block, and the drop is given up after 80 ticks |
+| `gather_walks_on_to_a_drop_lying_lower_than_the_pickup_reaches` | The body on stone one block high, a pillar two high in its way, the drop on the floor one block below the stone: one walk round over the stone, a step down to the drop, picked up, nothing given up (HAL-DEF-12 case 1, issue #215). Hypothesis: not run. Expected red without the mend: the walk round stops within 1.225 across on the stone, out of the pickup's vertical reach, and the drop is given up after 80 ticks |
 | `gather_no_log_while_a_drop_falls` | Room for exactly 2 logs, the first log's drop put by the check into a walled pocket: that drop given up and reported, no log started while the third log's drop was falling, 2 logs picked up, 1 of 4 left standing, "pack full; 2 logs gathered, 1 left lying" |
 | `gather_stops_pack_full_tree_down` | Room for exactly the 2 logs of a 2-log oak and none for a sapling: felled, both logs picked up, no leaf broken, no wait for a sapling, "pack full; 2 logs gathered" |
 | `gather_gives_up_a_drop_that_never_lands` | Room for exactly 1 log, the first log's drop held still in the air by the check: after the 2-second wait it gave that drop up and said so, cut the second log into the room left, picked it up, "pack full; 1 log gathered, 1 left lying" |
