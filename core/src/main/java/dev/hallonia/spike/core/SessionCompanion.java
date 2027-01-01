@@ -12,8 +12,9 @@ import java.util.function.Supplier;
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
  * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}), and fights once it
- * was given its part in that ({@link #fights}). It does not carry a pack or eat, so it may always sprint, and a strike
- * costs it nothing; it answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's home, or
+ * was given its part in that ({@link #fights}), and wears what its pack holds once it was given one ({@link #carries}).
+ * It does not eat, so it may always sprint, and a strike costs it nothing; it answers no command. Killed, it comes back
+ * by itself ({@link Respawn}): at its owner's home, or
  * beside an owner who is away from it. Until then the dead body stays referenced and its id held, and the next body is
  * made only once that one is taken out, so there are never two; the owner's leaving, a throw that takes the companion
  * out and the server's stop end the return. A companion whose tick keeps throwing is given a new body where it
@@ -44,6 +45,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     private FightingBody<Foe> fighter = FightingBody.seeingNobody();
     private Consumer<B> cubesTouch = body -> {
     };
+    private Carried<B> carried = Carried.nothing();
     /** Finds what it fights now: nothing, and nobody is asked, until it has its part in fights. */
     private Supplier<Optional<Foe>> looksRound = Optional::empty;
 
@@ -79,7 +81,8 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
      * @param log where each line goes, whole
      * @return a maker that can also replace a companion ({@link MemberMaker#makeInPlaceOf}): the new one stands where
      *     the old one stood, with its health, goes on with its trouble and its order, and has what the platform does
-     *     with a new body done for it ({@code onBodyMade}), which for this companion is all there is to hand over
+     *     with a new body done for it ({@code onBodyMade}). Its pack is not handed over: that is its owner's, and the
+     *     new one is given it as any companion is ({@link #carries})
      */
     public static <O extends Owner, B extends BodyLife & BodyPose & SteeredBody>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
@@ -129,8 +132,9 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     /**
      * Its part of a server tick: the body is let go of the last tick's walking ({@link Steering#letGo}); the presence,
      * every tick; then, only with a live body for the rest of the tick, the fight's cooldown and the touch of cubes,
-     * which can kill it; then a fight if something is after them or their owner, otherwise following or holding, and
-     * last the pose, each as a part ({@link TickParts}), in the order Paper's companion has them. A missing or dead
+     * which can kill it; then what its owner changed in the worn and held slots is put on; then a fight if something is
+     * after them or their owner, otherwise following or holding, and last the pose, each as a part
+     * ({@link TickParts}), in the order Paper's companion has them. A missing or dead
      * body is neither walked nor posed. Asleep is always false: the session's companion does not sleep. The presence
      * is not counted, as on Paper: there may be no body. A tick in which a part threw counts one toward
      * a new body, a clean one counts clean ({@link BodyReset}); what a part threw leaves the tick all the same, for
@@ -148,6 +152,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         parts.run(fight::coolDown);
         parts.run(() -> presence.body().ifPresent(cubesTouch));
         if (livingBody().isPresent()) {
+            parts.run(() -> presence.body().ifPresent(carried::dress));
             boolean fighting = fightOrFollow(parts);
             parts.run(() -> presence.body().ifPresent(body -> posture.update(body, fighting, steering.isWalking())));
         }
@@ -205,9 +210,9 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         }
     }
 
-    /** Nothing: the session's companion has no screens. */
     @Override
     public void startsToLeave() {
+        carried.shuts();
     }
 
     /**
@@ -223,13 +228,15 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         return out;
     }
 
-    /** Nothing: the next tick makes its body. */
+    /** The next tick makes its body. */
     @Override
     public void comesBack() {
+        carried.opens();
     }
 
     @Override
     public void remove() {
+        carried.shuts();
         presence.remove(body -> {
             if (steering != null) {
                 steering.letGo();
@@ -286,6 +293,12 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         presence.body().ifPresent(body -> fighter = asFighter.apply(body));
     }
 
+    /** From now on it wears and holds what this pack has in its worn slots, its present body at once. */
+    public void carries(Carried<B> pack) {
+        carried = pack;
+        presence.body().ifPresent(pack::dress);
+    }
+
     /** The mob it is fighting now, if any: for the checks. */
     public Optional<Foe> opponent() {
         return fight.opponent();
@@ -316,8 +329,8 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
         }
 
         /**
-         * A new steering and a fight with nobody yet, then the platform's part, in that order, so that a platform that
-         * throws leaves a companion that can walk. That throw is not caught here.
+         * A new steering and a fight with nobody yet, then the platform's part and what it wears, in that order, so that
+         * a platform that throws leaves a companion that can walk. That throw is not caught here.
          */
         @Override
         public void bodyMade(B body) {
@@ -326,6 +339,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
             fight.forgetOpponent();
             fighter = fighterOf.apply(body);
             onBodyMade.accept(body);
+            carried.dress(body);
         }
 
         /** Nothing: the tick that remakes it has let it go, and if it is kept, the next one does. */
