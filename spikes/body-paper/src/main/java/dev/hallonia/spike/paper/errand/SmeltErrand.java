@@ -246,10 +246,10 @@ public final class SmeltErrand implements Errand {
         }
         Optional<Smelting> now = book.smeltingInto(wanted);
         ItemStack inInput = slots.getSmelting();
-        if (SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()))) {
-            return stopForARemovedRecipe(worker, slots, store);
+        if (SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()),
+                smelting.accepts())) {
+            return stopForARemovedRecipe(worker, slots, store, now.isEmpty());
         }
-        smelting = now.get();
         boolean cooking = !Items.isNothing(slots.getSmelting());
         if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
             return finish(worker);
@@ -402,9 +402,12 @@ public final class SmeltErrand implements Errand {
      * more. What has not been cooked comes back as it does with no fuel
      * left, and the errand ends as one for which no recipe smelts into the item does, at once.
      */
-    private boolean stopForARemovedRecipe(Worker worker, FurnaceInventory slots, PackStore store) {
+    private boolean stopForARemovedRecipe(Worker worker, FurnaceInventory slots, PackStore store, boolean noneLeft) {
         takeBackWhatIsNotCooked(worker, slots, store);
-        return refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace");
+        // With another recipe left, "nothing smelts into it" would be untrue: the existing "in use" ending is the
+        // closest true one (the furnace holds what no recipe for this item takes any more).
+        return noneLeft ? refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace")
+                : refuse(worker, Ending.FURNACE_IN_USE, "the furnace is in use for something else");
     }
 
     /** With nothing left to burn, what has not been cooked comes back to the pack. */

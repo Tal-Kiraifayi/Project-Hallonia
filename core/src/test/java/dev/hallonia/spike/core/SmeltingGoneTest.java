@@ -15,22 +15,27 @@ class SmeltingGoneTest {
 
     @Test
     void endsWhenNoRecipeMakesTheItemAnyMore() {
-        assertTrue(SmeltingGone.hasEnded(Optional.empty(), "oak_log"));
-        assertTrue(SmeltingGone.hasEnded(Optional.empty(), null));
+        assertTrue(SmeltingGone.hasEnded(Optional.empty(), "oak_log", Set.of("oak_log")));
+        assertTrue(SmeltingGone.hasEnded(Optional.empty(), null, Set.of("oak_log")));
     }
 
     @Test
     void endsWhenAnotherRecipeRemainsButNotForTheInputInTheFurnace() {
-        assertTrue(SmeltingGone.hasEnded(charcoalFrom("birch_log"), "oak_log"));
+        assertTrue(SmeltingGone.hasEnded(charcoalFrom("birch_log"), "oak_log", Set.of("oak_log")));
     }
 
     @Test
     void goesOnWhileARecipeTakesTheInput() {
-        assertFalse(SmeltingGone.hasEnded(charcoalFrom("oak_log", "birch_log"), "oak_log"));
+        assertFalse(SmeltingGone.hasEnded(charcoalFrom("oak_log", "birch_log"), "oak_log", Set.of("oak_log")));
     }
 
     @Test
     void goesOnWithAnEmptyInputSlotWhileARecipeRemains() {
-        assertFalse(SmeltingGone.hasEnded(charcoalFrom("birch_log"), null));
+        assertFalse(SmeltingGone.hasEnded(charcoalFrom("birch_log"), null, Set.of("oak_log")));
+    }
+
+    @Test
+    void anInputSomeoneElseAddedNeverEndsIt() {
+        assertFalse(SmeltingGone.hasEnded(charcoalFrom("oak_log"), "raw_iron", Set.of("oak_log")));
     }
 }
