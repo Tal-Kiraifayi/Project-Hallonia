@@ -865,7 +865,7 @@ final class HungerChecks {
                 keptWhileWell = timesSaid("eating") == 0;
                 body().setHealth(HURT_HEALTH);
             }
-            firstMeal = firstMeal == null ? fresh.stream().filter(line -> line.startsWith("eating")).findFirst().orElse(null) : firstMeal;
+            firstMeal = firstMeal == null ? fresh.stream().filter(line -> line.startsWith(dev.hallonia.spike.core.Meal.EATING_PREFIX)).findFirst().orElse(null) : firstMeal;
             mealBegan = mealBegan < 0 && heard(fresh, "eating golden_apple") ? tick : mealBegan;
             if (ateAt < 0 && heard(fresh, "ate golden_apple")) {
                 ateAt = tick;
@@ -1638,7 +1638,7 @@ final class HungerChecks {
         }
 
         private Outcome judge() {
-            boolean ate = said.stream().anyMatch(line -> line.startsWith("ate golden_apple"));
+            boolean ate = said.stream().anyMatch(line -> line.startsWith(dev.hallonia.spike.core.Meal.ATE_PREFIX + "golden_apple"));
             boolean stopped = said.contains("stopped eating");
             boolean buffed = body.hasPotionEffect(PotionEffectType.REGENERATION);
             String detail = Checks.fmt("%d apples at the start, %d in the pack while it ate; cut short %d ticks into the meal;"

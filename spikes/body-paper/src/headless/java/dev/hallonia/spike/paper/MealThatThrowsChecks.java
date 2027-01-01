@@ -112,7 +112,7 @@ final class MealThatThrowsChecks {
             // The line a meal says when it ends throws, once.
             meal = new Meal(pack, hunger, line -> {
                 said.add(line);
-                if (line.startsWith("ate ") && threw == 0) {
+                if (line.startsWith(dev.hallonia.spike.core.Meal.ATE_PREFIX) && threw == 0) {
                     throw new IllegalStateException(STAGED);
                 }
             }, "Ranger", said::add);
@@ -139,7 +139,7 @@ final class MealThatThrowsChecks {
             int stews = inPack(pack, Material.MUSHROOM_STEW);
             boolean handsRight = handsAsThePackSays(body, pack);
             boolean stewInHand = body.getEquipment().getItemInMainHand().getType() == Material.MUSHROOM_STEW;
-            long ateLines = said.stream().filter(line -> line.startsWith("ate ")).count();
+            long ateLines = said.stream().filter(line -> line.startsWith(dev.hallonia.spike.core.Meal.ATE_PREFIX)).count();
             String detail = Checks.fmt("the end threw %d time(s); %d ticks later: %d bowl(s) in the pack, %d stew(s)"
                             + " in the pack, stew in the hand %b, food %d (was %d, a stew gives 6), still eating %b,"
                             + " hands as the pack says %b; 'ate' lines %d; log: %s",
@@ -227,7 +227,7 @@ final class MealThatThrowsChecks {
                 return stageTheTrouble();
             }
             ask(real);
-            if (said.stream().noneMatch(line -> line.startsWith("ate bread"))) {
+            if (said.stream().noneMatch(line -> line.startsWith(dev.hallonia.spike.core.Meal.ATE_PREFIX + "bread"))) {
                 return null;
             }
             long toldLines = told.size();
@@ -254,7 +254,7 @@ final class MealThatThrowsChecks {
             boolean handsRight = handsAsThePackSays(real, pack);
             boolean eating = meal.isEating();
             int startsAtTheLimit = starts;
-            long restLines = said.stream().filter(line -> line.startsWith("meal resting")).count();
+            long restLines = said.stream().filter(line -> line.startsWith(dev.hallonia.spike.core.Meal.RESTING_PREFIX)).count();
             int toldAtTheLimit = told.size();
             boolean quiet = true;
             for (int rest = 0; rest < MealTrouble.MEAL_REST_TICKS; rest++) {

@@ -67,6 +67,10 @@ import org.bukkit.inventory.ItemStack;
  * a drop can go round, {@link TreeDrops}); it does not check that it can see a block before breaking it.
  */
 public final class GatherWood implements Errand {
+    /** Log lines start with these; the headless checks match by them. */
+    public static final String GOING_TO_THE_PREFIX = "going to the ";
+    public static final String REPLANTED_PREFIX = "replanted ";
+
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     public enum Stop {
         COUNT_REACHED("count reached", "they have the logs you asked for"),
@@ -238,7 +242,7 @@ public final class GatherWood implements Errand {
         }
         hands.newTree(tree);
         felling.newTree();
-        worker.say().accept("going to the " + tree.describe());
+        worker.say().accept(GOING_TO_THE_PREFIX + tree.describe());
         walk = new WalkToSpot(tree.standPoint(), Tree.STAND_DISTANCE, leaves);
         go(Step.APPROACH);
         return true;
@@ -447,7 +451,7 @@ public final class GatherWood implements Errand {
             case PROTECTED, OWNER_AWAY -> "not allowed to replant where the trunk stood";
             case CANCELLED -> "set aside before it replanted";
             case SEED_SPENT -> "another plugin changed the " + name + " as it was planted";
-            case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
+            case PLANTED -> REPLANTED_PREFIX + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
         if (planted == Planting.Result.NOTHING_TO_PLANT) {
             notesForOwner.add(couldNotReplant(worker));
