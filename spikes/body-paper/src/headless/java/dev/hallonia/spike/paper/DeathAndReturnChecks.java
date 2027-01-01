@@ -182,7 +182,7 @@ final class DeathAndReturnChecks {
      * {@code /companion hunger} typed by a stand-in player on tick 25, while Ranger is dead and their countdown runs: the
      * line that player is sent says they are away until they return, in place of their food and health. Typed again once
      * they are back at their owner's bed, the line sent begins with them fed as a respawned player: food 20 of 20,
-     * saturation 5.0 ({@link Respawn}). Both are read from the lines that player was sent (SES-13, lines 4 and 5, by
+     * saturation 5.0 (WorldReturn). Both are read from the lines that player was sent (SES-13, lines 4 and 5, by
      * decision 9). The stand-in joins a demo of the check's own, having slept in a bed beside where they stand, so Ranger
      * is made by that join, as a player finds them, and comes back there; the kill sets their body's health to 0, on tick
      * 5 as in the other checks here. Their food is set directly to 16 before the kill: below full, but too high for them

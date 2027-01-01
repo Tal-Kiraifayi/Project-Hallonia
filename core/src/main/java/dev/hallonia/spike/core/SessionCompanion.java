@@ -11,10 +11,12 @@ import java.util.function.LongSupplier;
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, following its owner or holding its post ({@link Stance}), round what is in the way, and the pose that follows
  * its owner's sneaking. It opens doors once it was given its part in them ({@link #opensDoors}). It does not fight,
- * carry a pack or eat, so it may always sprint; it answers no command, and it does not come back after a death: a dead
- * companion stays gone until their owner leaves and joins again, the dead body referenced and its id held until the
- * owner leaves, a throw takes the companion out, or the server stops. A companion whose tick keeps throwing is given a
- * new body where it stands, and if that does not help, a new companion takes its place ({@link BodyReset}).
+ * carry a pack or eat, so it may always sprint; it answers no command. Killed, it comes back by itself
+ * ({@link Respawn}): at its owner's home, or beside an owner who is away from it. Until then the dead body stays
+ * referenced and its id held, and the next body is made only once that one is taken out, so there are never two; the
+ * owner's leaving, a throw that takes the companion out and the server's stop end the return. A companion whose tick
+ * keeps throwing is given a new body where it stands, and if that does not help, a new companion takes its place
+ * ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
@@ -36,16 +38,21 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     };
 
     private SessionCompanion(String name, Owner owner, Ground ground, WayTurns turns, BodyMaker<B> maker,
-            Consumer<B> onBodyMade, Consumer<String> say, BodyTrouble trouble) {
+            Consumer<B> onBodyMade, ReturnWorld returnWorld, Consumer<String> say, BodyTrouble trouble) {
         this.say = say;
         this.owner = owner;
         this.stance = new Stance(owner);
         this.noWay = new NoWayNotice(name, owner, say);
         this.presence = new BodyPresence<>(name, owner, ground, maker, say,
-                new BodyChangesHere(ground, turns, onBodyMade), made -> new NoDeathReturn());
+                new BodyChangesHere(ground, turns, onBodyMade), made -> new Respawn(name, owner, returnWorld, ground,
+                        say, made::letGo, made::spawnBodyAsAsked, SessionCompanion::nothingToFeed));
         this.posture = new Posture(owner, () -> false, say);
         this.trouble = trouble;
         this.reset = new BodyReset<>(name, presence, owner, say, trouble, () -> asksToBeReplaced = true);
+    }
+
+    /** What coming back after a death means for the rest of it: nothing, as it has no hunger and no pack yet. */
+    private static void nothingToFeed() {
     }
 
     /**
@@ -57,6 +64,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
      * @param turns the server's, shared by every companion's search for a way
      * @param onBodyMade what the platform does with each new body, called once for each body made, with that body: the
      *     first, one at a kept place, and one made again after a body went with its chunk
+     * @param returnWorld what a dead companion's return asks of the game, for the owner in this seat
      * @param log where each line goes, whole
      * @return a maker that can also replace a companion ({@link MemberMaker#makeInPlaceOf}): the new one stands where
      *     the old one stood, with its health, goes on with its trouble and its order, and has what the platform does
@@ -65,20 +73,20 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     public static <O extends Owner, B extends BodyLife & BodyPose & SteeredBody>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
             Function<String, ? extends BodyMaker<B>> bodies, Ground ground, WayTurns turns, Consumer<B> onBodyMade,
-            Consumer<String> log) {
+            Function<OwnerSeat<O>, ReturnWorld> returnWorld, Consumer<String> log) {
         Consumer<String> say = event -> log.accept(words.line(event));
         return new MemberMaker<>() {
             @Override
             public SessionCompanion<B> make(OwnerSeat<O> owner) {
                 return new SessionCompanion<>(words.name(), owner, ground, turns, bodies.apply(words.name()),
-                        onBodyMade, say, new BodyTrouble());
+                        onBodyMade, returnWorld.apply(owner), say, new BodyTrouble());
             }
 
             @Override
             public Optional<Replacement<SessionCompanion<B>>> makeInPlaceOf(OwnerSeat<O> owner,
                     SessionCompanion<B> old) {
                 SessionCompanion<B> next = new SessionCompanion<>(words.name(), owner, ground, turns,
-                        bodies.apply(words.name()), onBodyMade, say, old.trouble);
+                        bodies.apply(words.name()), onBodyMade, returnWorld.apply(owner), say, old.trouble);
                 if (!next.presence.takeThePlaceOf(old.presence, () -> next.stance.obeyed(old.stance.order()))) {
                     return Optional.empty();
                 }
@@ -270,26 +278,11 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
             }
         }
 
+        /** A death ends the trouble of its tick, as Paper's companion has it; there is nothing else to drop yet. */
         @Override
         public void lettingGo(B body) {
-        }
-    }
-
-    /** No return after a death in the session yet: it is never under way. */
-    private static final class NoDeathReturn implements BodyPresence.DeathReturn {
-        @Override
-        public void tick() {
-        }
-
-        @Override
-        public boolean isUnderway() {
-            return false;
-        }
-
-        /** Nothing in the session asks it: the session has no come command. */
-        @Override
-        public String comeLine() {
-            throw new IllegalStateException("Nothing asks this session for the come line: it has no come command");
+            reset.startOver();
+            asksToBeReplaced = false;
         }
     }
 }

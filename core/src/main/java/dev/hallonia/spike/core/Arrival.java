@@ -23,8 +23,8 @@ import java.util.function.Supplier;
  *       blocks of their owner and the owner was away for less than the expiry; beside their owner; the nearest
  *       standing place within 16 blocks of them. A place found is taken only if it is within 16 blocks of where the
  *       owner is at that try.</li>
- *   <li>Coming back after dying: where the adapter's home try says ({@link #aimAt}): the owner's respawn point or
- *       the world's spawn.</li>
+ *   <li>Coming back after dying: where the home try says ({@link HomeArrival}, {@link #aimAt}): the owner's respawn
+ *       point or the world's spawn, or beside an owner who is away from home.</li>
  *   <li>Its body unloaded with its chunk: where it stood, once that chunk is loaded again. Nothing is said: it
  *       has not gone anywhere.</li>
  * </ul>
@@ -128,8 +128,8 @@ public final class Arrival {
     }
 
     /**
-     * The next body goes where the adapter's own try says, asked afresh at each try: the adapter's home try after a
-     * death (the owner's respawn point or the world's spawn), whose lines come from {@link #waitingAt}.
+     * The next body goes where this try says, asked afresh at each try: the home try after a death
+     * ({@link HomeArrival}), whose lines come from {@link #waitingAt}.
      */
     public void aimAt(Supplier<Attempt> tries) {
         aim = tries;

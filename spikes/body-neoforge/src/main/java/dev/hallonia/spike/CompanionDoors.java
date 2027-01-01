@@ -1,7 +1,6 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.OpenedDoors;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ServerDoors;
@@ -34,7 +33,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  *     its owner may not open is left alone. Tested headless by follow_leaves_a_cancelled_door_shut (GitHub run
  *     53077029701): a refused door was asked about once in 300 ticks.
  */
-final class CompanionDoors implements SessionListener<Owner, SessionCompanion<MannequinBody>> {
+final class CompanionDoors implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final Supplier<MinecraftServer> server;
     /** The player with this id, while they are online. */
     private final Function<UUID, Optional<ServerPlayer>> players;
@@ -50,7 +49,7 @@ final class CompanionDoors implements SessionListener<Owner, SessionCompanion<Ma
     }
 
     @Override
-    public void made(UUID ownerId, SessionCompanion<MannequinBody> companion, OwnerSeat<Owner> owner, Made how) {
+    public void made(UUID ownerId, SessionCompanion<MannequinBody> companion, OwnerSeat<ModOwner> owner, Made how) {
         companions.put(ownerId, companion);
         companion.opensDoors(doors.forOneOf(new LevelDoors(server, () -> players.apply(ownerId), log)),
                 () -> server.get().getTickCount());

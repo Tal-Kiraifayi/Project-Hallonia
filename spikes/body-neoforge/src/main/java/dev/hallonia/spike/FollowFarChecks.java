@@ -4,7 +4,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import java.util.List;
@@ -150,7 +149,7 @@ final class FollowFarChecks {
         private static final int VERDICT_AFTER = 220;
         private final UUID id = idOf("unloaded as their owner went");
         private final KeptPlaceChecks.SetBlocks blocks = new KeptPlaceChecks.SetBlocks();
-        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+        private CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         private CheckOwner owner;
         private MannequinBody body;
         private ChunkPos floor;

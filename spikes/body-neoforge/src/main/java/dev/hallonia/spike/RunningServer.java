@@ -3,7 +3,9 @@ package dev.hallonia.spike;
 import dev.hallonia.spike.core.Doors;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.ReturnWorld;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.core.WayTurns;
@@ -51,6 +53,11 @@ final class RunningServer {
                 new LevelGround(server()).loadChunkAt(at);
             }
         };
+    }
+
+    /** What the return of this owner's dead companion asks; made as their companion is, with the server running. */
+    static ReturnWorld returnFor(OwnerSeat<ModOwner> owner) {
+        return new LevelReturn(server(), owner);
     }
 
     /**

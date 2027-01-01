@@ -118,6 +118,8 @@ final class Checks {
         // The doors and gates on the way, each in its own arena, last for the same reason.
         checks.add(new WayTerrainRuleChecks.OpenedWoodenDoorIsAWay());
         checks.addAll(DoorChecks.all(held));
+        // Killed and back again, each in its own arena, last for the same reason.
+        checks.addAll(ReturnChecks.all(held));
         return List.copyOf(checks);
     }
 

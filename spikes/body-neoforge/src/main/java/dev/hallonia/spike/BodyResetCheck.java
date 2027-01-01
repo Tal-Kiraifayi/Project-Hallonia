@@ -6,7 +6,6 @@ import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
@@ -42,7 +41,7 @@ final class BodyResetCheck extends SessionCheck {
     private static final String REPLACED_LOGGED = LINE + CompanionSession.REPLACED_LINE;
     private static final String NOT_REPLACED_LOGGED = LINE + CompanionSession.NOT_REPLACED_LINE;
     private final UUID id = idOf("body reset");
-    private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+    private CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
     private CheckOwner owner;
     private MannequinBody first;
     private MannequinBody second;

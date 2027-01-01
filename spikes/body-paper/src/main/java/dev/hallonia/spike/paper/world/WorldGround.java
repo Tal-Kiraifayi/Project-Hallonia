@@ -15,10 +15,10 @@ import org.bukkit.World;
  * {@link BlockTerrain} made fresh at each ask, as the blocks change between asks.
  *
  * @platform.paper home-world-loaded: Bukkit#getWorld(String) is null for a name with no loaded world, so such a world
- *     gives no terrain and no loaded chunk; nothing is loaded to look. The home try after a death (HomeArrival) still
- *     tests Location#isWorldLoaded first. A kept place and where a body stood reach terrainOf or isChunkLoadedAt with
- *     a world that is not loaded and get the empty answer: no place, and the body waits, nothing thrown and nothing
- *     loaded. Not staged on a server; the core's unit tests hold the rules that ask it:
+ *     gives no terrain and no loaded chunk; nothing is loaded to look. A home after a death is tested by
+ *     Location#isWorldLoaded first (WorldReturn). A kept place and where a body stood reach terrainOf or
+ *     isChunkLoadedAt with a world that is not loaded and get the empty answer: no place, and the body waits, nothing
+ *     thrown and nothing loaded. Not staged on a server; the core's unit tests hold the rules that ask it:
  *     StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing,
  *     ArrivalTest.whereItStoodInAWorldNotLoadedWaits and
  *     BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing.

@@ -579,8 +579,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
-     * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn, or beside
-     * the owner when they are away from home).
+     * It comes back where {@code home} tries: the home try (the owner's respawn point or the world's spawn, or beside
+     * the owner when they are away from home, {@link HomeArrival}).
      * A death ends any run of suspect losses, with nothing said. What it was doing that would not stop is logged, and
      * the rest of its death goes on as ever: where it comes back, and what its owner is told.
      */
