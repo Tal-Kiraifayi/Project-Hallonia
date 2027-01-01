@@ -124,6 +124,9 @@ STARTS = {
         'edits': [
             (SERVER_DOORS, "        opened.tick(companions);\n", ""),
             (ON_THE_WAY, "FORBIDDEN_FOR_TICKS = 6_000;", "FORBIDDEN_FOR_TICKS = 60;"),
+            # A gate over water (#538).
+            (BLOCK_TERRAIN, "return under.getType() == Material.WATER || holdingTop(under) >= FLOOR_UNDER_A_GATE;",
+             "return holdingTop(under) >= FLOOR_UNDER_A_GATE;"),
         ],
         'proofs': [
             ("No door is closed behind anybody", 'follow_opens_a_door_its_owner_may_use', 'FAIL',
@@ -132,6 +135,8 @@ STARTS = {
              r'^timed out; .*the door opened 1 and shut 0 times'),
             ("A refused door is asked about again after three seconds", 'follow_leaves_a_cancelled_door_shut', 'FAIL',
              r'questions: 0 allowed, ([2-9]|\d\d+) refused'),
+            ("A gate over water is read as a wall again", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
+             r'a gate over water, floating in the water: not stood in'),
         ],
     },
     'd25': {
@@ -139,13 +144,12 @@ STARTS = {
         'edits': [
             (ASKED, "item == Material.GOLDEN_SHOVEL ||", "item == Material.GOLDEN_SHOVEL || item == Material.STICK ||"),
             (WORLD_DOORS, "places.canBeAskedAbout(door) && places.mayGoOnUsing(door)", "places.canBeAskedAbout(door)"),
-            (STEERING, "        rules.askDoorsAgain();\n", ""),
+            (STEERING, "        wayRound.askDoorsAgain();\n", ""),
             (WORLD_DOORS, "gate.setFacing(walking);", "gate.setFacing(gate.getFacing());"),
             (SERVER_DOORS, "if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {",
              "if (event.getAction() == Action.LEFT_CLICK_BLOCK) {"),
             (WORLD_DOORS, "? Space.TAKEN : Space.FREE;", "? Space.FREE : Space.FREE;"),
-            (BLOCK_TERRAIN, "\n                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >="
-             " FLOOR_UNDER_A_GATE));", ");"),
+            (BLOCK_TERRAIN, "\n                .filter(door -> isFloorUnderAGate(door.lower().getRelative(0, -1, 0))));", ");"),
             (WORLD_DOORS, "        block.setBlockData(moved, true);\n",
              "        block.setBlockData(moved, true);\n"
              "        for (BlockFace side : open ? List.of(BlockFace.NORTH, BlockFace.SOUTH) : List.<BlockFace>of()) {\n"

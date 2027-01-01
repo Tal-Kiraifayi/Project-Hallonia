@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The companion follows its owner on NeoForge (#537), at 9f03b689d0cba17eda27b73a5c11bc71db063baa. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 9f03b689d0cba17eda27b73a5c11bc71db063baa
+  # A companion passes a fence gate over water (#538), at ec8735d48ce3989da538388f35cf657add6adf94. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: ec8735d48ce3989da538388f35cf657add6adf94
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 9f03b689d0cba17eda27b73a5c11bc71db063baa
+  RELOAD_COMMIT: ec8735d48ce3989da538388f35cf657add6adf94
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
