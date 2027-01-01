@@ -148,7 +148,9 @@ final class SleepPlaceChecks {
      * Issue #47: an empty bed with a stone block right above it. A player may lie in such a bed, and the game puts one
      * who wakes in a cell beside it where the body fits, never up into the ceiling. So: it lies down (the scene
      * happens), and once it has woken it stands where a 0.6 by 1.8 box meets no block. Without the mend it is woken
-     * where it lay, 0.6875 above the bed's base, so the box reaches 2.49 and the stone block from 2.0 on is in it.
+     * where it lay, 0.6875 above the bed's base, so the box reaches 2.49 and the stone block from 2.0 on is in it. It
+     * wakes the way of a morning, {@code ownerInBed(false)} and then {@code leave}, when the sleep has forgotten its
+     * bed: a mend that reads the bed it chose is then red.
      */
     private static final class StandsUpWhereABodyFits extends Scene {
         private static final double HALF_WIDTH = 0.3;
@@ -187,7 +189,9 @@ final class SleepPlaceChecks {
                 return null;
             }
             boolean lay = liesOnBed(body.getLocation(), emptyBed);
-            sleep.wake(body);
+            // The way of a morning: the owner is up, which forgets the bed, and only then the body is sent to leave.
+            sleep.ownerInBed(false);
+            sleep.leave(body, steering);
             Location up = body.getLocation();
             String meets = blocksMetBy(arena, up);
             String detail = Checks.fmt("it lay down at tick %d, on the bed under the block: %b; after waking it is at "

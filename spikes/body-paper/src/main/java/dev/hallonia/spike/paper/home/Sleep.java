@@ -335,17 +335,25 @@ public final class Sleep {
     /**
      * Issue 47: a bed may have a ceiling a block above it: lying there is fine, as for a player, but standing up on the
      * bed is not, for the body's box is then in the ceiling. Like the game, which puts a player who wakes in a cell
-     * beside the bed where the body fits ({@code BedBlock.findStandUpPosition}), it is put in the cell it lay down
-     * from. Only if it still lies where it lay down, and the box of a standing body does not fit there.
+     * beside the bed where the body fits ({@code AbstractBedBlock.findStandUpPosition}), it is put in the nearest of
+     * the cells beside the bed, at the height it stands there. Only if it still lies where it lay down and the box of a
+     * standing body does not fit there. The bed is read where it lay, not from {@code bed}, which the morning, a hold
+     * order or a removal has cleared before it wakes; a column that is not loaded is not read. Unlike the game, which
+     * with no such cell puts the body 0.1 above the bed, inside the ceiling, it stays where it lay.
      */
     private void standUpWhereItFits(Mannequin body) {
-        if (!isAsleep() || bed == null || !(bed.getBlockData() instanceof Bed) || !isWithin(body, lyingAt, LIES_WITHIN)
-                || standingBoxFits(body.getLocation())) {
+        if (!isAsleep() || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {
+            return;
+        }
+        Block head = lyingAt.getBlock();
+        if (!LoadedColumn.isLoaded(head) || !(head.getBlockData() instanceof Bed)) {
             return;
         }
         World world = body.getWorld();
-        cellBeside(new BlockTerrain(world), bed, body.getLocation()).ifPresent(cell -> body.teleport(
-                new Location(world, cell.middleX(), cell.y(), cell.middleZ(), lyingAt.getYaw(), 0.0F)));
+        BlockTerrain terrain = new BlockTerrain(world);
+        cellBeside(terrain, head, body.getLocation()).ifPresent(cell -> body.teleport(new Location(world,
+                cell.middleX(), terrain.standingHeight(cell).orElse(cell.y()), cell.middleZ(),
+                lyingAt.getYaw(), 0.0F)));
     }
 
     /** True if no collidable block in a loaded column meets the box of a standing body at this place. */

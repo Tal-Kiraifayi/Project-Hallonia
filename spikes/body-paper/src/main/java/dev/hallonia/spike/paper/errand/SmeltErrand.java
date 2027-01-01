@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Smelting;
+import dev.hallonia.spike.core.SmeltingGone;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.paper.items.ItemPlaces;
@@ -243,9 +244,12 @@ public final class SmeltErrand implements Errand {
         if (!collect(worker, slots, store)) {
             return refuse(worker, Ending.NO_ROOM, "their pack has no room; the rest is in the furnace");
         }
-        if (book.smeltingInto(wanted).isEmpty()) {
+        Optional<Smelting> now = book.smeltingInto(wanted);
+        ItemStack inInput = slots.getSmelting();
+        if (SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()))) {
             return stopForARemovedRecipe(worker, slots, store);
         }
+        smelting = now.get();
         boolean cooking = !Items.isNothing(slots.getSmelting());
         if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
             return finish(worker);
@@ -394,7 +398,7 @@ public final class SmeltErrand implements Errand {
     }
 
     /**
-     * Issue 333: a data-pack reload took the furnace recipe away while this smelt was under way, so the game cooks no
+     * Issue 333: a data-pack reload took the furnace recipe away, or the one for what lies in the furnace, while this smelt was under way, so the game cooks no
      * more. What has not been cooked comes back as it does with no fuel
      * left, and the errand ends as one for which no recipe smelts into the item does, at once.
      */

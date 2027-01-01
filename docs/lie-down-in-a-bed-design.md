@@ -23,6 +23,8 @@
 
 Read in the game's 26.3 source. A player may use a bed from up to 3 blocks across and 2 up or down of either half (`ServerPlayer.bedInRange`). A villager walks to its bed and lies down from within 2 blocks (`SleepInBed`). Both are moved onto the bed as they lie down, and the bed is marked occupied then, not before. So one short move onto the bed is the game's own way; what goes is the move from across the room. A player is refused a bed with a monster within 8 blocks sideways and 5 up or down of it (`ServerPlayer.startSleepInBed`); for the companion it is 10 sideways and 5 up or down (owner, 2026-12-26, heuristics section 9).
 
+**Waking (issue #47).** Read in the 26.3 source (`LivingEntity.stopSleeping`, `AbstractBedBlock.findStandUpPosition`): a body that wakes is put in a cell round the bed where its type fits, and with none the game puts it 0.1 above the bed, inside a ceiling. Ours does the same when a body lying under a low ceiling does not fit standing (`Sleep.standUpWhereItFits`: the nearest cell beside the bed), and where the game would put it inside the ceiling ours stays where it lay. A difference from the game, Hypothesis until run.
+
 ## 4. Design
 
 **D1. The 40 ticks go.** It lies down only where it has walked to. No other clock takes their place: the owner getting up ends it, as today.
