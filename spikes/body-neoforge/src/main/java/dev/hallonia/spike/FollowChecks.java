@@ -39,6 +39,7 @@ final class FollowChecks {
         return List.of(
                 new FollowsAWalkedOwner(held),
                 new JumpsAStep(held),
+                new HopsUpAStepMetAtAnAngle(held),
                 new RoundFencedYard(held),
                 new NoWayWaits(held),
                 new HoldStays(held),
@@ -320,6 +321,95 @@ final class FollowChecks {
                     + " no, 0, none)", arrivedAt - OWNER_MOVES_AT, yesNo(onTop), watched()), onTop && jumps >= 1
                     && !wentRound && noWayTicks == 0 && toldSinceTheWelcome().isEmpty());
             return finish(arena.level);
+        }
+    }
+
+    /**
+     * MOV-05, "It hops up without stopping for long", the step met at an angle (HAL-DEF-44). The scene of
+     * {@code follow_jumps_a_step}, the companion starting 1.5 blocks beside its owner's lane: from its first progress
+     * across (along +X) after its owner moved until it stands on top of the step, its longest run of ticks with less
+     * than {@link #NO_PROGRESS} across is at most 10, the bound of the Paper plugin's check of the same id.
+     */
+    private static final class HopsUpAStepMetAtAnAngle extends Following {
+        private static final int STEP_DX = -2;
+        private static final double BESIDE_THE_LANE = 1.5;
+        private static final int ON_TOP_WITHIN = 150;
+        private static final int LONGEST_PAUSE = 10;
+        private final List<String> gains = new ArrayList<>();
+        private double lastX = Double.NaN;
+        private int firstProgressAt = -1;
+        private int run;
+        private int longestPause;
+
+        HopsUpAStepMetAtAnAngle(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "follow_hops_up_a_step_met_at_an_angle_without_a_long_pause";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner up a one-block step, the companion, starting 1.5 blocks beside its owner's"
+                    + " lane, hops up it and never makes less than 0.003 blocks of progress across for more than 10"
+                    + " ticks in a row";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ON_TOP_WITHIN;
+        }
+
+        @Override
+        void build(Arena arena) {
+            for (int dx = STEP_DX; dx <= Arena.HALF_LENGTH; dx++) {
+                for (int dz = -Arena.HALF_WIDTH; dz <= Arena.HALF_WIDTH; dz++) {
+                    arena.block(dx, 1, dz, STONE);
+                }
+            }
+        }
+
+        @Override
+        Position ownerJoinsAt(Arena arena) {
+            return new Position(OVERWORLD, arena.x(OWNER_START_DX), FEET, arena.z(BESIDE_THE_LANE));
+        }
+
+        @Override
+        void script(Arena arena, int tick) {
+            if (tick == OWNER_MOVES_AT) {
+                moveOwner(arena, 4, 1, 0);
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick) {
+            double x = body().getX();
+            if (tick > OWNER_MOVES_AT && !Double.isNaN(lastX)) {
+                noteGain(tick, x - lastX);
+            }
+            lastX = x;
+            boolean onTop = firstProgressAt >= 0 && body().onGround() && body().getY() >= FEET + 1;
+            if (!onTop) {
+                return null;
+            }
+            answers.record(fmt("on top of the step at tick %d; longest pause %d ticks, at most %d allowed; first"
+                    + " progress at tick %d; progress across each tick: [%s]; %s", tick, longestPause, LONGEST_PAUSE,
+                    firstProgressAt, String.join(" ", gains), watched()), longestPause <= LONGEST_PAUSE);
+            return finish(arena.level);
+        }
+
+        private void noteGain(int tick, double gain) {
+            if (firstProgressAt < 0) {
+                if (gain < NO_PROGRESS) {
+                    return;
+                }
+                firstProgressAt = tick;
+            }
+            gains.add(fmt("%.3f", gain));
+            run = gain < NO_PROGRESS ? run + 1 : 0;
+            longestPause = Math.max(longestPause, run);
         }
     }
 

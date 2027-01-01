@@ -31,6 +31,8 @@ public final class Steering {
     public static final double OUT_OF_REACH_DISTANCE = 24.0;
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
+    /** Of what it moved in a tick, the share that must be towards its aim for that to be headway. */
+    private static final double HEADWAY_SHARE = 0.5;
     private static final int CHUNKS_SHORT_OF_TICKING = 2;
     private static final int BLOCKS_PER_CHUNK = 16;
 
@@ -52,6 +54,8 @@ public final class Steering {
     private boolean jumpingObstacle;
     private int walkingTicks;
     private Position lastPosition;
+    /** Where the last stride aimed, for judging headway; empty when the last tick did not walk. */
+    private Optional<Position> lastAim = Optional.empty();
     /** Walking may add to the body's velocity, so it is done only for a body ticked since the last push. */
     private final OnePushPerAge pushes = new OnePushPerAge();
 
@@ -139,6 +143,7 @@ public final class Steering {
             body.face(Aim.at(here, leader));
         }
         standStill();
+        lastAim = Optional.empty();
         lastPosition = here;
     }
 
@@ -190,10 +195,11 @@ public final class Steering {
         }
         if (walking) {
             walkingTicks++;
-            boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && across(here, lastPosition) < NO_PROGRESS;
+            boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && isWithoutHeadway(here);
             take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
         } else {
             wayRound.forget();
+            lastAim = Optional.empty();
             body.face(Aim.at(here, leader));
             standStill();
         }
@@ -201,8 +207,33 @@ public final class Steering {
         return true;
     }
 
+    /**
+     * No headway: under {@link #NO_PROGRESS} across since the last tick, or what it moved was mostly not towards where
+     * that tick's stride aimed (under {@link #HEADWAY_SHARE} of it). Sliding along a wall it is across the aim, so a
+     * step in its way gets the hop at once, as in line with it, and not once the slide has brought it in line
+     * (HAL-DEF-44). With no aim to judge by (it did not walk last tick, or stood on it) only the first counts.
+     */
+    private boolean isWithoutHeadway(Position here) {
+        double moved = across(here, lastPosition);
+        if (moved < NO_PROGRESS) {
+            return true;
+        }
+        if (lastAim.isEmpty()) {
+            return false;
+        }
+        double dx = lastAim.get().x() - lastPosition.x();
+        double dz = lastAim.get().z() - lastPosition.z();
+        double length = Math.hypot(dx, dz);
+        if (length < NO_PROGRESS) {
+            return false;
+        }
+        double along = ((here.x() - lastPosition.x()) * dx + (here.z() - lastPosition.z()) * dz) / length;
+        return along < NO_PROGRESS || along < HEADWAY_SHARE * moved;
+    }
+
     /** Walks the stride, facing where it goes; or stands facing the leader. */
     private void take(WayRound.Stride stride, Position here, Position leader, double distance) {
+        lastAim = stride.stands() ? Optional.empty() : Optional.of(stride.aim());
         if (stride.stands()) {
             body.face(Aim.at(here, leader));
             standStill();
@@ -299,6 +330,7 @@ public final class Steering {
         walking = false;
         wayRound.forget();
         standStill();
+        lastAim = Optional.empty();
         lastPosition = here();
     }
 

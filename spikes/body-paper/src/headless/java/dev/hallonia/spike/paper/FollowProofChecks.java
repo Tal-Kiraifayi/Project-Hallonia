@@ -33,7 +33,8 @@ final class FollowProofChecks {
     static List<Check> all() {
         return List.of(
                 new FollowsAWalkedOwner(),
-                new HopsUpWithoutALongPause(),
+                new HopsUpWithoutALongPause("follow_hops_up_a_step_without_a_long_pause", 0.0),
+                new HopsUpWithoutALongPause("follow_hops_up_a_step_met_at_an_angle_without_a_long_pause", 1.5),
                 new AfloatInWaterTwoDeep(),
                 new SlidesOnIce());
     }
@@ -236,6 +237,8 @@ final class FollowProofChecks {
      * across (along +X) after its owner moved until it stands on top of the step, its longest run of ticks with less
      * than {@link #NO_PROGRESS} across is at most 10: half a second (chosen from five measured runs, each a pause of 3).
      * Pauses are counted from its first progress; the wait before that is bounded by the 150 ticks it has to get on top.
+     * Run again with the companion starting 1.5 blocks beside its owner's lane (HAL-DEF-44), the step is reached along
+     * a slant and a slide along its face is a pause: the same bound.
      */
     private static final class HopsUpWithoutALongPause extends WayRoundChecks.Following {
         private static final int STEP_DX = -2;
@@ -243,6 +246,9 @@ final class FollowProofChecks {
         private static final int OWNER_MOVES_AT = 20;
         private static final int ON_TOP_WITHIN = 150;
         private static final int LONGEST_PAUSE = 10;
+        private final String id;
+        /** How far the companion starts beside the lane of its owner, whose step is straight on along +X. */
+        private final double beside;
         private final List<Double> hopGains = new ArrayList<>();
         private double lastX = Double.NaN;
         private int firstProgressAt = -1;
@@ -250,14 +256,20 @@ final class FollowProofChecks {
         private int longestPause;
         private int longestPauseEndsAt = -1;
 
+        HopsUpWithoutALongPause(String id, double beside) {
+            this.id = id;
+            this.beside = beside;
+        }
+
         @Override
         public String id() {
-            return "follow_hops_up_a_step_without_a_long_pause";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "Its owner up a one-block step, the demo companion hops up it and never makes less than 0.003 blocks of"
+            return "Its owner up a one-block step, the demo companion" + (beside == 0.0 ? "" : ", starting "
+                    + beside + " blocks beside its owner's lane,") + " hops up it and never makes less than 0.003 blocks of"
                     + " progress across for more than 10 ticks in a row on the way";
         }
 
@@ -273,7 +285,7 @@ final class FollowProofChecks {
                     arena.block(dx, 1, dz, Material.STONE);
                 }
             }
-            startCompanion(arena, OWNER_START_DX, 0);
+            startCompanion(arena, OWNER_START_DX, beside);
         }
 
         @Override
