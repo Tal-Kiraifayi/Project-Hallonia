@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 /**
  * A dead companion's return, with no game class: the countdown, what holds the return when it ends, and which of the
@@ -67,10 +66,10 @@ public final class Resurrection {
 
     /** What this death's tries threw, each cause once ({@link ThrownCauses}), {@link #MOST_CAUSES} at most */
     private final ThrownCauses causes = new ThrownCauses();
-    private final Consumer<String> say;
+    private final SessionLog say;
 
     /** @param say the log, for a try that throws for another cause than the tries of that death before it */
-    public Resurrection(Consumer<String> say) {
+    public Resurrection(SessionLog say) {
         this.say = say;
     }
 
@@ -117,7 +116,7 @@ public final class Resurrection {
         try {
             return oneTry(monsterNear, comeBack);
         } catch (RuntimeException threw) {
-            causes.tell(threw, "coming back", "the return threw again, for another cause: ", say);
+            causes.tell(threw, "coming back", "the return threw again, for another cause", say);
             return Optional.empty();
         }
     }

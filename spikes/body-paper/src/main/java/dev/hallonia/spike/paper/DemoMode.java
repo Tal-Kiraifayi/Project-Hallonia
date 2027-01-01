@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIds;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.KnownError;
+import dev.hallonia.spike.core.LevelledLog;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.OwnerSeat;
@@ -241,8 +242,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * the plugin's one set of each; what a companion does is a line of the server's log.
      */
     static CompanionMaker companionsOf(Plugin plugin, HeldBodies held, BedMarks beds, StartMode mode) {
-        return new CompanionMaker(held, beds, COMPANION_NAME, event -> plugin.getLogger().info(WORDS.line(event)),
-                StartingItems.of(mode));
+        return new CompanionMaker(held, beds, COMPANION_NAME, WORDS.linesTo(logOf(plugin)), StartingItems.of(mode));
     }
 
     /**
@@ -595,19 +595,10 @@ final class DemoMode implements Listener, CompanionRoster {
         }
     }
 
-    /** The server's log; what a companion threw goes there as severe, with its stack trace. */
+    /** The server's log: an error's line as a warning, and what a companion threw as severe, with its stack trace. */
     private static SessionLog logOf(Plugin plugin) {
-        return new SessionLog() {
-            @Override
-            public void line(String line) {
-                plugin.getLogger().info(line);
-            }
-
-            @Override
-            public void trouble(String line, RuntimeException trouble) {
-                plugin.getLogger().log(Level.SEVERE, line, trouble);
-            }
-        };
+        return new LevelledLog(line -> plugin.getLogger().info(line), line -> plugin.getLogger().warning(line),
+                (line, trouble) -> plugin.getLogger().log(Level.SEVERE, line, trouble));
     }
 
     /** The companion's settings this demo was made with. */

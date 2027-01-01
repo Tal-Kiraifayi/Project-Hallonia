@@ -176,6 +176,39 @@ class ResurrectionTest {
                 "the return threw again, for another cause: java.lang.IllegalArgumentException: three"), logged);
     }
 
+    /** The first is logged with its stack trace by the caller; a later one has nobody else to do it. */
+    @Test
+    void aLaterCauseReachesTheLogAsATroubleWithWhatWasThrown() {
+        List<RuntimeException> troubles = new ArrayList<>();
+        Resurrection another = new Resurrection(new SessionLog() {
+            @Override
+            public void line(String line) {
+            }
+
+            @Override
+            public void trouble(String line, RuntimeException trouble) {
+                troubles.add(trouble);
+            }
+        });
+        another.begin();
+        RuntimeException first = thrownAt(1, "one");
+        RuntimeException later = thrownAt(2, "two");
+        List<RuntimeException> raised = new ArrayList<>();
+        for (RuntimeException threw : List.of(first, later)) {
+            for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
+                try {
+                    another.tick(NO_MONSTER, () -> {
+                        throw threw;
+                    });
+                } catch (RuntimeException reached) {
+                    raised.add(reached);
+                }
+            }
+        }
+        assertEquals(List.of(first), raised, "goes on to the caller");
+        assertEquals(List.of(later), troubles, "logged as troubles");
+    }
+
     /** A message that names the new body is new at each try; the cause is not. */
     @Test
     void theSameCauseWithANewMessageAtEachTryIsNotLoggedAgain() {

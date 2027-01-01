@@ -109,11 +109,14 @@ public class CompanionPlugin extends JavaPlugin {
         }
     }
 
-    /** What a start that throws is told as; the server then logs its stack trace, and stops the plugin. */
+    /**
+     * What a start that throws is told as; the server then logs its stack trace, and stops the plugin. An {@link Error}
+     * too: a server of another version throws one where it does not have a method.
+     */
     private void startOrSayWhyNot(StartMode mode) {
         try {
             startCompanions(mode);
-        } catch (RuntimeException threw) {
+        } catch (RuntimeException | Error threw) {
             getLogger().severe(KnownError.unknownLine("starting the plugin", threw));
             throw threw;
         }

@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 class LoopKnownErrorTest {
     private static final String KEY = "owner-a";
     private static final Map<String, Object> UNKNOWN = Map.of("code", "unknown",
-            "do", "try once more; if it comes back, report it with its stack trace");
+            "do", "the owner leaves and joins again; if it comes back, start the server again and report it with its"
+                    + " stack trace");
 
     private final FakeGame game = new FakeGame();
     private final Loop loop = new Loop(game, 16, Duration.ofMillis(50), Duration.ofMillis(100));

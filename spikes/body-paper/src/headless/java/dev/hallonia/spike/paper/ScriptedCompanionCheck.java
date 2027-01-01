@@ -1,12 +1,12 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.paper.body.Companions;
 import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.owner.Owner;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
@@ -52,7 +52,7 @@ abstract class ScriptedCompanionCheck implements Check {
      * given: in play every companion has the core's own table, {@link CompanionEvents#TABLE}. Their bodies' ids go in
      * the plugin's one held set, which its entry rule asks.
      */
-    static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+    static DemoCompanion makeCompanion(String name, Owner owner, SessionLog events, CompanionEvents.Table table) {
         SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
         DemoCompanion made = new DemoCompanion(plugin.heldBodies(), plugin.bedMarks(), name, owner, events, StartingItems.KIT_AND_BREAD, table);
         made.arriveBesideOwner();
@@ -60,10 +60,10 @@ abstract class ScriptedCompanionCheck implements Check {
     }
 
     /**
-     * As {@link #makeCompanion(String, Owner, Consumer, CompanionEvents.Table)}, with the name the demo gives its companion,
+     * As {@link #makeCompanion(String, Owner, SessionLog, CompanionEvents.Table)}, with the name the demo gives its companion,
      * which is the name the checks' expected lines carry, written out.
      */
-    static DemoCompanion makeCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+    static DemoCompanion makeCompanion(Owner owner, SessionLog events, CompanionEvents.Table table) {
         return makeCompanion(DemoMode.COMPANION_NAME, owner, events, table);
     }
 

@@ -24,6 +24,7 @@ import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionMember;
 import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
@@ -129,7 +130,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
-    private final Consumer<String> events;
+    private final SessionLog events;
     /** Its own, but for a replacement of one with items in doubt, which has that one's ({@link #takeOver}). */
     private CompanionPack pack;
     private final Hunger hunger = new Hunger();
@@ -182,7 +183,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
      * asks ({@link BodyEntry}); the beds they lie in go in {@code beds}, the plugin's one set too ({@link BedMarks}).
      */
-    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, SessionLog events,
                   StartingItems starting) {
         this(held, beds, name, owner, events, starting, CompanionEvents.TABLE);
     }
@@ -191,7 +192,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * For the checks only: a companion whose events table is the one given, so that a check can show the workload acts
      * on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, SessionLog events,
                   StartingItems starting, CompanionEvents.Table table) {
         this(held, beds, name, owner, events, table, new BodyTrouble(), starting, UnaryOperator.identity());
     }
@@ -200,7 +201,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * For the checks only: a companion whose bodies are made by what {@code making} makes of the usual maker, so that a
      * check can stage a body that does not go out of the world.
      */
-    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, SessionLog events,
                   StartingItems starting, UnaryOperator<BodyMaker<MannequinBody>> making) {
         this(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(), starting, making);
     }
@@ -210,7 +211,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * trouble, has its skin, and gets no starting kit and no rations; what it has is handed over
      * ({@link #takeThePlaceOf}).
      */
-    static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+    static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, SessionLog events,
                                    DemoCompanion old) {
         DemoCompanion next = new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, old.trouble,
                 StartingItems.NOTHING, UnaryOperator.identity());
@@ -227,13 +228,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * @param making what the usual body maker is made into; the checks stage a body that does not go
      */
     static DemoCompanion keepingThePack(HeldBodies held, BedMarks beds, String name, Owner owner,
-                                        Consumer<String> events,
+                                        SessionLog events,
                                         UnaryOperator<BodyMaker<MannequinBody>> making) {
         return new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, new BodyTrouble(),
                 StartingItems.NOTHING, making);
     }
 
-    private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+    private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, SessionLog events,
                           CompanionEvents.Table table, BodyTrouble trouble, StartingItems starting,
                           UnaryOperator<BodyMaker<MannequinBody>> making) {
         this.name = name;
@@ -250,8 +251,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.wayTurns = beds.wayTurns();
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
-                making.apply(new MannequinMaker(held, name, appearance)), this::say,
-                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, this::say,
+                making.apply(new MannequinMaker(held, name, appearance)), events,
+                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, events,
                         made::letGo, made::spawnBodyAsAsked));
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);

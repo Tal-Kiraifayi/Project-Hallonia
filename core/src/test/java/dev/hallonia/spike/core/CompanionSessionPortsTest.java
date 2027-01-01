@@ -181,7 +181,8 @@ class CompanionSessionPortsTest {
                 assertThrows(AssertionError.class, () -> session.joined(ID, ann))));
         session.tick();
         assertAll(
-                () -> assertEquals(List.of(JOINING, ARRIVES, "made 1 JOINED", "ended 1 LEFT", "removed"), join),
+                () -> assertEquals(List.of(JOINING, ARRIVES, "made 1 JOINED", "ended 1 LEFT", "removed",
+                        KnownError.unknownLine("joining", error)), join),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"),
                 () -> assertEquals(0, members.getFirst().ticks, "ticks of the one that was made"));
     }
@@ -195,12 +196,25 @@ class CompanionSessionPortsTest {
             made[0].errorAsItArrives = error;
             return made[0];
         }), LIMIT);
-        assertEquals(List.of(JOINING, "removed"), linesOf(() -> assertSame(error,
-                assertThrows(AssertionError.class, () -> arriving.joined(ID, login("Ann"))))));
+        assertEquals(List.of(JOINING, "removed", KnownError.unknownLine("joining", error)),
+                linesOf(() -> assertSame(error,
+                        assertThrows(AssertionError.class, () -> arriving.joined(ID, login("Ann"))))));
         arriving.tick();
         assertAll(
                 () -> assertFalse(arriving.hasCompanion(ID), "a companion"),
                 () -> assertEquals(0, made[0].ticks, "ticks of the one that was made"));
+    }
+
+    /** As on a server of another version, and with a log that throws: the caller sees what the join threw. */
+    @Test
+    void aLogThatThrowsAtAnErrorsLineDoesNotHideThatError() {
+        Error error = new NoSuchMethodError("staged");
+        CompanionSession<Login, Member> missing = sessionMadeBy(MemberMaker.keepingNothing(owner -> {
+            lineThrows = true;
+            throw error;
+        }), LIMIT);
+        assertSame(error, assertThrows(NoSuchMethodError.class, () -> missing.joined(ID, login("Ann"))));
+        assertFalse(missing.hasCompanion(ID), "a companion");
     }
 
     /** The very same Error thrown again as the body goes out is still the one the caller sees. */
@@ -821,6 +835,7 @@ class CompanionSessionPortsTest {
         });
         asking.joined(ID, login("Ann"));
         assertSame(error, assertThrows(AssertionError.class, () -> asking.joined(ID, login("Ann again"))));
+        assertEquals(KnownError.unknownLine("joining", error), lines.getLast(), "the error's line");
         assertFalse(asking.hasCompanion(ID), "a companion");
     }
 

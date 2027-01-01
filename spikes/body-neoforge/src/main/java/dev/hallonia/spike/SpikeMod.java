@@ -7,9 +7,11 @@ import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KnownError;
+import dev.hallonia.spike.core.LevelledLog;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionListeners;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
 import java.time.InstantSource;
 import java.util.List;
@@ -86,6 +88,9 @@ import org.slf4j.Logger;
 public final class SpikeMod {
     static final String MOD_ID = "hallonia_spike";
     private static final Logger LOGGER = LogUtils.getLogger();
+    /** The server's log as the demo's parts have it: what one threw is an error there, with its stack trace. */
+    private static final SessionLog LOG = new LevelledLog(LOGGER::info, LOGGER::warn,
+            (line, trouble) -> LOGGER.error(line, trouble));
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
     private static final String DEMO = "demo";
     /** The play start's companions' name and its session's log line prefix. */
@@ -132,16 +137,16 @@ public final class SpikeMod {
         registerBodyEntry();
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
-        CompanionDoors doors = RunningServer.doors(LOGGER::info);
-        CompanionPacks packs = new CompanionPacks(COMPANION_NAME, LOGGER::info);
+        CompanionDoors doors = RunningServer.doors(LOG);
+        CompanionPacks packs = new CompanionPacks(COMPANION_NAME, LOG);
         SessionListener<ModOwner, SessionCompanion<MannequinBody>> parts =
-                new SessionListeners<>(List.of(doors, new CompanionFights(LOGGER::info), packs));
+                new SessionListeners<>(List.of(doors, new CompanionFights(LOG), packs));
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
                         RunningServer.turns(), (MannequinBody body) -> {
-                        }, RunningServer::returnFor, LOGGER::info),
-                new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), parts, LOGGER::info,
-                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, packs, LOGGER::info);
+                        }, RunningServer::returnFor, LOG),
+                new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), parts, LOG,
+                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, packs, LOG);
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
@@ -153,7 +158,7 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(new CompanionCommands(events.session()::companionOf)::onRegister);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, ServerTickEvent.Post.class,
                 tick -> packs.tellWhatCouldNotBeRead());
-        NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
+        NeoForge.EVENT_BUS.addListener(new MobHunting(LOG)::onEntityJoinLevel);
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onDemoServerStarted);
     }

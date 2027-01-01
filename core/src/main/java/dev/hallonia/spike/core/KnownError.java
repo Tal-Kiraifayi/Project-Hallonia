@@ -38,7 +38,8 @@ public enum KnownError {
     /** Any other throw. Its log line names where and what ({@link #unknownLine}). */
     UNKNOWN("unknown", "anywhere",
             "no row of the table names it",
-            "try once more; if it comes back, report it with its stack trace", "", JoinLines::couldNotJoin);
+            "the owner leaves and joins again; if it comes back, start the server again and report it with its"
+                    + " stack trace", "", JoinLines::couldNotJoin);
 
     private static final String LINE_START = "HALLONIA|error|";
 
@@ -98,8 +99,15 @@ public enum KnownError {
      * The line of a throw no row names, its cause being its fingerprint ({@link ThrownCauses#fingerprint}): never its
      * message, which may name a player. Whoever logs this logs the stack trace once.
      */
-    public static String unknownLine(String where, RuntimeException threw) {
+    public static String unknownLine(String where, Throwable threw) {
         return UNKNOWN.line(where, ThrownCauses.fingerprint(threw));
+    }
+
+    /** The line of a throw at this place: its row's if it has one, else an unknown error's. */
+    static String lineOf(String where, RuntimeException threw) {
+        return threw instanceof EarlierBodyStands
+                ? EARLIER_BODY.line(where, EARLIER_BODY.cause)
+                : unknownLine(where, threw);
     }
 
     private String line(String arose, String why) {
@@ -108,6 +116,11 @@ public enum KnownError {
 
     /** This log line with its prefix before it, unless it is an error's: that is whole, and the same wherever it arose. */
     public static String withPrefix(String prefix, String line) {
-        return line.startsWith(LINE_START) ? line : prefix + line;
+        return isLine(line) ? line : prefix + line;
+    }
+
+    /** True for an error's line. A log that has levels gives it a warning's ({@link LevelledLog}). */
+    public static boolean isLine(String line) {
+        return line.startsWith(LINE_START);
     }
 }

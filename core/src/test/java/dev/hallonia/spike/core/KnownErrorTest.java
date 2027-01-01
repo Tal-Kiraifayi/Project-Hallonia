@@ -101,8 +101,40 @@ class KnownErrorTest {
         threw.setStackTrace(new StackTraceElement[] {new StackTraceElement("a.B", "c", "B.java", 7)});
 
         assertEquals("HALLONIA|error|unknown|joining|java.lang.IllegalStateException at a.B.c(B.java:7)"
-                + "|do: try once more; if it comes back, report it with its stack trace",
+                + "|do: the owner leaves and joins again; if it comes back, start the server again and report it with"
+                + " its stack trace",
                 KnownError.unknownLine("joining", threw));
+    }
+
+    /** As of a server of another version, where a method is missing. */
+    @Test
+    void anErrorOfTheMachineHasItsLineToo() {
+        NoSuchMethodError threw = new NoSuchMethodError("a method");
+        threw.setStackTrace(new StackTraceElement[] {new StackTraceElement("a.B", "c", "B.java", 7)});
+
+        assertTrue(KnownError.unknownLine("starting the plugin", threw).startsWith(
+                "HALLONIA|error|unknown|starting the plugin|java.lang.NoSuchMethodError at a.B.c(B.java:7)|do: "));
+    }
+
+    @Test
+    void aBodyHeldBackByAnEarlierOneHasThatRowsLineWhereverItWasTried() {
+        assertEquals("HALLONIA|error|earlier-body|making the body|the body of this owner's earlier companion is not out"
+                + " of the world yet|do: wait, it is tried again each second; if it lasts, restart the server",
+                KnownError.lineOf("making the body", new EarlierBodyStands()));
+    }
+
+    @Test
+    void anyOtherThrowHasAnUnknownErrorsLine() {
+        IllegalStateException threw = new IllegalStateException();
+
+        assertEquals(KnownError.unknownLine("coming back", threw), KnownError.lineOf("coming back", threw));
+    }
+
+    @ParameterizedTest
+    @EnumSource(KnownError.class)
+    void everyRowsLineIsKnownAsAnErrorsLine(KnownError error) {
+        assertTrue(KnownError.isLine(error.line()), error.line());
+        assertFalse(KnownError.isLine("P|" + error.line()), "only at the start");
     }
 
     @Test

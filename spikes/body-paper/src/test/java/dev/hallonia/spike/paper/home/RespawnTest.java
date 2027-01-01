@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Respawn;
 import dev.hallonia.spike.core.Resurrection;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.RespawnPoint;
 import dev.hallonia.spike.paper.world.WorldGround;
@@ -16,7 +17,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.Location;
@@ -171,7 +171,7 @@ class RespawnTest {
     }
 
     /** The plugin's return for this owner ({@link WorldReturn}); where the next body goes is left out here. */
-    private static Respawn respawn(String name, Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo,
+    private static Respawn respawn(String name, Owner owner, Hunger hunger, SessionLog say, Runnable letGo,
             BooleanSupplier newBody) {
         return WorldReturn.fedReturn(name, owner, new WorldGround(), hunger, say, whereTo -> letGo.run(), newBody);
     }

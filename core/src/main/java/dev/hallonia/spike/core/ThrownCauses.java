@@ -2,7 +2,6 @@ package dev.hallonia.spike.core;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Consumer;
 
 /**
  * The causes a run of tries has thrown, each told once and no more than {@link #MOST} of them, so that a step that
@@ -22,23 +21,22 @@ final class ThrownCauses {
     }
 
     /**
-     * What a try that threw is told as: each new cause has its line of an unknown error in the log
-     * ({@link KnownError#unknownLine}); the first of a run then goes on to the caller, who logs its stack trace, a later
-     * one has a second line, {@code line} and the throw, and one with a cause told already is dropped. A log that
-     * throws changes nothing.
+     * What a try that threw is told as: each new cause has its error's line in the log ({@link KnownError#lineOf}).
+     * The first of a run then goes on to the caller, who logs its stack trace; a later one is logged here as a trouble,
+     * with {@code again}; and one with a cause told already is dropped. A log that throws changes nothing.
      *
      * @param where what was tried, for the error's line
      */
-    void tell(RuntimeException threw, String where, String line, Consumer<String> say) {
+    void tell(RuntimeException threw, String where, String again, SessionLog say) {
         boolean isTheFirst = told.isEmpty();
         if (!isNew(threw)) {
             return;
         }
-        new TickParts().run(() -> say.accept(KnownError.unknownLine(where, threw)));
+        new TickParts().run(() -> say.line(KnownError.lineOf(where, threw)));
         if (isTheFirst) {
             throw threw;
         }
-        new TickParts().run(() -> say.accept(line + threw));
+        new TickParts().run(() -> say.trouble(again, threw));
     }
 
     /** A new run: nothing is told of yet. */
@@ -47,7 +45,7 @@ final class ThrownCauses {
     }
 
     /** The cause of a throw in one line: its class and the line that threw it, never its message. */
-    static String fingerprint(RuntimeException threw) {
+    static String fingerprint(Throwable threw) {
         StackTraceElement[] trace = threw.getStackTrace();
         return threw.getClass().getName() + (trace.length == 0 ? "" : " at " + trace[0]);
     }

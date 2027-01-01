@@ -35,7 +35,7 @@ public final class Respawn implements BodyPresence.DeathReturn {
      * @param cameBack what coming back means for the rest of the companion, run once the new body stands and before
      *     its owner is told
      */
-    public Respawn(String name, Owner owner, ReturnWorld world, Ground ground, Consumer<String> say,
+    public Respawn(String name, Owner owner, ReturnWorld world, Ground ground, SessionLog say,
             Consumer<Supplier<Arrival.Attempt>> letGo, BooleanSupplier newBody, Runnable cameBack) {
         this.place = new ReturnPlace(world);
         this.name = name;

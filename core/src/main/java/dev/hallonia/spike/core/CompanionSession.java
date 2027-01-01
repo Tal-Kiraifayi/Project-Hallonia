@@ -175,7 +175,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         if (stillHere != null) {
             goesOn(id, stillHere, owner);
         } else {
-            contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> joinThrew(id, owner, trouble));
+            containJoin(id, () -> join(id, owner)).ifPresent(trouble -> joinThrew(id, owner, trouble));
         }
     }
 
@@ -196,6 +196,19 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         }
     }
 
+    /**
+     * {@link #contain} for a join. An {@link Error}, such as a method this server's version does not have, has its line
+     * too before it goes on: whoever called logs its stack trace.
+     */
+    private Optional<RuntimeException> containJoin(UUID id, Runnable join) {
+        try {
+            return contain(id, "joining", join);
+        } catch (Error trouble) {
+            new TickParts().run(() -> log.line(KnownError.unknownLine("joining", trouble)));
+            throw trouble;
+        }
+    }
+
     /** The operator, the listener and the owner are each told why nobody came. */
     private void didNotCome(UUID id, O owner, KnownError why, String logLine) {
         log.line(logLine);
@@ -213,7 +226,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private void goesOn(UUID id, Seated<O, M> companion, O newLogin) {
         List<MemberMaker.GoneOn> came = new ArrayList<>(1);
         Optional<RuntimeException> trouble =
-                contain(id, "joining", () -> came.add(maker.goesOn(newLogin, companion.member())));
+                containJoin(id, () -> came.add(maker.goesOn(newLogin, companion.member())));
         if (trouble.isPresent()) {
             joinThrew(id, newLogin, trouble.get());
             return;

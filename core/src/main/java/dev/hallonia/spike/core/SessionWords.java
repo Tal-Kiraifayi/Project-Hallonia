@@ -17,4 +17,19 @@ public record SessionWords(String name, String linePrefix, UnaryOperator<String>
     public String line(String event) {
         return KnownError.withPrefix(linePrefix + name + "|", event);
     }
+
+    /** A log for events: each goes on to {@code log} as its whole line ({@link #line}), a trouble as a trouble. */
+    public SessionLog linesTo(SessionLog log) {
+        return new SessionLog() {
+            @Override
+            public void line(String event) {
+                log.line(SessionWords.this.line(event));
+            }
+
+            @Override
+            public void trouble(String event, RuntimeException trouble) {
+                log.trouble(SessionWords.this.line(event), trouble);
+            }
+        };
+    }
 }
