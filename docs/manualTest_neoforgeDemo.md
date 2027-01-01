@@ -2,7 +2,7 @@
 
 What a person has to check by joining the NeoForge server's play start with an unmodded Minecraft client. The headless checks drive the play start's session with owners made by the check, not with a real player, and see nothing a client draws, so this plan covers that part.
 
-- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner, the doors and gates on the way, the fight, the return after a death, the pack, hunger and meals, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
+- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner (pace, legs and arms, smoothness, sprinting, ice), the doors and gates on the way, the fight, the return after a death, the pack, hunger and meals, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
 - **Test rig:** the mod's play start, `runServer` ([how to run](../spikes/body-neoforge/README.md#how-to-run), [the join on the mod](../spikes/body-neoforge/README.md#the-join-on-the-mod)). The companion is called "Ranger".
 - **Does not cover:** Paper ([its own plan](manualTest_companionBody.md)), the client tier, the AI side, or anything the [headless checks](../spikes/body-neoforge/README.md#the-join-on-the-mod) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `neoforgeDemo`.
@@ -19,9 +19,33 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 40 |
+| Not run | 44 |
 | Retired | 0 |
-| **Total** | **40** |
+| **Total** | **44** |
+
+## The 15 proof cases under their Paper ids (S0.4.2)
+
+The [proof cases](epic-0-proof-of-direction.md) are named by their Paper ids; this page names its cases NFD-. Each of the 15 has a case here, and none has a result: every one is Not run. Not listed: none. Before this table 5 of the 15 had no case here (MOV-02, MOV-03, MOV-06, MOV-19 and CMB-05); the mod has each of those features, as its README and checks show, so a case was added for each at the end of its group (NFD-41 to NFD-45), with Paper's expected result word for word, but for CMB-05's log line.
+
+| Paper id | Paper case | Here | Remark |
+|---|---|---|---|
+| SES-01 | Joining gives a companion | NFD-01, NFD-12 | The first join is NFD-01; joining again, where they stood, is NFD-12 |
+| APP-01 | Default skin | NFD-01 | The skin is part of NFD-01's expected result |
+| APP-03 | Name plate | NFD-01 | The name plate is part of NFD-01's expected result |
+| MOV-01 | Follows and stops | NFD-06 | |
+| MOV-02 | Legs and arms | NFD-41 | New |
+| MOV-03 | Smoothness | NFD-42 | New |
+| MOV-05 | Step up | NFD-06 | Its rise of one block. NFD-06 has it as a step of its own |
+| MOV-06 | Sprint to catch up | NFD-43 | New. NFD-06 sprints but does not ask whether Ranger speeds up |
+| MOV-09 | Water | NFD-22 | |
+| MOV-19 | On ice | NFD-44 | New |
+| CMB-02 | Mobs go for it | NFD-35 | |
+| CMB-03 | Faces and closes in | NFD-07 | NFD-07: Ranger walks up to it and turns to it |
+| CMB-04 | Strikes | NFD-07 | NFD-07 judges the strikes by the log's `struck` lines and does not ask about the arm swing or the mob's red flash |
+| CMB-05 | Being hit | NFD-45 | New. Without Paper's log line |
+| PCK-02 | Opening the pack | NFD-08 | |
+
+The movement a second player sees, APP-05b, is not one of the 15.
 
 ## How to keep this file
 
@@ -79,6 +103,10 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | NFD-25 | Through a fence gate | At a pen found or built by playing, fenced all round with one shut gate, with Ranger beside you outside: go in, shut the gate and walk to the far side. Then come out again and shut it | Each time Ranger opens the gate, which turns away from them, comes after you, and the gate shuts behind them. No chat line | #45 | Not run | | Source: the check `follow_opens_and_closes_a_fence_gate`. Paper's matching case: MOV-22 |
 | NFD-26 | Iron and copper doors stay shut | In a room whose only way out is a shut iron door with a button (or a shut copper door), with Ranger beside you: go out alone, so that it shuts between you, and walk 10 blocks away. Wait 30 seconds and note every chat line | Ranger stays inside and the door does not move. One chat line, once: "Ranger cannot find a way to you. They wait at" and three numbers | #45 | Not run | | Source: the check `follow_leaves_copper_and_iron_doors_shut`; the doors' design, D7. Paper's matching case: MOV-24 |
 | NFD-27 | A door you may not open | With a protection mod for NeoForge 26.3 on the server (write in this note which one and its version), and a house in another player's claim whose wooden door that mod does not let you open: with Ranger beside you outside, be let in by the other player, who shuts the door after you. Stand 6 blocks inside for a minute and note every chat line | The door does not move for Ranger. One chat line of Ranger's, once: "Ranger may not open a door on the way to you: this place is protected, or you may not build here. They wait at" and three numbers. The mod itself may tell you once that you may not do this here; not again within five minutes | #45 | Not run | | Source: the check `follow_leaves_a_cancelled_door_shut`, whose listener is a stand-in: this case is the only one with a real mod. Without such a mod leave it Not run |
+| NFD-41 | Legs and arms | Set-up as NFD-06: open ground found in the world, no drop of two blocks or more on the line you walk, and no closed door or gate on the way. With Ranger following you, watch them walk (`F5`), then stop | Legs and arms swing while it moves and are still when it stops | B-02 | Not run | | Source: the Paper plan's MOV-02, its expected result word for word; added for S0.4.2 (the [proof cases](epic-0-proof-of-direction.md)), as this page had no case for it. The mod walks the body by the game's movement input (the checks `walk_by_input`, `follow_a_walked_owner_rests_near_them`), so what is seen is the game's own limb animation, which no headless check sees (README, Still to do). On screenshots only: a leg forward mid-stride in three consecutive shots, legs together when standing, as Paper's note says |
+| NFD-42 | Smoothness | Set-up as NFD-06. Walk and sprint with Ranger behind you for a minute | No stutter, sliding or snapping back | B-06 | Not run | | Source: the Paper plan's MOV-03, its expected result word for word; added for S0.4.2. What only a client shows; the checks `walk_by_input` and `follow_a_walked_owner_rests_near_them` see positions, not what is drawn |
+| NFD-43 | Sprints to catch up | Set-up as NFD-06: no drop of two blocks or more on the line you walk, and no closed door or gate on the way. Sprint until you are more than 8 blocks ahead of Ranger | It speeds up | B-05 | Not run | | Source: the Paper plan's MOV-06, its expected result word for word; added for S0.4.2. The rule is the core's `Steering`, as on Paper; NFD-06 sprints too, but does not ask whether Ranger speeds up. The checks `hunger_sprint_at_seven` and `hunger_no_sprint_when_low` see it sprint at 7 food and walk at 6 or less: if Ranger does not speed up, read their food first (NFD-38, NFD-39) |
+| NFD-44 | On ice | Set-up as NFD-06: no drop of two blocks or more on the line you walk, and no closed door or gate on the way. Find ice as the world has it, on a frozen lake or river: a straight, level strip at least 10 blocks long that ends at solid ground, with no drop beside it. If the world has none near, leave the case Not run. 1. With Ranger following and close behind you, walk the length of the strip without sprinting, and stop on the solid ground within one block of the ice's end, so that you do not slide and Ranger is still on the ice. Watch their pace, then how they stop. 2. Do the same walk over stone or grass, again with Ranger close behind you, and stop. Compare the two stops | On the ice Ranger keeps your pace. When you stop, they slide on: they come to rest plainly later, and nearer to you, than on the stone or grass | B-05 | Not run | | Source: the Paper plan's MOV-19, its expected result word for word; added for S0.4.2. The check `follow_slides_on_ice_rests_later_and_nearer` (Tested, GitHub run 53073703827, 5 of 5): at least 20 ticks later and at least 1.0 block nearer on ice than on stone; seen 37 ticks later and 1.314 blocks nearer |
 
 ### When something goes wrong
 
@@ -118,6 +146,7 @@ A monster may take long to kill Ranger, so the steps kill them from the server's
 | NFD-34 | Breaks off when you go | While Ranger fights, walk more than 16 blocks away from them | Ranger leaves the monster and follows you | | Not run | | Source: the core's `Stance` (the leash of 16 blocks) |
 | NFD-35 | Monsters come for Ranger | At night, stand where a monster does not see you, for example behind a window, and see Ranger with that monster in the open a few blocks from them | The monster goes for Ranger of its own accord, as it would for a player. Ranger fights it, shield up | | Not run | | Source: the README, the fight; the mod's `MobHunting`. Was "Monsters let Ranger be" until the slice's second part. Piglins, hoglins, zoglins, wardens, breezes and creakings don't: as on Paper |
 | NFD-36 | A slime hurts by touch | In a swamp or a slime chunk, let a slime that is not the smallest reach Ranger | The slime comes for Ranger, and its touch from the side or behind turns them red and hurts them; from the front the shield stops it | | Not run | | Source: the README, the fight; the core's `CubeTouch`. If no slime comes, the case stays Not run |
+| NFD-45 | Being hit | Watch Ranger take a hit from a monster, as it comes in NFD-35 or NFD-07. If no monster comes, the case stays Not run | Red flash and a small knock back | D-4 | Not run | | Source: the Paper plan's CMB-05; added for S0.4.2. Paper's expected result adds that the log shows "took ... damage"; the mod writes no such line (its fight lines are `opponent`, `struck` and `no opponent`), so that part is left out and the case is judged by eye. The check `knockback_input`: a knockback pushes the walking body 5.17 blocks sideways |
 
 ### The pack
 

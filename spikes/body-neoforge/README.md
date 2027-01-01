@@ -561,8 +561,8 @@ The checks are in [FightChecks.java](src/main/java/dev/hallonia/spike/FightCheck
 
 The first part of the slice built last (number 5) of [the body on NeoForge](../../docs/neoforge-body-design.md).
 Tested headless in GitHub run 53094152712 (5 of 5), with stand-in players as owners, but for what the notes in the code and
-the rows leave as Hypothesis; what a client draws is NFD-08's, and nobody has played it. Built as a draft; whether the
-mod saves before Epic 0's gate (NF3) is the owner's to confirm. The layout, the words and the rules of the worn row are the core's
+the rows leave as Hypothesis; what a client draws is NFD-08's, and nobody has played it. Built as a draft. The owner, 2026-12-31: yes, the mod
+saves them with its owner's data, as on Paper; not built beyond the draft. The layout, the words and the rules of the worn row are the core's
 ([PackRules.java](../../core/src/main/java/dev/hallonia/spike/core/PackRules.java)), the same code as on Paper.
 [CompanionPack.java](src/main/java/dev/hallonia/spike/CompanionPack.java) holds the items,
 [PackMenu.java](src/main/java/dev/hallonia/spike/PackMenu.java) is the screen,
@@ -663,8 +663,8 @@ told once. The last slot of the pack's screen shows the food level: cooked chick
 under the Hunger effect, with the saturation under its name. It cannot be taken.
 
 **What is kept.** The food level, the saturation, the health and a piece of a meal under way, in the same record as the
-pack, so in its owner's file. Built as a draft; whether the mod saves before Epic 0's gate (NF3) is the owner's to
-confirm. Left dead, Ranger is stored fed, as they come back. A piece the game cannot read stays as it was written, and
+pack, so in its owner's file. Built as a draft. The owner, 2026-12-31: yes, the mod saves them with its owner's data, as on Paper;
+not built beyond the draft. Left dead, Ranger is stored fed, as they come back. A piece the game cannot read stays as it was written, and
 is counted in what the owner is told; so does a whole condition it cannot read, and Ranger then starts fed, with one line
 in the log that says why; the pieces in it are still theirs. A number out of its range, as a food level of 21, is read
 as the nearest one in it, as on Paper. A piece that cannot be written is left out of the file, and the game's log says
