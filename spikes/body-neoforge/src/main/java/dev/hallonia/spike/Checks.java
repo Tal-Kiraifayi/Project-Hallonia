@@ -132,6 +132,8 @@ final class Checks {
         // The phantom, in an arena open to the sky, last so that no arena before it moves (#204).
         checks.add(new TargetGoal("phantom_hunt_goal", EntityTypes.PHANTOM, 5, null,
                 HuntScene.OPEN_SKY_PHANTOM_IN_A_PUMPKIN));
+        // The push of a hit in a running fight, last so that no arena before it moves (CMB-05).
+        checks.addAll(FightChecks.pushes(held));
         return List.copyOf(checks);
     }
 

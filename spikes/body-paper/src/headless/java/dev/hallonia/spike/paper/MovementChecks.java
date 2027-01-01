@@ -225,7 +225,7 @@ final class MovementChecks {
      * 0.91); the vertical speed becomes {@code (y - 0.08) * 0.98}; a speed under 0.003 across is set to 0 at the
      * start of a tick ({@code aiStep}).
      */
-    private static double pushDistance(double strength) {
+    static double pushDistance(double strength) {
         double along = strength;
         double up = Math.min(0.4, -GRAVITY * VERTICAL_DRAG / 2.0 + strength);
         double height = 0.0;
