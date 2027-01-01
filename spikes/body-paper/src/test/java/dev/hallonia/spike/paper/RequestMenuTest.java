@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
@@ -41,6 +42,25 @@ class RequestMenuTest {
         assertEquals("Uses from Wren's pack: 1 oak_log", RequestMenu.tooltip("Wren", planks).getFirst());
         assertEquals("Smelts all Wren holds: 2 oak_log", RequestMenu.tooltip("Wren", charcoal).getFirst());
         assertEquals("Adds from Wren's pack: 1 sugar", RequestMenu.tooltip("Wren", eye).get(1));
+    }
+
+    /**
+     * RequestMenu.java:36-37, "A trade line shows at most two kinds of ingredient. A recipe with more shows its two
+     * largest, and the result's tooltip lists all of them." Catches a tooltip cut to the two kinds the line shows: the
+     * least of the three kinds is the one that would go.
+     */
+    @Test
+    void aTooltipListsEveryKindOfIngredientNotOnlyTheTwoLargest() {
+        Stock three = stock("oak_planks", 3);
+        three.add("stick", 2);
+        three.add("coal", 1);
+        RequestList.Offer offer = new RequestList.Offer("torch", 4, false, false, three, new Stock());
+
+        String uses = RequestMenu.tooltip("Ranger", offer).getFirst();
+
+        assertTrue(uses.contains("oak_planks"), uses);
+        assertTrue(uses.contains("stick"), uses);
+        assertTrue(uses.contains("coal"), uses);
     }
 
     private static Stock stock(String id, int count) {

@@ -1,5 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.Companions;
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import org.bukkit.Material;

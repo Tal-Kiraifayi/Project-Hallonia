@@ -26,14 +26,14 @@ Each event was placed with this rule, applied in order, first match wins:
 
 ## 3. Finding: the first tier 1 table already exists
 
-`core/Triage` ([Triage.java](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java)) is a tier 1 decision table in all but name. Verified 2026-12-06:
+`core/Triage` ([Triage.java](../core/src/main/java/dev/hallonia/spike/core/Triage.java)) is a tier 1 decision table in all but name. Verified 2026-12-06:
 
 - **Inputs:** an order word, mapped to an Eisenhower quadrant (follow and hold are Do; gather, craft and smelt are Schedule), and the job in hand (none, tidy, mid-unit).
 - **Hit policy:** first match wins (DMN hit policy *First*).
 - **No match:** `ASK_OWNER`: "do nothing, and tell the owner it does not know how to weigh that order". That is functional escalation.
 - **Tests:** unit-tested in `core`, so CI runs them ([decision 3](decisions/0003-server-checks-stay-out-of-ci.md)).
 
-Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape. (As found on 2026-12-06. Since 2026-12-07 the first is rows 2, 3 and 3a of the table in section 5; the second is still code.)
+Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape. (As found on 2026-12-06. Since 2026-12-07 the first is rows 2, 3 and 3a of the table in section 5; the second is still code.)
 
 **Consequence:** the spike does not need a new mechanism. It extends the same pattern from one event (a new order) to the others. **Adopt** DMN decision tables with hit policy First, as Triage already does.
 
@@ -53,11 +53,12 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Pose (fighting, owner sneaking, resting) | Proposal decisions 7 and 9 | Posture | Owner, 2026-12-03: "poses should be driven by game ai" |
 | Step blocked, stuck, no route yet | M4, M7 | Way round, A* search, back-off 40 to 400 ticks | Movement, within a tick |
 | Body unloaded with its chunk | Architecture 2.1 | Waits where it stood | Engine state, nothing to decide |
-| Bot dies | Proposal 10.10 (Open) | Forgets the job and backlog; returns home after 5 seconds once safe | Safety; where it returns is Open (section 8) |
+| Bot dies | Proposal 10.10; ruling of 2026-12-25 (section 4.4) | Forgets the job and backlog; returns home after 5 seconds once safe | Safety. Where it returns: the owner's home. By the Reading in section 4.4 of ruling 3, beside the player once safe while adventuring (its owner more than 128 blocks from their own bed or respawn point, or in the Nether or the End, as the owner ruled on 2026-12-26); built for the Paper plugin with issue 419, Not built for the mod |
 | Owner joins or logs out | `O-05`, `O-06` (Confirmed) | Arrives; leaves | Confirmed invariant |
 | Reply arrives after a newer order | `E-05` | Not built | Invariant: discarded |
 | Points limit, mode lock, link code invalid, sixth session | `PT-05` to `PT-09`, `X-04` | Not built | Invariants, server side (`PT-13`); never the AI's |
-| AI app closed, allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps its last order. Proposal 10.5 still asks "or leaves?" |
+| AI allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps their last order. The ruling of 2026-12-25 does not cover these two cases |
+| AI app closed mid-play | `X-04`, `B-05`; proposal 10.5 | Built today: the bot keeps their last order for up to 200 seconds, then leaves | No AI to ask: graceful degradation. By the Reading in section 4.4 of the ruling of 2026-12-25 (this case only): keep it for up to 200 seconds counted from the app's last contact, then leave; built on Paper (#420): it is put away with its pack and `/companion come` brings it back; Tested on Paper in trial runs 33, 34 and 52 (GitHub runs 52044963513, 52050612872 and 52070658204) |
 
 ### 4.2 Tier 1: a row in a table
 
@@ -85,14 +86,18 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Something that may be built or used by someone (unclear) | L2, L7, T3 (Owner) | Fixtures only | Owner: in a nuanced case, ask "are you sure we should do this?" |
 | An order word no row knows | Triage no-match | `ASK_OWNER` | Functional escalation |
 
-### 4.4 Open: the owner's call before any tier
+### 4.4 The owner's call before any tier: answered, 2026-12-25
 
-| Event | Source | Why Open |
-|---|---|---|
-| Night: home by dusk, or stay out when told | Heuristics section 9; C6, D3 | Marked Open by the owner's heuristics |
-| A villager or pet is attacked | C3; heuristics section 9 | "Decide whom it defends. Today: itself and its owner only" |
-| Where and when a bot returns after death | Proposal 10.10 | Open; the demo placeholder is the owner's home |
-| AI app closed mid-play: keep the last order, or leave | Proposal 10.5 | Open in the proposal, recommended "keep" |
+The owner ruled on the four events on 2026-12-25, on button cards. Each row gives the owner's words, then a **Reading:** that is this document's wording and not the owner's. Of what is below, the night is built for the Paper plugin (issue 417; Tested headless on 2026-12-26 in run 52029772921 on 6108cffc, and the 5 blocks up or down for a monster in run 52035258958 on 3509c2e6) and Not built for the mod; the defence of the owner's pets (#418) and the return beside an owner away from home (#419) are built for the Paper plugin and Not built for the mod; the AI app closed is built on Paper and Not built for the mod: the leaving after 200 seconds is built on Paper (#420, #424), the return by command (`/companion come`) is in #424, and the return when the AI app talks is #437. On 2026-12-26 the owner answered the three questions the rulings left, also on button cards, and the answers are in the rows below. The owner's later answers of 2026-12-26 set the distance (128 blocks) and the night with no free bed (stand guard). The 30 blocks are measured from the owner's bed (a Reading, ours, which the owner can change). The tier of each event is **to be set**: the placement rule of section 2 does not give it from the rulings alone, because rule 2 asks whether the answer is known from inputs the game already has, so the owner could write it as a rule, and no owner question remains. Placing each event by section 2 is still owed under #40.
+
+| Event | Source | Owner's words (2026-12-25) | Reading | Tier | Build issue |
+|---|---|---|---|---|---|
+| Night: home by dusk, or stay out when told | Heuristics section 9; C6, D3 | "It should mirror the player activity i would think"; 2026-12-26: "Whether you sleep" | Then, 2026-12-26: asked what they should go by, answer "Whether you sleep" (card: "They stay out until you get into a bed, then go to bed themselves, wherever you are."; not chosen: "Where you are (Recommended)", "Both"). Reading: the companion stays out until its owner gets into a bed, then goes to bed itself. The earlier default of C6, home before dark unless told, no longer applies, and the earlier Reading (stays out while the player is out, goes home when the player does) is replaced. How it fitted what was built before issue 417: the walk to a bed of issue 44 already did the going to bed (nearest empty bed within 8 blocks of the owner's, else the floor beside the owner's bed, else where it stands, only within a 16-block leash). Then, 2026-12-26, on a card. Asked: "When you go to bed and there's no free bed nearby, what should your companion do?" Answer, in the owner's own words: "If there is a bed that is empty and untaken within 30 blocks, they can go seek out that bed if they don't come to harm and there's no monsters nearby. Otherwise, if there's no bed, they can stand guard by the player's bed until dawn." Reading: this replaces the built fall-back to the floor beside the owner's bed, and lets the 16-block leash yield for the way to a bed at night; the 30 blocks are the range of the search, 30 across and 2 up or down. Reading: a bed whose way is not safe (harm on the way, or a monster near) counts like no bed. With no such bed, the companion stands guard by its owner's bed until dawn. Reading (ours, by PO Winterqueen; the owner can change it): the 30 blocks are measured from the owner's bed (the range in which a bed is looked for, not a limit on the length of the way: a safe detour is allowed), since the question was about a free bed near it and the other half of the answer puts the companion there. Then, 2026-12-26, about 17:55 CT, on a card. Asked: "At night, a monster near your companion keeps it from going to bed, so it stands guard. If the monster is gone later that night, what should the companion do?" Option A: "Go to bed then (Recommended)": "It looks again every so often and lies down once it's safe. It still guards for as long as there is danger." Answer, in the owner's own words: "A, but the companion can ONLY sleep in beds". Then, 2026-12-26, about 18:15 CT, on a card. Asked: "How far up or down should a monster still keep your companion out of bed?" Answer: "5 up or down, like players (Recommended)"; the option said that sideways it stays at 10. | To be set | #417 |
+| A villager or pet is attacked | C3; heuristics section 9 | "Owner's pets too (Recommended)" | Reading: the card option meant that it also protects the owner's tamed animals. Villagers are left out. Whom it defends: itself, its owner, and the owner's tamed animals | To be set | #418 |
+| Where and when a bot returns after death | Proposal 10.10 | "3, when adventuring for now, mechanics can evolve later" | Reading: option 3 was "Beside you, once safe". While adventuring, it returns beside the player once safe. Otherwise the demo's rule stays: the owner's home, once safe. The owner expects the mechanics to change later. On 2026-12-26, asked what should count as adventuring, the owner answered "Away from home (Recommended)" (card: "You're more than a set distance from your bed or respawn point, or in the Nether or the End. The game always knows this, so nobody has to announce anything."). Then, on how far: Owner, 2026-12-26, on a card. Asked: "How far from your bed or respawn point do you have to be to count as adventuring? If a companion dies while you're that far away, it comes back beside you; any closer, it comes back at home. The Nether and the End always count." Answer: "128 blocks (Recommended)". Reading: the subject is the player. A companion is adventuring when its owner is more than 128 blocks from the owner's own bed or respawn point, or is in the Nether or the End; the game knows this. Settled: the number is 128, no longer a proposal. | To be set | #419 |
+| AI app closed mid-play: keep the last order, or leave | Proposal 10.5 | "1, for up to 200sec then 2" | Reading: option 1 was "Keep the last order" and option 2 "Leave". The companion keeps the last order for up to 200 seconds, then leaves. On 2026-12-26, asked when the 200 seconds start, the owner answered "At the last contact (Recommended)" (card: "The count starts when the app was last heard from, so they leave after 200 seconds in all. The game's "gone" line comes at 120 seconds, 80 seconds before they go."). Reading: the count starts at the app's last contact. The "gone" line is counted from the last wait_for_event arrival with no wait open, or comes at once on a stop; 120 seconds is a setting. The card's "80 seconds before they go" holds only at the default, if that wait was the last contact and there was no stop | To be set | #420 |
+
+The 2026-12-06 ruling of the Epic 0 design (decision 4) was given for the proof and stands for the proof; the 2026-12-25 ruling is the product's rule. Code, checks and test plans still do the 2026-12-06 rule until the new one is built.
 
 ## 5. The first tier 1 table: companion events
 
@@ -166,7 +171,17 @@ All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Fol
 4. **Triage and Workload:** fold Workload's two side rules into the table as rows 2 and 3. Accepted: [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38), test [#39](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/39).
 5. **Order list:** the AI's order list is the typed command words (one path, proposal 6.3), the same for Minion and Cohort, with `NO_CHANGE` added and `GUARD_HERE` left out until guard is defined. Accepted. Auto has none (`A-07`).
 6. **`FOLLOW`:** means "come back and set the job aside", since following itself is automatic. Accepted.
-7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40).
+7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40). Answered by the owner on 2026-12-25, each ruling placed in section 4.4 (and in the section 4.1 rows for death and app closed):
+   - [x] **Night:** "It should mirror the player activity i would think" (owner, 2026-12-25); then "Whether you sleep" (owner, 2026-12-26). Reading: stays out until its owner gets into a bed, then goes to bed itself.
+   - [x] **Defending others:** "Owner's pets too (Recommended)" (owner, 2026-12-25). Reading: also protects the owner's tamed animals; villagers are left out.
+   - [x] **Return after death:** "3, when adventuring for now, mechanics can evolve later" (owner, 2026-12-25). Reading: option 3 was "Beside you, once safe"; beside the player while adventuring, otherwise the demo's rule (the owner's home, once safe). Adventuring is "Away from home (Recommended)", at "128 blocks (Recommended)" (owner, 2026-12-26), measured on the player.
+   - [x] **AI app closed mid-play:** "1, for up to 200sec then 2" (owner, 2026-12-25). Reading: option 1 was "Keep the last order", option 2 "Leave"; keep the last order for up to 200 seconds, then leave; the count starts "At the last contact (Recommended)" (owner, 2026-12-26).
+
+   Tiers: to be set for all four. No table row is added until they are.
+
+   **The three questions of 2026-12-25 are answered** (owner, 2026-12-26, on button cards; the words are in section 4.4): what "adventuring" is, what the companion goes by at night, and when the 200 seconds start.
+
+   **All four rulings and the three questions are answered**, so #40 is fully answered by them (it stays open until the owner closes it). No owner question remains. Placing each event by section 2 is still owed under #40. Owner, 2026-12-26: asked whether to start building them, "Yes, all four (Recommended)". Build issues: night #417, whom it defends #418, return after death #419, AI app closed #420.
 8. **Section 7:** fix the four document disagreements as one documentation task. Accepted: [#41](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/41).
 
 ## 9. Done when (from #22)
@@ -182,6 +197,6 @@ All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Fol
 | The table | DMN decision table, hit policy First | Adopt | Already the form of Triage |
 | Orders by urgency and importance | Eisenhower matrix | Adopt | The owner's (heuristics section 8) |
 | No-match row, escalation target | ITIL functional escalation | Adapt | The target depends on whether an AI drives the bot |
-| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps its last order |
+| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps their last order. For the AI app closed mid-play only, by the Reading in section 4.4 of the ruling of 2026-12-25: for up to 200 seconds counted from the last contact, then leaves |
 | Limits | Requirements section 11: limits deferred, early numbers in settings | Adopt | Health, durability, pack and timer limits |
 | Placement rule (section 2) | Tiered decision model, AI decision design section 2 | Adopt | — |

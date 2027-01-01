@@ -1,79 +1,103 @@
 package dev.hallonia.spike.paper;
 
-import java.util.Optional;
+import dev.hallonia.spike.core.LiveRecordOption;
+import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.fight.ShieldRule;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Throwaway spike, through the public Paper API only. Started with {@code -Dhallonia.spike.mode=demo} it
- * stays up and gives each player a companion to look at. Started with {@code -Dhallonia.spike.mode=checks}
- * it runs the headless checks and stops the server. With anything else, or nothing, it does nothing: the
- * checks build their arenas in the first world and shut the server down, which must never happen to a
- * world by a slip of the keyboard.
+ * The plugin as the checks' JAR starts it: the plugin a server owner installs ({@link CompanionPlugin}), and one mode
+ * more. Started with {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. The checks
+ * build their arenas in the first world and shut the server down, which must never happen to a world by a slip of the
+ * keyboard: so that mode has to be asked for by its exact name, and this class is in no JAR for a server owner.
  *
- * <p>In both modes the AI loop's endpoint opens here, with the settings read once from the plugin's settings file, and
- * closes when the plugin stops ({@link AiLoop}).
+ * <p>Wherever companions start, in the demo and in the normal start alike, the start option
+ * {@code -Dhallonia.spike.records=live} lets the start check's driver answer the console ({@link StartCheckDriver}).
+ * Two things decide it, the option and the world, and not the mode: the server's main world has to be the start check's
+ * own ({@link #START_CHECK_WORLD}). In any other world the option is ignored, with one line.
  *
- * @platform.paper per-tick: A scheduler task that runs every tick drives the companions.
+ * @platform.paper records-option: System.getProperty for the start option and World#getName of the first world, the
+ *     main one, for where it counts. Tested in the stop and kill start check, a local run on 2026-12-27.
+ * @platform.neoforge records-option: Not built; the mod has no live record yet.
  */
-public final class SpikePlugin extends JavaPlugin {
-    private static final String MODE_PROPERTY = "hallonia.spike.mode";
-    private static final String DEMO = "demo";
+public final class SpikePlugin extends CompanionPlugin {
     private static final String CHECKS = "checks";
-    private DemoMode demo;
-    /** What starting the AI loop left: the running loop, or none. */
-    private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
+    private static final String RECORDS_PROPERTY = "hallonia.spike.records";
+    /** The world name demo_start_check.py starts its servers with (WORLD there): the one the option counts in. */
+    static final String START_CHECK_WORLD = "demo-start-check";
+
+    /** In every mode, because this JAR is installed under the file name, plugin name and version of the owner's. */
+    @Override
+    void sayWhichBuild() {
+        super.sayWhichBuild();
+        getLogger().info("HALLONIA|checks build|this is the checks' build, not for a server people play on");
+    }
 
     @Override
-    public void onEnable() {
-        // Which build this is: the plugin's version ends in the commit it was built from.
-        getLogger().info("SPIKE|build|" + getPluginMeta().getVersion());
-        String mode = System.getProperty(MODE_PROPERTY, "");
-        switch (mode) {
-            case DEMO -> startDemo();
-            case CHECKS -> startChecks();
-            default -> {
-                getLogger().severe("SPIKE|not started: -D" + MODE_PROPERTY + " must be \"" + DEMO + "\" or \"" + CHECKS
-                        + "\" and was \"" + mode + "\". Nothing in any world was touched.");
-                Bukkit.getPluginManager().disablePlugin(this);
-            }
+    void startInAnotherMode(String asked) {
+        if (CHECKS.equals(asked)) {
+            startChecks();
+        } else {
+            super.startInAnotherMode(asked);
         }
     }
 
-    /** The AI loop as the plugin started it, or null. The checks read its settings and its core here. */
-    AiLoop aiLoop() {
-        return aiLoop.running().orElse(null);
+    @Override
+    String otherModes() {
+        return super.otherModes() + ", and \"" + CHECKS + "\" runs the checks and stops the server";
     }
 
-    /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
-    private void startAiLoop() {
-        aiLoop = AiLoop.start(this, getConfig());
+    @Override
+    void companionsStarted(DemoMode started) {
+        LiveRecordOption option = LiveRecordOption.of(System.getProperty(RECORDS_PROPERTY, ""),
+                Bukkit.getWorlds().getFirst().getName(), START_CHECK_WORLD);
+        option.line().ifPresent(line -> getLogger().info("HALLONIA|demo|records|" + line));
+        if (option.counts()) {
+            Bukkit.getPluginManager().registerEvents(new StartCheckDriver(this, started), this);
+        }
     }
 
     private void startChecks() {
-        startAiLoop();
+        String serverTimeJob = System.getProperty(ServerTimeRun.JOB_PROPERTY, "");
+        if (!serverTimeJob.isEmpty()) {
+            startServerTime(Integer.parseInt(serverTimeJob));
+            return;
+        }
+        String searchCostJob = System.getProperty(SearchCostRun.JOB_PROPERTY, "");
+        if (!searchCostJob.isEmpty()) {
+            startSearchCost(Integer.parseInt(searchCostJob));
+            return;
+        }
+        startAiLoop(StartMode.DEMO);
+        refuseUnheldBodies();
+        giveBedsBack();
+        Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
-        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all());
+        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies(), bedMarks());
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 
-    @Override
-    public void onDisable() {
-        if (demo != null) {
-            demo.removeAll();
-        }
-        aiLoop.running().ifPresent(AiLoop::stop);
+    /**
+     * The server-time measurement, step 1 (-PserverTime=job): its own run instead of the checks, with no AI loop.
+     * Bodies are still held and marked beds still given back, as in the checks.
+     */
+    private void startServerTime(int job) {
+        refuseUnheldBodies();
+        giveBedsBack();
+        Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
+        ServerTimeRun run = new ServerTimeRun(getLogger(), Bukkit.getWorlds().getFirst(), heldBodies(), bedMarks(),
+                getPluginMeta().getVersion(), job,
+                Boolean.getBoolean(ServerTimeRun.SCENES_PROPERTY), Boolean.getBoolean(ServerTimeRun.REHEARSAL_PROPERTY),
+                Boolean.getBoolean(ServerTimeRun.MOBS_PROPERTY));
+        Bukkit.getPluginManager().registerEvents(run, this);
+        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 
-    private void startDemo() {
-        startAiLoop();
-        demo = new DemoMode(this, aiLoop.companions(), getDataFolder().toPath());
-        demo.start();
-        getCommand("companion").setExecutor(demo.command());
-        Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
-        Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
-        getLogger().info("SPIKE|demo|ready: join and a companion appears where it last stood, or at your bed or the world's spawn");
-        Bukkit.getWorlds().forEach(world ->
-                getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
+    /** The search-cost measurement (-PsearchCost=job): no body, no AI loop, one search at a time on the main thread. */
+    private void startSearchCost(int job) {
+        SearchCostRun run = new SearchCostRun(getLogger(), Bukkit.getWorlds().getFirst(), getPluginMeta().getVersion(),
+                job, Boolean.getBoolean(SearchCostRun.COUNT_PROPERTY));
+        Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 }

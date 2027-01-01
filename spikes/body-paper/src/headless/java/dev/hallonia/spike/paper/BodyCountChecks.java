@@ -1,11 +1,27 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
+import dev.hallonia.spike.core.FuelRule;
+import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Skins;
+import dev.hallonia.spike.paper.companion.Stance;
+import dev.hallonia.spike.paper.errand.Approach;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.errand.SmeltErrand;
+import dev.hallonia.spike.paper.owner.Locations;
+import dev.hallonia.spike.paper.world.FollowSteering;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * How many bodies a companion has once its area has unloaded and loaded again: one, its own. Every mannequin on the
@@ -17,8 +33,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
  */
 final class BodyCountChecks {
     private static final int LET_GO_AT = 20;
-    /** The unload checks' own bound for a body to go once its chunk is let go. */
-    private static final int UNLOAD_WITHIN = 200;
     /** Longer than the 10 seconds after which its owner hears that it is too far away, as in the play that showed it. */
     private static final int ELEVEN_SECONDS = 220;
     /** About 7 seconds, as the area unloaded while a tester respawned in play. */
@@ -44,11 +58,22 @@ final class BodyCountChecks {
                 new OneBodyAfterItsAreaLoadsAgain(Scene.UNLOADED_FAR_FROM_EVERY_HELD_CHUNK),
                 new OneBodyAfterItsAreaLoadsAgain(Scene.HURT_BEFORE_ITS_AREA_UNLOADS),
                 new OneBodyAfterItDiesAsItsAreaUnloads(),
+                new ErrandStopsWhileItsBodyIsAway(),
                 new ComeKeepsItsHealth(),
                 new ReturnAfterDeathAtFullHealth(),
                 new StrangerOnTheFloorStays(),
-                new NewCompanionAtFullHealth(false),
-                new NewCompanionAtFullHealth(true));
+                new NewCompanionAtFullHealth(false, RecordUse.SHADOW),
+                new NewCompanionAtFullHealth(true, RecordUse.SHADOW));
+    }
+
+    /**
+     * The two over the checks' default record ({@link CheckDemoRecord}), which is the live one. The join's rule is
+     * another there; the demo is not asked for the live record by name, so that this check also catches a default
+     * gone back to the shadow. They have an arena, so they come last of all checks.
+     */
+    static List<Check> live() {
+        return List.of(new NewCompanionAtFullHealth(true, RecordUse.LIVE),
+                new NewCompanionAtFullHealth(false, RecordUse.LIVE));
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -247,7 +272,7 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -256,7 +281,204 @@ final class BodyCountChecks {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, its body went at tick %d, held again at tick %d,"
                     + " new body at tick %d; log: %s", letGoAt, wentAt, heldAgainAt, newBodyAt, log())));
         }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
+        }
     }
+
+    /**
+     * An errand in hand does not go on while its companion's body is away. The scene is that of {@code smelt_charcoal}
+     * (3 oak logs, a furnace in reach, asked for all the charcoal it can make) on the floor of a {@link HeldArea} 400
+     * blocks off, with its owner standing on it, so that the chunk is unloaded outright when it is let go. The area is
+     * let go on the tick the errand has put its logs in the furnace, so the errand has made headway. Once the
+     * companion's own tick has found its body gone with the chunk, the check reads on each of the next
+     * {@link #AWAY_TICKS} ticks what a worked errand would move: the lines the companion says, the lines its owner is
+     * told, what its pack carries (bread apart), the errand in hand, and whether the floor's chunk is full (a read of
+     * the furnace or of any block there would load it). Nothing may differ from the tick its body was found gone. Then
+     * the area is held again;
+     * once its body is back, the same errand, the object the check gave it, is still in hand and finishes as
+     * {@code smelt_charcoal} does, with the lines of its finish coming after the body went.
+     */
+    private static final class ErrandStopsWhileItsBodyIsAway extends ScriptedCompanionCheck {
+        private static final int ASK_AT = 5;
+        /** 5 seconds: the first worked tick of an errand shows in what is read, and 100 are read all the same. */
+        private static final int AWAY_TICKS = 100;
+        private static final int FURNACE_DZ = 2;
+        private static final int LOGS = 3;
+        /** The furnace's own time to cook one item, as {@code CraftChecks} allows. */
+        private static final int COOK_TICKS = 200;
+        private static final String WHAT_IT_MADE = "smelted 2 charcoal";
+        private static final String PACK_AFTER = "1 charcoal, 3 oak_planks";
+        private HeldArea area;
+        private FloorCount floor;
+        private SmeltErrand errand;
+        private String headway = "";
+        private int letGoAt = -1;
+        private int wentAt = -1;
+        private int heldAgainAt = -1;
+        private int backAt = -1;
+        private int awayTicksRead;
+        private int saidWhenGone;
+        private int toldWhenGone;
+        private String packWhenGone = "";
+        private boolean inHandWhenGone;
+        private boolean inHandWhenBack;
+
+        @Override
+        public String id() {
+            return "demo_errand_stops_while_its_body_is_away_and_goes_on_when_it_is_back";
+        }
+
+        @Override
+        public String claim() {
+            return "An errand in hand does not go on while the demo companion's body is away: with its area unloaded,"
+                    + " for " + AWAY_TICKS + " ticks it says nothing, its owner is told nothing, its pack"
+                    + " (bread apart) stays"
+                    + " as it was, the same errand stays in hand and its floor's chunk stays below full; once its body is"
+                    + " back that errand goes on to its end";
+        }
+
+        /**
+         * The walk to the furnace and the cooking of every log, as {@code smelt_charcoal} allows them; a furnace cooks
+         * only while its chunk is loaded, so the time the area takes to unload, the ticks away and the time it takes to
+         * load again are added, each at its own cap.
+         */
+        @Override
+        public int timeoutTicks() {
+            return ASK_AT + Approach.MOST_WALKING_TICKS + COOK_TICKS * LOGS + UNLOAD_WITHIN + AWAY_TICKS
+                    + FloorCount.FULL_WITHIN + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            floor = new FloorCount(area);
+            area.place().getBlock().getRelative(0, 0, FURNACE_DZ).setType(Material.FURNACE);
+            startCompanion(area.place());
+            CraftChecks.give(companion, Map.of(Material.OAK_LOG, LOGS));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
+            if (tick == ASK_AT) {
+                errand = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs());
+                companion.start(errand);
+            }
+            if (letGoAt < 0) {
+                headway = fresh.stream().filter(line -> line.startsWith("put ") && line.endsWith(" in the furnace"))
+                        .findFirst().orElse("");
+                if (!headway.isEmpty()) {
+                    area.letGo();
+                    letGoAt = tick;
+                }
+                return null;
+            }
+            if (wentAt < 0) {
+                if (fresh.stream().noneMatch(line -> line.startsWith(UNLOADED))) {
+                    return tick > letGoAt + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("its body never went with its"
+                            + " chunk, let go at tick %d; log: %s", letGoAt, log()))) : null;
+                }
+                wentAt = tick;
+                saidWhenGone = said.size();
+                toldWhenGone = owner.told().size();
+                packWhenGone = CraftChecks.carried(companion);
+                inHandWhenGone = hasTheErrand();
+                return null;
+            }
+            if (tick <= wentAt + AWAY_TICKS) {
+                String moved = whatMoved();
+                awayTicksRead++;
+                if (!moved.isEmpty()) {
+                    return finish(Outcome.fail(Checks.fmt("%d ticks after its body went: %s; log: %s",
+                            tick - wentAt, moved, log())));
+                }
+                if (tick == wentAt + AWAY_TICKS) {
+                    floor.holdAgain(tick);
+                    heldAgainAt = tick;
+                }
+                return null;
+            }
+            if (backAt < 0) {
+                if (!fresh.contains("body spawned")) {
+                    return floor.gaveUp(tick)
+                            ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
+                }
+                backAt = tick;
+                inHandWhenBack = hasTheErrand();
+            }
+            if (!fresh.contains("errand finished: " + errand.name())) {
+                return null;
+            }
+            return finish(judged(tick));
+        }
+
+        private boolean hasTheErrand() {
+            return companion.workload().inHand().orElse(null) == errand;
+        }
+
+        /** What differs from the tick the body was found gone, empty if nothing does. */
+        private String whatMoved() {
+            List<String> moved = new ArrayList<>();
+            if (body() != null || !companion.waitsUnloaded()) {
+                moved.add("its body is not away");
+            }
+            if (area.isFull()) {
+                moved.add("the floor's chunk is full");
+            }
+            if (said.size() != saidWhenGone) {
+                moved.add("it said " + said.subList(saidWhenGone, said.size()));
+            }
+            if (owner.told().size() != toldWhenGone) {
+                moved.add("its owner was told " + owner.told().subList(toldWhenGone, owner.told().size()));
+            }
+            if (!CraftChecks.carried(companion).equals(packWhenGone)) {
+                moved.add("its pack changed from " + packWhenGone + " to " + CraftChecks.carried(companion));
+            }
+            if (!hasTheErrand()) {
+                moved.add("the errand is not in hand");
+            }
+            return String.join("; ", moved);
+        }
+
+        private Outcome judged(int tick) {
+            boolean wentOn = said.subList(saidWhenGone, said.size()).stream()
+                    .anyMatch(line -> line.startsWith(WHAT_IT_MADE));
+            String pack = CraftChecks.carried(companion);
+            String detail = Checks.fmt("headway at tick %d (\"%s\"), area let go then; its body went at tick %d with %s in the"
+                            + " pack, the errand in hand: %b; %d ticks read away, nothing moved; held again at tick %d, body back"
+                            + " at tick %d, the same errand in hand: %b; finished at tick %d with %s in the pack, finish said after"
+                            + " the body went: %b; log: %s", letGoAt, headway, wentAt, packWhenGone, inHandWhenGone,
+                    awayTicksRead, heldAgainAt, backAt, inHandWhenBack, tick, pack, wentOn, log());
+            return verdict(inHandWhenGone && awayTicksRead == AWAY_TICKS && inHandWhenBack && wentOn
+                    && pack.equals(PACK_AFTER), detail);
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.putBack();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail(Checks.fmt("timed out: headway at tick %d, its body went at tick %d, held again at"
+                    + " tick %d, body back at tick %d; log: %s", letGoAt, wentAt, heldAgainAt, backAt, log())));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
+        }
+    }
+
     /**
      * Killed on its floor in the tick the check lets the area go, so its dead body is left in a chunk below full, where it
      * does not tick and so is not cleared away by the game's own end of a death, which runs on the body's ticks. It comes
@@ -342,13 +564,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -442,13 +671,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -572,13 +808,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -623,7 +866,7 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(CompanionBody.spawn(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
+            stranger = arena.track(CompanionBody.spawn(arena.held, NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             startCompanion(place, NAME);
         }
@@ -666,7 +909,7 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -674,24 +917,37 @@ final class BodyCountChecks {
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
         }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
+        }
     }
     /**
      * Full health where nothing is kept: a new companion's first body. Through the demo's own handlers, with a stand-in
      * player: {@code /companion come} brings the companion onto the held floor, its health is set to 10 on tick 10, and on
      * tick 20 its owner goes back to the arena's floor and the check lets the area go, so its hurt body goes with the
      * chunk and the companion keeps that health. 20 ticks after it went, either {@code /companion fresh} makes a new
-     * companion beside its owner, or its owner leaves and joins again (and, if no body has come 5 ticks after the join,
-     * the area is held again for it). Either way that first body has 20, full health: what one
+     * companion beside its owner, or its owner leaves and joins again where they left, 80 blocks off, so by the Epic 0
+     * design's decision 38 the companion appears beside them at once, more than 16 blocks from where the last body
+     * stood and within 16 blocks of their owner. Either way that first body has 20, full health: what one
      * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
      * and loads again; a new companion is as a join makes it).
+     *
+     * <p>Over the live record a join brings the companion as they went, with the same health (the stored-record page,
+     * sections 1, 2 and 10.3): that first body has what the last one had as it went, which the companion kept.
+     * {@code /companion fresh} reads no record (10.3), so over the live record too its first body has full health.
+     * The shadow's two run over the shadow, which they ask for by name; the live ones take the checks' default demo.
      */
     private static final class NewCompanionAtFullHealth extends DemoChecks.DemoWithStandInPlayer {
         private static final int COME_AT = 5;
         private static final int GONE_AT = 20;
         private static final int AFTER_GONE = 20;
         private static final int REJOIN_AFTER_QUIT = 5;
-        private static final int HOLD_AFTER_REJOIN = 5;
         private final boolean byJoining;
+        private final RecordUse on;
         private HeldArea area;
         private FloorCount floor;
         private Mannequin lastBody;
@@ -702,27 +958,43 @@ final class BodyCountChecks {
         private int madeAt = -1;
         private double madeWith = -1.0;
         private double madeFromWhereItStood = -1.0;
+        private double madeFromTheOwner = -1.0;
+        private boolean madeWithinTheOwnersChunk;
         private Location wentFrom;
 
-        NewCompanionAtFullHealth(boolean byJoining) {
+        NewCompanionAtFullHealth(boolean byJoining, RecordUse on) {
             this.byJoining = byJoining;
+            this.on = on;
+        }
+
+        @Override
+        DemoMode demoOver(Path recordFolder) {
+            return on == RecordUse.LIVE ? super.demoOver(recordFolder)
+                    : new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds, recordFolder,
+                    RecordUse.SHADOW);
         }
 
         @Override
         public String id() {
-            return byJoining ? "demo_join_after_a_hurt_body_went_has_full_health"
-                    : "demo_fresh_after_a_hurt_body_went_has_full_health";
+            String rule = byJoining ? "join_after_a_hurt_body_went_has_" : "fresh_after_a_hurt_body_went_has_";
+            if (on == RecordUse.LIVE) {
+                return "live_demo_" + rule + (byJoining ? "the_health_it_went_with" : "full_health");
+            }
+            return "shadow_demo_" + rule + "full_health";
         }
 
         @Override
         public String claim() {
             return (byJoining ? "Its owner leaving and joining again" : "/companion fresh") + " after the demo companion's hurt"
-                    + " body went with its area, the new companion's first body has full health, 20";
+                    + " body went with its area, the new companion's first body has "
+                    + (on == RecordUse.SHADOW ? "full health, 20, over the shadow"
+                    : byJoining ? "the health that body went with, over the live record"
+                    : "full health, 20, over the live record");
         }
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + AFTER_GONE + REJOIN_AFTER_QUIT + HOLD_AFTER_REJOIN + FloorCount.FULL_WITHIN + 40;
+            return GONE_AT + UNLOAD_WITHIN + AFTER_GONE + REJOIN_AFTER_QUIT + FloorCount.FULL_WITHIN + 40;
         }
 
         @Override
@@ -775,13 +1047,15 @@ final class BodyCountChecks {
                 demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
                 newCompanion(tick);
             }
-            if (byJoining && tick == wentAt + AFTER_GONE + REJOIN_AFTER_QUIT + HOLD_AFTER_REJOIN && madeAt < 0) {
-                floor.holdAgain(tick);
-            }
             if (newCompanionAt >= 0 && madeAt < 0 && companion.body() != null) {
                 madeAt = tick;
                 madeWith = companion.body().getHealth();
                 madeFromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), wentFrom);
+                Location owner = player.asPlayer().getLocation();
+                madeFromTheOwner = FollowSteering.horizontalDistance(companion.body().getLocation(), owner);
+                madeWithinTheOwnersChunk = JoinRule.withinAChunk(
+                        JoinRule.Spot.of(Locations.position(companion.body().getLocation())),
+                        JoinRule.Spot.of(Locations.position(owner)));
                 arena.track(companion.body());
             }
             if (floor.gaveUp(tick)) {
@@ -791,12 +1065,21 @@ final class BodyCountChecks {
                 return null;
             }
             String done = Checks.fmt("its body went with the chunk at tick %d, health %.1f; %s at tick %d; the new companion's"
-                            + " first body made at tick %d with health %.1f, %.1f blocks from where the last body stood%s", wentAt, wentHealth, byJoining ? "left and joined again"
+                            + " first body made at tick %d with health %.1f, %.1f blocks from where the last body"
+                            + " stood, %.1f from their owner%s", wentAt, wentHealth, byJoining ? "left and joined again"
                             : "made fresh", wentAt + AFTER_GONE, madeAt, madeWith,
-                    madeFromWhereItStood, floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
+                    madeFromWhereItStood, madeFromTheOwner,
+                    floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
             expect(companion != before, "the companion was not replaced");
             expect(wentHealth > 0.0 && wentHealth < FULL_HEALTH, Checks.fmt("its body went with health %.1f, not hurt", wentHealth));
-            expect(madeWith == FULL_HEALTH, Checks.fmt("the new companion's first body has %.1f", madeWith));
+            double due = on == RecordUse.LIVE && byJoining ? wentHealth : FULL_HEALTH;
+            expect(madeWith == due, Checks.fmt("the new companion's first body has %.1f, and should have %.1f",
+                    madeWith, due));
+            expect(!byJoining || madeFromWhereItStood > 16.0, Checks.fmt("joining again, their first body was made %.1f"
+                    + " blocks from where the last body stood, not more than 16 (beside their owner)",
+                    madeFromWhereItStood));
+            expect(!byJoining || madeWithinTheOwnersChunk, Checks.fmt("joining again, their first body was made %.1f"
+                    + " blocks from their owner, not within 16 of them", madeFromTheOwner));
             return finish(wrong.isEmpty() ? Outcome.pass(done) : Outcome.fail(done + "; wrong: " + String.join("; ", wrong)));
         }
 
@@ -807,13 +1090,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             demo.removeAll();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; wrong so far: " + wrong));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 }

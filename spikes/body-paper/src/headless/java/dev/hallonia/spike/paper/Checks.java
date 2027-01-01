@@ -23,9 +23,18 @@ final class Checks {
     }
 
     static List<Check> all() {
+        if (Boolean.getBoolean(RecipeReloadCheck.PROPERTY)) {
+            // A reload changes the whole server: these checks run alone, never among the others.
+            List<Check> reloads = new ArrayList<>(RecipeReloadCheck.all());
+            reloads.addAll(RecipeReloadChangedCheck.all());
+            reloads.addAll(RecipeReloadRemovedCheck.all());
+            reloads.addAll(RecipeReloadBegunWorkCheck.all());
+            return reloads;
+        }
         List<Check> checks = new ArrayList<>();
         checks.addAll(TargetingChecks.all());
         checks.addAll(MovementChecks.all());
+        checks.addAll(SprintChecks.all());
         checks.addAll(CombatChecks.all());
         checks.addAll(DemoBodyChecks.all());
         checks.addAll(ItemUseChecks.all());
@@ -47,6 +56,90 @@ final class Checks {
         checks.addAll(AwayOrderChecks.all());
         checks.addAll(GameAsksChecks.all());
         checks.addAll(CompanionNameChecks.all());
+        checks.addAll(AiGoneChecks.all());
+        checks.addAll(AiLeaveChecks.all());
+        checks.addAll(DecisionLogChecks.all());
+        checks.addAll(DecisionLogGameChecks.all());
+        checks.addAll(UnloadedChunkCheck.all());
+        checks.addAll(RoomBesideUnloadedChunkCheck.all());
+        // Last, so that no other check's arena moves.
+        checks.addAll(FollowProofChecks.all());
+        checks.addAll(FightProofChecks.all());
+        checks.addAll(DefendPetsChecks.all());
+        checks.addAll(RimReadChecks.all());
+        // After every other check, for the same reason.
+        checks.addAll(WayTerrainRuleChecks.all());
+        // The core's presence with Paper's adapters, in a far chunk of its own, last for the same reason.
+        checks.addAll(BodyMadeAsItsChunkBecomesFullCheck.all());
+        // Decision 10: the presence slows remaking a body read as gone, in a far chunk of its own, last likewise.
+        checks.addAll(PresenceSlowsRemakingCheck.all());
+        // After every other check, so that no other check's arena moves.
+        checks.add(SavedBodyChecks.atTheStart());
+        checks.addAll(BodyEntryChecks.all());
+        checks.addAll(SavedBodyChecks.all());
+        checks.addAll(SummonRefusalChecks.all());
+        checks.addAll(SessionTroubleChecks.all());
+        checks.addAll(ItemMoveChecks.all());
+        checks.addAll(CompanionRecordChecks.all());
+        checks.addAll(MealThatThrowsChecks.all());
+        checks.addAll(TickPartsChecks.all());
+        // Last, so that no other check's arena moves.
+        checks.addAll(SleepWalkChecks.all());
+        checks.addAll(SleepPlaceChecks.all());
+        checks.addAll(NightGuardChecks.all());
+        checks.addAll(BedMarkChecks.all());
+        checks.addAll(PutAwayChecks.all());
+        checks.addAll(KitChecks.all());
+        checks.addAll(NormalStartChecks.all());
+        checks.addAll(OneMoveChecks.all());
+        checks.addAll(ReturnWithARefusedHealthCheck.all());
+        checks.addAll(ComeWithAFaultyBodyCheck.all());
+        checks.addAll(BodyLeftAtALogOutCheck.all());
+        checks.addAll(RealPlayerChecks.all());
+        checks.addAll(ShadowRecordChecks.all());
+        checks.addAll(JoinChecks.all());
+        checks.addAll(SecondLoginChecks.all());
+        checks.addAll(FreezeChecks.all());
+        checks.addAll(WorkerMoveChecks.all());
+        checks.addAll(StandstillChecks.all());
+        checks.addAll(LeftOutPieceChecks.all());
+        checks.addAll(DoubtChecks.all());
+        checks.addAll(BackWhenAiTalksChecks.all());
+        checks.addAll(WalkWhileNotTickedChecks.all());
+        // Last but one: a check's arena is by its place in this list; the last is kept for #471.
+        checks.addAll(SearchTurnChecks.all());
+        // Last of all, so that no other check's arena moves: it walks a body in an arena of its own (#471).
+        checks.addAll(RoomOverAWallInTheRowBelowCheck.all());
+        // After even that one: they use no arena, only floors of their own in the End, so no arena moves.
+        checks.addAll(OldFileChecks.all());
+        // The same: the record's checks over the live record. How the shadow's own go once the shadow does:
+        // ShadowRecordChecks.all.
+        checks.addAll(ShadowRecordChecks.live());
+        // Last of all, as it has an arena of its own.
+        checks.addAll(BodyCountChecks.live());
+        // After that one, so that its arena does not move: these use floors of their own in the End, no arena.
+        checks.addAll(RequestScreenChecks.all());
+        // Floors 169 to 171, no arena: what a screen closed for being out of reach gives back (issue 115).
+        checks.addAll(RequestScreenReachItemsChecks.all());
+        checks.addAll(WriteAfterAThrowChecks.all());
+        // Two arenas of their own, after every other.
+        checks.addAll(PutAwayChecks.last());
+        checks.addAll(OneMoveChecks.last());
+        // After every other, so that no arena moves: the request screen's reach (issue 115).
+        checks.addAll(RequestReachChecks.all());
+        checks.addAll(ProtectedFurnaceChecks.all());
+        checks.addAll(ProtectedBlockChecks.all());
+        checks.addAll(PickupAskChecks.all());
+        checks.addAll(BedAskChecks.all());
+        checks.addAll(SpawnProtectionChecks.all());
+        checks.addAll(DoorChecks.all());
+        checks.addAll(WayTerrainRuleChecks.last());
+        // In a far chunk of its own, with no arena: a body another plugin refuses (HAL-DEF-34).
+        checks.addAll(PresenceWaitsWhileRefusedCheck.all());
+        // Floors 172 to 175, no arena: armour that a dispenser puts on a companion (HAL-DEF-42).
+        checks.addAll(DispenserChecks.all());
+        // After every other, so that no arena moves: the push of a hit in a running fight (CMB-05).
+        checks.addAll(FightPushChecks.all());
         return checks;
     }
 

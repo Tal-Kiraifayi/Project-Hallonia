@@ -1,7 +1,9 @@
 package dev.hallonia.spike;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -10,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -27,10 +30,19 @@ final class Arena {
     static final int ROOF_DY = 5;
     private static final int SPACING = 96;
     private static final int CENTER_Z = 8;
+    /**
+     * How far up an arena open to the sky is cleared, as in the Paper spike. A phantom with a target circles round a
+     * point 20 to 39 blocks above it (26.3 source: Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget, above(20 +
+     * nextInt(20))), and its circle goes up to 1 block higher still (PhantomCircleAroundAnchorGoal: -4 + height, height
+     * up to 5). 48 clears all of that.
+     */
+    static final int OPEN_SKY_DY = 48;
 
     final ServerLevel level;
     private final int centerX;
     private final List<Entity> spawned = new ArrayList<>();
+    /** Every block a scene changed, as it was before the first change, so that {@link #cleanup} puts it back. */
+    private final Map<BlockPos, BlockState> changedByAScene = new LinkedHashMap<>();
 
     Arena(ServerLevel level, int index) {
         this.level = level;
@@ -70,6 +82,22 @@ final class Arena {
         }
     }
 
+    /**
+     * Takes the roof away and clears the air above the floor up to {@link #OPEN_SKY_DY}, so the arena is under open
+     * sky. Only this arena's own columns change, and {@link #cleanup} puts them back as they were.
+     */
+    void openToTheSky() {
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                for (int dy = ROOF_DY; dy <= OPEN_SKY_DY; dy++) {
+                    BlockPos pos = pos(dx, dy, dz);
+                    changedByAScene.putIfAbsent(pos, level.getBlockState(pos));
+                    blockWithoutUpdates(pos, Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+    }
+
     /** Whether a block is in the room: over the floor, under the roof and within the arena's sides. */
     static boolean isInRoom(int dx, int dy, int dz) {
         return Math.abs(dx) <= HALF_LENGTH && dy >= 1 && dy < ROOF_DY && Math.abs(dz) <= HALF_WIDTH;
@@ -78,6 +106,34 @@ final class Arena {
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */
     void block(int dx, int dy, int dz, BlockState state) {
         level.setBlockAndUpdate(new BlockPos(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), state);
+    }
+
+    /**
+     * Sets one block, by command, without the block updates a placement sends: nothing round it reacts, and the block
+     * itself is not asked whether it can stay (a bush or a door half with nothing under it, fire on stone, water that
+     * would flow). Offsets as for {@link #block}. Returns where the block was set.
+     *
+     * @platform.neoforge arena-without-updates: Level.setBlock(pos, state, flags) with Block.UPDATE_CLIENTS,
+     *     UPDATE_KNOWN_SHAPE and UPDATE_SKIP_ON_PLACE, the flags Paper's Block#setBlockData(data, false) passes
+     *     (CraftBlock.setBlockState): no neighbour update and no reaction to the placing. Tested headless (the
+     *     way_terrain_ checks of WayTerrainRuleChecks).
+     */
+    BlockPos blockWithoutUpdates(int dx, int dy, int dz, BlockState state) {
+        return blockWithoutUpdates(pos(dx, dy, dz), state);
+    }
+
+    /**
+     * The same, for a block given by the level's own coordinates, such as one under the arena that its offsets do not
+     * reach (the arena-without-updates note above).
+     */
+    BlockPos blockWithoutUpdates(BlockPos pos, BlockState state) {
+        level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE);
+        return pos;
+    }
+
+    /** The block at these offsets, as for {@link #block}. */
+    BlockPos pos(int dx, int dy, int dz) {
+        return new BlockPos(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz);
     }
 
     double x(double dx) {
@@ -98,9 +154,17 @@ final class Arena {
         return mob;
     }
 
+    /** An entity the check had the game make: taken out with the arena's own. */
+    void track(Entity entity) {
+        spawned.add(entity);
+    }
+
+    /** Takes the entities out and puts back every block {@link #openToTheSky} changed, whatever the check's outcome. */
     void cleanup() {
         spawned.forEach(Entity::discard);
         spawned.clear();
+        changedByAScene.forEach(this::blockWithoutUpdates);
+        changedByAScene.clear();
     }
 
     private <T extends Entity> T place(EntityType<T> type, double dx, double dz, float yaw) {

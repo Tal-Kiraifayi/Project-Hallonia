@@ -2,7 +2,7 @@
 
 **Date:** 2 December 2026
 
-**Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 11. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
+**Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 2. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
 
 **Open conflicts** (stated, not resolved; for the owner):
 
@@ -80,7 +80,7 @@ The modes are modelled on Guild Wars.
 | ID | Requirement | Status |
 |---|---|---|
 | G-01 | Minecraft: Java Edition only. Bedrock is out of scope. | Confirmed |
-| G-02 | Paper and NeoForge are two ways to run the same game. Hallonia ships a Paper plugin and a NeoForge mod on one shared Java core, each with a thin adapter. No other platform is supported. | Confirmed. Owner, 2026-12-06: "We can simply define scope as ONLY Paper and NeoForge are supported here. Vanilla is depreciated too long to be worth the effort." For unmodded clients see G-03 |
+| G-02 | Paper and NeoForge are two ways to run the same game. Hallonia ships a Paper plugin and a NeoForge mod on one shared Java core, each with a thin adapter. No other platform is supported. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): the release order is Paper in V1, NeoForge in the next release; the scope stays the two platforms. Owner, 2026-12-06: "We can simply define scope as ONLY Paper and NeoForge are supported here. Vanilla is depreciated too long to be worth the effort." For unmodded clients see G-03 |
 | G-03 | Server-only. Players with unmodded clients are not blocked from joining, but their experience is not guaranteed: Hallonia does not own that domain. (Until 2026-12-06 this read "Players with unmodded clients must be able to join.") Client-side features are a separate project, started after Hallonia has a stable long-term release. | Confirmed. Owner, 2026-12-06: "if they aren't using the mod, the support is not guaranteed. Not a block just not owning that domain". Since 2026-12-08 this row is read with the owner's answers of that day (the Epic 0 design, decisions 41 to 44): asked whether "not guaranteed" still holds for Minion and Cohort, the owner chose "No, they're supported (Recommended)", so they are supported for a player with an unmodded game (as a reading, "not guaranteed" then covers only what requires the client side, G-09); asked when Auto's client side is built, the owner chose "Build with Auto (Recommended)", which supersedes this row's last sentence, and the roadmap's "Later" row, for Auto (A-10). The row's own text is left as it was written |
 | G-04 | Players without the mod in their game may join a NeoForge server that runs Hallonia and have what is server side (G-09), as on Paper. The means: the NeoForge mod adds no new entity types and no required network messages, so unmodded clients can still join. | Confirmed for the first sentence: owner, 2026-12-08, to that question, chose the answer put as "Yes, let them join (Recommended)". The means is Proposed (constraint Verified). Not yet Tested for Hallonia: no unmodded game has joined its NeoForge server (the Epic 0 design, S0.4.1, criterion 1) |
 | G-05 | Pin one Minecraft version that both platforms support and move both adapters together. Both had stable builds for 26.3 at the time of writing. | Proposed (versions Verified) |
@@ -140,7 +140,7 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | M-01 | One AI session drives 1 to 5 bots toward one shared goal. | Confirmed |
 | M-02 | Up to 5 Minion sessions per connection, so up to 25 bots. | Confirmed |
 | M-03 | How bots are grouped into sessions is a backend detail that Hallonia manages. | Confirmed |
-| M-04 | Build order: 1 bot, then 2, 3, 4 and 5. Each step is stable on both platforms before the next. | Confirmed |
+| M-04 | Build order: 1 bot, then 2, 3, 4 and 5. Each step is stable on both platforms before the next. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): for V1, stable on Paper before the next |
 | M-05 | A connection can pursue at most 5 different goals at once, one per session. | Follows from M-01 and M-02 |
 
 **Cohort**
@@ -240,13 +240,13 @@ Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohor
 | X-01 | A dedicated epic covers user acceptance of error handling for the committed V1 features. | Confirmed |
 | X-02 | Optional features warn and let work continue. Only required features raise errors. | Confirmed |
 | X-03 | Whether each error tells both the player in game and the AI through the tools. | Open |
-| X-04 | Error cases to accept (updated for the rescope): points limit reached; mode lock refused; link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. | Proposed |
+| X-04 | Error cases to accept (updated for the rescope): points limit reached; mode lock refused; link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof; the other cases here, including the allowance used up, keep their rule. | Proposed |
 
 ### 5.12 Testing and acceptance
 
 | ID | Requirement | Status |
 |---|---|---|
-| Q-01 | A feature is done when it works with Claude connected, on both Paper and NeoForge. A failure on either is filed as a bug against that platform. | Confirmed |
+| Q-01 | A feature is done when it works with Claude connected, on both Paper and NeoForge. A failure on either is filed as a bug against that platform. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md); owner: "Paper first (Recommended)"): for V1, done means it works with Claude connected on Paper; NeoForge is done in the next release. A failure on either is still filed against that platform |
 | Q-02 | Each feature is built and accepted with Claude. Codex is the fallback if Claude's tokens run out. | Confirmed |
 | Q-03 | When every feature in an epic is accepted, the epic gets integration testing and a bug bash with Codex and Copilot before the next epic starts. | Confirmed |
 | Q-04 | The owner writes a standard test suite (automated tests and manual scripts) before V1 testing. | Confirmed |
@@ -367,7 +367,8 @@ The official Paper, NeoForge and Minecraft sites were blocked from the planning 
 
 | Version | Contents | Status |
 |---|---|---|
-| **V1** | Minion (1 to 5 bots), then Cohort (1 to 5 sessions), on Paper and NeoForge. Mode locked per connection. Default skins. | Confirmed |
+| **V1** | Minion (1 to 5 bots), then Cohort (1 to 5 sessions), on Paper and NeoForge. Mode locked per connection. Default skins. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): V1 is Paper; NeoForge is the next release |
+| **Next release after V1** | The NeoForge release: the V1 contents on NeoForge ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md), 2026-12-29). | Confirmed |
 | **Before V1 release** | Crash recovery and point release after a crash. | Confirmed |
 | **V2** | Auto in the backend, not usable. Mixed modes on one connection. | Confirmed |
 | **V3** | Auto testing. | Confirmed |
@@ -379,6 +380,9 @@ The official Paper, NeoForge and Minecraft sites were blocked from the planning 
 ## 10. Proposed V1 epics
 
 All Proposed. The owner has not confirmed this list.
+
+Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): where an epic below
+says "on both platforms" or "on each platform", V1 means Paper; the NeoForge part is the next release.
 
 Side (G-09, Q-07): every epic here is Minion and Cohort work, so each is server side, but for Epic 5, the plugin in the owner's AI app, which is on neither side and serves every mode. An epic for Auto, when it is written, requires the client side.
 
@@ -510,6 +514,7 @@ All Confirmed unless marked.
 | 27 | A general "Testing and acceptance" epic | "Test standards and cross-AI acceptance" | Tests live inside each story, so a separate testing epic would duplicate them. |
 | 28 | The UI epic planned first | Epic 0, proof of direction, first | The direction changed, and the two riskiest assumptions need proving first. |
 | 29 | A companion program on the owner's PC | The AI app and its plugin bridge fill that role | The owner already has the AI app. No separate Hallonia desktop app. |
+| 30 | V1 and "done" need Paper and NeoForge together (G-02, Q-01, section 9) | V1 and "done" for V1 mean Paper; NeoForge is the next release | The owner, 2026-12-29: "Paper first (Recommended)" ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)). |
 
 ## 14. Sources
 

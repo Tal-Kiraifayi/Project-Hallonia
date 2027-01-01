@@ -3,10 +3,14 @@
     python test_set.py
 """
 
+import contextlib
+import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import render_set  # noqa: E402  (the path line above has to come first)
@@ -82,6 +86,22 @@ class PageTest(unittest.TestCase):
                          "`gather` `wood`, count 8 to 32")
         self.assertEqual(render_set.expected_order({"word": "gather", "kind": "crops", "count_min": 8, "count_max": 8}),
                          "`gather` `crops`, count 8")
+
+
+class CheckTest(unittest.TestCase):
+    def test_check_exits_1_when_the_committed_page_differs_and_writes_nothing(self):
+        # render_set.py line 7: "--check exits 1 if the committed page differs".
+        stale = "an old page\n"
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder, "page.md")
+            page.write_text(stale, encoding="utf-8")
+            arguments = ["render_set.py", "--check"]
+            with mock.patch.object(render_set, "PAGE", page), mock.patch.object(sys, "argv", arguments):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    status = render_set.main()
+            self.assertEqual(status, 1)
+            self.assertEqual(page.read_text(encoding="utf-8"), stale)
+            self.assertEqual([path.name for path in Path(folder).iterdir()], ["page.md"])
 
 
 if __name__ == "__main__":

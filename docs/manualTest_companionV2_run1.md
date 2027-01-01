@@ -1,6 +1,12 @@
 # Run 1 checklist: V2 behaviours
 
-One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md), [gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on the build the server runs. The server runs `main` and is redeployed after every merge, so read the build off it: `/version HalloniaBodySpike` in game shows `0.0.1+<commit>`, and the server log has `SPIKE|build|0.0.1+<commit>` at start. Give that commit with a result. (The five cases added with `64c1f4f` on 2026-12-04 are REQ-16, GTH-31, GTH-32, HUN-09 and HUN-36.) All 127 cases are here once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans stay the record: results from this run are written back into them.
+One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md),
+[gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on the build the server runs.
+The server runs `main` and is redeployed after every merge, so read the build off it: `/version Hallonia` in game shows
+`0.0.1+<commit>`, and the server log has `HALLONIA|build|0.0.1+<commit>` at start. Give that commit with a result. (The
+five cases added with `64c1f4f` on 2026-12-04 are REQ-16, GTH-31, GTH-32, HUN-09 and HUN-36.) All 127 cases are here
+once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans
+stay the record: results from this run are written back into them.
 
 - **Server:** `localhost:25598`, unmodded Minecraft 26.3 client. V2 now runs on the old V1 port; the V1 server is retired. The companion is "Ranger".
 - **Lines quoted in results:** the game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
@@ -79,7 +85,7 @@ Until 2026-12-05 the server ran the [standard test world](../spikes/body-paper/t
 | Open ground | `/tp @s 40 -60 20` | Grass, with no crafting table, furnace or tree in reach |
 
 - Where a case says to place a crafting table, a furnace or a bed, the yard's will do: stand in the yard.
-- Where a case needs none within 8 blocks, or no tree within 12, go to open ground first.
+- Where a case needs none within 8 blocks, or no tree within 16, go to open ground first.
 - Where a case says to plant an oak, a yard tree will do while one still stands.
 - To put the world back as it was built, tell Claude "reset the test world". The server has to stop for about a minute.
 

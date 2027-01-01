@@ -131,9 +131,11 @@ class RuleTableTest(GuardTestCase):
 
     def test_a_very_long_ordinary_command_is_judged_quickly(self):
         import time
-        start = time.monotonic()
+        # The guard runs in this process, so the processor time it uses is counted: a busy machine delays the clock
+        # but not this.
+        start = time.process_time()
         self.assertAllowed("echo " + "word " * 200000)
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.process_time() - start, 5)
 
     def test_a_name_inside_quotes_is_refused(self):
         self.assertRefusedByRow('cat "my folder/server.properties"', 4)
@@ -327,7 +329,9 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(set(settings["permissions"]), {"deny"})
 
     def test_the_hook_runs_the_launcher_on_both_shells_and_blocks_when_it_fails(self):
-        entries = self.settings()["hooks"]["PreToolUse"]
+        # Other hooks (the branch rewrite flag) sit in their own groups; this guard keeps a group to itself.
+        entries = [group for group in self.settings()["hooks"]["PreToolUse"]
+                   if any("secret-file-guard.sh" in h.get("command", "") for h in group["hooks"])]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["matcher"], "Bash|PowerShell")
         hook, = entries[0]["hooks"]

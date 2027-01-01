@@ -1,5 +1,8 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.HeldBodies;
+
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -20,7 +23,7 @@ import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
-import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.component.SwingAnimation;
@@ -36,8 +39,8 @@ final class Checks {
     private Checks() {
     }
 
-    static List<Check> all() {
-        return List.of(
+    static List<Check> all(HeldBodies held) {
+        List<Check> checks = new ArrayList<>(List.of(
                 new BaselineIgnored(),
                 new TargetGoal("zombie_hunt_goal", EntityTypes.ZOMBIE, 5, null),
                 new TargetGoal("skeleton_hunt_goal", EntityTypes.SKELETON, 8, Items.BOW),
@@ -67,12 +70,71 @@ final class Checks {
                 new AttackAttribute(),
                 new ArmorReduces(),
                 new BrainAttach(),
-                new PiglinAngryAt(),
+                new PiglinAngryAt("piglin_angry_at_memory", EntityTypes.PIGLIN, "piglin"),
+                new PiglinAngryAt("piglin_brute_angry_at_memory", EntityTypes.PIGLIN_BRUTE, "piglin brute"),
                 new BrainTarget("hoglin_attack_target_memory", EntityTypes.HOGLIN),
                 new BrainTarget("breeze_attack_target_memory", EntityTypes.BREEZE),
                 new BrainTarget("creaking_attack_target_memory", EntityTypes.CREAKING),
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
-                new SwingAndPose());
+                new SwingAndPose(),
+                new CoreRouteCheck(),
+                new UnloadedChunkCheck(),
+                new RoomBesideUnloadedChunkCheck()));
+        // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
+        checks.addAll(WayTerrainChecks.all());
+        checks.addAll(WayTerrainRuleChecks.all());
+        // Last of all, for the same reason: the mod-only check of a chunk still loading (issue #241).
+        checks.add(new StillLoadingChunkCheck());
+        // Then the mod's adapters, asked directly (#209), also last for the same reason.
+        checks.addAll(GroundChecks.all());
+        checks.add(new PlayerOwnerCheck());
+        checks.addAll(MannequinChecks.all(held));
+        // The core's presence with the mod's adapters, in a far chunk of its own, last for the same reason.
+        checks.add(new BodyMadeAsItsChunkBecomesFullCheck(held));
+        // Decision 10: the presence slows remaking a body read as gone, in a far chunk of its own, last likewise.
+        checks.add(new PresenceSlowsRemakingCheck(held));
+        // The entry rule for a companion's body, in far chunks of its own, last for the same reason.
+        checks.add(new BodyEntryCheck(held));
+        // The join and the leave with the mod's session, each in its own arena, last for the same reason.
+        checks.addAll(SessionChecks.all(held));
+        // Where a companion appears when their owner joins again, with the mod's session, last for the same reason.
+        checks.addAll(KeptPlaceChecks.all(held));
+        // The summon refused before it runs, in its own arena, last for the same reason.
+        checks.add(new SummonRefusalCheck());
+        // A leave for a second login keeps the companion until the limit, in its own arena, last for the same reason.
+        checks.add(new SessionChecks.SecondLoginKeeps(held));
+        // A companion whose tick keeps failing gets a new body, in its own arena, last so that no arena before moves.
+        checks.add(new BodyResetCheck(held));
+        // Last of all: it walks a mannequin in an arena of its own (#471).
+        checks.add(new RoomOverAWallInTheRowBelowCheck());
+        // After even that one, in a far chunk of its own: a body another mod refuses (HAL-DEF-34).
+        checks.add(new PresenceWaitsWhileRefusedCheck(held));
+        // Following and holding, each in its own arena, after all of these so that no arena before them moves.
+        checks.addAll(FollowChecks.all(held));
+        // Sprinting, water, ice and an owner too far off, each in its own arena, last for the same reason.
+        checks.addAll(SprintChecks.all());
+        checks.addAll(FollowWaterAndIceChecks.all(held));
+        checks.addAll(FollowFarChecks.all(held));
+        // The doors and gates on the way, each in its own arena, last for the same reason.
+        checks.add(new WayTerrainRuleChecks.OpenedWoodenDoorIsAWay());
+        checks.addAll(DoorChecks.all(held));
+        // Killed and back again, each in its own arena, last for the same reason.
+        checks.addAll(ReturnChecks.all(held));
+        checks.addAll(FightChecks.all(held));
+        checks.addAll(BareBodyFightChecks.all(held));
+        // The pack a companion carries, with the mod's session, last for the same reason.
+        checks.addAll(PackChecks.all(held));
+        checks.addAll(HungerChecks.all(held));
+        // The two commands, each in its own arena, last so that no arena before them moves.
+        checks.addAll(CommandChecks.all(held));
+        // Armour from a dispenser, each in its own arena, last for the same reason (HAL-DEF-42).
+        checks.addAll(DispenserChecks.all(held));
+        // The phantom, in an arena open to the sky, last so that no arena before it moves (#204).
+        checks.add(new TargetGoal("phantom_hunt_goal", EntityTypes.PHANTOM, 5, null,
+                HuntScene.OPEN_SKY_PHANTOM_IN_A_PUMPKIN));
+        // The push of a hit in a running fight, last so that no arena before it moves (CMB-05).
+        checks.addAll(FightChecks.pushes(held));
+        return List.copyOf(checks);
     }
 
     /** The two ways of making a mannequin walk toward +X. */
@@ -81,7 +143,7 @@ final class Checks {
          * NeoForge adapter: feed the vanilla movement input, as a mob's move control does.
          *
          * @platform.neoforge walk: Write the game's movement input (zza, xxa) and setSpeed; the game's own travel()
-         *     does the rest. Tested on 26.1.2.
+         *     does the rest. Tested on 26.1.2. At the walking pace only: a sprint is InputWalker's.
          */
         INPUT {
             @Override
@@ -126,7 +188,7 @@ final class Checks {
     }
 
     /** One block of water over the whole floor, walled in so it does not flow off the platform. */
-    private static void flood(Arena arena) {
+    static void flood(Arena arena) {
         for (int dx = -Arena.HALF_LENGTH; dx <= Arena.HALF_LENGTH; dx++) {
             for (int dz = -Arena.HALF_WIDTH; dz <= Arena.HALF_WIDTH; dz++) {
                 boolean edge = Math.abs(dx) == Arena.HALF_LENGTH || Math.abs(dz) == Arena.HALF_WIDTH;
@@ -189,6 +251,9 @@ final class Checks {
          *       takes and keeps the mannequin only while in sight. In the closed room the vex is always in sight.
          * </ul>
          * In 12 runs in the open room the vex left through the floor or the roof in 6 and never charged.
+         *
+         * @platform.neoforge vex-bound-origin: Vex#setBoundOrigin(BlockPos), as Evoker.EvokerSummonSpellGoal calls it.
+         *     Tested.
          */
         CLOSED_ROOM_ROUND_MANNEQUIN {
             @Override
@@ -207,6 +272,45 @@ final class Checks {
                 }
                 vex.setBoundOrigin(mannequin.blockPosition());
             }
+        },
+        /**
+         * The phantom's scene, as on Paper: no roof, the air cleared 48 blocks up ({@link Arena#openToTheSky}), and the
+         * phantom wearing a carved pumpkin. From the game's 26.3 source:
+         * <ul>
+         *   <li>A phantom with a target circles round a point 20 to 39 blocks above it
+         *       (Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget), so a roof would stand in its way; and the
+         *       game's TargetingConditions ask for a line of sight, so a phantom outside a roofed room never has a
+         *       target.
+         *   <li>By day it burns, and being hurt ends its swoop (PhantomSweepAttackGoal: wasHurtRecently). Anything in
+         *       the head slot shields a mob that burns in daylight (Mob#burnUndead, sunProtectionSlot is HEAD). So the
+         *       world's time of day is left alone, and the scene is the same by day and by night.
+         *   <li>The added target goal is the game's NearestAttackableTargetGoal, which gives the target up once the
+         *       mob is over its follow range (16) away (TargetGoal#canContinueToUse). So the phantom starts 8 blocks
+         *       up and 5 across, 9.4 blocks from the mannequin: above the roof's height, and with 6 blocks to spare
+         *       for the few ticks before its first swoop (Paper's 13 up leaves 2). Hallonia's own choice of scene.
+         *   <li>Made with EntitySpawnReason.COMMAND, a phantom has no anchor point: Phantom#finalizeSpawn sets it
+         *       (blockPosition().above(5)), and PhantomAttackStrategyGoal#setAnchorAboveTarget does nothing while it
+         *       is null. Its circle goal would set it to the phantom's own block (selectNext), but its first move
+         *       target is Vec3.ZERO until then. So finalizeSpawn is called, after the phantom is lifted, as a spawn
+         *       by the game does.
+         * </ul>
+         *
+         * @platform.neoforge phantom-scene: Arena#openToTheSky (blocks set without updates, put back by
+         *     Arena#cleanup) and EquipmentSlot.HEAD. Tested: GitHub run 53109939145, 5 of 5.
+         */
+        OPEN_SKY_PHANTOM_IN_A_PUMPKIN {
+            @Override
+            void beforeSpawn(Arena arena) {
+                arena.openToTheSky();
+            }
+
+            @Override
+            void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
+                mob.snapTo(mob.getX(), mob.getY() + PHANTOM_START_UP, mob.getZ(), mob.getYRot(), 0.0F);
+                mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
+                mob.finalizeSpawn(arena.level, arena.level.getCurrentDifficultyAt(mob.blockPosition()),
+                        net.minecraft.world.entity.EntitySpawnReason.COMMAND, null);
+            }
         };
 
         /** Vex.VexRandomMoveGoal's reach round its origin: nextInt(15) - 7 in x and z, nextInt(11) - 5 in y. */
@@ -214,6 +318,8 @@ final class Checks {
         private static final int VEX_PICK_Y = 5;
         /** The mannequin stands in the block over the floor, the vex's bound origin. */
         private static final int MANNEQUIN_DY = 1;
+        /** How far above the floor the phantom starts (see {@link #OPEN_SKY_PHANTOM_IN_A_PUMPKIN}). */
+        private static final int PHANTOM_START_UP = 8;
 
         /** Sets what goes in before the mannequin and the mob are placed. */
         void beforeSpawn(Arena arena) {
@@ -300,6 +406,12 @@ final class Checks {
          * proof. The latest first charge in those runs was tick 280.
          */
         private static final int VEX_LIMIT = 2000;
+        /**
+         * The phantom's limit for its first hit, Paper's number, taken as it is: there a first swoop that missed was
+         * made good by about tick 505 (docs/epic-0-server-cost-and-mobs-results.md). Tested on the mod in five runs
+         * (GitHub run 53109939145): the first hit came at tick 66 to 104, so no late one has been seen here.
+         */
+        private static final int PHANTOM_LIMIT = 600;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
         private static final int WATCH_AFTER_ATTACK = 100;
         private final String id;
@@ -340,7 +452,10 @@ final class Checks {
 
         @Override
         public int timeoutTicks() {
-            return type == EntityTypes.VEX ? VEX_LIMIT : LIMIT;
+            if (type == EntityTypes.VEX) {
+                return VEX_LIMIT;
+            }
+            return type == EntityTypes.PHANTOM ? PHANTOM_LIMIT : LIMIT;
         }
 
         @Override
@@ -931,18 +1046,36 @@ final class Checks {
         }
     }
 
+    /**
+     * A piglin or a piglin brute attacks the mannequin when its anger memory names it. Both take the mob they are angry
+     * at as their target before any other (26.3 source: {@code PiglinAi#findNearestValidAttackTarget} and
+     * {@code PiglinBruteAi#findNearestValidAttackTarget} both read {@code MemoryModuleType.ANGRY_AT} first).
+     *
+     * @platform.neoforge piglin-anger: The anger memory set directly, Brain#setMemoryWithExpiry with
+     *     MemoryModuleType.ANGRY_AT. Piglin and piglin brute Tested on 26.3.
+     * @platform.paper piglin-anger: The public anger memory, LivingEntity#setMemory with MemoryKey.ANGRY_AT. Tested in
+     *     the Paper spike's PiglinAngryAt.
+     */
     private static final class PiglinAngryAt implements Check {
+        private final String id;
+        private final EntityType<? extends AbstractPiglin> type;
+        private final String name;
         private Mannequin mannequin;
-        private Piglin piglin;
+
+        PiglinAngryAt(String id, EntityType<? extends AbstractPiglin> type, String name) {
+            this.id = id;
+            this.type = type;
+            this.name = name;
+        }
 
         @Override
         public String id() {
-            return "piglin_angry_at_memory";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "A brain-based mob (piglin) attacks the mannequin when its anger memory names it";
+            return "A brain-based mob (" + name + ") attacks the mannequin when its anger memory names it";
         }
 
         @Override
@@ -953,7 +1086,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            piglin = arena.mob(EntityTypes.PIGLIN, 5, 0);
+            AbstractPiglin piglin = arena.mob(type, 5, 0);
             piglin.setImmuneToZombification(true);
             piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, mannequin.getUUID(), 600L);
         }

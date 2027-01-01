@@ -1,5 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.Skins;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -150,10 +154,10 @@ final class DemoBodyChecks {
 
         @Override
         public void start(Arena arena) {
-            body = arena.track(CompanionBody.spawn("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
+            body = arena.track(CompanionBody.spawn(arena.held, "Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             CompanionPack pack = new CompanionPack("Ranger");
-            pack.giveIronKit();
+            pack.giveIronKit(new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
             pack.dress(body);
         }
 
@@ -201,7 +205,7 @@ final class DemoBodyChecks {
 
         @Override
         public void start(Arena arena) {
-            body = arena.track(CompanionBody.spawn("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
+            body = arena.track(CompanionBody.spawn(arena.held, "Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             pack = new CompanionPack("Ranger");
             pack.getInventory().setItem(BOOTS_SLOT, new ItemStack(Material.IRON_HELMET));

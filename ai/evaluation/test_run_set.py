@@ -124,6 +124,20 @@ class DryRunTest(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("%s-run2.jsonl" % MODEL, done.stderr)
 
+    def test_a_file_in_the_app_folder_of_run_2_only_is_refused_in_a_dry_run_and_left_as_it_is(self):
+        # run_set.py line 8: each run starts in "a fresh empty folder"; line 118: "Checked before anything starts,
+        # in a dry run too". No record or output file exists; only run 2's folder holds a file.
+        workdir = self.out / ("%s-run2-workdir" % MODEL)
+        workdir.mkdir(parents=True)
+        dummy = workdir / "dummy.txt"
+        dummy.write_text("dummy", encoding="utf-8")
+        done = dry_run(self.out)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("run2-workdir", done.stderr)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(dummy.read_text(encoding="utf-8"), "dummy")
+        self.assertEqual(sorted(path.name for path in self.out.iterdir()), ["%s-run2-workdir" % MODEL])
+
     def test_fewer_than_one_run_is_refused(self):
         self.assertEqual(dry_run(self.out, runs="0").returncode, 2)
 

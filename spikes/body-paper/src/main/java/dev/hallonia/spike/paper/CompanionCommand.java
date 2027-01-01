@@ -1,13 +1,24 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
-import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Posture;
+import dev.hallonia.spike.core.StartMode;
+import dev.hallonia.spike.core.TestWords;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
+import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.body.Appearance;
+import dev.hallonia.spike.paper.body.Skins;
+import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Difficulty;
@@ -53,35 +64,134 @@ final class CompanionCommand implements TabExecutor {
             "craft", new CraftCommand(),
             "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
-    static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE
-            + " | fresh. Right-click the companion for their pack, sneak"
+    private static final String SKIN_USAGE = "skin <own, built-in or player name>";
+    private static final String HOW_TO_USE_THEM = " Right-click the companion for their pack, sneak"
             + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
-            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you: what"
-            + " was in their pack is gone. Also: "
-            + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it.";
+    /** The demo's help, test commands and all. */
+    static final String HELP = "/companion follow | hold | come | swing | pose <pose> | " + SKIN_USAGE
+            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE + " | fresh."
+            + HOW_TO_USE_THEM
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
+            + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
+            + " are test commands for operators."
+            + also(BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage));
+    /** The normal start's help (Proposed): the demo's without the test commands ({@link TestWords}). */
+    private static final String NORMAL_HELP = "/companion follow | hold | come | " + SKIN_USAGE
+            + " | pack | trade | backlog | resume | drop | " + ASK_USAGE + "."
+            + HOW_TO_USE_THEM
+            + also(BEHAVIOUR_COMMANDS.entrySet().stream().map(CompanionCommand::usageForEveryone));
+
+    private static String also(Stream<String> usages) {
+        return " Also: " + String.join(" | ", usages.sorted().toList()) + ".";
+    }
+
+    /** The word alone where the words after it make it a test command. */
+    private static String usageForEveryone(Map.Entry<String, Subcommand> command) {
+        String word = command.getKey();
+        String usage = command.getValue().usage();
+        return TestWords.isTest(List.of(usage.split(" "))) ? word : usage;
+    }
+
+    /** What a player is told as they join, and when they type nothing the command knows. */
+    static String help(StartMode mode) {
+        return mode == StartMode.DEMO ? HELP : NORMAL_HELP;
+    }
+
+    /** The end of what an operator is told for a piece nothing could take all of: the rest stays, no kit piece. */
+    static final String KIT_PIECE_NOT_PUT_IN = ": nothing could take all of what was there, so what was not taken stays"
+            + " and the kit piece was not put in.";
+
+    /** What an operator is told when kit is asked for while the companion eats (Proposed), with their name. */
+    static final String KIT_WHILE_EATING = "%s is eating; try again when they have finished.";
+
+    /** What a player who is not an operator is told for kit (Proposed), with the companion's name. */
+    static final String OPERATOR_ONLY_KIT =
+            "Only an operator can give %s the kit again: it is a test command."
+                    + " You have it once, with your first companion.";
+
+    /**
+     * What a player who is not an operator is told for kit in a normal start (owner, 2026-12-30, "Use it"): no kit comes in that start,
+     * so the demo's second sentence would be false there. The demo and the checks keep {@link #OPERATOR_ONLY_KIT}.
+     */
+    static final String OPERATOR_ONLY_KIT_NORMAL_START = "Only an operator can give %s a kit: it is a test command.";
+
+    static String operatorOnlyKit(StartMode mode, String companionName) {
+        return (mode == StartMode.NORMAL ? OPERATOR_ONLY_KIT_NORMAL_START : OPERATOR_ONLY_KIT).formatted(companionName);
+    }
+
+    /**
+     * What an operator is told when the kit displaced something (Proposed): each item, with its amount and kind, and
+     * where it is now.
+     */
+    static String kitMovedLine(String name, List<CompanionPack.Moved> moved) {
+        List<String> notOn = moved.stream().filter(each -> each.where() == CompanionPack.Where.KEPT)
+                .map(CompanionPack.Moved::slot).toList();
+        String start = notOn.isEmpty() ? name + " has the kit on."
+                : name + " has the kit on, but not the piece for " + String.join(", ", notOn)
+                + KIT_PIECE_NOT_PUT_IN;
+        return start + " What was in those slots: " + movedList(moved) + ".";
+    }
+
+    private static String movedList(List<CompanionPack.Moved> moved) {
+        return String.join(", ", moved.stream()
+                .map(each -> each.item().getAmount() + " " + Items.id(each.item().getType()) + " "
+                        + each.where().words())
+                .toList());
+    }
+
+    /** What a player who is not an operator is told, with the companion's name. */
+    static final String OPERATOR_ONLY_FRESH = "Only an operator can make %s fresh: it is a test command.";
+
+    /**
+     * What the owner is told when making their companion fresh did not work and was stopped (Proposed): the new pack
+     * could not surely be given everything, so the old companion stays and nothing of its pack was touched. What it was
+     * doing, its meal, its jobs and its screens, may have ended: they end before the pack is tried.
+     */
+    static String freshStopped(String name) {
+        return "Making " + name + " fresh did not work and was stopped: they keep their pack and stay as"
+                + " they are. What they were doing may have ended.";
+    }
 
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
-        return name + " is as new: their starting kit, 8 bread and nothing else."
-                + " What was in their pack is gone.";
+        return freshReply(name, true);
+    }
+
+    /**
+     * As {@link #freshReply(String)}, and whether everything was kept (the wording is Proposed): "Ranger is as new:
+     * full health and food. Their new body appears beside you when there is ground for it. Their pack, what they wear and
+     * what they hold are theirs still, and there is no new kit." If the meal's leftovers did not come over, " Not
+     * everything they carried could be saved." The pack never loses an item here: it is staged first, so nothing is
+     * dropped and a slot that is not sure stops the fresh.
+     */
+    static String freshReply(String name, boolean everythingKept) {
+        return name + " is as new: full health and food."
+                + " Their new body appears beside you when there is ground for it."
+                + " Their pack, what they wear and what they hold are theirs still, and there is no new kit."
+                + (everythingKept ? "" : " Not everything they carried could be saved.");
     }
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
     private final LoopCompanions loop;
+    private final StartMode mode;
 
-    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop) {
+    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop, StartMode mode) {
         this.companions = companions;
         this.requests = requests;
         this.loop = loop;
+        this.mode = mode;
     }
 
     /** Every word a player can type after {@code /companion}. Each is on one of {@link TypedWords}' two lists. */
     static List<String> words() {
         return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream()).toList();
+    }
+
+    private static boolean isAWord(String typed) {
+        return words().contains(typed.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -90,19 +200,31 @@ final class CompanionCommand implements TabExecutor {
             sender.sendMessage("Join the server and run this as a player.");
             return true;
         }
+        if (keepsTestWordsFrom(player)) {
+            Optional<String> refusal = TestWords.refusal(List.of(args));
+            if (refusal.isPresent()) {
+                // A slip of the keyboard is no test command: it is answered with what there is.
+                player.sendMessage(Component.text(isAWord(args[0]) ? refusal.get() : help(mode)));
+                return true;
+            }
+        }
         DemoCompanion companion = companions.of(player.getUniqueId());
         if (companion == null || args.length == 0) {
-            player.sendMessage(Component.text(HELP));
+            player.sendMessage(Component.text(help(mode)));
             return true;
         }
         String word = args[0].toLowerCase(Locale.ROOT);
+        if (isAnsweredAsOneWhoLeft(player, companion, word)) {
+            return true;
+        }
         if (word.equals("fresh")) {
             makeFresh(player, companion);
             return true;
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            noteTypedOrder(player, word, companion.comeToOwner());
+            noteTypedOrder(player, !companion.saysItStandsStill() && companion.comeToOwner()
+                    ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
             return true;
         }
         if (word.equals("ask")) {
@@ -110,33 +232,59 @@ final class CompanionCommand implements TabExecutor {
             ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
-        Presence presence = companion.presence();
-        if (presence == Presence.AWAY) {
-            // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
-            // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
-            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
+        Optional<String> whyNot = companion.whyNoOrderIsTaken();
+        if (whyNot.isPresent()) {
+            // Told each time, at once, apart from the line told once after 10 seconds away; nothing changes and no
+            // version is raised.
+            player.sendMessage(Component.text(whyNot.get()));
             return true;
         }
-        if (presence == Presence.NOT_ARRIVED) {
-            player.sendMessage(Component.text(Arrival.waitingLine(companion.name())));
-            return true;
-        }
-        boolean carriedOut = switch (word) {
+        Optional<TypedOrder> takenOn = switch (word) {
             case "follow" -> typedOrder(companion, OrderWord.FOLLOW);
             case "hold" -> typedOrder(companion, OrderWord.HOLD);
             case "resume" -> typedOrder(companion, OrderWord.RESUME);
             default -> runOther(player, companion, word, args);
         };
-        noteTypedOrder(player, word, carriedOut);
+        noteTypedOrder(player, takenOn);
+        return true;
+    }
+
+    /** In a normal start the test words are for operators; in the demo they are everyone's, as far as each allows. */
+    private boolean keepsTestWordsFrom(CommandSender sender) {
+        return mode == StartMode.NORMAL && !sender.isOp();
+    }
+
+    /**
+     * For a companion that has left by itself (contract N15), whatever the word but {@code fresh} once it is put away:
+     * while it still tries to leave, one
+     * line that says so; once it is put away, {@code come} brings it back and every other word is answered with one
+     * line. Brought back, it appears by its own tick, which tells its owner, or tells them that there is no ground; a
+     * dead one answers {@code come} as any dead one does. False for a companion that is here.
+     */
+    private boolean isAnsweredAsOneWhoLeft(Player player, DemoCompanion companion, String word) {
+        UUID ownerId = player.getUniqueId();
+        if (companions.isLeaving(ownerId)) {
+            player.sendMessage(Component.text(OwnerLine.STILL_LEAVING.text(companion.name())));
+        } else if (!companions.isPutAway(ownerId) || word.equals("fresh")) {
+            // Fresh brings the one that left, as new, with its pack: it is not answered with the line of one who left.
+            return false;
+        } else if (!word.equals("come") || !companions.bringBack(ownerId)) {
+            player.sendMessage(Component.text(OwnerLine.HAS_LEFT.text(companion.name())));
+        } else if (companion.isDeadOrReturning()) {
+            companion.comeToOwner();
+        } else {
+            loop.broughtBackBy(ownerId, TypedOrder.of(word, Outcome.DONE));
+        }
         return true;
     }
 
     /**
-     * Through the one entry point the AI's order reaches too (loop contract, section 3). True if taken on, by the same
-     * outcomes as the AI's order ({@link dev.hallonia.spike.core.loop.Outcome#raisesTheVersion}).
+     * Through the one entry point the AI's order reaches too (loop contract, section 3). The order as taken on, by the
+     * same outcomes as the AI's order ({@link Outcome#raisesTheVersion}); empty if it came to nothing.
      */
-    private static boolean typedOrder(DemoCompanion companion, OrderWord word) {
-        return CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome().raisesTheVersion();
+    private static Optional<TypedOrder> typedOrder(DemoCompanion companion, OrderWord word) {
+        Outcome outcome = CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome();
+        return outcome.raisesTheVersion() ? Optional.of(TypedOrder.of(word.wire(), outcome)) : Optional.empty();
     }
 
     /**
@@ -144,8 +292,8 @@ final class CompanionCommand implements TabExecutor {
      * each (contract, section 6; Proposed); so it drops a queued request (N11) only then. The request screen's orders go by
      * the same rule ({@link LoopCompanions#ownerOrdered}).
      */
-    private void noteTypedOrder(Player player, String word, boolean takenOn) {
-        loop.ownerOrdered(player.getUniqueId(), word, takenOn);
+    private void noteTypedOrder(Player player, Optional<TypedOrder> takenOn) {
+        loop.ownerOrdered(player.getUniqueId(), takenOn);
     }
 
     /**
@@ -160,8 +308,8 @@ final class CompanionCommand implements TabExecutor {
     private void ask(Player player, DemoCompanion companion, List<String> words) {
         String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.presence())) {
             case USAGE_LINE -> askUsageLine();
-            case TOO_FAR_AWAY -> DeathLines.tooFarAwayLine(companion.name());
-            case WAITING_LINE -> Arrival.waitingLine(companion.name());
+            case TOO_FAR_AWAY -> companion.unlessRefused(DeathLines.tooFarAwayLine(companion.name()));
+            case WAITING_LINE -> companion.unlessRefused(Arrival.waitingLine(companion.name()));
             case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(companion.name());
             case RAISED -> null;
         };
@@ -175,23 +323,61 @@ final class CompanionCommand implements TabExecutor {
         return "/companion " + ASK_USAGE;
     }
 
-    /** Every other word. True if taken on; it matters only for a word that raises the version. */
-    private boolean runOther(Player player, DemoCompanion companion, String word, String[] args) {
+    /**
+     * Every other word. The order as taken on, for a word that gives one; empty for a word that gives none, or one that
+     * came to nothing. {@code drop}, which the contract's section 3 gives no outcome, is {@code done} when taken on.
+     */
+    private Optional<TypedOrder> runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
+        companion.endWorkInDoubt();
         switch (word) {
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
-                companion.pack().giveIronKit();
-                companion.pack().giveRations();
-                companion.dress();
+                // A test command like fresh and mob: an operator may give the kit again; the bread only if the pack has none.
+                if (player.isOp()) {
+                    if (companion.saysItStandsStill() || companion.refusesToMoveItems()) {
+                        return Optional.empty();
+                    }
+                    if (companion.isEating()) {
+                        // Before anything is touched: the meal in its hand is outside the pack, and what the kit moves
+                        // could take its place or dress the hand empty. The errand's tool is a copy and a furnace
+                        // load is not in the six slots, so a meal is the one thing the kit would interrupt.
+                        player.sendMessage(Component.text(KIT_WHILE_EATING.formatted(companion.name())));
+                        return Optional.empty();
+                    }
+                    try {
+                        List<CompanionPack.Moved> moved = companion.giveKit();
+                        if (companion.pack().moves().inDoubt()) {
+                            // It stopped half way, and the owner has just been told: no claim, no rations, no
+                            // dressing, and no write (the finally leaves it to the tick).
+                            return Optional.empty();
+                        }
+                        // The owner is told first: nothing after it can keep the answer from them.
+                        if (!moved.isEmpty()) {
+                            player.sendMessage(Component.text(kitMovedLine(companion.name(), moved)));
+                        }
+                        companion.pack().giveRations();
+                        companion.dress();
+                    } finally {
+                        // A displaced piece can go to the owner outside the tick: the write is not left to it, and a
+                        // kit piece that throws goes on to the caller (section 10.4). With items in doubt nothing is
+                        // written here.
+                        if (!companion.pack().moves().inDoubt()) {
+                            companions.recordNow(player.getUniqueId());
+                        }
+                    }
+                } else {
+                    player.sendMessage(Component.text(operatorOnlyKit(mode, companion.name())));
+                }
             }
-            case "pack" -> player.openInventory(companion.pack().getInventory());
+            case "pack" -> companion.showsItsPackTo(player);
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.workload().drop();
+                return !companion.saysItStandsStill() && companion.workload().drop()
+                        ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
@@ -205,38 +391,56 @@ final class CompanionCommand implements TabExecutor {
                 return runBehaviourCommand(player, companion, args);
             }
         }
-        return true;
+        return Optional.empty();
     }
 
     /**
-     * A test command, like mob: it throws away what the companion carries, so it takes an operator. The refusal names the
-     * companion in hand; the reply names the fresh one.
+     * A test command, like mob, so it takes an operator. The companion is made as new, full health and food, beside its
+     * owner, but keeps its pack, what it wears and what it holds, and gets no new kit (owner, 2026-12-26, "Keep the pack,
+     * no new kit"). The refusal names the companion in hand; the reply names the fresh one.
      */
     private void makeFresh(Player player, DemoCompanion companion) {
         if (!player.isOp()) {
-            player.sendMessage(Component.text("Only an operator can make " + companion.name() + " fresh: what is in their pack would be gone."));
+            player.sendMessage(Component.text(OPERATOR_ONLY_FRESH.formatted(companion.name())));
+            return;
+        }
+        if (companion.saysItStandsStill()) {
             return;
         }
         DemoCompanion fresh = companions.makeFresh(player);
-        player.sendMessage(Component.text(freshReply(fresh.name())));
+        if (fresh == companion) {
+            // The write as its screens were closed may have been the one that threw: then that is the reason.
+            if (!companion.saysItStandsStill()) {
+                player.sendMessage(Component.text(freshStopped(companion.name())));
+            }
+            return;
+        }
+        // The pack is staged, so none of it is lost; leftovers of the meal that did not come over are not known safe.
+        player.sendMessage(Component.text(freshReply(fresh.name(), fresh.keptTheMealsLeftovers())));
     }
 
-    private static boolean runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+    private Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
-            player.sendMessage(Component.text(HELP));
-            return false;
+            player.sendMessage(Component.text(help(mode)));
+            return Optional.empty();
         }
-        return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        try {
+            return subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        } finally {
+            // Every command of ours that can change the pack ends with a compare-and-write (section 10.4): hunger give
+            // adds food outside the tick.
+            companions.recordNow(player.getUniqueId());
+        }
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {
-        Pose pose = Mannequin.validPoses().stream()
+        Pose pose = posesToAskFor()
                 .filter(candidate -> candidate.name().equalsIgnoreCase(name))
                 .findFirst()
                 .orElse(null);
         if (pose == null) {
-            player.sendMessage(Component.text("Poses a mannequin accepts: " + String.join(", ", poseNames())));
+            player.sendMessage(Component.text("Poses a companion accepts: " + String.join(", ", poseNames())));
             return;
         }
         companion.pose(pose);
@@ -279,8 +483,13 @@ final class CompanionCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        // The first word may be half typed: the words offered for it are filtered below.
+        if (args.length > 1 && keepsTestWordsFrom(sender) && TestWords.isTest(List.of(args))) {
+            return List.of();
+        }
         Stream<String> options = switch (args.length) {
-            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted());
+            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted())
+                    .filter(word -> !keepsTestWordsFrom(sender) || !TestWords.isTest(List.of(word)));
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "pose" -> poseNames().stream();
                 case "skin" -> Stream.concat(Stream.of(Skins.OWN), Skins.BUILT_IN.stream());
@@ -299,6 +508,11 @@ final class CompanionCommand implements TabExecutor {
     }
 
     private static List<String> poseNames() {
-        return Mannequin.validPoses().stream().map(pose -> pose.name().toLowerCase(Locale.ROOT)).sorted().toList();
+        return posesToAskFor().map(pose -> pose.name().toLowerCase(Locale.ROOT)).sorted().toList();
+    }
+
+    /** What a mannequin can do, without sleeping: a companion sleeps in a bed only ({@link Posture#canBeAsked}). */
+    private static Stream<Pose> posesToAskFor() {
+        return Mannequin.validPoses().stream().filter(pose -> Posture.canBeAsked(Appearance.corePose(pose)));
     }
 }

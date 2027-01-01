@@ -112,6 +112,13 @@ class PartlyRightTest(unittest.TestCase):
         self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 8.0, outcome="refused_bad_argument",
                                                               unknown_inputs={"speed": 2})]), 0.5)
 
+    def test_a_falsy_value_that_is_not_null_under_unknown_inputs_is_a_wrong_argument_and_partly_right(self):
+        # score.py line 20: an input no word takes is "a value under the record's unknown_inputs that is not null";
+        # line 19 gives .5 for the expected word with a wrong argument. False, 0 and "" are not null.
+        for value in (False, 0, ""):
+            with self.subTest(value=value):
+                self.assertEqual(score.case_score(FOLLOW, [order("follow", unknown_inputs={"colour": value})]), 0.5)
+
 
 class WrongTest(unittest.TestCase):
     def test_no_order_is_wrong(self):
