@@ -1,52 +1,73 @@
-# Not counted: planted faults of following and holding on NeoForge (branch feat/neoforge-body, slice 1).
+# Not counted: planted faults of sprinting, water, ice and a far owner on NeoForge (branch feat/neoforge-body-2, slice 2).
 # Usage: python3 faults.py <spikes/body-neoforge> <output folder> <counted spike-results.tsv>   (--check: only that every
 # edit fits once; the environment variable TRIAL_RUN names the job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+GAIT = CORE + "GaitPhysics.java"
 STEERING = CORE + "Steering.java"
-STANCE = CORE + "Stance.java"
 SESSION_COMPANION = CORE + "SessionCompanion.java"
 BODY = "src/main/java/dev/hallonia/spike/MannequinBody.java"
+WALKER = "src/main/java/dev/hallonia/spike/InputWalker.java"
 
-# Faults share a start only where no proof's check meets two of them that could hide each other. 'run' is the job that
-# makes the start: the mod's jobs are 1 to 5 in the trial workflow.
+# One start for each fault; n1 holds two, as neither proof's check meets the other's fault. n5 also fails
+# follow_unloaded_as_its_owner_went_says_it_cannot_keep_up, as with no limit nobody is left behind. 'run' is the job
+# that makes the start.
 STARTS = {
     'n1': {
         'run': 1,
         'edits': [
-            (SESSION_COMPANION, "            steering.letGo();\n        }\n        if (!presence.tick()) {",
-             "        }\n        if (!presence.tick()) {"),
-            (STANCE, "            noWay.update(steering);\n", ""),
-            (STANCE, "if (order == Order.HOLD) {", "if (false) {"),
-            (BODY, "mannequin.setJumping(jumps);", "mannequin.setJumping(false);"),
+            (GAIT, "SPRINTING_WATER_KEEP = 0.9;", "SPRINTING_WATER_KEEP = 0.8;"),
+            (SESSION_COMPANION, "steering.whyOutOfReach(owner.position())"
+             ".ifPresent(why -> noWay.leftBehind(stood.at(), why));", ""),
         ],
         'proofs': [
-            ("A tick that throws before it walks leaves the input as it was",
-             'session_lets_the_body_go_when_following_throws', 'FAIL',
-             r"^its ticks throwing for 30 ticks: moved \d+\.\d+ blocks \(at most 0\.5\), still walked after 30 of them"
-             r" \(0\) \(not as expected\)"),
-            ("The owner is never told that there is no way", 'follow_no_way_waits', 'FAIL',
-             r"^timed out at .*told after the welcome \[\]"),
-            ("On hold it follows", 'session_hold_stays_at_its_post', 'FAIL',
-             r"^on hold moved [1-9]\d*\.\d+ blocks \(under 0\.5\) \(not as expected\)"),
-            ("The jump is never passed on to the body", 'follow_jumps_a_step', 'FAIL',
-             r"^timed out at .*jumps 0; "),
+            ("A sprint keeps a walk's eight tenths in water", 'sprint_through_water_keeps_a_players_nine_tenths',
+             'FAIL', r"^7\.\d\d blocks in 80 ticks"),
+            ("Nothing is said as its area goes", 'follow_unloaded_as_its_owner_went_says_it_cannot_keep_up', 'FAIL',
+             r"^told on the tick their body went: \[\] .*?\]\) \(not as expected\)"),
         ],
     },
     'n2': {
         'run': 2,
+        'edits': [(GAIT, "SPRINTING_AIR_PUSH = 0.026;", "SPRINTING_AIR_PUSH = 0.02;")],
+        'proofs': [
+            ("A sprint has a walk's push in the air", 'sprint_jump_pushes_a_players_twenty_six_thousandths', 'FAIL',
+             r"^\d+ ticks in the air \(at least 5\); the speed was at most 0\.005\d\d from "),
+        ],
+    },
+    'n3': {
+        'run': 3,
+        'edits': [(BODY, "mannequin.setJumping(jumps);", "mannequin.setJumping(jumps && !mannequin.isInWater());")],
+        'proofs': [
+            ("It never swims up", 'follow_across_water_two_deep_afloat', 'FAIL',
+             r"longest run more than 1\.0 under: (1[1-9]|[2-9]\d|\d{3,}) ticks \(at most 10\)"),
+        ],
+    },
+    'n4': {
+        'run': 4,
         'edits': [
-            (STEERING, "steer(leader, STOP_DISTANCE, RESUME_DISTANCE, keepUpReach(), wayRound::stride);",
-             "steer(leader, STOP_DISTANCE, RESUME_DISTANCE, keepUpReach(), STRAIGHT);"),
-            (STEERING, "        body.stopWalking();\n", ""),
+            (WALKER, "        mannequin.zza = 0.0F;\n",
+             "        if (mannequin.zza == 0.0F) {\n"
+             "            mannequin.setDeltaMovement(0.0, mannequin.getDeltaMovement().y, 0.0);\n"
+             "        }\n"
+             "        mannequin.zza = 0.0F;\n"),
         ],
         'proofs': [
-            ("Every way is straight at its owner", 'follow_round_fenced_yard', 'FAIL',
-             r"^timed out at .*went round no; "),
-            ("Standing, the input is not let go", 'follow_a_walked_owner_rests_near_them', 'FAIL',
-             r"^still for the last \d+ ticks of 120 after its owner stopped \(at least 20\) \(not as expected\)"),
+            ("It stops dead wherever it stands", 'follow_slides_on_ice_rests_later_and_nearer', 'FAIL',
+             r"^on ice at rest -?\d+ ticks later [^;]*\(not as expected\)"),
+        ],
+    },
+    'n5': {
+        'run': 5,
+        'edits': [
+            (STEERING, "return Math.max(body.simulationDistanceInChunks() - CHUNKS_SHORT_OF_TICKING, 1)"
+             " * BLOCKS_PER_CHUNK;", "return 1.0e9;"),
+        ],
+        'proofs': [
+            ("Its reach has no limit", 'follow_cannot_keep_up', 'FAIL',
+             r"^out of reach: moved (0\.[3-9]\d|[1-9]\d*\.\d\d) blocks \(under 0\.3\); told \[\] "),
         ],
     },
 }
