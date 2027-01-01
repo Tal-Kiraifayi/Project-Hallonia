@@ -6,9 +6,11 @@ result, and the evidence.
 - **Commit reviewed:** `a870451d`, `main` after pull request #548.
 - **Date:** 2027-01-01.
 - **Reviewer:** an independent review by an AI agent, Claude Opus.
-- **How:** by reading the code, its history and the pull requests. Nothing was built and no test or server was run.
+- **How:** by reading the code, its history and the pull requests. Two things were built for this page afterwards, on a
+  workstation: the jars of sixteen changes, and the Paper `check` with a failing core test. No server was run.
 - **Labels:** "Verified" means read in the source at this commit, or counted there by the command given. Test results
-  are quoted from their own records and were not run again.
+  are quoted from their own records and were not run again. "Tested" means built or run for this page, at the commits
+  named.
 
 Paths are shortened: **core** is `core/src/main/java/dev/hallonia/spike/core/`, **paper** is
 `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, **mod** is
@@ -19,8 +21,9 @@ Paths are shortened: **core** is `core/src/main/java/dev/hallonia/spike/core/`, 
 | S0.2.5 / 4 | The decision log holds no secret, and only the player text the contract lists | **Met**, with one remark (TD-42) |
 | S0.4.4 / 7 | Ports in plain types on both platforms, rule classes in the core with tests, against ruled lists | **Partly**: the code is there; the ruled lists of the later moves are not (TD-44) |
 | S0.4.4 / 8 | No companion rule exists on both sides; a difference is in an adapter and tagged | **Not met**: of 21 things written on both sides, 11 are companion rules and 5 are so in part; the other 5 are an adapter's facts (TD-29, TD-43). The tags are complete |
-| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, and ten later moves have no jar comparison (TD-44) |
-| S0.4.4 / 2 and 3 | The jar's file list; a failing core test fails the Paper `check` | **Not reviewed**: both need a build. The steps are below |
+| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, and eight changes of the NeoForge demo have no jar comparison (TD-44) |
+| S0.4.4 / 2 | The Paper jar holds the same files as before the first change, the version stamp apart | **Met**, with one remark: the change's own new check is in the jar |
+| S0.4.4 / 3 | The Paper `check` runs the core's tests exactly once, and a failing core test fails it | **Met** |
 
 ## S0.2.5 / 4: what the decision log holds
 
@@ -171,21 +174,84 @@ change.
   found was reworded for issue #59. `/companion` got `follow` and `hold` on the mod, as its stories ask.
 - **Missing 1: the question before #246.** Section 6 says a change that needs something on the list changed "stops and
   asks". The pull request tells of the change; no question or answer is recorded.
-- **Missing 2: the jar's file list in each later change.** It is recorded for #216 and #228. None of these ten moves
-  has one: #230, #261, #311, #408, #537, #540, #542, #544, #547, #548. Nor have #298, #301, #302, #401 and #539, which
-  changed shared code too. It can be made afterwards with the script below.
+- **The jar's file list in each later change.** #228 recorded its own. For the fifteen later changes that an earlier
+  reading of this page named as missing, it was made afterwards, with #216's: the
+  [table below](#the-jars-of-sixteen-changes-compared). Every difference was traced to a source the change touched, or
+  to one it uses.
+- **Missing 2: that list for eight more changes.** They are part of S0.4.1 (issue #209) and changed the core, the
+  plugin or the checks in its jar, so the jars can differ: #242, #246, #252, #254, #256, #266, #307 and #308. None
+  records a comparison. The earlier reading of this page overlooked them.
+- **Missing 3: the differences by name.** The criterion wants every one named. This page names the classes that are
+  gone and gives the rest as counts; the steps below print them all.
 - **Out of date:** section 6 still reads as if the plugin's name, main class, version stamp and packages were
   unchanged, though other work changed them (TD-44).
 - **Remark:** two classes got new names as they moved from the mod to the core in #261: `DemoMode` is
   `CompanionSession` and `DemoCompanion` is `SessionCompanion`. Section 6 keeps the names of moved classes of the
   plugin's jar; these were the mod's.
 
-## S0.4.4 / 2 and 3: the steps to run
+## S0.4.4 / 2 and 3: the jars and the failing test
 
-Neither was run for this page. Both need Java 25 and no server. Run them from the repository's root, in Git Bash, on a
-clean clone: an uncommitted file changes the version stamp.
+**Result: both Met.** Tested on 2027-01-01, by the steps at the end of this page.
 
-### Criterion 2: the same files in the jar
+### The jars of sixteen changes, compared
+
+Each merge was compared with its first parent: both jars built with `clean jar`, and every file in them compared by
+its SHA-256.
+
+| Change | Before | After | Files before | Files after | Gone | Added | Differ |
+|---|---|---|---|---|---|---|---|
+| #216 | `eb01c87c` | `63a4147b` | 642 | 643 | 0 | 1 | 2 |
+| #230 | `d31147ac` | `2e0e3339` | 669 | 679 | 8 | 18 | 40 |
+| #261 | `aaf8df55` | `aef232d5` | 707 | 711 | 0 | 4 | 1 |
+| #298 | `f636a13b` | `0c2bb10e` | 733 | 733 | 0 | 0 | 2 |
+| #301 | `10c2733f` | `f460b06d` | 740 | 749 | 0 | 9 | 6 |
+| #302 | `f460b06d` | `40583c12` | 749 | 764 | 0 | 15 | 10 |
+| #311 | `2f45222a` | `adf20e98` | 793 | 794 | 1 | 2 | 15 |
+| #401 | `de80150c` | `320eab24` | 808 | 815 | 0 | 7 | 1 |
+| #408 | `82855e73` | `24f92060` | 836 | 888 | 6 | 58 | 197 |
+| #537 | `34d54d66` | `a53547b3` | 627 | 631 | 4 | 8 | 21 |
+| #539 | `a53547b3` | `826c225f` | 631 | 631 | 0 | 0 | 2 |
+| #540 | `9ad0efdc` | `7a738df8` | 631 | 635 | 0 | 4 | 13 |
+| #542 | `7a738df8` | `75ec1ea3` | 635 | 636 | 7 | 8 | 10 |
+| #544 | `75ec1ea3` | `9300b119` | 636 | 644 | 0 | 8 | 11 |
+| #547 | `9275e361` | `b30cc391` | 644 | 668 | 1 | 25 | 25 |
+| #548 | `b30cc391` | `a870451d` | 668 | 669 | 0 | 1 | 13 |
+
+"Differ" counts `plugin.yml` in every row; it is the only file that is no class among all the differences.
+
+- **Criterion 2 is the row of #216,** the story's first change. Nothing is gone. Added: `UnloadedChunkCheck.class`.
+  Differ: `Checks.class`, which lists that check, and `plugin.yml`, in its version stamp alone. **Remark:** taken by the
+  letter, the jar holds one file more. It is the new server check that section 5 of the
+  [story](shared-core-story.md) asks of this change, and the jar held the checks then.
+- **Gone, 27 in all:** 20 are in the core after the change under the same class name (#230: `Arrival`, `BodyPresence`
+  and `Posture`; #408: `ReachablePlace` and `WayRound`; #537: `NoWayNotice` and `Stance$Order`; #542: `Home`,
+  `HomeArrival`, `Respawn` and `ReturnPlace`; each with its inner classes). The other 7 are inner classes of classes
+  that stayed: `DemoMode$Kept` (#230), `DemoCompanion$2` (#311), `Sleep$Spot` (#408),
+  `SessionCompanion$PlatformBodyChanges` and `FollowSteering$Pace` (#537), `SessionCompanion$NoDeathReturn` (#542),
+  `PackDoor$1` (#547).
+- **Four classes differ though their own source did not change.** `javap -c` on both shows why:
+  - `Workload` (#230): the same bytecode; only the constant pool differs. It uses `Owner`, whose source changed.
+  - `GatherChecks$StraightWayReadsNoUnloadedChunk` (#408): two calls of `TreeDrops.isSolidButForLeaves` take the core's
+    `Terrain` where they took `BlockTerrain`.
+  - `CompanionOrders` and `CompanionSnapshot` (#537): `Stance$Order` is in the core's package now.
+- **No difference is left unexplained.**
+
+### The Paper check with a failing core test
+
+At `99d77034`, `main` after #551, in a fresh worktree. This is criterion 3.
+
+| Run of `./gradlew check` | Exit | What it showed |
+|---|---|---|
+| As it is | 0 | `:core:test` once in the log; 190 result files of the core's test classes |
+| With `PluralTest` made to fail, one line in one file | 1 | `PluralTest > oneIsSingular() FAILED`, `:core:test FAILED`, `BUILD FAILED` |
+| With the file put back | 0 | `git status` shows nothing |
+
+## S0.4.4 / 2, 3 and 10: the steps to run again
+
+They need Java 25 and no server. Run them from the repository's root, in Git Bash, on a clean clone: an uncommitted
+file changes the version stamp.
+
+### The same files in the jar
 
 The first change is the merge `63a4147b` (#216); the commit before it is `eb01c87c`. What #216 recorded covers the
 classes. This comparison covers every file.
@@ -193,8 +259,8 @@ classes. This comparison covers every file.
 ```bash
 git worktree add --detach ../jar-before eb01c87c
 git worktree add --detach ../jar-after 63a4147b
-(cd ../jar-before/spikes/body-paper && ./gradlew jar)
-(cd ../jar-after/spikes/body-paper && ./gradlew jar)
+(cd ../jar-before/spikes/body-paper && ./gradlew clean jar)
+(cd ../jar-after/spikes/body-paper && ./gradlew clean jar)
 cat > ../compare_jars.py <<'PY'
 import hashlib, sys, zipfile
 
@@ -221,13 +287,12 @@ git worktree remove --force ../jar-after
 differ, `plugin.yml` in its version stamp alone (`unzip -p <jar> plugin.yml` on both). Any other line is a finding to
 explain. Record the whole output with both commits.
 
-**For criterion 10,** do the same for each later move, its merge against that merge's first parent: `2e0e3339` (#230),
-`aef232d5` (#261), `adf20e98` (#311), `24f92060` (#408), `a53547b3` (#537), `7a738df8` (#540), `75ec1ea3` (#542),
-`9300b119` (#544), `b30cc391` (#547), `a870451d` (#548); and for `0c2bb10e` (#298), `f460b06d` (#301), `40583c12`
-(#302), `320eab24` (#401) and `826c225f` (#539). From #510 on, that is from #537, the jar is `hallonia.jar`. Name
-every added and missing class in the record.
+**For criterion 10,** do the same for a later change, its merge against that merge's first parent. The commits of those
+done are in the table above. Still to do: `3adf5d8b` (#242), `7ecc8950` (#246), `73eaf5c9` (#252), `e8365e39` (#254),
+`aaf8df55` (#256), `011cb3db` (#266), `e785d475` (#307) and `b1b87ae5` (#308). From #510 on, and so from #537 in the
+table, the jar is `hallonia.jar`. Name every difference in the record.
 
-### Criterion 3: a failing core test fails the Paper check
+### A failing core test fails the Paper check
 
 On `main`, in a fresh worktree, so that no earlier result is taken for this run's:
 
@@ -251,7 +316,8 @@ cd - && git worktree remove --force ../core-test
 
 **Met if** all of these hold; record each with the commit:
 
-1. The first run ends with exit 0, and `:core:test` is in its log exactly once.
+1. The first run ends with exit 0, and `:core:test` is in its log exactly once. The `$` in the `grep` matters: without
+   it the line of `:core:testClasses` is counted too.
 2. The core's result files are there (190 test classes at `a870451d`).
 3. `git diff --stat` names one changed file, and the second run ends with an exit other than 0, with `:core:test
    FAILED` and `PluralTest > oneIsSingular()`.
