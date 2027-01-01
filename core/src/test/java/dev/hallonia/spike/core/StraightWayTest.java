@@ -152,12 +152,43 @@ class StraightWayTest {
         assertFalse(closed(0.5, 0.5, 3.5, 3.5));
     }
 
-    /** Known issue HAL-DEF-12: what it answers today at the corner where two solid columns meet, not what it should. */
+    /** Known issue HAL-DEF-12, case 2: the corner where two solid columns meet, on an exact diagonal. */
     @Test
-    void theCornerWhereTwoPillarsMeetAnswersOpen() {
+    void theCornerWhereTwoPillarsMeetClosesIt() {
         pillars.add(key(1, 0));
         pillars.add(key(0, 1));
-        assertFalse(closed(0.5, 0.5, 2.5, 2.5));
+        assertTrue(closed(0.5, 0.5, 2.5, 2.5));
+    }
+
+    /** Known issue HAL-DEF-12, case 3: a body 0.2 from its column's edge reaches 0.1 into the next column. */
+    @Test
+    void aPillarOnlyTheBodysSideMeetsClosesIt() {
+        pillars.add(key(2, 1));
+        assertTrue(closed(0.5, 0.8, 4.5, 0.8));
+    }
+
+    @Test
+    void aPillarOnlyTheBodysOtherSideMeetsClosesIt() {
+        pillars.add(key(2, -1));
+        assertTrue(closed(0.5, 0.2, 4.5, 0.2));
+    }
+
+    @Test
+    void aPillarOnlyTheBodysSideMeetsClosesItOnASlantedLine() {
+        pillars.add(key(3, 1));
+        assertTrue(closed(0.5, 0.8, 4.5, 0.9));
+    }
+
+    @Test
+    void aPillarJustOutOfTheBodysWidthLeavesItOpen() {
+        pillars.add(key(2, 1));
+        assertFalse(closed(0.5, 0.69, 4.5, 0.69));
+    }
+
+    @Test
+    void aPillarBesideTheSpotsOwnColumnLeavesItOpen() {
+        pillars.add(key(2, 1));
+        assertFalse(closed(0.5, 0.8, 2.5, 0.8));
     }
 
     @Test

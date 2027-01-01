@@ -11,6 +11,7 @@ final class FakeSteeredBody implements SteeredBody {
     private Position at;
     private int age;
     boolean inWater;
+    boolean onTheGround = true;
     int simulationDistance = 10;
     /** The gait it walks at; empty while nothing walks it. */
     Optional<Gait> walks = Optional.empty();
@@ -39,7 +40,7 @@ final class FakeSteeredBody implements SteeredBody {
 
     @Override
     public boolean isOnTheGround() {
-        return true;
+        return onTheGround;
     }
 
     @Override

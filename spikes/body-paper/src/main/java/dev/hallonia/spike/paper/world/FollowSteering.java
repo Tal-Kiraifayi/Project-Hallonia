@@ -26,8 +26,8 @@ import org.bukkit.entity.Mannequin;
  * and to the cell beside a bed or on the floor by the owner's bed, from which it lies down.
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
- *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, stands in for
- *     "blocked" ({@link Steering}). Tested.
+ *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, or 5 ticks in a row of
+ *     moving but mostly not towards its aim when following, stands in for "blocked" ({@link Steering}). Tested.
  * @platform.paper way-round: A mannequin is not a Mob, so Paper's Pathfinder (Mob#getPathfinder) does not
  *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
  * @platform.paper push-once-per-age: Walking adds to the velocity ({@link Walker}), so it is done once per
