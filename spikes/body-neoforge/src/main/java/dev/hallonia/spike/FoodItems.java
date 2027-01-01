@@ -16,9 +16,9 @@ import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
  * What the game's own data says of a food ({@link Foods}).
  *
  * @platform.neoforge food-values: stack.get(DataComponents.FOOD), a FoodProperties with the item's own nutrition,
- *     saturation and canAlwaysEat. Hypothesis (hunger_eats_bread).
- * @platform.neoforge food-remainder: stack.get(DataComponents.USE_REMAINDER).convertInto().create(). Hypothesis
- *     (hunger_stew_bowl).
+ *     saturation and canAlwaysEat. Tested headless by hunger_eats_bread (GitHub run 53094152712).
+ * @platform.neoforge food-remainder: stack.get(DataComponents.USE_REMAINDER).convertInto().create(). Tested headless
+ *     by hunger_stew_bowl (GitHub run 53094152712): the bowl is in the pack.
  */
 final class FoodItems implements Foods<ItemStack> {
     static boolean isFood(ItemStack item) {

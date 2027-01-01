@@ -59,7 +59,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     only log. The mod's companion has no skin of its own to hand over. Paper
  *     hands over the whole pack, the hunger, the stance and the skin, and
  *     gives the new companion no starting kit. Tested headless 2026-12-24
- *     (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
+ *     (session_companion_that_keeps_failing_gets_a_new_body), but for the hunger and what it has beside its pack:
+ *     that check has neither, so their hand-over is a Hypothesis on the mod; the played case is NFD-20.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,

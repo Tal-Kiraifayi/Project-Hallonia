@@ -26,7 +26,9 @@ import net.minecraft.world.phys.Vec3;
  * @param seat the owner of the companion that returns
  * @platform.neoforge death-return: Built: the companion comes back at their owner's respawn point or the world's spawn,
  *     or beside their owner when the owner is more than 128 blocks from it or in the Nether or the End, in a new body
- *     at full health, fed, and wearing what its owner's pack holds: Hypothesis (hunger_after_return). Tested headless
+ *     at full health, fed, and wearing what its owner's pack holds (Tested headless in GitHub run 53094152712:
+ *     hunger_after_return, pack_kept_over_its_death).
+ *     Tested headless
  *     (GitHub run 53079240361), with a kit in the place of the pack: back at a bed with full health, the kit on and
  *     nothing dropped, at the world's spawn, and beside an owner far off or in the End. An owner in the Nether and an
  *     anchor are not run: Hypothesis.

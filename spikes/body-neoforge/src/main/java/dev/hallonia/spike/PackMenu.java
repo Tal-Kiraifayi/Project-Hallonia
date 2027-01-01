@@ -32,12 +32,13 @@ import net.minecraft.world.item.Items;
  *
  * @platform.neoforge pack-screen: An AbstractContainerMenu of MenuType.GENERIC_9x5 over the pack, with its own Slot
  *     classes: getItem for the markers, clicked for the worn row's rule, quickMoveStack for a shift-click. The server
- *     works each click out by itself and then sends the slots the client guessed wrong. Read in the 26.3 source, not
- *     run yet: Hypothesis (pack_worn_slots_take_what_is_worn_there, pack_puts_a_wrong_piece_right); what the client
- *     draws is NFD-08's.
+ *     works each click out by itself and then sends the slots the client guessed wrong. Read in the 26.3 source; Tested
+ *     headless, on the server side (pack_worn_slots_take_what_is_worn_there, pack_puts_a_wrong_piece_right, GitHub run
+ *     53094152712); what the client draws is NFD-08's: Hypothesis.
  * @platform.neoforge hunger-gauge: Slot 44 shows an item whose count is the food level, as the markers are shown: the
- *     slot's getItem, asked by the game once a tick, answers with it between clicks. Read, not run yet: Hypothesis
- *     (hunger_gauge).
+ *     slot's getItem, asked by the game once a tick, answers with it between clicks. Tested headless by hunger_gauge
+ *     (GitHub run 53094152712): the last slot read 20 and 6
+ *     and no click took it; what a client draws: Hypothesis.
  */
 final class PackMenu extends AbstractContainerMenu {
     private static final int SLOT_PIXELS = 18;

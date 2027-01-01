@@ -22,8 +22,8 @@ import net.minecraft.world.item.ItemStack;
  * Taking out is never refused. Only a pack of boxes full of written books and the like comes near.
  *
  * @platform.neoforge pack-door: Asked by {@link PackMenu} before each of the game's clicks, with the stack that click
- *     would bring in (the core's ComesIntoPack), or a drag with one for each slot it reached. Read in the 26.3 source,
- *     not run yet: Hypothesis (pack_takes_nothing_too_heavy).
+ *     would bring in (the core's ComesIntoPack), or a drag with one for each slot it reached. Read in the 26.3 source;
+ *     Tested headless by pack_takes_nothing_too_heavy (GitHub run 53094152712).
  * @platform.neoforge item-bytes: ItemStack.CODEC over NbtOps, then NbtIo#writeCompressed: for counting only, as the
  *     pack is stored as plain tags. No stored item is upgraded between versions of the game: NeoForge runs no data
  *     fixers on a mod's data.
