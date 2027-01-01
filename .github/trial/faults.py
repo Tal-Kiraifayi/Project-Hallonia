@@ -1,5 +1,6 @@
 # Not counted: planted faults of the known errors and their codes (Book of Life, step 1, branch feat/known-errors): its
-# two checks on Paper and the refused body's, in one start for each of the runs 1 to 3.
+# two checks on Paper, the refused body's and the log-out's, and the count of held calls of the loop's limit (N16), in one
+# start for each of the runs 1 to 3. Eight results expected, all SHOWN: 2, 2 and 4.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -14,6 +15,10 @@ REFUSED = "../../core/src/main/java/dev/hallonia/spike/core/RefusedBody.java"
 THREW = "loop_a_join_that_throws_is_told_to_the_ai_with_its_code"
 BODY = "loop_a_refused_body_is_told_to_the_ai_with_its_code"
 WAITS = "presence_waits_while_a_body_is_refused"
+SESSION = "../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java"
+LOOP = "../../core/src/main/java/dev/hallonia/spike/core/loop/Loop.java"
+LOG_OUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
+ANEW = "loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
@@ -31,21 +36,35 @@ STARTS = {
             ("The AI is not told of a refused body", BODY, 'FAIL', r"the error of get_status: null, not "),
         ],
     },
-    # The reason outlives its owner's leaving.
+    # The reason outlives its owner's leaving; and the time a call past the limit is held counts as silence.
     'a2': {
         'run': 2,
-        'edits': [(GAME, "        loop.leftWithNobody(ownerId.toString());\n", "")],
+        'edits': [
+            (GAME, "        loop.leftWithNobody(ownerId.toString());\n", ""),
+            (LOOP, "        callLimit.answeredUnserved(clock.nanos());\n", ""),
+        ],
         'proofs': [
             ("The reason is told after the owner left", THREW, 'FAIL', r"get_status after they left: "),
+            ("A held call's time counts as silence", ANEW, 'FAIL', r"a call 119 seconds after a held one was answered: "),
         ],
     },
-    # The refused body's line is an event of the demo's again, not the known error's.
+    # The refused body's line is an event of the demo's again, not the known error's; and so are the line of a join that
+    # threw and that of a login that waits for an earlier body. Each of the three checks meets one of them.
     'a3': {
         'run': 3,
-        'edits': [(REFUSED, "LOG_LINE = KnownError.BODY_REFUSED.line();", 'LOG_LINE = "body refused";')],
+        'edits': [
+            (REFUSED, "LOG_LINE = KnownError.BODY_REFUSED.line();", 'LOG_LINE = "body refused";'),
+            (SESSION, 'didNotCome(id, owner, KnownError.UNKNOWN, KnownError.unknownLine("joining", trouble));',
+             'didNotCome(id, owner, KnownError.UNKNOWN, words.line("nobody came"));'),
+            (SESSION, "didNotCome(id, owner, KnownError.EARLIER_BODY, KnownError.EARLIER_BODY.line());",
+             'didNotCome(id, owner, KnownError.EARLIER_BODY, words.line("the login waits"));'),
+        ],
         'proofs': [
             ("The log has no code for a refused body", BODY, 'FAIL', r"the log's error lines: \[\], not "),
             ("The log has no code for a refused body", WAITS, 'FAIL', r"lines said: .*\(not as expected\)"),
+            ("The log has no code for a join that threw", THREW, 'FAIL', r"the log's error lines: \[\]"),
+            ("The log has no code for a login that waits for an earlier body", LOG_OUT, 'FAIL',
+             r"the log's error lines of a login while the first stands: \[\], not "),
         ],
     },
 }

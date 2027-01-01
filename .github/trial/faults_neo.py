@@ -1,4 +1,6 @@
-# Not counted: the planted fault of the push of a hit in a fight (CMB-05, #557, branch fix/push-when-hit), in one start, run 1.
+# Not counted: the planted fault of the push of a hit in a fight (CMB-05, #557, branch fix/push-when-hit), in one start, run 1;
+# and the known errors' lines on the mod (Book of Life, step 1, branch feat/known-errors), in one start, run 2.
+# Four results expected, all SHOWN: 1 and 3.
 # Usage: as faults-neo12.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -9,6 +11,8 @@ ARENA = MOD + "Arena.java"
 CHECKS = MOD + "Checks.java"
 
 FIGHTER = MOD + "MannequinFighter.java"
+PACKS = MOD + "CompanionPacks.java"
+SESSION = "../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java"
 STARTS = {
     # Each tick it turns to its opponent the body's speed across is taken away, the push of a hit with it.
     'fight-takes-the-push-away': {
@@ -18,6 +22,26 @@ STARTS = {
                    "        body.setDeltaMovement(0.0, body.getDeltaMovement().y, 0.0);\n")],
         'proofs': [("A hit in a fight pushes for one tick only", 'fight_a_hit_in_a_fight_pushes_as_the_rule', 'FAIL',
                     r"^pushed 0\.(39|40)\d blocks away from the zombie that hit it, the rule gives 1\.989 ")],
+        'only': True,
+    },
+    # Three lines of the log without their code, each met by a check of its own.
+    'known-errors-without-their-lines': {
+        'run': 2,
+        'edits': [
+            (SESSION, 'didNotCome(id, owner, KnownError.UNKNOWN, KnownError.unknownLine("joining", trouble));',
+             'didNotCome(id, owner, KnownError.UNKNOWN, words.line("nobody came"));'),
+            (SESSION, "didNotCome(id, owner, KnownError.EARLIER_BODY, KnownError.EARLIER_BODY.line());",
+             'didNotCome(id, owner, KnownError.EARLIER_BODY, words.line("the login waits"));'),
+            (PACKS, "                unread.error().ifPresent(why -> log.line(why.line()));\n", ""),
+        ],
+        'proofs': [
+            ("The log has no code for a join that threw", 'session_throwing_owner_on_join', 'FAIL',
+             r"lines of that join: .*\|nobody came.*\(not as expected\)"),
+            ("The log has no code for a login that waits for an earlier body", 'session_trouble_taking_a_companion_out',
+             'FAIL', r"with the code earlier-body: 0 \(1\) \(not as expected\)"),
+            ("The log has no code for a pack that can't be read", 'pack_owner_of_an_unreadable_one_is_told_once_back',
+             'FAIL', r"lines of two ticks that throw: 2 .*\(not as expected\)"),
+        ],
         'only': True,
     },
 }
