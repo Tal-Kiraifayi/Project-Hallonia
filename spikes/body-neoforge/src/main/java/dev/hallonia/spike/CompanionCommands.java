@@ -24,8 +24,10 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *     time it is made, so after every /reload too (NeoForge 26.3.0.119: RegisterCommandsEvent, EventHooks
  *     #onCommandRegister). Brigadier literals with no requirement, so every player may type them, as on Paper. The
  *     game completes them, and answers another word, capitals or words after them with an error of its own. Under
- *     execute as it is the player named there who gives the order. Hypothesis until a server has run it
- *     (companion_command_is_its_owners_alone, companion_hold_lasts_over_its_death_not_over_a_leave).
+ *     execute as it is the player named there who gives the order. Tested headless (GitHub run 53103259403):
+ *     companion_command_is_its_owners_alone and companion_hold_lasts_over_its_death_not_over_a_leave, the words, the
+ *     completion and who is told what. Not run: Hypothesis (another word, a capital, a word too many, /reload, execute
+ *     as).
  */
 final class CompanionCommands {
     /** Paper's line for whoever is no player. */

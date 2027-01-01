@@ -44,7 +44,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  *     in the call in which a body's slot is set (LivingEntity#onEquipItem, ServerLevel#gameEvent, heard as
  *     VanillaGameEvent), not by whom, and not before the body's first tick: a piece put on that early is found at the
  *     next dressing. So whatever else puts a piece on a bare slot of the body, as /item does, gives it to the pack too.
- *     Read in the 26.3 and NeoForge 26.3.0.119 source, not run yet: Hypothesis (the dispenser_armour_ checks).
+ *     Read in the 26.3 and NeoForge 26.3.0.119 source; Tested headless for a dispenser (the dispenser_armour_ checks,
+ *     GitHub run 53103259403); a piece from /item or another mod, and one put on before the body's first tick, not run:
+ *     Hypothesis.
  */
 final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final String companionName;

@@ -22,8 +22,9 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper dispenser-armour: BlockDispenseArmorEvent at EventPriority.MONITOR, called before the game sets the
  *     body's slot and takes the piece out of the dispenser; cancelled, the game throws the piece out as an ordinary
- *     item. Read in Paper's 26.3 patch of EquipmentDispenseItemBehavior, not run yet: Hypothesis (the
- *     dispenser_armour_ checks).
+ *     item. Read in Paper's 26.3 patch of EquipmentDispenseItemBehavior; Tested headless by the dispenser_armour_
+ *     checks (GitHub run
+ *     53103259403).
  */
 final class DispensedArmour implements Listener {
     private final CompanionRoster companions;

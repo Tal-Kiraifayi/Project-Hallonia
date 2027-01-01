@@ -224,10 +224,13 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 172 checks (170 expected to pass, 2 known gaps) since the four checks of armour from a dispenser
-([the pack](#the-pack)) came. Hypothesis: no server has run these four yet. Before them:
+([the pack](#the-pack)) came, Tested in GitHub run 53103259403 (code 5f74cac9, 2026-12-31): 5 of 5 mod runs alike, 170
+pass
+and the 2 known negative results; Paper 822 pass of 826 in 5 of 5, only the four known gaps; the reload 4 of 4; all 70
+planted faults shown. Nobody has played it. Before them:
 
 168 checks (166 expected to pass, 2 known gaps) since the two checks of the commands
-([following and holding](#following-and-holding)) came. Hypothesis: no server has run these two yet. Before them:
+([following and holding](#following-and-holding)) came, Tested in the same run (53103259403). Before them:
 
 166 checks (164 expected to pass, 2 known gaps) since the twelve checks of [the pack](#the-pack) and the fourteen of
 [hunger](#hunger) came, Tested in GitHub run 53094152712 (code 6e473b49, 2026-12-31): 5 of 5 mod runs alike, 164 pass and
@@ -443,8 +446,8 @@ The first two slices of [the body on NeoForge](../../docs/neoforge-body-design.m
 | `follow_slides_on_ice_rests_later_and_nearer` | Tested, run 53073703827 (5 of 5) | Two owners walk and stop, one on ice, one on stone: on ice Ranger comes to rest at least 20 ticks later and at least 1.0 block nearer. Seen: at rest 37 ticks later and 1.314 blocks nearer on ice than on stone |
 | `follow_cannot_keep_up` | Tested, run 53073703827 (5 of 5) | The owner 200 blocks off, 210, then in the Nether: Ranger moves less than 0.3 blocks and the owner is told once, word for word. Back within 8 blocks Ranger comes. Out of reach again: told and logged a second time. Seen: moved 0.00 blocks, told once word for word, came in 25 ticks, told and logged a second time; simulation distance 10 chunks |
 | `follow_unloaded_as_its_owner_went_says_it_cannot_keep_up` | Tested, run 53073703827 (5 of 5) | The body goes with its area in the tick the owner goes 200 blocks off: told on that tick, and nothing more in 220 ticks, a new body included. Seen: told on the tick their body went, 2 bodies made in all, told nothing more in 220 ticks |
-| `companion_command_is_its_owners_alone` | Not run | Hold typed by a player with no companion: they are told the two words, and Ranger still comes to their owner within 150 ticks. Hold typed by the owner: less than 0.5 blocks in 100 ticks. Follow: they come within 150. Nothing said to the owner; the console told to join; the game completes follow and hold |
-| `companion_hold_lasts_over_its_death_not_over_a_leave` | Not run | Hold typed while Ranger is dead: back at a bed 12 blocks from their owner they move less than 0.5 blocks in 60 ticks. After a leave and a join where no chunk is loaded, hold is refused with the waiting line; the owner back in the arena, Ranger comes and follows |
+| `companion_command_is_its_owners_alone` | Tested, run 53103259403 (5 of 5) | Hold typed by a player with no companion: they are told the two words, and Ranger still comes to their owner within 150 ticks. Hold typed by the owner: less than 0.5 blocks in 100 ticks. Follow: they come within 150. Nothing said to the owner; the console told to join; the game completes follow and hold |
+| `companion_hold_lasts_over_its_death_not_over_a_leave` | Tested, run 53103259403 (5 of 5) | Hold typed while Ranger is dead: back at a bed 12 blocks from their owner they move less than 0.5 blocks in 60 ticks. After a leave and a join where no chunk is loaded, hold is refused with the waiting line; the owner back in the arena, Ranger comes and follows |
 
 **The two commands** ([CompanionCommands.java](src/main/java/dev/hallonia/spike/CompanionCommands.java); the owner,
 2026-12-31: these two and no other). `/companion follow` and `/companion hold` come in by NeoForge's
@@ -456,8 +459,10 @@ with a server restart: nothing stores it.
 
 **What differs from Paper.** `/companion` alone, or typed by a player with no companion, is answered with the two words,
 where Paper gives its help. Any other word, a capital letter or a word too many is the game's own error, where Paper
-answers with its help, reads capitals as small letters and passes over what comes after. Hypothesis until a server has
-run the two checks.
+answers with its help, reads capitals as small letters and passes over what comes after. Tested headless in GitHub run
+53103259403 (companion_command_is_its_owners_alone): the two words for `/companion` alone and for a player with no
+companion, and the game's completion of `follow` and `hold`. Another word, a capital and a word too many are not
+run: Hypothesis.
 
 ### Doors and gates
 
@@ -628,10 +633,10 @@ and what a client draws.
 | `pack_kept_over_its_owners_death` | Tested, run 53094152712 (5 of 5) | The player the game makes after a death, and the one after the End, have the pack as it was |
 | `pack_kept_over_a_restart` | Tested, run 53094152712 (5 of 5) | Saved, read back and joined again: each item once, no second kit, an unreadable item written again and its owner told once; the old screen no good once its owner left |
 | `pack_that_cannot_be_read_is_set_aside` | Tested, run 53094152712 (5 of 5) | A record with no items, with items that are no list, and with a thing that is no item in the list: an empty pack, no kit, the owner told once, and the old record in the file as it was, also with a diamond in the pack and after another login. A word in the record's place: empty too, and told |
-| `dispenser_armour_goes_into_the_pack` | Not run | Four pieces of armour and a shield on a bare Ranger: each in its own slot of the pack in the same call, shown in the open screen, on the body ticks later and in the file, the helmet as worn as it was. A helmet put on before the body's first tick is in the pack a tick later. A bare companion of another owner, beside it, gets none of it |
-| `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Not run | A helmet dispensed in the tick its owner put one in, boots of 600,000 bytes beside as much in the pack, and a helmet with one on: each once on the ground, the pack and the body as they were |
-| `dispenser_armour_is_kept_over_its_death` | Not run | Killed in the call a helmet was put on: the new body wears it. Boots dispensed on the dead body are on the ground and in no pack |
-| `dispenser_armour_is_in_the_file_of_a_leave_right_after` | Not run | The owner leaves in the call a helmet, and later leggings, were put on: the next login's pack has them, once. Boots dispensed while Ranger waits for a second login are on the ground and in no pack |
+| `dispenser_armour_goes_into_the_pack` | Tested, run 53103259403 (5 of 5) | Four pieces of armour and a shield on a bare Ranger: each in its own slot of the pack in the same call, shown in the open screen, on the body ticks later and in the file, the helmet as worn as it was. A helmet put on before the body's first tick is in the pack a tick later. A bare companion of another owner, beside it, gets none of it |
+| `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Tested, run 53103259403 (5 of 5) | A helmet dispensed in the tick its owner put one in, boots of 600,000 bytes beside as much in the pack, and a helmet with one on: each once on the ground, the pack and the body as they were |
+| `dispenser_armour_is_kept_over_its_death` | Tested, run 53103259403 (5 of 5) | Killed in the call a helmet was put on: the new body wears it. Boots dispensed on the dead body are on the ground and in no pack |
+| `dispenser_armour_is_in_the_file_of_a_leave_right_after` | Tested, run 53103259403 (5 of 5) | The owner leaves in the call a helmet, and later leggings, were put on: the next login's pack has them, once. Boots dispensed while Ranger waits for a second login are on the ground and in no pack |
 | `pack_owner_of_an_unreadable_one_is_told_once_back` | Tested, run 53094152712 (5 of 5) | With stand-in owners, a stored pack that cannot be read, its first login gone for a second before a tick, and every ask of it throwing: no line in two ticks. The second login, telling which throws twice: two lines in the log, then told once. One body throughout |
 
 ### Hunger
