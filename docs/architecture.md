@@ -61,8 +61,10 @@ flowchart LR
 
 The core is a build of its own in `core/` that both platform builds include ([the shared core
 story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body
-ports, and `ReturnWorld` for the return after a death (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`,
-`LevelReturn`; the mod's own owner type, `ModOwner`, adds to the core's whether they are dead and their respawn point),
+ports, `ReturnWorld` for the return after a death, and `Foe` and `FightingBody` for the fight (`LevelFoe`,
+`MannequinFighter`; `PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`,
+`LevelReturn`; the mod's own owner type, `ModOwner`, adds to the core's whether they are dead, their respawn
+point and whether an id is theirs),
 asked directly by their checks and used by the
 play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode
 through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests
@@ -2343,7 +2345,8 @@ topics seen in those files):
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
-| `Fight` | 2 | `strike` |
+| `MobFoe` | 4 | `defend-pets`, `strike` |
+| `LevelFoe`, `MannequinFighter`, `FightChecks` (NeoForge) | 2, 1, 1 | `defend-pets`, `strike`, `attack-attribute`, `defend-pets-checks`: built, not run yet |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `HandDoor`, `WorldDoors`, `CompanionDoors` | 2, 2, 2 | `hand-doors`, `doors`, `owner-opens-a-door` (NeoForge: built in the mod's `HandDoor`, `LevelDoors` and `CompanionDoors`, not run yet) |
 | `BlockBreaker`, `AskedPlaces`, `Crops`, `Planting`, `Tree`, `Workplaces` | 9, 12, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |

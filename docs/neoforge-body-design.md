@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1, and slices 3 and 6 are built (all three Hypothesis until their server runs). Slices 4 and 5 are not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1, and slices 3 and 6 are built (all three Hypothesis until their server runs). Of slice 4 the moved rules and the strike are built (Hypothesis), and its shield, hunting and touch are not. Slice 5 is not built.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
@@ -18,10 +18,10 @@
 | Jump | `Steps`, `WayRound` | `FollowSteering` | A check jumps a block | The jump input, set and let go | Small: slice 1 |
 | Swim | `WaterCarry`, `GaitPhysics` | `Walker` | A check walks in water | Floating (slice 1); a sprinting player's speed in water and in the air (slice 2) | Small |
 | Doors | `DoorsOnTheWay`, `OpenedDoors`, `OwnerPassages`; the steps of one opening only in Paper's `WorldDoors` | `CompanionDoors`, `HandDoor`, `WorldDoors` | A shut door is a wall | The three Paper classes' twins; asking as the owner | Middle: slice 3 |
-| Fight | Nothing: which mob, when to strike and the cooldown are in Paper's `Fight` | `Fight` | A check's own mannequin strikes back | `Fight`'s rules in the core; the strike | Middle: slice 4 |
-| Shield | Nothing | `ShieldArm`, `ShieldRule` | Held, never raised | Raising it. No rule, if the game blocks by itself there (Hypothesis) | Small: slice 4 |
-| Hunted by monsters | Nothing | `MobHunting`, `HuntCompanionGoal` | Checks add the goal to their own mobs | The goal, added as a mob enters the world | Small: slice 4 |
-| Touch of slimes and magma cubes | Nothing | `CubeMobTouch`: the game's touch hurts only players and iron golems | Nothing | The same rule, in the mod's tick, or they chase it and never hurt it | Small: slice 4 |
+| Fight | `Fight`, since slice 4 | `Fight`, `FightingMannequin`, `MobFoe` | Built with slice 4: `LevelFoe`, `MannequinFighter`, `CompanionFights` | Nothing | Middle: slice 4 |
+| Shield | When it is up: `Fight` | `ShieldArm`, `ShieldRule` | Held, never raised | Raising it. No rule, if the game blocks by itself there (Hypothesis) | Small: slice 4, second part |
+| Hunted by monsters | Nothing | `MobHunting`, `HuntCompanionGoal` | Checks add the goal to their own mobs | The goal, added as a mob enters the world | Small: slice 4, second part |
+| Touch of slimes and magma cubes | `CubeTouch`, since slice 4 | `CubeMobTouch`: the game's touch hurts only players and iron golems | Nothing | The touch, in the mod's tick, or they chase it and never hurt it | Small: slice 4, second part |
 | Eat | `Hunger` and its rules | `Meal`, `HungerUpkeep`, `CompanionPack` | No hunger, no pack | A pack; the meal; the upkeep's rules in the core | Large: slice 5 |
 | Heal | `HungerRules` | `HungerUpkeep` | Health is only kept over a new body | Comes with hunger | Small: slice 5 |
 | Death and return | `Resurrection`, `ReturnRule`, `DeathLines`, `Arrival`; since slice 6 also `Respawn`, `Home`, `ReturnPlace` | `WorldReturn` | Built with slice 6: `LevelReturn`, and the respawn point in `PlayerOwner` | The pack and the hunger it keeps on Paper: with slice 5 | Middle: slice 6 |
@@ -41,7 +41,7 @@ Decisions that sit in the Paper adapter. Each moves to the core before the mod n
 | When its owner is told that it has no way or cannot keep up, and the words | `NoWayNotice` | With slice 1 | `NoWayNotice` |
 | The server's one list of doors; ask, look again, then open | `CompanionDoors`, `WorldDoors` | With slice 3 | `ServerDoors`, `AskedDoor` |
 | The leash a fight keeps to, 16 blocks | `Stance`, `WorkArea` | With slice 4 | `Stance` |
-| Which mob it fights, what it spares, reach, cooldown, when the shield is up | `Fight` | With slice 4 | A class of its own |
+| Which mob it fights, what it spares, reach, cooldown, when the shield is up | `Fight` | With slice 4 | `Fight`, over the ports `Foe` and `FightingBody` |
 | What a move, a jump or a hit costs in hunger, and the words | `HungerUpkeep` | With slice 5 | A class of its own |
 | When a meal starts and ends | `Meal` | With slice 5 | A class of its own |
 | Which home, the order of the tries, the lines told | `Respawn`, `Home`, `ReturnPlace`, `HomeArrival` | With slice 6 | The same names, over a new port `ReturnWorld`; `WorldReturn` answers it on Paper and feeds the companion that came back |
@@ -89,7 +89,7 @@ Each is one review and one server run. Check names are Paper's where the rule is
 | Second | 2 | It keeps up at a run, in water and off a ledge, and says when it can't. If the owner agrees (question 1): `/companion follow` and `/companion hold` | `sprint_through_water_keeps_a_players_nine_tenths`, `sprint_jump_pushes_a_players_twenty_six_thousandths`, `follow_across_water_two_deep_afloat`, `follow_slides_on_ice_rests_later_and_nearer`, `follow_cannot_keep_up`, `follow_unloaded_as_its_owner_went_says_it_cannot_keep_up` | The water keep left at 0.8; the air push left at 0.02; it never swims up; it stops dead wherever it stands; reach without limit; nothing said as its area goes |
 | Third | 3 | It opens wooden doors and gates on its way, and shuts them | `follow_opens_a_door_its_owner_may_use`, `follow_opens_and_closes_a_fence_gate`, `follow_leaves_copper_and_iron_doors_shut`, `follow_leaves_a_cancelled_door_shut`, Paper's others for doors but the one that needs `come`, and the mod's own four for a listener that throws, a use denied and the world's border ([the README's table](../spikes/body-neoforge/README.md#doors-and-gates)); and, for the body, `mannequin_out_again_when_adding_it_throws` | The door left open; the gate left open; any door opened; the event's answer not read; for the others, in the planted-fault runs |
 | Fourth | 6 | After a death it comes back at your bed, the world's spawn or beside you, and says when | `demo_return_at_respawn_point`, `demo_safe_return`, `demo_return_beside_an_owner_far_from_home`, `demo_return_tells_its_owner_once`, and the mod's own five ([the README's table](../spikes/body-neoforge/README.md#death-and-return)) | The spawn instead of the bed; monsters not asked about; always home; told in each tick; for the others, in the planted-fault runs |
-| Fifth | 4 | Monsters go for it. It raises its shield, closes in and strikes back, for you too | `demo_fight`, `demo_fight_hold`, `shield_alone_blocks`, `shield_against_zombie`, `defend_pets_owners_sitting_wolf_is_defended` | No goal added; closes in on hold; (none for the game's own block: it is recorded as seen); shield never raised; pets not asked about |
+| Fifth | 4 | Monsters go for it. It raises its shield, closes in and strikes back, for you too | First part: `demo_fight`, Paper's five `defend_pets_`, and the mod's own three ([the README's table](../spikes/body-neoforge/README.md#the-fight)). Second part: `shield_alone_blocks`, `shield_against_zombie`, `slime_touch_damage`, `fight_spawned_zombie_goes_for_it_and_hits` | In the planted-fault runs. First part: no attack damage counted; pets not asked about; another's pets taken for the owner's; tamed attackers not spared; no leash; the owner not known by their id; a listener's throw let through |
 | Sixth | 5 | A right click opens its pack. It gets hungry, eats and heals | `eat_bread`, `hunger_eats_bread`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low` | The food not used up; the meal never started; no healing; sprints at any hunger |
 
 Slice 5 may need cutting in two (pack, then hunger). That is decided when it is reached, with its own count.
@@ -98,9 +98,13 @@ Slice 5 may need cutting in two (pack, then hunger). That is decided when it is 
 
 **What a death costs on the mod until slice 5.** On Paper the companion keeps its pack over a death, and what it wears, as worn as it was; it comes back with its food full. The mod has neither a pack nor hunger. There it comes back at full health in a new iron kit, and the old one is gone with the body: nothing is dropped, and nothing is there twice. Slice 5 changes this when it brings the pack.
 
-**Slice 4 also registers the attack damage in the play start.** A mannequin has no `ATTACK_DAMAGE` of its own. Only the checks mode adds it (`SpikeMod.giveMannequinAttributes`); `startDemo` does not, so a strike there would have no damage to read, with every check green. The proof has to be in that mode: the play start reads the attribute back from the mannequin's type and says so in its "started" line, and a played case sees a monster hurt by a strike.
+**Slice 4 is built in two parts.** The whole would have passed 1,500 changed lines beyond the moves. The first has the moved rules and the strike. The second has the shield, the hunting goal and the touch of cubes. Until then the companion fights with its shield down, and only what is already after it, its owner or their pets.
 
-**Slice 4 also has the touch of slimes and magma cubes:** `slime_touch_damage`, with the touch rule left out as its fault.
+**`demo_fight_hold` is no check of Paper's.** An earlier version of this table named it; on Paper it is only the key of the modifier that holds the zombie in `demo_fight`. That a holding companion does not close in is the core's rule and has a unit test.
+
+**Slice 4 also registers the attack damage in the play start** (`SpikeMod.giveMannequinAttackDamage`, in both modes). A mannequin has no `ATTACK_DAMAGE` of its own, and without it a strike throws, with every check green. The proof is in that mode: the play start reads the attribute back from the mannequin's type and says so in its "started" line, which comes once the server has started, and a played case sees a monster hurt by a strike.
+
+**The second part also has the touch of slimes and magma cubes:** `slime_touch_damage`, with the touch rule left out as its fault.
 
 **After slices 1 to 3:** hold is in the code and its check, but **no player can give the order yet** (question 1).
 
@@ -117,7 +121,7 @@ Slice 5 may need cutting in two (pack, then hunger). That is decided when it is 
 | Monsters can kill it before it can come back | Not in the order above: slice 6, the return, is built before slice 4 |
 | Two bodies of one companion over a death | One way makes every body, and it takes the last one out first. The return lives in the companion, so a leave, a stop or a throw that takes the companion out ends it. Checked for an owner who leaves, joins again, dies or changes dimension, and for a stop |
 | The return loads a chunk on the server's thread | The owner's bed or anchor only, one look in each try, a second apart, as on Paper (#414). The world's spawn and the monsters near are read without loading |
-| The checks mode has what the play start lacks | The two mannequin attributes today. Slice 4 registers the attack damage in both, with a proof in the play start |
+| The checks mode has what the play start lacks | Follow range only, which the play start does not read. Slice 4 registers the attack damage in both, with a proof in the play start |
 | Many companions at once | One queue of searches for the server, 5 a tick (`WayTurns`), shared by all, as on Paper |
 | Nothing was compiled here | The moves and slice 1 were written with no Java on the machine. The names were checked by script and by reading; the build on GitHub is the first compiler |
 
@@ -128,7 +132,9 @@ Only where NeoForge can't behave like Paper as things stand.
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | The mod has no commands, and your ruling NF3 (2026-12-06) leaves them alone until Epic 0's gate. But without one you can't tell a companion on NeoForge to hold. May slice 2 add two words, `/companion follow` and `/companion hold`, saying what they say on Paper? | Yes, those two only. Everything else about commands stays as NF3 left it |
-| 2 | An axe can knock a shield aside. On Paper our own shield rule leaves that out. On NeoForge the game does the blocking, so an axe there would do it, as it does to a player. Is that difference all right? (Asked now, needed for slice 4) | Yes. It is what happens to a player, and it costs no code |
+| 2 | An axe can knock a shield aside. On Paper our own shield rule leaves that out. On NeoForge the game does the blocking, so an axe there would do it, as it does to a player. Is that difference all right? (Asked now, needed for slice 4's second part) | Yes. It is what happens to a player, and it costs no code |
+
+**Question 2 is open, and its premise is in doubt.** Read in the 26.3 source, not run: only `Player.blockUsingItem` calls `BlocksAttacks.disable`; the same method of `LivingEntity`, which a mannequin has, does not. By that reading an axe would leave a mannequin's shield up on NeoForge too, as on Paper, and there is no difference to decide. Nothing is built for it either way.
 
 ## 7. Standards
 

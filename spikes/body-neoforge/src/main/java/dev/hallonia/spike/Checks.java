@@ -120,6 +120,7 @@ final class Checks {
         checks.addAll(DoorChecks.all(held));
         // Killed and back again, each in its own arena, last for the same reason.
         checks.addAll(ReturnChecks.all(held));
+        checks.addAll(FightChecks.all(held));
         return List.copyOf(checks);
     }
 

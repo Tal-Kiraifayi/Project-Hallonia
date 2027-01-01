@@ -25,7 +25,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
  *
  * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and
  *     Mob#setTarget on a zombie with its AI off. Hypothesis: not yet run on a server.
- * @platform.neoforge defend-pets-checks: TamableAnimal#tame and setOrderedToSit. Not built.
+ * @platform.neoforge defend-pets-checks: TamableAnimal#setTame, setOwnerReference and setOrderedToSit, and
+ *     Mob#setTarget, in the mod's FightChecks. Not run yet: Hypothesis.
  */
 final class DefendPetsChecks {
     private static final double WOLF_DX = 2.0;

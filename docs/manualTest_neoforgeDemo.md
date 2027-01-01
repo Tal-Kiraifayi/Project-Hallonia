@@ -2,7 +2,7 @@
 
 What a person has to check by joining the NeoForge server's play start with an unmodded Minecraft client. The headless checks drive the play start's session with owners made by the check, not with a real player, and see nothing a client draws, so this plan covers that part.
 
-- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner, the doors and gates on the way, the return after a death, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
+- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner, the doors and gates on the way, the fight, the return after a death, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
 - **Test rig:** the mod's play start, `runServer` ([how to run](../spikes/body-neoforge/README.md#how-to-run), [the join on the mod](../spikes/body-neoforge/README.md#the-join-on-the-mod)). The companion is called "Ranger".
 - **Does not cover:** Paper ([its own plan](manualTest_companionBody.md)), the client tier, the AI side, or anything the [headless checks](../spikes/body-neoforge/README.md#the-join-on-the-mod) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `neoforgeDemo`.
@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 32 |
+| Not run | 35 |
 | Retired | 0 |
-| **Total** | **32** |
+| **Total** | **35** |
 
 ## How to keep this file
 
@@ -37,7 +37,7 @@ Result words: as in [the Paper plan](manualTest_companionBody.md#how-to-keep-thi
 ## Setup
 
 1. **A copy of a played world, never the world itself.** Stop the Paper server that plays it, copy its world folder, and convert the copy with [paper_world_to_vanilla.py](../spikes/body-neoforge/README.md#converting-a-copy-of-a-world-paper-opened): `python paper_world_to_vanilla.py <copy> <target>`. The tool only reads its source and prints "source unchanged" with a count. Put the target in the play start's server folder under the world name the server starts with (the README's "Use"). Write down which build of the tool made it; the marker `.hallonia-converted` in the target names the tool's version and date.
-2. **Start the play start:** `./gradlew runServer -x downloadAssets` in `spikes/body-neoforge`. Note the commit you built from. The server's log has, once: `SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a summon with the companion's tag refused before it runs), player logged in, player logged out, server tick post, server stopping and right click block (which doors an owner opens); a player who joins gets one companion, Ranger` (README, the run table). It does not stop on its own: type `stop` in its console.
+2. **Start the play start:** `./gradlew runServer -x downloadAssets` in `spikes/body-neoforge`. Note the commit you built from. The server's log has, once: `SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a summon with the companion's tag refused before it runs), player logged in, player logged out, server tick post, server stopping and right click block (which doors an owner opens); a player who joins gets one companion, Ranger; a mannequin's attack damage reads 2.0` (README, the run table). If it ends with `a mannequin has no attack damage` instead, stop: NFD-07 would fail. It does not stop on its own: type `stop` in its console.
 3. **Join** at the server's address and port from an unmodded Minecraft 26.3 client. No operator right is given on a join (README), so the queries below are typed in the server's console, where the game takes commands without the leading `/`.
 4. **Nothing in the copy is conjured** for these cases: no block placed or mob made by command. What a case needs is found in the world or made by playing.
 5. **Where Ranger stood.** Ranger follows you, and no command tells them to hold yet. To be some way off from them, leave them behind a wall: stand in a room with them, go out and close the doorway behind you with two blocks, one on the other, placed by hand. A wooden door does not do: Ranger opens it. They stay inside, and you are told once that they cannot find a way to you. Look through a window or take the upper block out a moment to note where they stand. Every distance in these cases is straight across (x and z; height does not count), as the join rule measures it. To leave at a given distance from them, walk that far from Ranger yourself, reading it by F3 from the x and z between you and where they stand, or by counting blocks.
@@ -109,6 +109,14 @@ Ranger does not fight and nothing hunts them yet, so the steps kill them from th
 | NFD-30 | You leave, or die, while Ranger is dead | 1. With Ranger beside you, kill them from the console, leave the server within 5 seconds, and count the Rangers in the console. Wait 20 seconds, count again, then join again and count. 2. With a bed slept in and Ranger beside you, kill Ranger and then yourself (`kill` and your name); stay on the respawn screen for 10 seconds, note the chat lines, then respawn | 1: none, none, then one, beside you, and still one after 20 seconds. 2: "Ranger is resurrected now at your bed." comes while you are on the respawn screen; you respawn at the bed beside one Ranger | | Not run | | Source: the checks `session_owner_leaves_in_its_return_and_joins_again` and `demo_safe_return`. That a real player on the respawn screen reads as dead is seen only here. Paper's matching case: SES-08 |
 | NFD-31 | A respawn anchor | In the Nether, set your respawn point at an anchor you charged once (made by playing); note how bright it is. Die, or leave the Nether by a portal, so that you are in the overworld within 100 blocks of the world's spawn. Kill Ranger from the console. Then go back and look at the anchor | The lines say "at your side", and Ranger appears beside you, as the anchor is in another dimension. The anchor still has its charge: Ranger's return uses up none | | Not run | | Source: the README, death and return, and the core's `ReturnRule`. Nothing headless stages an anchor |
 
+### The fight
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| NFD-07 | Fights what is after you | Let a monster found in the world come for you (at night, not in Creative), with Ranger beside you. Don't strike it yourself | Ranger walks up to it, turns to it and strikes with the sword about every half second until it is dead. The server's log has an `opponent` line, `struck` lines whose health goes down, and `no opponent`. Ranger's shield stays down | | Not run | | Source: the README, the fight; the core's `Fight` (12 ticks between strikes). Was "Does not fight" until slice 4. If no monster comes, the case stays Not run |
+| NFD-33 | Defends your pet | Have a wolf you tamed by playing, made to sit, near Ranger; let a monster go for the wolf (a skeleton does when the wolf has struck it) | Ranger strikes the monster, never the wolf | | Not run | | Source: the README, the fight; the core's `Fight`. If no monster goes for the wolf, the case stays Not run |
+| NFD-34 | Breaks off when you go | While Ranger fights, walk more than 16 blocks away from them | Ranger leaves the monster and follows you | | Not run | | Source: the core's `Stance` (the leash of 16 blocks) |
+
 ### Seen by a second player
 
 This case keeps the id APP-05b: it is the movement half of [the Paper plan's](manualTest_companionBody.md) APP-05.
@@ -124,7 +132,7 @@ Each case below is something the README says the mod's companion does not do yet
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| NFD-07 | Does not fight | If a monster comes near you in the world (found in the world, not made by command), stay near Ranger and watch | Nothing happens: Ranger does not fight it | | Not run | | Source: the README ("fight" in what it does not do yet). If no monster comes in the sitting, the case stays Not run |
+| NFD-35 | Monsters let Ranger be | At night, stand where you see Ranger and a monster does not see you, for example behind a window, with the monster within 10 blocks of Ranger | The monster does not go for Ranger of its own accord, and Ranger does not go for it | | Not run | | Source: the README ("be hunted by monsters" in what it does not do yet). If Ranger struck it before, it may strike back |
 | NFD-08 | Carries no pack | Right-click Ranger | Nothing happens: no pack opens | | Not run | | Source: the README ("carry a pack" in what it does not do yet). On Paper a right-click opens the pack. Ranger wears its kit but holds it in no pack |
 | NFD-09 | Answers no command | Type `/companion follow` in chat | Nothing happens to Ranger: the mod has no commands | | Not run | | Source: the README ("answer a command" in what it does not do yet; "as the mod has no commands") |
 | NFD-11 | No operator right on a join | Type `/time query gametime` in chat, a command only an operator may use | Nothing happens for you: the command is refused, as you are not made an operator | | Not run | | Source: the README (`join-operator-rights`: "No operator right is given on a join"). If the tester is already an operator on this server for another reason, say so and leave the case Not run |
