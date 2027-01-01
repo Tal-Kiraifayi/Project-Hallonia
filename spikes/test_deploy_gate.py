@@ -913,24 +913,49 @@ line, status = answers[min(n, len(answers) - 1)]
 # A file rewrite-built makes the second answer come after a rewrite of the built jar (the window of TD-10).
 rewrite = here / "body-paper" / "rewrite-built"
 if n == 1 and rewrite.exists():
-    (here / "body-paper" / "build" / "libs" / "hallonia.jar").write_bytes(rewrite.read_bytes())
+    pathlib.Path((here.parent / "marks" / "built-jar").read_text().strip()).write_bytes(rewrite.read_bytes())
+# A file edit-after-check makes the first answer come before an edit of the working folder (window 1 of TD-10):
+# the jar the build would leave there changes to the bytes in the file, after the check and before the build.
+edit = here / "body-paper" / "edit-after-check"
+if n == 0 and edit.exists():
+    (here / "body-paper" / "new.jar").write_bytes(edit.read_bytes())
 print(line)
 sys.exit(status)
 """
 # The stub gradlew adds one line per run: its arguments, separated by tabs.
+# The marks go to a folder outside the build's worktree, which is removed when the script ends.
 STUB_GRADLEW = """#!/usr/bin/env bash
-printf '%s\\t' "$@" >> "$(dirname "$0")/gradle-was-run"
-echo >> "$(dirname "$0")/gradle-was-run"
+printf '%s\\t' "$@" >> "MARKS/gradle-was-run"
+echo >> "MARKS/gradle-was-run"
 # The jar task leaves the built jar, as the file new.jar says (built-jar bytes by default). installPlugin, which the
 # script must not run (TD-10), would install other bytes: a jar rebuilt after the rule was asked.
 if [ "$1" = jar ]; then
   mkdir -p "$(dirname "$0")/build/libs"
+  echo "$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/build/libs/hallonia.jar" > "MARKS/built-jar"
   if [ -f "$(dirname "$0")/new.jar" ]; then cat "$(dirname "$0")/new.jar" > "$(dirname "$0")/build/libs/hallonia.jar"
   else printf 'built jar\\n' > "$(dirname "$0")/build/libs/hallonia.jar"; fi
 fi
 if [ "$1" = installPlugin ]; then
   printf 'rebuilt jar\\n' > "${2#-PserverDir=}/plugins/hallonia.jar"
 fi
+"""
+# A git for the one job the script gives it (TD-10, window 1): a detached worktree of the checked commit, in a folder
+# of the script's choosing. The stand-in makes it from SNAPSHOT, the folder as it was when the script started, which is
+# what the commit holds; edits made to the working folder afterwards are not in it. The file git-mode says
+# "no-worktree" when the worktree cannot be made. Every call is logged.
+STAND_IN_GIT = """#!/usr/bin/env bash
+[ "$1" = -C ] && shift 2
+echo "$*" >> "GIT_LOG"
+case "$1 $2" in
+  "rev-parse --show-prefix") echo "spikes/body-paper/" ;;
+  "worktree add")
+    (cd "$(dirname "$4")" && { pwd -W 2>/dev/null || pwd; }) >> "GIT_FOLDERS"
+    if [ -f "GIT_MODE" ] && [ "$(cat "GIT_MODE")" = no-worktree ]; then echo "fatal: stand-in" >&2; exit 128; fi
+    mkdir -p "$4/spikes/body-paper" && "REAL_CP" -r "SNAPSHOT/." "$4/spikes/body-paper" ;;
+  "worktree remove") "REAL_RM" -rf "$4" ;;
+  "worktree prune") ;;
+  *) echo "the stand-in git was asked: $*" >&2; exit 1 ;;
+esac
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
 # A cp that, for the copy of the built jar into the plugins folder, fails (before copying: "fail"), copies and then
@@ -1026,9 +1051,31 @@ class RedeployScriptTest(unittest.TestCase):
         self.spike.mkdir(parents=True)
         shutil.copy(HERE / "body-paper" / "redeploy.sh", self.spike)
         shutil.copy(HERE / "body-paper" / "earlier_jars.py", self.spike)
-        self.write_executable(self.spike / "gradlew", STUB_GRADLEW)
+        self.write_stub_gradlew()
         (self.spike.parent / "deploy_gate.py").write_text(STUB_RULE, encoding="utf-8")
         self.server = self.make_server("server")
+        (self.tmp / "marks").mkdir()
+        self.git_stand_in = self.tmp / "git-stand-in"
+        self.git_stand_in.mkdir()
+
+    def write_stub_gradlew(self, extra=""):
+        text = (STUB_GRADLEW + extra).replace("MARKS", (self.tmp / "marks").as_posix())
+        self.write_executable(self.spike / "gradlew", text)
+
+    def put_git_stand_in_first(self, env):
+        """The environment with the stand-in git first on the path; the folder as it is now is what the commit holds."""
+        snapshot = self.tmp / "commit"
+        shutil.rmtree(snapshot, ignore_errors=True)
+        shutil.copytree(self.spike, snapshot, ignore=shutil.ignore_patterns("build"))
+        fill = lambda text: (text.replace("REAL_CP", shutil.which("cp")).replace("REAL_RM", shutil.which("rm"))
+                             .replace("GIT_LOG", (self.tmp / "git-log").as_posix())
+                             .replace("GIT_FOLDERS", (self.tmp / "git-folders").as_posix())
+                             .replace("GIT_MODE", (self.tmp / "git-mode").as_posix())
+                             .replace("SNAPSHOT", (snapshot).as_posix()))
+        self.write_executable(self.git_stand_in / "git", fill(STAND_IN_GIT))
+        env = dict(os.environ if env is None else env)
+        env["PATH"] = str(self.git_stand_in) + os.pathsep + env.get("PATH", "")
+        return env
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -1045,14 +1092,14 @@ class RedeployScriptTest(unittest.TestCase):
         return server
 
     def run_script(self, *answers, args=None, env=None):
-        env = env if env is not None else getattr(self, "env", None)
+        env = self.put_git_stand_in_first(env if env is not None else getattr(self, "env", None))
         (self.spike.parent / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
         args = [str(self.server)] if args is None else args
         return subprocess.run([shutil.which("bash"), str(self.spike / "redeploy.sh"), *args],
                               capture_output=True, text=True, timeout=60, env=env)
 
     def gradle_runs(self):
-        marks = self.spike / "gradle-was-run"
+        marks = self.tmp / "marks" / "gradle-was-run"
         if not marks.exists():
             return []
         return [line.rstrip("\t").split("\t") for line in marks.read_text(encoding="utf-8").splitlines()]
@@ -1091,6 +1138,58 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual([run[0] for run in runs], ["jar"])
         self.assertEqual((self.server / "plugins" / "hallonia.jar").read_bytes(), b"built jar\n")
 
+    def temporary_folders_for_worktrees(self):
+        """The temporary folders the script asked git to make a detached worktree in."""
+        return [Path(folder.rstrip("\r")) for folder in self.logged("git-folders")]
+
+    def test_a_file_edited_in_the_working_folder_after_the_check_is_not_in_the_installed_jar(self):
+        """TD-10, window 1: the rule said deploy; the working folder changes; the build must still be the commit's."""
+        (self.spike / "new.jar").write_bytes(b"committed jar\n")
+        (self.spike / "edit-after-check").write_bytes(b"edited jar\n")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.installed_jar(), b"committed jar\n")
+
+    def test_the_build_is_made_once_in_a_detached_worktree_at_the_checked_commit(self):
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        added = [line.split() for line in self.logged("git-log") if line.startswith("worktree add")]
+        self.assertEqual([(words[:3], words[-1]) for words in added], [(["worktree", "add", "--detach"], C)])
+        self.assertEqual([run[0] for run in self.gradle_runs()], ["jar"])
+
+    def test_the_worktree_is_removed_after_an_install(self):
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assert_the_worktrees_are_gone()
+
+    def assert_the_worktrees_are_gone(self):
+        folders = self.temporary_folders_for_worktrees()
+        self.assertEqual(len(folders), 1, folders)
+        self.assertFalse(folders[0].exists(), folders[0])
+        self.assertTrue(any("worktree remove" in line for line in self.logged("git-log")))
+
+    def test_the_worktree_is_removed_when_the_build_fails(self):
+        self.write_stub_gradlew('if [ "$1" = jar ]; then exit 1; fi\n')
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assert_the_worktrees_are_gone()
+
+    def test_the_worktree_is_removed_when_the_second_answer_refuses(self):
+        done = self.run_script((DEPLOY_C, 0), (REFUSAL, 1))
+        self.assertNotEqual(done.returncode, 0)
+        self.assert_the_worktrees_are_gone()
+
+    def test_a_worktree_that_cannot_be_made_is_said_so_and_nothing_is_built_or_installed(self):
+        (self.tmp / "git-mode").write_text("no-worktree", encoding="utf-8")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"refused: a clean copy of commit {C} could not be made", done.stdout + done.stderr)
+        self.assertEqual((self.gradle_runs(), self.times_asked()), ([], 1))
+        self.assert_server_unchanged()
+        folders = self.temporary_folders_for_worktrees()
+        self.assertEqual(len(folders), 1, folders)
+        self.assertFalse(folders[0].exists(), folders[0])
+
     def test_the_installed_jar_is_the_built_one_never_one_gradle_installs_afterwards(self):
         """TD-10, window 2: installPlugin would write a rebuilt jar (the stub does); the script must not ask it."""
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
@@ -1112,7 +1211,7 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertEqual([run[0] for run in self.gradle_runs()], ["jar"])
 
     def test_a_jar_that_fails_to_build_installs_nothing(self):
-        self.write_executable(self.spike / "gradlew", STUB_GRADLEW + 'if [ "$1" = jar ]; then exit 1; fi\n')
+        self.write_stub_gradlew('if [ "$1" = jar ]; then exit 1; fi\n')
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(([run[0] for run in self.gradle_runs()], self.times_asked()), (["jar"], 1))
@@ -1227,7 +1326,6 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("installed into", done.stdout + done.stderr)
         # The new jar went in (so it is the restore that failed, not the install) and is said to be still there.
-        self.assertTrue((self.spike / "build" / "libs" / self.JAR).exists())
         self.assertEqual(self.installed_jar(), b"new jar\n")
         named = re.search(r"^restore failed: the jar installed before is kept whole at (.+?); it is not the one "
                           r"installed$", done.stderr, re.MULTILINE)
