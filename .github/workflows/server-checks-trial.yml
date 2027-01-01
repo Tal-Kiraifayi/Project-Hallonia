@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Companions open doors and fence gates (#535), at c7d18158341b95caafb82406e251b5c8534e2654. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: c7d18158341b95caafb82406e251b5c8534e2654
+  # The companion follows its owner on NeoForge (#537), at 9f03b689d0cba17eda27b73a5c11bc71db063baa. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 9f03b689d0cba17eda27b73a5c11bc71db063baa
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: c7d18158341b95caafb82406e251b5c8534e2654
+  RELOAD_COMMIT: 9f03b689d0cba17eda27b73a5c11bc71db063baa
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -404,6 +404,7 @@ jobs:
           exit 1
 
       - name: NeoForge, run the checks
+        id: neo-counted
         if: matrix.platform == 'neoforge'
         working-directory: spikes/body-neoforge
         run: ./gradlew headlessChecks -x downloadAssets
@@ -468,6 +469,32 @@ jobs:
           mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$out/counted/"
           python3 "$RUNNER_TEMP/faults.py" . "$out" "$out/counted/spike-results.tsv"
           cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      # The same for the mod (#537): .github/trial/faults_neo.py, in the first two jobs of NeoForge.
+      - name: NeoForge, a start with a fault made on purpose (not counted)
+        id: neo-fault
+        if: ${{ !cancelled() && matrix.platform == 'neoforge' && matrix.run <= 2 && (steps.neo-counted.outcome == 'success' || steps.neo-counted.outcome == 'failure') }}
+        continue-on-error: true
+        timeout-minutes: 26
+        working-directory: spikes/body-neoforge
+        env:
+          TRIAL_RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/neo-second-start"; mkdir -p "$out/counted"
+          mv run/spike-results.tsv "$out/counted/"
+          python3 "$RUNNER_TEMP/faults_neo.py" . "$out" "$out/counted/spike-results.tsv"
+          cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: NeoForge, keep the files of the start with a fault (not counted)
+        if: always() && matrix.platform == 'neoforge' && steps.neo-fault.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: neoforge-second-start-${{ matrix.run }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/neo-second-start
 
       - name: Paper, keep the files of the start with a fault (not counted)
         if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'

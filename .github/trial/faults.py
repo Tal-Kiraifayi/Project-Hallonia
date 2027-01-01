@@ -139,7 +139,7 @@ STARTS = {
         'edits': [
             (ASKED, "item == Material.GOLDEN_SHOVEL ||", "item == Material.GOLDEN_SHOVEL || item == Material.STICK ||"),
             (WORLD_DOORS, "places.canBeAskedAbout(door) && places.mayGoOnUsing(door)", "places.canBeAskedAbout(door)"),
-            (STEERING, "        wayRound.askDoorsAgain();\n", ""),
+            (STEERING, "        rules.askDoorsAgain();\n", ""),
             (WORLD_DOORS, "gate.setFacing(walking);", "gate.setFacing(gate.getFacing());"),
             (SERVER_DOORS, "if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {",
              "if (event.getAction() == Action.LEFT_CLICK_BLOCK) {"),
