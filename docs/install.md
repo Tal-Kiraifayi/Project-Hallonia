@@ -13,10 +13,10 @@ computer can give it orders too, but that is off until you switch it on.
 
 | Need | Detail |
 |---|---|
-| Paper | Minecraft 26.3, Paper build 273 (stable). Other builds were not tried. Not Spigot, not Bukkit, not NeoForge. |
+| Paper | On `main`: Minecraft 26.3, Paper build 273 (stable). On the branch `dev/mc-26.4-update`: Minecraft 26.4.1, Paper build 94 (beta); it compiles, and a server run of it is not recorded here yet (Hypothesis that it plays). Other builds were not tried. Not Spigot, not Bukkit, not NeoForge. |
 | Java | 25. The plugin is built with it, and the project's test servers run on it. |
-| Players | An unmodded Minecraft 26.3 client. |
-| Saving | `players.disable-saving` in `spigot.yml` must be `false`. A server that does not save its players is not supported. |
+| Players | An unmodded client of the server's Minecraft version: 26.3 on `main`, 26.4.1 on the branch. |
+| Saving | `players.disable-saving` must be `false`: in `spigot.yml` on `main` (26.3); on the branch (26.4.1) in `config/paper-global.yml`, where Paper 26.4.1 moves it from a `spigot.yml` at its first start (Hypothesis: read in Paper's source, not seen on a server). A server that does not save its players is not supported. |
 
 ## Install, start, stop, update, remove
 

@@ -2,7 +2,11 @@
 
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
-- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names NeoForge 26.4.1.9-beta (Minecraft 26.4.1; the beta channel) and Paper 26.4.1 build 94. The asset index (36) and the town data pack format (129) were read for 26.4 and are not checked for 26.4.1. **Not run yet on these builds.** The one run on 26.4 below was on 26.4.0.0-beta.
+- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names NeoForge 26.4.1.9-beta (Minecraft 26.4.1;
+  the beta channel) and Paper 26.4.1 build 94. The asset index (36) and the town data pack format (129) were read for
+  26.4 and are not checked for 26.4.1. It compiles and was run on these builds once: GitHub run 53132249830 at code
+  75bad443, see [Moving to 26.4.1](#moving-to-2641); a later run's result is not recorded here. The one run on 26.4
+  below was on 26.4.0.0-beta.
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
 - **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
 - **Thirty runs on 2026-12-08** at `3a531ba`, after the hunt checks were taken off chance (see [Mob targeting](#mob-targeting)): every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 280. In 4 runs (7, 11, 16 and 18) the blaze passed on its launch with no fireball landing by tick 400.
@@ -169,6 +173,28 @@ On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, 
 |---|---|---|
 | Mod file: `versionRange = "[26.3,26.4)"` for both | Minecraft `"[26.4,26.5)"`; NeoForge `"[26.4.0.0-beta,26.5)"`: the loader reads a range with Maven's `VersionRange`, where `26.4.0.0-beta` sorts below `26.4` (FancyModLoader 13.0.0, `MavenVersionAdapter`; the ordering checked with maven-artifact 3.10.0, and in that run) | The loader refuses the mod otherwise |
 
+## Moving to 26.4.1
+
+On the branch `dev/mc-26.4-update` only (never merged into `main`), 2027-01-01: `neoforge.version` 26.4.1.9-beta, the
+mod file's ranges `[26.4.1.0-beta,26.5)` for NeoForge and `[26.4.1,26.5)` for Minecraft. What no longer compiled was
+read in the 26.4.1 game source (the copy for NeoForge 26.4.1.5-beta, the nearest one held here) and in NeoForge's
+sources.
+
+| In 26.3 | In 26.4.1 | Where the spike uses it |
+|---|---|---|
+| `new Slot(container, index, x, y)` | `new Slot(container, index, x, y, Slot.Section)`. The section is read only by the client's container screen, to group slots; the server's click and shift-click do not read it (Read in the source). CONTAINER for the pack's storage, gauge and filler slots, EQUIPMENT for the worn ones | `PackMenu` |
+| `ServerPlayer#openMenu(MenuProvider, Consumer<RegistryFriendlyByteBuf>)` | One argument, `openMenu(MenuProvider)`; extra data comes from `MenuProvider#writeClientSideData` | The fake player in `PackChecks` |
+| `ServerLoginPacketListenerImpl.authenticatedProfile` | `resolvedUserProfile`: set for an offline login when it verifies, and for an online one when the session service has answered, so now a little before the state VERIFYING; the reader counts only VERIFYING and WAITING_FOR_DUPE_DISCONNECT, so its answer is the same (Read in the source) | `SecondLoginReader`, and the access transformer |
+| `CommandEvent#getParseResults()` gives `ParseResults<CommandSourceStack>` | Gives `ParseBox.Result`, whose `getParseResults()` gives `ParseResults<ParseContext>`; the sender is `event.getExecutionContext()` | `SummonRefusal` |
+| `ProblemReporter.Collector#isEmpty()` | `hasAnyProblems()`, the same meaning | `MannequinMaker` |
+| `CommandBuildContext.simple(registryAccess, featureFlags)` | `simple(featureFlags)`; the context no longer carries registries | `CommandChecks` |
+| `new Commands(selection, context)` and `commands.getDispatcher()` for completions | `Commands.createVanilla(selection, context)`, which still posts `RegisterCommandsEvent`; completions from `commands.suggestionBox().parse(text, new ServerPlayerSuggestionContext(player)).computeSuggestions()` | `CommandChecks` |
+| Path types of blocks in the game's code | In block tags (`PathType#isForState`); the spike's terrain reads no tags, see the `way-terrain` note in `LevelTerrain` | Not built |
+
+**Tested** in GitHub run 53132249830 at code 75bad443: NeoForge 5 of 5 passes (175 checks and 2 known gaps), the reload
+checks 4 of 4 and the normal start 5 of 5. Whether each ported call keeps its old meaning in play (the pack's clicks,
+the second login, the summon refusal) is shown only as far as those checks reach; a played case on 26.4.1 is **not
+done**.
 ## The same check on both platforms
 
 A check has the same id in both spikes where it proves the same claim by the same route, so the two `spike-results.tsv` files can be joined on it. Where the route differs, the claim differs, and the id says which route.

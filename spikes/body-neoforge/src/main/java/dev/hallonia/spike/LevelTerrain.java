@@ -32,7 +32,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
  *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route). The same sweep from where a body
  *     stands (hasRoomFrom): Tested headless by way_terrain_closed_door_beside_the_way
- *     (GitHub run 53077029701).
+ *     (GitHub run 53077029701). Since 26.4 the game takes a block's path type from block tags
+ *     (PathType#isForState, WalkNodeEvaluator#getPathTypeFromState, read in the 26.4 source), so a data pack can
+ *     change what the game's own search treats as a drop or a hazard; this class reads no tags. Not built.
  * @platform.neoforge way-terrain-chunk: FullChunks.isFull for the column's chunk before a block is read (isLoaded):
  *     ServerChunkCache#getChunkNow, true only once the full chunk is there, as Paper's World#isChunkLoaded; it never
  *     loads and never waits, and a chunk ticketed for full load and still loading is refused (26.3 source). A chunk the

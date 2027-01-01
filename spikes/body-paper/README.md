@@ -2,7 +2,12 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names Paper 26.4.1 build 94 (beta channel, `paper-api` 26.4.1.build.94-beta) and NeoForge 26.4.1.9-beta. The plugin's `api-version` stays '26.4': it is the lowest API the plugin needs, and nothing here uses a 26.4.1-only call (Hypothesis, no compile yet). **Not run yet on these builds.** The six runs on 26.4 below were made on build 57 at an older commit.
+- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names Paper 26.4.1 build 94 (beta channel,
+  `paper-api` 26.4.1.build.94-beta) and NeoForge 26.4.1.9-beta. The plugin's `api-version` stays '26.4': it is the
+  lowest API the plugin needs, and nothing here uses a 26.4.1-only call (Hypothesis). It compiles on these builds
+  (Tested, GitHub). A server run on them is in GitHub run 53132249830 at code 75bad443, described in [Moving to
+  26.4.1](#moving-to-2641); a later run's result is not recorded here. The six runs on 26.4 below were made on build 57
+  at an older commit.
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. The first twelve runs of the body checks were made on 2026-12-02 and 2026-12-03, the last seven on 2026-12-03; later runs are in the run history under [Results](#results). Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** the Gradle build compiles against `paper-api` and not the server jar, so any use of server internals fails the build. It builds clean. One check reads one thing past the API, by reflection, at run time: the title of the pack's inventory, which the API does not give for an inventory (`demo_right_click_screens`, platform note `pack-title`). The product's code does not use reflection, and the loop contract's count of Paper internals leaves the check sources out (section 10).
 - **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter with its normal start and demo (`src/main`), and the check harness (`src/headless`). They make [two jars](#two-jars-and-the-normal-start). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
@@ -150,9 +155,39 @@ Settings files (the `server/` folder is not in git):
 | File | Content | Why |
 |---|---|---|
 | `server.properties` | `level-type=minecraft\:flat`, `server-port=` a port of its own (not 25598, the test server's), `server-ip=127.0.0.1`, `pause-when-empty-seconds=0` | Fast start, local only, keeps ticking with nobody online |
-| `spigot.yml` | every `world-settings.default.entity-activation-range` value set to `0` | With no player online Paper treats all entities as inactive. A real companion is always near its owner, so this only matters for the headless test. |
+| `spigot.yml` | every `world-settings.default.entity-activation-range` value set to `0`. On 26.4.1 Paper imports the file once, see below the table | With no player online Paper treats all entities as inactive. A real companion is always near its owner, so this only matters for the headless test. |
 | `plugins/bStats/config.yml` | `enabled: false` | Stops the server sending usage statistics |
 
+## Moving to 26.4.1
+
+On the branch `dev/mc-26.4-update` only (never merged into `main`), 2027-01-01. The changes that 26.4.1 made to what the
+spike calls, from the diff against `main`:
+
+| In 26.3 | In 26.4.1 | Where the spike uses it |
+|---|---|---|
+| `paper-api:26.3.build.273-stable`, `api-version: '26.3'` | `paper-api:26.4.1.build.94-beta`, `api-version: '26.4'` (the lowest API the plugin needs) | `build.gradle.kts`, `plugin.yml` |
+| `Server.Spigot#getSpigotConfig()`, the key `players.disable-saving` of `spigot.yml` | The method is gone and the API has no accessor. The key lives in `config/paper-global.yml` (`GlobalConfiguration.Players#disableSaving` in Paper's source of the branch `dev/26.4.1`), read with `YamlConfiguration`; an unreadable file answers false, as an unanswered question did | `SavingSetting`, used by `DemoMode` and `LiveRecord` |
+| A check set the key in memory on `getSpigotConfig()` | The check writes the key into the settings file for one call and puts the file's own bytes back | `StandstillChecks`, `frozen_companion_tells_its_owner_once` |
+| `org.spigotmc.SpigotConfig#saveUserCacheOnStopOnly`, read and set by reflection | `GlobalConfiguration.get().players.saveUserCacheOnStopOnly`, by reflection (not API) | `RealPlayer`, the joins of the real-player checks |
+| `spigot.yml` read at every start | Imported once, see below the settings files table | The check server's settings |
+| Path types of blocks in the game's code | In block tags, `data/minecraft/tags/block/pathfinding/`: `TRAPDOOR` is `DROP_DOWN`, `STICKY_HONEY` is `STICKY`, `COCOA` is `AVOID_IN_AIR`. The spike's rules are unchanged and it reads no tags | The comment of `BlockTerrain` only |
+| Data pack format `[121, 0]` | `[129, 0]`, read from the 26.4 game jar and not checked for 26.4.1 | `town_datapack.py` and its test |
+
+**Tested** in GitHub run 53132249830 at code 75bad443: 670 checks passed and the 4 known gaps failed as they do on 26.3;
+156 checks gave ERROR because `org.spigotmc.SpigotConfig` was missing (mended in the next commit, whose run is not
+recorded here), and 3 process checks failed because their player never joined (cause not found). **Hypothesis:** that
+the mended checks pass, and that the file layout of the settings is that of build 94 (read in Paper's source, not in the
+build). **Not tested:** a played case on 26.4.1.
+
+**How Paper takes `spigot.yml` over on 26.4.1** (Hypothesis, read in `PaperConfigurationsInitializer`,
+`LegacySpigotConfig` and `LegacySpigotWorldConfig` of Paper's source for `dev/26.4.1`; the class is in the patched
+26.4.1 server jar): at a start where a `spigot.yml` exists and `config/paper-global.yml` is missing or below its version
+32, Paper moves `spigot.yml` to `config/legacy-backup/spigot.yml.old`, merges its global settings into
+`config/paper-global.yml` (`players.disable-saving` keeps its path) and writes `world-settings.default` into
+`config/paper-world-defaults.yml`, where `entity-activation-range.*` becomes `entities.activation-range.*` with the same
+key names. With `paper-global.yml` at version 32 or later a `spigot.yml` is not imported again and Paper warns; the
+values then belong in the `config/` files. The checks that depend on the activation range passed in the run above
+(Tested), which does not show which of the two files the server read.
 ## Deploying a build for testing
 
 No build is deployed for testing unless `gradlew headlessChecks` said "AS EXPECTED" on its commit ([decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md), and its amendment of 2026-12-08, which has the rule enforced). [`redeploy.sh`](redeploy.sh) enforces it: it builds the plugin and installs it into a server folder only when the rule, [`../deploy_gate.py`](../deploy_gate.py), says "deploy" for the head of the worktree it runs in, both before the jar is built and after, and then checks the installed jar (below). It does not stop or start a server.
@@ -2133,7 +2168,8 @@ A second soak, of 12 runs on the first pass's build, ended as expected 10 times.
 3. **Jumping needs our own "blocked" test.** The API has no collision flag. "No forward progress this tick" worked.
 4. **Hoglin is a Paper-only gap.** On NeoForge it attacked once its attack-target memory was set. Paper's `setTarget` does not reach that memory and the public memory keys do not include it. A hoglin still fights back when the companion hits it (not tested here).
 5. **Breeze and creaking fail on both platforms**, because the game code only lets them attack players.
-6. **With nobody online, Paper freezes entities.** This affects headless tests only, and is switched off in `spigot.yml` here.
+6. **With nobody online, Paper freezes entities.** This affects headless tests only, and is switched off in `spigot.yml`
+  here (on 26.4.1 through the import described under the settings files table).
 7. **A raised shield does nothing for a mannequin on Paper unless the plugin applies the block.** The game works out a block for any living entity. Paper's damage event (`CraftEventFactory.handleLivingEntityDamageEvent`, read from the build 273 server jar) keeps that block only when the entity is a player, so the hit lands in full. [ShieldRule.java](src/main/java/dev/hallonia/spike/paper/fight/ShieldRule.java) applies the same rule through the public API, from the shield's own data (delay, arc, damage types that get past it). This is a stand-in for a fix in Paper, not a design choice: `shield_alone_blocks` will pass when Paper keeps the block for every living entity, and the class can go then. NeoForge runs the game's own code, so no rule is needed there: `shield_alone_blocks` passes on the mod (GitHub run 53082608062).
 8. **Two shield behaviours are for players only in the game itself:** a shield wears down, and an axe knocks it aside with a cooldown. A mannequin's shield does neither on any platform unless Hallonia adds it.
 9. **A mannequin eats, but the game does not feed it.** `startUsingItem` runs the full meal on the server: it ends by itself after the food's eating time and one piece is used up. What a client draws while it eats has not been looked at yet. Hunger belongs to players, so no health comes back. Restoring health is Hallonia's rule to write. The demo gives back one health point per point of the food's nutrition (bread: 5), which is a placeholder, not a decision. Superseded for health: see finding 12.
