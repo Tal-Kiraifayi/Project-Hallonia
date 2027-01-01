@@ -271,7 +271,7 @@ final class PackMenu extends AbstractContainerMenu {
 
     private final class GaugeSlot extends FillerSlot {
         GaugeSlot(SimpleContainer nothing, int index, int x, int y) {
-            super(nothing, index, x, y, Slot.Section.CONTAINER);
+            super(nothing, index, x, y);
         }
 
         @Override

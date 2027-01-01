@@ -21,6 +21,9 @@ import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Worker;
 import dev.hallonia.spike.paper.world.FollowSteering;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -910,17 +913,25 @@ final class StandstillChecks {
                     })), isLifted(), List.of(ticks(1)));
         }
 
-        /** The setting is every check's: it is on for this one call only, in memory, and the demo ticked in it. */
-        @SuppressWarnings({"deprecation", "removal"})
+        /**
+         * The setting is every check's: it is on for this one call only, in the test server's settings file (the
+         * server itself has read it at its start), and the demo ticked in it. The file gets its own bytes back.
+         */
         private void toldWithNobodySaved() {
-            YamlConfiguration settings = Bukkit.getServer().spigot().getSpigotConfig();
-            boolean before = settings.getBoolean(DISABLED, false);
-            settings.set(DISABLED, true);
             try {
-                freezesBy("with nobody saved", () -> setSlot(1, new ItemStack(Material.STRING, 9)));
-                demo.tick();
-            } finally {
-                settings.set(DISABLED, before);
+                byte[] before = Files.readAllBytes(SavingSetting.SETTINGS_FILE);
+                try {
+                    YamlConfiguration settings =
+                            YamlConfiguration.loadConfiguration(SavingSetting.SETTINGS_FILE.toFile());
+                    settings.set(DISABLED, true);
+                    settings.save(SavingSetting.SETTINGS_FILE.toFile());
+                    freezesBy("with nobody saved", () -> setSlot(1, new ItemStack(Material.STRING, 9)));
+                    demo.tick();
+                } finally {
+                    Files.write(SavingSetting.SETTINGS_FILE, before);
+                }
+            } catch (IOException notStaged) {
+                throw new UncheckedIOException("the scene did not happen: the settings file", notStaged);
             }
         }
     }

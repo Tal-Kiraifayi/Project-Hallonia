@@ -14,8 +14,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * @platform.paper saving-disabled: The file config/paper-global.yml under the server's folder, key
  *     players.disable-saving, read with YamlConfiguration. Since 26.4.1 the key lives there: Paper's source of the
  *     branch dev/26.4.1 has GlobalConfiguration.Players#disableSaving, which its PlayerDataStorage patch tests in
- *     save, and LegacySpigotConfig keeps the key in place when it moves spigot.yml's settings. Server.Spigot#getSpigotConfig,
- *     which this read 26.3's spigot.yml through, is gone from the API, and the API has no accessor for the setting.
+ *     save, and LegacySpigotConfig keeps the key in place when it moves spigot.yml's settings.
+ *     Server.Spigot#getSpigotConfig, which this read 26.3's spigot.yml through, is gone from the API, and the API has
+ *     no accessor for the setting.
  *     The file is what the server read at its start, so an edit made since is seen here and not by the server.
  *     A missing, unreadable or different-placed file answers false, as an unanswered question did before.
  *     Hypothesis: that the file layout is that of build 94, and that the plugin's start says so, has not been seen
@@ -27,7 +28,7 @@ final class SavingSetting {
     }
 
     /** Where Paper keeps its global settings, from the server's folder. */
-    private static final Path SETTINGS_FILE = Path.of("config", "paper-global.yml");
+    static final Path SETTINGS_FILE = Path.of("config", "paper-global.yml");
 
     /** What the server's settings file says now; false if it can't be asked. It decides only what is told. */
     static boolean isDisabledNow() {
