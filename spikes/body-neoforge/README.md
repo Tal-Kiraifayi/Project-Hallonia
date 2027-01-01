@@ -224,7 +224,9 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 173 checks (171 expected to pass, 2 known gaps) since `pack_in_the_file_without_a_piece_that_cannot_be_written`
-([the pack](#the-pack)) came. Hypothesis: no server has run it yet. Before it:
+([the pack](#the-pack)) came, Tested in GitHub run 53108058744 (code 1540ad9b, 2027-01-01): 5 of 5 mod runs alike, 171 pass
+and the 2 known negative results; Paper 822 pass of 826 in 5 of 5, only the four known gaps; the reload 4 of 4; all 24
+planted faults shown, three of them for this check. Nobody has played it. Before it:
 
 172 checks (170 expected to pass, 2 known gaps) since the four checks of armour from a dispenser
 ([the pack](#the-pack)) came, Tested in GitHub run 53103259403 (code 5f74cac9, 2026-12-31): 5 of 5 mod runs alike, 170
@@ -636,7 +638,7 @@ and what a client draws.
 | `pack_kept_over_its_death` | Tested, run 53094152712 (5 of 5) | The same pack and screen, the diamond helmet on the new body, nothing lying about |
 | `pack_kept_over_its_owners_death` | Tested, run 53094152712 (5 of 5) | The player the game makes after a death, and the one after the End, have the pack as it was |
 | `pack_kept_over_a_restart` | Tested, run 53094152712 (5 of 5) | Saved, read back and joined again: each item once, no second kit, an unreadable item written again and its owner told once; the old screen no good once its owner left |
-| `pack_in_the_file_without_a_piece_that_cannot_be_written` | Not run | A bowl with a damage of -1, left of a meal, goes into the slot beside the bread. The next save has the kit and the bread, and one line of a piece left out for the game's log |
+| `pack_in_the_file_without_a_piece_that_cannot_be_written` | Tested, run 53108058744 (5 of 5) | A bowl with a damage of -1, left of a meal, goes into the slot beside the bread. The next save has the kit and the bread, and one line of a piece left out for the game's log |
 | `pack_that_cannot_be_read_is_set_aside` | Tested, run 53094152712 (5 of 5) | A record with no items, with items that are no list, and with a thing that is no item in the list: an empty pack, no kit, the owner told once, and the old record in the file as it was, also with a diamond in the pack and after another login. A word in the record's place: empty too, and told |
 | `dispenser_armour_goes_into_the_pack` | Tested, run 53103259403 (5 of 5) | Four pieces of armour and a shield on a bare Ranger: each in its own slot of the pack in the same call, shown in the open screen, on the body ticks later and in the file, the helmet as worn as it was. A helmet put on before the body's first tick is in the pack a tick later. A bare companion of another owner, beside it, gets none of it |
 | `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Tested, run 53103259403 (5 of 5) | A helmet dispensed in the tick its owner put one in, boots of 600,000 bytes beside as much in the pack, and a helmet with one on: each once on the ground, the pack and the body as they were |

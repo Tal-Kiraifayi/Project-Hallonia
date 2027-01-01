@@ -41,7 +41,7 @@ import net.neoforged.neoforge.attachment.IAttachmentSerializer;
  *     pack_kept_over_its_owners_death and
  *     hunger_kept_over_a_restart: written, read back and joined again with stand-in players, through a death and out
  *     of the End. A whole server stop and start was not staged: Hypothesis. A stack that the game cannot write is left
- *     out alone, and the game's log says so (PlayerDataStorage#save): Hypothesis until a server ran
+ *     out alone, and the game's log says so (PlayerDataStorage#save): Tested headless (GitHub run 53108058744) by
  *     pack_in_the_file_without_a_piece_that_cannot_be_written.
  * @platform.neoforge set-aside: The record that cannot be read, whole, under "unreadable" in the same attachment, from
  *     then on written with the pack. NeoForge hands a serializer no value that is not a compound tag: that one is
