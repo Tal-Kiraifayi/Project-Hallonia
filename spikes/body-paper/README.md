@@ -654,7 +654,7 @@ tick, and listeners and doors are taken away however it ends. The unit tests are
 | `door_its_owner_left_open_is_shut_behind_the_companion` | The owner opens it with a click, goes through and leaves it: no question from the companion, and shut once the companion is through |
 | `door_does_not_close_on_a_body` | An animal in the doorway holds the door open; it is shut 10 to 14 ticks after the animal has gone |
 | `door_closed_when_the_body_goes` | Brought away from a door it has just opened: shut 10 to 14 ticks later. Opened again, it is shut at once when the plugin's doors are stopped |
-| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf, and a gate over a slab is stood in; a refused one, a copper door, an iron door, two gates one on the other and a gate at the height of the head are not passed; no block is changed by asking |
+| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf, and a gate over a slab or over water is stood in; a refused one, a copper door, an iron door, two gates one on the other and a gate at the height of the head are not passed; no block is changed by asking |
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

@@ -204,7 +204,7 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
         try {
             move(door, open, walking);
         } catch (RuntimeException threw) {
-            log.trouble("SPIKE|demo|a listener threw as " + named(door.level(), door.lower()) + " was "
+            log.trouble("SPIKE|demo|something threw as " + named(door.level(), door.lower()) + " was "
                     + (open ? "opened" : "shut"), threw);
         }
     }

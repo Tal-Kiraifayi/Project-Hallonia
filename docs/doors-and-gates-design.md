@@ -257,7 +257,7 @@ On a server, by the same names on both platforms (the one after "come" on Paper 
 
 | Check | Passes when |
 |---|---|
-| `way_terrain_opened_wooden_door_is_a_way` | As if opened: oak, bamboo and crimson doors and a gate are passed straight on, not on a diagonal and not through the open leaf from the side. A gate standing free is not passed on a diagonal either. A gate over a slab is passed. Copper and iron doors, two gates one on the other and a gate at the height of a head are not. No block changed |
+| `way_terrain_opened_wooden_door_is_a_way` | As if opened: oak, bamboo and crimson doors and a gate are passed straight on, not on a diagonal and not through the open leaf from the side. A gate standing free is not passed on a diagonal either. A gate over a slab is passed, and a gate over water, where a body floats. Copper and iron doors, two gates one on the other and a gate at the height of a head are not. No block changed |
 | `follow_opens_a_door_its_owner_may_use` | The only way to the owner is one shut wooden door. One question in the owner's name, the body reaches them, and the door is shut after |
 | `follow_opens_and_closes_a_fence_gate` | The same with a gate. It opens away from the body, and a listener for the game event hears one opening and one closing |
 | `follow_leaves_copper_and_iron_doors_shut` | The body says that it finds no way |
