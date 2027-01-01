@@ -31,7 +31,9 @@ import org.bukkit.event.entity.EntityDamageEvent;
  *
  * @platform.paper scene-mobs: Cows are made still with LivingEntity#setAI(false); a zombie is sent after its companion
  *     with Mob#setTarget. Hypothesis: nothing of this has run.
- * @platform.neoforge scene-mobs: Mob#setNoAi(true) and Mob#setTarget. Not built.
+ * @platform.neoforge scene-mobs: Step 3's 200 zombies are built (ServerTimeMobsScene, see its note); the step 2
+ *     scenes (cows that stand still, zombies sent after a companion with Mob#setNoAi(true) and Mob#setTarget) are
+ *     not built.
  * @platform.paper blow-count: EntityDamageByEntityEvent at MONITOR; a blow taken is one not cancelled (a blow the shield
  *     stops is not cancelled and counts), a cancelled one is an attempt only; the damager is taken to be the
  *     direct entity of the damage source, the body or the zombie. Hypothesis: nothing of this has run.
@@ -735,7 +737,8 @@ abstract class ServerTimeScene {
      * @platform.paper mobs-with-rule: HuntCompanionGoal.attachTo (the plugin's goal on the public MobGoals API); the
      *     goal is told apart by its key's name in MobGoals#getAllGoals, as the check of the mob entering the world
      *     does. Hypothesis: nothing of this has run.
-     * @platform.neoforge mobs-with-rule: The mod's target goal is the game's own; this scene is not built there.
+     * @platform.neoforge mobs-with-rule: Built as ServerTimeMobsScene (see its note): the mod's own HuntCompanionGoal,
+     *     a Goal in Mob#targetSelector. Hypothesis: nothing of this has run.
      */
     static final class Mobs extends Rest {
         static final int COUNT = 200;

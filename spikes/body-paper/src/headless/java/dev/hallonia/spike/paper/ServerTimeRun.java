@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.server.ServerTickStartEvent;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.ServerTimeRules;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
@@ -13,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -75,9 +75,6 @@ final class ServerTimeRun implements Listener {
     private static final int WARM_UP_TICKS = 6000;
     private static final int CLOCK_TICKS = 200;
     private static final long CLOCK_WAIT_NANOS = 5_000_000L;
-    /** The wait really made, less the idle ticks' own time: 4.9 to 5.5 ms (a hair under 5.0 is sound). */
-    private static final double WAIT_LOW_MS = 4.9;
-    private static final double WAIT_HIGH_MS = 5.5;
     private static final int GIVE_UP_TICKS = 1200;
     /** The tick of a segment at which the one before it is written: all its end events have come by then. */
     private static final int FLUSH_AT = 50;
@@ -164,7 +161,7 @@ final class ServerTimeRun implements Listener {
      * ({@code abba} in spikes/server_time.py is the same rule).
      */
     private boolean withFirst() {
-        return (job % 2 == 1) != (job >= 5 && job <= 8);
+        return ServerTimeRules.withFirst(job);
     }
 
     private void makePlan() {
@@ -255,8 +252,9 @@ final class ServerTimeRun implements Listener {
      *
      * @platform.paper tick-number: ServerTickStartEvent#getTickNumber, which carries the number that the same tick's
      *     ServerTickEndEvent carries (first tick = 1); the scheduler's tasks run after it, so a task reads it here.
-     * @platform.neoforge tick-number: MinecraftServer#getTickCount() is the server's own counter; the listener for
-     *     ServerTickEvent.Pre reads it. Not built.
+     * @platform.neoforge tick-number: Not needed in step 3 (ServerTimeMobsRun): the whole tick is read in the same
+     *     listener that did the work, at the end of ServerTickEvent.Post, and kept with that tick's row, so no number
+     *     is matched. MinecraftServer#getTickCount() is the server's own counter, were one wanted.
      */
     @EventHandler
     public void onTickStart(ServerTickStartEvent event) {
@@ -269,9 +267,10 @@ final class ServerTimeRun implements Listener {
      * @platform.paper whole-tick-clock: ServerTickEndEvent#getTickDuration, in ms, matched to our task's tick by the
      *     tick's number. That the scheduler's tasks lie inside it is a Hypothesis the clock test shows before any block
      *     is measured (Tested, run 52054883069: a wait of 5 ms made the whole tick longer by 4.99 to 5.03 ms).
-     * @platform.neoforge whole-tick-clock: Not built. The server writes its own tick time before
-     *     ServerTickEvent.Post (MinecraftServer#tickServer, read), and the mod's companions tick in that event, so its
-     *     figure would leave them out: the clock has to run from ServerTickEvent.Pre to the last listener of Post.
+     * @platform.neoforge whole-tick-clock: Built for step 3 only (ServerTimeMobsRun, Hypothesis: not run): the run's own
+     *     clock from the start of ServerTickEvent.Pre to the end of its listener of ServerTickEvent.Post, the last one.
+     *     The server writes its own tick time before that event, and the mod's companions tick in it, so the server's
+     *     figure would leave them out. It is not the same measurement as this figure: see the note there.
      */
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
@@ -722,12 +721,7 @@ final class ServerTimeRun implements Listener {
                 values.add(whole);
             }
         }
-        if (values.isEmpty()) {
-            return Double.NaN;
-        }
-        Collections.sort(values);
-        int middle = values.size() / 2;
-        return values.size() % 2 == 1 ? values.get(middle) : (values.get(middle - 1) + values.get(middle)) / 2;
+        return ServerTimeRules.median(values);
     }
 
     /** Every other tick of the clock test waits, the odd ones, so that a drift in the server hits both kinds alike. */
@@ -765,9 +759,7 @@ final class ServerTimeRun implements Listener {
         note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f\t%.6f", withoutWait, withWait, waited));
         double difference = withWait - withoutWait;
         dropUpTo(run);
-        boolean waitIsFive = waited >= WAIT_LOW_MS && waited <= WAIT_HIGH_MS;
-        boolean tickHoldsIt = Math.abs(difference - waited) <= 0.5;
-        if (Double.isNaN(difference) || Double.isNaN(waited) || !waitIsFive || !tickHoldsIt) {
+        if (!ServerTimeRules.clockTestPasses(difference, waited)) {
             note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms for a wait of %.3f ms",
                     difference, waited));
             finish(false);

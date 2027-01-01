@@ -72,8 +72,8 @@ rule and without it. The mob type and the place are written in the result. No pa
 proposed at the gate (S0.7.2)."
 
 **Status: Hypothesis. The run is built and has not been run: no number is given here, and none may be given until it has
-been.** Paper only. NeoForge is **not built**: the scene and the run are Paper's, and the criterion's "each platform"
-is not met until the mod has its own.
+been.** Built on both platforms (the NeoForge half is [below](#the-neoforge-half)); neither has run. The criterion's
+"each platform" is met by the two runs together, and only once both have been run and judged.
 
 ### What is measured, and where
 
@@ -150,6 +150,54 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
 - **Unbuilt until CI says so:** the Java of this run was written without a compiler on the PC that wrote it. CI compiles
   it; the first run may show a mistake the rehearsal is there to find.
+
+### The NeoForge half
+
+**Evidence: Hypothesis. Built without a compiler and not run: no number is given.** The same scene on the mod
+(`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file, `server-time-mobs.tsv`,
+in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge, and it reads both. What
+is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the seed-free layout, one
+companion in the middle, the reach of 34 blocks, the two sides ("rule": the mod's `HuntCompanionGoal` on every zombie;
+"norule": nothing), the warm-up of one block of each side, the clock test, the four blocks of 6,000 ticks after 100
+to settle, the order of the blocks (`ServerTimeRules.withFirst` in the core, used by both runs), the clock test's rule
+(`ServerTimeRules.clockTestPasses`, the same) and the guards the judge applies to every tick.
+
+| | Paper | NeoForge |
+|---|---|---|
+| Start | `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs` in `spikes/body-paper` | `./gradlew runServerTimeMobs -PserverTime=<1 to 6>` in `spikes/body-neoforge` (mode `servertimemobs`; refused unless `run/` is a check server's folder) |
+| Rehearsal | `-PserverTimeRehearsal` | `-PserverTimeRehearsal`; judged with `--rehearsal` |
+| Result file | `server/server-time-mobs.tsv` | `run/server-time-mobs.tsv`; its head says `# platform neoforge` |
+| The companion | the plugin's `DemoCompanion` with a stand-in owner | the mod's own session (`CompanionSession`, with `CompanionFights`) and a stand-in owner, as the fight checks make it |
+| Whole tick | `ServerTickEndEvent#getTickDuration` | the run's own `System.nanoTime`, from the start of `ServerTickEvent.Pre` to the end of its listener of `ServerTickEvent.Post` |
+
+**The whole tick is not the same measurement on the two platforms, so the two figures are never to be set side by side
+as equals.** Compare the rule with the norule on one platform; compare platforms only by those differences, in words.
+- **Paper's figure** is the server's own time for the whole of its tick, from the start of `tickServer`, the scheduler's
+  tasks (where our companion ticks) and Paper's own work in it included.
+- **NeoForge's figure** is taken by the run: the clock starts in the first listener of `ServerTickEvent.Pre` and stops
+  at the end of the last listener of `ServerTickEvent.Post`, after the companion's tick and the scene's counting. It
+  holds what the game does between the two events (`tickChildren`: the levels, and so the zombies' own ticks, the
+  connections, the commands) and what the run does in the listener. It does **not** hold what `tickServer` does before
+  `Pre` and after `Post`. The server's own figure (the tick times it records) is written before `Post`, so it would leave
+  the companion's tick out, and it was not used.
+- **Where they differ in what they hold:** the scheduler's work and Paper's own extras are in Paper's and not in
+  NeoForge's; the start and end of `tickServer` outside the two events are in Paper's and not in NeoForge's. Whether
+  that is little or much is a Hypothesis until both have run; the clock test (a wait of 5 ms must show as 5 ms in the
+  whole tick) checks, on each platform, that what the run takes is inside its figure, and it does not check the rest.
+- **The judge names the platform** in its title and in its line on the whole tick, and refuses to judge files of two
+  platforms together.
+- **What is not the same:** the companion's own tick (`own_ms`) is the session's tick on NeoForge and the plugin
+  companion's on Paper; `damage_ns` is 0 on NeoForge, where no blow is counted; the columns `opponent`, `walking`,
+  `searched`, `searching` and `said` are filled from the session's own state and are shown, not judged. The floor is
+  the mod's arena (31 by 13 blocks, as on Paper) and the world is the check server's overworld, not a world of its
+  own, so the terrain under the arena is whatever the run folder's world has.
+- **No activation range on NeoForge.** Paper's setting of the activation range to 0 has no counterpart: the game has
+  none. What keeps the zombies ticking is the forced chunks of the arena, as in the checks; that the companion's body
+  ages in every tick is guarded, that the zombies move is not.
+- **Not set:** no game rules are set (no player is on the server, so nothing spawns), and the time of day is not held.
+  The judge does not ask for either.
+- **Unbuilt until CI says so:** written without a compiler; CI compiles it. Names not yet met in this code base are the
+  ones to suspect first: `Entity#setInvulnerable`, `Mob#getTarget`, `LivingEntity#getMaxHealth`.
 
 ### Result
 

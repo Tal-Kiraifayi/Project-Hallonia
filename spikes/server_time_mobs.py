@@ -1,6 +1,7 @@
 """Server time, step 3 (issue #177, story S0.5.4): the tick time with 200 mobs of one goal-based type near one companion,
-for 5 minutes, with the extra target rule and without it, on Paper. It reads the files of the run's jobs
-(`-PserverTime=<job> -PserverTimeMobs`, `server-time-mobs.tsv`), refuses a run whose mobs were not what it claims, and
+for 5 minutes, with the extra target rule and without it, on Paper or on NeoForge. It reads the files of the run's jobs
+(Paper: `-PserverTime=<job> -PserverTimeMobs`; NeoForge: `runServerTimeMobs -PserverTime=<job>`; both write
+`server-time-mobs.tsv`, and one judge reads both: the rules below are the same for both platforms), refuses a run whose mobs were not what it claims, and
 prints the mean, the 95th percentile and the spread of the whole tick for each side. Nothing here is a measurement of
 its own, and there is no pass line: the story sets none, a threshold is proposed at the gate (S0.7.2).
 
@@ -25,7 +26,8 @@ What makes a run invalid (each is checked on every tick of every block, and ever
 - a block with ticks missing, doubled or out of range, with a time that is not a finite number, or on the wrong side
   for the job's order; a fault line; a job that did not end with "done true"; a clock test that fails; a lost job.
 
-Python 3.11 or later.
+One judging is of one platform's files: the whole tick of the two is not the same measurement (see WHOLE_TICK), so
+their figures are never to be put side by side as equals. Python 3.11 or later.
 """
 import math
 import pathlib
@@ -49,6 +51,14 @@ SIDES = ('rule', 'norule')
 REACH = 34.0
 SCENE = 'mobs200'
 STEP = '3'
+# What each platform's "whole tick" is; the figures of two platforms are not comparable as equals.
+PLATFORMS = {'paper': 'Paper', 'neoforge': 'NeoForge'}
+WHOLE_TICK = {
+    'paper': 'the server\'s own time for the whole tick (ServerTickEndEvent), scheduler tasks included',
+    'neoforge': 'the run\'s own clock from the start of ServerTickEvent.Pre to the end of the last listener of '
+                'ServerTickEvent.Post; it is not the server\'s own tick time, which is written before Post and would '
+                'leave the companion out, and it lacks what the game does before Pre and after Post',
+}
 
 ROW_COLUMNS = ('job', 'scene', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'aged', 'opponent', 'walking',
                'searched', 'searching', 'said', 'gc_ms', 'mobs', 'carrying', 'targeting', 'companion', 'observing_ns',
@@ -56,7 +66,7 @@ ROW_COLUMNS = ('job', 'scene', 'block', 'side', 'tick', 'own_ns', 'whole_ms', 'a
 Row = namedtuple('Row', 'job scene block side tick own_ms whole_ms aged opponent walking searched searching said '
                  'gc_ms mobs carrying targeting companion observing_ms damage_ms')
 Job = namedtuple('Job', 'number done clock faults rows notes commit step rehearsal scenes order block_ticks bad_rows '
-                 'doubled', defaults=(0, frozenset()))
+                 'doubled platform', defaults=(0, frozenset(), 'paper'))
 Spread = namedtuple('Spread', 'low high stdev')
 
 
@@ -85,6 +95,7 @@ def parse_job(text):
     number, done, clock, faults, rows, notes = None, False, None, [], [], {}
     commit, step, rehearsal, scenes, order, block_ticks, bad_rows = '', '', False, '', (), 0, 0
     doubled = set()
+    platform = 'paper'
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -99,6 +110,8 @@ def parse_job(text):
                 clock = tuple(float(p) for p in parts[1:4])
             elif key == 'commit':
                 commit = parts[1].strip()
+            elif key == 'platform':
+                platform = parts[1].strip()
             elif key == 'step':
                 step = parts[1].strip()
             elif key == 'rehearsal':
@@ -129,7 +142,7 @@ def parse_job(text):
                         int(cells[18]) / 1e6 if cells[18] != '' else None,
                         int(cells[19]) / 1e6 if cells[19] != '' else None))
     return Job(number, done, clock, faults, rows, notes, commit, step, rehearsal, scenes, order, block_ticks, bad_rows,
-               frozenset(doubled))
+               frozenset(doubled), platform)
 
 
 def expected_order(job):
@@ -335,13 +348,21 @@ def report(jobs, rehearsal):
     if len(commits) > 1:
         problems.append(f'the files name {len(commits)} different commits ({", ".join(sorted(commits))}): '
                         'one run measures one commit')
+    platforms = {job.platform for job in jobs.values()}
+    if len(platforms) > 1:
+        problems.append(f'the files are of {len(platforms)} platforms ({", ".join(sorted(platforms))}): the whole tick '
+                        'of two platforms is not one measurement, so one judging is of one platform')
+    for platform in sorted(platforms - set(PLATFORMS)):
+        problems.append(f'a file names the platform "{platform}", which is not one of {", ".join(sorted(PLATFORMS))}')
     if not rehearsal:
         for number in range(1, JOBS + 1):
             if number not in jobs:
                 problems.append(f'job {number} is lost: a lost job is never judged round, the whole run is repeated')
     for number in sorted(jobs):
         problems += job_problems(jobs[number], rehearsal)
-    title = 'Server time, step 3: 200 mobs of one type near one companion, with the hunting rule and without it'
+    platform = next(iter(platforms)) if len(platforms) == 1 else 'paper'
+    title = ('Server time, step 3: 200 mobs of one type near one companion, with the hunting rule and without it, on '
+             + PLATFORMS.get(platform, platform))
     lines = [title, f'Jobs in the judging: {len(jobs)} of {1 if rehearsal else JOBS}.']
     if problems:
         lines.append(f'INVALID: {len(problems)} problem(s). No figure of this run is to be quoted.')
@@ -356,7 +377,8 @@ def report(jobs, rehearsal):
     lines.append('')
     lines += block_table(jobs)
     lines.append('')
-    lines.append('Whole tick: the server\'s own time for the tick (ServerTickEndEvent), in ms. "Watching" is the time the '
+    lines.append(f'Whole tick: {WHOLE_TICK.get(platform, "not known for this platform")}, in ms. Figures of another '
+                 'platform are not comparable to these as equals. "Watching" is the time the '
                  'scene spent counting the mobs, inside the whole tick on both sides alike. "Collections" is the '
                  'server\'s garbage collection time (a running total in the file) within the block.')
     lines.append('No pass line: S0.5.4 sets none; a threshold is proposed at the gate (S0.7.2).')

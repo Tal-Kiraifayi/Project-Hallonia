@@ -105,8 +105,9 @@ public final class SpikeMod {
         switch (mode) {
             case DEMO -> startDemo(modBus);
             case CHECKS -> startChecks(modBus);
-            default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\" or \"{}\" and was \"{}\". Nothing in any"
-                    + " world was touched.", MODE_PROPERTY, DEMO, CHECKS, mode);
+            case ServerTimeMobsRun.MODE -> startServerTimeMobs(modBus);
+            default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\", \"{}\" or \"{}\" and was \"{}\". Nothing in"
+                    + " any world was touched.", MODE_PROPERTY, DEMO, CHECKS, ServerTimeMobsRun.MODE, mode);
         }
     }
 
@@ -175,6 +176,19 @@ public final class SpikeMod {
         modBus.addListener(SpikeMod::giveMannequinFollowRange);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
+    }
+
+    /**
+     * The server-time measurement of step 3 (issue #177, S0.5.4), asked for by the Gradle run {@code runServerTimeMobs}
+     * alone: the play start's three rules (the body's entry, the summon's refusal and the mannequin's attack damage,
+     * which a companion's strike reads) and the run's two tick listeners; no check, no session of the play start, and
+     * no hunting goal but the run's own. It stops the server when it is done, as the checks do.
+     */
+    private static void startServerTimeMobs(IEventBus modBus) {
+        registerBodyEntry();
+        registerSummonRefusal();
+        modBus.addListener(SpikeMod::giveMannequinAttackDamage);
+        ServerTimeMobsRun.register(HELD_BODIES);
     }
 
     /** At a priority above the default, so that a refused entity reaches no other listener ({@link BodyEntry}). */

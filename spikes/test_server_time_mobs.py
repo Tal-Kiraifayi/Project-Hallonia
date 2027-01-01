@@ -33,9 +33,10 @@ def rows(job, block, side, ticks=TICKS, whole=lambda t: 5.0, **bad):
     return out
 
 
-def job_text(job=1, sides=('rule', 'norule'), rehearsal=True, done=True, clock=GOOD_CLOCK, faults=(), ticks=TICKS,
+def job_text(platform=None, job=1, sides=('rule', 'norule'), rehearsal=True, done=True, clock=GOOD_CLOCK, faults=(), ticks=TICKS,
              follow=35.0, spawned=200, commit='abc123', per_block=None, order=None):
-    lines = ['# job\t%d' % job, '# commit\t%s' % commit, '# step\t3', '# rehearsal\t%s' % str(rehearsal).lower(),
+    lines = ['# job\t%d' % job, '# commit\t%s' % commit] + (['# platform\t%s' % platform] if platform else [])
+    lines += ['# step\t3', '# rehearsal\t%s' % str(rehearsal).lower(),
              '# scenes\tmobs200', '# block order\t%s' % ','.join(order or sides), '# block ticks\t%d' % ticks]
     if clock:
         lines.append('# clock test\t%s\t%s\t%s' % clock)
@@ -227,6 +228,50 @@ class Guards(unittest.TestCase):
 
     def test_rehearsal_file_is_refused_by_a_counted_judging(self):
         self.has(problems(job_text(), rehearsal=False), 'rehearsal is True')
+
+
+class Platforms(unittest.TestCase):
+    """One judge reads both platforms' files, and says which, and never mixes them (rule: the whole tick of the two is
+    not one measurement, design section 5c)."""
+
+    def report(self, *jobs):
+        return sm.report({i: sm.parse_job(text) for i, text in enumerate(jobs, start=1)}, True)
+
+    def test_a_file_with_no_platform_line_is_paper_s(self):
+        self.assertEqual(sm.parse_job(job_text()).platform, 'paper')
+
+    def test_the_platform_line_is_read(self):
+        self.assertEqual(sm.parse_job(job_text(platform='neoforge')).platform, 'neoforge')
+
+    def test_a_neoforge_file_is_judged_by_the_same_rules_and_named(self):
+        out, found = self.report(job_text(platform='neoforge'))
+        self.assertEqual(found, [])
+        self.assertIn('on NeoForge', out)
+        self.assertIn('ServerTickEvent.Pre', out)
+        self.assertIn('not comparable', out)
+
+    def test_a_paper_file_is_named_paper(self):
+        out, found = self.report(job_text())
+        self.assertEqual(found, [])
+        self.assertIn('on Paper', out)
+        self.assertIn('ServerTickEndEvent', out)
+
+    def test_a_neoforge_file_that_is_not_what_it_claims_is_invalid_as_a_paper_file_is(self):
+        text = job_text(platform='neoforge', per_block={1: rows(1, 1, 'rule', mobs=lambda t: 199 if t == 3 else 200)})
+        self.has_problem(text, 'fewer than 200 mobs alive')
+
+    def has_problem(self, text, part):
+        out, found = self.report(text)
+        self.assertTrue(any(part in p for p in found), found)
+        self.assertIn('INVALID', out)
+
+    def test_files_of_two_platforms_are_not_judged_together(self):
+        out, found = self.report(job_text(platform='neoforge'), job_text(job=2, sides=('norule', 'rule')))
+        self.assertTrue(any('2 platforms' in p for p in found), found)
+        self.assertIn('INVALID', out)
+
+    def test_an_unknown_platform_is_invalid(self):
+        self.has_problem(job_text(platform='fabric'), 'fabric')
 
 
 if __name__ == '__main__':

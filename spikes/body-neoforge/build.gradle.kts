@@ -8,6 +8,9 @@
 //   gradlew runServer            the play start (the run "server", mode demo): runs no check and stays up
 //   gradlew runServerModOff -PmodOffWorld=<name>
 //                                the same start with no mode, in the world named: the mod does nothing
+//   gradlew runServerTimeMobs -PserverTime=<job, 1 to 6> [-PserverTimeRehearsal]
+//                                the server-time measurement of step 3 (issue #177, S0.5.4): 200 zombies near one
+//                                companion, with the hunting rule and without it; writes run/server-time-mobs.tsv
 //
 // The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper plugin does: demo
 // plays, checks runs the checks and stops the server, anything else or nothing does nothing.
@@ -38,6 +41,28 @@ val jarRunFolderName = "run-from-jar"
 val jarRunFolder = layout.projectDirectory.dir(jarRunFolderName)
 // The mod's one switch, read once as it loads (SpikeMod).
 val modeProperty = "hallonia.spike.mode"
+// -PserverTime=<job, 1 to 6> is the server-time measurement of step 3 (issue #177, S0.5.4), asked of runServerTimeMobs
+// alone (the Paper build's -PserverTime -PserverTimeMobs, with the same jobs and the same file); -PserverTimeRehearsal
+// makes it one short block of each side and no verdict. The mod reads them as system properties (ServerTimeMobsRun).
+val serverTimeProperty = "hallonia.spike.serverTime"
+val serverTimeJob: Int? = providers.gradleProperty("serverTime").orNull?.let { asked ->
+    asked.toIntOrNull()?.takeIf { it in 1..6 }
+        ?: throw GradleException("-PserverTime takes a job from 1 to 6, not \"$asked\".")
+}
+val serverTimeRehearsal = providers.gradleProperty("serverTimeRehearsal").isPresent
+// The commit this build was made from, with "-dirty" if files were changed since, as the Paper build stamps it: the
+// judge refuses a file with no clean commit. Read only when a job is asked for.
+fun buildStamp(): String {
+    val commit = providers.exec {
+        commandLine("git", "rev-parse", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    val changed = providers.exec {
+        commandLine("git", "status", "--porcelain", "--untracked-files=all")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    return if (commit.isEmpty()) "unknown" else if (changed.isEmpty()) commit else "$commit-dirty"
+}
 // The world the run serverModOff opens, as the game's own --world, given with -PmodOffWorld=<name>: a plain name only,
 // the rule copy-run.sh has for a folder name, so the name stays one folder inside the run folder. Windows also refuses a
 // folder name ending in '.' and the device names (con, nul, prn, aux, com1-9, lpt1-9, with or without an ending), in
@@ -74,6 +99,20 @@ neoForge {
             server()
             programArgument("--nogui")
             systemProperty(modeProperty, "checks")
+        }
+        // The server-time measurement of step 3: the mod's mode servertimemobs builds one arena, runs the plan of the job
+        // given with -PserverTime, writes server-time-mobs.tsv in the run folder and stops the server.
+        create("serverTimeMobs") {
+            server()
+            programArgument("--nogui")
+            systemProperty(modeProperty, "servertimemobs")
+            serverTimeJob?.let { job ->
+                systemProperty(serverTimeProperty, job.toString())
+                systemProperty("hallonia.spike.commit", buildStamp())
+                if (serverTimeRehearsal) {
+                    systemProperty("hallonia.spike.serverTimeRehearsal", "true")
+                }
+            }
         }
         // The same server with the mod read from its mods folder, as a built jar (the shared core story, criterion 6).
         // Still the development launcher, not an installed NeoForge server.
@@ -167,6 +206,19 @@ tasks.named("runChecks") {
     }
 }
 
+// The measurement's own start: it needs a job, and an old file of an earlier run must not be taken for this one's.
+val serverTimeResults = layout.projectDirectory.file("run/server-time-mobs.tsv").asFile
+tasks.named("runServerTimeMobs") {
+    doFirst {
+        if (serverTimeJob == null) {
+            throw GradleException("runServerTimeMobs needs a job: -PserverTime=<1 to 6>.")
+        }
+        if (serverTimeResults.exists() && !serverTimeResults.delete()) {
+            throw GradleException("Could not delete $serverTimeResults. An old result could be taken for this run's.")
+        }
+    }
+}
+
 // The checks run puts a player with no client on the server's list, so the game's login path writes usercache.json and
 // NeoForge's login handler usernamecache.json in run/. name_files.py keeps each aside before the run, inside run/
 // itself (run/.hallonia-name-files-kept/), and puts it back after the run in a finalizer, so also when the run fails or hits
@@ -179,7 +231,7 @@ val runFolder = layout.projectDirectory.dir("run").asFile
 
 // Hallonia's own rule (TD-24, TD-25): a run writes only in a check server's folder, one marked as such and holding no
 // played world's copy. The rule is Paper's, in one place: ../body-paper/check_server.py, which decides by names alone.
-// Guarded, each waiting for it with dependsOn: the three runs that write in run/ (server, serverModOff, checks), their
+// Guarded, each waiting for it with dependsOn: the four runs that write in run/ (server, serverModOff, checks, serverTimeMobs), their
 // preparation, and every keep and restore of the name files. Not guarded: serverWithBuiltJar, which writes only in
 // run-from-jar/, a folder copy-run.sh makes new and marks, and removes after; a client run (a developer's own game
 // folder) is not named here and is not asked: this spike has none.
@@ -190,7 +242,7 @@ val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
     description = "Fails, saying why, unless run/ is a check server's folder."
     commandLine(python, file("../body-paper/check_server.py"), runFolder)
 }
-listOf("server", "serverModOff", "checks").forEach { run ->
+listOf("server", "serverModOff", "checks", "serverTimeMobs").forEach { run ->
     val name = run.replaceFirstChar { it.uppercase() }
     tasks.named("prepare${name}Run") { dependsOn(requireCheckServer) }
     tasks.named("run$name") { dependsOn(requireCheckServer) }
