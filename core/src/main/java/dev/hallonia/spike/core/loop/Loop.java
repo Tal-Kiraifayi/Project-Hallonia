@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -500,8 +501,8 @@ public final class Loop {
         lock.lock();
         try {
             long arrivedNanos = clock.nanos();
-            if (isPastTheCallLimit(arrivedNanos)) {
-                return endedOnceTheTimerHasRun();
+            if (!callLimit.serves(arrivedNanos)) {
+                return endedAtTheCallLimit();
             }
             long ticket = ++latestWait;
             openWaits++;
@@ -553,27 +554,18 @@ public final class Loop {
     }
 
     /**
-     * With the lock held, as a {@code wait_for_event}, {@code get_status} or {@code give_order} arrives, before it does
-     * anything: counts it, and says whether its loop is past {@code ai-loop.calls-per-loop} (contract, N16). The first
-     * call past it makes an attached AI gone, as its own {@code stop} would: the companion stays and keeps their last
-     * order (N10). A wait call open meanwhile is left alone, as by a {@code stop}.
+     * With the lock held, for a call that came past {@code ai-loop.calls-per-loop} (contract, N16). The first makes an
+     * attached AI gone, as its own {@code stop} would: the companion stays and keeps their last order (N10). A wait call
+     * open meanwhile is left alone, as by a {@code stop}.
+     *
+     * <p>The lock is let go while the call waits: {@code session_ended}, once the wait timer has run out and not before,
+     * whatever happens meanwhile. So a loop that does not listen to the answer makes no fast loop, as with the answers
+     * of {@link #timerRanOut}.
      */
-    private boolean isPastTheCallLimit(long arrivedNanos) {
-        if (callLimit.serves(arrivedNanos)) {
-            return false;
-        }
+    private Map<String, Object> endedAtTheCallLimit() {
         if (attached) {
             goAway(WentAway.Why.CALL_LIMIT, game.now());
         }
-        return true;
-    }
-
-    /**
-     * With the lock held, which is let go while it waits: {@code session_ended}, once the wait timer has run out and
-     * not before, whatever happens meanwhile. So a loop that does not listen to the answer makes no fast loop, as with
-     * the answers of {@link #timerRanOut}.
-     */
-    private Map<String, Object> endedOnceTheTimerHasRun() {
         long deadline = clock.nanos() + waitLimit.toNanos();
         long left = waitLimit.toNanos();
         while (left > 0L) {
@@ -586,17 +578,34 @@ public final class Loop {
             }
             left = deadline - clock.nanos();
         }
+        callLimit.answeredUnserved(clock.nanos());
         return Answers.sessionEnded();
     }
 
-    /** For the tools that are not a wait: the held answer if their loop is past its limit of calls, else empty. */
-    private Optional<Map<String, Object>> endedByTheCallLimit() {
+    /**
+     * For the tools that are not a wait: the held answer if their loop is past its limit of calls, else empty.
+     *
+     * @param servedPastTheLimit asked with the lock held, only past the limit: whether this call is served all the same
+     */
+    private Optional<Map<String, Object>> endedByTheCallLimitUnless(BooleanSupplier servedPastTheLimit) {
         lock.lock();
         try {
-            return isPastTheCallLimit(clock.nanos()) ? Optional.of(endedOnceTheTimerHasRun()) : Optional.empty();
+            return callLimit.serves(clock.nanos()) || servedPastTheLimit.getAsBoolean()
+                    ? Optional.empty()
+                    : Optional.of(endedAtTheCallLimit());
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * With the lock held: whether the order answers the event its loop was handed last and has not answered. Such an
+     * order is served past the limit too, or what the owner asked for last would be lost with nobody told (N16). Once:
+     * the event is answered by it, and past the limit no other is delivered.
+     */
+    private boolean isForTheEventInHand(GiveOrderCall call) {
+        List<TrackedCompanion> found = candidates();
+        return found.size() == 1 && found.getFirst().hasInHand(call.eventId());
     }
 
     /**
@@ -833,7 +842,7 @@ public final class Loop {
 
     /** {@code get_status}: the one candidate's snapshot now. Takes nothing off the queue. */
     public Map<String, Object> getStatus() {
-        return endedByTheCallLimit().orElseGet(this::statusNow);
+        return endedByTheCallLimitUnless(() -> false).orElseGet(this::statusNow);
     }
 
     private Map<String, Object> statusNow() {
@@ -861,15 +870,15 @@ public final class Loop {
      * {@code give_order} (contract, sections 1, 3 and 6): the checks, the entry point and the version, all on the main
      * server thread, so no order the owner types can come in between. When the main thread does not take the work up
      * within the hand-off limit, nothing is applied and the answer is {@code server_busy}, which is not an order received
-     * for the event: the same order may come again. Past the limit of calls no order is taken, and none is logged as
-     * received (N16).
+     * for the event: the same order may come again. Past the limit of calls only the order for the event in hand is
+     * taken; no other is, nor logged as received (N16).
      */
     public Map<String, Object> giveOrder(Map<String, Object> inputs) {
-        return endedByTheCallLimit().orElseGet(() -> orderGiven(inputs));
+        GiveOrderCall call = GiveOrderCall.read(inputs);
+        return endedByTheCallLimitUnless(() -> isForTheEventInHand(call)).orElseGet(() -> orderGiven(call));
     }
 
-    private Map<String, Object> orderGiven(Map<String, Object> inputs) {
-        GiveOrderCall call = GiveOrderCall.read(inputs);
+    private Map<String, Object> orderGiven(GiveOrderCall call) {
         Optional<Map<String, Object>> answered = handOff.runUnlessLate(() -> orderOnTheMainThread(call));
         if (answered.isEmpty()) {
             logWithTheLock(() -> DecisionLines.giveOrderBusy(game.now(), theOneCandidate(), call));

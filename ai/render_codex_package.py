@@ -40,7 +40,8 @@ SKILL_CHANGES = (
     ("sub-agent of this plugin **in the background**",
      "sub-agent **in the background**, without waiting for it to finish"),
     # Codex has no turn limit for a sub-agent.
-    ("or it reached its turn limit (then say", "or it ended for another reason (then say"),
+    ("or it reached its turn limit. If the game ended the session or it reached its turn limit, say",
+     "or it ended for another reason. If the game ended the session or it ended for another reason, say"),
     ("a sub-agent that reached its turn limit", "a sub-agent that ended"),
 )
 

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.LoopClock;
+import dev.hallonia.spike.paper.companion.Stance;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -32,7 +33,8 @@ final class AiCallLimitChecks {
     }
 
     static List<Check> all() {
-        return List.of(new EndsAtTheLimit(), new HeldWhileItDoesNotListen(), new NewAttachCountsAnew());
+        return List.of(new EndsAtTheLimit(), new HeldWhileItDoesNotListen(), new NewAttachCountsAnew(),
+                new OrderForTheEventInHand());
     }
 
     private abstract static class LimitCheck extends AiGoneChecks.GoneCheck {
@@ -48,12 +50,13 @@ final class AiCallLimitChecks {
 
         /**
          * A wait call, which attaches the AI, and then {@code get_status} until {@code calls} calls are made; fails the
-         * check if the loop ended one of them.
+         * check if the loop ended one of them. It stops at the first that was ended: each is held for the wait timer, so
+         * going on would run the check out of its time before it could say what it saw.
          */
         void served(int calls, String when) {
             expectEqual(NOTHING_YET, one("wait_for_event", Map.of()), "the wait call " + when);
             List<Integer> endedEarly = new ArrayList<>();
-            for (int call = 2; call <= calls; call++) {
+            for (int call = 2; call <= calls && endedEarly.isEmpty(); call++) {
                 if (ENDED.equals(one("get_status", Map.of()))) {
                     endedEarly.add(call);
                 }
@@ -152,6 +155,50 @@ final class AiCallLimitChecks {
             long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sent);
             expect(millis >= WAIT_MILLIS, tool + " was answered after " + millis + " ms, before the wait timer");
             return tool + " " + millis + " ms";
+        }
+    }
+
+    /**
+     * The request the last call of the limit delivered: its order comes one call past it. Planted fault: {@code
+     * Loop.isForTheEventInHand} answering false.
+     */
+    private static final class OrderForTheEventInHand extends LimitCheck {
+        @Override
+        public String id() {
+            return "loop_call_limit_the_order_for_the_event_in_hand_is_still_served";
+        }
+
+        @Override
+        public String claim() {
+            return "Call " + LIMIT + " of " + LIMIT + " is the wait that delivers the owner's request; the order for it,"
+                    + " follow, is done and the companion follows, with no gone line yet; the same order again answers"
+                    + " session_ended, and then the owner gets \"" + GONE_LINE + "\" once and the companion still follows";
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            served(LIMIT - 1, "before the request");
+            Map<String, Object> event = askedWhileWaiting(owner, "follow", "me");
+            int heard = heardCount(owner);
+            Map<String, Object> order = Map.of("event_id", event.get("event_id"), "word", "follow");
+            Map<String, Object> answer = one("give_order", order);
+            expectEqual("done", answer.get("outcome"), "the outcome of the order for the request");
+            expectFollowing("after the order");
+            quietly();
+            expect(!heardSince(owner, heard).contains(GONE_LINE), "gone at the order, before a call past it");
+            expectEqual(ENDED, one("give_order", order), "the same order again");
+            expect(!attached(), "still attached past the limit");
+            quietly();
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(1L, lines.stream().filter(GONE_LINE::equals).count(), "gone lines in " + lines);
+            expectFollowing("after the end");
+            seen.add("the order past " + LIMIT + " calls answered " + answer + "; the same again " + ENDED + "; told "
+                    + lines);
+        }
+
+        private void expectFollowing(String when) throws Exception {
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "the companion's order " + when);
         }
     }
 

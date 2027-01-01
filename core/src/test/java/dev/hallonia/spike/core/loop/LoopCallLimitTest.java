@@ -26,6 +26,7 @@ class LoopCallLimitTest {
     private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
     private static final int LIMIT = 50;
     private static final Duration WAIT = Duration.ofSeconds(45);
+    private static final Duration HAND_OFF = Duration.ofMillis(100);
     private static final Duration GONE_AFTER = Duration.ofSeconds(120);
     private static final Map<String, Object> ENDED = Map.of("session_ended", true);
     private static final Map<String, Object> NOTHING_YET = Map.of("nothing_yet", true, "companion", "here");
@@ -33,7 +34,7 @@ class LoopCallLimitTest {
     private final FakeGame game = new FakeGame();
     /** Each wait moves it on by as long as it waits, so a held call takes its 45 seconds here and no real time. */
     private final WaitedClock clock = new WaitedClock();
-    private final Loop loop = new Loop(game, 16, WAIT, Duration.ofMillis(100), Duration.ofMinutes(5), GONE_AFTER,
+    private final Loop loop = new Loop(game, 16, WAIT, HAND_OFF, Duration.ofMinutes(5), GONE_AFTER,
             Duration.ofSeconds(200), LIMIT, clock);
 
     /** A wait slice passes at once, and the clock with it. */
@@ -124,14 +125,89 @@ class LoopCallLimitTest {
     @Test
     void pastTheLimitNoEventIsDeliveredAndNoOrderApplied() {
         companionHere();
-        waitCalls(LIMIT - 1);
+        waitCalls(LIMIT);
         loop.request(KEY, "come over here", Presence.HERE);
-        Map<?, ?> event = (Map<?, ?>) loop.waitForEvent().get("event");
-        loop.raise(KEY, new EventDetail.Timer());
-        assertEquals(ENDED, order((String) event.get("event_id")));
+        expectHeldAndEnded(loop::waitForEvent);
+        expectHeldAndEnded(() -> order("1-1"));
         assertEquals(List.of(), game.applied);
         assertEquals(List.of(), loop.queued(KEY), "what was queued is dropped as by a stop (N7)");
         assertEquals(AskRule.Answer.NO_AI_ATTACHED, loop.request(KEY, "hello", Presence.HERE));
+    }
+
+    /** What the owner asked for last is not lost: the order for it comes one call past the limit. */
+    @Test
+    void theOrderForTheEventInHandIsStillServedOnceAndAtOnce() {
+        companionHere();
+        waitCalls(LIMIT - 1);
+        String inHand = requestDelivered("come over here");
+        long from = clock.nanos();
+        assertEquals("done", order(inHand).get("outcome"));
+        // One hand-off to the main server thread may pass on this clock, and no wait timer.
+        assertTrue(clock.nanos() - from <= HAND_OFF.toNanos(), "the order was held");
+        assertEquals(1, game.applied.size());
+        assertTrue(loop.isAttached(), "the end comes with the next call");
+        expectHeldAndEnded(() -> order(inHand));
+        assertEquals(1, game.applied.size(), "applied twice");
+        assertFalse(loop.isAttached());
+        assertEquals(List.of("call_limit"), whyGone());
+    }
+
+    @Test
+    void theOrderForTheEventInHandIsServedAfterTheLoopWasEndedToo() {
+        companionHere();
+        waitCalls(LIMIT - 1);
+        String inHand = requestDelivered("come over here");
+        expectHeldAndEnded(loop::getStatus);
+        assertEquals("done", order(inHand).get("outcome"));
+        assertFalse(loop.isAttached(), "an order attached the AI");
+        expectHeldAndEnded(loop::waitForEvent);
+    }
+
+    /** server_busy applies nothing and is no order received (contract, section 6), so the same order may come again. */
+    @Test
+    void anOrderInHandThatMetABusyServerMayComeAgain() {
+        companionHere();
+        waitCalls(LIMIT - 1);
+        String inHand = requestDelivered("come over here");
+        game.unansweredTries.set(1);
+        assertEquals(Map.of("refused", "server_busy"), order(inHand));
+        assertEquals("done", order(inHand).get("outcome"));
+        expectHeldAndEnded(() -> order(inHand));
+    }
+
+    /** One order past the limit, not one for each event the loop ever left without an answer. */
+    @Test
+    void anOlderUnansweredEventIsNotInHand() {
+        companionHere();
+        waitCalls(LIMIT - 2);
+        String older = requestDelivered("come over here");
+        String inHand = requestDelivered("no, stay");
+        expectHeldAndEnded(() -> order(older));
+        assertEquals("done", order(inHand).get("outcome"));
+        assertEquals(1, game.applied.size());
+    }
+
+    private String requestDelivered(String words) {
+        loop.request(KEY, words, Presence.HERE);
+        return (String) ((Map<?, ?>) loop.waitForEvent().get("event")).get("event_id");
+    }
+
+    /** What the packages' skill does before it starts a loop, whatever the count of the one before it. */
+    @Test
+    void aStopWithNoAiAttachedTellsNothingAndTheNextLoopHasItsWholeCount() {
+        companionHere();
+        loop.stop();
+        loop.askWhetherGone(game.now);
+        assertEquals(List.of(), game.told, "a first start");
+        waitCalls(LIMIT - 10);
+        game.now = game.now.plus(GONE_AFTER);
+        loop.askWhetherGone(game.now);
+        assertEquals(List.of(GONE_LINE), game.told, "the old loop went in silence");
+        loop.stop();
+        loop.askWhetherGone(game.now);
+        assertEquals(List.of(GONE_LINE), game.told, "a later start");
+        waitCalls(LIMIT);
+        expectHeldAndEnded(loop::waitForEvent);
     }
 
     @Test
@@ -188,12 +264,27 @@ class LoopCallLimitTest {
         companionHere();
         waitCalls(LIMIT);
         expectHeldAndEnded(loop::waitForEvent);
-        // Counted from the call's arrival, as N3 counts: 45 of the 120 seconds have passed as it is answered.
-        clock.advance(Duration.ofSeconds(74));
+        // Counted from the answer of a held call: its 45 seconds are no silence.
+        clock.advance(Duration.ofSeconds(119));
         expectHeldAndEnded(loop::waitForEvent);
-        clock.advance(Duration.ofSeconds(75));
+        clock.advance(Duration.ofSeconds(120));
         waitCalls(LIMIT);
         assertTrue(loop.isAttached());
+    }
+
+    /** The least gone-after time, 60, is 15 seconds more than a held call: a pause of 15 must not pass for a restart. */
+    @Test
+    void aShortPauseBetweenHeldCallsIsNoNewCountAtTheLeastGoneAfterTimeEither() {
+        Loop least = new Loop(game, 16, WAIT, Duration.ofMillis(100), Duration.ofMinutes(5), Duration.ofSeconds(60),
+                Duration.ofSeconds(200), 1, clock);
+        least.waitForEvent();
+        for (int round = 0; round < 5; round++) {
+            expectHeldAndEnded(least::waitForEvent);
+            clock.advance(Duration.ofSeconds(59));
+        }
+        expectHeldAndEnded(least::waitForEvent);
+        clock.advance(Duration.ofSeconds(60));
+        assertEquals(Map.of("nothing_yet", true, "companion", "none"), least.waitForEvent());
     }
 
     /** A ping is no tool call: an app that only keeps its connection up does not lock its owner out. */
@@ -205,7 +296,7 @@ class LoopCallLimitTest {
         }
         waitCalls(LIMIT);
         expectHeldAndEnded(loop::waitForEvent);
-        for (int second = 45; second < 120; second += 5) {
+        for (int second = 0; second < 120; second += 5) {
             clock.advance(Duration.ofSeconds(5));
             loop.heardFrom();
         }

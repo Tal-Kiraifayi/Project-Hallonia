@@ -19,6 +19,7 @@ final class CallLimit {
     private final long silenceNanos;
     /** The calls served in this count; never more than {@link #calls}. */
     private int served;
+    /** When the last call arrived, or the last one that was not served was answered: the silence counts from it. */
     private long lastCallNanos;
 
     /**
@@ -45,6 +46,14 @@ final class CallLimit {
         }
         served++;
         return true;
+    }
+
+    /**
+     * A call that was not served is answered only now. The time it was held is no silence, so a loop that calls on with
+     * short pauses stays ended also where the silence asked for is hardly longer than a held call.
+     */
+    void answeredUnserved(long nowNanos) {
+        lastCallNanos = nowNanos;
     }
 
     /** The call just served attached the AI: it is the first of a new count. */
