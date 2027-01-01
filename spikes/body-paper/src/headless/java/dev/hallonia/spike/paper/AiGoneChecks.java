@@ -9,6 +9,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -75,6 +76,16 @@ final class AiGoneChecks {
         return nanosPastDue > LATE_LIMIT_NANOS && ticksPastDue > QUIET_TICKS;
     }
 
+    /**
+     * Whether a wait of so many seconds for something the server's own ticks bring is over: the clock has run them out
+     * and the server has ticked them, at {@link GameTime#TICKS_PER_SECOND} a second. By the clock alone a server that
+     * stands still is taken for a companion that does not do what it should (HAL-CHK-32).
+     */
+    static boolean isWaitOver(long limitSeconds, long nanosWaited, long ticksSeen) {
+        return nanosWaited > TimeUnit.SECONDS.toNanos(limitSeconds)
+                && ticksSeen > limitSeconds * GameTime.TICKS_PER_SECOND;
+    }
+
     static List<Check> all() {
         return List.of(new AttachedAiGoneTellsTheOwnerOnce(), new NeverAttachedNoGoneLine(), new StopOverHttp());
     }
@@ -99,7 +110,7 @@ final class AiGoneChecks {
 
         /** Once their body is there, the owner types {@code hold}: the last order, which going away must keep. */
         void holdTyped() throws Exception {
-            until(() -> bodyIsThere(), 15, "the companion had no body within 15 seconds");
+            untilTicked(() -> bodyIsThere(), 15, "the companion had no body within 15 seconds");
             onMain(() -> owner.type("hold"));
         }
 
@@ -114,6 +125,41 @@ final class AiGoneChecks {
         void expectTheOrderKept() throws Exception {
             Stance.Order order = onMain(() -> owner.companion().order());
             expectEqual(Stance.Order.HOLD, order, "the companion's order");
+        }
+
+        /**
+         * Waits for something the server's own ticks bring, such as what the question asked every 20 ticks leads to, or
+         * a body. The limit is in the server's seconds: it is over only when the clock and the server's ticks both say
+         * so ({@link #isWaitOver}), so a server with few ticks in it has the ticks it needs, and one at its usual rate
+         * no more time than before. What a thread of the listener's brings is waited for with {@link #until}, by the
+         * clock. On a server that has stopped it goes on, as the check's own limit does, until the plugin is disabled.
+         */
+        void untilTicked(BooleanSupplier holds, long limitSeconds, String otherwise) throws Exception {
+            long since = System.nanoTime();
+            int from = NOT_YET;
+            while (!holds.getAsBoolean()) {
+                long waited = System.nanoTime() - since;
+                if (from == NOT_YET) {
+                    from = tickOr(NOT_YET);
+                } else if (waited > TimeUnit.SECONDS.toNanos(limitSeconds)) {
+                    int ticks = tickOr(from) - from;
+                    if (isWaitOver(limitSeconds, waited, ticks)) {
+                        throw new IllegalStateException(otherwise + " (the server ticked " + ticks + " times in "
+                                + TimeUnit.NANOSECONDS.toSeconds(waited) + " seconds)");
+                    }
+                }
+                Thread.sleep(10);
+            }
+        }
+
+        /** The server's tick, or {@code unknown} if its main thread does not answer in time. */
+        private int tickOr(int unknown) throws Exception {
+            try {
+                return onMain(Bukkit::getCurrentTick);
+            } catch (TimeoutException noTickYet) {
+                // Waited out, as in quietly(): an interrupt or a disabled plugin ends the check.
+                return unknown;
+            }
         }
 
         /**
