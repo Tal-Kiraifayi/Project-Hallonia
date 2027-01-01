@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Fight;
+import dev.hallonia.spike.core.HealthWatch;
 import dev.hallonia.spike.paper.fight.ShieldArm;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
@@ -138,7 +140,7 @@ final class FightPushChecks {
                 last = body().getLocation();
                 return null;
             }
-            int struckNow = (int) fresh.stream().filter(line -> line.startsWith("struck ZOMBIE ")).count();
+            int struckNow = (int) fresh.stream().filter(line -> line.startsWith(Fight.STRUCK_PREFIX + "ZOMBIE ")).count();
             Location here = body().getLocation();
             double moved = FollowSteering.horizontalDistance(last, here);
             last = here;
@@ -148,7 +150,7 @@ final class FightPushChecks {
                 return null;
             }
             strikesAfter += struckNow;
-            lostItsOpponent |= fresh.contains("no opponent");
+            lostItsOpponent |= fresh.contains(Fight.NO_OPPONENT);
             if (tick > hitAt + WATCH_FOR - STILL_FOR) {
                 mostMoveWhileStill = Math.max(mostMoveWhileStill, moved);
             }
@@ -211,7 +213,7 @@ final class FightPushChecks {
             boolean right = Math.abs(pushed - expected) <= within && sideways <= MOST_SIDEWAYS
                     && mostMoveWhileStill < NO_PROGRESS;
             long took = said.subList(heardBefore, said.size()).stream()
-                    .filter(line -> line.startsWith("took ")).count();
+                    .filter(line -> line.startsWith(HealthWatch.TOOK_PREFIX)).count();
             boolean hurtOnce = healthAfter < healthBefore && took == 1;
             boolean goesOn = strikesAfter >= LEAST_STRIKES_AFTER && !lostItsOpponent && !opponent.isDead();
             String detail = Checks.fmt("pushed %.3f blocks away from the zombie that hit it, the rule gives %.3f"

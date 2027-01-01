@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
+import dev.hallonia.spike.core.Fight;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -163,7 +164,7 @@ final class DefendPetsChecks {
             }
             attackerKeptItsTarget &= attacker.isDead() || wolf.equals(attacker.getTarget());
             attackerLived &= !attacker.isDead();
-            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
+            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(Fight.OPPONENT_PREFIX))) {
                 noticedAt = tick;
                 afterTheBodyAtNotice = body().equals(attacker.getTarget());
             }
@@ -215,7 +216,7 @@ final class DefendPetsChecks {
         private Outcome conclude(int tick) {
             HandlerList.unregisterAll(this);
             int strikes = timesSaid("struck");
-            long onTheAttacker = said.stream().filter(line -> line.startsWith("struck ZOMBIE")).count();
+            long onTheAttacker = said.stream().filter(line -> line.startsWith(Fight.STRUCK_PREFIX + "ZOMBIE")).count();
             String seen = Checks.fmt("staged (wolf owner id as given, tamed, sitting %b, the targets as the scene sets"
                             + " them, wolf health above 0): %b; the attacker stayed after the wolf throughout: %b,"
                             + " and alive: %b,"

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HealthWatch;
 import dev.hallonia.spike.paper.body.MobHunting;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
@@ -79,7 +80,7 @@ final class FightProofChecks {
         /** "away from the zombie": at least half of the move along the line from it through where it stood. Written here. */
         private static final double LEAST_COSINE = 0.5;
         /** The plugin's line for health lost ({@code HealthWatch}), written here. */
-        private static final String TOOK_LINE = "took %.1f damage, %.1f left";
+        private static final String TOOK_LINE = HealthWatch.TOOK_PREFIX + "%.1f damage, %.1f left";
         private final List<Double> moves = new ArrayList<>();
         private final List<String> damageEvents = new ArrayList<>();
         private Zombie zombie;
@@ -186,7 +187,7 @@ final class FightProofChecks {
             List<String> took = new ArrayList<>();
             if (heardBefore >= 0) {
                 for (String line : said.subList(heardBefore, said.size())) {
-                    if (line.startsWith("took")) {
+                    if (line.startsWith(HealthWatch.TOOK_PREFIX)) {
                         took.add(line);
                     }
                 }

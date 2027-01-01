@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.hallonia.spike.core.BreakTime;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Fight;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.loop.EventDetail;
@@ -1836,7 +1837,7 @@ final class GatherChecks {
             }
             logsCutAfterFight += zombie.isDead() ? cutNow : 0;
             for (String line : fresh) {
-                if (line.startsWith("struck")) {
+                if (line.startsWith(Fight.STRUCK_PREFIX)) {
                     strikes++;
                     swordOnEveryStrike &= inHand() == Material.IRON_SWORD;
                 }
