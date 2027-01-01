@@ -47,28 +47,37 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * @platform.neoforge doors: DoorBlock#setOpen on the lower half, from which the upper half follows, with the door's own
  *     sound and game event; for a gate what FenceGateBlock#useWithoutItem does for a player: turned away from a body
  *     that it faces, set with the flags 10, its own openSound or closeSound, and BLOCK_OPEN or BLOCK_CLOSE, with no
- *     entity as its source. The space of a closed door is Level#getEntities in the boxes of its collision shape. Not
- *     run yet: Hypothesis.
+ *     entity as its source. The space of a closed door is Level#getEntities in the boxes of its collision shape. Tested
+ *     headless (GitHub run
+ *     53077029701): doors and a gate open and shut, a gate opened away from the body, the game's events heard as
+ *     opening and closing, one leaf of a double door, and a door kept open while an animal stands in it. The
+ *     sounds and the flags 10 are not read by any check: Hypothesis.
  * @platform.neoforge listener-throws: NeoForge's bus passes a listener's throw on to who posted the event: in
  *     net.neoforged:bus 8.0.5, EventBus#post catches it, has it logged with its stack trace, and throws it again. A
  *     moving door posts PlayLevelSoundEvent.AtPosition (ServerLevel#playSeededSound) and VanillaGameEvent
  *     (ServerLevel#gameEvent), both after the block has changed. So each is caught here. The bus read in its source;
- *     the catching not run yet: Hypothesis.
+ *     the catching Tested headless with a stand-in listener that throws as the door opens and as it shuts
+ *     (follow_shuts_a_door_though_a_listener_throws, GitHub run 53077029701): the door was shut behind the body.
  * @platform.paper listener-throws: The server logs what a listener threw and goes on with the next, so the plugin
  *     catches nothing at its doors. Hypothesis: the server's event manager was not read for this.
  * @platform.neoforge protected-places: for a door only: PlayerInteractEvent.RightClickBlock for the owner's
  *     ServerPlayer, the main hand on the top of the lower half, posted on NeoForge.EVENT_BUS; cancelled, or
  *     getUseBlock FALSE, is a no. The event has no place for "no item": it reads what the owner holds, which a mod that
  *     listens may act on (on Paper the event says no item, and only a plugin that reads the owner's inventory can).
- *     Headless with a stand-in listener; with a protection mod not run: Hypothesis.
+ *     Tested headless with a stand-in listener (GitHub run 53077029701): a cancelled click and a
+ *     getUseBlock FALSE each leave the door shut; with a real protection mod not run: Hypothesis.
  * @platform.neoforge spawn-protection: for a door only: ServerLevel#mayInteract, which the game asks before a player's
  *     click: MinecraftServer#isUnderSpawnProtection, and the world border, which Paper's side does not ask. Read in the
- *     26.3 source, not run; a check stages the border, and none the protection, which needs an operator on the list.
+ *     26.3 source. The border is Tested headless (follow_leaves_a_door_shut_beyond_the_worlds_border, GitHub run
+ *     53077029701: no mod was asked and the door stayed shut); the spawn's protection needs an operator on the list
+ *     and is not run: Hypothesis.
  * @platform.neoforge game-mode-limits: for a door only: a spectator may use none (Entity#isSpectator); breaking and
  *     planting are not built.
  * @platform.neoforge held-tools: LivingEntity#getMainHandItem and #getOffhandItem, Items.GOLDEN_SHOVEL, ItemTags.SIGNS
- *     and ItemTags.HANGING_SIGNS: Paper's list, which names a plugin's tool; no mod's tool was looked for. Not run yet:
- *     Hypothesis.
+ *     and ItemTags.HANGING_SIGNS: Paper's list, which names a plugin's tool; no mod's tool was looked for. Tested
+ *     headless for a golden shovel and a
+ *     sign in the off hand (follow_waits_at_a_door_while_its_owner_holds_a_tool, GitHub run 53077029701); hanging
+ *     signs and a mod's tool are not run: Hypothesis.
  */
 record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlayer>> owner, SessionLog log)
         implements Doors {

@@ -17,7 +17,9 @@ import net.minecraft.world.phys.AABB;
  *     attack goals take over from there. The game's NearestAttackableTargetGoal works too (the 14 _hunt_goal
  *     checks) but picks one in five times it may, and drops a target out of range or sight, which Paper's does not.
  *     Setting the target alone is Tested headless for a zombie and an enderman (the _set_target_only checks); this
- *     goal has not run yet: Hypothesis (fight_spawned_zombie_goes_for_it_and_hits).
+ *     goal is Tested headless for a zombie (fight_spawned_zombie_goes_for_it_and_hits, GitHub run 53082608062); other
+ *     mobs:
+ *     not run, Hypothesis.
  */
 final class HuntCompanionGoal extends Goal {
     private static final double DEFAULT_RANGE = 16.0;

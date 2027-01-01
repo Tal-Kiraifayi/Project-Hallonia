@@ -19,8 +19,9 @@ import net.minecraft.world.phys.AABB;
  * what the attack reads, so a harmless cube that another mod or a later version adds is left alone too.
  *
  * @platform.neoforge slime-touch: The cube attacks through its own Mob#doHurtTarget(ServerLevel, Entity), what Paper's
- *     LivingEntity#attack calls; it reads ATTACK_DAMAGE. Not run yet: Hypothesis (slime_touch_damage,
- *     sulfur_cube_touch_is_harmless).
+ *     LivingEntity#attack calls; it reads ATTACK_DAMAGE. Tested headless (GitHub run 53082608062): slime_touch_damage,
+ *     fight_a_magma_cubes_touch_hurts_it, and sulfur_cube_touch_is_harmless (a cube with no attack damage is left
+ *     alone).
  */
 final class CubeMobTouch {
     private CubeMobTouch() {

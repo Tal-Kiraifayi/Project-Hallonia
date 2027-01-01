@@ -194,7 +194,8 @@ public final class SpikeMod {
      * play start reads it back ({@link #attackDamageReadBack}), as no check runs there.
      *
      * @platform.neoforge attack-attribute: EntityAttributeModificationEvent adds the attribute to the mannequin
-     *     type once at startup. Tested on 26.1.2 in the checks; in the play start not run yet: Hypothesis.
+     *     type once at startup. Tested on 26.1.2 in the checks (GitHub run 53082608062); in the play start not
+     *     run yet: Hypothesis.
      */
     private static void giveMannequinAttackDamage(EntityAttributeModificationEvent event) {
         event.add(EntityTypes.MANNEQUIN, Attributes.ATTACK_DAMAGE);

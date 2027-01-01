@@ -26,7 +26,8 @@ import net.minecraft.world.entity.npc.villager.AbstractVillager;
  * @param seat the companion's owner: the login that holds it now is asked
  * @platform.neoforge defend-pets: Mob#getTarget; TamableAnimal#isTame or AbstractHorse#isTamed, and the id in
  *     OwnableEntity#getOwnerReference, for "tamed by its owner", a sitting pet too; IronGolem, SnowGolem, CopperGolem
- *     and AbstractVillager. Not run yet: Hypothesis (the defend_pets_ checks).
+ *     and AbstractVillager. Tested headless for a tamed wolf, sitting or not, the owner's and another player's
+ *     (the defend_pets_ checks, GitHub run 53082608062); the golems and villagers are not run: Hypothesis.
  */
 record LevelFoe(Mob mob, Mannequin body, OwnerSeat<ModOwner> seat, Contained contained) implements Foe {
     @Override
@@ -107,7 +108,7 @@ record LevelFoe(Mob mob, Mannequin body, OwnerSeat<ModOwner> seat, Contained con
     /**
      * @platform.neoforge strike: LivingEntity#hurtServer with damageSources().mobAttack(body), for the
      *     mannequin's ATTACK_DAMAGE attribute. Tested headless with a fixed damage (damage_and_retaliation); by a
-     *     companion not run yet: Hypothesis (demo_fight).
+     *     companion Tested too (demo_fight, GitHub run 53082608062: three strikes of 7.0).
      */
     @Override
     public void takeHit(double damage) {

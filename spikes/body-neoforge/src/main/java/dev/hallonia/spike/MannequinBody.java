@@ -20,7 +20,8 @@ import net.minecraft.world.entity.decoration.Mannequin;
  * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not apply as
  *     it is; the way is the core's own search over the blocks (LevelTerrain), walked through this class. Tested
  *     headless by follow_round_fenced_yard (GitHub run 53068089224), when the search took a shut door for a wall; that
- *     it reads one as opened (way-terrain-opened) has not run yet: Hypothesis.
+ *     it reads one as opened (way-terrain-opened) is Tested headless by way_terrain_opened_wooden_door_is_a_way
+ *     (GitHub run 53077029701).
  * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
  *     the body, so that does not pile up. What InputWalker adds to a sprint's velocity would, but the steering asks
  *     for one stride per Entity.tickCount. Walked headless by the follow_ checks before that was added; that nothing
@@ -180,8 +181,9 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
 
     /**
      * @platform.neoforge keep-up-reach: PlayerList#getSimulationDistance, one for the whole server. Read (26.3 source);
-     *     the checks of run 53068089224 went through it, none tested the limit; follow_cannot_keep_up, which does, has
-     *     not run yet: Hypothesis.
+     *     the checks of run 53068089224 went through it, none tested the limit; follow_cannot_keep_up, which does,
+     *     is Tested headless (GitHub run 53073703827): out of reach at 200 blocks with a simulation distance of 10
+     *     chunks, the body moved 0.00 blocks and the owner was told.
      */
     @Override
     public int simulationDistanceInChunks() {
@@ -203,8 +205,8 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
      * @platform.neoforge jump-when-blocked: The game's horizontalCollision is public (jump_full_block reads it), but
      *     the companion jumps when the core's steering says so, which goes by headway on both platforms;
      *     setJumping(true) has the game's own aiStep jump, or swim up in water. The jump is tested
-     *     headless by follow_jumps_a_step; swimming up is a Hypothesis (follow_across_water_two_deep_afloat has not
-     *     run yet).
+     *     headless by follow_jumps_a_step; swimming up is Tested headless by
+     *     follow_across_water_two_deep_afloat (GitHub run 53073703827).
      */
     @Override
     public void jump(boolean jumps) {

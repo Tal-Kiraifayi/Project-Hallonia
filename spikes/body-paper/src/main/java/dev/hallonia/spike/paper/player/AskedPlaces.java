@@ -50,8 +50,10 @@ import org.bukkit.inventory.PlayerInventory;
  *     craftbukkit, com.mojang, reflection) is not changed by it. Written and compiled, not run on a server with a
  *     protection plugin: Hypothesis. Headless with a stand-in listener that cancels the owner's click.
  * @platform.neoforge protected-places: PlayerInteractEvent.RightClickBlock for the owner's ServerPlayer, posted on the
- *     game's event bus and read back through isCanceled and getUseBlock: for a door only, in the mod's LevelDoors. Not
- *     run yet: Hypothesis. For other blocks: not built.
+ *     game's event bus and read back through isCanceled and getUseBlock: for a door only, in the mod's LevelDoors.
+ *     Tested
+ *     headless for a door with a stand-in listener (GitHub run 53077029701); with a real protection mod not run:
+ *     Hypothesis. For other blocks: not built.
  * @platform.paper respawn-point-kept: on a bed the click is raised inside {@link RespawnPointKept}, which cancels the
  *     owner's PlayerSetSpawnEvent (Paper API, priority HIGHEST) while the question is open; EssentialsX sets a respawn
  *     point on that click. A cancel makes ServerPlayer#setRespawnPosition return before it changes anything (read in
@@ -93,7 +95,8 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
      * @platform.paper held-tools: PlayerInventory#getItemInMainHand and #getItemInOffHand, and the item tags
      *     Tag.ITEMS_SIGNS and Tag.ITEMS_HANGING_SIGNS. Not run yet: Hypothesis.
      * @platform.neoforge held-tools: LivingEntity#getMainHandItem and #getOffhandItem, ItemTags.SIGNS and
-     *     ItemTags.HANGING_SIGNS, in the mod's LevelDoors. Not run yet: Hypothesis.
+     *     ItemTags.HANGING_SIGNS, in the mod's LevelDoors. Tested headless for a golden shovel and a sign
+     *     (GitHub run 53077029701); a mod's tool: Hypothesis.
      */
     @Override
     public boolean holdsWhatAClickUses() {

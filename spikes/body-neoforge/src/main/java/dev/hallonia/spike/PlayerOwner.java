@@ -94,7 +94,9 @@ record PlayerOwner(MinecraftServer server, UUID id) implements ModOwner {
      *     Paper's checked Player#getRespawnLocation calls. It reads the block there and so loads its chunk, as on
      *     Paper. Not the public findRespawnPositionAndUseSpawnBlock: with no block there it goes on to look for a place
      *     round the world's spawn, which loads chunks. What a mod changes in NeoForge's PlayerRespawnPositionEvent as
-     *     a player respawns is not asked. Not run yet: Hypothesis (respawn_point_read_as_the_game_has_it).
+     *     a player respawns is not asked. Tested headless by respawn_point_read_as_the_game_has_it (GitHub run
+     *     53079240361): none, a bed, the bed
+     *     gone, a forced point and a level not loaded; an anchor is not run: Hypothesis.
      */
     static Optional<Home> respawnPointOf(ServerPlayer player) {
         ServerPlayer.RespawnConfig config = player.getRespawnConfig();

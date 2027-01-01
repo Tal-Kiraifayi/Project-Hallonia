@@ -19,7 +19,9 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * @param state what stands in {@code half}
  * @platform.neoforge hand-doors: BlockTags.WOODEN_DOORS and BlockTags.FENCE_GATES on a DoorBlock or a FenceGateBlock,
  *     whose OPEN is read; DoorBlock.HALF for its lower half. A mod's block that is in a tag and is neither is none
- *     here, as nothing says how it is moved. Not run yet: Hypothesis.
+ *     here, as nothing says how it is moved (not run: Hypothesis). Tested headless for oak, bamboo and crimson doors
+ *     and an oak gate (way_terrain_opened_wooden_door_is_a_way, follow_opens_a_door_its_owner_may_use and
+ *     follow_opens_and_closes_a_fence_gate, GitHub run 53077029701).
  */
 record HandDoor(ServerLevel level, BlockPos half, BlockPos lower, BlockState state) {
     /** The door this block is a half of; empty if it is none. The block's chunk is loaded: the caller asked. */

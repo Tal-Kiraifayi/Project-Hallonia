@@ -22,8 +22,9 @@ record MobHunting(SessionLog log) {
      * mob is asked and changed, never its level, which may still be loading the chunk.
      *
      * @platform.neoforge mob-enters-world: EntityJoinLevelEvent, for a mob that spawns and for one read back with its
-     *     chunk; a mob another listener keeps out does not get here. Not run yet: Hypothesis
-     *     (fight_spawned_zombie_goes_for_it_and_hits).
+     *     chunk; a mob another listener keeps out does not get here. Tested headless for a zombie spawned as NATURAL
+     *     (fight_spawned_zombie_goes_for_it_and_hits, GitHub run 53082608062); a mob read back with its chunk: not run,
+     *     Hypothesis.
      */
     void onEntityJoinLevel(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof Mob mob && mob instanceof Enemy && !usesBrainForTargets(mob)) {
