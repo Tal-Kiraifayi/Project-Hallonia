@@ -37,7 +37,7 @@ Terms used here:
   - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
   - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
   - ~~The NeoForge run was on 26.1.2, not 26.3.~~ Done 2026-12-04: repeated on 26.3, same results.
-  - The server cost of the extra target rule on a few hundred mobs is unmeasured.
+  - The server cost of the extra target rule with 200 mobs is recorded on both platforms, with no threshold ([results](epic-0-server-cost-and-mobs-results.md#result)).
   - AI usage per hour of play is unmeasured.
 
 ## 2. Decisions so far
@@ -100,7 +100,7 @@ What limits scale is usage, not the rules. Sub-agents draw on the same plan allo
 | Stage | The owner gets | Example |
 |---|---|---|
 | **Proof of concept** | One companion on their own server, Claude Code on the same PC, four orders. | `/hero ask watch the entrance while I mine`. A few seconds later the companion guards and fights back. `/hero follow` works instantly with no AI. Close Claude Code and it keeps guarding. |
-| **V1** | Minion and Cohort on both platforms, with a link code, profiles and clear errors. Built in the confirmed order: 1 minion, then 2 to 5, then 5 sessions; then Cohort from 1 to 5 sessions. Claude first, then Codex. Each step up is gated on measured AI usage (section 8.1). | "Start my Ranger profile as a Cohort companion." It has the profile's personality, remembers what you said ten minutes ago, and speaks a line with each order. Later in V1: three minions guard the camp on one session. |
+| **V1** | Minion and Cohort on Paper (changed 2026-12-29, [decision record 13](decisions/0013-v1-comes-out-for-paper-first.md): NeoForge is the next release; was: both platforms), with a link code, profiles and clear errors. Built in the confirmed order: 1 minion, then 2 to 5, then 5 sessions; then Cohort from 1 to 5 sessions. Claude first, then Codex. Each step up is gated on measured AI usage (section 8.1). | "Start my Ranger profile as a Cohort companion." It has the profile's personality, remembers what you said ten minutes ago, and speaks a line with each order. Later in V1: three minions guard the camp on one session. |
 | **Long-term stable release** | Goal orders, all three AI apps, shared servers with operator caps, memory, and the limits proven on ordinary plans. | Three minions gather wood while your hero scouts and reports in chat. Next day the hero remembers where the base is. |
 | **Full vision** | Mixed modes on one connection, several AI apps at once, Auto. | Auto on Claude plays its own character and asks a Codex-driven squad to guard its build. |
 
@@ -118,7 +118,7 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (17 checks). The request screen's clicks are not yet run in a client. |
 | Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (23 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
-All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
+All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has a play start of the body only, with the companion following, fighting and keeping a pack (nobody has played it).
 
 The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. They were merged into `main` the same day (pull request 1, build `64c1f4f`) before any case was run in a client. That was the owner's decision, in their words: "we shouldn't be testing anything that hasn't been committed. I'm okay with publicly declaring I had a bug on something I tested after we pushed it to main branch." What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
 
@@ -239,8 +239,8 @@ Everything in this section is Proposed. The three V2 behaviours were built overn
 | G9 | It picks up anything within a player's pickup range while working, and walks to drops near the trunk, logs first. A drop on a leaf within reach is brought down by breaking the leaf. A drop it makes no headway towards for 4 seconds is left, and the owner is told how many logs were left lying. |
 | G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
 | G11 | Leaves in its way are broken, as a player breaks them. |
-| G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |
-| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. |
+| G12 | Other plugins are asked before a block changes, in the owner's name, with the events of a player's own breaking and placing (changed 2026-12-29, [decision record 14](decisions/0014-other-plugins-are-asked-in-the-owners-name.md); was: in the mannequin's name, through the event the server raises for a villager's harvest). |
+| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. A unit half done (a tree, a plot) is set aside and finished later (heuristics X4 and X5). |
 | G14 | The pack is full for wood when there is no room for the next log, and for crops when there is no empty slot. |
 | G15 | Crops are what a farmer villager harvests: a fully grown plant on farmland. Stems are left. |
 | G16 | A block it breaks drops no experience. |
@@ -459,7 +459,7 @@ AI app (owner's subscription)  --order-->  Core: active order, ticked 20x/s
 
 ### 6.7 Route-finding in steps
 
-1. **Proof of concept:** steer straight at the owner, jump when blocked, and teleport when more than 12 blocks behind. Vanilla tamed pets use the same 12-block rule.
+1. **Proof of concept:** steer straight at the owner and jump when blocked. There is no catch-up teleport: the owner ruled it out (heuristics M8, 2026-12-05: "Ranger should not be teleporting to me"). Vanilla tamed pets teleport at 12 blocks; the companion does not.
 2. **Later:** add A* path search behind a `Navigator` interface in the core. The Pathetic library (MIT, pure Java) is a candidate. Whether it runs on both platforms is unverified.
 
 ### 6.8 Cleanup
@@ -522,7 +522,7 @@ Tools (T-01, Proposed): link, start companion, give order, get status, wait for 
 
 ## 8. Draft definition of done for V1
 
-Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
+Each line must pass with Claude connected, on Paper for V1, on NeoForge in the next release (Q-01, [decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)).
 
 1. **Install:** the plugin installs from the marketplace, the server side installs on each platform, and an unmodded client can join.
 2. **Link:** a valid code links, an invalid or expired code is refused with a clear message, and the link survives an app restart and a Minecraft name change.
@@ -532,7 +532,7 @@ Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
 6. **Modes:** Minion and Cohort each work with one companion, and the Cohort capabilities in section 6.5 are demonstrated.
 7. **Scale:** each step in the build order passes before the next: 2 to 5 minions on one session, then 5 Minion sessions, then 2 to 5 Cohort sessions. A sixth session and a sixth minion on a session are refused with a clear message.
 8. **Inventory:** the owner can open the companion's inventory, armour shows on the body and reduces damage, and no item is lost or duplicated across a logout.
-9. **End:** logout removes the companion and releases points, and the app-closed case behaves as decided (section 10, decision 5).
+9. **End:** logout removes the companion and releases points, and the app-closed case behaves as the owner decides. For the Epic 0 proof the owner ruled that it keeps its last order ([Epic 0 design](epic-0-proof-of-direction.md), decision 4, 2026-12-06); for V1 itself the owner ruled on 2026-12-25 (section 10, item 5): "1, for up to 200sec then 2". Reading: keep it for up to 200 seconds, then leave; the count starts at the app's last contact (owner, 2026-12-26).
 10. **Errors:** each X-04 case gives a clear message.
 11. **Cross-AI:** the Codex and Copilot bug bash has passed (Q-03).
 
@@ -562,7 +562,7 @@ Where each spike stands:
 |---|---|
 | 1, 2, 6 | Passed server side on both platforms. Walking speed, ice, water and knockback were identical between the two movement routes. Not seen in a client. |
 | 3, 7 | Seen in the owner's client on Paper, in screenshots: skin, name, gear, the pack and trade screens, two poses and walking legs. Open: smoothness of movement, jumping, catch-up, fighting back and being punched. The demo is Paper only. |
-| 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is not recorded. |
+| 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is recorded on both platforms, with no threshold ([results](epic-0-server-cost-and-mobs-results.md#result)). |
 | 5 | Recorded. Gaps: breeze and creaking on both platforms, hoglin on Paper. Phantom is unchecked. |
 | 11 | Armour and the attack-damage attribute passed on both platforms. On Paper, eating and a raised shield passed headless (2026-12-03); the shield needs a plugin-side rule there (section 6.9). The pack and trade screens were seen in the owner's client. Eating and the shield are not yet seen in a client, and are unchecked on NeoForge. |
 | 12 | Recorded: a vanilla brain works only if it replaces the entity's own protected brain field. |
@@ -575,7 +575,7 @@ The NeoForge run used Minecraft 26.1.2, because that build was already on the ma
 | 1 | Paper walking by adding velocity | The mannequin walks at a normal pace, slows in water, slides on ice and is knocked back when hit, as seen on an unmodded 26.3 client |
 | 2 | NeoForge walking by movement input | Same checks |
 | 3 | Animation | Legs and arm swing are visible on an unmodded client on both platforms |
-| 4 | Extra target rule on goal-based mobs | A zombie, a skeleton and a creeper each attack an untouched mannequin from the same distance at which they attack a player, on both platforms. Server tick time with 200 mobs carrying the rule is recorded. |
+| 4 | Extra target rule on goal-based mobs | A zombie, a skeleton and a creeper each attack an untouched mannequin from the same distance at which they attack a player, on both platforms. Server tick time with 200 mobs carrying the rule is recorded (done, [results](epic-0-server-cost-and-mobs-results.md#result)). |
 | 5 | Brain-based and special mobs | For piglin, piglin brute, hoglin, breeze, creaking, warden, enderman and phantom: a working route on each platform, or a recorded gap |
 | 6 | Damage | The companion's strike hurts a mob and the mob fights back |
 | 7 | Default skin | A chosen built-in skin shows on the mannequin |
@@ -594,12 +594,12 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 2. **Reuse against internals:** route 1 or route 2 for the villager brain (section 6.9)? Route 2 reuses more and breaks B-07 on Paper.
 3. **Inventory at logout:** saved on the server, or returned to the owner (section 6.9)?
 4. **Which side calls which:** accept section 5.2?
-5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
+5. **AI app closed mid-play:** answered by the owner on 2026-12-25: "1, for up to 200sec then 2". Reading: option 1 was "Keep the last order", option 2 "Leave"; the companion keeps their last order for up to 200 seconds, then leaves. On when the 200 seconds start, the owner answered on 2026-12-26, "At the last contact (Recommended)" (card: "The count starts when the app was last heard from, so they leave after 200 seconds in all. The game's "gone" line comes at 120 seconds, 80 seconds before they go."). Reading: they leave 200 seconds after the last contact; the "gone" line is counted from the last wait_for_event arrival with no wait open, or comes at once on a stop, and 120 is a setting, so the 80 seconds hold only at the default, if that wait was the last contact and there was no stop. Not built. (Earlier text: keep the last order until logout, recommended; the owner's ruling for the Epic 0 proof, 2026-12-06, is unchanged and is for the proof.)
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
 8. **Built for V2 as H4 (section 4.3), awaiting the owner's confirmation; see section 10 item 14.** **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
-10. **Return after death:** where and when does a companion come back? The demo's placeholder, as the owner ruled it on 2026-12-07 (the build follows): at its owner's respawn point or the world's spawn, 5 seconds after dying or later, once no monster is within 10 blocks of that place and there is ground there to stand on. It no longer waits for its owner to be alive: the owner ruled that it may return while they are dead, as long as they are still on the server (the Epic 0 design, decision 31). The lines the owner hears around it are the owner's own (the same design, decision 30). Still open here: whether this placeholder is the product's rule.
+10. **Return after death:** where and when does a companion come back? The demo's placeholder, as the owner ruled it on 2026-12-07 (the build follows): at its owner's respawn point or the world's spawn, 5 seconds after dying or later, once no monster is within 10 blocks of that place and there is ground there to stand on. It no longer waits for its owner to be alive: the owner ruled that it may return while they are dead, as long as they are still on the server (the Epic 0 design, decision 31). The lines the owner hears around it are the owner's own (the same design, decision 30). Answered by the owner on 2026-12-25: "3, when adventuring for now, mechanics can evolve later". Reading: option 3 was "Beside you, once safe"; while adventuring the companion returns beside the player once safe, and otherwise the placeholder above stays (the owner's home, once safe). On what counts as adventuring, the owner answered on 2026-12-26, "Away from home (Recommended)" (card: "You're more than a set distance from your bed or respawn point, or in the Nether or the End. The game always knows this, so nobody has to announce anything."). Then, on how far: Owner, 2026-12-26, on a card. Asked: "How far from your bed or respawn point do you have to be to count as adventuring? If a companion dies while you're that far away, it comes back beside you; any closer, it comes back at home. The Nether and the End always count." Answer: "128 blocks (Recommended)". Reading: the subject is the player. A companion is adventuring when its owner is more than 128 blocks from the owner's own bed or respawn point, or is in the Nether or the End; the game knows this. Settled: the number is 128, no longer a proposal. Not built. The owner expects the mechanics to change later.
 11. **Tier abilities (deferred by the owner, decision 14):** which features, capabilities and roles each tier's configuration profile opens, and what a companion keeps when it changes tier (section 6.5). Who sets the profiles is answered by decisions 15 and 16. Not needed until the first Cohort-only capability is built.
 12. **Game-side thin client (decision 20):** the thin client is both the AI app plugin and software in the player's Minecraft game. A player who does not run companions still joins unmodded (decision 21). Still to decide: what the game-side part does, whether Minion works without it, which mod loaders, and which version it is built in (section 6.5). **Answered in part, 2026-12-08** (the Epic 0 design, decisions 42 to 44): Minion and Cohort work without it (the owner's last answer: "No, Paper owners stay unmodded"); it is for Auto, built with Auto ("Build with Auto (Recommended)"), in the game Auto's account plays through and in the owner's own game ("Both"). Still to decide: what it does, and which mod loaders.
 13. **Community-funded portion (decision 19):** what the contributions pay for and who may use it (section 4.2). Not needed before the whitelist in V3.

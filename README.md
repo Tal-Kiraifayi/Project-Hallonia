@@ -4,7 +4,7 @@
 
 AI-directed companion bots for Minecraft: Java Edition, driven from the owner's own AI app (Claude Code first, then Codex, then Copilot).
 
-The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks only).
+The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks, and a play start where a player who joins gets one companion).
 
 ## Start here
 
@@ -12,7 +12,7 @@ The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today the
 
 ## What exists today
 
-Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. None of it is a release.
+Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. None of it is a release. For a server owner's view of the Paper plugin, with what is not proven: [install page](docs/install.md).
 
 | Behaviour | Where it is described |
 |---|---|
@@ -26,10 +26,11 @@ Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. Non
 | Craft and smelt | [Crafting and smelting](spikes/body-paper/README.md#crafting-and-smelting) |
 | Gather wood and crops | [Gathering](spikes/body-paper/README.md#gathering) |
 | Request screen | [Crafting and smelting rules](spikes/body-paper/README.md#crafting-and-smelting-rules) |
+| Normal start | [Two jars and the normal start](spikes/body-paper/README.md#two-jars-and-the-normal-start) |
 | Demo mode | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 | Build stamp | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 
-`/companion` has 14 subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, hunger, craft, smelt and gather. `mob` is for operators only. What each does: [command table](spikes/body-paper/README.md#commands).
+`/companion` has these subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, backlog, resume, drop, fresh, ask, hunger, craft, smelt and gather. `kit`, `mob` and `fresh` are for operators only, and in the normal start `swing`, `pose` and setting `hunger` too. What each does: [command table](spikes/body-paper/README.md#commands).
 
 ## Build and check
 
@@ -54,7 +55,7 @@ A version is declared verified for `main` only when the full checks read "AS EXP
 - **Paper, verified:** the full runs and the played cases it rests on are named in the file.
 - **NeoForge, built, not verified:** CI builds it and its headless checks have been run since its code last changed, but it has neither the runs nor the played case that "verified" asks for; the file names the run it has.
 
-CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper spike's server jar or this table differ from the declaration.
+CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper server JAR's file name as the build file and the Paper spike's README give it, or this table differ from the declaration.
 
 ## Documents
 
@@ -63,11 +64,17 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [Architecture and class diagrams](docs/architecture.md)
 - [Refined requirements](docs/hallonia-refined-requirements.md)
 - [V1 companion proposal](docs/v1-companion-proposal.md)
+- [The body on NeoForge: design (Proposed)](docs/neoforge-body-design.md)
+- [The AI loop on NeoForge: design (Proposed)](docs/neoforge-ai-loop-design.md)
 - [Standards alignment](docs/standards-alignment.md)
+- [Epic 0 gate: the reviews on record](docs/epic-0-gate-reviews.md)
+- [Epic 0: gate results](docs/epic-0-gate-results.md): every criterion of the gate, its state and its proof
+- [Epic 0: jar comparisons of the core moves](docs/epic-0-gate-jar-comparisons.md)
 - [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), and how the tables are curated
+- [AI decision measures (Proposed)](docs/ai-decision-measures.md): four measures, each with its formula, data and limits
 - [Spike E-06: decision events (Accepted)](docs/spike-e06-decision-events.md): which in-game events go to game code, a decision table, or the AI, and the first tier 1 table
 - [Decision records](docs/decisions/)
-- Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md)
+- Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [protected places](docs/manualTest_protectedPlaces.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md), [normal start](docs/manualTest_normalStart.md)
 
 ## Work tracking
 

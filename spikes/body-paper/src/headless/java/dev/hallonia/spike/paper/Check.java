@@ -18,6 +18,14 @@ interface Check {
         return Outcome.fail("timed out");
     }
 
+    /**
+     * Called by the harness when {@link #start}, {@link #tick} or {@link #onTimeout} threw, so that a check that holds a
+     * floor can put it back; the throw is then the check's outcome. A check that returned an outcome has already ended
+     * its scene. Nothing by default; what it puts back must be safe to put back again.
+     */
+    default void onThrow(Arena arena) {
+    }
+
     record Outcome(boolean pass, String detail) {
         static Outcome pass(String detail) {
             return new Outcome(true, detail);

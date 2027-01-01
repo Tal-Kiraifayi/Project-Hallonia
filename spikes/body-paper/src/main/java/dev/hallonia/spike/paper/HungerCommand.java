@@ -1,13 +1,18 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.FoodWords;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.companion.HungerUpkeep;
+import dev.hallonia.spike.paper.items.Items;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
-import java.util.Locale;
+import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -37,9 +42,9 @@ final class HungerCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
         player.sendMessage(Component.text(answer(companion, words)));
-        return true;
+        return Optional.empty();
     }
 
     /** Does what the words ask and returns the line for the player. Kept apart from the player so a check can call it. */
@@ -60,10 +65,16 @@ final class HungerCommand implements Subcommand {
     }
 
     private static String reading(DemoCompanion companion) {
-        String reading = companion.presence() == Presence.DEAD
-                ? "is away until they return"
-                : HungerUpkeep.describe(companion.hunger(), companion.body());
-        return companion.name() + ": " + reading + ".";
+        Mannequin body = companion.body();
+        // With no body (gone with its chunk, or not yet put anywhere) there is nothing to read: the same answer as dead.
+        return companion.presence() == Presence.DEAD || body == null
+                ? awayLine(companion.name())
+                : companion.name() + ": " + HungerUpkeep.describe(companion.hunger(), body) + ".";
+    }
+
+    /** "Ranger is away until they return.": the answer while they are dead, in place of a reading. */
+    static String awayLine(String name) {
+        return name + " is away until they return.";
     }
 
     private static void set(Hunger hunger, List<String> words) {
@@ -82,8 +93,23 @@ final class HungerCommand implements Subcommand {
         if (material == null || !material.isItem() || !new ItemStack(material).hasData(DataComponentTypes.FOOD) || count < 1) {
             throw new IllegalArgumentException("That is not a food item, or not a count of 1 or more.");
         }
-        int given = count - companion.pack().getInventory().addItem(new ItemStack(material, count)).values().stream()
+        ItemStack food = new ItemStack(material, count);
+        // Asked as the pack's own add is (section 10.4): new food comes in only if the record can hold it. Not told by
+        // the door: the answer is the line the owner reads.
+        String why = companion.pack().refusalForShiftIn(food);
+        if (why != null) {
+            return why;
+        }
+        if (companion.pack().moves().inDoubt()) {
+            return companion.itemsInDoubtLine();
+        }
+        int given = count - companion.pack().takeIn(food).stream()
                 .mapToInt(ItemStack::getAmount).sum();
-        return String.format(Locale.ROOT, "%s has %d more %s in their pack.", companion.name(), given, material.name().toLowerCase(Locale.ROOT));
+        return gaveLine(companion.name(), given, Items.id(material));
+    }
+
+    /** "Ranger has 2 more golden apples in their pack.": how many went in, and the food in words. */
+    static String gaveLine(String name, int given, String food) {
+        return name + " has " + given + " more " + FoodWords.of(given, food) + " in their pack.";
     }
 }

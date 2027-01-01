@@ -3,10 +3,20 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.errand.SmeltErrand;
+import dev.hallonia.spike.paper.items.ItemPlaces;
+import dev.hallonia.spike.paper.items.Items;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -52,6 +62,10 @@ final class RequestMenu {
         /** {@code why} is a line for the owner. */
         record Refused(String why) implements HandOver {
         }
+
+        /** Refused, and the owner has been told why by whoever refused it: nothing is left to say. */
+        record RefusedAndTold() implements HandOver {
+        }
     }
 
     /** Some of what one trade slot holds: the items themselves, so a name or wear on them is kept. */
@@ -85,14 +99,17 @@ final class RequestMenu {
 
     /**
      * The screen's title, for example "Ranger can make": built here and nowhere else, and given to the trade list
-     * {@link #merchant} makes, so that what a check reads is the title the owner sees.
+     * {@link #newMerchant} makes, so that what a check reads is the title the owner sees.
      */
     String title() {
         return name + " can make";
     }
 
-    /** The trade list to open for the owner: one trade for each offer, in the same order. */
-    Merchant merchant() {
+    /**
+     * A new trade list to open for the owner: one trade for each offer, in the same order. Another object at each call,
+     * so whoever has to know its screen again keeps the one it opened.
+     */
+    Merchant newMerchant() {
         Merchant merchant = Bukkit.createMerchant(Component.text(title()));
         merchant.setRecipes(offers.stream().map(offer -> tradeFor(name, offer)).toList());
         return merchant;
@@ -116,6 +133,14 @@ final class RequestMenu {
      * errand that makes the item is returned. Otherwise nothing moves and the answer says why.
      */
     HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
+        return handOver(result, tradeSlots, pack, errand -> true);
+    }
+
+    /**
+     * As above, and last before anything moves, {@code roomForTheErrand} is asked: false is a refusal the asker has
+     * told the owner of already ({@link HandOver.RefusedAndTold}), the items staying in the slots.
+     */
+    HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack, Predicate<Errand> roomForTheErrand) {
         RequestList.Offer offer = offerOf(result);
         if (offer == null) {
             return new HandOver.Refused(name + " no longer offers that. Close this and ask again.");
@@ -132,8 +157,20 @@ final class RequestMenu {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
-        parts.forEach(part -> move(part, tradeSlots, store));
-        return new HandOver.Accepted(errandFor(offer));
+        // The sum of all parts is judged at once, after the room: a full pack is told as it always was.
+        String why = pack.refusalForHandOver(parts.stream().map(Part::items).toList());
+        if (why != null) {
+            return new HandOver.Refused(why);
+        }
+        Errand errand = errandFor(offer);
+        if (!roomForTheErrand.test(errand)) {
+            return new HandOver.RefusedAndTold();
+        }
+        // All parts or none: a throw puts the pack and the trade slots back as they were, each slot on its own, so that
+        // no part is in both places and none is in neither.
+        store.move(offer.fromOwner() + " handed over", () -> parts.forEach(part -> move(part, tradeSlots, store)),
+                ItemPlaces.slots("the trade screen", tradeSlots, RequestList.HAND_OVER_SLOTS));
+        return new HandOver.Accepted(errand);
     }
 
     /** As much of each trade slot as the offer asks for. Nothing is moved yet. */
@@ -153,14 +190,17 @@ final class RequestMenu {
         return parts;
     }
 
-    /** Takes one part out of its trade slot and puts it in the pack, which was asked beforehand whether it fits. */
+    /**
+     * Puts one part in the pack, which was asked beforehand whether it fits, and only then takes it out of its trade
+     * slot: the home first. A pack that took less throws before the slot is touched.
+     */
     private static void move(Part part, Inventory tradeSlots, PackStore store) {
+        if (store.add(part.items().clone()) > 0) {
+            throw new IllegalStateException("the pack took less of " + part.items().getType() + " than its copy did");
+        }
         ItemStack inSlot = tradeSlots.getItem(part.slot());
         int stays = inSlot.getAmount() - part.items().getAmount();
         tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));
-        if (store.add(part.items()) > 0) {
-            throw new IllegalStateException("the pack took less of " + part.items().getType() + " than its copy did");
-        }
     }
 
     private RequestList.Offer offerOf(Material result) {
@@ -168,7 +208,7 @@ final class RequestMenu {
     }
 
     private static boolean holds(Inventory tradeSlots, Stock wanted) {
-        Stock there = Items.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
+        Stock there = CompanionPack.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
         return wanted.ids().stream().allMatch(id -> there.count(id) >= wanted.count(id));
     }
 

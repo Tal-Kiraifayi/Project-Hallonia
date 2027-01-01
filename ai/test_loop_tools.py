@@ -24,10 +24,11 @@ QUOTED_ANSWERS = {
     "stop": ["stopped"],
 }
 # give_order's outcome codes (contract section 3), each a whole word inside the sentence that lists the outcomes.
-OUTCOMES = ["done", "started", "starts_after_unit", "refused_backlog_full", "resumed", "nothing_waiting", "busy",
+OUTCOMES = ["done", "started", "starts_after_unit", "refused_backlog_full", "refused_items_in_doubt",
+            "resumed", "nothing_waiting", "busy",
             "waiting_out_of_range", "no_change", "refused_no_companion", "refused_more_than_one_companion",
             "refused_unknown_event", "refused_second_order", "refused_stale", "refused_unknown_word",
-            "refused_bad_argument", "refused_unloaded", "refused_not_arrived"]
+            "refused_bad_argument", "refused_unloaded", "refused_not_arrived", "refused_pack_not_saved"]
 # give_order's effects (contract section 3), each a whole word inside the sentence that lists the effects.
 EFFECTS = ["job_set_aside", "job_stopped", "waiting_errand_set_aside", "waiting_errand_dropped", "told_out_of_range"]
 GIVE_ORDER_INPUTS = {"event_id": "string", "word": "string", "kind": "string", "count": "integer", "model": "string"}
@@ -120,6 +121,19 @@ class DescriptionsTest(unittest.TestCase):
         # back when the owner comes near again or fetches them with /companion come, and the order is not sent again.
         self.assertIn("refused_unloaded means the companion's body is away with an unloaded area; they are back when the "
                       "owner comes near again or fetches them with /companion come, so do not send that order again.",
+                      by_name()["give_order"]["description"])
+
+    def test_give_order_says_what_refused_pack_not_saved_means(self):
+        # The loop contract, section 3, the row refused_pack_not_saved (Proposed): it stands still, whatever the order.
+        self.assertIn("refused_pack_not_saved means the companion stands still until their pack can be saved, whatever "
+                      "the order, so do not send that order again.", by_name()["give_order"]["description"])
+
+    def test_give_order_says_what_refused_items_in_doubt_means(self):
+        # The loop contract, section 3, the row refused_items_in_doubt (the owner, 2026-12-27, issue 450): not a full
+        # backlog, so the app is told it is not to send a gather again, and that the owner has been told.
+        self.assertIn("refused_items_in_doubt means a move of the companion's items failed and could not be undone, so "
+                      "it stops work and moves no more items until its owner ends that with /companion fresh "
+                      "(operators only) or leaves; it still follows and fights, and the owner has been told, so do not send a gather again.",
                       by_name()["give_order"]["description"])
 
     def test_model_has_no_maximum_length_so_an_app_never_refuses_the_call(self):

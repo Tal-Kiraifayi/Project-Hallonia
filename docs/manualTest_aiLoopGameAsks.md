@@ -16,7 +16,7 @@ From the repository root, on the server's machine, in a terminal of its own:
 python spikes/body-paper/play_the_ai.py --wait
 ```
 
-Add `--port <n>` if the server's `ai-loop.port` is not 25580. The script waits, asking again after each "nothing yet" (every 45 seconds), and prints the first event the game sends, then stops. It sends no order. "Attached" (loop contract, section 4) starts with its first wait call.
+Add `--port <n>` if the server's `ai-loop.port` is not 25580. The script waits, asking again after each "nothing yet" (every `ai-loop.wait-seconds`, 45 seconds by default, and at most 20 wait calls in one run), and prints the first event the game sends, then stops. It sends no order. "Attached" (loop contract, section 4) starts with its first wait call.
 
 ## Where it stands
 

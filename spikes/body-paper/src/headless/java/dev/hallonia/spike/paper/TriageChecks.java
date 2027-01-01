@@ -2,8 +2,23 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.companion.Stance;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.GatherStop;
+import dev.hallonia.spike.paper.errand.GatherWood;
+import dev.hallonia.spike.paper.errand.HarvestCrops;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.work.Errand;
+import dev.hallonia.spike.paper.work.ErrandEnding;
+import dev.hallonia.spike.paper.work.WorkArea;
+import dev.hallonia.spike.paper.work.Worker;
+import dev.hallonia.spike.paper.workload.WaitingJob;
+import dev.hallonia.spike.paper.workload.WorkOutcome;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -23,6 +38,10 @@ final class TriageChecks {
         return List.of(
                 new CropsOrderMidTree(),
                 new FollowMidTree(),
+                new FollowMidPlot(false),
+                new FollowMidPlot(true),
+                new OrderMidPlotInDoubt(Stance.Order.FOLLOW, Stance.Order.HOLD),
+                new OrderMidPlotInDoubt(Stance.Order.HOLD, Stance.Order.FOLLOW),
                 new ScheduleWithTidyJob(),
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
@@ -30,7 +49,9 @@ final class TriageChecks {
                 new OwnerWalksOffMidTree(),
                 new OwnerFarMidTreeBacklogFull(),
                 new OwnerFarMidPlotBacklogFull(),
-                new OwnerFarDropsTheNextErrand());
+                new OwnerFarDropsTheNextErrand(),
+                new OwnerMovesBeforeTheTakeUp("triage_owner_leaves_before_the_take_up", true),
+                new OwnerMovesBeforeTheTakeUp("triage_owner_comes_back_before_the_take_up", false));
     }
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
@@ -197,7 +218,7 @@ final class TriageChecks {
                 handBeforeResume = inHand();
                 waitingBeforeResume = companion.workload().waitingJobs();
                 busyBeforeResume = companion.workload().hasErrand();
-                companion.workload().resume();
+                companion.resume();
             }
         }
 
@@ -470,7 +491,7 @@ final class TriageChecks {
                 standingAtDrop = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
                 companion.workload().drop();
                 waitingAfterDrop = companion.workload().waitingJobs();
-                companion.workload().resume();
+                companion.resume();
                 companion.workload().tellBacklog();
             }
             if (tick < followAt + VERDICT_AFTER) {
@@ -490,6 +511,236 @@ final class TriageChecks {
                     && timesSaid("errand taken up again") == 0 && !companion.workload().hasErrand()
                     && told.equals(List.of(setAsideMidTree(foot), dropped, nothingWaits, nothingWaits)),
                     detail);
+        }
+    }
+
+    /**
+     * Follow on the tick after a wheat plant breaks, before its seed is planted (issue 60, heuristic F2). The seed goes
+     * back first; then the job goes on the backlog with the second plant still ripe, and the companion follows. With
+     * work given after the follow, on the same tick, the last word counts: that work starts once the seed is back.
+     */
+    private static final class FollowMidPlot extends ScriptedCompanionCheck {
+        private static final int WANTED = 2;
+        private static final int RIPE = 7;
+        private static final int START_AT = 5;
+        /** Counted from the job's setting aside, so that the time the drops take to collect is not in it. */
+        private static final int TIME_TO_FOLLOW = 40;
+        private final boolean workAfterwards;
+        private List<Block> plots;
+        private int followAt = -1;
+        private int setAsideAt = -1;
+        private boolean weighed;
+        private boolean busyAfterWait;
+        private int waitingAfterWait = -1;
+        private double fromOwnerAfterWait = -1.0;
+
+        FollowMidPlot(boolean workAfterwards) {
+            this.workAfterwards = workAfterwards;
+        }
+
+        @Override
+        public String id() {
+            return workAfterwards ? "triage_follow_then_work_mid_plot" : "triage_follow_mid_plot";
+        }
+
+        @Override
+        public String claim() {
+            if (workAfterwards) {
+                return "Told to follow and then given work on the tick after a wheat plant breaks, the demo companion"
+                        + " plants its seed back first, then puts gathering crops on the backlog and starts that work";
+            }
+            return "Told to follow on the tick after a wheat plant breaks, the demo companion plants its seed back"
+                    + " first, then puts gathering crops on the backlog and follows, and the owner is told it finishes"
+                    + " the plot first";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            CraftChecks.give(companion, Map.of(Material.WHEAT_SEEDS, 3)); // Wheat can drop none.
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.order(Stance.Order.HOLD); // Not the order they begin with, so that a lost follow shows.
+                companion.start(new HarvestCrops(WANTED));
+            }
+            if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke wheat"))) {
+                followAt = tick;
+                weighed = companion.order(Stance.Order.FOLLOW).map(WorkOutcome::outcome)
+                        .filter(outcome -> outcome == dev.hallonia.spike.core.loop.Outcome.STARTS_AFTER_UNIT)
+                        .isPresent() && (!workAfterwards || companion.start(new Chore(1)));
+            }
+            if (setAsideAt < 0 && firstSaid("errand shelved: gather crops") >= 0) {
+                setAsideAt = tick;
+            }
+            if (followAt < 0 || setAsideAt < 0 || tick < setAsideAt + TIME_TO_FOLLOW) {
+                return null;
+            }
+            busyAfterWait = companion.workload().hasErrand();
+            waitingAfterWait = companion.workload().waitingJobs();
+            fromOwnerAfterWait = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            List<String> told = owner.told();
+            int replanted = firstSaid("replanted the wheat at ");
+            int shelved = said.indexOf("errand shelved: gather crops");
+            String detail = Checks.fmt("order weighed: %b, at tick %d; replanted at log index %d, shelved at %d;"
+                            + " wheat ages %s; on an errand %b, %d waiting, %.1f blocks from its owner; owner told: %s;"
+                            + " log: %s",
+                    weighed, followAt, replanted, shelved, ages, busyAfterWait, waitingAfterWait, fromOwnerAfterWait,
+                    told, log());
+            boolean toldFirst = told.size() == (workAfterwards ? 3 : 2)
+                    && told.get(0).startsWith("Ranger will finish the wheat plot at ")
+                    && told.get(0).endsWith(" first, then follow.")
+                    && (!workAfterwards || told.get(1).endsWith(" first, then chore 1."))
+                    && told.getLast().startsWith("Ranger has put gathering crops aside");
+            boolean plantedBeforeFollowing = replanted >= 0 && replanted < shelved && timesSaid("replanted") == 1
+                    && ages.stream().filter(age -> age >= 0 && age < RIPE).count() == 1 && ages.contains(RIPE);
+            tidyUp(arena);
+            boolean last = workAfterwards
+                    ? busyAfterWait && shelved < firstSaid("errand started: chore 1")
+                    : !busyAfterWait && fromOwnerAfterWait <= 4.0;
+            return verdict(weighed && toldFirst && plantedBeforeFollowing && last && waitingAfterWait == 1
+                    && companion.order() == Stance.Order.FOLLOW && timesSaid("errand shelved: gather crops") == 1,
+                    detail);
+        }
+
+        /** The index in the log of the first line that starts like this, or -1. */
+        private int firstSaid(String start) {
+            for (int index = 0; index < said.size(); index++) {
+                if (said.get(index).startsWith(start)) {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+            GatherChecks.GatherCheck.removeItems(arena);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            tidyUp(arena);
+            String missing = followAt < 0 ? "no follow was given" : "gathering crops was not set aside";
+            return Outcome.fail(missing + " within " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /**
+     * Issue 450: a plant is broken and its seed not planted back, a move goes wrong for good, and the owner orders the
+     * other stance before the next tick. There is no plot to finish then, so the order is not put off behind it.
+     */
+    private static final class OrderMidPlotInDoubt extends ScriptedCompanionCheck {
+        private static final int RIPE = 7;
+        private static final int START_AT = 5;
+        private static final int LOOK_AFTER = 40;
+        private static final int SEEDS = 3;
+        private static final String NOTHING_WAITS = "Nothing waits: Ranger has no jobs set aside.";
+        private final Stance.Order from;
+        private final Stance.Order to;
+        private List<Block> plots;
+        private int orderedAt = -1;
+        private boolean midPlot;
+        private String outcome = "none";
+        private boolean obeyedAtOnce;
+        private List<String> told = List.of();
+        private int seedsThen;
+
+        OrderMidPlotInDoubt(Stance.Order from, Stance.Order to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        @Override
+        public String id() {
+            return "triage_" + to.word() + "_mid_plot_with_items_in_doubt_is_obeyed_at_once";
+        }
+
+        @Override
+        public String claim() {
+            return "On " + from.word() + ", a wheat plant broken and its seed not yet planted back, items in doubt, and"
+                    + " " + to.word() + " ordered before the next tick: done at once, with no word of a plot to finish"
+                    + " first; backlog and drop then say that nothing waits; 40 ticks later the order stands, no job is"
+                    + " in hand or waiting, no seed was planted and the seeds in the pack are as many";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            CraftChecks.give(companion, Map.of(Material.WHEAT_SEEDS, SEEDS)); // Wheat can drop none.
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.order(from);
+                companion.start(new HarvestCrops(2));
+            }
+            if (orderedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke wheat"))) {
+                orderedAt = tick;
+                orderInDoubt();
+            }
+            if (orderedAt < 0 || tick < orderedAt + LOOK_AFTER) {
+                return null;
+            }
+            boolean noJob = !companion.workload().hasErrand() && companion.workload().waitingJobs() == 0;
+            int seeds = seedsInPack();
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            tidyUp(arena);
+            boolean pass = midPlot && outcome.equals("DONE") && obeyedAtOnce && companion.order() == to && noJob
+                    && told.equals(List.of(NOTHING_WAITS, NOTHING_WAITS)) && timesSaid("replanted") == 0
+                    && seeds == seedsThen;
+            return verdict(pass, Checks.fmt("mid plot %b; the order's outcome %s, obeyed at once %b, the order now %s;"
+                    + " no job in hand or waiting %b; the owner heard from the order on %s; replanted %d times, seeds"
+                    + " %d then and %d now, wheat ages %s; log: %s", midPlot, outcome, obeyedAtOnce, companion.order(),
+                    noJob, told, timesSaid("replanted"), seedsThen, seeds, ages, log()));
+        }
+
+        private void orderInDoubt() {
+            midPlot = companion.workload().inHand().flatMap(Errand::partDone).filter(Errand.PartDone::seedToPlant)
+                    .isPresent();
+            seedsThen = seedsInPack();
+            OneMoveChecks.putInDoubt(companion.pack());
+            int before = owner.told().size();
+            outcome = companion.order(to).map(done -> done.outcome().name()).orElse("not weighed");
+            obeyedAtOnce = companion.order() == to && !companion.workload().hasErrand();
+            companion.workload().tellBacklog();
+            companion.workload().drop();
+            told = List.copyOf(owner.told().subList(before, owner.told().size()));
+        }
+
+        private int seedsInPack() {
+            return Arrays.stream(companion.pack().getInventory().getStorageContents())
+                    .filter(item -> item != null && item.getType() == Material.WHEAT_SEEDS)
+                    .mapToInt(ItemStack::getAmount).sum();
+        }
+
+        private void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+            GatherChecks.GatherCheck.removeItems(arena);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            tidyUp(arena);
+            return Outcome.fail("no wheat plant was broken within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 
@@ -567,7 +818,7 @@ final class TriageChecks {
             }
             if (tick == leftAt + RESUME_AFTER) {
                 takenUpBeforeResume = timesSaid("errand taken up again");
-                companion.workload().resume();
+                companion.resume();
             }
         }
 
@@ -722,10 +973,13 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "gather stopped";
+            return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD);
         }
 
-        /** The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up ({@link Pickup}). */
+        /**
+         * The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up
+         * ({@link dev.hallonia.spike.paper.errand.Pickup}).
+         */
         @Override
         String stopLog() {
             return "gather stopped: owner too far; 0 logs gathered, 1 left lying";
@@ -802,7 +1056,7 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "harvest stopped";
+            return GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD);
         }
 
         @Override
@@ -1040,6 +1294,107 @@ final class TriageChecks {
                     && said.indexOf("errand finished: craft 4 oak_planks") < said.indexOf("errand taken up again: gather wood")
                     && takenUpAt > followAt + BACK_AFTER && owner.told().contains(BACK_TO_WOOD)
                     && logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING, detail);
+        }
+    }
+
+    /**
+     * E-06 rows 5 and 5a, the owner moved in the one tick between them and what follows. An errand ends with a job
+     * waiting, and the table answers for the owner's place at that moment; the job is taken up, or its owner told where
+     * it waits, on the next idle tick, by the owner's place then ({@code Workload.idle}). So an owner who has just left
+     * is told once and the job waits until they are back. For one who has just come back it is taken up at once, and
+     * they are told nothing of a job out of range. The waiting job is a stand-in that does nothing, set aside by
+     * a craft done on the spot.
+     */
+    private static final class OwnerMovesBeforeTheTakeUp extends ScriptedCompanionCheck {
+        private static final double NEAR_DX = -2.0;
+        private static final double FAR_DX = -22.0;
+        private static final int CHORE_AT = 3;
+        private static final int CRAFT_AT = 6;
+        private static final int AWAY_FOR = 30;
+        private static final String ENDED = "errand finished: craft 4 oak_planks";
+        private static final String TAKEN_UP = "errand taken up again: chore 1";
+        private static final String WAITS = "Ranger has doing chore 1 waiting ";
+        private final String id;
+        /** True: the errand ends with its owner near, who then leaves. False: it ends with them away, who come back. */
+        private final boolean leaves;
+        private int endedAt = -1;
+        private int toldWhileAway;
+
+        OwnerMovesBeforeTheTakeUp(String id, boolean leaves) {
+            this.id = id;
+            this.leaves = leaves;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return leaves
+                    ? "An owner who leaves in the tick an errand ended is told once where the waiting job is, and it is"
+                            + " taken up when they are back"
+                    : "For an owner who comes back in the tick an errand ended, the waiting job is taken up on the next"
+                            + " tick, and they are not told that it waits";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, NEAR_DX, 0);
+            companion.pack().getInventory().addItem(new ItemStack(Material.OAK_LOG));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == CHORE_AT) {
+                companion.start(new Chore(1));
+            }
+            if (tick == CRAFT_AT) {
+                companion.start(new CraftErrand("oak_planks", 4, RecipeBook.ofServer()));
+                ownerAt(arena, leaves ? NEAR_DX : FAR_DX);
+            }
+            if (endedAt < 0 && fresh.contains(ENDED)) {
+                endedAt = tick;
+                ownerAt(arena, leaves ? FAR_DX : NEAR_DX);
+            }
+            if (leaves && endedAt >= 0 && tick == endedAt + AWAY_FOR) {
+                toldWhileAway = timesToldItWaits();
+                ownerAt(arena, NEAR_DX);
+            }
+            return fresh.contains(TAKEN_UP) ? judge(tick) : null;
+        }
+
+        private void ownerAt(Arena arena, double dx) {
+            owner.moveTo(arena.at(dx, 0, Arena.FACING_PLUS_X));
+        }
+
+        private int timesToldItWaits() {
+            return (int) owner.told().stream().filter(line -> line.startsWith(WAITS)).count();
+        }
+
+        private Outcome judge(int takenUpAt) {
+            int told = leaves ? 1 : 0;
+            int wantedAt = endedAt + 1 + (leaves ? AWAY_FOR : 0);
+            return verdict(endedAt >= 0 && takenUpAt == wantedAt && toldWhileAway == told && timesToldItWaits() == told,
+                    Checks.fmt("the craft ended at tick %d; taken up at tick %d, wanted %d; told that it waits %d"
+                            + " time(s) while away, %d in all, wanted %d; ",
+                            endedAt, takenUpAt, wantedAt, toldWhileAway, timesToldItWaits(), told) + happened());
+        }
+
+        private String happened() {
+            return "owner told: " + owner.told() + "; log: " + log();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the chore was not taken up again; the craft ended at tick " + endedAt + "; "
+                    + happened());
         }
     }
 }

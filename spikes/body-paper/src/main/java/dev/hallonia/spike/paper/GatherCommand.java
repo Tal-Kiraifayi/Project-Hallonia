@@ -2,9 +2,13 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.Outcome;
+import dev.hallonia.spike.core.loop.TypedOrder;
+import dev.hallonia.spike.paper.workload.Workload;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /**
@@ -26,9 +30,14 @@ final class GatherCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
-        return CompanionOrders.apply(companion, OrderWord.GATHER, arguments(words), CompanionOrders.WhenRefused.TYPED)
-                .outcome().raisesTheVersion();
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
+        Map<String, Object> arguments = arguments(words);
+        Outcome outcome = CompanionOrders.apply(companion, OrderWord.GATHER, arguments,
+                CompanionOrders.WhenRefused.TYPED).outcome();
+        return outcome.raisesTheVersion()
+                ? Order.checked(OrderWord.GATHER, arguments).map(taken -> new TypedOrder(OrderWord.GATHER.wire(),
+                        CompanionOrders.gatherErrand(taken).arguments(), outcome))
+                : Optional.empty();
     }
 
     /**

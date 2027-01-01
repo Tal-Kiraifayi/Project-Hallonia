@@ -1,16 +1,26 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.paper.body.CompanionBody;
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
+import dev.hallonia.spike.paper.body.Skins;
+import dev.hallonia.spike.paper.fight.CubeMobTouch;
+import dev.hallonia.spike.paper.home.Sleep;
+import dev.hallonia.spike.paper.pack.CompanionPack;
+import dev.hallonia.spike.paper.pack.Meal;
+import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Slime;
+import org.bukkit.entity.SulfurCube;
 import org.bukkit.inventory.ItemStack;
 
-/** Checks that prove the plugin's own rules on the demo companion and a mannequin: a meal, sleep and a slime's touch. */
+/** Checks that prove the plugin's own rules on the demo companion and a mannequin: a meal, sleep and a cube's touch. */
 final class PluginRuleChecks {
     private PluginRuleChecks() {
     }
@@ -20,7 +30,8 @@ final class PluginRuleChecks {
                 new DemoMeal(),
                 new SleepSpot(true),
                 new SleepSpot(false),
-                new SlimeTouch());
+                new SlimeTouch(),
+                new SulfurCubeTouch());
     }
 
     /**
@@ -54,14 +65,14 @@ final class PluginRuleChecks {
 
         @Override
         public void start(Arena arena) {
-            body = arena.track(CompanionBody.spawn("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
+            body = arena.track(CompanionBody.spawn(arena.held, "Ranger", arena.at(0, 0, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             pack = new CompanionPack("Ranger");
-            pack.giveIronKit();
+            pack.giveIronKit(new StandInOwner(arena.at(0, 0, Arena.FACING_PLUS_X)), line -> { });
             pack.giveRations();
             pack.dress(body);
             hunger.set(FOOD_AT_START, 0.0F);
-            meal = new Meal(pack, hunger, said::add);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
             body.setHealth(HEALTH_AT_START);
         }
 
@@ -100,14 +111,15 @@ final class PluginRuleChecks {
 
         @Override
         public String id() {
-            return emptyBedNearby ? "sleep_in_empty_bed" : "sleep_on_floor";
+            return emptyBedNearby ? "sleep_in_empty_bed" : "sleep_stands_guard_with_no_bed";
         }
 
         @Override
         public String claim() {
             return emptyBedNearby
                     ? "With its owner in bed and an empty bed 3 blocks away, the demo companion lies on that bed's head block, marks the bed occupied, and frees it on waking"
-                    : "With its owner in bed and no empty bed, the demo companion lies on the floor beside its owner's bed, parallel to it";
+                    : "With its owner in bed and no empty bed, the demo companion stands guard "
+                            + "at a post two blocks from its owner's bed, awake, and does not lie down";
         }
 
         @Override
@@ -123,12 +135,15 @@ final class PluginRuleChecks {
             }
             body = arena.mannequin(-5, 1);
             steering = new FollowSteering(body);
-            sleep = new Sleep(said::add);
+            sleep = SleepScene.whereEveryBedIsAllowed(arena.beds, said::add);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
             sleep.tick(body, steering, ownerBed);
+            if (!emptyBedNearby) {
+                return guardOutcome(tick);
+            }
             if (asleepAtTick < 0 && sleep.isAsleep()) {
                 asleepAtTick = tick;
             }
@@ -142,10 +157,6 @@ final class PluginRuleChecks {
             String where = Checks.fmt("asleep at tick %d, lying %.2f blocks along and %.2f across from its owner's pillow, %.4f above the floor, turned %.0f; log: %s",
                     asleepAtTick, x, z, y, yaw, String.join(" / ", said));
             boolean turnedAlongBed = Math.abs(Math.abs(yaw) - 180.0F) < 1.0F;
-            if (!emptyBedNearby) {
-                boolean besideBed = Math.abs(x) < 0.05 && Math.abs(Math.abs(z) - 1.0) < 0.05 && Math.abs(y) < 0.05;
-                return besideBed && turnedAlongBed ? Outcome.pass(where) : Outcome.fail(where);
-            }
             boolean onBed = Math.abs(x) < 0.05 && Math.abs(z - EMPTY_BED_DZ) < 0.05 && Math.abs(y - 0.6875) < 0.05;
             boolean claimed = ((Bed) emptyBed.getBlockData()).isOccupied();
             sleep.wake(body);
@@ -154,9 +165,24 @@ final class PluginRuleChecks {
             return onBed && turnedAlongBed && claimed && freed ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
+        /** On guard for 20 ticks at a post by the owner's bed (the core's ring), awake, with its gravity. */
+        private Outcome guardOutcome(int tick) {
+            if (asleepAtTick < 0 && said.contains("on guard")) {
+                asleepAtTick = tick;
+            }
+            if (asleepAtTick < 0 || tick < asleepAtTick + 20) {
+                return null;
+            }
+            boolean atAPost = SleepScene.standsAtAPostOf(body.getLocation(), ownerBed);
+            String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; gravity: "
+                    + "%b; log: %s", asleepAtTick, atAPost, sleep.isAsleep(), body.hasGravity(),
+                    String.join(" / ", said));
+            return atAPost && !sleep.isAsleep() && body.hasGravity() ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("never lay down; log: " + String.join(" / ", said));
+            return Outcome.fail("never lay down or went on guard; log: " + String.join(" / ", said));
         }
     }
 
@@ -210,6 +236,69 @@ final class PluginRuleChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("no damage even with the touch rule; slime touched for " + touchingTicks + " ticks before it");
+        }
+    }
+
+    /**
+     * Known issue HAL-DEF-40: the sulfur cube is a cube too, and has no attack damage. It is put back half inside the
+     * body on every tick, as bodies that overlap push each other apart, so that it touches.
+     */
+    private static final class SulfurCubeTouch implements Check {
+        private static final int WATCH = 20;
+        /** As large as the game makes them; the rule takes a cube of size 1 for harmless whatever its kind. */
+        private static final int LARGEST = 2;
+        private Mannequin mannequin;
+        private SulfurCube cube;
+        private int watched;
+        private int touchingTicks;
+
+        @Override
+        public String id() {
+            return "sulfur_cube_touch_is_harmless";
+        }
+
+        @Override
+        public String claim() {
+            return "With the touch rule, a sulfur cube that touches a companion's body for 20 ticks throws nothing and"
+                    + " does it no harm";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return WATCH + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            cube = arena.mob(SulfurCube.class, 0.5, 0);
+            cube.setSize(LARGEST);
+            cube.setAI(false);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            watched++;
+            cube.teleport(mannequin.getLocation().add(0.5, 0, 0));
+            boolean touches = cube.getBoundingBox().expand(0.1).overlaps(mannequin.getBoundingBox())
+                    && cube.hasLineOfSight(mannequin);
+            touchingTicks += touches ? 1 : 0;
+            try {
+                CubeMobTouch.tick(mannequin);
+            } catch (RuntimeException thrown) {
+                return Outcome.fail("the touch threw at tick " + tick + ": " + thrown);
+            }
+            if (Checks.isHurt(mannequin)) {
+                return Outcome.fail("hurt at tick " + tick);
+            }
+            if (watched < WATCH) {
+                return null;
+            }
+            String detail = Checks.fmt("size %d, attack damage %s; touched in %d of %d ticks: nothing thrown, no harm",
+                    cube.getSize(), cube.getAttribute(Attribute.ATTACK_DAMAGE) == null ? "none" : "some", touchingTicks,
+                    WATCH);
+            return touchingTicks == WATCH && cube.getSize() == LARGEST ? Outcome.pass(detail)
+                    : Outcome.fail("cannot stage: " + detail);
         }
     }
 }

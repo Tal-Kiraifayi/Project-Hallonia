@@ -1,9 +1,9 @@
-name: HalloniaBodySpike
-version: 0.0.1+${buildCommit}
-main: dev.hallonia.spike.paper.SpikePlugin
+name: Hallonia
+version: ${pluginVersion}+${buildCommit}
+main: ${startClass}
 api-version: '26.4'
-description: Throwaway spike. Uses the public Paper API only.
+description: Gives each player who joins a companion. A prerelease, through the public Paper API only.
 commands:
   companion:
-    description: Demo mode only. Orders and looks for the demo companion.
-    usage: /companion <follow|hold|come|swing|pose|skin|kit|pack|trade|mob|hunger|craft|smelt|gather|ask>
+    description: Orders and looks for your companion.
+    usage: /companion <follow|hold|come|skin|pack|trade|backlog|resume|drop|ask|hunger|craft|smelt|gather>

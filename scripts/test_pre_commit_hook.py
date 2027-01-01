@@ -14,6 +14,7 @@ No file holds a value a scanner would match. Every canary is built from parts wh
 and every line with a flag and a value is joined from a flag string and a value variable.
 """
 
+import json
 import os
 import random
 import re
@@ -119,6 +120,61 @@ def folders_without_gitleaks():
     return [folder for folder in folders if shutil.which("gitleaks", path=folder) is None]
 
 
+STAND_IN_SCANNER = """#!/bin/sh
+# A stand-in for gitleaks: records the report path it was given, whether that file existed while it ran and
+# whether it lay in the folder TMPDIR names, writes the prepared report into it, and exits with the prepared
+# status.
+while [ $# -gt 0 ]; do
+    if [ "$1" = "--report-path" ]; then report="$2"; fi
+    shift
+done
+printf '%s\\n' "$report" > "$STAND_IN_RECORD"
+if [ -f "$report" ]; then echo existed >> "$STAND_IN_RECORD"; else echo missing >> "$STAND_IN_RECORD"; fi
+if [ "$(dirname "$report")" -ef "$TMPDIR" ]; then where=in-temp; else where=elsewhere; fi
+echo "$where" >> "$STAND_IN_RECORD"
+cat "$STAND_IN_REPORT" > "$report"
+exit "$STAND_IN_STATUS"
+"""
+FINDING_LINE = re.compile(r"^(\S+)  (\S+):(\d+)\r?$")
+
+
+class StandInRun(NamedTuple):
+    commit: Commit
+    recorded: list  # the report path the stand-in was given, "existed" or "missing", "in-temp" or "elsewhere"
+    left_in_temp_folder: list  # names left in the hook's own TMPDIR after the hook returned
+
+
+def commit_with_stand_in_scanner(report_text, status):
+    """Stages one file in a throwaway repository and commits it with a stand-in named gitleaks first on PATH.
+    The hook's TMPDIR is a folder of its own, so the report made by mktemp lands there; the stand-in's record
+    is kept beside it, outside that folder."""
+    with tempfile.TemporaryDirectory() as scratch:
+        scratch = Path(scratch)
+        repository, bin_folder, temp_folder = (scratch / name for name in ("repository", "bin", "temp"))
+        for folder in (repository, bin_folder, temp_folder):
+            folder.mkdir()
+        make_throwaway_repository(repository)
+        stand_in = bin_folder / "gitleaks"
+        stand_in.write_text(STAND_IN_SCANNER, encoding="utf-8", newline="\n")
+        stand_in.chmod(0o755)
+        (scratch / "report.json").write_text(report_text, encoding="utf-8", newline="\n")
+        env = dict(os.environ, PATH=os.pathsep.join([str(bin_folder), os.environ.get("PATH", "")]),
+                   TMPDIR=temp_folder.as_posix(), STAND_IN_STATUS=str(status),
+                   STAND_IN_RECORD=(scratch / "record.txt").as_posix(),
+                   STAND_IN_REPORT=(scratch / "report.json").as_posix())
+        Path(repository, "notes.txt").write_text("range\n", encoding="utf-8", newline="\n")
+        git(repository, "add", "notes.txt")
+        done = git(repository, "commit", "--message", "Add one file", env=env)
+        commit = Commit(done.returncode, done.stdout, done.stderr, count_commits(repository))
+        recorded = (scratch / "record.txt").read_text(encoding="utf-8").splitlines()
+        return StandInRun(commit, recorded, sorted(path.name for path in temp_folder.iterdir()))
+
+
+def pretty_report(findings):
+    """A report the way gitleaks writes it: a JSON list, indented, one field per line."""
+    return json.dumps(findings, indent=2) + "\n"
+
+
 class HookTestCase(unittest.TestCase):
     def assert_refused(self, commit):
         self.assertNotEqual(commit.status, 0, "the commit went through")
@@ -178,6 +234,55 @@ class ScanningHookTest(HookTestCase):
         commit = commit_one_file("run.sh", "echo building the project")
         self.assertEqual(commit.status, 0, commit.stderr)
         self.assertEqual(commit.commits, 1)
+
+
+class StandInScannerHookTest(HookTestCase):
+    """Written rules of the hook's report handling, proved with a stand-in scanner: no gitleaks is needed."""
+
+    def finding_lines(self, commit):
+        return [line for line in commit.stderr.splitlines() if FINDING_LINE.match(line)]
+
+    def assert_report_removed(self, run):
+        # Two things the removal check stands on: the report was there while the scanner ran, and it lay in the
+        # hook's own temp folder, so the listing of that folder afterwards is the place to look for it.
+        self.assertEqual(run.recorded[1:], ["existed", "in-temp"],
+                         "the report did not exist while the scanner ran, or was not in the hook's temp folder")
+        report_name = re.split(r"[\\/]", run.recorded[0])[-1]
+        self.assertTrue(report_name, "the scanner was given no report path")
+        self.assertNotIn(report_name, run.left_in_temp_folder, "the report is still there after the hook returned")
+
+    def test_the_report_is_removed_on_exit_whether_the_scanner_passes_or_refuses(self):
+        # .githooks/pre-commit:27: "The report holds each finding's matched text, so it is never printed
+        # and is removed on exit." Checked on both exits: the scanner's 0, and its non-zero refusal.
+        finding = dict([("RuleID", "toyA"), ("File", "blue.txt"), ("StartLine", 7)])
+        for status, report in ((0, "[]\n"), (1, pretty_report([finding]))):
+            with self.subTest(scanner_status=status):
+                run = commit_with_stand_in_scanner(report, status)
+                self.assertEqual(run.commit.status, status)
+                self.assert_report_removed(run)
+
+    def test_each_finding_is_printed_with_its_own_rule_file_and_line_in_whatever_field_order(self):
+        # .githooks/pre-commit:4: "For each finding it prints only the rule, the file and the line number";
+        # :36-37: "they are printed when the finding's object closes, whatever order they came in."
+        first = dict([("RuleID", "toyA"), ("Description", "toy-text-one"), ("File", "blue.txt"),
+                             ("StartLine", 7)])
+        second = dict([("StartLine", 19), ("File", "green.txt"), ("Description", "toy-text-two"),
+                              ("RuleID", "toyB")])
+        run = commit_with_stand_in_scanner(pretty_report([first, second]), 1)
+        triples = {FINDING_LINE.match(line).groups() for line in self.finding_lines(run.commit)}
+        self.assertEqual(triples, {("toyA", "blue.txt", "7"), ("toyB", "green.txt", "19")},
+                         "the finding lines are not the two findings' own rule, file and line")
+        self.assertEqual(len(self.finding_lines(run.commit)), 2, "a finding is printed more or less than once")
+        for text in ("toy-text-one", "toy-text-two"):
+            self.assertNotIn(text, run.commit.output, "a field other than rule, file and line is in the output")
+
+    def test_two_findings_with_one_rule_file_and_line_give_two_identical_lines(self):
+        # .githooks/pre-commit:4: "For each finding it prints ...": two findings, so two lines, even when equal.
+        first = dict([("RuleID", "toyA"), ("File", "blue.txt"), ("StartLine", 7), ("Description", "one")])
+        second = dict([("RuleID", "toyA"), ("File", "blue.txt"), ("StartLine", 7), ("Description", "two")])
+        run = commit_with_stand_in_scanner(pretty_report([first, second]), 1)
+        self.assertEqual(self.finding_lines(run.commit), [finding_line("toyA", "blue.txt", 7)] * 2,
+                         "two findings with one rule, file and line are not two identical lines")
 
 
 class MissingScannerTest(HookTestCase):

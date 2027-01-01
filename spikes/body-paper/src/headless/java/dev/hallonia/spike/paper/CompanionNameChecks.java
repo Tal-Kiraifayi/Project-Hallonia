@@ -2,6 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.paper.errand.CraftErrand;
+import dev.hallonia.spike.paper.errand.RecipeBook;
+import dev.hallonia.spike.paper.pack.PackStore;
+import dev.hallonia.spike.paper.work.Report;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,20 +56,20 @@ final class CompanionNameChecks {
         /** The trunk's 6 logs and one branch log beside the top of the trunk and one higher. */
         private static final int LOGS = TRUNK + 1;
         private static final int IN_REACH = 6;
-        private static final String WILL_GATHER = "Wren will gather 1 logs from trees within 16 blocks of you. They take only a"
+        private static final String WILL_GATHER = "Wren will gather 1 log from trees within 16 blocks of you. They take only a"
                 + " tree they can take whole, and replant it. /companion follow brings them back to you and sets the job aside"
                 + " until /companion resume.";
         private static final String STOPPED = "Wren has stopped gathering wood: there is no tree they can cut within 16 blocks"
                 + " of you. They picked up 0 logs.";
         private static final String WAITING = "Wren is waiting: there is no ground under you they can stand on.";
-        private static final String CANNOT_CRAFT = "Wren cannot craft stick: they need 2 more planks of any kind.";
+        private static final String CANNOT_CRAFT = "Wren cannot craft " + CraftChecks.k("stick") + ": they need 2 more planks of any kind.";
         private static final String NO_LONGER_OFFERED = "Wren no longer offers that. Close this and ask again.";
         private static final String NEEDS_NOTHING = "Wren needs nothing from you for that. Choose its line to ask for it.";
         /** The hunger command's reading at food 20 and saturation 5, unhurt, as the hunger checks read it. */
         private static final String READING = "Wren: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0,"
                 + " not healing or starving";
         private static final String ON_PEACEFUL = "; the world is on peaceful, where food never drops and refills by itself";
-        private static final String GAVE = "Wren has 2 more golden_apple in their pack.";
+        private static final String GAVE = "Wren has 2 more golden apples in their pack.";
         private final List<Block> pit = new ArrayList<>();
         private int calledAt = -1;
         private Block foot;
