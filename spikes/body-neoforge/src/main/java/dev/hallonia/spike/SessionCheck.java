@@ -210,7 +210,7 @@ abstract class SessionCheck implements Check {
 
     /**
      * A check's own owner: where they stand (facing +X unless turned), whether they sneak or are dead, their respawn
-     * point (none unless given), and the chat lines they are told,
+     * point (none unless given), the id they are known by (none unless given), and the chat lines they are told,
      * which go into the check's one list and their own. It can be made to throw: from a given ask of its position on,
      * on every ask from now on, on every ask but being told, or only when told.
      */
@@ -227,6 +227,7 @@ abstract class SessionCheck implements Check {
         private boolean dead;
         private Supplier<Optional<Home>> respawnPoint = Optional::empty;
         private int respawnPointReads;
+        private Optional<UUID> knownBy = Optional.empty();
 
         CheckOwner(Position at, List<String> lines) {
             this.at = at;
@@ -248,6 +249,11 @@ abstract class SessionCheck implements Check {
         /** Their respawn point from now on, asked afresh at each read. */
         void respawnsAt(Supplier<Optional<Home>> point) {
             respawnPoint = point;
+        }
+
+        /** The id the game knows them by: what bears it is taken for them, and what it tamed is theirs. */
+        void isKnownBy(UUID id) {
+            knownBy = Optional.of(id);
         }
 
         /** How often their respawn point was read, which in play may load its chunk. */
@@ -336,6 +342,11 @@ abstract class SessionCheck implements Check {
             return respawnPoint.get();
         }
 
+        @Override
+        public boolean hasId(UUID entityId) {
+            ask();
+            return knownBy.filter(entityId::equals).isPresent();
+        }
 
         @Override
         public void tell(String line) {

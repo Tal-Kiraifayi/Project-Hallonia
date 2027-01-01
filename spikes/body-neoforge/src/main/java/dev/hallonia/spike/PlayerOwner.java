@@ -30,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
  *     Levels.nameOf(level()) as the world's name, getYRot and getXRot, isShiftKeyDown, isDeadOrDying, and
  *     sendSystemMessage of one literal line. Not tested headless: no player is online in a checks run, and the refusal
  *     of a player not on the list is (owner_not_on_the_list_is_refused); the rest has its played case. What Paper's
- *     wider owner also asks (isSleeping, a mob's getTarget) is not built.
+ *     wider owner also asks (isSleeping) is not built.
  */
 record PlayerOwner(MinecraftServer server, UUID id) implements ModOwner {
     @Override
@@ -64,6 +64,11 @@ record PlayerOwner(MinecraftServer server, UUID id) implements ModOwner {
     @Override
     public Optional<Home> respawnPoint() {
         return respawnPointOf(player());
+    }
+
+    @Override
+    public boolean hasId(UUID entityId) {
+        return id.equals(entityId);
     }
 
     /**
