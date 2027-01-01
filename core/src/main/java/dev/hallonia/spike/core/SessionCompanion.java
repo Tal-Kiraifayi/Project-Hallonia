@@ -16,9 +16,9 @@ import java.util.function.Supplier;
  * It is hungry, heals and eats once it was given what to eat ({@link #eats}); until then it may always sprint, and a
  * strike costs it nothing. It answers no command. Killed, it comes back by itself ({@link Respawn}): at its owner's
  * home, or beside an owner who is away from it. Until then the dead body stays referenced and its id held, and the
- * next body is made only once that one is taken out, so there are never two; the owner's leaving, a throw that takes the companion
- * out and the server's stop end the return. A companion whose tick keeps throwing is given a new body where it
- * stands, and if that does not help, a new companion takes its place ({@link BodyReset}).
+ * next body is made only once that one is taken out, so there are never two; the owner's leaving, a throw that takes
+ * the companion out and the server's stop end the return. A companion whose tick keeps throwing is given a new body
+ * where it stands, and if that does not help, a new companion takes its place ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
@@ -361,7 +361,8 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
 
         /**
          * A new steering, a fight with nobody yet and its hunger's word of the new body, then the platform's
-         * part and what it wears, in that order, so that a platform that throws leaves a companion that can walk. That throw is not caught here.
+         * part and what it wears, in that order, so that a platform that throws leaves a companion that can walk. That
+         * throw is not caught here.
          */
         @Override
         public void bodyMade(B body) {
