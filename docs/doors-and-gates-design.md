@@ -259,6 +259,7 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after (Paper) |
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead (Paper) |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator; goes on once they are back in survival (Paper) |
+| `follow_leaves_a_door_shut_while_its_owner_is_dead` | No question and no sentence while the player is dead; goes on once they are alive (Paper; Tested in server run 170) |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
 | `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner, and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
 | `door_does_not_close_on_a_body` | An animal stands in the doorway: the door stays open, and shuts 10 ticks after it is gone |

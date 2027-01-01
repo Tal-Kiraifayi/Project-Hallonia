@@ -29,8 +29,9 @@ import org.bukkit.util.Vector;
  * door that stands open now is open, also if the answer was no, as BlockLocker refuses the click and opens the door
  * itself. A door in a chunk that is not loaded is none, and nothing is loaded to ask.
  *
- * <p>Nobody is asked, and the door stays shut, while the owner is offline or in another world, is a spectator, or
- * holds something that a click would use ({@link ProtectedPlaces#holdsWhatAClickUses}).
+ * <p>Nobody is asked, and the door stays shut, while the owner is offline or in another world, is a spectator,
+ * is dead ({@link ProtectedPlaces#ignoresClicks}) or holds something that a click would use
+ * ({@link ProtectedPlaces#holdsWhatAClickUses}).
  *
  * @platform.paper doors: Block#setBlockData with physics on the lower half, from which the upper half follows, as in
  *     the game's DoorBlock#setOpen; a gate that faces the body is turned away from it, as FenceGateBlock#useWithoutItem
@@ -96,7 +97,8 @@ final class WorldDoors implements Doors {
 
     /** A spectator may open nothing for now, which says nothing of this door. */
     private static boolean canAnswerNow(ProtectedPlaces places, Block door) {
-        return places.canBeAskedAbout(door) && places.mayGoOnUsing(door) && !places.holdsWhatAClickUses();
+        return places.canBeAskedAbout(door) && places.mayGoOnUsing(door) && !places.ignoresClicks()
+                && !places.holdsWhatAClickUses();
     }
 
     @Override

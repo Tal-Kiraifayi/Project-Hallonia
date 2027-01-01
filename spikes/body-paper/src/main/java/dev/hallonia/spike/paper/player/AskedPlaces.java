@@ -100,6 +100,11 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
         return isUsedByAClick(held.getItemInMainHand().getType()) || isUsedByAClick(held.getItemInOffHand().getType());
     }
 
+    @Override
+    public boolean ignoresClicks() {
+        return owner.isDead();
+    }
+
     private static boolean isUsedByAClick(Material item) {
         return item == Material.GOLDEN_SHOVEL || Tag.ITEMS_SIGNS.isTagged(item)
                 || Tag.ITEMS_HANGING_SIGNS.isTagged(item);
