@@ -44,7 +44,7 @@ Decisions that sit in the Paper adapter. Each moves to the core before the mod n
 | Which mob it fights, what it spares, reach, cooldown, when the shield is up | `Fight` | With slice 4 | A class of its own |
 | What a move, a jump or a hit costs in hunger, and the words | `HungerUpkeep` | With slice 5 | A class of its own |
 | When a meal starts and ends | `Meal` | With slice 5 | A class of its own |
-| Which home, the order of the tries, the lines told | `Respawn`, `Home`, `ReturnPlace` | With slice 6 | `Resurrection`'s neighbours |
+| Which home, the order of the tries, the lines told | `Respawn`, `Home`, `ReturnPlace`, `HomeArrival` | With slice 6 | The same names, over a new port `ReturnWorld`; `WorldReturn` answers it on Paper and feeds the companion that came back |
 | What comes first in a tick: fight, sleep, errand, follow, meal, pose | `DemoCompanion.tick` | Not moved | `SessionCompanion.tick` holds the mod's order, and grows by one part per slice |
 
 The last row stays written twice. `DemoCompanion` also holds sleep and errands, which the mod does not get in Epic 0 ([postponed features](neoforge-postponed-features.md), row 1). Each slice keeps Paper's order, and its review compares the two.

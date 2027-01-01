@@ -47,10 +47,8 @@ import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.fight.CubeMobTouch;
 import dev.hallonia.spike.paper.fight.Fight;
 import dev.hallonia.spike.paper.fight.ShieldArm;
-import dev.hallonia.spike.paper.home.HomeArrival;
-import dev.hallonia.spike.paper.home.Respawn;
-import dev.hallonia.spike.paper.home.ReturnPlace;
 import dev.hallonia.spike.paper.home.Sleep;
+import dev.hallonia.spike.paper.home.WorldReturn;
 import dev.hallonia.spike.paper.owner.FullPackNotice;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -252,11 +250,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
                 making.apply(new MannequinMaker(held, name, appearance)), this::say,
-                new BodyChangesHere(), made -> {
-                    ReturnPlace place = new ReturnPlace(this.owner);
-                    return new Respawn(name, this.owner, place, hunger, this::say,
-                            () -> made.letGo(HomeArrival.tries(name, this.owner, place, GROUND)), made::spawnBodyAsAsked);
-                });
+                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, this::say,
+                        made::letGo, made::spawnBodyAsAsked));
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
