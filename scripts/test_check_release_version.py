@@ -166,7 +166,8 @@ class RepositoryTest(unittest.TestCase):
         self.assertNotIn("gh release", workflow)
         self.assertNotIn("--clobber", workflow)
         self.assertIn("!github.event.deleted", workflow)
-        self.assertGreaterEqual(workflow.count("commits/tags/$TAG"), 1)
+        self.assertGreaterEqual(workflow.count("commits/refs/tags/$TAG"), 1)
+        self.assertNotIn("commits/tags/", workflow)
         self.assertIn("--event push --branch main", workflow)
         self.assertIn('--commit "$GITHUB_SHA"', workflow)
         publish = workflow.split("\n  publish:")[1]

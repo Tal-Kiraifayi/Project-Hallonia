@@ -10,6 +10,7 @@ import contextlib
 import email.message
 import hashlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -416,6 +417,27 @@ class TheToken(unittest.TestCase):
         github = pub.GitHub(TOKEN, opener=urllib.request.build_opener(Network()))
         self.assertEqual(github.asset_bytes("o/r", 7), b"jar")
         self.assertEqual(asked, [("api.github.com", f"Bearer {TOKEN}"), ("objects.example.com", None)])
+
+    def test_the_tag_is_read_through_refs_tags_so_an_annotated_tag_works_too(self):
+        """GitHub answers 422 for commits/tags/<tag> with an annotated tag; commits/refs/tags/<tag> gives the commit."""
+        asked = []
+
+        class Network(urllib.request.HTTPSHandler):
+            def https_open(self, request):
+                asked.append(request.full_url)
+                headers = email.message.Message()
+                if "/commits/refs/tags/" not in request.full_url:
+                    refused = urllib.response.addinfourl(io.BytesIO(b"{}"), headers, request.full_url, 422)
+                    refused.msg = "Unprocessable Entity"
+                    return refused
+                reply = urllib.response.addinfourl(io.BytesIO(json.dumps({"sha": COMMIT}).encode()), headers,
+                                                   request.full_url, 200)
+                reply.msg = "OK"
+                return reply
+
+        github = pub.GitHub(TOKEN, opener=urllib.request.build_opener(Network()))
+        self.assertEqual(COMMIT, github.tag_commit(REPO, TAG))
+        self.assertEqual([f"https://api.github.com/repos/{REPO}/commits/refs/tags/{TAG}"], asked)
 
     def test_the_token_goes_over_https_to_githubs_own_port_only(self):
         for url in ("http://api.github.com/x", "https://api.github.com:8443/x", "https://api.github.com.example.com/x",

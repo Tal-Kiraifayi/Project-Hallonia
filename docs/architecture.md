@@ -714,8 +714,8 @@ classDiagram
         +say Consumer
     }
     class Report {
-        +refuse(Worker, String, ReasonCode, String) ErrandEnding
-        +done(Worker, ReasonCode, String) ErrandEnding
+        +refuse(Worker, String, ItemLine, ReasonCode, String, ItemLine) ErrandEnding
+        +done(Worker, ReasonCode, String, ItemLine) ErrandEnding
     }
     class GatherStop {
         +report(Worker, Consumer, ReasonCode, Reason, String, String) ErrandEnding

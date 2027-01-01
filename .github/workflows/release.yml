@@ -14,7 +14,7 @@
 #   1. VERSION holds the version, the commit is on main and its Checks run passed, and the server checks were run.
 #   2. Make ONE draft release for the tag, a plain draft: the "prerelease" box unchecked, no assets, notes written.
 #      The workflow ticks the box itself when it publishes.
-#   3. Push the tag, v<VERSION>, on that commit. Do not move or delete the tag, and do not touch the draft by hand
+#   3. Push the tag, v<VERSION>, on that commit (a lightweight or an annotated tag both work). Do not move or delete the tag, and do not touch the draft by hand
 #      (no edit, no upload, no publishing), until the workflow has finished.
 #   4. If it stops, read its message. Fix what it names, then re-run the failed jobs. If the draft was published or
 #      replaced by hand, or the tag moved, make a new tag instead.
@@ -71,7 +71,7 @@ jobs:
       - name: The tag still exists and names the tested commit
         run: |
           set -euo pipefail
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
           test "$now" = "$GITHUB_SHA" || { echo "The tag $TAG names $now, not $GITHUB_SHA."; exit 1; }
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

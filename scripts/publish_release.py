@@ -66,7 +66,7 @@ class GitHub:
         return self._json("GET", f"{API}/repos/{repo}/releases/{release_id}", missing=None)
 
     def tag_commit(self, repo, tag):
-        found = self._json("GET", f"{API}/repos/{repo}/commits/tags/{urllib.parse.quote(tag)}", missing=None)
+        found = self._json("GET", f"{API}/repos/{repo}/commits/refs/tags/{urllib.parse.quote(tag)}", missing=None)
         return found["sha"] if found else None
 
     def asset_bytes(self, repo, asset_id):
