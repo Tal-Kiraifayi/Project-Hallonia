@@ -41,10 +41,10 @@ document review that can be opened says so.
 
 | State | Criteria |
 |---|---|
-| Met | 78 |
+| Met | 79 |
 | Partly | 6 |
 | Not met | 11 |
-| Not measured | 15 |
+| Not measured | 14 |
 | **All** | **110** |
 
 | Feature | Met | Partly | Not met | Not measured |
@@ -52,7 +52,7 @@ document review that can be opened says so.
 | F0.2 Loop with Claude Code (S0.2.0 to S0.2.8) | 62 | 2 | 1 | 6 |
 | F0.3 Codex (S0.3) | 1 | 0 | 4 | 0 |
 | F0.4 NeoForge (S0.4) | 12 | 3 | 1 | 5 |
-| F0.5 Paper body proof (S0.5) | 3 | 0 | 1 | 3 |
+| F0.5 Paper body proof (S0.5) | 4 | 0 | 1 | 2 |
 | F0.6 Usage (S0.6) | 0 | 0 | 0 | 1 |
 | F0.7 Gate review (S0.7) | 0 | 1 | 4 | 0 |
 
@@ -163,7 +163,7 @@ criterion per story. The criterion text is shortened here; the design's text rul
 | S0.5.1 / 1 | Each of the 15 proof cases has a result on Paper that meets the pass rule | Not met | [body plan](manualTest_companionBody.md): of the 11 cases that must pass, 8 are Pass on `5f74cac9`, played 2027-01-01 by an AI agent at the screen (MOV-01, MOV-02, MOV-06, MOV-09, MOV-19, CMB-02, CMB-03, CMB-04); MOV-05 is Partial (it stood about 1.5 s at a step met at an angle; HAL-DEF-44, mended since in #555, wants a replay at the screen), CMB-05 is Fail as observed (no push measured, no clear flash; being looked into) and MOV-03 is Not run. Of the other four, SES-01 is Pass on `1e04297` and APP-01, APP-03 and PCK-02 on `b2de009`, carried forward, not replayed |
 | S0.5.2 / 1 | Smoothness (MOV-03) judged by eyes or a recording | Not measured | MOV-03 Not run in the [body plan](manualTest_companionBody.md): it is the owner's case; on `5f74cac9` an AI agent took position data only (largest step 0.216 blocks a tick, no stall), which cannot settle how it looks in a client |
 | S0.5.3 / 1 | A second player sees the companion, its gear and its movement | Not measured | APP-05 Not run in the [body plan](manualTest_companionBody.md) |
-| S0.5.4 / 1 | Tick time with 200 mobs, with and without the rule, each platform | Not measured | "Not yet measured" in the [results page](epic-0-server-cost-and-mobs-results.md); issue [#177][i177] is open. Its code is the draft [pull request 552][pr552], rehearsed in short blocks; no figure yet |
+| S0.5.4 / 1 | Tick time with 200 mobs, with and without the rule, each platform | Met | Recorded on each platform, with the rule and without, Tested: [run 53116736503][R177] on `f84c07d1`, 6 of 6 jobs each, judged valid (see the [results page](epic-0-server-cost-and-mobs-results.md#result)). Paper: mean 3.0303 and 1.8772 ms, 95th percentile 4.1041 and 2.4282 ms; NeoForge: mean 3.9953 and 2.2299 ms, 95th percentile 6.4920 and 3.2573 ms (with the rule, then without). Zombie, one companion, GitHub's machines; the two platforms' clocks hold different things. It sets no pass line, as the criterion says: a threshold is for the gate (S0.7.2), and what the figures mean for a played server is not shown. Issue [#177][i177] |
 | S0.5.5 / 1 | The eight special mobs are named as working or a gap, per platform; the phantom is checked under open sky | Met | [Results page](epic-0-server-cost-and-mobs-results.md). Paper: all eight named (five working, hoglin, breeze and creaking gaps; phantom by `phantom_hunt_goal` in [TargetingChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TargetingChecks.java)). NeoForge: all eight named (six working, breeze and creaking gaps), the phantom by the same id under open sky, Tested in [run 53109939145][R553], 5 of 5 |
 | S0.5.6 / 1 | The ice case is written into the body plan; each spike-1 clause names its case | Met | MOV-19 and "What the proof cases show of spike 1" in the [body plan](manualTest_companionBody.md) |
 | S0.5.7 / 1 | Issues 42 to 47 are each marked against the 15 cases | Met | "Issues 42 to 47, issue 557 and the proof cases" in the [body plan](manualTest_companionBody.md): none of the six stops a case |
@@ -183,7 +183,7 @@ Open means anything not Met. Each line appears under the one who can close it; a
 | The owner, on the hour | S0.2.5 / 3, S0.2.7 / 1 to 4, S0.2.8 / 6, S0.6.1 | The design has the owner play the hour in their own client and app, and say in their own words whether it felt responsive. Who plays is not decided here |
 | The owner, at the gate | S0.5.2, S0.7.5; S0.2.6 / 3 and S0.7.2 to confirm | The design marks S0.5.2 and S0.7.5 as human in the loop: eyes or a recording, and a go, improve or stop |
 | An agent at a screen | S0.2.4 / 1, S0.4.1 / 1 and 2, S0.4.4 / 9, S0.4.2 / 1, S0.4.3 / 4, S0.5.1 | Drives a client on a test server in a copy of a played world and records each case in its plan. The walking cases need a key held; a run on 2026-12-30 could not hold one (NS-06, [normal-start plan](manualTest_normalStart.md)); that another tool can is a Hypothesis |
-| A server run | S0.5.4, S0.7.3 (its checks) | Started on GitHub's machines, not by CI. S0.5.4 ([#177][i177]) has its code as the draft [pull request 552][pr552], rehearsed; the counted run is left |
+| A server run | S0.5.4, S0.7.3 (its checks) | Started on GitHub's machines, not by CI. S0.5.4 ([#177][i177]) was counted in [run 53116736503][R177] (code from [pull request 552][pr552]) |
 | Two players | S0.4.1 / 4, S0.5.3 | A second client; [decision record 8](decisions/0008-app-05-may-be-played-on-a-new-world.md) lets APP-05 be played on a new world |
 | Nothing yet | S0.4.4 / 10 (the missing jar comparisons, or the owner's word on which changes are meant; and their word on `runServer`), 7 (a ruling on the lists written afterwards, and on three ports with one adapter) and 8 (rules to move, or the owner's word on which may stay), by [the gate reviews](epic-0-gate-reviews.md); S0.3.1 / 1, S0.3.2, S0.7.4; S0.2.5 / 6; S0.7.1 (this page: the baseline waits on the lines above) | The Codex package and its runs do not exist; S0.2.5 / 6 cannot be recovered, as no time was recorded, and waits for the next release |
 
@@ -195,5 +195,6 @@ Open means anything not Met. Each line appears under the one who can close it; a
 [pr548]: https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/548
 [i177]: https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/177
 [pr552]: https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/552
+[R177]: https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/53116736503
 [i209]: https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/209
 

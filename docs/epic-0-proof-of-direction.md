@@ -562,7 +562,7 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | Allowance used per hour | The app's usage display | Deferred |
 | Evaluation score per model | Evaluation set (S0.2.6) | Deferred |
 | Paper internals used | Counted in the spike | Target 0 (proposal 8.1) |
-| Tick time with 200 mobs carrying the target rule | S0.5.4 | Deferred to the gate |
+| Tick time with 200 mobs carrying the target rule | S0.5.4 | Recorded, no threshold: [results](epic-0-server-cost-and-mobs-results.md#result); a threshold is for the gate |
 | Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 8 (played on `5f74cac9`, 2027-01-01); MOV-05 Partial, CMB-05 Fail as observed, MOV-03 Not run. On NeoForge: 0 |
 | V1 definition-of-done lines in part or done | Proposal section 8, counted for this file on 2026-12-06: 3 of 11 in part (play, mobs, inventory), none done. "In part" means some of the line's behaviour is built and checked, and not all. This count is a floor: other lines have built parts it did not credit (joining and leaving, for one) | Counted again at the gate, by that rule |
 

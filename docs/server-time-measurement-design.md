@@ -361,7 +361,8 @@ the highest upper end among them is 0.7035 ms (Fighting, slow tick) against 5 ms
 
 ## 5c. Step 3 of issue #177 (S0.5.4): 200 mobs with the hunting rule and without it
 
-**Evidence: Hypothesis.** Rehearsed in short blocks on both platforms, not measured. What is measured, the place and the method are on the
+**Evidence: Tested.** Measured once on each platform: GitHub run 53116736503, six jobs each, judged valid. The figures
+and what they do not show are on the results page. What is measured, the place and the method are on the
 [results page](epic-0-server-cost-and-mobs-results.md#the-servers-cost-with-200-mobs-s054); this is where it sits in the
 run. It answers no question of section 4 and has no mark: the story sets no pass line.
 
@@ -379,7 +380,7 @@ run. It answers no question of section 4 and has no mark: the story sets no pass
 - **Why a judge of its own and not a flag of `server_time_scenes.py`:** that judge's columns, scenes and marks are
   bound to 25 companions and 1,200 ticks; reading the mob counts into columns called cows and zombies would lie.
 - **Blocks not left out.** A block that fails a guard makes the run invalid; there is no "unrelated to speed" list.
-- **The NeoForge half (rehearsed in short blocks, not measured yet).** `runServerTimeMobs -PserverTime=<1 to 6>` in
+- **The NeoForge half (Tested in the same run).** `runServerTimeMobs -PserverTime=<1 to 6>` in
   `spikes/body-neoforge` runs the same scene and plan and writes the same file, which the same judge reads; the
   order of the blocks and the clock test's rule are in the core (`ServerTimeRules`), used by both runs. Its whole tick is
   the run's own clock from the start of `ServerTickEvent.Pre` to the end of the last listener of `ServerTickEvent.Post`

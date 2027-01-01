@@ -43,7 +43,7 @@ import org.slf4j.Logger;
  *     the server's own tick time, which the server writes before Post (read) and which would leave the companion out.
  *     Paper's figure is ServerTickEndEvent#getTickDuration, the server's own time for the whole of its tick, the
  *     scheduler's tasks included. The two are not the same measurement: compare each platform's rule with its own no
- *     rule, never one platform's figure with the other's. Hypothesis: rehearsed on a PC, not measured.
+ *     rule, never one platform's figure with the other's. Tested in GitHub run 53116736503.
  */
 final class ServerTimeMobsRun {
     static final String MODE = "servertimemobs";

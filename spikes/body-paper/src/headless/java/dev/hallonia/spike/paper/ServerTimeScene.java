@@ -737,9 +737,9 @@ abstract class ServerTimeScene {
      *
      * @platform.paper mobs-with-rule: HuntCompanionGoal.attachTo (the plugin's goal on the public MobGoals API); the
      *     goal is told apart by its key's name in MobGoals#getAllGoals, as the check of the mob entering the world
-     *     does. Hypothesis: rehearsed in short blocks, not measured.
+     *     does. Tested in GitHub run 53116736503.
      * @platform.neoforge mobs-with-rule: Built as ServerTimeMobsScene (see its note): the mod's own HuntCompanionGoal,
-     *     a Goal in Mob#targetSelector. Hypothesis: rehearsed in short blocks, not measured.
+     *     a Goal in Mob#targetSelector. Tested in GitHub run 53116736503.
      */
     static final class Mobs extends Rest {
         static final int COUNT = 200;

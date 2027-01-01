@@ -71,10 +71,10 @@ carries the extra target rule (spike 4), near one companion, for 5 minutes: the 
 rule and without it. The mob type and the place are written in the result. No pass line in Epic 0; a threshold is
 proposed at the gate (S0.7.2)."
 
-**Status: Hypothesis. Each platform has been rehearsed in short blocks (Paper in GitHub run 53107424245 at bb37b048,
-NeoForge on a PC) and neither has been measured: no number is given here, and none may be given until it has
-been.** The NeoForge half is [below](#the-neoforge-half).
-The criterion's "each platform" is met by the two runs together, and only once both have been run and judged.
+**Status: Tested, measured once on each platform (GitHub run 53116736503, six jobs each, judged valid); no pass line and
+no threshold.** The figures are under [Result](#result), the NeoForge half [here](#the-neoforge-half). The criterion
+asks that the tick time is *recorded* on each platform, with the rule and without it, with the mob type and the place
+written: that is done; what the figures mean for a played server is not shown.
 
 ### What is measured, and where
 
@@ -142,10 +142,10 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
 - **Activation range 0:** both workflows write `spigot.yml` with every entity activation range at 0, as the
   [check server's setup](../spikes/body-paper/README.md) does (its `spigot.yml` row). Without it, with no player online,
   the zombies would be inactive and idle mobs would be measured.
-- **Cost:** 6 jobs of one start each, and one job to judge: 7 GitHub jobs. Each job has 27,000 ticks (2,400 of
-  warm-up, 200 of clock test, 24,400 in four blocks with their settling), 22.5 minutes at 20 ticks a second, and
-  about 28 with the build and the start: 6 x 28 = about 170 minutes of runner time and about 1 more for the judge.
-  Hypothesis: the run has not been timed; step 2's 27,800 ticks took about 26 minutes with the server's start.
+- **Cost (as estimated before the run):** 6 jobs of one start each, and one job to judge: 7 GitHub jobs. Each job has
+  27,000 ticks (2,400 of warm-up, 200 of clock test, 24,400 in four blocks with their settling), 22.5 minutes at 20
+  ticks a second, and about 28 with the build and the start: 6 x 28 = about 170 minutes of runner time and about 1 more
+  for the judge. Step 2's 27,800 ticks took about 26 minutes with the server's start.
 - **A short rehearsal first** (one job, one 600-tick block of each side, no figures, about 10 minutes with the
   build): `git push origin trial/server-time-mobs-rehearsal` starts
   `.github/workflows/server-time-mobs-rehearsal.yml` of that branch, which runs job 1 with `-PserverTimeRehearsal` and
@@ -156,22 +156,22 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   push by the owner's account, measures the commit named in its `MEASURED`, and ends with the judge's report in the
   job summary. Each job runs
   `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
-- **Rehearsed, not measured:** the Java compiled and ran in the rehearsals named above; the counted run has not started.
-  Those rehearsals ran the scene before its corners were closed (next part); the mended scene on Paper has not run yet.
+- **Done:** the rehearsals, then the counted run, GitHub run 53116736503 (see [Result](#result)). The rehearsals ran the
+  scene before its corners were closed (next part); the counted run is of the mended scene on both platforms.
 
 ### The NeoForge half
 
-**Evidence: Hypothesis, no number is given.** One rehearsal ran on a PC on 2027-01-01 (short blocks, code `092df1a7`):
-in every tick 200 mobs were alive and near, the companion was there and the clock test passed. But in 207 of 600 ticks
-with the rule the companion had no opponent: it had run into a corner of the floor, past its leash of 16 blocks, and
-walked back. Since then the corners past the leash are filled with stone on both platforms, for both sides alike; a
-second rehearsal of that scene on the same PC had 0 of 600 (its file names a tree with changes not yet committed, so
-it is no evidence for a commit). Three zombies of each side start 0.3 blocks into that stone; they can't be hurt and
-had the body as target in every tick, and whether they moved out is not recorded. The same scene on the mod
-(`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file,
-`server-time-mobs.tsv`, in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge,
-and it reads both. What is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the
-seed-free layout, one companion in the middle, the reach of 34 blocks, the two sides ("rule": the mod's
+**Evidence: Tested for the run (see [Result](#result)); this part is how it came about.** One rehearsal ran on a PC on
+2027-01-01 (short blocks, code `092df1a7`): in every tick 200 mobs were alive and near, the companion was there and the
+clock test passed. But in 207 of 600 ticks with the rule the companion had no opponent: it had run into a corner of the
+floor, past its leash of 16 blocks, and walked back. Since then the corners past the leash are filled with stone on
+both platforms, for both sides alike; a second rehearsal of that scene on the same PC had 0 of 600 (its file names a
+tree with changes not yet committed, so it is no evidence for a commit). Three zombies of each side start 0.3 blocks
+into that stone; they can't be hurt and had the body as target in every tick, and whether they moved out is not
+recorded. The same scene on the mod (`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to
+the same file, `server-time-mobs.tsv`, in the same columns, and judged by the same `spikes/server_time_mobs.py`: there
+is one judge, and it reads both. What is the same as on Paper: the 200 zombies and their layout, the walled and roofed
+floor, the seed-free layout, one companion in the middle, the reach of 34 blocks, the two sides ("rule": the mod's
 `HuntCompanionGoal` on every zombie; "norule": nothing), the warm-up of one block of each side, the clock test, the four
 blocks of 6,000 ticks after 100 to settle, the order of the blocks (`ServerTimeRules.withFirst` in the core, used by
 both runs), the clock test's rule (`ServerTimeRules.clockTestPasses`, the same) and the guards the judge applies to
@@ -193,11 +193,11 @@ as equals.** Compare the rule with the norule on one platform; compare platforms
   at the end of the last listener of `ServerTickEvent.Post`, after the companion's tick and the scene's counting. It
   holds what the game does between the two events (`tickChildren`: the levels, and so the zombies' own ticks, the
   connections, the commands) and what the run does in the listener. It does **not** hold what `tickServer` does before
-  `Pre` and after `Post`. The server's own figure (the tick times it records) is written before `Post`, so it would leave
-  the companion's tick out, and it was not used.
+  `Pre` and after `Post`. The server's own figure (the tick times it records) is written before `Post`, so it would
+  leave the companion's tick out, and it was not used.
 - **Where they differ in what they hold:** the scheduler's work and Paper's own extras are in Paper's and not in
   NeoForge's; the start and end of `tickServer` outside the two events are in Paper's and not in NeoForge's. Whether
-  that is little or much is a Hypothesis until both have run; the clock test (a wait of 5 ms must show as 5 ms in the
+  that is little or much is a Hypothesis, not shown by the run; the clock test (a wait of 5 ms must show as 5 ms in the
   whole tick) checks, on each platform, that what the run takes is inside its figure, and it does not check the rest.
 - **The judge names the platform** in its title and in its line on the whole tick, and refuses to judge files of two
   platforms together.
@@ -214,9 +214,100 @@ as equals.** Compare the rule with the norule on one platform; compare platforms
 
 ### Result
 
-Not yet measured. The table below is filled in from the judge's report and nothing else.
+**Evidence: Tested** (one counted run on GitHub's machines; staged scene). GitHub Actions run 53116736503 on the trial
+branch `trial/server-time-mobs` (the trial commit adds only the workflow), measuring
+`f84c07d1d5f76a5b58f1a72e4c15df9ad2d410b2`: 12 jobs, 6 for each platform, all green; the judge's verdict job ran for
+each platform and gave exit status 0 ("Every block was what it claims"), 6 jobs of 6, 12 blocks and 72,000 ticks for
+each side. Machine: a GitHub-hosted runner, 4 cores, amd64, Java 25.0.5.1; heap 2,048 MB on Paper and 3,996 MB on
+NeoForge (as the files state). The rehearsals before it: Paper in run 53107424245 at bb37b048, NeoForge on a PC. The
+figures below are copied from the judge's printed report; the only figures that are not are the shares of 50 ms, which
+are those figures divided by 50, and the averages of the collections, which are taken from the report's block table
+(the method is named under each table).
 
-| Side | Mean (ms) | 95th percentile (ms) | Spread over blocks | Valid blocks |
-|---|---|---|---|---|
-| With the rule | not measured | not measured | not measured | not measured |
-| Without the rule | not measured | not measured | not measured | not measured |
+The mob type is the zombie, and the place is the check arena's floor with its corners past the leash filled with stone
+(the table "What is measured, and where"). The number is the whole tick in ms: the mean and the 95th percentile of
+all ticks of a side. **The two platforms' figures are not the same measurement** (see the NeoForge half above), so the
+tables are separate and nothing here sets one beside the other as an equal.
+
+**Paper** (whole tick: `ServerTickEndEvent`):
+
+| Side | Blocks | Ticks | Mean (ms) | 95th percentile (ms) | Mean of a block: range, sd | 95th percentile of a block: range, sd | Ticks over 50 ms |
+|---|---|---|---|---|---|---|---|
+| With the rule | 12 | 72000 | 3.0303 | 4.1041 | 2.4084 to 3.7092, sd 0.4354 | 3.0322 to 5.0043, sd 0.5887 | 4 |
+| Without the rule | 12 | 72000 | 1.8772 | 2.4282 | 1.6565 to 2.3648, sd 0.2215 | 1.9471 to 2.7557, sd 0.2705 | 3 |
+
+The rule less no rule: mean +1.1531 ms, 95th percentile +1.6759 ms (pooled over all ticks of the side). By job (the
+two blocks of each side of a start), the mean with the rule less without: +1.0560, +1.3506, +1.2921, +0.5445,
++1.1868, +1.4886 ms; range +0.5445 to +1.4886, sd 0.3322.
+
+**NeoForge** (whole tick: the run's own clock from the start of `ServerTickEvent.Pre` to the end of the last listener
+of `ServerTickEvent.Post`):
+
+| Side | Blocks | Ticks | Mean (ms) | 95th percentile (ms) | Mean of a block: range, sd | 95th percentile of a block: range, sd | Ticks over 50 ms |
+|---|---|---|---|---|---|---|---|
+| With the rule | 12 | 72000 | 3.9953 | 6.4920 | 2.5697 to 5.3305, sd 0.9849 | 3.7436 to 7.8942, sd 1.3756 | 3 |
+| Without the rule | 12 | 72000 | 2.2299 | 3.2573 | 1.3617 to 3.0136, sd 0.6077 | 1.9205 to 3.7728, sd 0.6186 | 0 |
+
+The rule less no rule: mean +1.7654 ms, 95th percentile +3.2346 ms (pooled over all ticks of the side). By job, the
+mean with the rule less without: +1.4637, +1.7219, +2.1794, +2.3201, +1.6776, +1.2297 ms; range +1.2297 to +2.3201,
+sd 0.4163.
+
+**Share of the 50 ms tick** (the step of a server at 20 ticks a second; these are the figures above divided by 50, and
+the share of a mean is the share of the time budget that side uses on average, not of any single tick):
+
+| Platform | Side | Mean | 95th percentile |
+|---|---|---|---|
+| Paper | With the rule | 6.06% | 8.21% |
+| Paper | Without the rule | 3.75% | 4.86% |
+| NeoForge | With the rule | 7.99% | 12.98% |
+| NeoForge | Without the rule | 4.46% | 6.51% |
+
+The rule adds 2.31% of the step to Paper's mean and 3.53% to NeoForge's (1.1531 and 1.7654 ms over 50).
+
+**What the run shows, and what it does not.**
+- **Every block was what it claims** (the judge's guards, on every tick): 200 mobs alive and within reach, the
+  companion there, its body growing older, the rule carried by all 200 on the side "rule" and by none on "norule",
+  and the median tick of each "rule" block with all 200 targeting the body. The ticks on side "rule" in which the
+  companion had no opponent were counted and shown: none in 22 of the 24 "rule" blocks of the two platforms, and in
+  Paper job 3 block 1 17 of 6,000, and in Paper job 6 block 1 11 of 6,000, both under the 1% allowed.
+- **The difference between the sides is the consequence of the rule** (200 hunters that path to the companion and
+  attack it, and the companion's fight), not the price of the rule's search alone, as the method says. It is the same
+  for the crowding of 200 zombies, which is on both sides. The companion's own tick is shown beside it
+  (`own_ms`, the mean of a block: Paper 0.0953 to 0.2490 ms with the rule and 0.0638 to 0.1921 without; NeoForge
+  0.0254 to 0.0878 and 0.0158 to 0.0881): under 0.25 ms in every block, against differences of the whole tick of
+  1.15 and 1.77 ms.
+- **Ticks over 50 ms, with the time of the collections beside them; the cause is not claimed.** Paper: 4 ticks with the
+  rule and 3 without, in 7 of the 24 blocks (the longest 81.4905 ms with the rule, 71.3110 ms without). NeoForge: 3
+  ticks with the rule, in 3 blocks, and none without (the longest 159.0109 ms, with the rule in job 3 block 4). The
+  server's garbage collection time within a block (a running total of the server's collectors, in the file; it does not
+  say in which tick they ran) was, in the blocks that had a tick over 50 ms, Paper 151, 157, 228 and 241 ms with the
+  rule and 148, 143 and 106 ms without; in the blocks that had none, 93 to 207 ms with the rule and 58 to 174 ms without.
+  NeoForge: 101, 183 and 128 ms with the rule; in the blocks with none 37 to 139 ms with the rule and 20 to 112 ms
+  without. Taken over a block, the side with the rule collected more on both platforms (Paper 172 ms a block on
+  average with the rule and 107 without; NeoForge 109 and 65; averages of the 12 figures of the report's table, worked
+  out here), which is no more than a difference beside the time. The ranges overlap, so the collections do not by
+  themselves tell which blocks had a long tick. A long tick could also be the host machine, the server's own work
+  (saving, chunk work) or the scene; none of these is tested.
+- **The clock.** A wait of 5 ms must show as 5 ms in the whole tick, and the judge refuses a job in which it does not;
+  all twelve passed. Job 1's test: Paper's whole tick rose from 0.3466 to 5.3634 ms for a wait timed at 5.0002 ms
+  (difference 5.0168); NeoForge's from 0.0383 to 5.0380 ms for 5.0001 ms (difference 4.9997). That shows that what our
+  companion's tick takes is inside the figure, to within 0.5 ms; it does not show that the figure holds everything
+  the server does in a tick, and the two platforms' figures hold different things (above). The clock's own cost was
+  40 ns (Paper) and 30 ns (NeoForge) a pair of reads in job 1.
+- **GitHub's machines are not an owner's server.** 4 cores of a cloud runner, a heap of 2 or 4 GB, no players,
+  nothing else on the server: the figures are those of this scene on this
+  machine, and a played server has players, other plugins or mods, saves and a larger world. Jobs differ with the
+  machine's own noise: the mean of a block ranged from 2.4084 to 3.7092 ms on Paper with the rule (1.6565 to 2.3648
+  without), and from 2.5697 to 5.3305 ms on NeoForge with the rule (1.3617 to 3.0136 without), which is why six
+  starts were made.
+- **One mob type.** The zombie, the one the play start gives the rule to; the skeleton, the creeper and the others
+  were not timed, and a mob with a heavier goal or a brain (the piglin) could cost more or less.
+- **One companion, one arena, 5-minute blocks.** 25 companions and the counts of steps 1 and 2 are other questions.
+  The zombies were kept alive and the companion healed (fixtures), and the corners past the leash were filled, so the
+  fight is of a kind a played game has only when the mobs cannot be hurt.
+- **No threshold is set or implied.** The story sets no pass line; a threshold is proposed at the gate (S0.7.2), and
+  these figures are the input for it, not a verdict. Step 2's marks (typical 2.5 ms, slow 5 ms) belong to 25 companions
+  and are not applied to this.
+- **Not shown:** the cost on a played server; the cost of other mobs, counts or places; which part of the difference
+  is the rule's search and which is the fight; the effect of garbage collection on any tick; whether the two platforms'
+  figures, taken by different clocks, would agree on one server.

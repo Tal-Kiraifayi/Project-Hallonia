@@ -36,7 +36,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * @platform.neoforge mobs-with-rule: The rule is HuntCompanionGoal.attachTo (a Goal in Mob#targetSelector), told
  *     apart by HuntCompanionGoal.isAttachedTo; the zombies are made with Arena#mob (EntityType#create,
  *     Level#addFreshEntity) and made unhurtable with Entity#setPermanentlyInvulnerable; the target is Mob#getTarget.
- *     Hypothesis: rehearsed in short blocks on a PC, not measured.
+ *     Tested in GitHub run 53116736503.
  */
 final class ServerTimeMobsScene extends SessionCheck {
     private static final Logger LOGGER = LogUtils.getLogger();
