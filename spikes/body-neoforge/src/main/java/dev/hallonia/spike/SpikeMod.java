@@ -118,7 +118,7 @@ public final class SpikeMod {
 
     /**
      * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and on their
-     * companions, the monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and
+     * companions, what of a saved pack could not be read, the monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and
      * nothing else. It says that it has started once the server has, as only then the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
@@ -126,7 +126,7 @@ public final class SpikeMod {
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         CompanionDoors doors = RunningServer.doors(LOGGER::info);
-        CompanionPacks packs = new CompanionPacks(COMPANION_NAME);
+        CompanionPacks packs = new CompanionPacks(COMPANION_NAME, LOGGER::info);
         SessionListener<ModOwner, SessionCompanion<MannequinBody>> parts =
                 new SessionListeners<>(List.of(doors, new CompanionFights(LOGGER::info), packs));
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
@@ -142,6 +142,8 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
                 doors::onClick);
         NeoForge.EVENT_BUS.addListener(packs::onRightClick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, ServerTickEvent.Post.class,
+                tick -> packs.tellWhatCouldNotBeRead());
         NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onDemoServerStarted);

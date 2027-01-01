@@ -3,12 +3,14 @@ package dev.hallonia.spike;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.PackRules.Worn;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -18,7 +20,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 
 /**
  * What one player's companion carries, wears and holds, in the slots of the core's {@link PackRules}. It is the
@@ -32,19 +38,54 @@ import net.neoforged.neoforge.attachment.AttachmentType;
  *     player's file (Entity#saveWithoutId). It holds the pack alone; where the companion stood, its health and its
  *     hunger are not stored. Read in the 26.3 source, not run yet: Hypothesis (pack_kept_over_a_restart,
  *     pack_kept_over_its_owners_death).
+ * @platform.neoforge set-aside: The record that cannot be read, whole, under "unreadable" in the same attachment, from
+ *     then on written with the pack. NeoForge hands a serializer no value that is not a compound tag: that one is
+ *     dropped, as on Paper. Read in the 26.3 source, not run yet: Hypothesis (pack_that_cannot_be_read_is_set_aside).
  */
 final class CompanionPack extends SimpleContainer {
     /**
-     * Each stack with its slot. One this game cannot read (an item of a mod that is gone) stays as it was written, and
-     * is written again: to fail on it would lose the whole pack.
+     * Each stack with its slot, and a record set aside. A stack this game cannot read (an item of a mod that is gone)
+     * stays as it was written, and is written again: to fail on it would lose the whole pack.
      */
-    static final MapCodec<CompanionPack> CODEC = Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf()
-            .fieldOf("items").xmap(CompanionPack::read, CompanionPack::written);
+    private static final MapCodec<CompanionPack> READABLE = RecordCodecBuilder.mapCodec(fields -> fields.group(
+            Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf().fieldOf("items")
+                    .forGetter(CompanionPack::written),
+            CompoundTag.CODEC.optionalFieldOf("unreadable").forGetter(pack -> pack.setAside))
+            .apply(fields, CompanionPack::read));
+    private static final MapCodec<CompoundTag> AS_IT_IS = MapCodec.assumeMapUnsafe(CompoundTag.CODEC);
+    /** A record of any other form is set aside whole. */
+    private static final MapCodec<CompanionPack> CODEC = Codec.mapEither(READABLE, AS_IT_IS).xmap(
+            record -> record.map(Function.identity(), CompanionPack::besideUnreadable), pack -> Either.left(pack));
     /** On every player it is asked of. One who has none has a new companion: its kit and its rations, once. */
     static final AttachmentType<CompanionPack> ON_ITS_OWNER = AttachmentType.builder(CompanionPack::ofANewCompanion)
-            .serialize(CODEC).copyOnDeath().copyHandler((pack, newPlayer, registries) -> pack).build();
+            .serialize(new InItsOwnersFile()).copyOnDeath().copyHandler((pack, newPlayer, registries) -> pack).build();
 
     private final List<Either<ItemStackWithSlot, CompoundTag>> notPlaced = new ArrayList<>();
+    /** The record that could not be read and that this pack took the place of, as it was written. */
+    private Optional<CompoundTag> setAside = Optional.empty();
+    private Optional<UnreadPack> unread = Optional.empty();
+
+    /**
+     * What stands in the file is the proof that the kit was given: whatever it is, no kit is given again. NeoForge
+     * would take a throw from here for a player who has no pack at all.
+     */
+    private static final class InItsOwnersFile implements IAttachmentSerializer<CompanionPack> {
+        @Override
+        public CompanionPack read(IAttachmentHolder owner, ValueInput record) {
+            try {
+                return record.read(CODEC).orElseGet(CompanionPack::afterADroppedRecord);
+            } catch (RuntimeException anItemThrew) {
+                return record.read(AS_IT_IS).map(CompanionPack::besideUnreadable)
+                        .orElseGet(CompanionPack::afterADroppedRecord);
+            }
+        }
+
+        @Override
+        public boolean write(CompanionPack pack, ValueOutput record) {
+            record.store(CODEC, pack);
+            return true;
+        }
+    }
 
     /** An empty one. */
     CompanionPack() {
@@ -58,6 +99,27 @@ final class CompanionPack extends SimpleContainer {
         }
         pack.setItem(0, new ItemStack(Items.BREAD, PackRules.RATION_PIECES));
         return pack;
+    }
+
+    /** An empty one: this record of its owner's pack cannot be read, and is kept beside it. */
+    private static CompanionPack besideUnreadable(CompoundTag record) {
+        CompanionPack pack = new CompanionPack();
+        pack.setAside = Optional.of(record);
+        pack.unread = Optional.of(UnreadPack.allOfIt("set aside in the same attachment, unread"));
+        return pack;
+    }
+
+    private static CompanionPack afterADroppedRecord() {
+        CompanionPack pack = new CompanionPack();
+        pack.unread = Optional.of(UnreadPack.allOfIt("dropped: it was no compound tag"));
+        return pack;
+    }
+
+    /** What could not be read of it as its owner's file was read, once: nobody is told of it twice in one login. */
+    Optional<UnreadPack> takeWhatCouldNotBeRead() {
+        Optional<UnreadPack> untold = unread;
+        unread = Optional.empty();
+        return untold;
     }
 
     /** True if a player would wear or hold this there by the item's own rule: a helmet, or a shield in the off hand. */
@@ -146,10 +208,13 @@ final class CompanionPack extends SimpleContainer {
         }
     }
 
-    private static CompanionPack read(List<Either<ItemStackWithSlot, CompoundTag>> entries) {
+    private static CompanionPack read(List<Either<ItemStackWithSlot, CompoundTag>> entries,
+            Optional<CompoundTag> setAside) {
         CompanionPack pack = new CompanionPack();
         entries.forEach(entry -> entry.left().filter(pack::hasRoomFor).ifPresentOrElse(
                 placed -> pack.setItem(placed.slot(), placed.stack()), () -> pack.notPlaced.add(entry)));
+        pack.setAside = setAside;
+        pack.unread = UnreadPack.someItems((int) entries.stream().filter(entry -> entry.right().isPresent()).count());
         return pack;
     }
 

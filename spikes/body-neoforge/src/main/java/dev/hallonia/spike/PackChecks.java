@@ -23,6 +23,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -58,12 +60,14 @@ final class PackChecks {
     private static final int CHESTPLATE = 37;
     private static final int BOOTS = 39;
     private static final int MAIN_HAND = 40;
+    private static final int OFF_HAND = 41;
     private static final int FILLER = 42;
+    private static final String STORED_PACK = "hallonia_spike:companion_pack";
     /** The player's own 36 slots follow the pack's 45 in the screen, their hotbar last. */
     private static final int HOTBAR = 45 + 27;
     private static final Map<Integer, String> NEW_PACK = Map.of(0, "8 bread", HELMET, "1 iron_helmet",
             CHESTPLATE, "1 iron_chestplate", 38, "1 iron_leggings", BOOTS, "1 iron_boots", MAIN_HAND, "1 iron_sword",
-            41, "1 shield");
+            OFF_HAND, "1 shield");
 
     private PackChecks() {
     }
@@ -71,7 +75,8 @@ final class PackChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
                 new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
-                new OverItsDeath(held), new OverItsOwnersDeath(held), new OverARestart(held));
+                new OverItsDeath(held),
+                new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held));
     }
 
     /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
@@ -108,7 +113,11 @@ final class PackChecks {
         }
 
         void clicks(int slot, ContainerInput how) {
-            containerMenu.clicked(slot, 0, how, this);
+            clicks(slot, 0, how);
+        }
+
+        void clicks(int slot, int button, ContainerInput how) {
+            containerMenu.clicked(slot, button, how, this);
         }
 
         String cursorAfterClicking(int slot, Item item) {
@@ -122,6 +131,25 @@ final class PackChecks {
             String left = named(containerMenu.getCarried());
             containerMenu.setCarried(ItemStack.EMPTY);
             return left;
+        }
+
+        /** The game's own packets of a left drag over these slots: it starts, reaches each, and ends. */
+        String cursorAfterDragging(ItemStack stack, List<Integer> slots) {
+            containerMenu.setCarried(stack);
+            clicks(-999, AbstractContainerMenu.getQuickcraftMask(0, 0), ContainerInput.QUICK_CRAFT);
+            slots.forEach(slot ->
+                    clicks(slot, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT));
+            clicks(-999, AbstractContainerMenu.getQuickcraftMask(2, 0), ContainerInput.QUICK_CRAFT);
+            String left = named(containerMenu.getCarried());
+            containerMenu.setCarried(ItemStack.EMPTY);
+            return left;
+        }
+
+        /** As the game writes a player's file. */
+        CompoundTag saved() {
+            TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess());
+            saveWithoutId(file);
+            return file.buildResult();
         }
 
         /** How many of this item they and their companion have, the cursor counted. */
@@ -151,6 +179,7 @@ final class PackChecks {
     /** A session whose companions have packs: nothing dresses a body but its pack. */
     private abstract static class Packed extends SessionCheck {
         final UUID id = idOf(id());
+        private CompanionPacks packs;
         CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         PackPlayer player;
 
@@ -165,7 +194,7 @@ final class PackChecks {
 
         @Override
         final CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
-            CompanionPacks packs = new CompanionPacks(NAME);
+            packs = new CompanionPacks(NAME, lines::add);
             hears(EventPriority.NORMAL, PlayerInteractEvent.EntityInteract.class, packs::onRightClick);
             return session(server, new LevelGround(server), packs);
         }
@@ -199,6 +228,21 @@ final class PackChecks {
             return owner;
         }
 
+        /** A player of the same owner, as the game reads them from this file. */
+        final PackPlayer readFrom(CompoundTag file, Arena arena) {
+            PackPlayer read = new PackPlayer(arena.level, id);
+            read.load(TagValueInput.create(ProblemReporter.DISCARDING, arena.level.registryAccess(), file));
+            return read;
+        }
+
+        /** What this owner is told of what could not be read, in the two ticks after their join. */
+        final String toldOfWhatCouldNotBeRead(CheckOwner owner) {
+            int before = owner.told().size();
+            packs.tellWhatCouldNotBeRead();
+            packs.tellWhatCouldNotBeRead();
+            return owner.told().subList(before, owner.told().size()).toString();
+        }
+
         final void opens() {
             player.rightClicks(made.getLast(), InteractionHand.MAIN_HAND);
             if (!player.hasAScreen()) {
@@ -218,6 +262,22 @@ final class PackChecks {
         final String worn(EquipmentSlot slot) {
             return named(made.getLast().mannequin().getItemBySlot(slot));
         }
+    }
+
+    private static CompoundTag attachmentsIn(CompoundTag file) {
+        return file.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY);
+    }
+
+    private static CompoundTag packIn(CompoundTag file) {
+        return attachmentsIn(file).getCompoundOrEmpty(STORED_PACK);
+    }
+
+    private static CompoundTag storedItem(int slot, String id, int count) {
+        CompoundTag stored = new CompoundTag();
+        stored.putByte("Slot", (byte) slot);
+        stored.putString("id", id);
+        stored.putInt("count", count);
+        return stored;
     }
 
     private static final class OfANewCompanion extends Packed {
@@ -447,8 +507,8 @@ final class PackChecks {
             player.clicks(1, ContainerInput.SWAP);
             recordItems("the player after a shift-click and a number key", player.getInventory(),
                     Map.of(0, "1 paper"));
-            record("the cursor after a drag over two slots", cursorAfterDragging(heavy(2).copyWithCount(2)),
-                    "2 paper");
+            record("the cursor after a drag over two slots",
+                    player.cursorAfterDragging(heavy(2).copyWithCount(2), List.of(3, 4)), "2 paper");
             record("the cursor after bread", player.cursorAfterClicking(2, Items.BREAD), "nothing");
             recordItems("the pack", player.pack(), Map.of(0, "1 paper", 2, "1 bread"));
             record("told", player.told.toString(), List.of(REFUSED, REFUSED, REFUSED, REFUSED).toString());
@@ -456,21 +516,6 @@ final class PackChecks {
             player.clicks(0, ContainerInput.QUICK_MOVE);
             recordItems("the pack once the first is taken out", player.pack(), Map.of(2, "1 bread"));
             return finish(arena.level);
-        }
-
-        /** The game's own packets of a left drag over slots 3 and 4: it starts, reaches each, and ends. */
-        private String cursorAfterDragging(ItemStack stack) {
-            AbstractContainerMenu screen = player.containerMenu;
-            screen.setCarried(stack);
-            screen.clicked(-999, AbstractContainerMenu.getQuickcraftMask(0, 0), ContainerInput.QUICK_CRAFT, player);
-            for (int slot : List.of(3, 4)) {
-                screen.clicked(slot, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT,
-                        player);
-            }
-            screen.clicked(-999, AbstractContainerMenu.getQuickcraftMask(2, 0), ContainerInput.QUICK_CRAFT, player);
-            String left = named(screen.getCarried());
-            screen.setCarried(ItemStack.EMPTY);
-            return left;
         }
 
         /** Paper with 600,000 bytes on it that no compression makes smaller, the same for the same seed. */
@@ -589,7 +634,7 @@ final class PackChecks {
         public String claim() {
             return "An owner takes the bread, puts on a diamond helmet and leaves: the screen is no good any more, and"
                     + " read back from the file they have the bread and the companion the helmet, once each, with no"
-                    + " new kit; an item this game cannot read is written again as it was";
+                    + " new kit; an item this game cannot read is written again as it was, and its owner is told once";
         }
 
         @Override
@@ -605,37 +650,91 @@ final class PackChecks {
             record("the screen is still good once they left",
                     yesNo(player.containerMenu.stillValid(player)), "no");
 
-            CompoundTag file = saved(player);
-            CompoundTag unreadable = new CompoundTag();
-            unreadable.putByte("Slot", (byte) 5);
-            unreadable.putString("id", "hallonia_no_such_mod:thing");
-            unreadable.putInt("count", 3);
-            storedItems(file).add(unreadable);
+            CompoundTag file = player.saved();
+            CompoundTag unreadable = storedItem(5, "hallonia_no_such_mod:thing", 3);
+            packIn(file).getListOrEmpty("items").add(unreadable);
 
-            player = new PackPlayer(arena.level, id);
-            player.load(TagValueInput.create(ProblemReporter.DISCARDING, arena.level.registryAccess(), file));
+            player = readFrom(file, arena);
             session = session(arena.level.getServer());
-            joins(arena, id, player, 0);
+            CheckOwner owner = joins(arena, id, player, 0);
             Map<Integer, String> expected = new TreeMap<>(NEW_PACK);
             expected.remove(0);
             expected.put(HELMET, "1 diamond_helmet");
             recordItems("the pack", player.pack(), expected);
             recordItems("the player", player.getInventory(), Map.of(8, "8 bread"));
             record("on the new body's head", worn(EquipmentSlot.HEAD), "1 diamond_helmet");
-            record("the unreadable item written again", yesNo(storedItems(saved(player)).contains(unreadable)), "yes");
+            record("the unreadable item written again",
+                    yesNo(packIn(player.saved()).getListOrEmpty("items").contains(unreadable)), "yes");
+            record("told", toldOfWhatCouldNotBeRead(owner), "[I can't read 1 of the things in my pack, so I'm keeping"
+                    + " it safe but can't show it. It may come back when the server has what it was made with.]");
+            return finish(arena.level);
+        }
+    }
+
+    /** What Paper does with a record it cannot read: the old bytes set aside, no second kit. */
+    private static final class OfAnUnreadableRecord extends Packed {
+        private static final String TOLD = "[Ranger's saved pack can't be read: it is not in a form this version of the"
+                + " server knows. That isn't supported, so they came with an empty pack.]";
+
+        OfAnUnreadableRecord(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_that_cannot_be_read_is_set_aside";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner whose stored pack cannot be read gets an empty pack, no kit, and is told once; the old"
+                    + " record is written again as it was, also once a diamond is in the pack and after another login";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            CompoundTag noItems = new CompoundTag();
+            noItems.putString("things", "gone");
+            CompoundTag noList = new CompoundTag();
+            noList.putString("items", "gone");
+            ListTag entries = new ListTag();
+            entries.add(storedItem(0, "minecraft:emerald", 7));
+            entries.add(StringTag.valueOf("gone"));
+            CompoundTag noItemInTheList = new CompoundTag();
+            noItemInTheList.put("items", entries);
+            isSetAside(arena, "no items", noItems);
+            isSetAside(arena, "items that are no list", noList);
+            isSetAside(arena, "a list with a thing that is no item", noItemInTheList);
+            comesEmpty(arena, "no record but a word", StringTag.valueOf("gone"));
             return finish(arena.level);
         }
 
-        /** As the game writes a player's file. */
-        private static CompoundTag saved(PackPlayer player) {
-            TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
-            player.saveWithoutId(file);
-            return file.buildResult();
+        private void isSetAside(Arena arena, String form, CompoundTag record) {
+            PackPlayer owner = comesEmpty(arena, form, record);
+            recordUnread(form + ", saved again", owner, record);
+            owner.pack().setItem(9, new ItemStack(Items.DIAMOND));
+            PackPlayer again = readFrom(owner.saved(), arena);
+            recordItems(form + ", the pack after a diamond and another login", again.pack(), Map.of(9, "1 diamond"));
+            recordUnread(form + ", saved then", again, record);
         }
 
-        private static ListTag storedItems(CompoundTag file) {
-            return file.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY)
-                    .getCompoundOrEmpty("hallonia_spike:companion_pack").getListOrEmpty("items");
+        private PackPlayer comesEmpty(Arena arena, String form, Tag record) {
+            PackPlayer before = new PackPlayer(arena.level, id);
+            before.pack();
+            CompoundTag file = before.saved();
+            attachmentsIn(file).put(STORED_PACK, record.copy());
+            PackPlayer owner = readFrom(file, arena);
+            session = session(arena.level.getServer());
+            CheckOwner joined = joins(arena, id, owner, 0);
+            recordItems(form + ", the pack", owner.pack(), Map.of());
+            record(form + ", told", toldOfWhatCouldNotBeRead(joined), TOLD);
+            session.left(id);
+            return owner;
+        }
+
+        private void recordUnread(String what, PackPlayer owner, CompoundTag expected) {
+            Tag kept = packIn(owner.saved()).get("unreadable");
+            answers.record(fmt("%s: %s (%s)", what, kept, expected), expected.equals(kept));
         }
     }
 }

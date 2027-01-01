@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
+import dev.hallonia.spike.core.SessionLog;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -28,10 +29,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  */
 final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final String companionName;
+    private final SessionLog log;
     private final Map<UUID, OwnersPack> packs = new HashMap<>();
 
-    CompanionPacks(String companionName) {
+    CompanionPacks(String companionName, SessionLog log) {
         this.companionName = companionName;
+        this.log = log;
     }
 
     @Override
@@ -47,6 +50,20 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         if (pack != null) {
             pack.shuts();
         }
+    }
+
+    /** Each owner, once in a login. For a tick, since a tick comes after the join's welcome. */
+    void tellWhatCouldNotBeRead() {
+        packs.forEach((ownerId, pack) -> {
+            try {
+                pack.items().takeWhatCouldNotBeRead().ifPresent(unread -> {
+                    log.line(unread.forTheLog("owner " + ownerId));
+                    pack.owner.tell(unread.forItsOwner(companionName));
+                });
+            } catch (RuntimeException untold) {
+                log.trouble("an owner could not be told what of their saved pack cannot be read", untold);
+            }
+        });
     }
 
     void onRightClick(PlayerInteractEvent.EntityInteract event) {
