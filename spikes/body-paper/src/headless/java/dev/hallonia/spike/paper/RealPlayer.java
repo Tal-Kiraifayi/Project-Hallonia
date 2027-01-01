@@ -365,13 +365,14 @@ final class RealPlayer {
 
     /** A join writes usercache.json unless the server is set to write it at its stop, so it is set so meanwhile. */
     private static void withNoNameFileWritten(Runnable join) {
-        Class<?> spigot = Inside.type("org.spigotmc.SpigotConfig");
-        Object before = Inside.read(spigot, "saveUserCacheOnStopOnly");
-        Inside.write(spigot, "saveUserCacheOnStopOnly", true);
+        Object settings = Inside.read(Inside.call(
+                Inside.type("io.papermc.paper.configuration.GlobalConfiguration"), "get"), "players");
+        Object before = Inside.read(settings, "saveUserCacheOnStopOnly");
+        Inside.write(settings, "saveUserCacheOnStopOnly", true);
         try {
             join.run();
         } finally {
-            Inside.write(spigot, "saveUserCacheOnStopOnly", before);
+            Inside.write(settings, "saveUserCacheOnStopOnly", before);
         }
     }
 
