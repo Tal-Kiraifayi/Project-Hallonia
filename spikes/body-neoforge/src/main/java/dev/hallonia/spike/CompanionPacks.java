@@ -58,8 +58,10 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         }
         event.setCanceled(true);
         if (theirs.isOpen && !player.isShiftKeyDown()) {
+            CompanionPack items = theirs.items();
+            PackDoor door = new PackDoor(items, player.registryAccess(), companionName);
             player.openMenu(new SimpleMenuProvider((id, inventory, opener) ->
-                    new PackMenu(id, inventory, theirs.items(), () -> theirs.isOpen),
+                    new PackMenu(id, inventory, items, door, () -> theirs.isOpen),
                     Component.literal(PackRules.title(companionName))));
         }
     }

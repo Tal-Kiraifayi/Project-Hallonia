@@ -17,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 146 checks ran (144 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 148 checks ran (146 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
 
 **What the checks run puts back.** One check, `session_companions_id_is_not_a_players`, puts a player with no client on the server's list for part of one tick, so the game's login path writes `usercache.json` and NeoForge's own login handler writes `usernamecache.json` in `run/`. `runChecks` (so `headlessChecks` too) first keeps the bytes of each file aside inside `run/` itself, in `run/.hallonia-name-files-kept/`, or notes it as absent (`keepNameFiles`, `name_files.py`), with a token the keep makes when it runs and writes to `build/name-files-token`, and after the server has stopped, in a finalizer, so also when the run fails or hits its time limit, moves each back, or deletes it if it was absent, and removes the kept copy (`restoreNameFilesAfterRun`, which does so only for the run whose token it finds); it copies bytes and never reads or prints them. If a run is killed, the kept copy stays in that `run/` until the next `runChecks`, play start or `./gradlew restoreNameFiles`, which recovers it name by name without using up the original, since it cannot tell a killed run from one still running: the file then present is moved into a new folder `run/.hallonia-name-files-kept/replaced-1/` (then `-2`, and so on) as `<name>`, a copy of the kept file is put in `run/`, and the kept file itself goes to the same folder as `<name>.kept` (`<name>.absent` for a file that was absent). So `replaced-N` holds both what was in `run/` and the original bytes; a stop at any step of one recovery loses no byte. Run one check run at a time in a run folder: a restore or a second run started while its server is still up can lose the newer name files. Those folders are never deleted or reused by the build: they are the developer's to delete. The recovery reaches only the run folder the copy was taken in, and every keep and restore asks `requireCheckServer` first. What a play start writes is never kept or put back: there the files hold real players' names and are the server's own. The start from the built jar (`startFromBuiltJar`) needs nothing: its `run-from-jar/` folder is made fresh and removed whole. What the game saves of that player in the checks' own world (`players/data`, `players/stats` and `players/advancements`, under the check's written id, the one the game gives a player named Ranger on a server that checks no accounts) stays there, as the rest of that world does.
 
@@ -209,16 +209,16 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | none | `demo_join_search_takes_no_place_beyond_16_blocks_of_the_owner`, `demo_join_search_finds_the_only_place_16_columns_ahead_and_1_across` | No relative: the search's reach measured from where the owner stands, not from their block, is the core's, held by the core's unit tests (`NearbyCellsTest`, and `ArrivalTest`'s `aPlaceMoreThan16BlocksFromTheOwnerNowIsNotTaken`); no check here stages an owner off a block's middle. Ground beyond 16 blocks not taken is shown here from the middle of a block, by the stone 17 blocks off in `session_join_with_no_ground_within_16_blocks_waits_then_appears` |
 | `session_companion_that_keeps_failing_gets_a_new_body` | `demo_tick_part_that_keeps_throwing_gets_a_new_body`, `demo_tick_part_that_throws_after_its_new_body_is_not_reset_again` | Most of the claim, another route: here the session with a check-only owner whose question whether they sneak throws, in one check judged at the 99th, 100th, 199th, 200th and 300th throw, the new body in the iron kit; there the demo's companion whose noting of damage taken throws, in two checks, the new body with the same pack and food level. That the pose follows the owner once the throwing stops is judged here only |
 | The other seven `session_` checks: `session_leave_takes_the_body_out`, `session_sneaks_with_its_owner_and_a_dead_body_is_not_posed`, `session_second_join_leaves_one_body`, `session_throwing_owner_on_join`, `session_throwing_owner_on_tick`, `session_trouble_taking_a_companion_out`, `session_stopping_takes_its_bodies_out` (see [The join on the mod](#the-join-on-the-mod)) | none | Mod only: Paper's join and quit are asked through its demo's checks with a stand-in player, with no check of a second join, a throw, the stop or the pose by its own id |
-| `pack_worn_slots_take_what_is_worn_there`, `pack_opens_for_its_owner_alone`, `pack_of_a_new_companion` | `pack_worn_row`, `demo_right_click_screens`, `demo_fresh` | The same rules, another route: here through the game's own clicks in the open screen |
-| `pack_kept_over_its_death`, `pack_kept_over_its_owners_death`, `pack_kept_over_a_restart` | none of the same form | Mod only: Paper keeps its pack in a record of its own, with checks of its own |
+| `pack_worn_slots_take_what_is_worn_there`, `pack_puts_a_wrong_piece_right`, `pack_opens_for_its_owner_alone`, `pack_of_a_new_companion` | `pack_worn_row` (for both), `demo_right_click_screens`, `demo_fresh` | The same rules, another route: here through the game's own clicks in the open screen |
+| `pack_takes_nothing_too_heavy`, `pack_kept_over_its_death`, `pack_kept_over_its_owners_death`, `pack_kept_over_a_restart` | none of the same form | Mod only: Paper keeps its pack in a record of its own, with checks of its own |
 | `ground_chunk_loaded_only_when_full`, `ground_loads_a_chunk_when_asked`, `ground_terrain_by_dimension_name`, `owner_not_on_the_list_is_refused`, `session_tagged_mannequin_does_not_enter_unless_the_maker_added_it`, `summon_of_a_tagged_mannequin_is_refused_before_it_runs` and `mannequin_made_where_and_as_asked`, `mannequin_health_and_poses`, `mannequin_taken_out_is_gone_and_not_held` and `mannequin_below_full_is_not_in_the_world` (see [The mod's adapters](#the-mods-adapters)) | none | Mod only: they ask the mod's adapters directly. Paper's `WorldGround`, `PlayerOwner`, `MannequinBody` and `MannequinMaker` are asked through its demo's checks, never on their own |
 
 The V2 behaviours (hunger, crafting and smelting, gathering) and the rest of the demo companion are on Paper only: their checks have no counterpart here yet, and nor has the Paper spike's `phantom_hunt_goal`, which needs a scene open to the sky that this spike does not have.
 
 ## Results
 
-146 checks (144 expected to pass, 2 known gaps) since the six checks of [the pack](#the-pack) came. Hypothesis: no
-server has run the six yet. Before them:
+148 checks (146 expected to pass, 2 known gaps) since the eight checks of [the pack](#the-pack) came. Hypothesis: no
+server has run the eight yet. Before them:
 
 140 checks (138 expected to pass, 2 known gaps) since the eight checks of the second part of [the fight](#the-fight)
 came: the shield, the hunting goal and the touch of cubes. Hypothesis: no server has run the eight yet, nor
@@ -510,16 +510,24 @@ The checks are in [FightChecks.java](src/main/java/dev/hallonia/spike/FightCheck
 ### The pack
 
 The first part of the slice built last (number 5) of [the body on NeoForge](../../docs/neoforge-body-design.md).
-Hypothesis, all of it, until its server run. The layout, the words and the rules of the worn row are the core's
+Hypothesis, all of it, until its server run. Built as a draft; whether the mod saves before Epic 0's gate (NF3) is the
+owner's to confirm. The layout, the words and the rules of the worn row are the core's
 ([PackRules.java](../../core/src/main/java/dev/hallonia/spike/core/PackRules.java)), the same code as on Paper.
 [CompanionPack.java](src/main/java/dev/hallonia/spike/CompanionPack.java) holds the items,
-[PackMenu.java](src/main/java/dev/hallonia/spike/PackMenu.java) is the screen, and
+[PackMenu.java](src/main/java/dev/hallonia/spike/PackMenu.java) is the screen,
+[PackDoor.java](src/main/java/dev/hallonia/spike/PackDoor.java) says what is too heavy for it, and
 [CompanionPacks.java](src/main/java/dev/hallonia/spike/CompanionPacks.java) opens it and dresses the body.
 
 **What a player sees.** A right click on your own Ranger opens "Ranger's pack": four rows, then the worn and held
 things. What you put in the worn row Ranger wears. An armour slot takes only its own piece, either hand anything, and a
-shift-click puts a piece on if its slot is free. Nobody else's click opens it. Ranger keeps the pack over their own
-death, yours, a leave, a restart and a way through a portal. A client needs no mod.
+shift-click puts a piece on if its slot is free. Another piece put on a taken armour slot changes places with it: what
+was worn is on the cursor, and the other piece goes to its own free slot, else into the pack, else to you. Nobody
+else's click opens it. Ranger keeps the pack over their own death, yours, a leave, a restart and a way through a portal.
+A client needs no mod.
+
+**What is too heavy stays out.** As on Paper, nothing comes in that would take the whole pack over 1 MiB, each stack
+counted as its compressed bytes: its owner is told "(item) is too heavy to keep safely in the pack, so it is not taken
+in." Only boxes full of written books and the like come near. Taking out is never refused.
 
 **Where the items are.** On the owner's player, as a data attachment, which the game writes in the same file and the
 same save as their inventory. A companion never has an item that its owner's file does not.
@@ -534,9 +542,8 @@ same save as their inventory. A companion never has an item that its owner's fil
 | The owner dies, or comes out of the End | The game makes a new player, and the same pack goes over | The old player is gone in the same call |
 | A stored item cannot be read (its mod is gone) | It stays in the file as it was written, and is not shown | It is there again when the game can read it and its slot is free |
 
-**What differs from Paper.** A piece that does not belong on a taken armour slot stays on the cursor, where Paper swaps
-it and tidies up. A sneaking click opens nothing, as the request screen is on Paper only. Slot 44, Paper's hunger gauge,
-is a filler. Paper refuses what would make its record too big; here there is no such limit beyond the game's own.
+**What differs from Paper.** A sneaking click opens nothing, as the request screen is on Paper only. Slot 44, Paper's
+hunger gauge, is a filler.
 
 The checks are in [PackChecks.java](src/main/java/dev/hallonia/spike/PackChecks.java), with players on no list and the
 game's own clicks. Not staged: a real player's leave and login, and what a client draws.
@@ -546,6 +553,8 @@ game's own clicks. Not staged: a real player's leave and login, and what a clien
 | `pack_of_a_new_companion` | Not run | The kit in the worn row and 8 bread, worn by the body; the helmet taken out comes off its head, and there is one helmet in all |
 | `pack_opens_for_its_owner_alone` | Not run | Two players click one companion in the same tick: one screen, its owner's. Both then have their own open, and what each puts in is in theirs alone. The other hand and a sneaking click open nothing |
 | `pack_worn_slots_take_what_is_worn_there` | Not run | Boots refused on the helmet slot, a helmet taken; a shift-clicked chestplate goes on, a second into the pack; bread in the main hand; four kinds of click on three markers move nothing |
+| `pack_puts_a_wrong_piece_right` | Not run | Boots put on a worn helmet: the helmet on the cursor, the boots in their own slot. Dirt on a worn chestplate goes into the pack; gravel, with the pack full, to the owner |
+| `pack_takes_nothing_too_heavy` | Not run | Two things of 600,000 bytes: the first goes in, the second is refused at a click, a shift-click, a number key and a drag, told each time, and stays where it was. Bread goes in, the first comes out |
 | `pack_kept_over_its_death` | Not run | The same pack and screen, the diamond helmet on the new body, nothing lying about |
 | `pack_kept_over_its_owners_death` | Not run | The player the game makes after a death, and the one after the End, have the pack as it was |
 | `pack_kept_over_a_restart` | Not run | Saved, read back and joined again: each item once, no second kit, an unreadable item written again; the old screen no good once its owner left |

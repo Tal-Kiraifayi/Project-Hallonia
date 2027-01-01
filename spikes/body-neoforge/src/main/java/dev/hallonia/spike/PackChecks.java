@@ -10,17 +10,21 @@ import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
@@ -34,6 +38,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -65,11 +70,13 @@ final class PackChecks {
 
     static List<Check> all(HeldBodies held) {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
+                new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
                 new OverItsDeath(held), new OverItsOwnersDeath(held), new OverARestart(held));
     }
 
     /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
     private static final class PackPlayer extends FakePlayer {
+        private final List<String> told = new ArrayList<>();
         private String title = "";
 
         PackPlayer(ServerLevel level, UUID id) {
@@ -81,6 +88,11 @@ final class PackChecks {
             containerMenu = provider.createMenu(1, getInventory(), this);
             title = provider.getDisplayName().getString();
             return OptionalInt.of(1);
+        }
+
+        @Override
+        public void sendSystemMessage(Component line, boolean overlay) {
+            told.add(line.getString());
         }
 
         boolean hasAScreen() {
@@ -99,9 +111,13 @@ final class PackChecks {
             containerMenu.clicked(slot, 0, how, this);
         }
 
-        /** What one click with this stack on the cursor leaves there; the cursor is then empty again. */
         String cursorAfterClicking(int slot, Item item) {
-            containerMenu.setCarried(new ItemStack(item));
+            return cursorAfterClicking(slot, new ItemStack(item));
+        }
+
+        /** What one click with this stack on the cursor leaves there; the cursor is then empty again. */
+        String cursorAfterClicking(int slot, ItemStack stack) {
+            containerMenu.setCarried(stack);
             clicks(slot, ContainerInput.PICKUP);
             String left = named(containerMenu.getCarried());
             containerMenu.setCarried(ItemStack.EMPTY);
@@ -165,6 +181,15 @@ final class PackChecks {
             session = session(arena.level.getServer());
             player = new PackPlayer(arena.level, id);
             return joins(arena, id, player, 0);
+        }
+
+        /** As {@link #joins(Arena)}, with nothing in the pack, and its screen open. */
+        final void opensAnEmptyPack(Arena arena) {
+            session = session(arena.level.getServer());
+            player = new PackPlayer(arena.level, id);
+            player.pack().clearContent();
+            joins(arena, id, player, 0);
+            opens();
         }
 
         final CheckOwner joins(Arena arena, UUID who, PackPlayer as, double dz) {
@@ -312,11 +337,7 @@ final class PackChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            session = session(arena.level.getServer());
-            player = new PackPlayer(arena.level, id);
-            player.pack().clearContent();
-            joins(arena, id, player, 0);
-            opens();
+            opensAnEmptyPack(arena);
             if (!answers.staged()) {
                 return finish(arena.level);
             }
@@ -347,6 +368,120 @@ final class PackChecks {
                     CHESTPLATE, "1 iron_chestplate", MAIN_HAND, "1 bread"));
             recordItems("the player at the end", player.getInventory(), Map.of());
             return finish(arena.level);
+        }
+    }
+
+    /** Paper's rule for a taken slot: {@code CompanionPack.tidy} there, and its check {@code pack_worn_row}. */
+    private static final class PutsAWrongPieceRight extends Packed {
+        PutsAWrongPieceRight(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_puts_a_wrong_piece_right";
+        }
+
+        @Override
+        public String claim() {
+            return "Boots put on a worn helmet take its place on the cursor and go to their own free slot; dirt put on"
+                    + " a worn chestplate goes into the pack, and to its owner if the pack is full; nothing is lost";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            opensAnEmptyPack(arena);
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            CompanionPack pack = player.pack();
+            pack.setItem(HELMET, new ItemStack(Items.IRON_HELMET));
+            pack.setItem(CHESTPLATE, new ItemStack(Items.IRON_CHESTPLATE));
+            record("the cursor after boots on a worn helmet",
+                    player.cursorAfterClicking(HELMET, Items.IRON_BOOTS), "1 iron_helmet");
+            record("the cursor after dirt on a worn chestplate",
+                    player.cursorAfterClicking(CHESTPLATE, Items.DIRT), "1 iron_chestplate");
+            recordItems("the pack", pack, Map.of(0, "1 dirt", BOOTS, "1 iron_boots"));
+            for (int slot = 0; slot < HELMET; slot++) {
+                pack.setItem(slot, new ItemStack(Items.IRON_SWORD));
+            }
+            record("the cursor after gravel on worn boots, the pack full",
+                    player.cursorAfterClicking(BOOTS, Items.GRAVEL), "1 iron_boots");
+            record("in the boots slot then", named(pack.getItem(BOOTS)), "nothing");
+            recordItems("the player then", player.getInventory(), Map.of(0, "1 gravel"));
+            return finish(arena.level);
+        }
+    }
+
+    /** The bound is Paper's: 1,048,576 bytes for the whole pack, each stack counted as its compressed bytes. */
+    private static final class TakesNothingTooHeavy extends Packed {
+        private static final String REFUSED =
+                "paper is too heavy to keep safely in the pack, so it is not taken in.";
+
+        TakesNothingTooHeavy(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_takes_nothing_too_heavy";
+        }
+
+        @Override
+        public String claim() {
+            return "Of two things of 600,000 bytes each the pack takes one; the second is refused at a click, a"
+                    + " shift-click, a number key and a drag, each told to its owner, and stays where it was; bread"
+                    + " still goes in, and the first comes out";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            opensAnEmptyPack(arena);
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            record("the cursor after the first", player.cursorAfterClicking(0, heavy(1)), "nothing");
+            record("the cursor after the second", player.cursorAfterClicking(1, heavy(2)), "1 paper");
+            player.getInventory().setItem(0, heavy(2));
+            player.clicks(HOTBAR, ContainerInput.QUICK_MOVE);
+            player.clicks(1, ContainerInput.SWAP);
+            recordItems("the player after a shift-click and a number key", player.getInventory(),
+                    Map.of(0, "1 paper"));
+            record("the cursor after a drag over two slots", cursorAfterDragging(heavy(2).copyWithCount(2)),
+                    "2 paper");
+            record("the cursor after bread", player.cursorAfterClicking(2, Items.BREAD), "nothing");
+            recordItems("the pack", player.pack(), Map.of(0, "1 paper", 2, "1 bread"));
+            record("told", player.told.toString(), List.of(REFUSED, REFUSED, REFUSED, REFUSED).toString());
+            player.getInventory().clearContent();
+            player.clicks(0, ContainerInput.QUICK_MOVE);
+            recordItems("the pack once the first is taken out", player.pack(), Map.of(2, "1 bread"));
+            return finish(arena.level);
+        }
+
+        /** The game's own packets of a left drag over slots 3 and 4: it starts, reaches each, and ends. */
+        private String cursorAfterDragging(ItemStack stack) {
+            AbstractContainerMenu screen = player.containerMenu;
+            screen.setCarried(stack);
+            screen.clicked(-999, AbstractContainerMenu.getQuickcraftMask(0, 0), ContainerInput.QUICK_CRAFT, player);
+            for (int slot : List.of(3, 4)) {
+                screen.clicked(slot, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT,
+                        player);
+            }
+            screen.clicked(-999, AbstractContainerMenu.getQuickcraftMask(2, 0), ContainerInput.QUICK_CRAFT, player);
+            String left = named(screen.getCarried());
+            screen.setCarried(ItemStack.EMPTY);
+            return left;
+        }
+
+        /** Paper with 600,000 bytes on it that no compression makes smaller, the same for the same seed. */
+        private static ItemStack heavy(long seed) {
+            byte[] noise = new byte[600_000];
+            new Random(seed).nextBytes(noise);
+            CompoundTag written = new CompoundTag();
+            written.putByteArray("noise", noise);
+            ItemStack paper = new ItemStack(Items.PAPER);
+            paper.set(DataComponents.CUSTOM_DATA, CustomData.of(written));
+            return paper;
         }
     }
 

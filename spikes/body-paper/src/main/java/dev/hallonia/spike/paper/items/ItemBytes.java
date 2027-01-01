@@ -10,8 +10,6 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper item-bytes: ItemStack.serializeAsBytes and ItemStack.deserializeBytes (the game's own data fixers
  *     upgrade older bytes). Tested only by the record checks; not played.
- * @platform.neoforge item-bytes: Our own upgrade of the items, since NeoForge runs no data fixers on a mod's data.
- *     Not built.
  */
 public final class ItemBytes {
     private ItemBytes() {

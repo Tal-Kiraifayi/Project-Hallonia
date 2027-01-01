@@ -7,6 +7,9 @@ import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.PackRules.Worn;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.SimpleContainer;
@@ -73,6 +76,74 @@ final class CompanionPack extends SimpleContainer {
             case MAIN_HAND -> EquipmentSlot.MAINHAND;
             case OFF_HAND -> EquipmentSlot.OFFHAND;
         };
+    }
+
+    /** The stacks in its slots, the pack's own and not copies. */
+    List<ItemStack> filled() {
+        return getItems().stream().filter(stack -> !stack.isEmpty()).toList();
+    }
+
+    /** What the stored items that have no slot cost, by what a stack costs and what one costs that cannot be read. */
+    long costOfWhatIsNotPlaced(ToLongFunction<ItemStack> ofAStack, ToLongFunction<CompoundTag> unreadable) {
+        return notPlaced.stream().mapToLong(entry -> entry.map(placed -> ofAStack.applyAsLong(placed.stack()),
+                unreadable::applyAsLong)).sum();
+    }
+
+    /** Its slots with copies of their stacks, to try a move on. */
+    CompanionPack copy() {
+        CompanionPack copy = new CompanionPack();
+        for (int slot = 0; slot < getContainerSize(); slot++) {
+            copy.setItem(slot, getItem(slot).copy());
+        }
+        return copy;
+    }
+
+    /**
+     * Takes in what it has room for, as a shift-click does: a thing that is worn goes on if its own slot is free, and
+     * the rest fills up its like, then a free carried slot. What is left stays in {@code stack}.
+     */
+    void takeIn(ItemStack stack) {
+        takeIn(stack, PackRules.CARRIED_SLOTS.size());
+    }
+
+    /**
+     * Puts right what was swapped into an armour slot it is not made for, as Paper's pack does: it goes to its own
+     * free slot, else into the carried rows. What has no room there goes to {@code noRoom}, whose it is from then on.
+     */
+    void putRight(Consumer<ItemStack> noRoom) {
+        for (Worn worn : Worn.values()) {
+            ItemStack stack = getItem(worn.index());
+            if (stack.isEmpty() || worn.accepts(isMadeFor(worn, stack))) {
+                continue;
+            }
+            takeIn(stack, PackRules.STORAGE_SLOTS);
+            setItem(worn.index(), ItemStack.EMPTY);
+            if (!stack.isEmpty()) {
+                noRoom.accept(stack);
+            }
+        }
+    }
+
+    private void takeIn(ItemStack stack, int slotsFilledUp) {
+        Optional<Worn> own = PackRules.wornByAShiftClick(worn -> isMadeFor(worn, stack),
+                worn -> getItem(worn.index()).isEmpty());
+        if (own.isPresent()) {
+            setItem(own.get().index(), stack.copyAndClear());
+            return;
+        }
+        for (int slot = 0; slot < slotsFilledUp; slot++) {
+            ItemStack there = getItem(slot);
+            if (ItemStack.isSameItemSameComponents(there, stack)) {
+                int moved = Math.min(stack.getCount(), Math.max(0, getMaxStackSize(there) - there.getCount()));
+                there.grow(moved);
+                stack.shrink(moved);
+            }
+        }
+        for (int slot = 0; slot < PackRules.STORAGE_SLOTS && !stack.isEmpty(); slot++) {
+            if (getItem(slot).isEmpty()) {
+                setItem(slot, stack.split(getMaxStackSize(stack)));
+            }
+        }
     }
 
     private static CompanionPack read(List<Either<ItemStackWithSlot, CompoundTag>> entries) {
