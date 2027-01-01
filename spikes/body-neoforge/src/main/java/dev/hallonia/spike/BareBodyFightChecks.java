@@ -5,6 +5,7 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.Aim;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -19,12 +20,15 @@ import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 
 /**
  * What the game and the mod's adapters do to a companion's body in a fight, on a mannequin with no companion behind it:
  * the shield, the touch of cubes, and a monster that hunts it. The names, scenes and bounds are the Paper plugin's but
- * for {@code shield_stays_up_against_an_axe}, which is the mod's own.
+ * for {@code shield_stays_up_against_an_axe} and {@code fight_a_listener_that_throws_at_a_touch_is_told_once}, which
+ * are the mod's own.
  *
  * @platform.neoforge mob-spawn-route: EntityType#spawn with EntitySpawnReason.NATURAL runs Mob#finalizeSpawn and adds
  *     the mob with its passengers; MobHunting hears each in EntityJoinLevelEvent. Not run yet: Hypothesis
@@ -40,7 +44,8 @@ final class BareBodyFightChecks {
 
     static List<Check> all(HeldBodies held) {
         return List.of(new ShieldAlone(held), new ShieldAgainstAnAxe(held), new ShieldAgainstZombie(held),
-                new SlimeTouch(held), new SulfurCubeTouch(held), new SpawnedZombieGoesForIt(held));
+                new SlimeTouch(held), new SulfurCubeTouch(held), new ListenerThrowsAtATouch(held),
+                new SpawnedZombieGoesForIt(held));
     }
 
     /** A mannequin of the check's own, tagged once it is in the level: the entry rule refuses a tagged one. */
@@ -78,6 +83,11 @@ final class BareBodyFightChecks {
 
     private static boolean touches(AbstractCubeMob cube, Mannequin body) {
         return cube.getBoundingBox().inflate(0.1).intersects(body.getBoundingBox());
+    }
+
+    /** Half a block to one side of the body, where it overlaps it; bodies that overlap push each other apart. */
+    private static void putAgainst(AbstractCubeMob cube, Mannequin body, double side) {
+        cube.setPos(body.getX() + side, body.getY(), body.getZ());
     }
 
     /** The game's own block, with no rule of the mod's. On Paper this is a known gap, which a rule of ours fills. */
@@ -254,7 +264,10 @@ final class BareBodyFightChecks {
         }
     }
 
-    /** A slime's touch: first what the game alone does to a mannequin, then with the touch rule. */
+    /**
+     * A slime's touch: first what the game alone does to a mannequin, then with the touch rule. The slime is put
+     * against the body for both, so that it touches; its AI is on, as the game has a slime with its AI off hurt nobody.
+     */
     private static final class SlimeTouch extends SessionCheck {
         private static final int TICKS_WITHOUT_RULE = 200;
         private Mannequin body;
@@ -272,27 +285,29 @@ final class BareBodyFightChecks {
 
         @Override
         public String claim() {
-            return "A slime that reaches a mannequin does it no harm by itself in 200 ticks; with the mod's touch rule"
+            return "A slime that touches a mannequin does it no harm by itself in 200 ticks; with the mod's touch rule"
                     + " its touch deals damage";
         }
 
         @Override
         public int timeoutTicks() {
-            return 500;
+            return TICKS_WITHOUT_RULE + 20;
         }
 
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
                 body = body(arena, 0, 0);
-                slime = arena.mob(EntityTypes.SLIME, 3, 0);
+                slime = arena.mob(EntityTypes.SLIME, 0.5, 0);
                 slime.setSize(2, true);
+                putAgainst(slime, body, 0.5);
                 HuntCompanionGoal.attachTo(slime, lines::add);
             }
             if (tick <= TICKS_WITHOUT_RULE) {
                 touchingTicks += touches(slime, body) ? 1 : 0;
                 return isHurt(body) ? judged(arena, tick) : null;
             }
+            putAgainst(slime, body, 0.5);
             CubeMobTouch.tick(body, new Contained(lines::add));
             return isHurt(body) ? judged(arena, tick) : null;
         }
@@ -311,7 +326,7 @@ final class BareBodyFightChecks {
         }
     }
 
-    /** Known issue HAL-DEF-40: half inside the body with its AI off, the cube touches from the first tick. */
+    /** Known issue HAL-DEF-40: the cube is put back half inside the body on every tick, so that it touches. */
     private static final class SulfurCubeTouch extends SessionCheck {
         private static final int WATCH = 20;
         /** As large as the game makes them; the rule takes a cube of size 1 for harmless whatever its kind. */
@@ -348,19 +363,129 @@ final class BareBodyFightChecks {
                 cube.setSize(LARGEST, true);
                 cube.setNoAi(true);
             }
+            putAgainst(cube, body, 0.5);
             touchingTicks += touches(cube, body) && cube.hasLineOfSight(body) ? 1 : 0;
             CubeMobTouch.tick(body, new Contained(lines::add));
             if (tick < WATCH) {
                 return null;
             }
-            if (touchingTicks == 0 || cube.getSize() != LARGEST) {
-                answers.cannotStage(fmt("a cube of size %d touched in %d ticks", cube.getSize(), touchingTicks));
+            if (touchingTicks != WATCH || cube.getSize() != LARGEST) {
+                answers.cannotStage(fmt("a cube of size %d touched in %d of %d ticks", cube.getSize(), touchingTicks,
+                        WATCH));
             }
-            answers.note(fmt("touched in %d of %d ticks, has an attack damage %s", touchingTicks, WATCH,
+            answers.note(fmt("has an attack damage %s",
                     yesNo(cube.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE))));
             answers.record(fmt("thrown, by the log: %s (nothing)", lines), lines.isEmpty());
             answers.record(fmt("health %.1f (20.0)", body.getHealth()), !isHurt(body));
             return finish(arena.level);
+        }
+    }
+
+    /**
+     * The mod's own, on two bodies. Two magma cubes touch the first, and a listener throws at every hit of one of them
+     * while the other's land. One cube touches the second, and a listener throws at the knockback of its hits: by
+     * then the game has begun the moment of invulnerability, so it refuses the cube's touches until the next one that throws.
+     */
+    private static final class ListenerThrowsAtATouch extends SessionCheck {
+        private static final String THREW = "something threw at a cube's touch";
+        private static final int WATCH = 30;
+        private final List<String> firstLog = new ArrayList<>();
+        private final List<String> secondLog = new ArrayList<>();
+        private Mannequin first;
+        private Mannequin second;
+        private AbstractCubeMob thrownAt;
+        private AbstractCubeMob other;
+        private AbstractCubeMob alone;
+        private Contained atFirst;
+        private Contained atSecond;
+        private int threwAtFirst;
+        private int landed;
+        private int threwAtSecond;
+
+        ListenerThrowsAtATouch(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "fight_a_listener_that_throws_at_a_touch_is_told_once";
+        }
+
+        @Override
+        public String claim() {
+            return "A listener that goes on throwing at a magma cube's touches has one line in the log in 30 ticks,"
+                    + " while another cube's touches land, and while the game refuses the cube's own between two throws";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return WATCH + 10;
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            if (tick == 1) {
+                put(arena);
+                listen();
+            }
+            putAgainst(thrownAt, first, 0.5);
+            putAgainst(other, first, -0.5);
+            putAgainst(alone, second, 0.5);
+            CubeMobTouch.tick(first, atFirst);
+            CubeMobTouch.tick(second, atSecond);
+            if (tick < WATCH) {
+                return null;
+            }
+            if (threwAtFirst < 2 || landed < 2 || threwAtSecond < 2) {
+                answers.cannotStage(fmt("threw %d times beside %d touches that landed, and %d times at the cube alone (2"
+                        + " of each)", threwAtFirst, landed, threwAtSecond));
+            }
+            answers.record(fmt("beside another cube: threw %d times, lines of it in the log %d (1)", threwAtFirst,
+                    told(firstLog)), told(firstLog) == 1);
+            answers.record(fmt("refused between its hits: threw %d times, lines of it in the log %d (1)", threwAtSecond,
+                    told(secondLog)), told(secondLog) == 1);
+            return finish(arena.level);
+        }
+
+        private static long told(List<String> log) {
+            return log.stream().filter(line -> line.contains(THREW)).count();
+        }
+
+        private void put(Arena arena) {
+            first = body(arena, 0, 0);
+            second = body(arena, 0, 3);
+            thrownAt = magmaCube(arena, 0.5, 0);
+            other = magmaCube(arena, -0.5, 0);
+            alone = magmaCube(arena, 0.5, 3);
+            atFirst = new Contained(firstLog::add);
+            atSecond = new Contained(secondLog::add);
+        }
+
+        private void listen() {
+            hears(EventPriority.NORMAL, LivingIncomingDamageEvent.class, event -> {
+                if (event.getEntity() == first && event.getSource().getEntity() == thrownAt) {
+                    threwAtFirst++;
+                    throw new IllegalStateException("staged by the check");
+                }
+            });
+            hears(EventPriority.NORMAL, LivingDamageEvent.Post.class, event -> {
+                if (event.getEntity() == first && event.getSource().getEntity() == other) {
+                    landed++;
+                }
+            });
+            hears(EventPriority.NORMAL, LivingKnockBackEvent.class, event -> {
+                if (event.getEntity() == second) {
+                    threwAtSecond++;
+                    throw new IllegalStateException("staged by the check");
+                }
+            });
+        }
+
+        private AbstractCubeMob magmaCube(Arena arena, double dx, double dz) {
+            AbstractCubeMob cube = arena.mob(EntityTypes.MAGMA_CUBE, dx, dz);
+            cube.setSize(2, true);
+            cube.setNoAi(true);
+            return cube;
         }
     }
 

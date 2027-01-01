@@ -111,7 +111,7 @@ record LevelFoe(Mob mob, Mannequin body, OwnerSeat<ModOwner> seat, Contained con
      */
     @Override
     public void takeHit(double damage) {
-        contained.run("a companion's hit", () -> mob.hurtServer((ServerLevel) mob.level(),
+        contained.hit("a companion's hit", mob, () -> mob.hurtServer((ServerLevel) mob.level(),
                 body.damageSources().mobAttack(body), (float) damage));
     }
 }

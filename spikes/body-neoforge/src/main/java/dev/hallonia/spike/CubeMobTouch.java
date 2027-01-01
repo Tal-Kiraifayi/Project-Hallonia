@@ -13,8 +13,9 @@ import net.minecraft.world.phys.AABB;
  * body and can see it makes its own melee attack. The body's ordinary moment of invulnerability after a hit sets the
  * pace, as it does for a player.
  *
- * <p>Only a cube with an attack damage is asked to attack: the sulfur cube has none, as its touch is harmless in the
- * game, and its attack would throw for want of it (HAL-DEF-40). Asked by the attribute and not by the kind, as that is
+ * <p>Only a cube with an attack damage is asked to attack: the sulfur cube has none, as it has no melee touch,
+ * and its attack would throw for want of it (HAL-DEF-40). One that holds a hot block hurts whatever it pushes, by a
+ * rule of the game's own that is not ours to give. Asked by the attribute and not by the kind, as that is
  * what the attack reads, so a harmless cube that another mod or a later version adds is left alone too.
  *
  * @platform.neoforge slime-touch: The cube attacks through its own Mob#doHurtTarget(ServerLevel, Entity), what Paper's
@@ -30,7 +31,7 @@ final class CubeMobTouch {
         if (body.level() instanceof ServerLevel level) {
             AABB near = body.getBoundingBox().inflate(CubeTouch.SEARCH);
             level.getEntitiesOfClass(AbstractCubeMob.class, near, cube -> hurtsByTouch(cube, body))
-                    .forEach(cube -> contained.run("a cube's touch", () -> cube.doHurtTarget(level, body)));
+                    .forEach(cube -> contained.hit("a cube's touch", cube, () -> cube.doHurtTarget(level, body)));
         }
     }
 
