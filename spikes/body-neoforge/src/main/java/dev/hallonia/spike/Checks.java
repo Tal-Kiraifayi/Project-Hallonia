@@ -129,6 +129,9 @@ final class Checks {
         checks.addAll(CommandChecks.all(held));
         // Armour from a dispenser, each in its own arena, last for the same reason (HAL-DEF-42).
         checks.addAll(DispenserChecks.all(held));
+        // The phantom, in an arena open to the sky, last so that no arena before it moves (#204).
+        checks.add(new TargetGoal("phantom_hunt_goal", EntityTypes.PHANTOM, 5, null,
+                HuntScene.OPEN_SKY_PHANTOM_IN_A_PUMPKIN));
         return List.copyOf(checks);
     }
 
@@ -250,6 +253,40 @@ final class Checks {
          * @platform.neoforge vex-bound-origin: Vex#setBoundOrigin(BlockPos), as Evoker.EvokerSummonSpellGoal calls it.
          *     Tested.
          */
+        /**
+         * The phantom's scene, as on Paper: no roof, the air cleared 48 blocks up ({@link Arena#openToTheSky}), and the
+         * phantom wearing a carved pumpkin. From the game's 26.3 source:
+         * <ul>
+         *   <li>A phantom with a target circles round a point 20 to 39 blocks above it
+         *       (Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget), so a roof would stand in its way; and the
+         *       game's TargetingConditions ask for a line of sight, so a phantom outside a roofed room never has a
+         *       target.
+         *   <li>By day it burns, and being hurt ends its swoop (PhantomSweepAttackGoal: wasHurtRecently). Anything in
+         *       the head slot shields a mob that burns in daylight (Mob#burnUndead, sunProtectionSlot is HEAD). So the
+         *       world's time of day is left alone, and the scene is the same by day and by night.
+         *   <li>The added target goal is the game's NearestAttackableTargetGoal, which gives the target up once the
+         *       mob is over its follow range (16) away (TargetGoal#canContinueToUse). So the phantom starts 8 blocks
+         *       up and 5 across, 9.4 blocks from the mannequin: above the roof's height, and with 6 blocks to spare
+         *       for the few ticks before its first swoop (Paper's 13 up leaves 2). Hallonia's own choice of scene.
+         *   <li>It is made with EntitySpawnReason.COMMAND, as every mob here, so the game's finalizeSpawn does not run;
+         *       its circle goal sets the anchor point the first time it picks a point.
+         * </ul>
+         *
+         * @platform.neoforge phantom-scene: Arena#openToTheSky (blocks set without updates, put back by
+         *     Arena#cleanup) and EquipmentSlot.HEAD. Hypothesis: written, not run on a server.
+         */
+        OPEN_SKY_PHANTOM_IN_A_PUMPKIN {
+            @Override
+            void beforeSpawn(Arena arena) {
+                arena.openToTheSky();
+            }
+
+            @Override
+            void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
+                mob.snapTo(mob.getX(), mob.getY() + PHANTOM_START_UP, mob.getZ(), mob.getYRot(), 0.0F);
+                mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
+            }
+        },
         CLOSED_ROOM_ROUND_MANNEQUIN {
             @Override
             void afterSpawn(Arena arena, Mannequin mannequin, Mob mob) {
@@ -274,6 +311,8 @@ final class Checks {
         private static final int VEX_PICK_Y = 5;
         /** The mannequin stands in the block over the floor, the vex's bound origin. */
         private static final int MANNEQUIN_DY = 1;
+        /** How far above the floor the phantom starts (see {@link #OPEN_SKY_PHANTOM_IN_A_PUMPKIN}). */
+        private static final int PHANTOM_START_UP = 8;
 
         /** Sets what goes in before the mannequin and the mob are placed. */
         void beforeSpawn(Arena arena) {
@@ -360,6 +399,12 @@ final class Checks {
          * proof. The latest first charge in those runs was tick 280.
          */
         private static final int VEX_LIMIT = 2000;
+        /**
+         * The phantom's limit for its first hit, Paper's number, taken as it is: there a first swoop that missed was
+         * made good by about tick 505 (docs/epic-0-server-cost-and-mobs-results.md). Not measured on the mod:
+         * Hypothesis.
+         */
+        private static final int PHANTOM_LIMIT = 600;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
         private static final int WATCH_AFTER_ATTACK = 100;
         private final String id;
@@ -400,7 +445,10 @@ final class Checks {
 
         @Override
         public int timeoutTicks() {
-            return type == EntityTypes.VEX ? VEX_LIMIT : LIMIT;
+            if (type == EntityTypes.VEX) {
+                return VEX_LIMIT;
+            }
+            return type == EntityTypes.PHANTOM ? PHANTOM_LIMIT : LIMIT;
         }
 
         @Override

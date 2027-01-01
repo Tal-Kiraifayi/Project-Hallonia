@@ -1,7 +1,9 @@
 package dev.hallonia.spike;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -28,10 +30,19 @@ final class Arena {
     static final int ROOF_DY = 5;
     private static final int SPACING = 96;
     private static final int CENTER_Z = 8;
+    /**
+     * How far up an arena open to the sky is cleared, as in the Paper spike. A phantom with a target circles round a
+     * point 20 to 39 blocks above it (26.3 source: Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget, above(20 +
+     * nextInt(20))), and its circle goes up to 1 block higher still (PhantomCircleAroundAnchorGoal: -4 + height, height
+     * up to 5). 48 clears all of that.
+     */
+    static final int OPEN_SKY_DY = 48;
 
     final ServerLevel level;
     private final int centerX;
     private final List<Entity> spawned = new ArrayList<>();
+    /** Every block a scene changed, as it was before the first change, so that {@link #cleanup} puts it back. */
+    private final Map<BlockPos, BlockState> changedByAScene = new LinkedHashMap<>();
 
     Arena(ServerLevel level, int index) {
         this.level = level;
@@ -67,6 +78,22 @@ final class Arena {
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
             for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
                 block(dx, 0, dz, state);
+            }
+        }
+    }
+
+    /**
+     * Takes the roof away and clears the air above the floor up to {@link #OPEN_SKY_DY}, so the arena is under open
+     * sky. Only this arena's own columns change, and {@link #cleanup} puts them back as they were.
+     */
+    void openToTheSky() {
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                for (int dy = ROOF_DY; dy <= OPEN_SKY_DY; dy++) {
+                    BlockPos pos = pos(dx, dy, dz);
+                    changedByAScene.putIfAbsent(pos, level.getBlockState(pos));
+                    blockWithoutUpdates(pos, Blocks.AIR.defaultBlockState());
+                }
             }
         }
     }
@@ -132,9 +159,12 @@ final class Arena {
         spawned.add(entity);
     }
 
+    /** Takes the entities out and puts back every block {@link #openToTheSky} changed, whatever the check's outcome. */
     void cleanup() {
         spawned.forEach(Entity::discard);
         spawned.clear();
+        changedByAScene.forEach(this::blockWithoutUpdates);
+        changedByAScene.clear();
     }
 
     private <T extends Entity> T place(EntityType<T> type, double dx, double dz, float yaw) {
