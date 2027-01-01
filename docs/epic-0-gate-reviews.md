@@ -23,7 +23,7 @@ Paths are shortened: **core** is `core/src/main/java/dev/hallonia/spike/core/`, 
 | S0.2.5 / 4 | The decision log holds no secret, and only the player text the contract lists | **Met**, with one remark (TD-42) |
 | S0.4.4 / 7 | Ports in plain types on both platforms, rule classes in the core with tests, against ruled lists | **Partly**: the code and the lists are there; the lists of the later moves were written after them, not ruled at their reading, and three ports are implemented on the mod only (TD-44) |
 | S0.4.4 / 8 | No companion rule exists on both sides; a difference is in an adapter and tagged | **Not met**: of 21 things written on both sides, 11 are companion rules and 5 are so in part; the other 5 are an adapter's facts (TD-29, TD-43). The tags are complete |
-| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, with no question recorded; and one change, of checks, has no jar comparison (TD-44) |
+| S0.4.4 / 10 | Nothing on the list of the story's section 6 has changed | **Partly**: one task name changed its meaning in a change of this story, with no question recorded; and of the 78 later changes of the core, 58 have no jar comparison (TD-44) |
 | S0.4.4 / 2 | The Paper jar holds the same files as before the first change, the version stamp apart | **Met**, with one remark: the change's own new check is in the jar |
 | S0.4.4 / 3 | The Paper `check` runs the core's tests exactly once, and a failing core test fails it | **Met** |
 
@@ -177,17 +177,20 @@ change.
   found was reworded for issue #59. `/companion` got `follow` and `hold` on the mod, as its stories ask.
 - **Missing 1: the question before #246.** Section 6 says a change that needs something on the list changed "stops and
   asks". The pull request tells of the change; no question or answer is recorded.
-- **The jar's file list in each later change: done but for one.** #228 recorded its own, by class. For 23 later
-  changes it was made afterwards, with #216's, and every difference is named: the
-  [jar comparisons](epic-0-gate-jar-comparisons.md). Each was traced to a source the change touched, or to one it uses.
-- **Missing 2: that list for #240** (`7656d709`), a part of S0.4.1 (issue #209). It changed Paper's checks, which were
-  in the jar then, and comments in `BlockTerrain`. Both earlier readings of this page overlooked it. The changes
-  looked for are those that name issue #209 or a story of S0.4 in their pull request and touch the core, the plugin or
-  its checks.
+- **The jar's file list in each later change: done for 20 of the 78 that touched the core** up to `8133743c`. #228
+  recorded its own, by class; for 19 it was made afterwards, and for #216, #242, #252, #302 and #308 too. There every
+  difference is named, and traced to a source the change touched or to one it uses: the [jar
+  comparisons](epic-0-gate-jar-comparisons.md).
+- **Missing 2: that list for the other 58.** Which they are, one line each: [the
+  list](epic-0-gate-jar-comparisons.md#which-changes-of-the-core-are-compared). The criterion says "in each later
+  change" and not whose. Eight of them (#273, #284, #290, #291, #300, #303, #310, #312) changed the session, the body's
+  presence or, #284, the lines of a refused summon, much as some of the compared ones did; most of the rest
+  are other work's. #240, a part of S0.4.1 that changed checks and comments only, has none either.
+  Earlier readings of this page named too few.
 - **Section 6 is level with the code:** its table says what has changed since the story's base, by which change, and
   what is on record about it.
-- **To close it:** the comparison for #240, and the owner's word on `runServer`, as its change can't be asked about
-  beforehand any more.
+- **To close it:** the missing comparisons, or the owner's word on which changes the criterion means; and the owner's
+  word on `runServer`, as its change can't be asked about beforehand any more.
 - **Remark:** two classes got new names as they moved from the mod to the core in #261: `DemoMode` is
   `CompanionSession` and `DemoCompanion` is `SessionCompanion`. Section 6 keeps the names of moved classes of the
   plugin's jar; these were the mod's.
@@ -255,7 +258,9 @@ differ, `plugin.yml` in its version stamp alone (`unzip -p <jar> plugin.yml` on 
 explain. Record the whole output with both commits.
 
 **For criterion 10,** do the same for a later change, its merge against that merge's first parent. Still to do:
-`7656d709` (#240). From #510 on the jar is `hallonia.jar`. Name every difference in the record.
+`7656d709` (#240) and those with "No" in [the
+list](epic-0-gate-jar-comparisons.md#which-changes-of-the-core-are-compared). From #510 on the jar is `hallonia.jar`.
+Name every difference in the record.
 
 ### A failing core test fails the Paper check
 

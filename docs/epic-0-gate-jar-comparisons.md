@@ -83,10 +83,106 @@ Unexplained differences: none.
 
 | Change | Class | Reason, from `javap -c` |
 |---|---|---|
-| #230 | `paper/Workload` | Bytecode identical. Only the constant pool differs: it holds a reference to `Owner`, whose source changed |
+| #230 | `paper/Workload` | Bytecode identical. Only the constant pool differs: the method reference `owner::tell` names the core's `Owner` where it named `paper.Owner`, as `tell` moved there (read in both class files) |
 | #408 | `paper/GatherChecks$StraightWayReadsNoUnloadedChunk` | Two calls to `TreeDrops.isSolidButForLeaves` take `core.Terrain` instead of `paper.BlockTerrain` |
 | #537 | `paper/CompanionOrders` | `Stance$Order` moved from `paper.companion` to `core` |
 | #537 | `paper/CompanionSnapshot` | The same move of `Stance$Order` |
+
+## Which changes of the core are compared
+
+Criterion 10 asks for the comparison "in each later change" and does not say whose. So this lists every change of
+`core/src/main` on `main` from the one after #216 to `8133743c`: 78 in all. **20 are compared,** #228 by the list in
+its own pull request. **58 are not.** Some of them are of the same kind as ones that were compared: #273, #284, #290,
+#291, #300, #303, #310 and #312 changed the session, the body's
+presence or the lines of a refused summon (#284), as #261, #266, #301 and #311 changed the first two.
+
+The text is the pull request's title. "Files" counts the files of `core/src/main` it touched. #395 and #408 each
+joined several pull requests.
+
+| Change | Merge | Files | What it is | Compared |
+|---|---|---|---|---|
+| #222 | 413a4f99 | 1 | Gathering: walk round to a drop the straight way cannot reach | No |
+| #223 | b82f76cc | 1 | Text a player reads: counts of one and the line while away | No |
+| #228 | d31147ac | 8 | Core: the standing-place rules move into the core, behind ports | By its own pull request |
+| #230 | 2e0e3339 | 12 | Core: arrival, the join lines, the kept place, the pose and the body's presence | Yes |
+| #246 | 7ecc8950 | 1 | Mod: the adapters behind the core's ports, a play start, and their checks | Yes |
+| #254 | e8365e39 | 1 | Mod: a companion's body enters a level only when the mod added it | Yes |
+| #256 | aaf8df55 | 2 | Mod: a companion for each player who joins the play start, and their leave | Yes |
+| #261 | aef232d5 | 2 | Core: the play start's session in the core, with unit tests | Yes |
+| #266 | 011cb3db | 2 | Core: the session keeps where a companion stood, for a rejoin | Yes |
+| #290 | c317dd04 | 2 | Presence slows remaking a body read as gone | No |
+| #273 | daf0799b | 2 | Core: the session takes its companions' name and line prefix as values | No |
+| #291 | 033dc2c9 | 3 | The session keeps a companion whose tick throws, and tells the owner | No |
+| #284 | 9ca22074 | 1 | The mod refuses a summon of a tagged mannequin before it runs | No |
+| #295 | fc236679 | 1 | Paper: a tagged mannequin enters only if the plugin made it | No |
+| #298 | 0c2bb10e | 1 | The mod uses the core's HeldBodies, and its own copy goes | Yes |
+| #299 | 9c88dffe | 1 | Paper refuses a summon of a tagged mannequin before it runs | No |
+| #300 | 10c2733f | 4 | A join that finds the companion still there keeps them | No |
+| #301 | f460b06d | 8 | The core's session takes its companions and listener from its platform | Yes |
+| #303 | 1119737d | 10 | A second login keeps the companion, for up to 120 seconds | No |
+| #304 | 74e5c65a | 1 | An error halfway through a pick-up or smelting no longer doubles or loses an item | No |
+| #305 | 8557d974 | 1 | Paper: a part of the companion's tick that throws no longer stops the rest | No |
+| #306 | 3bc52477 | 1 | Stop an errand that keeps failing, and tell its owner | No |
+| #307 | e785d475 | 1 | Ranger wears the iron kit on NeoForge | Yes |
+| #309 | 66a98c19 | 1 | An error in a meal gives nothing twice, and a meal that keeps failing rests | No |
+| #310 | 2f45222a | 5 | A companion that keeps failing gets a new body where they stand | No |
+| #311 | adf20e98 | 2 | NeoForge: a new body for a companion whose tick keeps failing | Yes |
+| #312 | ae141549 | 12 | Replace a companion that cannot recover, and hand everything over | No |
+| #315 | 3a04edfb | 1 | Keep a decision-log line from an interrupted thread | No |
+| #401 | 320eab24 | 3 | Doors and gates, 1 of 4: when to open and when to close, in the core | Yes |
+| #395 | ff4b1dca | 7 | Integration: 23 reviewed pull requests, compared with the tree that was tested | No |
+| #409 | 82855e73 | 1 | Doors: a companion closes a door its owner left open | No |
+| #408 | 24f92060 | 13 | Next thirteen: terrain port, steps, doors, beds and a craft line, joined and run together | Yes |
+| #414 | ed66bb4a | 3 | Ask about a far home once in 20 ticks while a return waits | No |
+| #423 | c3fbff25 | 4 | After a death away from home, a companion comes back beside its owner | No |
+| #427 | eb292d4e | 1 | Push a companion's body only if it was ticked since the last push | No |
+| #425 | 6eeda5ac | 9 | Night: a companion goes to a free bed within 30 blocks, or stands guard | No |
+| #424 | 0c7b289f | 14 | The AI app closed mid-play: keep the last order for 200 seconds from its last contact, then leave | No |
+| #433 | 89df1b6b | 2 | A return whose new body stands is over and bound to it, whatever its health or dressing throws | No |
+| #437 | 9d11d638 | 11 | Put away: a companion that left for silence also comes back when its AI app talks again | No |
+| #436 | 22441109 | 5 | Companion fresh keeps the pack and gives no new kit | No |
+| #440 | 599f4dbe | 5 | The companion record's form | No |
+| #443 | b1a66160 | 4 | One way to make a body for every return | No |
+| #462 | 6051bd12 | 1 | One search a tick at night | No |
+| #463 | 5f899630 | 2 | Remember the answers within one search | No |
+| #472 | 1f6a2f9e | 1 | A walk's time counts only the ticks in which the companion's body moves on | No |
+| #474 | 37495a88 | 1 | A check that a body gets across a low wall in the row below its feet | No |
+| #445 | ea07c93c | 1 | Kit command keeps what the companion wears and holds | No |
+| #448 | 3ab69710 | 5 | A body whose removal failed outlives the log-out: taken out before another is made | No |
+| #452 | e82dafa2 | 5 | Item moves in one piece: a home first, then the old place | No |
+| #451 | 035454a5 | 5 | Fixes #201: crafting and smelting lines name items as the game shows them | No |
+| #446 | f73bd474 | 7 | The record's shadow: step 3 of the fix for #434 | No |
+| #477 | 3d903512 | 3 | Core: one clock port for everything Loop counts | No |
+| #479 | 1ec17259 | 3 | Search turns: five a tick, in the order of asking | No |
+| #481 | 391b9b42 | 2 | Failed removal: no old place, no standing replacement body | No |
+| #482 | aef2d7ed | 34 | Step 4: the companion's pack is stored in its owner's player file (behind an option) | No |
+| #489 | cd4428e9 | 3 | An item no record can hold, while items are in doubt: a warning and a written limit (LIM-20) | No |
+| #491 | 7011ff6b | 2 | An item in the pack that can't be read is told to the owner and the log | No |
+| #496 | 3eab6467 | 4 | The checks whose companions throw run over the live record; the record is written also after a throw | No |
+| #498 | b9a24cf5 | 6 | Step 4, slice 9: a companion keeps their pack over a log-out and a stop | No |
+| #503 | ef1e9f49 | 5 | A sprinting companion moves like a sprinting player | No |
+| #501 | 9037386f | 3 | Request screen only when near, like a chest | No |
+| #510 | 51268180 | 12 | The Paper plugin starts as a normal plugin | No |
+| #512 | 5c8412f1 | 2 | A companion uses a furnace only where its owner may | No |
+| #513 | b2d20209 | 3 | A companion cuts, harvests and plants only where its owner may | No |
+| #514 | 14dab612 | 1 | A companion picks up items only where its owner may | No |
+| #515 | 949ebda8 | 1 | Small fixes of 2026-12-30: after the last refusal, the replant line, two tests | No |
+| #516 | bc870489 | 2 | Issue 511: a companion sleeps only in a bed its owner may use | No |
+| #519 | 8d69c678 | 7 | Say it when the server refuses the companion's body, and try again calmly | No |
+| #520 | 930f2a5c | 1 | Remove the leftover staging file of the rights record, and a note on missed oaks | No |
+| #534 | f41e9cae | 2 | Companions keep the game's own limits for their owner: spawn protection and game mode | No |
+| #535 | d1161884 | 9 | Companions open doors and fence gates on their way, and close them | No |
+| #537 | a53547b3 | 8 | The companion follows its owner on NeoForge | Yes |
+| #539 | 826c225f | 1 | The companion keeps up on NeoForge, in water and at a run | Yes |
+| #540 | 7a738df8 | 3 | The companion opens doors and gates on NeoForge | Yes |
+| #542 | 75ec1ea3 | 8 | The companion comes back after a death on NeoForge | Yes |
+| #544 | 9300b119 | 8 | The fight on NeoForge: the companion fights, is hunted, raises its shield and is hurt by cubes | Yes |
+| #547 | b30cc391 | 18 | feat(neoforge): the companion has a pack, gets hungry and eats, and both are stored with it | Yes |
+| #548 | a870451d | 2 | NeoForge: /companion follow and hold; dispenser armour goes into the pack | Yes |
+
+Another 63 changes touched the plugin's own sources or its checks and not the core. Four of them are compared: #242,
+#252, #302 and #308. The others are not, among them #240, a part of S0.4.1, which changed checks, and comments in one
+class of the plugin.
 
 ## Each change
 
@@ -151,8 +247,8 @@ differs plugin.yml (version stamp only)
 Why: arrival and body presence move from paper to core (Arrival, BodyPresence, Posture gone from paper, added
 in core; new BodyLife, BodyMaker, BodyPose, BodyState, JoinLines, Pose, HomeArrival, MannequinBody/Maker);
 Ground, JoinRule, Owner changed; plugin.yml version stamp only. paper/Workload.class differs with no
-Workload.java change: javap -c shows identical bytecode; only the constant pool differs (it references Owner,
-whose source changed). Explained.
+Workload.java change: javap -c shows identical bytecode; only the constant pool differs (`owner::tell` names core.Owner
+where it named paper.Owner). Explained.
 
 ### #242: 7656d709 to 3adf5d8b
 
@@ -472,11 +568,10 @@ differs paper/Workload and $1 $TakenUp
 differs plugin.yml (version stamp only)
 ```
 
-Why: way round (WayRound, ReachablePlace), bed marks and WalkingBody move to core or are new (BedMark*,
-MarkedBeds, WorkLines); paper gets BedMarkChecks and BedAsItsChunkGoesAndComes; Terrain interface introduced.
-GatherChecks$StraightWayReadsNoUnloadedChunk differs with source unchanged: javap -c shows only the argument
-type BlockTerrain to core.Terrain in two TreeDrops.isSolidButForLeaves calls (TreeDrops changed in the diff).
-Explained.
+Why: way round (WayRound, ReachablePlace), bed marks and WalkingBody move to core or are new (BedMark*, MarkedBeds,
+WorkLines); paper gets BedMarkChecks and BedAsItsChunkGoesAndComes; Terrain gets a question (hasRoomFrom).
+GatherChecks$StraightWayReadsNoUnloadedChunk differs with source unchanged: javap -c shows only the argument type
+BlockTerrain to core.Terrain in two TreeDrops.isSolidButForLeaves calls (TreeDrops changed in the diff). Explained.
 
 ### #537: 34d54d66 to a53547b3
 
@@ -636,9 +731,9 @@ differs paper/pack/Meal
 differs plugin.yml (version stamp only)
 ```
 
-Why: hunger/food: 22 core classes added (Larder, Meal, Foods, Eater, HungerUpkeep, ...), 3 paper
-Meal/HungerUpkeep inner classes added; PackDoor$1 gone (PackDoor.java changed); pack and record classes
-changed in the diff.
+Why: hunger/food: 21 core classes added (Larder, Meal, Foods, Eater, HungerUpkeep, ...) and 4 in paper, the inner
+classes of its Meal and HungerUpkeep that answer the ports; PackDoor$1 gone (PackDoor.java changed); pack and record
+classes changed in the diff.
 
 ### #548: b30cc391 to a870451d
 
@@ -664,6 +759,3 @@ It names which files of the jar differ, not that behaviour is the same. Two clas
 but a differing class may or may not behave differently, and the comparison cannot say. Behaviour is covered by the
 unit tests and the server checks, not by this page. The comparison also reads file names: a class renamed and
 changed in one change appears as gone and added. Nothing here says anything about the mod's jar.
-
-One change of S0.4.1 that touched the jar is not in the list: #240 (`848d8cf6` to `7656d709`), which changed checks
-and comments only. #228 recorded its own comparison in its pull request, by class.

@@ -314,10 +314,10 @@ dresses the body and opens the screen itself and gives items back by `GiveToOwne
 | `OwnersHands`, on the mod `PlayersHands` | Give the owner this piece: `take(item, what to do with a refused one)`, the place where it went | `Nourishment` | 17, the order of the places |
 
 The pack's other rules take plain values and ask nothing: `PackRules` (the layout and its words, what a worn slot
-takes), `ComesIntoPack` (what a click brings in), `RecordBound` (how much may be stored) and `PackDoorLines`. Both
-`CompanionPack`s and both `PackDoor`s use them. Rules about the pack that each adapter still holds, with no port: the
-kit a companion starts with (row 10), a wrong piece in a worn slot and the order of filling (row 15), and armour from a
-dispenser (row 18).
+takes), used by both `CompanionPack`s; `RecordBound` (how much may be stored) and `PackDoorLines`, used by both
+`PackDoor`s; and `ComesIntoPack` (what a click brings in), used on Paper by `PackScreens` and `PackRecordEvents` and
+on the mod by `PackMenu`. Rules about the pack that each adapter still holds, with no port: the kit a companion starts
+with (row 10), a wrong piece in a worn slot and the order of filling (row 15), and armour from a dispenser (row 18).
 
 What else was asked when the first two lists were written, and stayed on the Paper side then: the owner asleep, which
 is still asked on Paper only; the owner matched by an id, which each adapter's own owner type answers (`hasId`), with
