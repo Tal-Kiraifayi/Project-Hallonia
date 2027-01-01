@@ -67,7 +67,8 @@ import org.slf4j.Logger;
  *     says whether the calling thread is its own (isSameThread, which MinecraftServer has from BlockableEventLoop; read
  *     in the 26.3 game jar), which the guard would ask.
  * @platform.neoforge ai-loop-snapshot: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
- *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
+ *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into
+ *     ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
  * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
@@ -118,15 +119,16 @@ public final class SpikeMod {
 
     /**
      * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and on their
-     * companions, the monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and
-     * nothing else. It says that it has started once the server has, as only then the attack damage can be read back.
+     * companions, what of a saved pack could not be read, the monsters' hunting goal and the mannequin's attack damage,
+     * which a companion's strike reads, and nothing else. It says that it has started once the server has, as only then
+     * the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
         registerBodyEntry();
         registerSummonRefusal();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         CompanionDoors doors = RunningServer.doors(LOGGER::info);
-        CompanionPacks packs = new CompanionPacks(COMPANION_NAME);
+        CompanionPacks packs = new CompanionPacks(COMPANION_NAME, LOGGER::info);
         SessionListener<ModOwner, SessionCompanion<MannequinBody>> parts =
                 new SessionListeners<>(List.of(doors, new CompanionFights(LOGGER::info), packs));
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
@@ -142,6 +144,8 @@ public final class SpikeMod {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class,
                 doors::onClick);
         NeoForge.EVENT_BUS.addListener(packs::onRightClick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, ServerTickEvent.Post.class,
+                tick -> packs.tellWhatCouldNotBeRead());
         NeoForge.EVENT_BUS.addListener(new MobHunting(LOGGER::info)::onEntityJoinLevel);
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onDemoServerStarted);

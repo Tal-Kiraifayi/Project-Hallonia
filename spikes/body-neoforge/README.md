@@ -17,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 158 checks ran (156 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 162 checks ran (160 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
 
 **What the checks run puts back.** One check, `session_companions_id_is_not_a_players`, puts a player with no client on the server's list for part of one tick, so the game's login path writes `usercache.json` and NeoForge's own login handler writes `usernamecache.json` in `run/`. `runChecks` (so `headlessChecks` too) first keeps the bytes of each file aside inside `run/` itself, in `run/.hallonia-name-files-kept/`, or notes it as absent (`keepNameFiles`, `name_files.py`), with a token the keep makes when it runs and writes to `build/name-files-token`, and after the server has stopped, in a finalizer, so also when the run fails or hits its time limit, moves each back, or deletes it if it was absent, and removes the kept copy (`restoreNameFilesAfterRun`, which does so only for the run whose token it finds); it copies bytes and never reads or prints them. If a run is killed, the kept copy stays in that `run/` until the next `runChecks`, play start or `./gradlew restoreNameFiles`, which recovers it name by name without using up the original, since it cannot tell a killed run from one still running: the file then present is moved into a new folder `run/.hallonia-name-files-kept/replaced-1/` (then `-2`, and so on) as `<name>`, a copy of the kept file is put in `run/`, and the kept file itself goes to the same folder as `<name>.kept` (`<name>.absent` for a file that was absent). So `replaced-N` holds both what was in `run/` and the original bytes; a stop at any step of one recovery loses no byte. Run one check run at a time in a run folder: a restore or a second run started while its server is still up can lose the newer name files. Those folders are never deleted or reused by the build: they are the developer's to delete. The recovery reaches only the run folder the copy was taken in, and every keep and restore asks `requireCheckServer` first. What a play start writes is never kept or put back: there the files hold real players' names and are the server's own. The start from the built jar (`startFromBuiltJar`) needs nothing: its `run-from-jar/` folder is made fresh and removed whole. What the game saves of that player in the checks' own world (`players/data`, `players/stats` and `players/advancements`, under the check's written id, the one the game gives a player named Ranger on a server that checks no accounts) stays there, as the rest of that world does.
 
@@ -212,15 +212,15 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | `pack_worn_slots_take_what_is_worn_there`, `pack_puts_a_wrong_piece_right`, `pack_opens_for_its_owner_alone`, `pack_of_a_new_companion` | `pack_worn_row` (for both), `demo_right_click_screens`, `demo_fresh` | The same rules, another route: here through the game's own clicks in the open screen |
 | `eat_bread`, `hunger_eats_bread`, `hunger_stew_bowl`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low`, `hunger_sprint_at_seven`, `hunger_hit_cost`, `hunger_after_return`, `hunger_gauge` | the same names | The same claims and numbers. `eat_bread` also holds the meal to 32 ticks, as NeoForge does not end one by the wall clock (LIM-4) |
 | `hunger_kept_over_a_restart` | none of the same form | Mod only, for the reason in the next row |
-| `pack_takes_nothing_too_heavy`, `pack_kept_over_its_death`, `pack_kept_over_its_owners_death`, `pack_kept_over_a_restart` | none of the same form | Mod only: Paper keeps its pack in a record of its own, with checks of its own |
+| `pack_takes_nothing_too_heavy`, `pack_loses_nothing_of_a_stack_over_its_most`, `pack_totem_is_used_up`, `pack_kept_over_its_death`, `pack_kept_over_its_owners_death`, `pack_kept_over_a_restart`, `pack_that_cannot_be_read_is_set_aside`, `pack_owner_of_an_unreadable_one_is_told_once_back` | none of the same form | Mod only: Paper keeps its pack in a record of its own, with checks of its own |
 | `ground_chunk_loaded_only_when_full`, `ground_loads_a_chunk_when_asked`, `ground_terrain_by_dimension_name`, `owner_not_on_the_list_is_refused`, `session_tagged_mannequin_does_not_enter_unless_the_maker_added_it`, `summon_of_a_tagged_mannequin_is_refused_before_it_runs` and `mannequin_made_where_and_as_asked`, `mannequin_health_and_poses`, `mannequin_taken_out_is_gone_and_not_held` and `mannequin_below_full_is_not_in_the_world` (see [The mod's adapters](#the-mods-adapters)) | none | Mod only: they ask the mod's adapters directly. Paper's `WorldGround`, `PlayerOwner`, `MannequinBody` and `MannequinMaker` are asked through its demo's checks, never on their own |
 
 The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper's checks, see [Hunger](#hunger)) and the rest of the demo companion are on Paper only: their checks have no counterpart here yet, and nor has the Paper spike's `phantom_hunt_goal`, which needs a scene open to the sky that this spike does not have.
 
 ## Results
 
-158 checks (156 expected to pass, 2 known gaps) since the eight checks of [the pack](#the-pack) and the ten of
-[hunger](#hunger) came. Hypothesis: no server has run the eighteen yet. Before them:
+162 checks (160 expected to pass, 2 known gaps) since the twelve checks of [the pack](#the-pack) and the ten of
+[hunger](#hunger) came. Hypothesis: no server has run these twenty-two yet. Before them:
 
 140 checks (138 expected to pass, 2 known gaps) since the eight checks of the second part of [the fight](#the-fight)
 came: the shield, the hunting goal and the touch of cubes. Hypothesis: no server has run the eight yet, nor
@@ -539,14 +539,30 @@ same save as their inventory. A companion never has an item that its owner's fil
 | A click in the screen | The game's own click moves it between the pack and the inventory, on one thread | Both are in one file, so a crash goes back to the last save of both: never twice, never none |
 | It is on the cursor | It is in neither, as with a chest | A leave or a stop drops it at the player's feet, as the game does. Saved just then, and a crash before the next save: it is gone, as with a chest |
 | A new companion is made | The kit and the bread, once, when a player has no pack at all | An emptied pack is stored too, so it is not taken for a new companion's |
-| The body is dressed | Nothing: it wears copies | It is dressed again in the next tick |
+| The body is dressed | Nothing: it holds the pack's own stacks, and copies of what can wear | It is dressed again in the next tick |
+| The game takes an item from the body: a totem that saved Ranger from death, in either hand | It is gone from the pack in the same moment, as both are one stack. So is a part that another mod takes off that stack | Nothing to undo |
+| Another mod moves a whole stack out of the body's slot | It is doubled, as on Paper: the pack still has it, and the next dressing puts it back on the body. Here both places hold one and the same stack object, so a later change to one is a change to both; on Paper they are two copies | Nothing undoes it |
+| More is put in than one stack of it may be | What is over stays on the cursor, or goes on into the pack. A stack that is over in the file stays as it is | Nothing to undo |
 | A meal begins | One piece leaves the pack for Ranger's hand | A save in the middle of the meal has the piece beside the pack, once |
 | A meal ends | Eaten: the piece is gone, and a bowl goes into the pack. Cut short: the piece goes back | With no room in the pack it lies at Ranger's feet, or, as Ranger leaves, stays beside the pack in the file |
 | Ranger dies, leaves or is replaced | Nothing: the pack is not theirs. The screen closes, but over a death it stays | Nothing to undo |
 | The owner dies, or comes out of the End | The game makes a new player, and the same pack goes over | The old player is gone in the same call |
-| A stored item cannot be read (its mod is gone) | It stays in the file as it was written, and is not shown | It is there again when the game can read it and its slot is free |
+| A stored item cannot be read (its mod is gone) | It stays in the file as it was written, and is not shown. The owner is told once in each login, in Paper's words, on a tick; if telling throws, on the next one. While Ranger waits for a second login nobody is told, and the new login is | It is there again when the game can read it and its slot is free |
+| The whole stored pack cannot be read | Ranger comes with an empty pack and no kit, and the owner is told, in Paper's words. The old record stays in the file beside the new pack, as it was | It stays there through every later save; nobody reads it again by itself |
+| The game takes a totem from Ranger while they wait for their owner's second login | It comes back: the file was written as the first login left, and the new login's pack is read from it (LIM-31) | Nothing undoes it |
 
-**What differs from Paper.** A sneaking click opens nothing, as the request screen is on Paper only.
+**What differs from Paper.** A sneaking click opens nothing, as the request screen is on Paper only. A stored value
+that is no record at all (not a compound tag) never reaches the mod: it is dropped, as on Paper, and the pack is empty
+then too. Of a worn stack over its most, the mod puts on one and keeps the
+rest; Paper puts on all of it. A used totem can come back on Paper (HAL-DEF-41 in
+[known-issues.md](../../docs/known-issues.md)).
+
+**What wears does not wear out.** The game wears a body's armour and shield at a hit only for a player, but thorns and
+soul speed wear the piece they are on, on any body. That wear is on the body's copy and the next tick's dressing undoes
+it. Whether a companion's gear should wear out is the owner's open question.
+
+**Armour from a dispenser is lost.** A dispenser beside Ranger puts a piece on an empty armour slot of the body; the
+next dressing takes it off, and it is in no pack (HAL-DEF-42).
 
 The checks are in [PackChecks.java](src/main/java/dev/hallonia/spike/PackChecks.java), with players on no list and the
 game's own clicks. Not staged: a real player's leave and login, and what a client draws.
@@ -555,12 +571,16 @@ game's own clicks. Not staged: a real player's leave and login, and what a clien
 |---|---|---|
 | `pack_of_a_new_companion` | Not run | The kit in the worn row and 8 bread, worn by the body; the helmet taken out comes off its head, and there is one helmet in all |
 | `pack_opens_for_its_owner_alone` | Not run | Two players click one companion in the same tick: one screen, its owner's. Both then have their own open, and what each puts in is in theirs alone. The other hand and a sneaking click open nothing |
-| `pack_worn_slots_take_what_is_worn_there` | Not run | Boots refused on the helmet slot, a helmet taken; a shift-clicked chestplate goes on, a second into the pack; bread in the main hand; four kinds of click on three markers move nothing |
+| `pack_worn_slots_take_what_is_worn_there` | Not run | Boots refused on the helmet slot, a helmet taken; a shift-clicked chestplate goes on, a second into the pack; bread in the main hand, dirt in the off hand; the off-hand key, a drag over two slots and a double click as in a chest; four kinds of click on three markers move nothing, nor does a double click with a marker's look-alike |
 | `pack_puts_a_wrong_piece_right` | Not run | Boots put on a worn helmet: the helmet on the cursor, the boots in their own slot. Dirt on a worn chestplate goes into the pack; gravel, with the pack full, to the owner |
 | `pack_takes_nothing_too_heavy` | Not run | Two things of 600,000 bytes: the first goes in, the second is refused at a click, a shift-click, a number key and a drag, told each time, and stays where it was. Bread goes in, the first comes out |
+| `pack_loses_nothing_of_a_stack_over_its_most` | Not run | 20 ender pearls on a hand: 16 in, 4 on the cursor; 3 helmets in one stack shift-clicked: one worn, two in the pack; 80 dirt in the file are 80 once read and saved |
+| `pack_totem_is_used_up` | Not run | A totem in each hand: two deadly hits survived, each totem gone from the pack at once and a tick later, dead at the third; one of 3 bread taken from the body's hand leaves 2 in the pack; wear on the body's helmet is not on the pack's |
 | `pack_kept_over_its_death` | Not run | The same pack and screen, the diamond helmet on the new body, nothing lying about |
 | `pack_kept_over_its_owners_death` | Not run | The player the game makes after a death, and the one after the End, have the pack as it was |
-| `pack_kept_over_a_restart` | Not run | Saved, read back and joined again: each item once, no second kit, an unreadable item written again; the old screen no good once its owner left |
+| `pack_kept_over_a_restart` | Not run | Saved, read back and joined again: each item once, no second kit, an unreadable item written again and its owner told once; the old screen no good once its owner left |
+| `pack_that_cannot_be_read_is_set_aside` | Not run | A record with no items, with items that are no list, and with a thing that is no item in the list: an empty pack, no kit, the owner told once, and the old record in the file as it was, also with a diamond in the pack and after another login. A word in the record's place: empty too, and told |
+| `pack_owner_of_an_unreadable_one_is_told_once_back` | Not run | A stored pack that cannot be read, its first login gone for a second before a tick, and every ask of it throwing: no line in two ticks. The second login, telling which throws twice: two lines in the log, then told once. One body throughout |
 
 ### Hunger
 
@@ -581,8 +601,9 @@ under the Hunger effect, with the saturation under its name. It cannot be taken.
 
 **What is kept.** The food level, the saturation, the health and a piece of a meal under way, in the same record as the
 pack, so in its owner's file. Built as a draft; whether the mod saves before Epic 0's gate (NF3) is the owner's to
-confirm. Left dead, Ranger is stored fed, as they come back. A piece the game cannot read stays as it was written; so
-does a whole condition it cannot read, and Ranger then starts fed.
+confirm. Left dead, Ranger is stored fed, as they come back. A piece the game cannot read stays as it was written, and
+is counted in what the owner is told; so does a whole condition it cannot read, and Ranger then starts fed. In a whole
+record it cannot read, set aside with the pack, they lie unread too, and Ranger starts fed, as on Paper.
 
 **What differs from Paper.** There is no `/companion hunger`. As Ranger leaves in the middle of a meal with no room in
 the pack, the piece is kept beside the pack for the next join; on Paper their owner gets it first.

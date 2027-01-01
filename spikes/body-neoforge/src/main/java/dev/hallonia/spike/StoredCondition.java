@@ -67,6 +67,11 @@ final class StoredCondition {
         return now.get();
     }
 
+    /** How many pieces beside the pack this game cannot read. */
+    int unreadPieces() {
+        return unreadBeside.size();
+    }
+
     /** From now on each save asks here. */
     void isAskedOf(Supplier<KeptCondition<ItemStack>> companion) {
         now = companion;

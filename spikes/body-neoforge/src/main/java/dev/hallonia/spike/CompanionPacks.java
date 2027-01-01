@@ -7,14 +7,17 @@ import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
+import dev.hallonia.spike.core.SessionLog;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -31,10 +34,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  */
 final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion<MannequinBody>> {
     private final String companionName;
+    private final SessionLog log;
     private final Map<UUID, OwnersPack> packs = new HashMap<>();
 
-    CompanionPacks(String companionName) {
+    CompanionPacks(String companionName, SessionLog log) {
         this.companionName = companionName;
+        this.log = log;
     }
 
     @Override
@@ -59,17 +64,56 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         }
     }
 
+    /** A companion that waits for its owner's second login: until then its owner can be asked nothing. */
+    @Override
+    public void waits(UUID ownerId) {
+        packs.get(ownerId).ownerIsAway = true;
+    }
+
     @Override
     public void isBack(UUID ownerId) {
         OwnersPack pack = packs.get(ownerId);
-        if (pack != null) {
-            pack.isFedFromItsOwnersPackNow();
-        }
+        pack.ownerIsAway = false;
+        pack.tellingThrew = false;
+        pack.isFedFromItsOwnersPackNow();
     }
 
     /** The hunger and meals of this owner's companion, for the checks. */
     Optional<Nourishment<MannequinBody, ItemStack>> nourishmentOf(UUID ownerId) {
         return Optional.ofNullable(packs.get(ownerId)).map(pack -> pack.nourishment);
+    }
+
+    /**
+     * Each owner who is here, once in a login. For a tick, since a tick comes after the join's welcome. A telling that
+     * throws is tried again on the next tick, as on Paper, and the log has the first throw only.
+     */
+    void tellWhatCouldNotBeRead() {
+        packs.forEach((ownerId, pack) -> {
+            if (pack.ownerIsAway) {
+                return;
+            }
+            try {
+                tellWhatCouldNotBeRead("owner " + ownerId, pack);
+            } catch (RuntimeException untold) {
+                if (!pack.tellingThrew) {
+                    pack.tellingThrew = true;
+                    log.trouble("an owner could not be told what of their saved pack cannot be read; it is tried again"
+                            + " each tick", untold);
+                }
+            }
+        });
+    }
+
+    private void tellWhatCouldNotBeRead(String ownerInTheLog, OwnersPack pack) {
+        CompanionPack items = pack.items();
+        items.whatCouldNotBeRead().ifPresent(unread -> {
+            if (pack.inTheLog != unread) {
+                pack.inTheLog = unread;
+                log.line(unread.forTheLog(ownerInTheLog));
+            }
+            pack.owner.tell(unread.forItsOwner(companionName));
+            items.isToldOf();
+        });
     }
 
     void onRightClick(PlayerInteractEvent.EntityInteract event) {
@@ -99,6 +143,10 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         private CompanionPack fedFrom;
         private boolean isOpen = true;
         private boolean clicked;
+        private boolean ownerIsAway;
+        private boolean tellingThrew;
+        /** What the log has a line of already; null if nothing. A new login's pack brings another. */
+        private UnreadPack inTheLog;
 
         OwnersPack(SessionCompanion<MannequinBody> companion, OwnerSeat<ModOwner> owner) {
             this.companion = companion;
@@ -112,15 +160,21 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
             return owner.login().pack();
         }
 
-        /** Copies, never the pack's own stacks: what the game does to a worn stack must not reach the pack. */
+        /**
+         * The body holds the pack's own stacks, so what the game or another mod takes from them, as a totem that saved
+         * it, is gone from the pack at once. Only of what wears does it hold a copy: a companion's gear does not wear.
+         */
         @Override
         public void dress(MannequinBody body) {
+            Mannequin mannequin = body.mannequin();
             CompanionPack items = items();
             for (PackRules.Worn worn : PackRules.Worn.values()) {
                 EquipmentSlot slot = CompanionPack.slotOf(worn);
                 ItemStack item = items.getItem(worn.index());
-                if (!ItemStack.matches(item, body.mannequin().getItemBySlot(slot))) {
-                    body.mannequin().setItemSlot(slot, item.copy());
+                ItemStack onTheBody = mannequin.getItemBySlot(slot);
+                boolean asACopy = item.isEmpty() || wears(item);
+                if (asACopy ? !ItemStack.matches(item, onTheBody) : item != onTheBody) {
+                    mannequin.setItemSlot(slot, asACopy ? item.copy() : item);
                 }
             }
         }
@@ -168,6 +222,11 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         @Override
         public void isClicked() {
             clicked = true;
+        }
+
+        /** Not one that saves its holder from death: the game takes that one, whether or not it can wear. */
+        private static boolean wears(ItemStack item) {
+            return item.isDamageableItem() && !item.has(DataComponents.DEATH_PROTECTION);
         }
 
         @Override

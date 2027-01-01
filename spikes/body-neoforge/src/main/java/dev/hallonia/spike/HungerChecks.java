@@ -15,7 +15,6 @@ import java.util.Optional;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -24,8 +23,6 @@ import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.storage.TagValueInput;
-import net.neoforged.neoforge.attachment.AttachmentHolder;
 
 /**
  * Checks of a companion's hunger, meals and healing. The names, scenes and numbers are those of the Paper plugin's
@@ -597,9 +594,9 @@ final class HungerChecks {
             }
             body().setHealth(7.0);
             record("bread beside the pack in a save in the middle of the meal",
-                    "" + condition(PackChecks.saved(player)).getListOrEmpty("beside").size(), "1");
+                    "" + besideIn(player.saved()), "1");
             session.left(id);
-            CompoundTag file = PackChecks.saved(player);
+            CompoundTag file = player.saved();
             isBackFrom(arena, file);
             recordFood("back from the file", "food 12, saturation 3.0, health 7.0");
             recordPack("in the pack", 0, "8 bread");
@@ -607,29 +604,23 @@ final class HungerChecks {
             session.left(id);
 
             StringTag unreadable = StringTag.valueOf("no condition");
-            stored(file).put("condition", unreadable);
+            PackChecks.packIn(file).put("condition", unreadable);
             isBackFrom(arena, file);
             recordFood("back from an unreadable condition", "food 20, saturation 5.0, health 20.0");
             recordPack("in the pack then", 0, "8 bread");
-            record("written again", yesNo(stored(PackChecks.saved(player)).getListOrEmpty("unread_conditions")
+            record("written again", yesNo(PackChecks.packIn(player.saved()).getListOrEmpty("unread_conditions")
                     .contains(unreadable)), "yes");
             return finish(arena.level);
         }
 
+        private static int besideIn(CompoundTag file) {
+            return PackChecks.packIn(file).getCompoundOrEmpty("condition").getListOrEmpty("beside").size();
+        }
+
         private void isBackFrom(Arena arena, CompoundTag file) {
-            player = new PackChecks.PackPlayer(arena.level, id);
-            player.load(TagValueInput.create(ProblemReporter.DISCARDING, arena.level.registryAccess(), file));
+            player = readFrom(file, arena);
             session = session(arena.level.getServer());
             joins(arena, 0);
-        }
-
-        private static CompoundTag stored(CompoundTag file) {
-            return file.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY)
-                    .getCompoundOrEmpty("hallonia_spike:companion_pack");
-        }
-
-        private static CompoundTag condition(CompoundTag file) {
-            return stored(file).getCompoundOrEmpty("condition");
         }
     }
 }
