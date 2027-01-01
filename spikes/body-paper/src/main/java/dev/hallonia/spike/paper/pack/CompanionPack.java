@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.GiveBack;
+import dev.hallonia.spike.core.HungerGauge;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.PackRules;
@@ -16,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -576,12 +576,11 @@ public final class CompanionPack implements InventoryHolder {
             return;
         }
         gaugeShown = reading;
-        String name = String.format(Locale.ROOT, "Food %d of %d", foodLevel, HungerRules.MAX_FOOD);
-        String detail = String.format(Locale.ROOT, "Saturation %.1f%s%s", saturation,
-                foodLevel <= HungerRules.SPRINT_LEVEL ? ", too hungry to sprint" : "", hungerEffect ? ", Hunger effect" : "");
-        ItemStack gauge = marker(hungerEffect ? Material.ROTTEN_FLESH : Material.COOKED_CHICKEN, name);
+        String detail = HungerGauge.detail(foodLevel, saturation, hungerEffect);
+        ItemStack gauge = marker(hungerEffect ? Material.ROTTEN_FLESH : Material.COOKED_CHICKEN,
+                HungerGauge.name(foodLevel));
         gauge.editMeta(meta -> meta.lore(List.of(Component.text(detail))));
-        gauge.setAmount(Math.max(1, foodLevel));
+        gauge.setAmount(HungerGauge.pieces(foodLevel));
         inventory.setItem(HUNGER_GAUGE_SLOT, gauge);
     }
 
