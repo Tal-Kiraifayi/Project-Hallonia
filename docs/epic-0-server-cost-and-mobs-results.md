@@ -157,11 +157,17 @@ with one scene, not a second way of measuring (design, [section 5c](server-time-
   job summary. Each job runs
   `./gradlew headlessRun -PserverTime=<1 to 6> -PserverTimeMobs -PcheckRunLimitMinutes=40`.
 - **Rehearsed, not measured:** the Java compiled and ran in the rehearsals named above; the counted run has not started.
+  Those rehearsals ran the scene before its corners were closed (next part); the mended scene on Paper has not run yet.
 
 ### The NeoForge half
 
 **Evidence: Hypothesis, no number is given.** One rehearsal ran on a PC on 2027-01-01 (short blocks, code `092df1a7`):
-in every tick 200 mobs were alive and near, the companion was there and the clock test passed. The same scene on the mod
+in every tick 200 mobs were alive and near, the companion was there and the clock test passed. But in 207 of 600 ticks
+with the rule the companion had no opponent: it had run into a corner of the floor, past its leash of 16 blocks, and
+walked back. Since then the corners past the leash are filled with stone on both platforms, for both sides alike; a
+second rehearsal of that scene on the same PC had 0 of 600 (its file names a tree with changes not yet committed, so
+it is no evidence for a commit). Three zombies of each side start 0.3 blocks into that stone; they can't be hurt and
+had the body as target in every tick, and whether they moved out is not recorded. The same scene on the mod
 (`ServerTimeMobsScene`, `ServerTimeMobsRun` in `spikes/body-neoforge`), written to the same file,
 `server-time-mobs.tsv`, in the same columns, and judged by the same `spikes/server_time_mobs.py`: there is one judge,
 and it reads both. What is the same as on Paper: the 200 zombies and their layout, the walled and roofed floor, the

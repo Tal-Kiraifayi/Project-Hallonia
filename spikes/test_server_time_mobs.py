@@ -241,6 +241,10 @@ class Opponent(unittest.TestCase):
         text = job_text(ticks=100, per_block={1: rows(1, 1, 'rule', ticks=100, opponent=lambda t: 0 if t == 5 else 1)})
         self.assertFalse(any('no opponent' in p for p in problems(text)))
 
+    def test_no_opponent_in_two_of_a_hundred_ticks_is_invalid(self):
+        text = job_text(ticks=100, per_block={1: rows(1, 1, 'rule', ticks=100, opponent=lambda t: 0 if t > 98 else 1)})
+        self.assertTrue(any('no opponent in 2 of 100' in p for p in problems(text)))
+
     def test_the_norule_side_needs_no_opponent(self):
         self.assertFalse(any('no opponent' in p for p in problems(job_text())))
 

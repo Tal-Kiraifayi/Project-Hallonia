@@ -344,8 +344,9 @@ def block_table(jobs):
             ordered = sorted(rows, key=lambda r: r.tick)
             targets = [r.targeting for r in rows]
             own = st.mean([r.own_ms for r in rows])
+            alone = sum(1 for r in rows if r.opponent != 1) if rows[0].side == 'rule' else '-'
             lines.append(f'| {number} | {block} | {rows[0].side} | {mean:.4f} | {p95:.4f} | {longest:.4f} | {slow} | '
-                         f'{min(targets)} | {st.median(targets)} | {sum(1 for r in rows if r.opponent != 1) if rows[0].side == 'rule' else '-'} | {own:.4f} | {collection_ms(ordered)} | '
+                         f'{min(targets)} | {st.median(targets)} | {alone} | {own:.4f} | {collection_ms(ordered)} | '
                          f'{watching:.4f} |')
     return lines
 
