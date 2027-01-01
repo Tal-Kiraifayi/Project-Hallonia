@@ -210,7 +210,7 @@ final class AiOrderChecks {
     }
 
     /** One tool call over HTTP, sent once, and the JSON object the tool answered with. */
-    private static Map<String, Object> sentOnce(int port, String tool, Map<String, ?> arguments) {
+    static Map<String, Object> sentOnce(int port, String tool, Map<String, ?> arguments) {
         LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
         if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
                 || !reply.containsKey("result")) {

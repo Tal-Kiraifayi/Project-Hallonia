@@ -40,6 +40,8 @@ public final class Loop {
     private final Duration nudgeInterval;
     private final Duration goneAfter;
     private final Duration leaveAfter;
+    /** Contract N16: how many tool calls are served before the loop that makes them is ended. */
+    private final CallLimit callLimit;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     /** Counts the signals sent on {@link #changed}: a wait tells a real one from a time-out or a spurious wake. */
@@ -116,6 +118,13 @@ public final class Loop {
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, Duration leaveAfter, LoopClock clock) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter,
+                LoopSettings.DEFAULTS.callsPerLoop(), clock);
+    }
+
+    /** As above, with {@code ai-loop.calls-per-loop} given (contract N16). */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter, int callsPerLoop, LoopClock clock) {
         this.leaveAfter = leaveAfter;
         this.clock = clock;
         this.game = game;
@@ -125,12 +134,13 @@ public final class Loop {
         this.handOffLimit = handOffLimit;
         this.nudgeInterval = nudgeInterval;
         this.goneAfter = goneAfter;
+        this.callLimit = new CallLimit(callsPerLoop, goneAfter);
     }
 
     /** With the settings, and the one clock given ({@link LoopClock}). */
     public Loop(LoopGame game, LoopSettings settings, LoopClock clock) {
         this(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter(), settings.leaveAfter(), clock);
+                settings.goneAfter(), settings.leaveAfter(), settings.callsPerLoop(), clock);
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
@@ -489,14 +499,19 @@ public final class Loop {
     public Map<String, Object> waitForEvent() {
         lock.lock();
         try {
+            long arrivedNanos = clock.nanos();
+            if (isPastTheCallLimit(arrivedNanos)) {
+                return endedOnceTheTimerHasRun();
+            }
             long ticket = ++latestWait;
             openWaits++;
             Instant arrived = game.now();
             lastWaitArrived = arrived;
             // The arrival was counted, and asked for a return, by heardFrom; this only moves the time on.
-            lastContactNanos = clock.nanos();
+            lastContactNanos = arrivedNanos;
             if (!attached) {
                 attached = true;
+                callLimit.startsWithThisCall();
                 toLeave = null;
                 lastDriven = null;
                 noteWhoIsDriven(candidates());
@@ -520,11 +535,12 @@ public final class Loop {
      * it answers the same, and the count of leaving ends if one runs (N15): an AI gone by silence that stops after all
      * leaves the companion here. Nothing else happens. A wait call open meanwhile is left alone: it answers as its
      * timer says, and does not attach the AI again. What going away tells the owner is told on the main server thread,
-     * at the next {@link #askWhetherGone}.
+     * at the next {@link #askWhetherGone}. It is answered past the limit of calls too, at once, and ends the count (N16).
      */
     public Map<String, Object> stop() {
         lock.lock();
         try {
+            callLimit.ends();
             lastContactNanos = clock.nanos();
             toLeave = null;
             if (attached) {
@@ -534,6 +550,53 @@ public final class Loop {
             lock.unlock();
         }
         return Answers.stopped();
+    }
+
+    /**
+     * With the lock held, as a {@code wait_for_event}, {@code get_status} or {@code give_order} arrives, before it does
+     * anything: counts it, and says whether its loop is past {@code ai-loop.calls-per-loop} (contract, N16). The first
+     * call past it makes an attached AI gone, as its own {@code stop} would: the companion stays and keeps their last
+     * order (N10). A wait call open meanwhile is left alone, as by a {@code stop}.
+     */
+    private boolean isPastTheCallLimit(long arrivedNanos) {
+        if (callLimit.serves(arrivedNanos)) {
+            return false;
+        }
+        if (attached) {
+            goAway(WentAway.Why.CALL_LIMIT, game.now());
+        }
+        return true;
+    }
+
+    /**
+     * With the lock held, which is let go while it waits: {@code session_ended}, once the wait timer has run out and
+     * not before, whatever happens meanwhile. So a loop that does not listen to the answer makes no fast loop, as with
+     * the answers of {@link #timerRanOut}.
+     */
+    private Map<String, Object> endedOnceTheTimerHasRun() {
+        long deadline = clock.nanos() + waitLimit.toNanos();
+        long left = waitLimit.toNanos();
+        while (left > 0L) {
+            try {
+                changed.awaitNanos(clock.waitSlice(left));
+            } catch (InterruptedException stopping) {
+                // The listener is stopping with the server: whatever is answered here is not sent.
+                Thread.currentThread().interrupt();
+                break;
+            }
+            left = deadline - clock.nanos();
+        }
+        return Answers.sessionEnded();
+    }
+
+    /** For the tools that are not a wait: the held answer if their loop is past its limit of calls, else empty. */
+    private Optional<Map<String, Object>> endedByTheCallLimit() {
+        lock.lock();
+        try {
+            return isPastTheCallLimit(clock.nanos()) ? Optional.of(endedOnceTheTimerHasRun()) : Optional.empty();
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -602,7 +665,8 @@ public final class Loop {
             }
         }
         WentAway wentAway = new WentAway(why, driven, dropped);
-        // Only silence leads to leaving; a deliberate stop keeps the last order (N10; owner's coordinator, issue 420).
+        // Only silence leads to leaving; a deliberate stop keeps the last order (N10; owner's coordinator, issue 420),
+        // and so does the end at the limit of calls (N16).
         toLeave = why == WentAway.Why.NO_CALL ? lastDriven : null;
         game.log(DecisionLines.gone(now, wentAway));
         for (int i = 0; i < wentAway.dropped().size(); i++) {
@@ -769,6 +833,10 @@ public final class Loop {
 
     /** {@code get_status}: the one candidate's snapshot now. Takes nothing off the queue. */
     public Map<String, Object> getStatus() {
+        return endedByTheCallLimit().orElseGet(this::statusNow);
+    }
+
+    private Map<String, Object> statusNow() {
         String key;
         lock.lock();
         try {
@@ -793,9 +861,14 @@ public final class Loop {
      * {@code give_order} (contract, sections 1, 3 and 6): the checks, the entry point and the version, all on the main
      * server thread, so no order the owner types can come in between. When the main thread does not take the work up
      * within the hand-off limit, nothing is applied and the answer is {@code server_busy}, which is not an order received
-     * for the event: the same order may come again.
+     * for the event: the same order may come again. Past the limit of calls no order is taken, and none is logged as
+     * received (N16).
      */
     public Map<String, Object> giveOrder(Map<String, Object> inputs) {
+        return endedByTheCallLimit().orElseGet(() -> orderGiven(inputs));
+    }
+
+    private Map<String, Object> orderGiven(Map<String, Object> inputs) {
         GiveOrderCall call = GiveOrderCall.read(inputs);
         Optional<Map<String, Object>> answered = handOff.runUnlessLate(() -> orderOnTheMainThread(call));
         if (answered.isEmpty()) {
@@ -833,7 +906,7 @@ public final class Loop {
     /**
      * Contract, section 4: attached from the first {@code wait_for_event} call the endpoint receives, and again from
      * the first that arrives after "gone". It belongs to no companion, so a fresh companion or its owner joining again
-     * keeps it. "Gone" ends it: {@link #stop}, or the clock ({@link #askWhetherGone}).
+     * keeps it. "Gone" ends it: {@link #stop}, the clock ({@link #askWhetherGone}), or the limit of calls (N16).
      */
     public boolean isAttached() {
         lock.lock();

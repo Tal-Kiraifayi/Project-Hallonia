@@ -10,14 +10,16 @@ import java.util.function.Consumer;
  * design, S0.2.1, criterion 7 and the table under it). The ranges and defaults are the owner's (decision 22); the
  * {@code enabled} key is the owner's ruling of 2026-12-06 ("EP yes").
  *
+ * @param callsPerLoop how many tool calls an AI's loop may make before it is ended (contract N16)
  * @param owner empty, or the name of the one player whose companion the AI drives (contract N2, option b)
  */
 public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudgeMinutes, int goneAfterSeconds,
-                           int leaveAfterSeconds, int queueLength, int logDays, String owner) {
+                           int leaveAfterSeconds, int callsPerLoop, int queueLength, int logDays,
+                           String owner) {
     /** The key of the settings file the settings are under. */
     public static final String SECTION = "ai-loop";
     /** What the demo and the checks start from: the loop on, as every check of the loop expects it. */
-    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 16, 30, "");
+    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 30, "");
     /**
      * What a normal start begins with: nothing listens for an AI until the server owner switches it on (owner decision
      * of 2026-12-29, relayed). A missing or a wrong {@code enabled} value gives this, so it is off.
@@ -66,12 +68,12 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
 
     public LoopSettings withEnabled(boolean switchedOn) {
         return new LoopSettings(switchedOn, port, waitSeconds, nudgeMinutes, goneAfterSeconds, leaveAfterSeconds,
-                queueLength, logDays, owner);
+                callsPerLoop, queueLength, logDays, owner);
     }
 
     public LoopSettings withPort(int newPort) {
         return new LoopSettings(enabled, newPort, waitSeconds, nudgeMinutes, goneAfterSeconds, leaveAfterSeconds,
-                queueLength, logDays, owner);
+                callsPerLoop, queueLength, logDays, owner);
     }
 
     /** True if the AI drives this player's companion: every player's with no owner named, else only the one named. */

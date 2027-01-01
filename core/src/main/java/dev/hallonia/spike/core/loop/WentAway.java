@@ -18,7 +18,9 @@ public record WentAway(Why why, Optional<String> companion, List<QueuedEvent> dr
         /** The AI called {@code stop}. */
         STOP,
         /** No wait call was open and none had arrived for {@code ai-loop.gone-after-seconds}. */
-        NO_CALL
+        NO_CALL,
+        /** Its loop had made {@code ai-loop.calls-per-loop} tool calls and made one more (N16). */
+        CALL_LIMIT
     }
 
     public WentAway {

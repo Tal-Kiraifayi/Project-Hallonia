@@ -18,5 +18,5 @@ url = "http://127.0.0.1:25580/mcp"
 tool_timeout_sec = 90
 enabled_tools = ["wait_for_event", "give_order", "get_status", "stop"]
 # "prompt": you are asked about every call, so the loop goes no further than you let it. With "approve" nobody is
-# asked and nothing ends a loop that is stuck: read the README, "The cautious setting", before you change it.
+# asked and only the game's server limits a loop that is stuck: read the README, "The cautious setting", before you change it.
 default_tools_approval_mode = "prompt"
