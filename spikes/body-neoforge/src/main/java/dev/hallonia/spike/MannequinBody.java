@@ -24,9 +24,6 @@ import net.minecraft.world.entity.decoration.Mannequin;
  *     the body, so nothing piles up. The steering still asks for one stride per Entity.tickCount. Hypothesis.
  */
 final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
-    /** The movement speed of a walking player and of a sprinting one. */
-    private static final float WALK_SPEED = 0.1F;
-    private static final float SPRINT_SPEED = 0.13F;
     /**
      * The core's poses and the game's, row by row; a core pose not in it is refused. A mannequin takes each of the
      * three (Mannequin's valid poses, 26.3 source).
@@ -47,10 +44,12 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
 
     private final Mannequin mannequin;
     private final HeldBodies held;
+    private final InputWalker walker;
 
     MannequinBody(Mannequin mannequin, HeldBodies held) {
         this.mannequin = mannequin;
         this.held = held;
+        this.walker = new InputWalker(mannequin);
     }
 
     Mannequin mannequin() {
@@ -207,22 +206,14 @@ final class MannequinBody implements BodyLife, BodyPose, SteeredBody {
         mannequin.setJumping(jumps);
     }
 
-    /**
-     * @platform.neoforge walk: The forward input (zza) and setSpeed, read by the game in the body's next tick, whose
-     *     travel() walks it. The game keeps the input, 0.98 of it a tick, until it is written again, so it is let go
-     *     ({@link #stopWalking}) before each of the companion's ticks. In water and in the air a sprint is walked at
-     *     the walking pace (sprint-like-a-player). Hypothesis: the follow_ checks have not run on a server.
-     */
     @Override
     public void walk(float yaw, Gait gait) {
-        mannequin.setYBodyRot(yaw);
-        mannequin.setSpeed(gait == Gait.SPRINTING ? SPRINT_SPEED : WALK_SPEED);
-        mannequin.zza = 1.0F;
+        walker.step(yaw, gait);
     }
 
     @Override
     public void stopWalking() {
-        mannequin.zza = 0.0F;
+        walker.stop();
     }
 
     /**

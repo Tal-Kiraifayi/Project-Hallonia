@@ -35,6 +35,14 @@ public final class GaitPhysics {
         return gait == Gait.SPRINTING ? SPRINTING_AIR_PUSH : WALKING_AIR_PUSH;
     }
 
+    /**
+     * What a player at this pace gains a tick in the air over what the game gives a body it takes for a walker, before
+     * the input damping: for a platform where the game itself pushes the body.
+     */
+    public static double airPushTheGameLeavesOut(Gait gait) {
+        return airPush(gait) - WALKING_AIR_PUSH;
+    }
+
     /** The share of its speed a player at this pace keeps a tick in water. */
     public static double waterKeep(Gait gait, double efficiency, boolean onGround, boolean dolphinsGrace) {
         if (dolphinsGrace) {

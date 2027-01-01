@@ -338,7 +338,6 @@ final class FollowProofChecks {
      * distance of its owner.
      *
      * @platform.paper afloat-air: LivingEntity#getRemainingAir and #getMaximumAir. Tested headless.
-     * @platform.neoforge afloat-air: Entity.getAirSupply and getMaxAirSupply. Not built.
      */
     private static final class AfloatInWaterTwoDeep extends ScriptedCompanionCheck {
         private static final int POOL_FROM_DX = -2;
