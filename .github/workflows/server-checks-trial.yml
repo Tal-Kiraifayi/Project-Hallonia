@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # the companion's pack and its hunger on NeoForge, after the fight (#545, #547), at 6e473b49854b4154c27942708319ae609f070a24. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 6e473b49854b4154c27942708319ae609f070a24
+  # Follow and hold on the mod, and the dispenser's armour in the pack slot, on both platforms (#548)., at 5f74cac992a3ffc07df10aece0677311562ee569. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 5f74cac992a3ffc07df10aece0677311562ee569
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 6e473b49854b4154c27942708319ae609f070a24
+  RELOAD_COMMIT: 5f74cac992a3ffc07df10aece0677311562ee569
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

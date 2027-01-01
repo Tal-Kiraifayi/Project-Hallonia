@@ -1,4 +1,6 @@
-# Not counted: planted faults of the pack's rules in the core, seen on Paper (branch feat/neoforge-body-6).
+# Not counted: planted faults of the pack's and hunger's rules in the core, seen on Paper, and of armour from a dispenser
+# on Paper (branch feat/neoforge-body-7): all of faults-main7.py and faults-main8.py, in one start for each of the runs 1
+# to 4; run 5 has none.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -7,66 +9,36 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-
-SMELT = "src/main/java/dev/hallonia/spike/paper/SmeltErrand.java"
-SCREENS = "src/main/java/dev/hallonia/spike/paper/RequestScreens.java"
-ARRIVAL = "../../core/src/main/java/dev/hallonia/spike/core/ArrivalAsk.java"
-
-BREAKER = "src/main/java/dev/hallonia/spike/paper/BlockBreaker.java"
-PLANTING = "src/main/java/dev/hallonia/spike/paper/Planting.java"
-ASKED = "src/main/java/dev/hallonia/spike/paper/AskedPlaces.java"
-TREE_HANDS = "src/main/java/dev/hallonia/spike/paper/TreeHands.java"
-GATHER = "src/main/java/dev/hallonia/spike/paper/GatherWood.java"
-PICKUP = "src/main/java/dev/hallonia/spike/paper/Pickup.java"
-ONCE = CORE + "AskedOnce.java"
-CROPS = "src/main/java/dev/hallonia/spike/paper/HarvestCrops.java"
-LEAVES = "src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java"
-FELLING = "src/main/java/dev/hallonia/spike/paper/Felling.java"
-NEARBY = "src/main/java/dev/hallonia/spike/paper/NearbyDrops.java"
-
-SLEEP = "src/main/java/dev/hallonia/spike/paper/Sleep.java"
-COMPANION = "src/main/java/dev/hallonia/spike/paper/DemoCompanion.java"
-
-PROTECTION = CORE + "SpawnProtection.java"
-BUILD_MODE = CORE + "BuildMode.java"
-LIMITS = "src/main/java/dev/hallonia/spike/paper/GameLimits.java"
-CRAFT = "src/main/java/dev/hallonia/spike/paper/CraftErrand.java"
-
-ON_THE_WAY = CORE + "DoorsOnTheWay.java"
-WAY_ROUND = CORE + "WayRound.java"
-HAND_DOOR = "src/main/java/dev/hallonia/spike/paper/HandDoor.java"
-WORLD_DOORS = "src/main/java/dev/hallonia/spike/paper/WorldDoors.java"
-SERVER_DOORS = "src/main/java/dev/hallonia/spike/paper/CompanionDoors.java"
-BLOCK_TERRAIN = "src/main/java/dev/hallonia/spike/paper/BlockTerrain.java"
-STEERING = "src/main/java/dev/hallonia/spike/paper/FollowSteering.java"
-
-# What the results say of a scene whose limit is not kept: the table is used, or the whole tree is cut.
-TABLE_USED = r'in the pack 1 pickaxes, 0 planks, 0 sticks'
-TREE_CUT = r'0 of 4 logs standing.*asked of the owner: 4 breaks'
-
-CUBES = "src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java"
-
-# 'run' is the Paper job that makes the start.
 PACK_RULES = CORE + "PackRules.java"
 DOOR_LINES = CORE + "PackDoorLines.java"
-
 UPKEEP = CORE + "HungerUpkeep.java"
 GAUGE = CORE + "HungerGauge.java"
 WATCH = CORE + "HealthWatch.java"
 MEAL = CORE + "Meal.java"
+DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
+DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
+
+# 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    'q1': {
+    'a1': {
         'run': 1,
         'edits': [
             (PACK_RULES, "return companionName + \"'s pack\";", "return companionName + \"'s bag\";"),
             (PACK_RULES, "return this == MAIN_HAND || this == OFF_HAND || wornThereByAPlayer;", "return true;"),
+            (DEMO, "new PackRecordEvents(this, records.log()),\n                new DispensedArmour(this));",
+             "new PackRecordEvents(this, records.log()));"),
         ],
         'proofs': [
             ("The screen has another title", 'demo_right_click_screens', 'FAIL', r"is titled \S+'s bag, not \S+'s pack"),
             ("An armour slot takes anything", 'pack_worn_row', 'FAIL', r"boots refused in chestplate slot: false"),
+            ("Nothing listens for the dispenser", 'dispenser_armour_goes_into_the_pack', 'FAIL',
+             r"in the call of the last: the pack holds \{\}, and should hold"),
+            ("Nothing listens for the dispenser", 'dispenser_armour_is_kept_over_its_death', 'FAIL',
+             r"dead: the pack holds \{\}, and should hold"),
         ],
     },
-    'q2': {
+    # No slot is free for what is worn: no dispenser check is judged here.
+    'a2': {
         'run': 2,
         'edits': [
             (PACK_RULES, "isMadeFor.test(worn) && isFree.test(worn))", "isMadeFor.test(worn) && !isFree.test(worn))"),
@@ -78,33 +50,54 @@ STARTS = {
              r"the owner was told that it is too heavy 0 times, not once"),
         ],
     },
-    's1': {
+    # Neither the owner nor the door is asked, both at once: the live record's door refuses for an owner who is not
+    # here too, so either alone is not seen.
+    'a3': {
         'run': 3,
         'edits': [
             (UPKEEP, "            body.heal(change.healed());\n", ""),
             (GAUGE, '? ", too hungry to sprint" : ""', '? ", hungry" : ""'),
             (MEAL, "steps.run(() -> hunger.eat(foods.nutrition(piece), foods.saturation(piece)));", ""),
+            (DISPENSED, "!pack.hasFreeSlotFor(piece) || ", ""),
+            (DISPENSED, "!companions.isHere(ownerId) || ", ""),
+            (DISPENSED, " || pack.refusalFor(piece, null) != null) {", ") {"),
+            (DISPENSED, "                companions.recordNow(ownerId);\n", ""),
+            (DISPENSED, "pack.movesNothing() || ", ""),
         ],
         'proofs': [
             ("It never heals", 'hunger_heals_when_fed', 'FAIL', r"0\.000 health back in 30 ticks"),
             ("The gauge says it otherwise", 'hunger_gauge', 'FAIL', r"at 6 food: 6 x COOKED_CHICKEN, [^;]*, hungry, marker"),
             ("A meal feeds nobody", 'hunger_stew_bowl', 'FAIL', r"food 16 and saturation 7\.2: false"),
+            ("A filled slot is not asked about", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
+             r"with the slot filled: on the ground is \{\}, and should be"),
+            ("Neither the owner nor the door is asked", 'dispenser_armour_is_in_the_file_of_a_leave_right_after', 'FAIL',
+             r"while it waits: on the ground is \{\}, and should be"),
+            ("Neither the owner nor the door is asked", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
+             r"of what is too heavy: on the ground is \{\}, and should be"),
+            ("The record is not written at once", 'dispenser_armour_goes_into_the_pack', 'FAIL',
+             r"in the call of the last: the record (holds|is) "),
+            ("A companion that leaves is given it", 'dispenser_armour_with_no_free_slot_lies_on_the_ground', 'FAIL',
+             r"as it leaves: on the ground is \{\}, and should be"),
         ],
     },
-    's2': {
+    'a4': {
         'run': 4,
         'edits': [
             (MEAL, "foods.remainderOf(piece).ifPresent(remainder -> keep(remainder, noRoom))", "foods.remainderOf(piece)"),
             (WATCH, "            chargeHit.run();\n", ""),
             (UPKEEP, "        hunger.respawn();\n", ""),
+            (DISPENSED, "                event.setCancelled(false);\n", ""),
         ],
         'proofs': [
             ("The bowl is lost", 'hunger_stew_bowl', 'FAIL', r"bowls in the pack 0"),
             ("A hit costs nothing", 'hunger_hit_cost', 'FAIL', r"cactus \([^)]*\): lost [0-9.]+ health, exhaustion 0\.000"),
             ("It comes back as hungry as it died", 'hunger_after_return', 'FAIL', r"back: true, food 3, "),
+            ("The piece is in the pack and on the ground", 'dispenser_armour_goes_into_the_pack', 'FAIL',
+             r"in the call of the last: on the ground is \{[^}]*DIAMOND_BOOTS=1"),
         ],
     },
 }
+
 # The red proofs of normal_start_check.py, which has no row in the results. Each fault is caught by one line of that
 # check, named here, and 'said' is all it may say: that problem and no other, and what it saw of the other fact.
 NORMAL_START_CHECK = "normal_start_check.py"
