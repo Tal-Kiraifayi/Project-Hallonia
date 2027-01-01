@@ -2,6 +2,7 @@
 
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
+- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names NeoForge 26.4.0.34-beta (Minecraft 26.4; the beta channel) and Paper 26.4 build 71. **Not run yet on these builds.** The one run on 26.4 below was on 26.4.0.0-beta.
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
 - **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
 - **Thirty runs on 2026-12-08** at `3a531ba`, after the hunt checks were taken off chance (see [Mob targeting](#mob-targeting)): every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 280. In 4 runs (7, 11, 16 and 18) the blaze passed on its launch with no fireball landing by tick 400.
@@ -162,7 +163,7 @@ Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer comp
 
 ## Moving to 26.4
 
-On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta, then the newest, on 2026-12-09; the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits it.
+On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta on 2026-12-09, and to 26.4.0.34-beta, the newest for Minecraft 26.4 in NeoForge's Maven on 2027-01-01 (26.4.1.x is for Minecraft 26.4.1); the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits it. Not run yet on 26.4.0.34-beta.
 
 | In 26.3 | In 26.4 | Where the spike uses it |
 |---|---|---|
