@@ -27,9 +27,9 @@ import net.minecraft.world.phys.Vec3;
  */
 final class FollowChecks {
     /** Less than this across in a tick is no progress: the steering's own "blocked" figure. */
-    private static final double NO_PROGRESS = 0.003;
+    static final double NO_PROGRESS = 0.003;
     /** What following's stop distance is to be, written here and not read from the steering. */
-    private static final double STOP = 3.0;
+    static final double STOP = 3.0;
     private static final BlockState FENCE = Blocks.OAK_FENCE.defaultBlockState();
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
 
@@ -47,11 +47,20 @@ final class FollowChecks {
     }
 
     /**
+     * How far a walking player moves in a tick on ground of this friction, at their pace: a push of
+     * {@code 0.1 * 0.98 * (0.21600002 / f^3)}, kept at {@code 0.91 * f} a tick. The game's numbers; on stone (0.6)
+     * 0.2159, on ice (0.98) 0.2079.
+     */
+    static double walkingPlayerStep(float friction) {
+        return 0.1 * 0.98 * (0.21600002F / (friction * friction * friction)) / (1.0 - 0.91 * friction);
+    }
+
+    /**
      * A companion with its owner, watched each tick: when it left the ground, whether it went round or had no way, and
      * when it first stood within the stop distance of its owner. The owner joins on the check's first tick and the
      * companion appears 2 blocks from them along +X. From then on the session is ticked first and looked at after.
      */
-    private abstract static class Following extends SessionCheck {
+    abstract static class Following extends SessionCheck {
         static final int OWNER_START_DX = -7;
         static final int OWNER_MOVES_AT = 20;
         /** Jumps are counted from here: the body is put on the floor on its first tick and has settled by then. */
@@ -141,8 +150,12 @@ final class FollowChecks {
         }
 
         void moveOwner(Arena arena, double dx, double dy, double dz) {
-            ownerStands = new Position(OVERWORLD, arena.x(dx), FEET + dy, arena.z(dz));
-            owner.moveTo(ownerStands);
+            moveOwner(new Position(OVERWORLD, arena.x(dx), FEET + dy, arena.z(dz)));
+        }
+
+        void moveOwner(Position place) {
+            ownerStands = place;
+            owner.moveTo(place);
         }
 
         double gap() {
@@ -216,15 +229,6 @@ final class FollowChecks {
         Position ownerJoinsAt(Arena arena) {
             step = walkingPlayerStep(arena.level.getBlockState(arena.pos(0, 0, 0)).getBlock().getFriction());
             return new Position(OVERWORLD, arena.x(START_DX), FEET, arena.z(0));
-        }
-
-        /**
-         * How far a walking player moves in a tick on ground of this friction, at their pace: a push of
-         * {@code 0.1 * 0.98 * (0.21600002 / f^3)}, kept at {@code 0.91 * f} a tick. The game's numbers; on stone (0.6)
-         * 0.2159.
-         */
-        private static double walkingPlayerStep(float friction) {
-            return 0.1 * 0.98 * (0.21600002F / (friction * friction * friction)) / (1.0 - 0.91 * friction);
         }
 
         @Override

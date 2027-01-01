@@ -111,6 +111,10 @@ final class Checks {
         checks.add(new PresenceWaitsWhileRefusedCheck(held));
         // Following and holding, each in its own arena, after all of these so that no arena before them moves.
         checks.addAll(FollowChecks.all(held));
+        // Sprinting, water, ice and an owner too far off, each in its own arena, last for the same reason.
+        checks.addAll(SprintChecks.all());
+        checks.addAll(FollowWaterAndIceChecks.all(held));
+        checks.addAll(FollowFarChecks.all(held));
         return List.copyOf(checks);
     }
 
@@ -120,11 +124,7 @@ final class Checks {
          * NeoForge adapter: feed the vanilla movement input, as a mob's move control does.
          *
          * @platform.neoforge walk: Write the game's movement input (zza, xxa) and setSpeed; the game's own travel()
-         *     does the rest. Tested on 26.1.2.
-         * @platform.neoforge sprint-like-a-player: Mannequin#setSprinting(true) makes the game's own travel() keep
-         *     0.9 in water, as for a player; it gives no 0.026 in the air, which only Player#getFlyingSpeed has (a
-         *     mannequin's stays 0.02), so the mod would add that push itself. Not built: this spike's walk is the
-         *     walking pace only.
+         *     does the rest. Tested on 26.1.2. At the walking pace only: a sprint is InputWalker's.
          */
         INPUT {
             @Override
@@ -169,7 +169,7 @@ final class Checks {
     }
 
     /** One block of water over the whole floor, walled in so it does not flow off the platform. */
-    private static void flood(Arena arena) {
+    static void flood(Arena arena) {
         for (int dx = -Arena.HALF_LENGTH; dx <= Arena.HALF_LENGTH; dx++) {
             for (int dz = -Arena.HALF_WIDTH; dz <= Arena.HALF_WIDTH; dz++) {
                 boolean edge = Math.abs(dx) == Arena.HALF_LENGTH || Math.abs(dz) == Arena.HALF_WIDTH;
